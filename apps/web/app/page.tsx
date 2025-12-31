@@ -22,7 +22,7 @@ const ThemeImage = (props: Props) => {
 
 async function getLinks(): Promise<Link[]> {
   try {
-    const res = await fetch('http://localhost:3000/links', {
+    const res = await fetch('http://localhost:5000/links', {
       cache: 'no-store',
     });
 
@@ -107,7 +107,7 @@ export default async function Home() {
         ) : (
           <div style={{ color: '#666' }}>
             No links available. Make sure the NestJS API is running on port
-            3000.
+            5000.
           </div>
         )}
       </main>
