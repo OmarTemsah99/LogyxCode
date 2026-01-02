@@ -1,4 +1,9 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
+} from '@nestjs/common';
 import { PrismaClient } from './generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
@@ -14,13 +19,10 @@ export class PrismaService
     const databaseUrl = process.env.DATABASE_URL;
 
     if (!databaseUrl) {
-      throw new Error('DATABASE_URL environment variable is not defined');
+      Logger.error('DATABASE_URL environment variable is not defined');
     }
 
-    console.log(
-      '📌 DATABASE_URL exists:',
-      databaseUrl.substring(0, 20) + '...',
-    );
+    Logger.log('📌 DATABASE_URL exists:', databaseUrl.substring(0, 20) + '...');
 
     // Parse the DATABASE_URL to extract connection details
     const dbUrl = new URL(databaseUrl);
@@ -52,7 +54,7 @@ export class PrismaService
     try {
       const client = await this.pool.connect();
       const result = await client.query('SELECT NOW()');
-      console.log('✅ Pool connection test:', result.rows[0]);
+      Logger.log('✅ Pool connection test:', result.rows[0]);
       client.release();
     } catch (error) {
       console.error('❌ Pool connection failed:', error);
@@ -61,7 +63,7 @@ export class PrismaService
     // Then connect Prisma
     try {
       await this.$connect();
-      console.log('✅ Prisma connected successfully');
+      Logger.log('✅ Prisma connected successfully');
     } catch (error) {
       console.error('❌ Prisma connection failed:', error);
       throw error;
