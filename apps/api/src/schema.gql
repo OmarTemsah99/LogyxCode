@@ -2,7 +2,94 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type User {
+  """Example field (placeholder)"""
+  id: Int!
+
+  """Example field (placeholder)"""
+  email: String!
+
+  """Example field (placeholder)"""
+  name: String!
+}
+
+type Post {
+  """Example field (placeholder)"""
+  id: Int!
+
+  """Example field (placeholder)"""
+  title: String!
+
+  """Example field (placeholder)"""
+  content: String!
+
+  """Example field (placeholder)"""
+  published: Boolean!
+
+  """Example field (placeholder)"""
+  authorId: Int!
+}
+
 type Query {
   hello: String!
   helloUser(name: String!): String!
+  users: [User!]!
+  user(id: Int!): User!
+  posts: [Post!]!
+  post(id: Int!): Post!
+}
+
+type Mutation {
+  createUser(createUserInput: CreateUserInput!): User!
+  updateUser(updateUserInput: UpdateUserInput!): User!
+  removeUser(id: Int!): User!
+  createPost(createPostInput: CreatePostInput!): Post!
+  updatePost(updatePostInput: UpdatePostInput!): Post!
+  removePost(id: Int!): Post!
+}
+
+input CreateUserInput {
+  """The email of the user"""
+  email: String!
+
+  """The name of the user"""
+  name: String
+}
+
+input UpdateUserInput {
+  """The email of the user"""
+  email: String
+
+  """The name of the user"""
+  name: String
+  id: Int!
+}
+
+input CreatePostInput {
+  """The title of the post"""
+  title: String!
+
+  """The content of the post"""
+  content: String
+
+  """Whether the post is published"""
+  published: Boolean
+
+  """The ID of the author"""
+  authorId: Int
+}
+
+input UpdatePostInput {
+  """The title of the post"""
+  title: String
+
+  """The content of the post"""
+  content: String
+
+  """Whether the post is published"""
+  published: Boolean
+
+  """The ID of the author"""
+  authorId: Int
+  id: Int!
 }

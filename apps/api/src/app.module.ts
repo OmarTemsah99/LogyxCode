@@ -8,6 +8,12 @@ import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { join } from 'path';
 import { AppResolver } from './app.resolver';
+import { UsersModule } from './users/users.module';
+import { PostsModule } from './posts/posts.module';
+import { PrismaModule } from './prisma.module';
+import * as dotenv from 'dotenv';
+
+dotenv.config();
 
 @Module({
   imports: [
@@ -18,6 +24,9 @@ import { AppResolver } from './app.resolver';
       playground: false,
       plugins: [ApolloServerPluginLandingPageLocalDefault()],
     }),
+    UsersModule,
+    PostsModule,
+    PrismaModule,
   ],
   providers: [AppService, AppResolver],
 })
