@@ -11,7 +11,10 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
+    "@apollo/client": "^4.0.11",
+    "@apollo/experimental-nextjs-app-support": "^0.14.3",
     "@repo/ui": "workspace:*",
+    "graphql": "^16.12.0",
     "next": "16.0.10",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

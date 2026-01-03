@@ -30,6 +30,11 @@ type Post {
   authorId: Int!
 }
 
+type Tokens {
+  access_token: String!
+  refresh_token: String!
+}
+
 type Query {
   hello: String!
   helloUser(name: String!): String!
@@ -46,6 +51,10 @@ type Mutation {
   createPost(createPostInput: CreatePostInput!): Post!
   updatePost(updatePostInput: UpdatePostInput!): Post!
   removePost(id: Int!): Post!
+  signup(dto: AuthDto!): Tokens!
+  signin(dto: AuthDto!): Tokens!
+  logout: Boolean!
+  refreshTokens: Tokens!
 }
 
 input CreateUserInput {
@@ -92,4 +101,9 @@ input UpdatePostInput {
   """The ID of the author"""
   authorId: Int
   id: Int!
+}
+
+input AuthDto {
+  email: String!
+  password: String!
 }

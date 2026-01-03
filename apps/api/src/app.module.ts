@@ -11,6 +11,7 @@ import { AppResolver } from './app.resolver';
 import { UsersModule } from './users/users.module';
 import { PostsModule } from './posts/posts.module';
 import { PrismaModule } from './prisma.module';
+import { AuthModule } from './auth/auth.module';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
@@ -23,10 +24,12 @@ dotenv.config();
       autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
       playground: false,
       plugins: [ApolloServerPluginLandingPageLocalDefault()],
+      context: ({ req, res }) => ({ req, res }),
     }),
     UsersModule,
     PostsModule,
     PrismaModule,
+    AuthModule,
   ],
   providers: [AppService, AppResolver],
 })
