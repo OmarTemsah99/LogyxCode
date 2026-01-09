@@ -4,11 +4,9 @@ import React from 'react';
 
 const HomePage = () => {
   return (
-    <div className="w-full flex flex-col gap-2">
-      <div className="flex flex-row gap-2">
-        <div>HomePage</div>
-        <ModeToggle />
-      </div>
+    <div className="w-full flex flex-row gap-2">
+      <div>HomePage</div>
+      <ModeToggle />
       <Button variant="outline" size="lg">
         Click Me
       </Button>
