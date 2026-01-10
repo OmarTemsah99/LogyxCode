@@ -3,61 +3,82 @@
 # ------------------------------------------------------
 
 type User {
-  """Example field (placeholder)"""
-  id: Int!
+  """The unique identifier of the user"""
+  id: ID!
 
-  """Example field (placeholder)"""
+  """The email address of the user"""
   email: String!
 
-  """Example field (placeholder)"""
-  name: String!
+  """The name of the user"""
+  name: String
+
+  """The profile image URL"""
+  image: String
+
+  """Whether the email is verified"""
+  emailVerified: Boolean!
+
+  """When the user was created"""
+  createdAt: DateTime!
+
+  """When the user was last updated"""
+  updatedAt: DateTime!
 }
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
 
 type Post {
-  """Example field (placeholder)"""
+  """The unique identifier of the post"""
   id: Int!
 
-  """Example field (placeholder)"""
+  """The title of the post"""
   title: String!
 
-  """Example field (placeholder)"""
-  content: String!
+  """The content of the post"""
+  content: String
 
-  """Example field (placeholder)"""
-  published: Boolean!
+  """Whether the post is published"""
+  published: Boolean
 
-  """Example field (placeholder)"""
-  authorId: Int!
+  """The author user ID"""
+  authorId: ID
 }
 
-type Tokens {
-  access_token: String!
-  refresh_token: String!
+type CurrentUser {
+  id: String!
+  email: String!
+  name: String
+  image: String
 }
 
 type Query {
   hello: String!
   helloUser(name: String!): String!
   users: [User!]!
-  user(id: Int!): User!
+  user(id: ID!): User!
   posts: [Post!]!
   post(id: Int!): Post!
+
+  """Get the current authenticated user"""
+  me: CurrentUser!
 }
 
 type Mutation {
   createUser(createUserInput: CreateUserInput!): User!
   updateUser(updateUserInput: UpdateUserInput!): User!
-  removeUser(id: Int!): User!
+  removeUser(id: ID!): User!
   createPost(createPostInput: CreatePostInput!): Post!
   updatePost(updatePostInput: UpdatePostInput!): Post!
   removePost(id: Int!): Post!
-  signup(dto: AuthDto!): Tokens!
-  signin(dto: AuthDto!): Tokens!
-  logout: Boolean!
-  refreshTokens: Tokens!
 }
 
 input CreateUserInput {
+  """The unique ID of the user"""
+  id: ID!
+
   """The email of the user"""
   email: String!
 
@@ -66,12 +87,13 @@ input CreateUserInput {
 }
 
 input UpdateUserInput {
+  id: ID!
+
   """The email of the user"""
   email: String
 
   """The name of the user"""
   name: String
-  id: Int!
 }
 
 input CreatePostInput {
@@ -85,7 +107,7 @@ input CreatePostInput {
   published: Boolean
 
   """The ID of the author"""
-  authorId: Int
+  authorId: ID
 }
 
 input UpdatePostInput {
@@ -99,11 +121,6 @@ input UpdatePostInput {
   published: Boolean
 
   """The ID of the author"""
-  authorId: Int
+  authorId: ID
   id: Int!
-}
-
-input AuthDto {
-  email: String!
-  password: String!
 }

@@ -1,16 +1,10 @@
 import { Module } from '@nestjs/common';
-import { AuthService } from './auth.service';
 import { AuthResolver } from './auth.resolver';
-import { JwtModule } from '@nestjs/jwt';
-import { PassportModule } from '@nestjs/passport';
+import { BetterAuthGuard } from './guards/better-auth.guard';
 import { PrismaService } from '../prisma.service';
 
 @Module({
-  imports: [
-    JwtModule.register({}),
-    PassportModule,
-  ],
-  providers: [AuthService, AuthResolver, PrismaService],
-  exports: [AuthService],
+  providers: [AuthResolver, BetterAuthGuard, PrismaService],
+  exports: [BetterAuthGuard],
 })
 export class AuthModule {}

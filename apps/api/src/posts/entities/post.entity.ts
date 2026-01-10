@@ -1,19 +1,19 @@
-import { ObjectType, Field, Int } from '@nestjs/graphql';
+import { ObjectType, Field, Int, ID } from '@nestjs/graphql';
 
 @ObjectType()
 export class Post {
-  @Field(() => Int, { description: 'Example field (placeholder)' })
+  @Field(() => Int, { description: 'The unique identifier of the post' })
   id: number;
 
-  @Field(() => String, { description: 'Example field (placeholder)' })
+  @Field(() => String, { description: 'The title of the post' })
   title: string;
 
-  @Field(() => String, { description: 'Example field (placeholder)' })
-  content: string;
+  @Field(() => String, { nullable: true, description: 'The content of the post' })
+  content?: string;
 
-  @Field(() => Boolean, { description: 'Example field (placeholder)' })
-  published: boolean;
+  @Field(() => Boolean, { nullable: true, description: 'Whether the post is published' })
+  published?: boolean;
 
-  @Field(() => Int, { description: 'Example field (placeholder)' })
-  authorId: number;
+  @Field(() => ID, { nullable: true, description: 'The author user ID' })
+  authorId?: string;
 }

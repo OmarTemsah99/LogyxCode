@@ -1,4 +1,4 @@
-import { InputType, Int, Field } from '@nestjs/graphql';
+import { InputType, Field, ID } from '@nestjs/graphql';
 
 @InputType()
 export class CreatePostInput {
@@ -17,6 +17,7 @@ export class CreatePostInput {
   })
   published?: boolean;
 
-  @Field(() => Int, { nullable: true, description: 'The ID of the author' })
-  authorId?: number;
+  @Field(() => ID, { nullable: true, description: 'The ID of the author' })
+  authorId?: string;
 }
+    

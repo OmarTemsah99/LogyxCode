@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMutation } from '@apollo/client/react';
+import { signIn } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,7 +19,6 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { SIGNIN_MUTATION } from '@/lib/graphql/mutations';
 
 export function LoginForm({
   className,
@@ -27,16 +26,32 @@ export function LoginForm({
 }: React.ComponentProps<'div'>) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [signin, { loading, error }] = useMutation(SIGNIN_MUTATION);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoading(true);
+    setError(null);
+
     try {
-      await signin({ variables: { dto: { email, password } } });
-      router.push('/');
+      const result = await signIn.email({
+        email,
+        password,
+      });
+
+      if (result.error) {
+        setError(result.error.message || 'Login failed');
+      } else {
+        router.push('/');
+        router.refresh();
+      }
     } catch (err) {
       console.error(err);
+      setError('An unexpected error occurred');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -81,9 +96,7 @@ export function LoginForm({
                   required
                 />
               </Field>
-              {error && (
-                <p className="text-sm text-destructive">{error.message}</p>
-              )}
+              {error && <p className="text-sm text-destructive">{error}</p>}
               <Field>
                 <Button type="submit" disabled={loading}>
                   {loading ? 'Logging in...' : 'Login'}
