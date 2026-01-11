@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
+import type { Auth } from 'better-auth' with { 'resolution-mode': 'import' };
 
 // Create a singleton Prisma instance for Better Auth
 let authPrismaClient: PrismaClient | null = null;
@@ -11,7 +12,7 @@ function getAuthPrismaClient() {
   }
 
   const databaseUrl = process.env.DATABASE_URL;
-  
+
   if (!databaseUrl) {
     throw new Error('DATABASE_URL environment variable is not defined');
   }
@@ -41,7 +42,7 @@ function getAuthPrismaClient() {
   return authPrismaClient;
 }
 
-let authInstance: any = null;
+let authInstance: Auth | null = null;
 
 export async function getAuth() {
   if (authInstance) {
@@ -66,10 +67,10 @@ export async function getAuth() {
     },
     socialProviders: {
       // Add your OAuth providers here if needed
-      // github: {
-      //   clientId: process.env.GITHUB_CLIENT_ID,
-      //   clientSecret: process.env.GITHUB_CLIENT_SECRET,
-      // },
+      github: {
+        clientId: process.env.GITHUB_CLIENT_ID,
+        clientSecret: process.env.GITHUB_CLIENT_SECRET,
+      },
     },
   });
 

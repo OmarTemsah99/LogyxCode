@@ -19,6 +19,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { IoLogoGithub, IoLogoGoogle } from 'react-icons/io5';
 
 export function LoginForm({
   className,
@@ -101,9 +102,34 @@ export function LoginForm({
                 <Button type="submit" disabled={loading}>
                   {loading ? 'Logging in...' : 'Login'}
                 </Button>
-                <Button variant="outline" type="button">
-                  Login with Google
-                </Button>
+                <div className="grid grid-cols-2 gap-4">
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={async () => {
+                      await signIn.social({
+                        provider: 'github',
+                        callbackURL: 'http://localhost:3001',
+                      });
+                    }}
+                  >
+                    <IoLogoGithub />
+                    GitHub
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={async () => {
+                      await signIn.social({
+                        provider: 'google',
+                        callbackURL: 'http://localhost:3001',
+                      });
+                    }}
+                  >
+                    <IoLogoGoogle />
+                    Google
+                  </Button>
+                </div>
                 <FieldDescription className="text-center">
                   Don&apos;t have an account?{' '}
                   <a

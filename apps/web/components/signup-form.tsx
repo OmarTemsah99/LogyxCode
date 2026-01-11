@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { signUp } from '@/lib/auth-client';
+import { signUp, signIn } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,6 +19,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { IoLogoGithub, IoLogoGoogle } from 'react-icons/io5';
 
 export function SignupForm({
   className,
@@ -106,9 +107,34 @@ export function SignupForm({
                 <Button type="submit" disabled={loading}>
                   {loading ? 'Creating account...' : 'Sign up'}
                 </Button>
-                <Button variant="outline" type="button">
-                  Sign up with Google
-                </Button>
+                <div className="grid grid-cols-2 gap-4">
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={async () => {
+                      await signIn.social({
+                        provider: 'github',
+                        callbackURL: 'http://localhost:3001',
+                      });
+                    }}
+                  >
+                    <IoLogoGithub />
+                    GitHub
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={async () => {
+                      await signIn.social({
+                        provider: 'google',
+                        callbackURL: 'http://localhost:3001',
+                      });
+                    }}
+                  >
+                    <IoLogoGoogle />
+                    Google
+                  </Button>
+                </div>
                 <FieldDescription className="text-center">
                   Already have an account?{' '}
                   <a

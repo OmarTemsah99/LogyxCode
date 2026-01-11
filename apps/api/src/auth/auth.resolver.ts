@@ -25,7 +25,9 @@ export class AuthResolver {
    * This resolver provides a way to query user info via GraphQL.
    */
   @UseGuards(BetterAuthGuard)
-  @Query(() => CurrentUser, { description: 'Get the current authenticated user' })
+  @Query(() => CurrentUser, {
+    description: 'Get the current authenticated user',
+  })
   async me(@Context() context: { req: any }): Promise<CurrentUser> {
     const user = context.req.user;
     return {

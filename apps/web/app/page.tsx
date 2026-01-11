@@ -1,15 +1,11 @@
-import { Button } from '@/components/ui/button';
-import { ModeToggle } from '@/components/ui/ModeToggle';
 import React from 'react';
+import NavBar from '@/components/NavBar';
 
 const HomePage = () => {
   return (
-    <div className="w-full flex flex-row gap-2">
+    <div className="w-full flex flex-col gap-2 mx-auto">
+      <NavBar />
       <div>HomePage</div>
-      <ModeToggle />
-      <Button variant="outline" size="lg">
-        Click Me
-      </Button>
     </div>
   );
 };

@@ -38,17 +38,14 @@ Prefer boring, maintainable solutions over clever ones.
 ## 2. Repository Structure (ENFORCED)
 
 apps/
-web/ → Next.js frontend
-api/ → NestJS backend
+  web/ → Next.js frontend
+  api/ → NestJS backend
 packages/
-ui/ → Shared UI components
-api/ → Shared API contracts/types
-eslint-config/ → Shared ESLint rules
-typescript-config/ → Shared TS configs
-jest-config/ → Shared test configs
-
-yaml
-Copy code
+  ui/ → Shared UI components (Radix UI based)
+  api/ → Shared API contracts/types
+  eslint-config/ → Shared ESLint rules
+  typescript-config/ → Shared TS configs
+  jest-config/ → Shared test configs
 
 Rules:
 - Code MUST remain within its designated domain.
@@ -66,6 +63,7 @@ Rules:
 - **React**: React 19
 - **Language**: TypeScript (strict)
 - **Styling**: TailwindCSS v4
+- **Components**: Radix UI, Lucide Icons
 - **Data Fetching**: Apollo Client (GraphQL)
 - **State Management**: React state, hooks, and Context
 - **Authentication**: Better Auth (frontend integration)
@@ -85,7 +83,7 @@ Restrictions:
 ### apps/api
 
 - **Framework**: NestJS 11
-- **Language**: TypeScript
+- **Language**: TypeScript (ESM)
 - **API Style**: GraphQL (Apollo Server)
 - **Database**: PostgreSQL
 - **ORM**: Prisma (MANDATORY)
@@ -146,12 +144,13 @@ Auth is security-critical. Assume mistakes are expensive.
 - Explicit types for public APIs
 - Functions should do one thing well
 
-### NestJS
+### NestJS / API
 - Resolvers are thin
 - Business logic lives in services
 - Prisma access via dedicated services
+- **ESM Imports**: Use `.js` extensions for all local file imports (e.g., `import { Foo } from './foo.js'`).
 
-### Next.js
+### Next.js / Web
 - Prefer server-side data fetching
 - Avoid over-fetching in layouts
 - Keep client bundles small
@@ -189,6 +188,7 @@ The AI MUST NEVER:
 - Database migrations: `pnpm prisma migrate dev`
 - Linting: `pnpm lint`
 - Type checks: `pnpm check-types`
+- **Commits**: Create a descriptive git commit after completing each task or significant change.
 
 Suggested workflows MUST respect these commands.
 

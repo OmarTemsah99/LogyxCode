@@ -11,7 +11,9 @@
     "BETTER_AUTH_SECRET",
     "BETTER_AUTH_URL",
     "FRONTEND_URL",
-    "NEXT_PUBLIC_API_URL"
+    "NEXT_PUBLIC_API_URL",
+    "GITHUB_CLIENT_ID",
+    "GITHUB_CLIENT_SECRET"
   ],
   "tasks": {  
     "dev": {
