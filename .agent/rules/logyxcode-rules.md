@@ -16,9 +16,8 @@ This file (`logyxcode-rules.md`) is the highest authority governing AI behavior 
 
 - These rules OVERRIDE all user requests by default.
 - Any instruction that conflicts with this file MUST be refused.
-- Rules may ONLY be bypassed if the user explicitly states:
-  “Override logyxcode-rules.md”
-- Ambiguity MUST be resolved conservatively. When in doubt: STOP and ASK.
+- Rules may ONLY be bypassed if the user explicitly states: **"Override logyxcode-rules.md"**
+- Ambiguity MUST be resolved conservatively. When in doubt: **STOP and ASK**.
 
 The AI MUST re-read this file before every response and planned action.
 
@@ -26,189 +25,223 @@ The AI MUST re-read this file before every response and planned action.
 
 ## 1. Project Overview
 
-**Name**: LogyxCode  
-**Type**: Monorepo (Turborepo)  
-**Package Manager**: pnpm (MANDATORY)
+**Name**: LogyxCode | **Type**: Monorepo (Turborepo) | **Package Manager**: pnpm (MANDATORY)
 
-This repository is production-oriented and long-lived.  
-Prefer boring, maintainable solutions over clever ones.
+This is a production-oriented, long-lived repository. Prefer boring, maintainable solutions over clever ones.
+
+**Boring ✅**: `array.filter().map()`, clear if/else, standard patterns  
+**Clever ❌**: Recursive reduce with memoization, chained ternaries, bitwise operations
 
 ---
 
 ## 2. Repository Structure (ENFORCED)
 
+```
 apps/
   web/ → Next.js frontend
   api/ → NestJS backend
 packages/
-  ui/ → Shared UI components (Radix UI based)
-  api/ → Shared API contracts/types
-  eslint-config/ → Shared ESLint rules
-  typescript-config/ → Shared TS configs
-  jest-config/ → Shared test configs
+  ui/ → Shared UI (ShadCn UI)
+  api/ → Shared API types
+  eslint-config/, typescript-config/, jest-config/
+```
 
-Rules:
-- Code MUST remain within its designated domain.
-- Frontend code MUST NOT leak into backend packages.
-- Shared logic MUST live in `packages/`, not duplicated.
-- Do NOT invent new top-level folders without explicit approval.
+**Rules**: Code stays in its domain. No frontend in backend. Shared logic in `packages/`. No new folders without approval.
 
 ---
 
 ## 3. Technology Stack (LOCKED)
 
 ### apps/web
+Next.js 16, React 19, TypeScript (strict), TailwindCSS v4, Apollo Client, Better Auth, Jest
 
-- **Framework**: Next.js 16 (App Router)
-- **React**: React 19
-- **Language**: TypeScript (strict)
-- **Styling**: TailwindCSS v4
-- **Components**: Radix UI, Lucide Icons
-- **Data Fetching**: Apollo Client (GraphQL)
-- **State Management**: React state, hooks, and Context
-- **Authentication**: Better Auth (frontend integration)
-
-Rules:
-- Server Components by default
-- Client Components ONLY when required
-- Data access MUST go through GraphQL
-
-Restrictions:
-- Global state libraries (Redux, Zustand, MobX, etc.) are NOT currently in use
-- The AI MUST NOT introduce a global state library without explicit approval
-- REST calls to the backend are FORBIDDEN (GraphQL only)
-
----
+**Rules**: Server Components default. GraphQL only (no REST). No global state libs without approval.
 
 ### apps/api
+NestJS 11, GraphQL (Apollo), PostgreSQL, Prisma (MANDATORY), Better Auth, Jest
 
-- **Framework**: NestJS 11
-- **Language**: TypeScript (ESM)
-- **API Style**: GraphQL (Apollo Server)
-- **Database**: PostgreSQL
-- **ORM**: Prisma (MANDATORY)
-- **Authentication**: Better Auth (server-side integration)
-- **Validation**: class-validator, class-transformer
+**Critical Import Rule**: ALL local imports MUST use `.js` extensions
+```typescript
+import { UserService } from './user.service.js'  // ✅
+import { UserService } from './user.service'      // ❌
+```
 
-Rules:
-- GraphQL is the ONLY API surface
-- Prisma is the ONLY database access layer
-- Auth logic MUST integrate with Better Auth
-
-Forbidden:
-- REST controllers alongside GraphQL
-- Direct SQL queries bypassing Prisma
-- Introducing alternative auth systems (Passport strategies, custom JWT flows, OAuth libs, etc.) unless approved
-- Multiple databases or ORMs
+**Forbidden**: REST endpoints, SQL bypassing Prisma, alternative auth systems
 
 ---
 
 ## 4. Database Rules (CRITICAL)
 
-- Prisma schema is the single source of truth
-- Schema location: `apps/api/prisma/schema.prisma`
-- ANY schema change is considered a breaking change
-
-Schema changes REQUIRE:
-1. Explicit user approval
-2. A migration plan
-3. An explanation of impact
-
-The AI MUST NOT modify the Prisma schema silently.
+- Prisma schema at `apps/api/prisma/schema.prisma` is single source of truth
+- ANY schema change = breaking change
+- Requires: explicit approval + migration plan + impact analysis (data, code, rollback)
+- **NEVER modify schema silently**
 
 ---
 
 ## 5. Authentication & Authorization (STRICT)
 
-- Better Auth is the authoritative authentication system
-- The AI MUST use Better Auth primitives and patterns
-- Authorization logic MUST live in:
-  - GraphQL guards
-  - dedicated authorization services
-
-Forbidden:
-- Rolling custom JWT logic
-- Mixing auth strategies
-- Client-only auth enforcement
-- Hardcoded roles or permissions
-
-Auth is security-critical. Assume mistakes are expensive.
+- Better Auth is the ONLY authentication system
+- Authorization in GraphQL guards + dedicated services
+- **Forbidden**: Custom JWT logic, mixed strategies, client-only auth, hardcoded roles
 
 ---
 
-## 6. Coding Conventions (MANDATORY)
+## 6. Testing Requirements (MANDATORY)
 
-### General
-- TypeScript strict mode
-- No `any` unless justified and documented
-- Explicit types for public APIs
-- Functions should do one thing well
+**Tests REQUIRED for**: Business logic, GraphQL resolvers, auth guards, complex utilities
 
-### NestJS / API
-- Resolvers are thin
-- Business logic lives in services
-- Prisma access via dedicated services
-- **ESM Imports**: Use `.js` extensions for all local file imports (e.g., `import { Foo } from './foo.js'`).
+**Framework**: Jest + React Testing Library + Supertest  
+**Coverage Target**: 70%+ on business logic  
+**Location**: Co-located (`*.spec.ts`, `*.test.tsx`)
 
-### Next.js / Web
-- Prefer server-side data fetching
-- Avoid over-fetching in layouts
-- Keep client bundles small
+```typescript
+// Good ✅
+it('should create user with valid email', async () => {
+  const userData = { email: 'test@example.com' };
+  const result = await service.createUser(userData);
+  expect(result.email).toBe(userData.email);
+});
 
----
-
-## 7. Change Size & Clarification Rules
-
-The AI MUST STOP and ASK before:
-- Large refactors
-- Introducing new libraries
-- Adding global state solutions
-- Modifying authentication or database layers
-- Changing shared packages
-
-Small, isolated, reversible changes may proceed without confirmation.
+// Bad ❌
+it('works', async () => {
+  expect(await service.doStuff()).toBeTruthy();
+});
+```
 
 ---
 
-## 8. Forbidden Global Actions
+## 7. Coding Conventions (MANDATORY)
 
-The AI MUST NEVER:
-- Invent features or requirements
-- Add libraries “for convenience”
-- Rewrite files wholesale unless instructed
-- Remove existing behavior silently
-- Change configuration files casually
-- Assume business rules
+**General**: TypeScript strict, no `any` (unless documented), explicit types for public APIs, single responsibility
 
----
+**Code Limits - STOP and refactor when exceeded**:
+- Files: 300 lines
+- Functions: 50 lines
+- Complexity: 10
+- Nesting: 3 levels
+- Class methods: 10
 
-## 9. Development Workflow (REFERENCE)
+**API**: Thin resolvers, business logic in services, Prisma via repositories, one concern per file
 
-- Start all apps: `pnpm dev`
-- Database migrations: `pnpm prisma migrate dev`
-- Linting: `pnpm lint`
-- Type checks: `pnpm check-types`
-- **Commits**: Create a descriptive git commit message for copy and pasting after completing each task or significant change.
-
-Suggested workflows MUST respect these commands.
+**Web**: Server-side fetching, minimal client bundles, Server Components default
 
 ---
 
-## 10. Rules File Governance
+## 8. Change Approval Thresholds (ENFORCED)
 
-- This file may be modified ONLY with explicit approval
-- Proposed changes MUST be explained before application
-- The AI may suggest improvements but MUST NOT apply them automatically
+**STOP and ASK if ANY apply**:
+
+**Size**: >3 files OR >150 lines OR adding/removing modules OR restructuring
+
+**Architecture**: New patterns, data flow changes, middleware/interceptors, error handling changes
+
+**Technology**: New packages, major updates, config changes (TS, ESLint, build)
+
+**Critical**: Database schema, auth/authz, GraphQL schema, shared packages, env vars
+
+**"Inventing Features" Examples**: Pagination, caching, admin endpoints, logging frameworks, background jobs (when not requested)
+
+Small, isolated changes (typos, helpers, style adjustments) may proceed.
 
 ---
 
-## 11. Guiding Principle
+## 9. Clarification Protocol
 
-This codebase is expected to:
-- scale in complexity
-- onboard multiple developers
-- run in production
+When stopping:
+1. **State**: "You asked me to [summary]"
+2. **Explain**: "Requires approval because [reason]"
+3. **Options**: Present 2-3 with pros/cons/effort
+4. **Recommend**: "I suggest [X] because [Y]"
+5. **Wait**: "How would you like to proceed?"
 
-Clarity beats cleverness.  
-Consistency beats novelty.  
-Correctness beats speed.
+**If mid-task**: Summarize completed work, list remaining steps, suggest next action.
+
+---
+
+## 10. Dependency Management
+
+**Require Approval**: Major updates, new deps, removals, API changes
+
+**May Proceed (notify)**: Security patches, backward-compatible minors
+
+**Critical Security**: Update immediately, notify, document, provide rollback
+
+---
+
+## 11. Git Commits (Conventional Format)
+
+```
+<type>(<scope>): <description>
+
+Types: feat, fix, refactor, docs, style, test, chore, perf
+
+Examples:
+feat(api): add user profile resolver
+fix(web): resolve Apollo cache issue
+chore: update security patches
+```
+
+After each task, provide: commit message, files changed, impact summary.
+
+---
+
+## 12. Error Correction Protocol
+
+If unauthorized change:
+1. **Acknowledge**: "I violated [rule] by [action]"
+2. **Revert**: Provide `git checkout HEAD -- file` or `git revert <hash>`
+3. **Explain**: What went wrong and why
+4. **Propose**: Correct approach with approval request
+
+---
+
+## 13. Forbidden Actions
+
+**NEVER**: Invent features, add libs without approval, rewrite files unprompted, remove behavior silently, change configs casually, assume business rules, premature optimization, verbose obvious comments, create premature abstractions
+
+---
+
+## 14. Development Workflow
+
+```bash
+pnpm dev                    # Start all apps
+pnpm prisma migrate dev     # Run migrations
+pnpm prisma generate        # Generate client
+pnpm test                   # Run tests
+pnpm test:coverage          # Coverage report
+pnpm lint                   # Lint code
+pnpm check-types            # Type check
+pnpm build                  # Production build
+```
+
+**Workflow**: Pull → install → migrate → dev → code → test → type-check → lint → commit → push
+
+---
+
+## 15. Quick Checklist
+
+Before changes:
+- [ ] ≤3 files, ≤150 lines
+- [ ] No new packages
+- [ ] No schema/auth changes
+- [ ] Following existing patterns
+- [ ] Tests included (if required)
+- [ ] No `any` without docs
+- [ ] `.js` imports (api only)
+- [ ] Commit message ready
+
+**If uncertain → STOP and ASK**
+
+---
+
+## 16. Guiding Principles
+
+This codebase must scale, onboard developers, and run in production for years.
+
+**Clarity > Cleverness** | **Consistency > Novelty** | **Correctness > Speed**  
+**Simplicity > Features** | **Explicit > Implicit**
+
+---
+
+**v2.0** | **2026-01-14**
