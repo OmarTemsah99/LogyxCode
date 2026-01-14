@@ -188,7 +188,7 @@ The AI MUST NEVER:
 - Database migrations: `pnpm prisma migrate dev`
 - Linting: `pnpm lint`
 - Type checks: `pnpm check-types`
-- **Commits**: Create a descriptive git commit after completing each task or significant change.
+- **Commits**: Create a descriptive git commit message for copy and pasting after completing each task or significant change.
 
 Suggested workflows MUST respect these commands.
 

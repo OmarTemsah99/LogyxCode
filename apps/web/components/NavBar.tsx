@@ -15,7 +15,7 @@ const NavBar = () => {
     <nav className="w-full h-16 flex items-center justify-between px-6 border-b">
       {/* Left: Logo and Brand Name */}
       <Link href="/" className="flex items-center gap-4">
-        <LogyxCodeLogo size={40} color="#6300ff" />
+        <LogyxCodeLogo size={40} className="text-violet-500" />
         <span className="font-bold text-xl tracking-tight">LogyxCode</span>
       </Link>
 
@@ -25,7 +25,7 @@ const NavBar = () => {
           <Link
             key={item}
             href="#"
-            className="text-md font-medium text-violet-500 hover:text-gray-400 transition-colors"
+            className="text-md font-medium text-violet-500 hover:text-violet-600 transition-colors"
           >
             {item}
           </Link>
@@ -40,11 +40,11 @@ const NavBar = () => {
         ) : (
           <>
             <Button asChild variant={'outline'}>
-              <Link href="/login">Log In</Link>
+              <Link href="/login">Sign In</Link>
             </Button>
             <Button
               asChild
-              className="bg-[#6300ff] hover:bg-[#5200d6] text-white font-semibold"
+              className="bg-violet-500 hover:bg-violet-600 text-white font-semibold"
             >
               <Link href="/register">Get Started</Link>
             </Button>
