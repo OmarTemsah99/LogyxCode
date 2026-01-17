@@ -92,7 +92,7 @@ export function LoginForm({
                   </FieldLabel>
                   <a
                     href="#"
-                    className="ml-auto inline-block text-sm underline-offset-4 hover:underline"
+                    className="ml-auto inline-block text-sm underline-offset-4 hover:text-primary hover:underline"
                   >
                     Forgot your password?
                   </a>

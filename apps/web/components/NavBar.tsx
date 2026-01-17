@@ -17,7 +17,7 @@ const NavBar = () => {
       <Link href="/" className="flex items-center gap-2">
         <LogyxCodeLogo size={40} className="text-primary" />
         <span className="font-bold text-xl tracking-tight text-primary">
-          logyxCode
+          logyxCode_
         </span>
       </Link>
 
