@@ -71,7 +71,9 @@ export function SignupForm({
           <form onSubmit={handleSubmit}>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="name">Name (optional)</FieldLabel>
+                <FieldLabel htmlFor="name" className="font-bold">
+                  Name (optional)
+                </FieldLabel>
                 <Input
                   id="name"
                   type="text"
@@ -81,7 +83,9 @@ export function SignupForm({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <FieldLabel htmlFor="email" className="font-bold">
+                  Email
+                </FieldLabel>
                 <Input
                   id="email"
                   type="email"
@@ -92,7 +96,13 @@ export function SignupForm({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <FieldLabel
+                  htmlFor="password"
+                  title="Password"
+                  className="font-bold"
+                >
+                  Password
+                </FieldLabel>
                 <Input
                   id="password"
                   type="password"
@@ -139,7 +149,7 @@ export function SignupForm({
                   Already have an account?{' '}
                   <a
                     href="/login"
-                    className="underline underline-offset-4 hover:text-primary"
+                    className="underline underline-offset-4 hover:text-primary font-medium"
                   >
                     Login
                   </a>

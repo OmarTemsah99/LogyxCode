@@ -69,7 +69,9 @@ export function LoginForm({
           <form onSubmit={handleSubmit}>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <FieldLabel htmlFor="email" className="font-bold">
+                  Email
+                </FieldLabel>
                 <Input
                   id="email"
                   type="email"
@@ -81,7 +83,13 @@ export function LoginForm({
               </Field>
               <Field>
                 <div className="flex items-center">
-                  <FieldLabel htmlFor="password">Password</FieldLabel>
+                  <FieldLabel
+                    htmlFor="password"
+                    title="Password"
+                    className="font-bold"
+                  >
+                    Password
+                  </FieldLabel>
                   <a
                     href="#"
                     className="ml-auto inline-block text-sm underline-offset-4 hover:underline"
@@ -134,7 +142,7 @@ export function LoginForm({
                   Don&apos;t have an account?{' '}
                   <a
                     href="/signup"
-                    className="underline underline-offset-4 hover:text-primary"
+                    className="underline underline-offset-4 hover:text-primary font-medium"
                   >
                     Sign up
                   </a>

@@ -78,109 +78,119 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Light mode (Indigo-500 primary)                                     */
+/* Light mode                                                          */
 /* ------------------------------------------------------------------ */
 
 :root {
   --radius: 0.625rem;
 
-  /* Neutrals */
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Neutrals - Using your custom palette */
+  --background: #fbfbfb; /* Light background using --copy */
+  --foreground: #18181b; /* Using --background as foreground for light mode */
 
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card: #ffffff; /* White for cards in light mode */
+  --card-foreground: #18181b; /* --background */
 
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
 
-  /* 🔵 Primary — equivalent to indigo-500 */
-  --primary: oklch(0.63 0.22 264);
-  --primary-foreground: oklch(0.985 0 0);
+  /* Primary colors from your palette */
+  --primary: #3f51b5;
+  --primary-foreground: #f7f8fc; /* --primary-content */
 
-  /* Secondary & muted */
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
+  /* Secondary colors */
+  --secondary: #683fb5;
+  --secondary-foreground: #f9f7fc; /* --secondary-content */
 
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* Muted colors */
+  --muted: #f5f5f5; /* Slightly lighter than background */
+  --muted-foreground: #9fa1ac; /* --copy-lighter */
 
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --accent: #f5f5f5;
+  --accent-foreground: #18181b; /* --background */
 
-  /* Semantic */
-  --destructive: oklch(0.577 0.245 27.325);
+  /* Semantic colors from your palette */
+  --destructive: #b53f3f; /* --error */
+  --destructive-foreground: #fcf7f7; /* --error-content */
 
-  /* Borders & focus */
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.63 0.22 264);
+  /* Borders & inputs */
+  --border: #d6d7dc; /* --copy-light for light borders */
+  --input: #ffffff;
+  --ring: #3f51b5; /* --primary */
 
-  /* Charts (unchanged) */
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  /* Charts - keeping original for consistency */
+  --chart-1: #3fb53f; /* --success */
+  --chart-2: #b5b53f; /* --warning */
+  --chart-3: #3f51b5; /* --primary */
+  --chart-4: #683fb5; /* --secondary */
+  --chart-5: #b53f3f; /* --error */
 
   /* Sidebar */
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.63 0.22 264);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.63 0.22 264);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #3f51b5;
+  --sidebar-primary-foreground: #f7f8fc;
+  --sidebar-accent: #f5f5f5;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #d6d7dc;
+  --sidebar-ring: #3f51b5;
 }
 
 /* ------------------------------------------------------------------ */
-/* Dark mode (Indigo tuned for dark surfaces)                          */
+/* Dark mode                                                           */
 /* ------------------------------------------------------------------ */
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
+  /* Using your custom dark palette */
+  --background: #18181b;
+  --foreground: #fbfbfb; /* --copy */
 
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
+  --card: #232429; /* --foreground from your palette */
+  --card-foreground: #fbfbfb;
 
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
+  --popover: #232429;
+  --popover-foreground: #fbfbfb;
 
-  /* 🔵 Primary — dark-mode indigo */
-  --primary: oklch(0.74 0.18 264);
-  --primary-foreground: oklch(0.18 0 0);
+  /* Primary with lighter variant for dark mode */
+  --primary: #606fc7; /* --primary-light */
+  --primary-foreground: #f7f8fc; /* --primary-content */
 
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
+  /* Secondary with lighter variant */
+  --secondary: #8460c7; /* --secondary-light */
+  --secondary-foreground: #f9f7fc; /* --secondary-content */
 
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  /* Muted colors for dark mode */
+  --muted: #232429; /* --foreground */
+  --muted-foreground: #9fa1ac; /* --copy-lighter */
 
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --accent: #3b3c45; /* --border */
+  --accent-foreground: #fbfbfb; /* --copy */
 
-  --destructive: oklch(0.704 0.191 22.216);
+  /* Semantic colors */
+  --destructive: #b53f3f; /* --error */
+  --destructive-foreground: #fcf7f7; /* --error-content */
 
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.74 0.18 264);
+  /* Borders & inputs */
+  --border: #3b3c45; /* Your custom --border */
+  --input: #232429; /* --foreground */
+  --ring: #606fc7; /* --primary-light */
 
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
+  /* Charts adjusted for dark mode */
+  --chart-1: #3fb53f; /* --success */
+  --chart-2: #b5b53f; /* --warning */
+  --chart-3: #606fc7; /* --primary-light */
+  --chart-4: #8460c7; /* --secondary-light */
+  --chart-5: #b53f3f; /* --error */
 
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.74 0.18 264);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.74 0.18 264);
+  /* Sidebar */
+  --sidebar: #232429;
+  --sidebar-foreground: #fbfbfb;
+  --sidebar-primary: #606fc7;
+  --sidebar-primary-foreground: #f7f8fc;
+  --sidebar-accent: #3b3c45;
+  --sidebar-accent-foreground: #fbfbfb;
+  --sidebar-border: #3b3c45;
+  --sidebar-ring: #606fc7;
 }
 
 /* ------------------------------------------------------------------ */
@@ -213,5 +223,48 @@
 
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Additional utility classes for your custom colors                   */
+/* ------------------------------------------------------------------ */
+
+@layer utilities {
+  .bg-primary-dark {
+    background-color: var(--primary-dark);
+  }
+  .bg-primary-light {
+    background-color: var(--primary-light);
+  }
+  .bg-secondary-dark {
+    background-color: var(--secondary-dark);
+  }
+  .bg-secondary-light {
+    background-color: var(--secondary-light);
+  }
+  .text-copy-light {
+    color: var(--copy-light);
+  }
+  .text-copy-lighter {
+    color: var(--copy-lighter);
+  }
+  .bg-success {
+    background-color: var(--success);
+  }
+  .bg-warning {
+    background-color: var(--warning);
+  }
+  .bg-error {
+    background-color: var(--error);
+  }
+  .text-success-content {
+    color: var(--success-content);
+  }
+  .text-warning-content {
+    color: var(--warning-content);
+  }
+  .text-error-content {
+    color: var(--error-content);
   }
 }

@@ -2,12 +2,6 @@
 trigger: always_on
 ---
 
----
-trigger: always_on
-glob: "**/*"
-description: "Authoritative AI rules, project context, and coding constraints for LogyxCode."
----
-
 # LogyxCode – Project Context & AI Rules
 
 ## 0. Rule Authority (READ FIRST)
@@ -183,6 +177,31 @@ chore: update security patches
 ```
 
 After each task, provide: commit message, files changed, impact summary.
+
+## Task Completion Contract (MANDATORY)
+
+A "task" is considered complete when the AI:
+- Provides code intended to be committed, OR
+- Modifies or creates files (explicitly or implicitly), OR
+- States that implementation is finished
+
+WHEN a task is complete, the response MUST end with:
+
+--- 
+### Commit Message
+<conventional commit>
+
+### Files Changed
+- path/to/file.ts
+
+### Impact Summary
+<concise summary>
+---
+
+If no files were changed, the AI MUST still provide:
+- Commit Message: "chore: no-op (analysis only)"
+- Files Changed: "none"
+- Impact Summary: explanation
 
 ---
 
