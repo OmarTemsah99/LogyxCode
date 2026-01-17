@@ -202,6 +202,14 @@
   body {
     max-width: 100vw;
     overflow-x: hidden;
+    font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-fira-code), ui-monospace, monospace;
   }
 
   a {

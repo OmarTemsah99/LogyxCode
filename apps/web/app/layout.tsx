@@ -1,17 +1,20 @@
 import type { Metadata } from 'next';
-import localFont from 'next/font/local';
+import { Space_Grotesk, Fira_Code } from 'next/font/google';
 import './globals.css';
 import { ApolloWrapper } from '../lib/apollo-wrapper';
 import { ThemeProvider } from '@/components/theme-provider';
 import Squares from '@/components/Squares';
 
-const geistSans = localFont({
-  src: './fonts/GeistVF.woff',
-  variable: '--font-geist-sans',
+const spaceGrotesk = Space_Grotesk({
+  subsets: ['latin'],
+  variable: '--font-space-grotesk',
+  display: 'swap',
 });
-const geistMono = localFont({
-  src: './fonts/GeistMonoVF.woff',
-  variable: '--font-geist-mono',
+
+const firaCode = Fira_Code({
+  subsets: ['latin'],
+  variable: '--font-fira-code',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
@@ -26,7 +29,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className={`${spaceGrotesk.variable} ${firaCode.variable}`}>
         <ApolloWrapper>
           <ThemeProvider
             attribute="class"
