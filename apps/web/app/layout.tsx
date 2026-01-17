@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { ApolloWrapper } from '../lib/apollo-wrapper';
 import { ThemeProvider } from '@/components/theme-provider';
+import Squares from '@/components/Squares';
 
 const geistSans = localFont({
   src: './fonts/GeistVF.woff',
@@ -33,6 +34,7 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
+            <Squares speed={0.2} direction="diagonal" />
             {children}
           </ThemeProvider>
         </ApolloWrapper>

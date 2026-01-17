@@ -19,7 +19,7 @@ const ProfileContainer = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Avatar className="cursor-pointer">
+        <Avatar className="cursor-pointer h-10 w-10">
           <AvatarImage
             src={session?.user?.image || ''}
             alt={session?.user?.name || ''}

@@ -3,7 +3,7 @@ import NavBar from '@/components/NavBar';
 
 const HomePage = () => {
   return (
-    <div className="w-full flex flex-col gap-2 mx-auto">
+    <div className="flex flex-col min-h-screen">
       <NavBar />
       <div>HomePage</div>
     </div>

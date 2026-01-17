@@ -12,10 +12,10 @@ const NavBar = () => {
   const { data: session } = useSession();
 
   return (
-    <nav className="w-full h-16 flex items-center justify-between px-6 border-b bg-background">
+    <nav className="w-full h-14 flex items-center justify-between px-6 border-b bg-background">
       {/* Left: Logo and Brand */}
       <Link href="/" className="flex items-center gap-2">
-        <LogyxCodeLogo size={50} className="text-primary" />
+        <LogyxCodeLogo size={40} className="text-primary" />
         <span className="font-bold text-xl tracking-tight text-primary">
           logyxCode
         </span>
@@ -24,10 +24,15 @@ const NavBar = () => {
       {/* Center: Navigation */}
       <div className="hidden md:flex items-center gap-8">
         {['Features', 'Pricing', 'Docs'].map((item) => (
-          <Button key={item} asChild variant="link">
+          <Button
+            key={item}
+            asChild
+            variant="link"
+            className="text-sm font-bold"
+          >
             <Link
               href="#"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="text-muted-foreground hover:text-foreground transition-colors"
             >
               {item}
             </Link>
