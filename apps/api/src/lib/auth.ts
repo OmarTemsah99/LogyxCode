@@ -20,13 +20,24 @@ function getAuthPrismaClient() {
   // Parse the DATABASE_URL
   const dbUrl = new URL(databaseUrl);
 
+  // Supabase requires SSL connections
+  // For Supabase, SSL should be enabled with rejectUnauthorized: false by default
+  // to allow self-signed certificates (common with Supabase)
+  // Set DATABASE_SSL_REJECT_UNAUTHORIZED=true to enforce certificate validation
+  const sslEnabled = process.env.DATABASE_SSL !== 'false';
+  const sslConfig = sslEnabled
+    ? {
+        rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true',
+      }
+    : false;
+
   const pool = new Pool({
     user: dbUrl.username,
     password: dbUrl.password,
     host: dbUrl.hostname,
     port: parseInt(dbUrl.port),
     database: dbUrl.pathname.slice(1),
-    ssl: process.env.DATABASE_SSL === 'true',
+    ssl: sslConfig,
     max: parseInt(process.env.DATABASE_POOL_MAX || '20'),
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
