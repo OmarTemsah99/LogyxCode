@@ -34,7 +34,8 @@ export class PrismaService
     const sslEnabled = process.env.DATABASE_SSL !== 'false';
     const sslConfig = sslEnabled
       ? {
-          rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true',
+          rejectUnauthorized:
+            process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true',
         }
       : false;
 

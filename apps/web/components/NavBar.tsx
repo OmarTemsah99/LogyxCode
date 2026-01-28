@@ -13,25 +13,29 @@ const NavBar = () => {
 
   return (
     <nav className="w-full flex items-center justify-center h-14 px-6 border-b bg-background">
-      <div className='w-full max-w-7xl flex items-center justify-between'>
+      <div className="w-full max-w-7xl flex items-center justify-between">
         {/* Left: Logo and Brand */}
         <Link href="/" className="flex items-center gap-2 group">
-          <LogyxCodeLogo size={40} className="
+          <LogyxCodeLogo
+            size={36}
+            className="
       text-primary
     transition-transform duration-200 ease-out
     group-hover:scale-110
     origin-left
-  " />
-          <span className="
+  "
+          />
+          <span
+            className="
     font-bold text-xl tracking-tight text-primary
     transition-transform duration-200 ease-out
     group-hover:scale-110
     origin-left
-  ">
+  "
+          >
             logyxCode_
           </span>
         </Link>
-
 
         {/* Center: Navigation */}
         <div className="hidden md:flex items-center gap-8">
