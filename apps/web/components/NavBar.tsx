@@ -73,7 +73,7 @@ const NavBar = () => {
                 </Link>
               </Button>
 
-              <Button asChild variant="default">
+              <Button asChild variant="solid">
                 <Link href="/signup">Get Started</Link>
               </Button>
             </>

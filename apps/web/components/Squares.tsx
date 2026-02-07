@@ -23,7 +23,7 @@ const Squares: React.FC<SquaresProps> = ({
   speed = 1,
   borderColor = 'rgba(153, 153, 153, 0.05)',
   squareSize = 40,
-  hoverFillColor = 'rgba(96, 111, 199, 0.5)',
+  hoverFillColor = '#6155F5',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const requestRef = useRef<number | null>(null);
@@ -62,7 +62,7 @@ const Squares: React.FC<SquaresProps> = ({
           if (
             hoveredSquareRef.current &&
             Math.floor((x - startX) / squareSize) ===
-              hoveredSquareRef.current.x &&
+            hoveredSquareRef.current.x &&
             Math.floor((y - startY) / squareSize) === hoveredSquareRef.current.y
           ) {
             ctx.fillStyle = hoverFillColor;
