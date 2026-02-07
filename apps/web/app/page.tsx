@@ -5,7 +5,7 @@ import FeaturesSection from '@/components/home/FeaturesSection';
 
 const HomePage = () => {
   return (
-    <div className="flex flex-col h-full min-h-[calc(100vh-56px)] items-center gap-10 pt-14">
+    <div className="flex flex-col h-full min-h-[calc(100vh-56px)] items-center gap-10 py-14">
       <div className="flex flex-col items-center justify-center h-full">
         <h1 className="flex flex-col items-center font-display text-5xl md:text-7xl font-bold tracking-tight mb-6 mt-20 leading-[1.1]">
           <span>The Collaborative OS</span>

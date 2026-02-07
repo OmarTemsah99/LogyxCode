@@ -31,7 +31,7 @@ const features = [
 
 const FeaturesSection = () => {
   return (
-    <section className="w-full max-w-7xl flex flex-col items-center justify-center gap-10 p-6">
+    <section className="w-full max-w-7xl flex flex-col items-center justify-center gap-10">
       <div className="text-center">
         <h2 className="text-3xl md:text-5xl font-bold tracking-tight">
           Built for the modern <span className="text-primary">workflow_</span>
