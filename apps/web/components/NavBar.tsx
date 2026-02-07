@@ -12,7 +12,7 @@ const NavBar = () => {
   const { data: session } = useSession();
 
   return (
-    <nav className="w-full flex items-center justify-center h-14 px-6 border-b bg-background">
+    <nav className="fixed top-0 z-50 w-full flex items-center justify-center h-14 px-6 border-b bg-background/80 backdrop-blur-md">
       <div className="w-full max-w-7xl flex items-center justify-between">
         {/* Left: Logo and Brand */}
         <Link href="/" className="flex items-center gap-2 group">
