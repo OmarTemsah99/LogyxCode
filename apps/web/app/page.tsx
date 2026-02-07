@@ -20,8 +20,8 @@ const HomePage = () => {
           notes in a secure and private environment.
         </p>
         <div className="flex gap-4 mt-6">
-          <Button size={'lg'}>Get Started for free</Button>
-          <Button size={'lg'} variant={'bordered'}>Learn More</Button>
+          <Button radius={'sm'} size={'lg'}>Get Started for free</Button>
+          <Button radius={'sm'} size={'lg'} variant={'bordered'}>Learn More</Button>
         </div>
       </div>
       <Image
