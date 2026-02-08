@@ -2,14 +2,26 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useSession } from '@/lib/auth-client';
+import { useSession, signOut } from '@/lib/auth-client';
 import ProfileContainer from './NavBar/ProfileContainer';
 import LogyxCodeLogo from './logyxCodeLogo';
 import { Button } from './ui/button';
 import { ModeToggle } from './ui/ModeToggle';
+import { Menu } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { useRouter } from 'next/navigation';
 
 const NavBar = () => {
   const { data: session } = useSession();
+  const router = useRouter();
 
   return (
     <nav className="fixed top-0 z-50 w-full flex items-center justify-center h-14 px-6 border-b bg-background/80 backdrop-blur-md">
@@ -60,24 +72,115 @@ const NavBar = () => {
         <div className="flex items-center gap-4">
           <ModeToggle />
 
-          {session ? (
-            <ProfileContainer />
-          ) : (
-            <>
-              <Button asChild variant="outline">
-                <Link
-                  href="/login"
-                  className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  Sign In
-                </Link>
-              </Button>
+          {/* Mobile Menu */}
+          <div className="md:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon">
+                  <Menu className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {session && (
+                  <>
+                    <DropdownMenuLabel>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage
+                            src={session?.user?.image || ''}
+                            alt={session?.user?.name || ''}
+                          />
+                          <AvatarFallback>
+                            {session?.user?.name?.[0] || 'U'}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex flex-col">
+                          <span className="truncate max-w-30">
+                            {session?.user?.name}
+                          </span>
+                          <span className="text-xs font-normal text-muted-foreground truncate max-w-30">
+                            {session?.user?.email}
+                          </span>
+                        </div>
+                      </div>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                {['Features', 'Pricing', 'Docs'].map((item) => (
+                  <DropdownMenuItem key={item} asChild>
+                    <Link href="#" className="w-full cursor-pointer">
+                      {item}
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+                {!session && (
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link href="/login" className="w-full cursor-pointer">
+                        Sign In
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/signup" className="w-full cursor-pointer">
+                        Get Started
+                      </Link>
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {session && (
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link href="/dashboard" className="w-full cursor-pointer">
+                        Dashboard
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/profile" className="w-full cursor-pointer">
+                        Profile
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="cursor-pointer"
+                      onClick={async () => {
+                        await signOut({
+                          fetchOptions: {
+                            onSuccess: () => {
+                              router.push('/login');
+                            },
+                          },
+                        });
+                      }}
+                    >
+                      Sign Out
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
 
-              <Button asChild variant="solid">
-                <Link href="/signup">Get Started</Link>
-              </Button>
-            </>
-          )}
+          <div className="hidden md:flex items-center gap-4">
+            {session ? (
+              <ProfileContainer />
+            ) : (
+              <>
+                <Button asChild variant="outline">
+                  <Link
+                    href="/login"
+                    className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    Sign In
+                  </Link>
+                </Button>
+
+                <Button asChild variant="solid">
+                  <Link href="/signup">Get Started</Link>
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </nav>

@@ -17,7 +17,7 @@ const ProfileContainer = () => {
   const router = useRouter();
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Avatar className="cursor-pointer h-10 w-10">
           <AvatarImage

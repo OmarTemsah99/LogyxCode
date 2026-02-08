@@ -2,12 +2,13 @@ import React from 'react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import FeaturesSection from '@/components/home/FeaturesSection';
+import MacWindow from '@/components/MacWindow';
 
 const HomePage = () => {
   return (
-    <div className="flex flex-col h-full min-h-[calc(100vh-56px)] items-center gap-10 py-14">
+    <div className="w-full max-w-7xl mx-auto flex flex-col h-full min-h-[calc(100vh-56px)] items-center gap-10 py-14 px-6 lg:px-0">
       <div className="flex flex-col items-center justify-center h-full">
-        <h1 className="flex flex-col items-center font-display text-5xl md:text-7xl font-bold tracking-tight mb-6 mt-20 leading-[1.1]">
+        <h1 className="flex flex-col items-center font-display text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight mb-6 mt-10 md:mt-20 leading-[1.1] text-center">
           <span>The Collaborative OS</span>
           <span className="text-primary">for Developers_</span>
         </h1>
@@ -25,7 +26,18 @@ const HomePage = () => {
           </Button>
         </div>
       </div>
-      <Image src="/AppPreviewImage.png" alt="Hero" width={1000} height={1000} />
+      <div className="relative w-full aspect-video">
+        <MacWindow>
+          <Image
+            src="/Frame.webp"
+            alt="App preview"
+            width={1920}
+            height={1080}
+            priority
+            className="object-cover"
+          />
+        </MacWindow>
+      </div>
       <FeaturesSection />
     </div>
   );
