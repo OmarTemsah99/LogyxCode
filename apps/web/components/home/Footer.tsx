@@ -29,9 +29,9 @@ const Footer = () => {
   return (
     <footer className="w-full mt-24 border-t bg-card/50 backdrop-blur-sm">
       <div className="max-w-7xl mx-auto px-6 py-12 md:py-20">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 md:gap-8">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-12 md:gap-8">
           {/* Brand Section */}
-          <div className="md:col-span-1 flex flex-col gap-4">
+          <div className="col-span-2 md:col-span-1 flex flex-col gap-4">
             <Link href="/" className="flex items-center gap-2 group w-fit">
               <LogyxCodeLogo
                 size={32}
