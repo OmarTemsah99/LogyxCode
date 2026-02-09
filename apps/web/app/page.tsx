@@ -64,7 +64,7 @@ const HomePage = () => {
       {/* Social Proof */}
       <SocialProofSection />
 
-      {/* Final CTA */}
+      {/* CTA */}
       <CTASection />
     </div>
   );

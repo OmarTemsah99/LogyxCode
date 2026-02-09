@@ -1,0 +1,125 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import LogyxCodeLogo from '@/components/logyxCodeLogo';
+import { Separator } from '@/components/ui/separator';
+
+const footerLinks = {
+  product: [
+    { label: 'Features', href: '#' },
+    { label: 'Pricing', href: '#' },
+    { label: 'Roadmap', href: '#' },
+    { label: 'Documentation', href: '#' },
+  ],
+  company: [
+    { label: 'About', href: '#' },
+    { label: 'Blog', href: '#' },
+    { label: 'GitHub', href: 'https://github.com/OmarTemsah99/LogyxCode' },
+    { label: 'Careers', href: '#' },
+  ],
+  legal: [
+    { label: 'Privacy', href: '#' },
+    { label: 'Terms', href: '#' },
+    { label: 'Security', href: '#' },
+  ],
+};
+
+const Footer = () => {
+  return (
+    <footer className="w-full mt-24 border-t bg-card/50 backdrop-blur-sm">
+      <div className="max-w-7xl mx-auto px-6 py-12 md:py-20">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 md:gap-8">
+          {/* Brand Section */}
+          <div className="md:col-span-1 flex flex-col gap-4">
+            <Link href="/" className="flex items-center gap-2 group w-fit">
+              <LogyxCodeLogo
+                size={32}
+                className="text-primary transition-transform duration-200 group-hover:scale-110"
+              />
+              <span className="font-bold text-xl tracking-tight text-primary">
+                logyxCode_
+              </span>
+            </Link>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              The developer-first knowledge system. Local-first, encrypted, and
+              designed for systems thinking.
+            </p>
+          </div>
+
+          {/* Links Sections */}
+          <div className="flex flex-col gap-4">
+            <h4 className="font-bold text-sm uppercase tracking-wider">
+              Product
+            </h4>
+            <ul className="flex flex-col gap-2">
+              {footerLinks.product.map((link) => (
+                <li key={link.label}>
+                  <Link
+                    href={link.href}
+                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <h4 className="font-bold text-sm uppercase tracking-wider">
+              Company
+            </h4>
+            <ul className="flex flex-col gap-2">
+              {footerLinks.company.map((link) => (
+                <li key={link.label}>
+                  <Link
+                    href={link.href}
+                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <h4 className="font-bold text-sm uppercase tracking-wider">
+              Legal
+            </h4>
+            <ul className="flex flex-col gap-2">
+              {footerLinks.legal.map((link) => (
+                <li key={link.label}>
+                  <Link
+                    href={link.href}
+                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <Separator className="my-12 opacity-50" />
+
+        <div className="flex flex-col md:flex-row justify-between items-center gap-6">
+          <p className="text-xs text-muted-foreground">
+            © {new Date().getFullYear()} LogyxCode. All rights reserved. Built
+            with precision for the systems-minded.
+          </p>
+          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-green-500" />
+              All systems operational
+            </span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+export default Footer;
