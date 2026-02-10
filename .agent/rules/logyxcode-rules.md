@@ -23,7 +23,7 @@ The AI MUST re-read this file before every response and planned action.
 
 This is a production-oriented, long-lived repository. Prefer boring, maintainable solutions over clever ones.
 
-**Boring ✅**: `array.filter().map()`, clear if/else, standard patterns  
+**Boring ✅**: `array.filter().map()`, clear if/else, standard patterns
 **Clever ❌**: Recursive reduce with memoization, chained ternaries, bitwise operations
 
 ---
@@ -32,10 +32,9 @@ This is a production-oriented, long-lived repository. Prefer boring, maintainabl
 
 ```
 apps/
-  web/ → Next.js frontend
+  web/ → Next.js frontend (includes components/ui/ for ShadCn UI)
   api/ → NestJS backend
 packages/
-  ui/ → Shared UI (ShadCn UI)
   api/ → Shared API types
   eslint-config/, typescript-config/, jest-config/
 ```
@@ -47,17 +46,20 @@ packages/
 ## 3. Technology Stack (LOCKED)
 
 ### apps/web
+
 Next.js 16, React 19, TypeScript (strict), TailwindCSS v4, Apollo Client, Better Auth, Jest
 
 **Rules**: Server Components default. GraphQL only (no REST). No global state libs without approval.
 
 ### apps/api
+
 NestJS 11, GraphQL (Apollo), PostgreSQL, Prisma (MANDATORY), Better Auth, Jest
 
 **Critical Import Rule**: ALL local imports MUST use `.js` extensions
+
 ```typescript
-import { UserService } from './user.service.js'  // ✅
-import { UserService } from './user.service'      // ❌
+import { UserService } from './user.service.js'; // ✅
+import { UserService } from './user.service'; // ❌
 ```
 
 **Forbidden**: REST endpoints, SQL bypassing Prisma, alternative auth systems
@@ -110,6 +112,7 @@ it('works', async () => {
 **General**: TypeScript strict, no `any` (unless documented), explicit types for public APIs, single responsibility
 
 **Code Limits - STOP and refactor when exceeded**:
+
 - Files: 300 lines
 - Functions: 50 lines
 - Complexity: 10
@@ -143,6 +146,7 @@ Small, isolated changes (typos, helpers, style adjustments) may proceed.
 ## 9. Clarification Protocol
 
 When stopping:
+
 1. **State**: "You asked me to [summary]"
 2. **Explain**: "Requires approval because [reason]"
 3. **Options**: Present 2-3 with pros/cons/effort
@@ -181,24 +185,29 @@ After each task, provide: commit message, files changed, impact summary.
 ## Task Completion Contract (MANDATORY)
 
 A "task" is considered complete when the AI:
+
 - Provides code intended to be committed, OR
 - Modifies or creates files (explicitly or implicitly), OR
 - States that implementation is finished
 
 WHEN a task is complete, the response MUST end with:
 
---- 
+---
+
 ### Commit Message
+
 <conventional commit>
 
 ### Files Changed
+
 - path/to/file.ts
 
 ### Impact Summary
-<concise summary>
----
+
+## <concise summary>
 
 If no files were changed, the AI MUST still provide:
+
 - Commit Message: "chore: no-op (analysis only)"
 - Files Changed: "none"
 - Impact Summary: explanation
@@ -208,6 +217,7 @@ If no files were changed, the AI MUST still provide:
 ## 12. Error Correction Protocol
 
 If unauthorized change:
+
 1. **Acknowledge**: "I violated [rule] by [action]"
 2. **Revert**: Provide `git checkout HEAD -- file` or `git revert <hash>`
 3. **Explain**: What went wrong and why
@@ -241,6 +251,7 @@ pnpm build                  # Production build
 ## 15. Quick Checklist
 
 Before changes:
+
 - [ ] ≤3 files, ≤150 lines
 - [ ] No new packages
 - [ ] No schema/auth changes
