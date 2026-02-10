@@ -1,17 +1,26 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { AspectRatio } from '@/components/ui/aspect-ratio';
 
 interface MacWindowProps {
   children: React.ReactNode;
   className?: string;
   title?: string;
+  ratio?: number;
 }
 
 const MacWindow: React.FC<MacWindowProps> = ({
   children,
   className,
   title,
+  ratio,
 }) => {
+  const content = ratio ? (
+    <AspectRatio ratio={ratio}>{children}</AspectRatio>
+  ) : (
+    children
+  );
+
   return (
     <div
       className={cn(
@@ -37,7 +46,7 @@ const MacWindow: React.FC<MacWindowProps> = ({
       </div>
 
       {/* Content */}
-      <div className="relative w-full h-full bg-background">{children}</div>
+      <div className="relative w-full h-full bg-background">{content}</div>
     </div>
   );
 };

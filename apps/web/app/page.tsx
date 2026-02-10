@@ -34,20 +34,22 @@ const HomePage = () => {
       </div>
 
       {/* App Preview Image Section */}
-      <div className="relative w-full aspect-video">
-        <TiltedCard rotateAmplitude={5} scaleOnHover={1.02}>
-          <MacWindow>
-            <Image
-              src="/Frame.webp"
-              alt="LogyxCode app preview showing graph view and editor"
-              width={1920}
-              height={1080}
-              priority
-              className="object-cover"
-            />
-          </MacWindow>
-        </TiltedCard>
-      </div>
+      <TiltedCard
+        rotateAmplitude={5}
+        scaleOnHover={1.02}
+        className="w-full max-w-7xl"
+      >
+        <MacWindow ratio={16 / 10} title="logyxcode-app-preview.webp">
+          <Image
+            src="/Frame.webp"
+            alt="LogyxCode app preview showing graph view and editor"
+            width={1920}
+            height={1080}
+            priority
+            className="object-cover"
+          />
+        </MacWindow>
+      </TiltedCard>
 
       {/* Features Section */}
       <FeaturesSection />
