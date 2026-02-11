@@ -1,10 +1,9 @@
 import { Module } from '@nestjs/common';
-import { AuthResolver } from './auth.resolver';
-import { BetterAuthGuard } from './guards/better-auth.guard';
-import { PrismaService } from '../prisma.service';
+import { AuthResolver } from './auth.resolver.js';
+import { PrismaModule } from '../prisma.module.js';
 
 @Module({
-  providers: [AuthResolver, BetterAuthGuard, PrismaService],
-  exports: [BetterAuthGuard],
+  imports: [PrismaModule],
+  providers: [AuthResolver],
 })
-export class AuthModule {}
+export class CustomAuthModule {}

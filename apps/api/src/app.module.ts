@@ -1,17 +1,19 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '@thallesp/nestjs-better-auth';
+import { auth } from './lib/auth.js';
 
-import { LinksModule } from './links/links.module';
+import { LinksModule } from './links/links.module.js';
 
-import { AppService } from './app.service';
+import { AppService } from './app.service.js';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { join } from 'path';
-import { AppResolver } from './app.resolver';
-import { UsersModule } from './users/users.module';
-import { PostsModule } from './posts/posts.module';
-import { PrismaModule } from './prisma.module';
-import { AuthModule } from './auth/auth.module';
+import { AppResolver } from './app.resolver.js';
+import { UsersModule } from './users/users.module.js';
+import { PostsModule } from './posts/posts.module.js';
+import { PrismaModule } from './prisma.module.js';
+import { CustomAuthModule } from './auth/auth.module.js';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
@@ -29,7 +31,8 @@ dotenv.config();
     UsersModule,
     PostsModule,
     PrismaModule,
-    AuthModule,
+    AuthModule.forRoot({ auth }),
+    CustomAuthModule,
   ],
   providers: [AppService, AppResolver],
 })

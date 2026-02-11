@@ -10,8 +10,11 @@ import {
 
 import type { CreateLinkDto, UpdateLinkDto } from '@repo/api';
 
-import { LinksService } from './links.service';
+import { LinksService } from './links.service.js';
 
+import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
+
+@AllowAnonymous()
 @Controller('links')
 export class LinksController {
   constructor(private readonly linksService: LinksService) {}

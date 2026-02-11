@@ -3,6 +3,7 @@
   "globalDependencies": ["**/.env.*local"],
   "globalEnv": [
     "DATABASE_URL",
+    "DIRECT_URL",
     "DATABASE_SSL",
     "DATABASE_POOL_MAX",
     "DATABASE_SSL_REJECT_UNAUTHORIZED",
@@ -16,7 +17,7 @@
     "GITHUB_CLIENT_ID",
     "GITHUB_CLIENT_SECRET"
   ],
-  "tasks": {  
+  "tasks": {
     "dev": {
       "cache": false,
       "persistent": true

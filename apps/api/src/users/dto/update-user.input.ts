@@ -1,4 +1,4 @@
-import { CreateUserInput } from './create-user.input';
+import { CreateUserInput } from './create-user.input.js';
 import { InputType, Field, ID, PartialType } from '@nestjs/graphql';
 
 @InputType()

@@ -1,6 +1,7 @@
-import { Query, Resolver, Context, ObjectType, Field } from '@nestjs/graphql';
+import { Query, Resolver, ObjectType, Field } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { BetterAuthGuard } from './guards/better-auth.guard';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 @ObjectType()
 class CurrentUser {
@@ -24,12 +25,12 @@ export class AuthResolver {
    * Authentication is handled via Better Auth REST endpoints (/api/auth/*).
    * This resolver provides a way to query user info via GraphQL.
    */
-  @UseGuards(BetterAuthGuard)
+  @UseGuards(AuthGuard)
   @Query(() => CurrentUser, {
     description: 'Get the current authenticated user',
   })
-  async me(@Context() context: { req: any }): Promise<CurrentUser> {
-    const user = context.req.user;
+  async me(@Session() session: UserSession): Promise<CurrentUser> {
+    const user = session.user;
     return {
       id: user.id,
       email: user.email,
