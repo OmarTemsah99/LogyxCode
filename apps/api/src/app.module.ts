@@ -14,10 +14,6 @@ import { UsersModule } from './users/users.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma.module.js';
 import { CustomAuthModule } from './auth/auth.module.js';
-import * as dotenv from 'dotenv';
-
-dotenv.config();
-
 @Module({
   imports: [
     LinksModule,
