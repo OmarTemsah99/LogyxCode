@@ -23,8 +23,11 @@
       "persistent": true
     },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "codegen"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "codegen": {
+      "outputs": ["src/gql/**", "graphql.schema.json"]
     },
     "lint": {},
     "test": {},
