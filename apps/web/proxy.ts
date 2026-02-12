@@ -1,33 +1,34 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-export function proxy(request: NextRequest) {
+const PUBLIC_ROUTES = ['/', '/login', '/signup', '/testarea'];
+
+export default function proxy(request: NextRequest) {
   const token =
-    request.cookies.get('better-auth.session_token') ||
-    request.cookies.get('__Secure-better-auth.session_token');
+    request.cookies.get('better-auth.session_token')?.value ||
+    request.cookies.get('__Secure-better-auth.session_token')?.value;
+
   const { pathname } = request.nextUrl;
 
-  // Paths that require authentication
+  // Allow Next.js internals and static files
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/static') ||
-    pathname.includes('.') ||
-    pathname === '/'
+    pathname.includes('.')
   ) {
     return NextResponse.next();
   }
 
-  if (pathname.startsWith('/login') || pathname.startsWith('/signup')) {
-    if (token) {
+  // Allow explicitly public routes
+  if (PUBLIC_ROUTES.includes(pathname)) {
+    // If user is logged in and tries to access login/signup → redirect home
+    if (token && (pathname === '/login' || pathname === '/signup')) {
       return NextResponse.redirect(new URL('/', request.url));
     }
     return NextResponse.next();
   }
 
-  // If no token and trying to access protected route (everything else)
-  // Check if we have a refresh token? Middleware can't easily refresh without calling API.
-  // Better to just redirect to login and let client side handle refresh if we want advanced logic.
-  // For MVP, if no access token -> redirect to login.
+  // Everything else is protected
   if (!token) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
