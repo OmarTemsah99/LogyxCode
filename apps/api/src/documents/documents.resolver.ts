@@ -1,0 +1,91 @@
+import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { UseGuards } from '@nestjs/common';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { DocumentsService } from './documents.service.js';
+import { Document } from './entities/document.entity.js';
+import { CreateDocumentInput } from './dto/create-document.input.js';
+import { UpdateDocumentInput } from './dto/update-document.input.js';
+
+@Resolver(() => Document)
+export class DocumentsResolver {
+  constructor(private readonly documentsService: DocumentsService) {}
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Document)
+  createDocument(
+    @Args('createDocumentInput') createDocumentInput: CreateDocumentInput,
+    @Session() session: UserSession,
+  ) {
+    return this.documentsService.createDocument({
+      ...createDocumentInput,
+      authorId: session.user.id,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Document], { name: 'myDocuments' })
+  findMyDocuments(@Session() session: UserSession) {
+    return this.documentsService.documents({
+      where: { authorId: session.user.id },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => Document, { name: 'document' })
+  findOne(@Args('id', { type: () => String }) id: string) {
+    return this.documentsService.document({ id });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => Document, { name: 'documentBySid' })
+  findBySid(@Args('sid', { type: () => Int }) sid: number) {
+    return this.documentsService.document({ sid });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Document)
+  async updateDocument(
+    @Args('updateDocumentInput') updateDocumentInput: UpdateDocumentInput,
+    @Session() session: UserSession,
+  ) {
+    // Verify ownership
+    const document = await this.documentsService.document({
+      id: updateDocumentInput.id,
+    });
+
+    if (!document) {
+      throw new Error('Document not found');
+    }
+
+    if (document.authorId !== session.user.id) {
+      throw new Error('Unauthorized: You can only update your own documents');
+    }
+
+    return this.documentsService.updateDocument({
+      where: { id: updateDocumentInput.id },
+      data: updateDocumentInput,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Document)
+  async removeDocument(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    // Verify ownership
+    const document = await this.documentsService.document({ id });
+
+    if (!document) {
+      throw new Error('Document not found');
+    }
+
+    if (document.authorId !== session.user.id) {
+      throw new Error('Unauthorized: You can only delete your own documents');
+    }
+
+    return this.documentsService.deleteDocument({ id });
+  }
+}

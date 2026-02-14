@@ -14,12 +14,19 @@ import { UsersModule } from './users/users.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma.module.js';
 import { CustomAuthModule } from './auth/auth.module.js';
+import { DocumentsModule } from './documents/documents.module.js';
+import GraphQLJSON from 'graphql-type-json';
+
 @Module({
   imports: [
     LinksModule,
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
       autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
+      sortSchema: true,
+      resolvers: {
+        JSON: GraphQLJSON,
+      },
       playground: false,
       plugins: [ApolloServerPluginLandingPageLocalDefault()],
       context: ({ req, res }) => ({ req, res }),
@@ -29,6 +36,7 @@ import { CustomAuthModule } from './auth/auth.module.js';
     PrismaModule,
     AuthModule.forRoot({ auth }),
     CustomAuthModule,
+    DocumentsModule,
   ],
   providers: [AppService, AppResolver],
 })

@@ -29,6 +29,13 @@ export type Scalars = {
   Float: { input: number; output: number };
   /** A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format. */
   DateTime: { input: Date; output: Date };
+  /** The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf). */
+  JSON: { input: any; output: any };
+};
+
+export type CreateDocumentInput = {
+  content?: InputMaybe<Scalars['JSON']['input']>;
+  rawContent?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type CreatePostInput = {
@@ -59,14 +66,32 @@ export type CurrentUser = {
   name: Maybe<Scalars['String']['output']>;
 };
 
+export type Document = {
+  __typename?: 'Document';
+  authorId: Scalars['String']['output'];
+  content: Maybe<Scalars['JSON']['output']>;
+  createdAt: Scalars['DateTime']['output'];
+  id: Scalars['ID']['output'];
+  rawContent: Maybe<Scalars['String']['output']>;
+  sid: Scalars['Int']['output'];
+  updatedAt: Scalars['DateTime']['output'];
+};
+
 export type Mutation = {
   __typename?: 'Mutation';
+  createDocument: Document;
   createPost: Post;
   createUser: User;
+  removeDocument: Document;
   removePost: Post;
   removeUser: User;
+  updateDocument: Document;
   updatePost: Post;
   updateUser: User;
+};
+
+export type MutationCreateDocumentArgs = {
+  createDocumentInput: CreateDocumentInput;
 };
 
 export type MutationCreatePostArgs = {
@@ -77,12 +102,20 @@ export type MutationCreateUserArgs = {
   createUserInput: CreateUserInput;
 };
 
+export type MutationRemoveDocumentArgs = {
+  id: Scalars['String']['input'];
+};
+
 export type MutationRemovePostArgs = {
   id: Scalars['Int']['input'];
 };
 
 export type MutationRemoveUserArgs = {
   id: Scalars['ID']['input'];
+};
+
+export type MutationUpdateDocumentArgs = {
+  updateDocumentInput: UpdateDocumentInput;
 };
 
 export type MutationUpdatePostArgs = {
@@ -109,14 +142,25 @@ export type Post = {
 
 export type Query = {
   __typename?: 'Query';
+  document: Document;
+  documentBySid: Document;
   hello: Scalars['String']['output'];
   helloUser: Scalars['String']['output'];
   /** Get the current authenticated user */
   me: CurrentUser;
+  myDocuments: Array<Document>;
   post: Post;
   posts: Array<Post>;
   user: User;
   users: Array<User>;
+};
+
+export type QueryDocumentArgs = {
+  id: Scalars['String']['input'];
+};
+
+export type QueryDocumentBySidArgs = {
+  sid: Scalars['Int']['input'];
 };
 
 export type QueryHelloUserArgs = {
@@ -129,6 +173,12 @@ export type QueryPostArgs = {
 
 export type QueryUserArgs = {
   id: Scalars['ID']['input'];
+};
+
+export type UpdateDocumentInput = {
+  content?: InputMaybe<Scalars['JSON']['input']>;
+  id: Scalars['ID']['input'];
+  rawContent?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type UpdatePostInput = {
@@ -167,6 +217,51 @@ export type User = {
   name: Maybe<Scalars['String']['output']>;
   /** When the user was last updated */
   updatedAt: Scalars['DateTime']['output'];
+};
+
+export type CreateDocumentMutationVariables = Exact<{
+  createDocumentInput: CreateDocumentInput;
+}>;
+
+export type CreateDocumentMutation = {
+  __typename?: 'Mutation';
+  createDocument: {
+    __typename?: 'Document';
+    id: string;
+    sid: number;
+    content: any | null;
+    rawContent: string | null;
+    authorId: string;
+    createdAt: Date;
+    updatedAt: Date;
+  };
+};
+
+export type UpdateDocumentMutationVariables = Exact<{
+  updateDocumentInput: UpdateDocumentInput;
+}>;
+
+export type UpdateDocumentMutation = {
+  __typename?: 'Mutation';
+  updateDocument: {
+    __typename?: 'Document';
+    id: string;
+    sid: number;
+    content: any | null;
+    rawContent: string | null;
+    authorId: string;
+    createdAt: Date;
+    updatedAt: Date;
+  };
+};
+
+export type DeleteDocumentMutationVariables = Exact<{
+  id: Scalars['String']['input'];
+}>;
+
+export type DeleteDocumentMutation = {
+  __typename?: 'Mutation';
+  removeDocument: { __typename?: 'Document'; id: string };
 };
 
 export type CreatePostMutationVariables = Exact<{
@@ -210,6 +305,40 @@ export type DeletePostMutation = {
   removePost: { __typename?: 'Post'; id: number };
 };
 
+export type GetMyDocumentsQueryVariables = Exact<{ [key: string]: never }>;
+
+export type GetMyDocumentsQuery = {
+  __typename?: 'Query';
+  myDocuments: Array<{
+    __typename?: 'Document';
+    id: string;
+    sid: number;
+    content: any | null;
+    rawContent: string | null;
+    authorId: string;
+    createdAt: Date;
+    updatedAt: Date;
+  }>;
+};
+
+export type GetDocumentQueryVariables = Exact<{
+  id: Scalars['String']['input'];
+}>;
+
+export type GetDocumentQuery = {
+  __typename?: 'Query';
+  document: {
+    __typename?: 'Document';
+    id: string;
+    sid: number;
+    content: any | null;
+    rawContent: string | null;
+    authorId: string;
+    createdAt: Date;
+    updatedAt: Date;
+  };
+};
+
 export type GetPostsQueryVariables = Exact<{ [key: string]: never }>;
 
 export type GetPostsQuery = {
@@ -224,6 +353,177 @@ export type GetPostsQuery = {
   }>;
 };
 
+export const CreateDocumentDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'CreateDocument' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: {
+            kind: 'Variable',
+            name: { kind: 'Name', value: 'createDocumentInput' },
+          },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'CreateDocumentInput' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'createDocument' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'createDocumentInput' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'createDocumentInput' },
+                },
+              },
+            ],
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'sid' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'content' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'rawContent' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'authorId' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'createdAt' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'updatedAt' } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  CreateDocumentMutation,
+  CreateDocumentMutationVariables
+>;
+export const UpdateDocumentDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'UpdateDocument' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: {
+            kind: 'Variable',
+            name: { kind: 'Name', value: 'updateDocumentInput' },
+          },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'UpdateDocumentInput' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'updateDocument' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'updateDocumentInput' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'updateDocumentInput' },
+                },
+              },
+            ],
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'sid' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'content' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'rawContent' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'authorId' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'createdAt' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'updatedAt' } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  UpdateDocumentMutation,
+  UpdateDocumentMutationVariables
+>;
+export const DeleteDocumentDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'DeleteDocument' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: { kind: 'Variable', name: { kind: 'Name', value: 'id' } },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'removeDocument' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'id' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'id' },
+                },
+              },
+            ],
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  DeleteDocumentMutation,
+  DeleteDocumentMutationVariables
+>;
 export const CreatePostDocument = {
   kind: 'Document',
   definitions: [
@@ -379,6 +679,91 @@ export const DeletePostDocument = {
     },
   ],
 } as unknown as DocumentNode<DeletePostMutation, DeletePostMutationVariables>;
+export const GetMyDocumentsDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'query',
+      name: { kind: 'Name', value: 'GetMyDocuments' },
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'myDocuments' },
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'sid' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'content' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'rawContent' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'authorId' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'createdAt' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'updatedAt' } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<GetMyDocumentsQuery, GetMyDocumentsQueryVariables>;
+export const GetDocumentDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'query',
+      name: { kind: 'Name', value: 'GetDocument' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: { kind: 'Variable', name: { kind: 'Name', value: 'id' } },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'document' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'id' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'id' },
+                },
+              },
+            ],
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'sid' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'content' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'rawContent' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'authorId' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'createdAt' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'updatedAt' } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<GetDocumentQuery, GetDocumentQueryVariables>;
 export const GetPostsDocument = {
   kind: 'Document',
   definitions: [

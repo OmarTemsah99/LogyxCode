@@ -1,0 +1,26 @@
+import { ObjectType, Field, Int, ID } from '@nestjs/graphql';
+import { GraphQLJSON } from 'graphql-type-json';
+
+@ObjectType()
+export class Document {
+  @Field(() => ID)
+  id: string;
+
+  @Field(() => Int)
+  sid: number;
+
+  @Field(() => GraphQLJSON, { nullable: true })
+  content?: any;
+
+  @Field(() => String, { nullable: true })
+  rawContent?: string;
+
+  @Field(() => String)
+  authorId: string;
+
+  @Field(() => Date)
+  createdAt: Date;
+
+  @Field(() => Date)
+  updatedAt: Date;
+}

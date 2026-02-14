@@ -1,0 +1,29 @@
+mutation CreateDocument($createDocumentInput: CreateDocumentInput!) {
+  createDocument(createDocumentInput: $createDocumentInput) {
+    id
+    sid
+    content
+    rawContent
+    authorId
+    createdAt
+    updatedAt
+  }
+}
+
+mutation UpdateDocument($updateDocumentInput: UpdateDocumentInput!) {
+  updateDocument(updateDocumentInput: $updateDocumentInput) {
+    id
+    sid
+    content
+    rawContent
+    authorId
+    createdAt
+    updatedAt
+  }
+}
+
+mutation DeleteDocument($id: String!) {
+  removeDocument(id: $id) {
+    id
+  }
+}

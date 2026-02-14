@@ -1,0 +1,14 @@
+import { InputType, Field, ID } from '@nestjs/graphql';
+import { GraphQLJSON } from 'graphql-type-json';
+
+@InputType()
+export class UpdateDocumentInput {
+  @Field(() => ID)
+  id: string;
+
+  @Field(() => String, { nullable: true })
+  rawContent?: string;
+
+  @Field(() => GraphQLJSON, { nullable: true })
+  content?: any;
+}

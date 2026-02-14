@@ -2,27 +2,41 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
-type User {
-  """The unique identifier of the user"""
-  id: ID!
+input CreateDocumentInput {
+  content: JSON
+  rawContent: String
+}
 
-  """The email address of the user"""
+input CreatePostInput {
+  """The ID of the author"""
+  authorId: ID
+
+  """The content of the post"""
+  content: String
+
+  """Whether the post is published"""
+  published: Boolean
+
+  """The title of the post"""
+  title: String!
+}
+
+input CreateUserInput {
+  """The email of the user"""
   email: String!
+
+  """The unique ID of the user"""
+  id: ID!
 
   """The name of the user"""
   name: String
+}
 
-  """The profile image URL"""
+type CurrentUser {
+  email: String!
+  id: String!
   image: String
-
-  """Whether the email is verified"""
-  emailVerified: Boolean!
-
-  """When the user was created"""
-  createdAt: DateTime!
-
-  """When the user was last updated"""
-  updatedAt: DateTime!
+  name: String
 }
 
 """
@@ -30,97 +44,114 @@ A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date
 """
 scalar DateTime
 
+type Document {
+  authorId: String!
+  content: JSON
+  createdAt: DateTime!
+  id: ID!
+  rawContent: String
+  sid: Int!
+  updatedAt: DateTime!
+}
+
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
+scalar JSON
+
+type Mutation {
+  createDocument(createDocumentInput: CreateDocumentInput!): Document!
+  createPost(createPostInput: CreatePostInput!): Post!
+  createUser(createUserInput: CreateUserInput!): User!
+  removeDocument(id: String!): Document!
+  removePost(id: Int!): Post!
+  removeUser(id: ID!): User!
+  updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
+  updatePost(updatePostInput: UpdatePostInput!): Post!
+  updateUser(updateUserInput: UpdateUserInput!): User!
+}
+
 type Post {
+  """The author user ID"""
+  authorId: ID
+
+  """The content of the post"""
+  content: String
+
   """The unique identifier of the post"""
   id: Int!
 
-  """The title of the post"""
-  title: String!
-
-  """The content of the post"""
-  content: String
-
   """Whether the post is published"""
   published: Boolean
 
-  """The author user ID"""
-  authorId: ID
-}
-
-type CurrentUser {
-  id: String!
-  email: String!
-  name: String
-  image: String
+  """The title of the post"""
+  title: String!
 }
 
 type Query {
+  document(id: String!): Document!
+  documentBySid(sid: Int!): Document!
   hello: String!
   helloUser(name: String!): String!
-  users: [User!]!
-  user(id: ID!): User!
-  posts: [Post!]!
-  post(id: Int!): Post!
 
   """Get the current authenticated user"""
   me: CurrentUser!
+  myDocuments: [Document!]!
+  post(id: Int!): Post!
+  posts: [Post!]!
+  user(id: ID!): User!
+  users: [User!]!
 }
 
-type Mutation {
-  createUser(createUserInput: CreateUserInput!): User!
-  updateUser(updateUserInput: UpdateUserInput!): User!
-  removeUser(id: ID!): User!
-  createPost(createPostInput: CreatePostInput!): Post!
-  updatePost(updatePostInput: UpdatePostInput!): Post!
-  removePost(id: Int!): Post!
-}
-
-input CreateUserInput {
-  """The unique ID of the user"""
+input UpdateDocumentInput {
+  content: JSON
   id: ID!
-
-  """The email of the user"""
-  email: String!
-
-  """The name of the user"""
-  name: String
-}
-
-input UpdateUserInput {
-  id: ID!
-
-  """The email of the user"""
-  email: String
-
-  """The name of the user"""
-  name: String
-}
-
-input CreatePostInput {
-  """The title of the post"""
-  title: String!
-
-  """The content of the post"""
-  content: String
-
-  """Whether the post is published"""
-  published: Boolean
-
-  """The ID of the author"""
-  authorId: ID
+  rawContent: String
 }
 
 input UpdatePostInput {
-  """The title of the post"""
-  title: String
+  """The ID of the author"""
+  authorId: ID
 
   """The content of the post"""
   content: String
+  id: Int!
 
   """Whether the post is published"""
   published: Boolean
 
-  """The ID of the author"""
-  authorId: ID
-  id: Int!
+  """The title of the post"""
+  title: String
+}
+
+input UpdateUserInput {
+  """The email of the user"""
+  email: String
+  id: ID!
+
+  """The name of the user"""
+  name: String
+}
+
+type User {
+  """When the user was created"""
+  createdAt: DateTime!
+
+  """The email address of the user"""
+  email: String!
+
+  """Whether the email is verified"""
+  emailVerified: Boolean!
+
+  """The unique identifier of the user"""
+  id: ID!
+
+  """The profile image URL"""
+  image: String
+
+  """The name of the user"""
+  name: String
+
+  """When the user was last updated"""
+  updatedAt: DateTime!
 }

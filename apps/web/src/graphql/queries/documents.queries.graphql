@@ -1,0 +1,23 @@
+query GetMyDocuments {
+  myDocuments {
+    id
+    sid
+    content
+    rawContent
+    authorId
+    createdAt
+    updatedAt
+  }
+}
+
+query GetDocument($id: String!) {
+  document(id: $id) {
+    id
+    sid
+    content
+    rawContent
+    authorId
+    createdAt
+    updatedAt
+  }
+}
