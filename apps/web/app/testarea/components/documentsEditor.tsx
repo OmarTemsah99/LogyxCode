@@ -66,24 +66,30 @@ const parseMarkdownToJSON = (markdown: string): ParsedContent => {
   for (const line of lines) {
     if (line.startsWith('```')) {
       if (!inCodeBlock) {
+        // Start code block
         inCodeBlock = true;
         codeLanguage = line.replace('```', '').trim();
         codeContent = '';
       } else {
+        // End code block
         inCodeBlock = false;
         blocks.push({
           type: 'code',
-          language: codeLanguage,
+          language: codeLanguage || 'text', // Fallback to 'text'
           content: codeContent.trim(),
         });
         codeContent = '';
+        codeLanguage = ''; // Reset language
       }
     } else if (inCodeBlock) {
-      codeContent += line + '\n';
+      codeContent += (codeContent ? '\n' : '') + line; //Proper newline handling
     } else if (line.startsWith('#')) {
       const level = line.match(/^#+/)?.[0].length || 1;
       const text = line.replace(/^#+\s*/, '').trim();
-      blocks.push({ type: 'heading', level, text });
+      if (text) {
+        // Only push if text exists
+        blocks.push({ type: 'heading', level, text });
+      }
     } else if (line.trim()) {
       blocks.push({ type: 'paragraph', text: line.trim() });
     }
