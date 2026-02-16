@@ -235,7 +235,7 @@ const DocumentsEditor = () => {
               variant="ghost"
               size="icon"
               onClick={() => setIsSidebarOpen(false)}
-              className="h-8 w-8 lg:hidden"
+              className="h-8 w-8"
             >
               <X className="h-4 w-4" />
             </Button>
