@@ -3,9 +3,6 @@ import { Space_Grotesk, Fira_Code } from 'next/font/google';
 import './globals.css';
 import { ApolloWrapper } from '../lib/apollo-wrapper';
 import { ThemeProvider } from '@/components/theme-provider';
-import Squares from '@/components/Squares';
-import NavBar from '@/components/NavBar';
-import Footer from '@/components/home/Footer';
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
@@ -46,10 +43,7 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-            <Squares speed={0.2} direction="diagonal" />
-            <NavBar />
             {children}
-            <Footer />
           </ThemeProvider>
         </ApolloWrapper>
       </body>
