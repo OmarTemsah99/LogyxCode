@@ -3,7 +3,7 @@ import DocumentsEditor from './components/documentsEditor';
 
 const page = () => {
   return (
-    <div className="w-full mt-20">
+    <div className="w-full">
       <DocumentsEditor />
     </div>
   );
