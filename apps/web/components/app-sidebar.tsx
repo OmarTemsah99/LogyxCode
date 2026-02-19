@@ -51,6 +51,7 @@ import { Button } from './ui/button';
 interface DocumentNode {
   type: 'document';
   id: string;
+  name?: string | null;
   rawContent?: string | null;
   folderId?: string | null;
 }
@@ -226,6 +227,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           createDocumentInput: {
             projectId: currentProjectId,
             folderId,
+            name: 'New Document',
             rawContent: '# New Document',
             content: { rawContent: '# New Document' },
           },
@@ -235,7 +237,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   };
 
   return (
-    <Sidebar {...props}>
+    <Sidebar
+      className="top-(--header-height) h-[calc(100svh-var(--header-height))]!"
+      {...props}
+    >
       <SidebarContent>
         <SidebarGroup className="gap-2">
           <div className="flex items-center justify-between pr-2">
@@ -376,8 +381,7 @@ function TreeNode({
           >
             <File className="h-4 w-4" />
             <span className="truncate">
-              {node.rawContent?.split('\n')[0]?.replace(/^#+\s*/, '') ||
-                'Untitled'}
+              {node.type === 'document' ? node.name || 'Untitled' : ''}
             </span>
           </SidebarMenuButton>
           <button

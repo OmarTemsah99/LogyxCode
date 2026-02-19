@@ -2,6 +2,7 @@ query GetMyDocuments($projectId: String) {
   myDocuments(projectId: $projectId) {
     id
     sid
+    name
     content
     rawContent
     authorId
@@ -16,6 +17,7 @@ query GetDocument($id: String!) {
   document(id: $id) {
     id
     sid
+    name
     content
     rawContent
     authorId

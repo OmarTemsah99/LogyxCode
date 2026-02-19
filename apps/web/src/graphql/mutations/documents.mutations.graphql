@@ -2,6 +2,7 @@ mutation CreateDocument($createDocumentInput: CreateDocumentInput!) {
   createDocument(createDocumentInput: $createDocumentInput) {
     id
     sid
+    name
     content
     rawContent
     authorId
@@ -16,6 +17,7 @@ mutation UpdateDocument($updateDocumentInput: UpdateDocumentInput!) {
   updateDocument(updateDocumentInput: $updateDocumentInput) {
     id
     sid
+    name
     content
     rawContent
     authorId

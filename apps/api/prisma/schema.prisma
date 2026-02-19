@@ -112,6 +112,7 @@ model Folder {
 model Document {
   id         String   @id @default(cuid())
   sid        Int      @unique @default(autoincrement())
+  name       String   @default("New Document")
   content    Json?
   rawContent String?
   authorId   String

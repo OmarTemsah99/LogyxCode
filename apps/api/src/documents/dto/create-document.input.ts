@@ -3,6 +3,9 @@ import { GraphQLJSON } from 'graphql-type-json';
 
 @InputType()
 export class CreateDocumentInput {
+  @Field(() => String)
+  name: string;
+
   @Field(() => String, { nullable: true })
   rawContent?: string;
 

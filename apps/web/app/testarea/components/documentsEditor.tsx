@@ -27,6 +27,7 @@ import {
 interface Document {
   id: string;
   sid: number;
+  name: string | null;
   content: Record<string, unknown> | null;
   rawContent: string | null;
   authorId: string;
@@ -137,6 +138,7 @@ const DocumentsEditor = ({
       setSelectedDocument({
         id: doc.id,
         sid: doc.sid,
+        name: doc.name,
         content: doc.content as Record<string, unknown> | null,
         rawContent: doc.rawContent,
         authorId: doc.authorId,
@@ -144,12 +146,15 @@ const DocumentsEditor = ({
         updatedAt: doc.updatedAt.toString(),
       });
       setEditContent(doc.rawContent || '');
+      setDocName(doc.name || 'New Document');
     } else if (!documentId) {
       setSelectedDocument(null);
       setEditContent('');
+      setDocName('');
     }
   }, [docData, documentId]);
   const [editContent, setEditContent] = useState('');
+  const [docName, setDocName] = useState('');
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
 
   // --- Event Handlers ---
@@ -167,8 +172,9 @@ const DocumentsEditor = ({
       const result = await createDocument({
         variables: {
           createDocumentInput: {
-            rawContent: '# Untitled\n\nStart writing...',
-            content: parseMarkdownToJSON('# Untitled\n\nStart writing...'),
+            name: 'New Document',
+            rawContent: '# New Document\n\nStart writing...',
+            content: parseMarkdownToJSON('# New Document\n\nStart writing...'),
             projectId: projectId,
             folderId: folderId,
           },
@@ -180,6 +186,7 @@ const DocumentsEditor = ({
         setSelectedDocument({
           id: newDoc.id,
           sid: newDoc.sid,
+          name: newDoc.name,
           content: newDoc.content,
           rawContent: newDoc.rawContent,
           authorId: newDoc.authorId,
@@ -187,6 +194,7 @@ const DocumentsEditor = ({
           updatedAt: newDoc.updatedAt.toString(),
         });
         setEditContent(newDoc.rawContent || '');
+        setDocName(newDoc.name || 'New Document');
         setViewMode('edit');
       }
     } catch (err) {
@@ -207,6 +215,7 @@ const DocumentsEditor = ({
         variables: {
           updateDocumentInput: {
             id: selectedDocument.id,
+            name: docName || 'New Document',
             rawContent: editContent,
             content: parsedContent,
           },
@@ -217,26 +226,21 @@ const DocumentsEditor = ({
     }
   };
 
-  /**
-   * Extracts a human-readable title from the first line of markdown.
-   */
-  const getTitleFromMarkdown = (doc: Document) => {
-    if (!doc.rawContent) return 'Untitled';
-    const firstLine = doc.rawContent.split('\n')[0];
-    if (!firstLine) return 'Untitled';
-    return firstLine.replace(/^#+\s*/, '').substring(0, 40) || 'Untitled';
-  };
-
   return (
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden">
       {selectedDocument ? (
         <>
           {/* --- Editor Top Header --- */}
           <div className="border-b px-6 py-3 flex items-center justify-between bg-background">
-            <div className="flex items-center gap-3">
-              <h1 className="text-lg font-medium">
-                {getTitleFromMarkdown(selectedDocument)}
-              </h1>
+            <div className="flex items-center gap-3 flex-1 mr-4">
+              <input
+                type="text"
+                value={docName}
+                onChange={(e) => setDocName(e.target.value)}
+                onBlur={handleSave}
+                className="text-lg font-medium bg-transparent border-none outline-none focus:ring-1 focus:ring-primary/20 rounded px-1 w-full"
+                placeholder="Document Title"
+              />
             </div>
 
             <div className="flex items-center gap-2">

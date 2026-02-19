@@ -5,6 +5,7 @@
 input CreateDocumentInput {
   content: JSON
   folderId: String
+  name: String!
   projectId: String!
   rawContent: String
 }
@@ -62,6 +63,7 @@ type Document {
   createdAt: DateTime!
   folderId: String
   id: ID!
+  name: String!
   projectId: String!
   rawContent: String
   sid: Int!
@@ -149,6 +151,7 @@ input UpdateDocumentInput {
   content: JSON
   folderId: String
   id: ID!
+  name: String!
   projectId: String
   rawContent: String
 }

@@ -1,0 +1,126 @@
+'use client';
+
+import { SidebarIcon } from 'lucide-react';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { useSidebar } from '@/components/ui/sidebar';
+import { useSearchParams } from 'next/navigation';
+import { useQuery } from '@apollo/client/react';
+import {
+  GetMyProjectsDocument,
+  GetMyFoldersDocument,
+  GetMyDocumentsDocument,
+} from '@/src/gql/graphql';
+
+export function SiteHeader() {
+  const { toggleSidebar } = useSidebar();
+  const searchParams = useSearchParams();
+
+  const currentProjectId = searchParams.get('projectId');
+  const currentFolderId = searchParams.get('folderId');
+  const currentDocumentId = searchParams.get('documentId');
+
+  const { data: projectsData } = useQuery(GetMyProjectsDocument);
+
+  const { data: foldersData } = useQuery(GetMyFoldersDocument, {
+    variables: { projectId: currentProjectId ?? '' },
+    skip: !currentProjectId,
+  });
+
+  const { data: documentsData } = useQuery(GetMyDocumentsDocument, {
+    variables: { projectId: currentProjectId },
+    skip: !currentProjectId,
+  });
+
+  const projects = projectsData?.myProjects ?? [];
+  const folders = foldersData?.myFolders ?? [];
+  const documents = documentsData?.myDocuments ?? [];
+
+  const currentProject = projects.find((p) => p.id === currentProjectId);
+  const currentDocument = documents.find((d) => d.id === currentDocumentId);
+
+  // Walk up the folder tree to build ancestry: [root, ..., immediate parent]
+  const getFolderPath = (
+    folderId: string | null | undefined,
+  ): typeof folders => {
+    if (!folderId) return [];
+    const path: typeof folders = [];
+    let current = folders.find((f) => f.id === folderId);
+    while (current) {
+      path.unshift(current);
+      current = current.parentId
+        ? folders.find((f) => f.id === current!.parentId)
+        : undefined;
+    }
+    return path;
+  };
+
+  // The folder context: either explicit folderId param, or the document's folderId
+  const contextFolderId = currentFolderId ?? currentDocument?.folderId;
+  const folderPath = getFolderPath(contextFolderId);
+
+  // Build breadcrumb segments: [project, ...folders, doc?]
+  const segments: { label: string; key: string }[] = [];
+
+  if (currentProject) {
+    segments.push({ label: currentProject.name, key: 'project' });
+  }
+
+  folderPath.forEach((folder) => {
+    segments.push({ label: folder.name, key: folder.id });
+  });
+
+  if (currentDocument) {
+    segments.push({ label: currentDocument.name ?? 'Untitled', key: 'doc' });
+  }
+
+  return (
+    <header className="bg-background sticky top-0 z-50 flex w-full items-center border-b">
+      <div className="flex h-(--header-height) w-full items-center gap-2 px-4">
+        <Button
+          className="h-8 w-8"
+          variant="ghost"
+          size="icon"
+          onClick={toggleSidebar}
+        >
+          <SidebarIcon />
+        </Button>
+        <Separator orientation="vertical" className="mr-2 h-4" />
+        <Breadcrumb className="hidden sm:block">
+          <BreadcrumbList>
+            {segments.map((seg, i) => {
+              const isLast = i === segments.length - 1;
+              return (
+                <span key={seg.key} className="flex items-center gap-1.5">
+                  <BreadcrumbItem>
+                    {isLast ? (
+                      <BreadcrumbPage>{seg.label}</BreadcrumbPage>
+                    ) : (
+                      <BreadcrumbLink href="#">{seg.label}</BreadcrumbLink>
+                    )}
+                  </BreadcrumbItem>
+                  {!isLast && <BreadcrumbSeparator />}
+                </span>
+              );
+            })}
+            {segments.length === 0 && (
+              <BreadcrumbItem>
+                <BreadcrumbPage className="text-muted-foreground">
+                  Select a project
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            )}
+          </BreadcrumbList>
+        </Breadcrumb>
+      </div>
+    </header>
+  );
+}

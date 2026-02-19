@@ -9,6 +9,9 @@ export class Document {
   @Field(() => Int)
   sid: number;
 
+  @Field(() => String)
+  name?: string;
+
   @Field(() => GraphQLJSON, { nullable: true })
   content?: any;
 
