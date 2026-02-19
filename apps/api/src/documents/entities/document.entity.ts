@@ -18,6 +18,12 @@ export class Document {
   @Field(() => String)
   authorId: string;
 
+  @Field(() => String)
+  projectId: string;
+
+  @Field(() => String, { nullable: true })
+  folderId?: string;
+
   @Field(() => Date)
   createdAt: Date;
 

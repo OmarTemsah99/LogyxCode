@@ -2,8 +2,6 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { auth } from './lib/auth.js';
 
-import { LinksModule } from './links/links.module.js';
-
 import { AppService } from './app.service.js';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
@@ -15,11 +13,12 @@ import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma.module.js';
 import { CustomAuthModule } from './auth/auth.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
+import { ProjectsModule } from './projects/projects.module.js';
+import { FoldersModule } from './folders/folders.module.js';
 import GraphQLJSON from 'graphql-type-json';
 
 @Module({
   imports: [
-    LinksModule,
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
       autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
@@ -37,6 +36,8 @@ import GraphQLJSON from 'graphql-type-json';
     AuthModule.forRoot({ auth }),
     CustomAuthModule,
     DocumentsModule,
+    ProjectsModule,
+    FoldersModule,
   ],
   providers: [AppService, AppResolver],
 })

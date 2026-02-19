@@ -1,0 +1,23 @@
+query GetMyFolders($projectId: String!) {
+  myFolders(projectId: $projectId) {
+    id
+    name
+    authorId
+    projectId
+    parentId
+    createdAt
+    updatedAt
+  }
+}
+
+query GetFolder($id: String!) {
+  folder(id: $id) {
+    id
+    name
+    authorId
+    projectId
+    parentId
+    createdAt
+    updatedAt
+  }
+}

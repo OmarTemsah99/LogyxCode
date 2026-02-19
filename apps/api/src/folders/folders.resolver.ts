@@ -1,0 +1,91 @@
+import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
+import { UseGuards } from '@nestjs/common';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { FoldersService } from './folders.service.js';
+import { Folder } from './entities/folder.entity.js';
+import { CreateFolderInput } from './dto/create-folder.input.js';
+import { UpdateFolderInput } from './dto/update-folder.input.js';
+
+@Resolver(() => Folder)
+export class FoldersResolver {
+  constructor(private readonly foldersService: FoldersService) {}
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Folder)
+  createFolder(
+    @Args('createFolderInput') createFolderInput: CreateFolderInput,
+    @Session() session: UserSession,
+  ) {
+    return this.foldersService.createFolder({
+      ...createFolderInput,
+      authorId: session.user.id,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Folder], { name: 'myFolders' })
+  findMyFolders(
+    @Args('projectId', { type: () => String }) projectId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.foldersService.folders({
+      where: {
+        authorId: session.user.id,
+        projectId: projectId,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => Folder, { name: 'folder' })
+  findOne(@Args('id', { type: () => String }) id: string) {
+    return this.foldersService.folder({ id });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Folder)
+  async updateFolder(
+    @Args('updateFolderInput') updateFolderInput: UpdateFolderInput,
+    @Session() session: UserSession,
+  ) {
+    // Verify ownership
+    const folder = await this.foldersService.folder({
+      id: updateFolderInput.id,
+    });
+
+    if (!folder) {
+      throw new Error('Folder not found');
+    }
+
+    if (folder.authorId !== session.user.id) {
+      throw new Error('Unauthorized: You can only update your own folders');
+    }
+
+    return this.foldersService.updateFolder({
+      where: { id: updateFolderInput.id },
+      data: updateFolderInput,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Folder)
+  async removeFolder(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    // Verify ownership
+    const folder = await this.foldersService.folder({ id });
+
+    if (!folder) {
+      throw new Error('Folder not found');
+    }
+
+    if (folder.authorId !== session.user.id) {
+      throw new Error('Unauthorized: You can only delete your own folders');
+    }
+
+    return this.foldersService.deleteFolder({ id });
+  }
+}

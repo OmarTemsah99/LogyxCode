@@ -11,4 +11,10 @@ export class UpdateDocumentInput {
 
   @Field(() => GraphQLJSON, { nullable: true })
   content?: any;
+
+  @Field(() => String, { nullable: true })
+  projectId?: string;
+
+  @Field(() => String, { nullable: true })
+  folderId?: string;
 }

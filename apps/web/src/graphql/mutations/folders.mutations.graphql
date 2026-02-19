@@ -1,0 +1,29 @@
+mutation CreateFolder($createFolderInput: CreateFolderInput!) {
+  createFolder(createFolderInput: $createFolderInput) {
+    id
+    name
+    authorId
+    projectId
+    parentId
+    createdAt
+    updatedAt
+  }
+}
+
+mutation UpdateFolder($updateFolderInput: UpdateFolderInput!) {
+  updateFolder(updateFolderInput: $updateFolderInput) {
+    id
+    name
+    authorId
+    projectId
+    parentId
+    createdAt
+    updatedAt
+  }
+}
+
+mutation DeleteFolder($id: String!) {
+  removeFolder(id: $id) {
+    id
+  }
+}

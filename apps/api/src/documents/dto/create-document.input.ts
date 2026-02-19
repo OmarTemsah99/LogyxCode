@@ -8,4 +8,10 @@ export class CreateDocumentInput {
 
   @Field(() => GraphQLJSON, { nullable: true })
   content?: any;
+
+  @Field(() => String)
+  projectId: string;
+
+  @Field(() => String, { nullable: true })
+  folderId?: string;
 }

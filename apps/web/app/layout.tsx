@@ -3,6 +3,7 @@ import { Space_Grotesk, Fira_Code } from 'next/font/google';
 import './globals.css';
 import { ApolloWrapper } from '../lib/apollo-wrapper';
 import { ThemeProvider } from '@/components/theme-provider';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
@@ -43,7 +44,7 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-            {children}
+            <TooltipProvider>{children}</TooltipProvider>
           </ThemeProvider>
         </ApolloWrapper>
       </body>

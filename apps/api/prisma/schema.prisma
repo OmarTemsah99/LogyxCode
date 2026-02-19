@@ -15,6 +15,8 @@ model User {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
   accounts      Account[]
+  projects      Project[]
+  folders       Folder[]
   documents     Document[]
   posts         Post[]
   sessions      Session[]
@@ -73,17 +75,58 @@ model Post {
   author    User?    @relation(fields: [authorId], references: [id])
 }
 
+model Project {
+  id        String   @id @default(cuid())
+  name      String
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  folders   Folder[]
+  documents Document[]
+
+  @@index([authorId])
+}
+
+model Folder {
+  id        String   @id @default(cuid())
+  name      String
+  authorId  String
+  projectId String
+  parentId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    Folder?    @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Folder[]   @relation("FolderTree")
+  documents Document[]
+
+  @@index([authorId])
+  @@index([projectId])
+  @@index([parentId])
+}
+
 model Document {
   id         String   @id @default(cuid())
   sid        Int      @unique @default(autoincrement())
   content    Json?
   rawContent String?
   authorId   String
+  projectId  String
+  folderId   String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
-  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
 
   @@index([authorId])
+  @@index([projectId])
+  @@index([folderId])
   @@index([sid])
   @@index([createdAt])
 }

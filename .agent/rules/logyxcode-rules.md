@@ -2,6 +2,10 @@
 trigger: always_on
 ---
 
+---
+
+## trigger: always_on
+
 # LogyxCode – Project Context & AI Rules
 
 ## 0. Rule Authority (READ FIRST)
@@ -25,6 +29,61 @@ This is a production-oriented, long-lived repository. Prefer boring, maintainabl
 
 **Boring ✅**: `array.filter().map()`, clear if/else, standard patterns
 **Clever ❌**: Recursive reduce with memoization, chained ternaries, bitwise operations
+
+---
+
+## 1.5. AI Skills Library (CONSULT BEFORE CODING)
+
+The `.agents/skills/` directory contains curated best-practice guides. The AI **MUST** consult the relevant skill(s) before writing any code in that domain. Treat these as the internal playbook — they encode decisions already made for this project.
+
+```
+.agents/skills/
+  ├── better-auth-best-practices/   → Auth
+  ├── design-md/                    → Frontend
+  ├── nestjs-best-practices/        → Backend
+  ├── next-best-practices/          → Frontend
+  ├── react-components/             → Frontend
+  ├── shadcn-ui/                    → Frontend
+  ├── stitch-loop/                  → Frontend
+  └── supabase-postgres-best-practices/ → Database
+```
+
+### 🗄️ Database Skills
+
+| Skill                              | Path                                               | When to Use                                         |
+| ---------------------------------- | -------------------------------------------------- | --------------------------------------------------- |
+| Supabase / Postgres Best Practices | `.agents/skills/supabase-postgres-best-practices/` | Schema design, query patterns, migrations, indexing |
+
+### 🎨 Frontend Skills
+
+| Skill                  | Path                                  | When to Use                                                    |
+| ---------------------- | ------------------------------------- | -------------------------------------------------------------- |
+| Design Guidelines      | `.agents/skills/design-md/`           | UI/UX decisions, spacing, color, layout conventions            |
+| Next.js Best Practices | `.agents/skills/next-best-practices/` | Routing, Server Components, data fetching, caching             |
+| React Components       | `.agents/skills/react-components/`    | Component structure, props patterns, composition               |
+| ShadCN UI              | `.agents/skills/shadcn-ui/`           | Using/extending ShadCN components in `apps/web/components/ui/` |
+| Stitch Loop            | `.agents/skills/stitch-loop/`         | Animation, transition, and micro-interaction patterns          |
+
+### 🔧 Backend Skills
+
+| Skill                 | Path                                    | When to Use                                                 |
+| --------------------- | --------------------------------------- | ----------------------------------------------------------- |
+| NestJS Best Practices | `.agents/skills/nestjs-best-practices/` | Module structure, resolvers, services, guards, interceptors |
+
+### 🔐 Auth Skills
+
+| Skill                      | Path                                         | When to Use                                            |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------ |
+| Better Auth Best Practices | `.agents/skills/better-auth-best-practices/` | Auth flows, session handling, guard setup, role checks |
+
+### Usage Protocol
+
+Before writing any code, the AI MUST:
+
+1. Identify which domain(s) the task touches (db / frontend / backend / auth).
+2. Read the corresponding skill file(s) in `.agents/skills/`.
+3. Apply the guidance found there — do not deviate without stating why.
+4. If a skill conflicts with these rules, these rules win. State the conflict explicitly.
 
 ---
 
@@ -259,6 +318,7 @@ Before changes:
 - [ ] Tests included (if required)
 - [ ] No `any` without docs
 - [ ] `.js` imports (api only)
+- [ ] Skill(s) consulted for domain (see §1.5)
 - [ ] Commit message ready
 
 **If uncertain → STOP and ASK**
@@ -274,4 +334,4 @@ This codebase must scale, onboard developers, and run in production for years.
 
 ---
 
-**v2.0** | **2026-01-14**
+**v2.1** | **2026-02-19**

@@ -4,7 +4,15 @@
 
 input CreateDocumentInput {
   content: JSON
+  folderId: String
+  projectId: String!
   rawContent: String
+}
+
+input CreateFolderInput {
+  name: String!
+  parentId: String
+  projectId: String!
 }
 
 input CreatePostInput {
@@ -19,6 +27,10 @@ input CreatePostInput {
 
   """The title of the post"""
   title: String!
+}
+
+input CreateProjectInput {
+  name: String!
 }
 
 input CreateUserInput {
@@ -48,9 +60,21 @@ type Document {
   authorId: String!
   content: JSON
   createdAt: DateTime!
+  folderId: String
   id: ID!
+  projectId: String!
   rawContent: String
   sid: Int!
+  updatedAt: DateTime!
+}
+
+type Folder {
+  authorId: String!
+  createdAt: DateTime!
+  id: ID!
+  name: String!
+  parentId: String
+  projectId: String!
   updatedAt: DateTime!
 }
 
@@ -61,13 +85,19 @@ scalar JSON
 
 type Mutation {
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
+  createFolder(createFolderInput: CreateFolderInput!): Folder!
   createPost(createPostInput: CreatePostInput!): Post!
+  createProject(createProjectInput: CreateProjectInput!): Project!
   createUser(createUserInput: CreateUserInput!): User!
   removeDocument(id: String!): Document!
+  removeFolder(id: String!): Folder!
   removePost(id: Int!): Post!
+  removeProject(id: String!): Project!
   removeUser(id: ID!): User!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
+  updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updatePost(updatePostInput: UpdatePostInput!): Post!
+  updateProject(updateProjectInput: UpdateProjectInput!): Project!
   updateUser(updateUserInput: UpdateUserInput!): User!
 }
 
@@ -88,25 +118,46 @@ type Post {
   title: String!
 }
 
+type Project {
+  authorId: String!
+  createdAt: DateTime!
+  id: ID!
+  name: String!
+  updatedAt: DateTime!
+}
+
 type Query {
   document(id: String!): Document!
   documentBySid(sid: Int!): Document!
+  folder(id: String!): Folder!
   hello: String!
   helloUser(name: String!): String!
 
   """Get the current authenticated user"""
   me: CurrentUser!
-  myDocuments: [Document!]!
+  myDocuments(projectId: String): [Document!]!
+  myFolders(projectId: String!): [Folder!]!
+  myProjects: [Project!]!
   post(id: Int!): Post!
   posts: [Post!]!
+  project(id: String!): Project!
   user(id: ID!): User!
   users: [User!]!
 }
 
 input UpdateDocumentInput {
   content: JSON
+  folderId: String
   id: ID!
+  projectId: String
   rawContent: String
+}
+
+input UpdateFolderInput {
+  id: String!
+  name: String
+  parentId: String
+  projectId: String
 }
 
 input UpdatePostInput {
@@ -122,6 +173,11 @@ input UpdatePostInput {
 
   """The title of the post"""
   title: String
+}
+
+input UpdateProjectInput {
+  id: String!
+  name: String
 }
 
 input UpdateUserInput {

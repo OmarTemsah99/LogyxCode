@@ -25,9 +25,16 @@ export class DocumentsResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => [Document], { name: 'myDocuments' })
-  findMyDocuments(@Session() session: UserSession) {
+  findMyDocuments(
+    @Args('projectId', { type: () => String, nullable: true })
+    projectId: string,
+    @Session() session: UserSession,
+  ) {
     return this.documentsService.documents({
-      where: { authorId: session.user.id },
+      where: {
+        authorId: session.user.id,
+        projectId: projectId || undefined,
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

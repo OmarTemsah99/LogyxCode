@@ -5,6 +5,8 @@ mutation CreateDocument($createDocumentInput: CreateDocumentInput!) {
     content
     rawContent
     authorId
+    projectId
+    folderId
     createdAt
     updatedAt
   }
@@ -17,6 +19,8 @@ mutation UpdateDocument($updateDocumentInput: UpdateDocumentInput!) {
     content
     rawContent
     authorId
+    projectId
+    folderId
     createdAt
     updatedAt
   }

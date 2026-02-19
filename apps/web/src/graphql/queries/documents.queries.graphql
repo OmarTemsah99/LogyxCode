@@ -1,10 +1,12 @@
-query GetMyDocuments {
-  myDocuments {
+query GetMyDocuments($projectId: String) {
+  myDocuments(projectId: $projectId) {
     id
     sid
     content
     rawContent
     authorId
+    projectId
+    folderId
     createdAt
     updatedAt
   }
@@ -17,6 +19,8 @@ query GetDocument($id: String!) {
     content
     rawContent
     authorId
+    projectId
+    folderId
     createdAt
     updatedAt
   }

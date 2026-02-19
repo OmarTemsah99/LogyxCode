@@ -1,0 +1,19 @@
+query GetMyProjects {
+  myProjects {
+    id
+    name
+    authorId
+    createdAt
+    updatedAt
+  }
+}
+
+query GetProject($id: String!) {
+  project(id: $id) {
+    id
+    name
+    authorId
+    createdAt
+    updatedAt
+  }
+}
