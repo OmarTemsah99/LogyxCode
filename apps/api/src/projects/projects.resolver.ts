@@ -6,6 +6,7 @@ import { ProjectsService } from './projects.service.js';
 import { Project } from './entities/project.entity.js';
 import { CreateProjectInput } from './dto/create-project.input.js';
 import { UpdateProjectInput } from './dto/update-project.input.js';
+import { RenameProjectInput } from './dto/rename-project.input.js';
 
 @Resolver(() => Project)
 export class ProjectsResolver {
@@ -60,6 +61,25 @@ export class ProjectsResolver {
     return this.projectsService.updateProject({
       where: { id: updateProjectInput.id },
       data: updateProjectInput,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Project)
+  async renameProject(
+    @Args('renameProjectInput') renameProjectInput: RenameProjectInput,
+    @Session() session: UserSession,
+  ) {
+    const project = await this.projectsService.project({
+      id: renameProjectInput.id,
+    });
+
+    if (!project) throw new Error('Project not found');
+    if (project.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    return this.projectsService.updateProject({
+      where: { id: renameProjectInput.id },
+      data: { name: renameProjectInput.name },
     });
   }
 

@@ -8,6 +8,13 @@ mutation CreateProject($createProjectInput: CreateProjectInput!) {
   }
 }
 
+mutation RenameProject($renameProjectInput: RenameProjectInput!) {
+  renameProject(renameProjectInput: $renameProjectInput) {
+    id
+    name
+  }
+}
+
 mutation UpdateProject($updateProjectInput: UpdateProjectInput!) {
   updateProject(updateProjectInput: $updateProjectInput) {
     id

@@ -19,6 +19,7 @@ import {
   CreateDocumentDocument,
   UpdateDocumentDocument,
   GetDocumentDocument,
+  RenameDocumentDocument,
 } from '@/src/gql/graphql';
 
 /**
@@ -125,6 +126,7 @@ const DocumentsEditor = ({
 
   const [createDocument] = useMutation(CreateDocumentDocument);
   const [updateDocument] = useMutation(UpdateDocumentDocument);
+  const [renameDocument] = useMutation(RenameDocumentDocument);
 
   // --- Component State ---
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(
@@ -215,7 +217,6 @@ const DocumentsEditor = ({
         variables: {
           updateDocumentInput: {
             id: selectedDocument.id,
-            name: docName || 'New Document',
             rawContent: editContent,
             content: parsedContent,
           },
@@ -223,6 +224,29 @@ const DocumentsEditor = ({
       });
     } catch (err) {
       console.error('Error saving document:', err);
+    }
+  };
+
+  /**
+   * Specifically handles renaming the document.
+   */
+  const handleRename = async () => {
+    if (!selectedDocument || !docName.trim()) return;
+    if (docName === selectedDocument.name) return;
+
+    try {
+      await renameDocument({
+        variables: {
+          renameDocumentInput: {
+            id: selectedDocument.id,
+            name: docName,
+          },
+        },
+      });
+      // Update local state to reflect the new name in selectedDocument
+      setSelectedDocument((prev) => (prev ? { ...prev, name: docName } : null));
+    } catch (err) {
+      console.error('Error renaming document:', err);
     }
   };
 
@@ -237,7 +261,7 @@ const DocumentsEditor = ({
                 type="text"
                 value={docName}
                 onChange={(e) => setDocName(e.target.value)}
-                onBlur={handleSave}
+                onBlur={handleRename}
                 className="text-lg font-medium bg-transparent border-none outline-none focus:ring-1 focus:ring-primary/20 rounded px-1 w-full"
                 placeholder="Document Title"
               />

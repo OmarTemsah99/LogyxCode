@@ -3,7 +3,7 @@ import { GraphQLJSON } from 'graphql-type-json';
 
 @InputType()
 export class UpdateDocumentInput {
-  @Field(() => String)
+  @Field(() => String, { nullable: true })
   name?: string;
 
   @Field(() => ID)

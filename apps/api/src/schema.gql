@@ -96,6 +96,9 @@ type Mutation {
   removePost(id: Int!): Post!
   removeProject(id: String!): Project!
   removeUser(id: ID!): User!
+  renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
+  renameFolder(renameFolderInput: RenameFolderInput!): Folder!
+  renameProject(renameProjectInput: RenameProjectInput!): Project!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updatePost(updatePostInput: UpdatePostInput!): Post!
@@ -147,11 +150,26 @@ type Query {
   users: [User!]!
 }
 
+input RenameDocumentInput {
+  id: String!
+  name: String!
+}
+
+input RenameFolderInput {
+  id: String!
+  name: String!
+}
+
+input RenameProjectInput {
+  id: String!
+  name: String!
+}
+
 input UpdateDocumentInput {
   content: JSON
   folderId: String
   id: ID!
-  name: String!
+  name: String
   projectId: String
   rawContent: String
 }

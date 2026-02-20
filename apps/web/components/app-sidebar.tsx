@@ -4,10 +4,10 @@ import * as React from 'react';
 import {
   ChevronRight,
   File,
-  Folder as FolderIcon,
   LayoutGrid,
+  FolderIcon,
   Plus,
-  Trash2,
+  MoreVertical,
 } from 'lucide-react';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -20,13 +20,13 @@ import {
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
   SidebarRail,
 } from '@/components/ui/sidebar';
 import {
@@ -45,8 +45,14 @@ import {
   DeleteFolderDocument,
   CreateDocumentDocument,
   DeleteDocumentDocument,
+  RenameProjectDocument,
+  RenameFolderDocument,
+  RenameDocumentDocument,
 } from '@/src/gql/graphql';
 import { Button } from './ui/button';
+import { RenameModal } from './rename-modal';
+import { NavUser } from './sideBar/nav-user';
+import { useSession } from '@/lib/auth-client';
 
 interface DocumentNode {
   type: 'document';
@@ -66,6 +72,14 @@ interface FolderNode {
 }
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+  const { data: session } = useSession();
+
+  const user = {
+    name: session?.user?.name ?? 'John Doe',
+    email: session?.user?.email ?? 'john.doe@example.com',
+    avatar: session?.user?.image ?? 'https://github.com/shadcn.png',
+  };
+
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -126,6 +140,40 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         variables: { projectId: currentProjectId || '' },
       },
     ],
+  });
+
+  const [renameProject] = useMutation(RenameProjectDocument, {
+    refetchQueries: [{ query: GetMyProjectsDocument }],
+  });
+
+  const [renameFolder] = useMutation(RenameFolderDocument, {
+    refetchQueries: [
+      {
+        query: GetMyFoldersDocument,
+        variables: { projectId: currentProjectId || '' },
+      },
+    ],
+  });
+
+  const [renameDocument] = useMutation(RenameDocumentDocument, {
+    refetchQueries: [
+      {
+        query: GetMyDocumentsDocument,
+        variables: { projectId: currentProjectId || '' },
+      },
+    ],
+  });
+
+  const [renameState, setRenameState] = React.useState<{
+    isOpen: boolean;
+    id: string;
+    currentName: string;
+    type: 'project' | 'folder' | 'document';
+  }>({
+    isOpen: false,
+    id: '',
+    currentName: '',
+    type: 'project',
   });
 
   React.useEffect(() => {
@@ -236,120 +284,202 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   };
 
-  return (
-    <Sidebar
-      className="top-(--header-height) h-[calc(100svh-var(--header-height))]!"
-      {...props}
-    >
-      <SidebarContent>
-        <SidebarGroup className="gap-2">
-          <div className="flex items-center justify-between pr-2">
-            <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Projects
-            </SidebarGroupLabel>
-            <Button
-              size={'icon-sm'}
-              variant={'light'}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleCreateProject();
-              }}
-              className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-              title="New Project"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-2">
-              {projects.map((project) => (
-                <SidebarMenuItem key={project.id}>
-                  <div className="flex items-center group/item w-full gap-4">
-                    <SidebarMenuButton
-                      isActive={currentProjectId === project.id}
-                      onClick={() => handleSelectProject(project.id)}
-                      className="flex-1"
-                    >
-                      <LayoutGrid className="h-4 w-4" />
-                      <span className="truncate">{project.name}</span>
-                    </SidebarMenuButton>
-                    <Button
-                      size={'icon-sm'}
-                      variant={'destructive'}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteProject(project.id, project.name);
-                      }}
-                      className="opacity-0 group-hover/item:opacity-100"
-                      title="Delete Project"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+  const handleRename = async (newName: string) => {
+    try {
+      if (renameState.type === 'project') {
+        await renameProject({
+          variables: {
+            renameProjectInput: { id: renameState.id, name: newName },
+          },
+        });
+      } else if (renameState.type === 'folder') {
+        await renameFolder({
+          variables: {
+            renameFolderInput: { id: renameState.id, name: newName },
+          },
+        });
+      } else if (renameState.type === 'document') {
+        await renameDocument({
+          variables: {
+            renameDocumentInput: { id: renameState.id, name: newName },
+          },
+        });
+      }
+    } catch (err) {
+      console.error('Error renaming item:', err);
+    }
+  };
 
-        {currentProjectId && (
-          <SidebarGroup>
-            <div className="flex items-center justify-between pr-2">
+  return (
+    <>
+      <Sidebar
+        className="top-(--header-height) h-[calc(100svh-var(--header-height))]!"
+        {...props}
+      >
+        <SidebarContent>
+          <SidebarGroup className="gap-2">
+            <div className="flex items-center justify-between">
               <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Files
+                Projects
               </SidebarGroupLabel>
-              <div className="flex gap-1">
-                <button
-                  onClick={() => handleCreateFolder()}
-                  title="New Folder"
-                  className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                >
-                  <FolderIcon className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  onClick={() => handleCreateDocument()}
-                  title="New Document"
-                  className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <Button
+                size={'icon-sm'}
+                variant={'light'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleCreateProject();
+                }}
+                className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                title="New Project"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </Button>
             </div>
             <SidebarGroupContent>
-              <SidebarMenu>
-                {treeData.length === 0 ? (
-                  <div className="px-4 py-2 text-xs text-muted-foreground italic">
-                    No files in this project
-                  </div>
-                ) : (
-                  treeData.map((node, index) => (
-                    <TreeNode
-                      key={`${node.id}-${index}`}
-                      node={node}
-                      onDeleteFolder={(id) =>
-                        deleteFolder({ variables: { id } })
-                      }
-                      onDeleteDocument={(id) =>
-                        deleteDocument({ variables: { id } })
-                      }
-                      onCreateFolder={(parentId) =>
-                        handleCreateFolder(parentId)
-                      }
-                      onCreateDocument={(folderId) =>
-                        handleCreateDocument(folderId)
-                      }
-                      currentDocumentId={currentDocumentId}
-                      onSelectDocument={(id) => handleSelectDocument(id)}
-                    />
-                  ))
-                )}
+              <SidebarMenu className="gap-2">
+                {projects.map((project) => (
+                  <SidebarMenuItem key={project.id}>
+                    <div className="flex items-center group/item w-full gap-2">
+                      <SidebarMenuButton
+                        isActive={currentProjectId === project.id}
+                        onClick={() => handleSelectProject(project.id)}
+                        className="flex-1"
+                      >
+                        <LayoutGrid className="h-4 w-4" />
+                        <span className="truncate">{project.name}</span>
+                      </SidebarMenuButton>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            className="opacity-0 group-hover/item:opacity-100"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() =>
+                              setRenameState({
+                                isOpen: true,
+                                id: project.id,
+                                currentName: project.name,
+                                type: 'project',
+                              })
+                            }
+                          >
+                            Rename
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleCreateDocument()}
+                          >
+                            Add New Doc
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleCreateFolder()}
+                          >
+                            Add New Folder
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() =>
+                              handleDeleteProject(project.id, project.name)
+                            }
+                          >
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </SidebarMenuItem>
+                ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-        )}
-      </SidebarContent>
-      <SidebarRail />
-    </Sidebar>
+
+          {currentProjectId && (
+            <SidebarGroup>
+              <div className="flex items-center justify-between">
+                <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Files
+                </SidebarGroupLabel>
+                <div className="flex gap-1">
+                  <Button
+                    size={'icon-sm'}
+                    variant={'light'}
+                    onClick={() => handleCreateFolder()}
+                    title="New Folder"
+                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                  >
+                    <FolderIcon className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size={'icon-sm'}
+                    variant={'light'}
+                    onClick={() => handleCreateDocument()}
+                    title="New Document"
+                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {treeData.length === 0 ? (
+                    <div className="px-4 py-2 text-xs text-muted-foreground italic">
+                      No files in this project
+                    </div>
+                  ) : (
+                    treeData.map((node, index) => (
+                      <TreeNode
+                        key={`${node.id}-${index}`}
+                        node={node}
+                        onDeleteFolder={(id) =>
+                          deleteFolder({ variables: { id } })
+                        }
+                        onDeleteDocument={(id) =>
+                          deleteDocument({ variables: { id } })
+                        }
+                        onCreateFolder={(parentId) =>
+                          handleCreateFolder(parentId)
+                        }
+                        onCreateDocument={(folderId) =>
+                          handleCreateDocument(folderId)
+                        }
+                        currentDocumentId={currentDocumentId}
+                        onSelectDocument={(id) => handleSelectDocument(id)}
+                        onRename={(id, name, type) =>
+                          setRenameState({
+                            isOpen: true,
+                            id,
+                            currentName: name,
+                            type,
+                          })
+                        }
+                      />
+                    ))
+                  )}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          )}
+        </SidebarContent>
+        <SidebarRail />
+        <RenameModal
+          isOpen={renameState.isOpen}
+          onClose={() => setRenameState((s) => ({ ...s, isOpen: false }))}
+          onConfirm={handleRename}
+          currentName={renameState.currentName}
+          title={`Rename ${renameState.type.charAt(0).toUpperCase() + renameState.type.slice(1)}`}
+        />
+        <SidebarFooter>
+          <NavUser user={user} />
+        </SidebarFooter>
+      </Sidebar>
+    </>
   );
 }
 
@@ -361,6 +491,7 @@ function TreeNode({
   onCreateDocument,
   onSelectDocument,
   currentDocumentId,
+  onRename,
 }: {
   node: FolderNode | DocumentNode;
   onDeleteFolder: (id: string) => void;
@@ -369,13 +500,14 @@ function TreeNode({
   onCreateDocument: (folderId: string) => void;
   onSelectDocument: (id: string) => void;
   currentDocumentId: string | null;
+  onRename: (id: string, name: string, type: 'folder' | 'document') => void;
 }) {
   if (node.type === 'document') {
     return (
       <SidebarMenuItem>
-        <div className="flex items-center group/item w-full pr-2">
+        <div className="flex items-center group/item w-full gap-1">
           <SidebarMenuButton
-            className="flex-1"
+            className="flex-1 min-w-0"
             isActive={node.id === currentDocumentId}
             onClick={() => onSelectDocument(node.id)}
           >
@@ -384,15 +516,36 @@ function TreeNode({
               {node.type === 'document' ? node.name || 'Untitled' : ''}
             </span>
           </SidebarMenuButton>
-          <button
-            onClick={() =>
-              window.confirm('Delete document?') && onDeleteDocument(node.id)
-            }
-            className="opacity-0 group-hover/item:opacity-100 p-1 hover:text-destructive transition-opacity"
-            title="Delete Document"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+                title="Actions"
+              >
+                <MoreVertical className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={() =>
+                  onRename(node.id, node.name || 'Untitled', 'document')
+                }
+              >
+                Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() =>
+                  window.confirm('Delete document?') &&
+                  onDeleteDocument(node.id)
+                }
+              >
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </SidebarMenuItem>
     );
@@ -400,10 +553,10 @@ function TreeNode({
 
   return (
     <SidebarMenuItem>
-      <Collapsible className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90">
-        <div className="flex items-center group/item w-full pr-2">
+      <Collapsible className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90 w-full">
+        <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>
-            <SidebarMenuButton className="flex-1">
+            <SidebarMenuButton className="flex-1 min-w-0">
               <ChevronRight className="transition-transform h-4 w-4" />
               <FolderIcon className="h-4 w-4" />
               <span className="truncate">{node.name}</span>
@@ -413,11 +566,21 @@ function TreeNode({
           <div className="opacity-0 group-hover/item:opacity-100 flex items-center transition-opacity">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="p-1 hover:bg-muted rounded" title="Add">
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="p-1 hover:bg-muted rounded text-muted-foreground"
+                  title="Actions"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => onRename(node.id, node.name, 'folder')}
+                >
+                  Rename
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onCreateDocument(node.id)}>
                   <File className="h-4 w-4 mr-2" />
                   New Document
@@ -426,49 +589,52 @@ function TreeNode({
                   <FolderIcon className="h-4 w-4 mr-2" />
                   New Folder
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() =>
+                    window.confirm('Delete folder and contents?') &&
+                    onDeleteFolder(node.id)
+                  }
+                >
+                  Delete
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <button
-              onClick={() =>
-                window.confirm('Delete folder and contents?') &&
-                onDeleteFolder(node.id)
-              }
-              className="p-1 hover:text-destructive"
-              title="Delete Folder"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
           </div>
         </div>
         <CollapsibleContent>
-          <SidebarMenuSub>
-            {node.type === 'folder' &&
-              node.children?.map((child, index) => (
-                <TreeNode
-                  key={`child-${child.id}-${index}`}
-                  node={child}
-                  onDeleteFolder={onDeleteFolder}
-                  onDeleteDocument={onDeleteDocument}
-                  onCreateFolder={onCreateFolder}
-                  onCreateDocument={onCreateDocument}
-                  currentDocumentId={currentDocumentId}
-                  onSelectDocument={onSelectDocument}
-                />
-              ))}
-            {node.type === 'folder' &&
-              node.documents?.map((doc, index) => (
-                <TreeNode
-                  key={`doc-${doc.id}-${index}`}
-                  node={doc}
-                  onDeleteFolder={onDeleteFolder}
-                  onDeleteDocument={onDeleteDocument}
-                  onCreateFolder={onCreateFolder}
-                  onCreateDocument={onCreateDocument}
-                  currentDocumentId={currentDocumentId}
-                  onSelectDocument={onSelectDocument}
-                />
-              ))}
-          </SidebarMenuSub>
+          <div className="mt-1 ml-3 pl-2 border-l border-border">
+            <SidebarMenu>
+              {node.type === 'folder' &&
+                node.children?.map((child) => (
+                  <TreeNode
+                    key={child.id}
+                    node={child}
+                    onDeleteFolder={onDeleteFolder}
+                    onDeleteDocument={onDeleteDocument}
+                    onCreateFolder={onCreateFolder}
+                    onCreateDocument={onCreateDocument}
+                    currentDocumentId={currentDocumentId}
+                    onSelectDocument={onSelectDocument}
+                    onRename={onRename}
+                  />
+                ))}
+              {node.type === 'folder' &&
+                node.documents?.map((doc) => (
+                  <TreeNode
+                    key={doc.id}
+                    node={doc}
+                    onDeleteFolder={onDeleteFolder}
+                    onDeleteDocument={onDeleteDocument}
+                    onCreateFolder={onCreateFolder}
+                    onCreateDocument={onCreateDocument}
+                    currentDocumentId={currentDocumentId}
+                    onSelectDocument={onSelectDocument}
+                    onRename={onRename}
+                  />
+                ))}
+            </SidebarMenu>
+          </div>
         </CollapsibleContent>
       </Collapsible>
     </SidebarMenuItem>

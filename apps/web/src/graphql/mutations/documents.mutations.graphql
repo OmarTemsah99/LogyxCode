@@ -13,6 +13,13 @@ mutation CreateDocument($createDocumentInput: CreateDocumentInput!) {
   }
 }
 
+mutation RenameDocument($renameDocumentInput: RenameDocumentInput!) {
+  renameDocument(renameDocumentInput: $renameDocumentInput) {
+    id
+    name
+  }
+}
+
 mutation UpdateDocument($updateDocumentInput: UpdateDocumentInput!) {
   updateDocument(updateDocumentInput: $updateDocumentInput) {
     id

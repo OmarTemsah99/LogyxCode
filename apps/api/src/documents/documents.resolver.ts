@@ -6,6 +6,7 @@ import { DocumentsService } from './documents.service.js';
 import { Document } from './entities/document.entity.js';
 import { CreateDocumentInput } from './dto/create-document.input.js';
 import { UpdateDocumentInput } from './dto/update-document.input.js';
+import { RenameDocumentInput } from './dto/rename-document.input.js';
 
 @Resolver(() => Document)
 export class DocumentsResolver {
@@ -73,6 +74,25 @@ export class DocumentsResolver {
     return this.documentsService.updateDocument({
       where: { id: updateDocumentInput.id },
       data: updateDocumentInput,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Document)
+  async renameDocument(
+    @Args('renameDocumentInput') renameDocumentInput: RenameDocumentInput,
+    @Session() session: UserSession,
+  ) {
+    const document = await this.documentsService.document({
+      id: renameDocumentInput.id,
+    });
+
+    if (!document) throw new Error('Document not found');
+    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    return this.documentsService.updateDocument({
+      where: { id: renameDocumentInput.id },
+      data: { name: renameDocumentInput.name },
     });
   }
 

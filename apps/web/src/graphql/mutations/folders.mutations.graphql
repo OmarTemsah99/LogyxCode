@@ -10,6 +10,13 @@ mutation CreateFolder($createFolderInput: CreateFolderInput!) {
   }
 }
 
+mutation RenameFolder($renameFolderInput: RenameFolderInput!) {
+  renameFolder(renameFolderInput: $renameFolderInput) {
+    id
+    name
+  }
+}
+
 mutation UpdateFolder($updateFolderInput: UpdateFolderInput!) {
   updateFolder(updateFolderInput: $updateFolderInput) {
     id

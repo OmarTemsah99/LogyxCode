@@ -6,6 +6,7 @@ import { FoldersService } from './folders.service.js';
 import { Folder } from './entities/folder.entity.js';
 import { CreateFolderInput } from './dto/create-folder.input.js';
 import { UpdateFolderInput } from './dto/update-folder.input.js';
+import { RenameFolderInput } from './dto/rename-folder.input.js';
 
 @Resolver(() => Folder)
 export class FoldersResolver {
@@ -66,6 +67,25 @@ export class FoldersResolver {
     return this.foldersService.updateFolder({
       where: { id: updateFolderInput.id },
       data: updateFolderInput,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Folder)
+  async renameFolder(
+    @Args('renameFolderInput') renameFolderInput: RenameFolderInput,
+    @Session() session: UserSession,
+  ) {
+    const folder = await this.foldersService.folder({
+      id: renameFolderInput.id,
+    });
+
+    if (!folder) throw new Error('Folder not found');
+    if (folder.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    return this.foldersService.updateFolder({
+      where: { id: renameFolderInput.id },
+      data: { name: renameFolderInput.name },
     });
   }
 
