@@ -343,7 +343,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       <SidebarMenuButton
                         isActive={currentProjectId === project.id}
                         onClick={() => handleSelectProject(project.id)}
-                        className="flex-1"
+                        className="flex-1 rounded"
                       >
                         <LayoutGrid className="h-4 w-4" />
                         <span className="truncate">{project.name}</span>
@@ -354,7 +354,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           <Button
                             size="icon-sm"
                             variant="ghost"
-                            className="opacity-0 group-hover/item:opacity-100"
+                            className="opacity-0 group-hover/item:opacity-100 rounded"
                           >
                             <MoreVertical className="h-4 w-4" />
                           </Button>
@@ -507,7 +507,7 @@ function TreeNode({
       <SidebarMenuItem>
         <div className="flex items-center group/item w-full gap-1">
           <SidebarMenuButton
-            className="flex-1 min-w-0"
+            className="flex-1 min-w-0 rounded"
             isActive={node.id === currentDocumentId}
             onClick={() => onSelectDocument(node.id)}
           >
@@ -556,7 +556,7 @@ function TreeNode({
       <Collapsible className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90 w-full">
         <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>
-            <SidebarMenuButton className="flex-1 min-w-0">
+            <SidebarMenuButton className="flex-1 min-w-0 rounded">
               <ChevronRight className="transition-transform h-4 w-4" />
               <FolderIcon className="h-4 w-4" />
               <span className="truncate">{node.name}</span>
