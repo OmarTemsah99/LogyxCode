@@ -1,5 +1,5 @@
+import DocumentsEditor from '@/components/mdEditor/documentsEditor';
 import React from 'react';
-import DocumentsEditor from './components/documentsEditor';
 
 interface PageProps {
   searchParams: Promise<{
