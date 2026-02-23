@@ -20,13 +20,18 @@ import {
 } from '@/src/gql/graphql';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 
+/**
+ * @interface Document
+ * @description Represents a document entity retrieved from the backend.
+ */
 interface Document {
   id: string;
   sid: number;
   name: string | null;
-  content: Record<string, unknown> | null;
-  rawContent: string | null;
+  content: Record<string, unknown> | null; // BlockNote structured content
+  rawContent: string | null; // Markdown fallback
   authorId: string;
   createdAt: string;
   updatedAt: string;
@@ -34,6 +39,15 @@ interface Document {
 
 const AUTOSAVE_DELAY_MS = 1500;
 
+/**
+ * @component DocumentsEditor
+ * @description The main document editing interface. Handles document fetching,
+ * auto-saving, renaming, and creation of new documents using BlockNote.
+ *
+ * @param {string} projectId - Optional ID of the project the document belongs to.
+ * @param {string} folderId - Optional ID of the folder the document belongs to.
+ * @param {string} documentId - ID of the document to load.
+ */
 const DocumentsEditor = ({
   projectId,
   folderId,
@@ -43,15 +57,18 @@ const DocumentsEditor = ({
   folderId?: string;
   documentId?: string;
 }) => {
+  // Fetch document data from GraphQL
   const { data: docData } = useQuery(GetDocumentDocument, {
     variables: { id: documentId ?? '' },
     skip: !documentId,
   });
 
+  // GraphQL Mutations
   const [createDocument] = useMutation(CreateDocumentDocument);
   const [updateDocument] = useMutation(UpdateDocumentDocument);
   const [renameDocument] = useMutation(RenameDocumentDocument);
 
+  // Component State
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(
     null,
   );
@@ -59,9 +76,15 @@ const DocumentsEditor = ({
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>(
     'saved',
   );
+  const [editorWidth, setEditorWidth] = useState(720);
+
+  // Refs for tracking latest state without triggering re-renders
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const latestBlocksRef = useRef<Block[]>([]);
 
+  /**
+   * Effect: Synchronize local state with fetched GraphQL data.
+   */
   useEffect(() => {
     if (docData?.document) {
       const doc = docData.document;
@@ -82,6 +105,11 @@ const DocumentsEditor = ({
     }
   }, [docData, documentId]);
 
+  /**
+   * handleSave: Persists both JSON blocks and Markdown to the database.
+   * @param {Block[]} blocks - The structured block data from BlockNote.
+   * @param {string} markdown - The lossy markdown representation of the blocks.
+   */
   const handleSave = useCallback(
     async (blocks: Block[], markdown: string) => {
       if (!selectedDocument) return;
@@ -105,6 +133,9 @@ const DocumentsEditor = ({
     [selectedDocument, updateDocument],
   );
 
+  /**
+   * handleEditorChange: Debounced auto-save handler for the BlockNote editor.
+   */
   const handleEditorChange = useCallback(
     (blocks: Block[], markdown: string) => {
       latestBlocksRef.current = blocks;
@@ -118,6 +149,9 @@ const DocumentsEditor = ({
     [handleSave],
   );
 
+  /**
+   * handleRename: Updates the document name in the database.
+   */
   const handleRename = async () => {
     if (!selectedDocument || !docName.trim()) return;
     if (docName === selectedDocument.name) return;
@@ -136,6 +170,9 @@ const DocumentsEditor = ({
     }
   };
 
+  /**
+   * handleCreateNew: Creates a fresh document and selects it.
+   */
   const handleCreateNew = async () => {
     if (!projectId) {
       alert('Please select a project first.');
@@ -202,7 +239,10 @@ const DocumentsEditor = ({
 
           {/* Editor Body */}
           <div className="flex-1 overflow-y-auto">
-            <div className="max-w-[720px] mx-auto px-16 pb-24 pt-12">
+            <div
+              className="mx-auto px-16 pb-24 pt-12 transition-all duration-300"
+              style={{ maxWidth: `${editorWidth}px`, width: '100%' }}
+            >
               {/* Title */}
               <Input
                 type="text"
@@ -223,7 +263,21 @@ const DocumentsEditor = ({
           </div>
 
           {/* Bottom status bar */}
-          <div className="shrink-0 px-6 py-2 flex items-center justify-end gap-4 border-t border-border">
+          <div className="shrink-0 px-6 py-2 flex items-center justify-end gap-6 border-t border-border bg-background">
+            <div className="flex items-center gap-3 w-48">
+              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                Width
+              </span>
+              <Slider
+                value={[editorWidth]}
+                onValueChange={(vals) => setEditorWidth(vals[0] ?? 720)}
+                min={500}
+                max={1600}
+                step={10}
+                className="cursor-pointer"
+                title="Adjust editor width"
+              />
+            </div>
             <span className="text-xs text-muted-foreground">
               Last edited{' '}
               {new Date(selectedDocument.updatedAt).toLocaleDateString(
