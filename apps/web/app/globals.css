@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* BlockNote ShadCN styles — required for Tailwind to generate utility classes */
+@source "../node_modules/@blocknote/shadcn";
+
 @custom-variant dark (&:is(.dark *));
 
 /* ------------------------------------------------------------------ */
