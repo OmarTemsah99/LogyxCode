@@ -13,7 +13,7 @@ const Page = async ({ searchParams }: PageProps) => {
   const params = await searchParams;
 
   return (
-    <div className="w-full h-full">
+    <div className="w-full h-full flex flex-col min-h-0">
       <DocumentsEditor
         projectId={params.projectId}
         folderId={params.folderId}

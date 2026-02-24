@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 /**
  * @interface Document
@@ -76,7 +77,7 @@ const DocumentsEditor = ({
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>(
     'saved',
   );
-  const [editorWidth, setEditorWidth] = useState(720);
+  const [editorWidth, setEditorWidth] = useState(1450);
 
   // Refs for tracking latest state without triggering re-renders
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -233,7 +234,7 @@ const DocumentsEditor = ({
     | undefined;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-background text-foreground overflow-hidden">
+    <div className="flex-1 flex flex-col min-h-0 h-full bg-background text-foreground overflow-hidden">
       {selectedDocument ? (
         <>
           {/* Toolbar */}
@@ -256,7 +257,7 @@ const DocumentsEditor = ({
           </div>
 
           {/* Editor Body */}
-          <div className="flex-1 overflow-y-auto">
+          <ScrollArea className="flex-1 min-h-0">
             <div
               className="mx-auto px-16 pb-24 pt-12 transition-all duration-300"
               style={{ maxWidth: `${editorWidth}px`, width: '100%' }}
@@ -278,7 +279,7 @@ const DocumentsEditor = ({
                 onChange={handleEditorChange}
               />
             </div>
-          </div>
+          </ScrollArea>
 
           {/* Bottom status bar */}
           <div className="shrink-0 px-6 py-2 flex items-center justify-end gap-6 border-t border-border bg-background">
@@ -288,9 +289,9 @@ const DocumentsEditor = ({
               </span>
               <Slider
                 value={[editorWidth]}
-                onValueChange={(vals) => setEditorWidth(vals[0] ?? 720)}
+                onValueChange={(vals) => setEditorWidth(vals[0] ?? 1450)}
                 min={500}
-                max={1600}
+                max={2400}
                 step={10}
                 className="cursor-pointer"
                 title="Adjust editor width"
@@ -300,7 +301,13 @@ const DocumentsEditor = ({
               Last edited{' '}
               {new Date(selectedDocument.updatedAt).toLocaleDateString(
                 'en-US',
-                { month: 'short', day: 'numeric' },
+                {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                },
               )}
             </span>
           </div>

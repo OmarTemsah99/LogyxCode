@@ -8,13 +8,14 @@ export default function EditorLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="[--header-height:calc(--spacing(14))]">
+    <div className="h-svh overflow-hidden flex flex-col [--header-height:calc(--spacing(14))]">
       <SidebarProvider className="flex flex-col">
         <SiteHeader />
         <div className="flex flex-1">
           <AppSidebar />
-
-          <main className="w-full">{children}</main>
+          <main className="flex-1 flex flex-col min-w-0 h-[calc(100svh-var(--header-height))] ">
+            {children}
+          </main>
         </div>
       </SidebarProvider>
     </div>
