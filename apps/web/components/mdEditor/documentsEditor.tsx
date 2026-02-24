@@ -83,6 +83,24 @@ const DocumentsEditor = ({
   const latestBlocksRef = useRef<Block[]>([]);
 
   /**
+   * Effect: Load editor width from localStorage on mount.
+   */
+  useEffect(() => {
+    const savedWidth = localStorage.getItem('editor-width');
+    if (savedWidth) {
+      const parsed = parseInt(savedWidth, 10);
+      if (!isNaN(parsed)) setEditorWidth(parsed);
+    }
+  }, []);
+
+  /**
+   * Effect: Persist editor width to localStorage on change.
+   */
+  useEffect(() => {
+    localStorage.setItem('editor-width', editorWidth.toString());
+  }, [editorWidth]);
+
+  /**
    * Effect: Synchronize local state with fetched GraphQL data.
    */
   useEffect(() => {

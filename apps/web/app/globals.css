@@ -3,6 +3,7 @@
 
 /* BlockNote ShadCN styles — required for Tailwind to generate utility classes */
 @source "../node_modules/@blocknote/shadcn";
+@source "../node_modules/@blocknote/code-block";
 
 @custom-variant dark (&:is(.dark *));
 

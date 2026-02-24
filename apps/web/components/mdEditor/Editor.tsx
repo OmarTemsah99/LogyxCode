@@ -7,10 +7,16 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { Block, PartialBlock } from '@blocknote/core';
+import {
+  Block,
+  BlockNoteSchema,
+  createCodeBlockSpec,
+  PartialBlock,
+} from '@blocknote/core';
 import { useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
 import { useTheme } from 'next-themes';
+import { codeBlockOptions } from '@blocknote/code-block';
 
 import '@blocknote/shadcn/style.css';
 import '@blocknote/core/fonts/inter.css';
@@ -25,6 +31,11 @@ const Editor = ({ initialContent, onChange, editable = true }: EditorProps) => {
   const { resolvedTheme } = useTheme();
 
   const editor = useCreateBlockNote({
+    schema: BlockNoteSchema.create().extend({
+      blockSpecs: {
+        codeBlock: createCodeBlockSpec(codeBlockOptions),
+      },
+    }),
     initialContent: initialContent?.length ? initialContent : undefined,
   });
 
