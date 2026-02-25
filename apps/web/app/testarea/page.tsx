@@ -1,4 +1,9 @@
 import DocumentsEditor from '@/components/mdEditor/documentsEditor';
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '@/components/ui/resizable';
 import React from 'react';
 
 interface PageProps {
@@ -6,6 +11,7 @@ interface PageProps {
     projectId?: string;
     folderId?: string;
     documentId?: string;
+    splitDocumentId?: string;
   }>;
 }
 
@@ -14,11 +20,37 @@ const Page = async ({ searchParams }: PageProps) => {
 
   return (
     <div className="w-full h-full flex flex-col min-h-0">
-      <DocumentsEditor
-        projectId={params.projectId}
-        folderId={params.folderId}
-        documentId={params.documentId}
-      />
+      {params.documentId && params.splitDocumentId ? (
+        <ResizablePanelGroup
+          orientation="horizontal"
+          className="flex w-full h-full"
+        >
+          <ResizablePanel defaultSize={50} minSize={20}>
+            <DocumentsEditor
+              projectId={params.projectId}
+              folderId={params.folderId}
+              documentId={params.documentId}
+              isSplitView={true}
+            />
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel defaultSize={50} minSize={20}>
+            <DocumentsEditor
+              projectId={params.projectId}
+              folderId={params.folderId}
+              documentId={params.splitDocumentId}
+              isSplitView={true}
+            />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      ) : (
+        <DocumentsEditor
+          projectId={params.projectId}
+          folderId={params.folderId}
+          documentId={params.documentId}
+          isSplitView={false}
+        />
+      )}
     </div>
   );
 };

@@ -238,6 +238,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const handleSelectDocument = (id: string) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set('documentId', id);
+    params.delete('splitDocumentId'); // Unset split view if normally opening a file
+    router.push(`?${params.toString()}`);
+  };
+
+  const handleOpenSplitDocument = (id: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (params.get('documentId') && params.get('documentId') !== id) {
+      params.set('splitDocumentId', id);
+    } else {
+      params.set('documentId', id);
+    }
     router.push(`?${params.toString()}`);
   };
 
@@ -451,6 +462,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         }
                         currentDocumentId={currentDocumentId}
                         onSelectDocument={(id) => handleSelectDocument(id)}
+                        onOpenSplitDocument={(id) =>
+                          handleOpenSplitDocument(id)
+                        }
                         onRename={(id, name, type) =>
                           setRenameState({
                             isOpen: true,
@@ -490,6 +504,7 @@ function TreeNode({
   onCreateFolder,
   onCreateDocument,
   onSelectDocument,
+  onOpenSplitDocument,
   currentDocumentId,
   onRename,
 }: {
@@ -499,6 +514,7 @@ function TreeNode({
   onCreateFolder: (parentId: string) => void;
   onCreateDocument: (folderId: string) => void;
   onSelectDocument: (id: string) => void;
+  onOpenSplitDocument: (id: string) => void;
   currentDocumentId: string | null;
   onRename: (id: string, name: string, type: 'folder' | 'document') => void;
 }) {
@@ -534,6 +550,9 @@ function TreeNode({
                 }
               >
                 Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onOpenSplitDocument(node.id)}>
+                Open in Split View
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
@@ -616,6 +635,7 @@ function TreeNode({
                     onCreateDocument={onCreateDocument}
                     currentDocumentId={currentDocumentId}
                     onSelectDocument={onSelectDocument}
+                    onOpenSplitDocument={onOpenSplitDocument}
                     onRename={onRename}
                   />
                 ))}
@@ -630,6 +650,7 @@ function TreeNode({
                     onCreateDocument={onCreateDocument}
                     currentDocumentId={currentDocumentId}
                     onSelectDocument={onSelectDocument}
+                    onOpenSplitDocument={onOpenSplitDocument}
                     onRename={onRename}
                   />
                 ))}

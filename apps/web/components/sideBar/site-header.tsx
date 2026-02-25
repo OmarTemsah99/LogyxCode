@@ -19,6 +19,7 @@ import {
   GetMyFoldersDocument,
   GetMyDocumentsDocument,
 } from '@/src/gql/graphql';
+import { useActiveDocument } from '@/components/active-document-context';
 
 export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
@@ -26,7 +27,17 @@ export function SiteHeader() {
 
   const currentProjectId = searchParams.get('projectId');
   const currentFolderId = searchParams.get('folderId');
-  const currentDocumentId = searchParams.get('documentId');
+  const urlDocumentId = searchParams.get('documentId');
+  const splitDocumentId = searchParams.get('splitDocumentId');
+  const { activeDocumentId } = useActiveDocument();
+
+  let currentDocumentId = urlDocumentId;
+  if (
+    activeDocumentId === urlDocumentId ||
+    activeDocumentId === splitDocumentId
+  ) {
+    currentDocumentId = activeDocumentId;
+  }
 
   const { data: projectsData } = useQuery(GetMyProjectsDocument);
 

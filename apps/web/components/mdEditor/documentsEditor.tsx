@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { useActiveDocument } from '@/components/active-document-context';
 
 /**
  * @interface Document
@@ -53,11 +54,15 @@ const DocumentsEditor = ({
   projectId,
   folderId,
   documentId,
+  isSplitView = false,
 }: {
   projectId?: string;
   folderId?: string;
   documentId?: string;
+  isSplitView?: boolean;
 }) => {
+  const { setActiveDocumentId } = useActiveDocument();
+
   // Fetch document data from GraphQL
   const { data: docData } = useQuery(GetDocumentDocument, {
     variables: { id: documentId ?? '' },
@@ -234,7 +239,12 @@ const DocumentsEditor = ({
     | undefined;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 h-full bg-background text-foreground overflow-hidden">
+    <div
+      className="flex-1 flex flex-col min-h-0 h-full bg-background text-foreground overflow-hidden"
+      onClickCapture={() => {
+        if (documentId) setActiveDocumentId(documentId);
+      }}
+    >
       {selectedDocument ? (
         <>
           {/* Toolbar */}
@@ -259,8 +269,12 @@ const DocumentsEditor = ({
           {/* Editor Body */}
           <ScrollArea className="flex-1 min-h-0">
             <div
-              className="mx-auto px-16 pb-24 pt-12 transition-all duration-300"
-              style={{ maxWidth: `${editorWidth}px`, width: '100%' }}
+              className={`mx-auto pb-24 pt-12 transition-all duration-300 ${isSplitView ? 'w-full px-8' : 'px-16'}`}
+              style={
+                isSplitView
+                  ? { maxWidth: '100%' }
+                  : { maxWidth: `${editorWidth}px`, width: '100%' }
+              }
             >
               {/* Title */}
               <Input
@@ -283,20 +297,22 @@ const DocumentsEditor = ({
 
           {/* Bottom status bar */}
           <div className="shrink-0 px-6 py-2 flex items-center justify-end gap-6 border-t border-border bg-background">
-            <div className="flex items-center gap-3 w-48">
-              <span className="text-xs text-muted-foreground whitespace-nowrap">
-                Width
-              </span>
-              <Slider
-                value={[editorWidth]}
-                onValueChange={(vals) => setEditorWidth(vals[0] ?? 1450)}
-                min={500}
-                max={2400}
-                step={10}
-                className="cursor-pointer"
-                title="Adjust editor width"
-              />
-            </div>
+            {!isSplitView && (
+              <div className="flex items-center gap-3 w-48">
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  Width
+                </span>
+                <Slider
+                  value={[editorWidth]}
+                  onValueChange={(vals) => setEditorWidth(vals[0] ?? 1450)}
+                  min={500}
+                  max={2400}
+                  step={10}
+                  className="cursor-pointer"
+                  title="Adjust editor width"
+                />
+              </div>
+            )}
             <span className="text-xs text-muted-foreground">
               Last edited{' '}
               {new Date(selectedDocument.updatedAt).toLocaleDateString(
