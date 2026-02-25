@@ -40,3 +40,15 @@ mutation DeleteDocument($id: String!) {
     id
   }
 }
+
+mutation SyncDocumentLinks(
+  $sourceId: String!
+  $projectId: String!
+  $newTargetIds: [String!]!
+) {
+  syncDocumentLinks(
+    sourceId: $sourceId
+    projectId: $projectId
+    newTargetIds: $newTargetIds
+  )
+}

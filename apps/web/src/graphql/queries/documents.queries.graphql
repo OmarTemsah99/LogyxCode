@@ -27,3 +27,28 @@ query GetDocument($id: String!) {
     updatedAt
   }
 }
+
+query DocumentGraph($projectId: String!) {
+  documentGraph(projectId: $projectId) {
+    nodes {
+      id
+      name
+      linkCount
+    }
+    edges {
+      sourceId
+      targetId
+    }
+  }
+}
+
+query DocumentBacklinks($documentId: String!) {
+  documentBacklinks(documentId: $documentId) {
+    id
+    sid
+    name
+    authorId
+    createdAt
+    updatedAt
+  }
+}

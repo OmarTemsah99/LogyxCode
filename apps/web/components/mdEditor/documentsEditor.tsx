@@ -9,20 +9,23 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { FileText, Plus } from 'lucide-react';
+import { FileText, Plus, Network } from 'lucide-react';
 import { Block, PartialBlock } from '@blocknote/core';
 import DynamicEditor from './DynamicEditor';
+import DocumentGraphView from '../document-graph';
 import {
   CreateDocumentDocument,
   UpdateDocumentDocument,
   GetDocumentDocument,
   RenameDocumentDocument,
+  SyncDocumentLinksDocument,
 } from '@/src/gql/graphql';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useActiveDocument } from '@/components/active-document-context';
+import BacklinksPanel from '../backlinks-panel';
 
 /**
  * @interface Document
@@ -35,6 +38,7 @@ interface Document {
   content: Record<string, unknown> | null; // BlockNote structured content
   rawContent: string | null; // Markdown fallback
   authorId: string;
+  projectId: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -73,6 +77,7 @@ const DocumentsEditor = ({
   const [createDocument] = useMutation(CreateDocumentDocument);
   const [updateDocument] = useMutation(UpdateDocumentDocument);
   const [renameDocument] = useMutation(RenameDocumentDocument);
+  const [syncDocumentLinks] = useMutation(SyncDocumentLinksDocument);
 
   // Component State
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(
@@ -83,10 +88,12 @@ const DocumentsEditor = ({
     'saved',
   );
   const [editorWidth, setEditorWidth] = useState(1450);
+  const [viewMode, setViewMode] = useState<'editor' | 'graph'>('editor');
 
   // Refs for tracking latest state without triggering re-renders
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const latestBlocksRef = useRef<Block[]>([]);
+  const latestLinksRef = useRef<string[]>([]);
 
   /**
    * Effect: Load editor width from localStorage on mount.
@@ -119,6 +126,7 @@ const DocumentsEditor = ({
         content: doc.content as Record<string, unknown> | null,
         rawContent: doc.rawContent,
         authorId: doc.authorId,
+        projectId: doc.projectId,
         createdAt: doc.createdAt.toString(),
         updatedAt: doc.updatedAt.toString(),
       });
@@ -139,22 +147,32 @@ const DocumentsEditor = ({
       if (!selectedDocument) return;
       setSaveStatus('saving');
       try {
-        await updateDocument({
-          variables: {
-            updateDocumentInput: {
-              id: selectedDocument.id,
-              content: blocks,
-              rawContent: markdown,
+        // Run update and sync in parallel
+        await Promise.all([
+          updateDocument({
+            variables: {
+              updateDocumentInput: {
+                id: selectedDocument.id,
+                content: blocks,
+                rawContent: markdown,
+              },
             },
-          },
-        });
+          }),
+          syncDocumentLinks({
+            variables: {
+              sourceId: selectedDocument.id,
+              projectId: projectId || selectedDocument.projectId,
+              newTargetIds: latestLinksRef.current,
+            },
+          }),
+        ]);
         setSaveStatus('saved');
       } catch (err) {
         console.error('Error saving document:', err);
         setSaveStatus('unsaved');
       }
     },
-    [selectedDocument, updateDocument],
+    [selectedDocument, updateDocument, syncDocumentLinks, projectId],
   );
 
   /**
@@ -224,6 +242,7 @@ const DocumentsEditor = ({
           content: newDoc.content,
           rawContent: newDoc.rawContent,
           authorId: newDoc.authorId,
+          projectId: newDoc.projectId,
           createdAt: newDoc.createdAt.toString(),
           updatedAt: newDoc.updatedAt.toString(),
         });
@@ -256,7 +275,27 @@ const DocumentsEditor = ({
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-xs text-muted-foreground">
+              <div className="flex items-center bg-muted rounded-md p-0.5">
+                <Button
+                  variant={viewMode === 'editor' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => setViewMode('editor')}
+                >
+                  <FileText size={14} className="mr-1" />
+                  Editor
+                </Button>
+                <Button
+                  variant={viewMode === 'graph' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => setViewMode('graph')}
+                >
+                  <Network size={14} className="mr-1" />
+                  Graph
+                </Button>
+              </div>
+              <span className="text-xs text-muted-foreground ml-2">
                 {saveStatus === 'saving'
                   ? 'Saving...'
                   : saveStatus === 'saved'
@@ -266,34 +305,60 @@ const DocumentsEditor = ({
             </div>
           </div>
 
-          {/* Editor Body */}
-          <ScrollArea className="flex-1 min-h-0">
-            <div
-              className={`mx-auto pb-24 pt-12 transition-all duration-300 ${isSplitView ? 'w-full px-8' : 'px-16'}`}
-              style={
-                isSplitView
-                  ? { maxWidth: '100%' }
-                  : { maxWidth: `${editorWidth}px`, width: '100%' }
-              }
-            >
-              {/* Title */}
-              <Input
-                type="text"
-                value={docName}
-                onChange={(e) => setDocName(e.target.value)}
-                onBlur={handleRename}
-                className="w-full bg-transparent border-none block mb-6 text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none"
-                placeholder="Untitled"
-              />
+          {/* Editor/Graph Content */}
+          <div className="flex-1 flex min-h-0">
+            <ScrollArea className="flex-1 min-h-0">
+              <div
+                className={`mx-auto pb-24 pt-12 transition-all duration-300 ${isSplitView ? 'w-full px-8' : 'px-16'} h-full`}
+                style={
+                  isSplitView
+                    ? { maxWidth: '100%' }
+                    : { maxWidth: `${editorWidth}px`, width: '100%' }
+                }
+              >
+                {viewMode === 'editor' ? (
+                  <>
+                    {/* Title */}
+                    <Input
+                      type="text"
+                      value={docName}
+                      onChange={(e) => setDocName(e.target.value)}
+                      onBlur={handleRename}
+                      className="w-full bg-transparent border-none block mb-6 text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none"
+                      placeholder="Untitled"
+                    />
 
-              {/* BlockNote Editor */}
-              <DynamicEditor
-                key={selectedDocument.id}
-                initialContent={initialContent}
-                onChange={handleEditorChange}
-              />
-            </div>
-          </ScrollArea>
+                    {/* BlockNote Editor */}
+                    <DynamicEditor
+                      key={selectedDocument.id}
+                      initialContent={initialContent}
+                      onChange={handleEditorChange}
+                      onLinksChange={(links) => {
+                        latestLinksRef.current = links;
+                      }}
+                      projectId={projectId}
+                    />
+                  </>
+                ) : (
+                  <DocumentGraphView
+                    projectId={projectId}
+                    onSelectDocument={(id) => {
+                      setViewMode('editor');
+                      setActiveDocumentId(id);
+                    }}
+                  />
+                )}
+              </div>
+            </ScrollArea>
+
+            {/* Backlinks Panel */}
+            <BacklinksPanel
+              documentId={selectedDocument.id}
+              onSelectDocument={(id) => {
+                setActiveDocumentId(id);
+              }}
+            />
+          </div>
 
           {/* Bottom status bar */}
           <div className="shrink-0 px-6 py-2 flex items-center justify-end gap-6 border-t border-border bg-background">

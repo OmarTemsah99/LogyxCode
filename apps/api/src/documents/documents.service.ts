@@ -40,8 +40,35 @@ export class DocumentsService {
   async createDocument(
     data: Prisma.DocumentUncheckedCreateInput,
   ): Promise<Document> {
+    let name = data.name;
+
+    // If name is default or missing, generate a unique "Doc_N" name
+    if (!name || name === 'Untitled') {
+      const existingDocs = await this.prisma.document.findMany({
+        where: {
+          projectId: data.projectId,
+          name: { startsWith: 'Doc_' },
+        },
+        select: { name: true },
+      });
+
+      let maxNum = 0;
+      for (const doc of existingDocs) {
+        if (!doc.name) continue;
+        const match = doc.name.match(/^Doc_(\d+)$/);
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (num > maxNum) maxNum = num;
+        }
+      }
+      name = `Doc_${maxNum + 1}`;
+    }
+
     return this.prisma.document.create({
-      data,
+      data: {
+        ...data,
+        name,
+      },
       include: {
         author: true,
       },
@@ -68,5 +95,92 @@ export class DocumentsService {
     return this.prisma.document.delete({
       where,
     });
+  }
+
+  async syncDocumentLinks(
+    sourceId: string,
+    projectId: string,
+    newTargetIds: string[],
+  ): Promise<void> {
+    const existingLinks = await this.prisma.documentLink.findMany({
+      where: { sourceId },
+      select: { targetId: true },
+    });
+
+    const existingTargetIds = existingLinks.map((link) => link.targetId);
+
+    // IDs to add
+    const toAdd = newTargetIds.filter((id) => !existingTargetIds.includes(id));
+    // IDs to remove
+    const toRemove = existingTargetIds.filter(
+      (id) => !newTargetIds.includes(id),
+    );
+
+    if (toRemove.length > 0) {
+      await this.prisma.documentLink.deleteMany({
+        where: {
+          sourceId,
+          targetId: { in: toRemove },
+        },
+      });
+    }
+
+    if (toAdd.length > 0) {
+      await this.prisma.documentLink.createMany({
+        data: toAdd.map((targetId) => ({
+          sourceId,
+          targetId,
+          projectId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  async getDocumentGraph(projectId: string) {
+    const documents = await this.prisma.document.findMany({
+      where: { projectId },
+      select: { id: true, name: true },
+    });
+
+    const links = await this.prisma.documentLink.findMany({
+      where: { projectId },
+      select: { sourceId: true, targetId: true },
+    });
+
+    // Calculate link counts for node sizing
+    const linkCounts: Record<string, number> = {};
+    documents.forEach((doc) => {
+      linkCounts[doc.id] = 0;
+    });
+
+    links.forEach((link) => {
+      if (linkCounts[link.sourceId] !== undefined) linkCounts[link.sourceId]++;
+      if (linkCounts[link.targetId] !== undefined) linkCounts[link.targetId]++;
+    });
+
+    return {
+      nodes: documents.map((doc) => ({
+        id: doc.id,
+        name: doc.name,
+        linkCount: linkCounts[doc.id] || 0,
+      })),
+      edges: links,
+    };
+  }
+
+  async getDocumentBacklinks(documentId: string): Promise<Document[]> {
+    const links = await this.prisma.documentLink.findMany({
+      where: { targetId: documentId },
+      include: {
+        source: {
+          include: {
+            author: true,
+          },
+        },
+      },
+    });
+
+    return links.map((link) => link.source);
   }
 }

@@ -11,12 +11,20 @@ import {
   Block,
   BlockNoteSchema,
   createCodeBlockSpec,
+  defaultBlockSpecs,
+  defaultInlineContentSpecs,
   PartialBlock,
 } from '@blocknote/core';
-import { useCreateBlockNote } from '@blocknote/react';
+import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
 import { useTheme } from 'next-themes';
 import { codeBlockOptions } from '@blocknote/code-block';
+import { useQuery } from '@apollo/client/react';
+
+import { DocumentMention } from '../../lib/document-mention';
+import { extractDocumentLinks } from '../../lib/extract-document-links';
+import { GetMyDocumentsDocument } from '@/src/gql/graphql';
+import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
 
 import '@blocknote/shadcn/style.css';
 import '@blocknote/core/fonts/inter.css';
@@ -24,18 +32,40 @@ import '@blocknote/core/fonts/inter.css';
 export interface EditorProps {
   initialContent?: PartialBlock[];
   onChange?: (blocks: Block[], markdown: string) => void;
+  onLinksChange?: (links: string[]) => void;
   editable?: boolean;
+  projectId?: string;
 }
 
-const Editor = ({ initialContent, onChange, editable = true }: EditorProps) => {
+const Editor = ({
+  initialContent,
+  onChange,
+  onLinksChange,
+  editable = true,
+  projectId,
+}: EditorProps) => {
   const { resolvedTheme } = useTheme();
 
-  const editor = useCreateBlockNote({
-    schema: BlockNoteSchema.create().extend({
+  const { data: projectDocs } = useQuery(GetMyDocumentsDocument, {
+    variables: { projectId: projectId || '' },
+    skip: !projectId,
+  });
+
+  const schema = useMemo(() => {
+    return BlockNoteSchema.create({
       blockSpecs: {
+        ...defaultBlockSpecs,
         codeBlock: createCodeBlockSpec(codeBlockOptions),
       },
-    }),
+      inlineContentSpecs: {
+        ...defaultInlineContentSpecs,
+        documentMention: DocumentMention,
+      },
+    });
+  }, []);
+
+  const editor = useCreateBlockNote({
+    schema,
     initialContent: initialContent?.length ? initialContent : undefined,
   });
 
@@ -57,9 +87,41 @@ const Editor = ({ initialContent, onChange, editable = true }: EditorProps) => {
       theme={blockNoteTheme}
       onChange={async () => {
         const markdown = await editor.blocksToMarkdownLossy(editor.document);
-        onChange?.(editor.document, markdown);
+        onChange?.(editor.document as unknown as Block[], markdown);
+
+        // Extract and notify about links
+        const links = extractDocumentLinks(
+          editor.document as unknown as Block[],
+        );
+        onLinksChange?.(links);
       }}
-    />
+    >
+      <SuggestionMenuController
+        triggerCharacter="[["
+        getItems={async (query) => {
+          if (!projectDocs?.myDocuments) return [];
+
+          return projectDocs.myDocuments
+            .filter((doc: GetMyDocumentsQuery['myDocuments'][number]) =>
+              doc.name?.toLowerCase().includes(query.toLowerCase()),
+            )
+            .map((doc: GetMyDocumentsQuery['myDocuments'][number]) => ({
+              title: doc.name || 'Untitled',
+              onItemClick: () => {
+                editor.insertInlineContent([
+                  {
+                    type: 'documentMention',
+                    props: {
+                      documentId: doc.id,
+                      documentName: doc.name || 'Untitled',
+                    },
+                  },
+                ]);
+              },
+            }));
+        }}
+      />
+    </BlockNoteView>
   );
 };
 

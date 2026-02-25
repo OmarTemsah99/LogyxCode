@@ -4,6 +4,7 @@ import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { DocumentsService } from './documents.service.js';
 import { Document } from './entities/document.entity.js';
+import { DocumentGraph } from './entities/document-graph.entity.js';
 import { CreateDocumentInput } from './dto/create-document.input.js';
 import { UpdateDocumentInput } from './dto/update-document.input.js';
 import { RenameDocumentInput } from './dto/rename-document.input.js';
@@ -114,5 +115,47 @@ export class DocumentsResolver {
     }
 
     return this.documentsService.deleteDocument({ id });
+  }
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  async syncDocumentLinks(
+    @Args('sourceId', { type: () => String }) sourceId: string,
+    @Args('projectId', { type: () => String }) projectId: string,
+    @Args('newTargetIds', { type: () => [String] }) newTargetIds: string[],
+    @Session() session: UserSession,
+  ) {
+    // Verify ownership of the source document
+    const document = await this.documentsService.document({ id: sourceId });
+    if (!document) throw new Error('Document not found');
+    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    if (document.projectId !== projectId) throw new Error('Project mismatch');
+
+    await this.documentsService.syncDocumentLinks(
+      sourceId,
+      projectId,
+      newTargetIds,
+    );
+    return true;
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => DocumentGraph, { name: 'documentGraph' })
+  async documentGraph(
+    @Args('projectId', { type: () => String }) projectId: string,
+  ) {
+    // Basic auth check can go here (check if user has access to project)
+    return this.documentsService.getDocumentGraph(projectId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Document], { name: 'documentBacklinks' })
+  async documentBacklinks(
+    @Args('documentId', { type: () => String }) documentId: string,
+  ) {
+    // Basic auth check
+    const document = await this.documentsService.document({ id: documentId });
+    if (!document) throw new Error('Document not found');
+
+    return this.documentsService.getDocumentBacklinks(documentId);
   }
 }

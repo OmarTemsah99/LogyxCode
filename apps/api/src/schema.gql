@@ -70,6 +70,22 @@ type Document {
   updatedAt: DateTime!
 }
 
+type DocumentGraph {
+  edges: [DocumentGraphEdge!]!
+  nodes: [DocumentGraphNode!]!
+}
+
+type DocumentGraphEdge {
+  sourceId: String!
+  targetId: String!
+}
+
+type DocumentGraphNode {
+  id: ID!
+  linkCount: Int!
+  name: String!
+}
+
 type Folder {
   authorId: String!
   createdAt: DateTime!
@@ -99,6 +115,7 @@ type Mutation {
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
   renameProject(renameProjectInput: RenameProjectInput!): Project!
+  syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updatePost(updatePostInput: UpdatePostInput!): Post!
@@ -133,7 +150,9 @@ type Project {
 
 type Query {
   document(id: String!): Document!
+  documentBacklinks(documentId: String!): [Document!]!
   documentBySid(sid: Int!): Document!
+  documentGraph(projectId: String!): DocumentGraph!
   folder(id: String!): Folder!
   hello: String!
   helloUser(name: String!): String!

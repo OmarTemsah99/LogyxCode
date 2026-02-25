@@ -82,9 +82,10 @@ model Project {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  folders   Folder[]
-  documents Document[]
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  folders       Folder[]
+  documents     Document[]
+  documentLinks DocumentLink[]
 
   @@index([authorId])
 }
@@ -121,13 +122,33 @@ model Document {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  folder  Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+
+  outgoingLinks DocumentLink[] @relation("SourceLinks")
+  incomingLinks DocumentLink[] @relation("TargetLinks")
 
   @@index([authorId])
   @@index([projectId])
   @@index([folderId])
   @@index([sid])
   @@index([createdAt])
+}
+
+model DocumentLink {
+  id        String   @id @default(cuid())
+  sourceId  String
+  targetId  String
+  projectId String
+  createdAt DateTime @default(now())
+
+  source  Document @relation("SourceLinks", fields: [sourceId], references: [id], onDelete: Cascade)
+  target  Document @relation("TargetLinks", fields: [targetId], references: [id], onDelete: Cascade)
+  project Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, targetId])
+  @@index([sourceId])
+  @@index([targetId])
+  @@index([projectId])
 }
