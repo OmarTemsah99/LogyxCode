@@ -12,7 +12,15 @@ import { Block } from '@blocknote/core';
 export function extractDocumentLinks(blocks: unknown[]): string[] {
   const links = new Set<string>();
 
+  if (!Array.isArray(blocks)) {
+    return [];
+  }
+
   function walk(blocksToWalk: unknown[]) {
+    if (!Array.isArray(blocksToWalk)) {
+      return;
+    }
+
     for (const b of blocksToWalk as Block[]) {
       if (typeof b !== 'object' || b === null) continue;
       const block = b as Record<string, unknown>;

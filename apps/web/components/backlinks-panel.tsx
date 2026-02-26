@@ -9,6 +9,7 @@ import { Network, ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useActiveDocument } from './active-document-context';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Button } from './ui/button';
 
 /**
  * @function BacklinksPanel
@@ -125,7 +126,7 @@ export default function BacklinksPanel() {
               </p>
             ) : (
               outboundData?.documentOutgoingLinks?.map((doc) => (
-                <button
+                <Button
                   key={doc.id}
                   onClick={() => navigateToDocument(doc.id)}
                   className="w-full text-left px-3 py-2 text-sm rounded-md bg-transparent hover:bg-accent hover:text-accent-foreground transition-all group border border-transparent hover:border-border flex items-center gap-2"
@@ -134,7 +135,7 @@ export default function BacklinksPanel() {
                     📄
                   </span>
                   <span className="truncate">{doc.name || 'Untitled'}</span>
-                </button>
+                </Button>
               ))
             )}
           </div>

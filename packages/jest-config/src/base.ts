@@ -5,5 +5,8 @@ export const config = {
   coverageDirectory: 'coverage',
   coverageProvider: 'v8',
   moduleFileExtensions: ['js', 'ts', 'json'],
+  moduleNameMapper: {
+    '^(\\.\\.?\\/.+)\\.js$': '$1',
+  },
   testEnvironment: 'jsdom',
 } as const satisfies Config;

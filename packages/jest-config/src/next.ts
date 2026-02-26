@@ -13,6 +13,6 @@ const config = {
   moduleFileExtensions: [...baseConfig.moduleFileExtensions, 'jsx', 'tsx'],
 } as const satisfies Config;
 
-const nextConfig = createJestConfig(config);
+export const nextConfig = createJestConfig(config);
 
 export default nextConfig;
