@@ -2,6 +2,12 @@ import { createReactInlineContentSpec } from '@blocknote/react';
 import { useActiveDocument } from '../components/active-document-context';
 import { useRouter, useSearchParams } from 'next/navigation';
 
+/**
+ * @component DocumentMentionComponent
+ * @description The React component used to render a document mention inline.
+ * It uses client-side navigation to prevent full-page reloads and preserves
+ * current project/folder context.
+ */
 const DocumentMentionComponent = ({
   documentId,
   documentName,
@@ -35,6 +41,11 @@ const DocumentMentionComponent = ({
   );
 };
 
+/**
+ * @variable DocumentMention
+ * @description BlockNote custom inline content specification for document mentions.
+ * It stores the target document's ID and name, and renders via `DocumentMentionComponent`.
+ */
 export const DocumentMention = createReactInlineContentSpec(
   {
     type: 'documentMention',

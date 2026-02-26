@@ -9,6 +9,20 @@ const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
   ssr: false,
 });
 
+/**
+ * @function DocumentGraphView
+ * @description Renders a force-directed 2D graph representing document relationships within a project.
+ * Uses `react-force-graph-2d` for visualization.
+ *
+ * Features:
+ * - Dynamic Resizing: Automatically scales to fit its container using `ResizeObserver`.
+ * - Responsive Sizing: Nodes scale in size based on the number of links (`linkCount`).
+ * - Interactive: Clicking a document node triggers the `onSelectDocument` callback for navigation.
+ *
+ * @param {Object} props - Component properties.
+ * @param {string} props.projectId - The ID of the current project to fetch graph data for.
+ * @param {(id: string) => void} props.onSelectDocument - Callback triggered when a node is clicked.
+ */
 export default function DocumentGraphView({
   projectId,
   onSelectDocument,

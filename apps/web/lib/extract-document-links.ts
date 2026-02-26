@@ -1,5 +1,14 @@
 import { Block } from '@blocknote/core';
 
+/**
+ * @function extractDocumentLinks
+ * @description Recursively scans a BlockNote block tree for `documentMention` nodes.
+ * This is used to automatically identify outbound links from a document without
+ * requiring separate manual input.
+ *
+ * @param {unknown[]} blocks - An array of Block objects to scan.
+ * @returns {string[]} An array of unique document IDs extracted from mentions in the content.
+ */
 export function extractDocumentLinks(blocks: unknown[]): string[] {
   const links = new Set<string>();
 

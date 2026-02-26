@@ -10,6 +10,16 @@ import { useState, useEffect } from 'react';
 import { useActiveDocument } from './active-document-context';
 import { useRouter, useSearchParams } from 'next/navigation';
 
+/**
+ * @function BacklinksPanel
+ * @description A project-level panel that displays references related to the active document.
+ * It shows two sections:
+ * 1. Linking To (Outbound): Documents that the current document specifically links to via mentions.
+ * 2. Linked From (Backlinks): Documents that contain mentions pointing to the current document.
+ *
+ * The panel is context-aware via `useActiveDocument` and updates automatically when
+ * the user switches focus between documents.
+ */
 export default function BacklinksPanel() {
   const [isOpen, setIsOpen] = useState(false);
   const { activeDocumentId } = useActiveDocument();
@@ -170,8 +180,7 @@ export default function BacklinksPanel() {
       </div>
 
       <div className="p-3 text-[10px] text-muted-foreground text-center border-t border-border bg-muted/30">
-        <div className="font-medium">Obsidian-style linking system</div>
-        <div className="mt-1 opacity-60">Links sync on document save</div>
+        <div className="opacity-60">Links sync on document save</div>
         <div className="mt-0.5 opacity-40 italic">
           Ctrl + Shift + G to toggle
         </div>

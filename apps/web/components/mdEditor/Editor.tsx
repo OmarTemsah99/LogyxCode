@@ -37,6 +37,17 @@ export interface EditorProps {
   projectId?: string;
 }
 
+/**
+ * @function Editor
+ * @description The core WYSIWYG editor component.
+ *
+ * Major Features:
+ * - Wiki-links: Supports `[[` trigger to search and link to other documents in the project.
+ * - Auto-linking: Automatically extracts mentioned documents and notifies parent via `onLinksChange`.
+ * - Persistence: Integrates with Apollo for fetching project documents for link suggestions.
+ *
+ * @param {EditorProps} props - Editor configuration and content.
+ */
 const Editor = ({
   initialContent,
   onChange,
