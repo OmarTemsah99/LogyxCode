@@ -153,6 +153,7 @@ type Query {
   documentBacklinks(documentId: String!): [Document!]!
   documentBySid(sid: Int!): Document!
   documentGraph(projectId: String!): DocumentGraph!
+  documentOutgoingLinks(documentId: String!): [Document!]!
   folder(id: String!): Folder!
   hello: String!
   helloUser(name: String!): String!

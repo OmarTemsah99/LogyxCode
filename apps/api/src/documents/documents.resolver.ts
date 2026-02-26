@@ -158,4 +158,15 @@ export class DocumentsResolver {
 
     return this.documentsService.getDocumentBacklinks(documentId);
   }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Document], { name: 'documentOutgoingLinks' })
+  async documentOutgoingLinks(
+    @Args('documentId', { type: () => String }) documentId: string,
+  ) {
+    const document = await this.documentsService.document({ id: documentId });
+    if (!document) throw new Error('Document not found');
+
+    return this.documentsService.getDocumentOutgoingLinks(documentId);
+  }
 }

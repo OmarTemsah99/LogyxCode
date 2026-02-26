@@ -183,4 +183,19 @@ export class DocumentsService {
 
     return links.map((link) => link.source);
   }
+
+  async getDocumentOutgoingLinks(documentId: string): Promise<Document[]> {
+    const links = await this.prisma.documentLink.findMany({
+      where: { sourceId: documentId },
+      include: {
+        target: {
+          include: {
+            author: true,
+          },
+        },
+      },
+    });
+
+    return links.map((link) => link.target);
+  }
 }

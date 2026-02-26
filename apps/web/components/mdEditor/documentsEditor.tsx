@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { FileText, Plus, Network } from 'lucide-react';
 import { Block, PartialBlock } from '@blocknote/core';
 import DynamicEditor from './DynamicEditor';
@@ -25,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useActiveDocument } from '@/components/active-document-context';
-import BacklinksPanel from '../backlinks-panel';
+import { extractDocumentLinks } from '@/lib/extract-document-links';
 
 /**
  * @interface Document
@@ -65,6 +66,8 @@ const DocumentsEditor = ({
   documentId?: string;
   isSplitView?: boolean;
 }) => {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { setActiveDocumentId } = useActiveDocument();
 
   // Fetch document data from GraphQL
@@ -119,11 +122,13 @@ const DocumentsEditor = ({
   useEffect(() => {
     if (docData?.document) {
       const doc = docData.document;
+      const content = doc.content as Block[] | null;
+
       setSelectedDocument({
         id: doc.id,
         sid: doc.sid,
         name: doc.name,
-        content: doc.content as Record<string, unknown> | null,
+        content: content as Record<string, unknown> | null,
         rawContent: doc.rawContent,
         authorId: doc.authorId,
         projectId: doc.projectId,
@@ -131,11 +136,19 @@ const DocumentsEditor = ({
         updatedAt: doc.updatedAt.toString(),
       });
       setDocName(doc.name || 'Untitled');
+
+      // Initialize latestLinksRef from existing content to prevent overwriting with empty list
+      if (content) {
+        latestLinksRef.current = extractDocumentLinks(content);
+      }
+
+      // Also sync globally active document ID
+      setActiveDocumentId(doc.id);
     } else if (!documentId) {
       setSelectedDocument(null);
       setDocName('');
     }
-  }, [docData, documentId]);
+  }, [docData, documentId, setActiveDocumentId]);
 
   /**
    * handleSave: Persists both JSON blocks and Markdown to the database.
@@ -247,6 +260,11 @@ const DocumentsEditor = ({
           updatedAt: newDoc.updatedAt.toString(),
         });
         setDocName('Untitled');
+
+        // Update URL to the new document
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('documentId', newDoc.id);
+        router.push(`?${params.toString()}`);
       }
     } catch (err) {
       console.error('Error creating document:', err);
@@ -345,19 +363,17 @@ const DocumentsEditor = ({
                     onSelectDocument={(id) => {
                       setViewMode('editor');
                       setActiveDocumentId(id);
+
+                      const params = new URLSearchParams(
+                        searchParams.toString(),
+                      );
+                      params.set('documentId', id);
+                      router.push(`?${params.toString()}`);
                     }}
                   />
                 )}
               </div>
             </ScrollArea>
-
-            {/* Backlinks Panel */}
-            <BacklinksPanel
-              documentId={selectedDocument.id}
-              onSelectDocument={(id) => {
-                setActiveDocumentId(id);
-              }}
-            />
           </div>
 
           {/* Bottom status bar */}
