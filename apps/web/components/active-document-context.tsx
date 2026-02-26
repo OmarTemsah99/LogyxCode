@@ -4,7 +4,9 @@ import { createContext, useContext, useState, ReactNode } from 'react';
 
 type ActiveDocumentContextType = {
   activeDocumentId: string | null;
+  activeDocumentName: string | null;
   setActiveDocumentId: (id: string | null) => void;
+  setActiveDocumentName: (name: string | null) => void;
 };
 
 const ActiveDocumentContext = createContext<ActiveDocumentContextType | null>(
@@ -17,9 +19,17 @@ export const ActiveDocumentProvider = ({
   children: ReactNode;
 }) => {
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
+  const [activeDocumentName, setActiveDocumentName] = useState<string | null>(
+    null,
+  );
   return (
     <ActiveDocumentContext.Provider
-      value={{ activeDocumentId, setActiveDocumentId }}
+      value={{
+        activeDocumentId,
+        activeDocumentName,
+        setActiveDocumentId,
+        setActiveDocumentName,
+      }}
     >
       {children}
     </ActiveDocumentContext.Provider>

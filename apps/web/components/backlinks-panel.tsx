@@ -5,7 +5,7 @@ import {
   DocumentBacklinksDocument,
   DocumentOutgoingLinksDocument,
 } from '@/src/gql/graphql';
-import { Network, ArrowRightCircle, ArrowLeftCircle } from 'lucide-react';
+import { Network, ArrowRightCircle, ArrowLeftCircle, X } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useActiveDocument } from './active-document-context';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -23,7 +23,7 @@ import { Button } from './ui/button';
  */
 export default function BacklinksPanel() {
   const [isOpen, setIsOpen] = useState(false);
-  const { activeDocumentId } = useActiveDocument();
+  const { activeDocumentId, activeDocumentName } = useActiveDocument();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -76,34 +76,21 @@ export default function BacklinksPanel() {
             References
           </h3>
         </div>
-        <button
+        <Button
           onClick={() => setIsOpen(false)}
-          className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-muted transition-colors"
+          variant="ghost"
+          size="icon-sm"
           title="Close Panel (Ctrl+Shift+G)"
         >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
+          <X />
+        </Button>
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar">
-        {/* Debug ID */}
-        {process.env.NODE_ENV === 'development' && (
-          <div className="mx-3 mt-3 p-2 text-[8px] font-mono bg-indigo-50 dark:bg-indigo-950/30 rounded border border-indigo-200/50 dark:border-indigo-800/50 overflow-hidden text-ellipsis whitespace-nowrap opacity-70">
-            Current ID: {activeDocumentId || 'none'}
-          </div>
-        )}
+        {/* Document Header Name */}
+        <div className="mx-3 mt-3 p-2 text-[8px] font-mono bg-indigo-50 dark:bg-indigo-950/30 rounded border border-indigo-200/50 dark:border-indigo-800/50 overflow-hidden text-ellipsis whitespace-nowrap opacity-70">
+          Document Name: {activeDocumentName || 'none'}
+        </div>
 
         {/* Section: Linking To (Outbound) */}
         <div className="p-3">
@@ -128,12 +115,10 @@ export default function BacklinksPanel() {
               outboundData?.documentOutgoingLinks?.map((doc) => (
                 <Button
                   key={doc.id}
+                  variant={'ghost'}
                   onClick={() => navigateToDocument(doc.id)}
-                  className="w-full text-left px-3 py-2 text-sm rounded-md bg-transparent hover:bg-accent hover:text-accent-foreground transition-all group border border-transparent hover:border-border flex items-center gap-2"
+                  className="w-full justify-start"
                 >
-                  <span className="opacity-50 group-hover:opacity-100 text-base">
-                    📄
-                  </span>
                   <span className="truncate">{doc.name || 'Untitled'}</span>
                 </Button>
               ))
@@ -164,16 +149,14 @@ export default function BacklinksPanel() {
               </p>
             ) : (
               inboundData?.documentBacklinks?.map((doc) => (
-                <button
+                <Button
                   key={doc.id}
+                  variant={'ghost'}
                   onClick={() => navigateToDocument(doc.id)}
-                  className="w-full text-left px-3 py-2 text-sm rounded-md bg-transparent hover:bg-accent hover:text-accent-foreground transition-all group border border-transparent hover:border-border flex items-center gap-2"
+                  className="w-full justify-start"
                 >
-                  <span className="opacity-50 group-hover:opacity-100 text-base">
-                    📄
-                  </span>
                   <span className="truncate">{doc.name || 'Untitled'}</span>
-                </button>
+                </Button>
               ))
             )}
           </div>

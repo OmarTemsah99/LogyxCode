@@ -68,7 +68,7 @@ const DocumentsEditor = ({
 }) => {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setActiveDocumentId } = useActiveDocument();
+  const { setActiveDocumentId, setActiveDocumentName } = useActiveDocument();
 
   // Fetch document data from GraphQL
   const { data: docData } = useQuery(GetDocumentDocument, {
@@ -142,13 +142,16 @@ const DocumentsEditor = ({
         latestLinksRef.current = extractDocumentLinks(content);
       }
 
-      // Also sync globally active document ID
+      // Also sync globally active document ID and name
       setActiveDocumentId(doc.id);
+      setActiveDocumentName(doc.name || 'Untitled');
     } else if (!documentId) {
       setSelectedDocument(null);
       setDocName('');
+      setActiveDocumentId(null);
+      setActiveDocumentName(null);
     }
-  }, [docData, documentId, setActiveDocumentId]);
+  }, [docData, documentId, setActiveDocumentId, setActiveDocumentName]);
 
   /**
    * handleSave: Persists both JSON blocks and Markdown to the database.
@@ -220,6 +223,7 @@ const DocumentsEditor = ({
         },
       });
       setSelectedDocument((prev) => (prev ? { ...prev, name: docName } : null));
+      setActiveDocumentName(docName);
     } catch (err) {
       console.error('Error renaming document:', err);
     }
@@ -260,6 +264,8 @@ const DocumentsEditor = ({
           updatedAt: newDoc.updatedAt.toString(),
         });
         setDocName('Untitled');
+        setActiveDocumentId(newDoc.id);
+        setActiveDocumentName('Untitled');
 
         // Update URL to the new document
         const params = new URLSearchParams(searchParams.toString());
@@ -279,7 +285,10 @@ const DocumentsEditor = ({
     <div
       className="flex-1 flex flex-col min-h-0 h-full bg-background text-foreground overflow-hidden"
       onClickCapture={() => {
-        if (documentId) setActiveDocumentId(documentId);
+        if (documentId) {
+          setActiveDocumentId(documentId);
+          setActiveDocumentName(docName || 'Untitled');
+        }
       }}
     >
       {selectedDocument ? (
