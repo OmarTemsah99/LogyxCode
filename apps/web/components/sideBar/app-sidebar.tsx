@@ -2,8 +2,6 @@
 
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
-  ChevronRight,
-  File,
   FolderIcon,
   LayoutGrid,
   MoreVertical,
@@ -13,11 +11,6 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,48 +46,18 @@ import {
 } from '@/src/gql/graphql';
 import { RenameModal } from '../rename-modal';
 import { Button } from '../ui/button';
+import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type RenameTargetType = 'project' | 'folder' | 'document';
-
-interface DocumentNode {
-  type: 'document';
-  id: string;
-  name?: string | null;
-  rawContent?: string | null;
-  folderId?: string | null;
-}
-
-interface FolderNode {
-  type: 'folder';
-  id: string;
-  name: string;
-  parentId?: string | null;
-  children: FolderNode[];
-  documents: DocumentNode[];
-}
-
 interface RenameState {
   isOpen: boolean;
   id: string;
   currentName: string;
   type: RenameTargetType;
-}
-
-interface TreeNodeProps {
-  node: FolderNode | DocumentNode;
-  currentDocumentId: string | null;
-  onSelectDocument: (id: string) => void;
-  onOpenSplitDocument: (id: string) => void;
-  onCreateFolder: (parentId: string) => void;
-  onCreateDocument: (folderId: string) => void;
-  onDeleteFolder: (id: string) => void;
-  onDeleteDocument: (id: string) => void;
-  onRename: (id: string, name: string, type: RenameTargetType) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,55 +88,6 @@ function capitalizeFirst(str: string) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-function buildFolderTree(
-  folders: Array<{ id: string; name: string; parentId?: string | null }>,
-  documents: Array<{
-    id: string;
-    name?: string | null;
-    rawContent?: string | null;
-    folderId?: string | null;
-  }>,
-): (FolderNode | DocumentNode)[] {
-  const rootNodes: (FolderNode | DocumentNode)[] = [];
-  const folderMap = new Map<string, FolderNode>();
-
-  // Initialise folder nodes
-  for (const folder of folders) {
-    folderMap.set(folder.id, {
-      ...folder,
-      type: 'folder',
-      children: [],
-      documents: [],
-    });
-  }
-
-  // Assign documents to their parent folder or to the root
-  for (const doc of documents) {
-    const docNode: DocumentNode = { type: 'document', ...doc };
-    const parentFolder = doc.folderId ? folderMap.get(doc.folderId) : undefined;
-    if (parentFolder) {
-      parentFolder.documents.push(docNode);
-    } else {
-      rootNodes.push(docNode);
-    }
-  }
-
-  // Assign sub-folders to their parent folder or to the root
-  for (const folder of folders) {
-    const node = folderMap.get(folder.id)!;
-    const parentFolder = folder.parentId
-      ? folderMap.get(folder.parentId)
-      : undefined;
-    if (parentFolder) {
-      parentFolder.children.push(node);
-    } else {
-      rootNodes.push(node);
-    }
-  }
-
-  return rootNodes;
-}
-
 // ---------------------------------------------------------------------------
 // AppSidebar
 // ---------------------------------------------------------------------------
@@ -186,7 +100,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
 
-  // Derive user info from session with sensible fallbacks
   const user = {
     name: session?.user?.name ?? 'John Doe',
     email: session?.user?.email ?? 'john.doe@example.com',
@@ -260,7 +173,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   // ── Effects ───────────────────────────────────────────────────────────────
 
-  // Auto-select the first project when none is active
   React.useEffect(() => {
     if (projectsData?.myProjects?.length && !currentProjectId) {
       const firstProjectId = projectsData.myProjects[0]?.id;
@@ -275,9 +187,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   // ── Derived data ──────────────────────────────────────────────────────────
 
   const projects = projectsData?.myProjects ?? [];
-  const folders = foldersData?.myFolders ?? [];
-  const documents = documentsData?.myDocuments ?? [];
-  const treeData = buildFolderTree(folders, documents);
+  const treeData = buildFolderTree(
+    foldersData?.myFolders ?? [],
+    documentsData?.myDocuments ?? [],
+  );
 
   // ── Navigation handlers ───────────────────────────────────────────────────
 
@@ -292,16 +205,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const handleSelectDocument = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
     params.set('documentId', id);
-    params.delete('splitDocumentId'); // Clear split view when opening a file normally
+    params.delete('splitDocumentId');
     router.push(`?${params.toString()}`);
   };
 
   const handleOpenSplitDocument = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
     const existingDocumentId = params.get('documentId');
-    const isDifferentDocument = existingDocumentId && existingDocumentId !== id;
-
-    if (isDifferentDocument) {
+    if (existingDocumentId && existingDocumentId !== id) {
       params.set('splitDocumentId', id);
     } else {
       params.set('documentId', id);
@@ -313,22 +224,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleCreateProject = async () => {
     const name = window.prompt('Project name:');
-    if (name) {
+    if (name)
       await createProject({ variables: { createProjectInput: { name } } });
-    }
   };
 
   const handleDeleteProject = async (id: string, name: string) => {
-    const confirmed = window.confirm(
-      `Delete project "${name}" and all its contents?`,
-    );
-    if (!confirmed) return;
-
+    if (!window.confirm(`Delete project "${name}" and all its contents?`))
+      return;
     await deleteProject({ variables: { id } });
-
-    if (currentProjectId === id) {
-      router.push(window.location.pathname);
-    }
+    if (currentProjectId === id) router.push(window.location.pathname);
   };
 
   const handleCreateFolder = async (parentId?: string) => {
@@ -344,7 +248,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleCreateDocument = async (folderId?: string) => {
     if (!currentProjectId) return;
-
     await createDocument({
       variables: {
         createDocumentInput: {
@@ -360,21 +263,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleRename = async (newName: string) => {
     const { type, id } = renameState;
-
     try {
-      if (type === 'project') {
+      if (type === 'project')
         await renameProject({
           variables: { renameProjectInput: { id, name: newName } },
         });
-      } else if (type === 'folder') {
+      else if (type === 'folder')
         await renameFolder({
           variables: { renameFolderInput: { id, name: newName } },
         });
-      } else if (type === 'document') {
+      else if (type === 'document')
         await renameDocument({
           variables: { renameDocumentInput: { id, name: newName } },
         });
-      }
     } catch (err) {
       console.error('Error renaming item:', err);
     }
@@ -489,7 +390,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
                       params.set('view', 'graph');
-                      // No longer deleting document IDs here to preserve context
                       router.push(`?${params.toString()}`);
                     }}
                   >
@@ -503,7 +403,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
           {/* Files section — only shown when a project is selected */}
           {currentProjectId && (
-            <SidebarGroup>
+            <SidebarGroup className="gap-2">
               <div className="flex items-center justify-between">
                 <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Files
@@ -531,32 +431,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               </div>
 
               <SidebarGroupContent>
-                <SidebarMenu>
-                  {treeData.length === 0 ? (
-                    <div className="px-4 py-2 text-xs text-muted-foreground italic">
-                      No files in this project
-                    </div>
-                  ) : (
-                    treeData.map((node, index) => (
-                      <TreeNode
-                        key={`${node.id}-${index}`}
-                        node={node}
-                        currentDocumentId={currentDocumentId}
-                        onSelectDocument={handleSelectDocument}
-                        onOpenSplitDocument={handleOpenSplitDocument}
-                        onCreateFolder={handleCreateFolder}
-                        onCreateDocument={handleCreateDocument}
-                        onDeleteFolder={(id) =>
-                          deleteFolder({ variables: { id } })
-                        }
-                        onDeleteDocument={(id) =>
-                          deleteDocument({ variables: { id } })
-                        }
-                        onRename={openRenameModal}
-                      />
-                    ))
-                  )}
-                </SidebarMenu>
+                <FileTree
+                  treeData={treeData}
+                  currentDocumentId={currentDocumentId}
+                  onSelectDocument={handleSelectDocument}
+                  onOpenSplitDocument={handleOpenSplitDocument}
+                  onCreateFolder={(parentId) => handleCreateFolder(parentId)}
+                  onCreateDocument={(folderId) =>
+                    handleCreateDocument(folderId)
+                  }
+                  onDeleteFolder={(id) => deleteFolder({ variables: { id } })}
+                  onDeleteDocument={(id) =>
+                    deleteDocument({ variables: { id } })
+                  }
+                  onRename={openRenameModal}
+                />
               </SidebarGroupContent>
             </SidebarGroup>
           )}
@@ -577,215 +466,5 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarFooter>
       </Sidebar>
     </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// TreeNode
-// ---------------------------------------------------------------------------
-
-function TreeNode({
-  node,
-  currentDocumentId,
-  onSelectDocument,
-  onOpenSplitDocument,
-  onCreateFolder,
-  onCreateDocument,
-  onDeleteFolder,
-  onDeleteDocument,
-  onRename,
-}: TreeNodeProps) {
-  if (node.type === 'document') {
-    return (
-      <DocumentTreeNode
-        node={node}
-        currentDocumentId={currentDocumentId}
-        onSelectDocument={onSelectDocument}
-        onOpenSplitDocument={onOpenSplitDocument}
-        onDeleteDocument={onDeleteDocument}
-        onRename={onRename}
-      />
-    );
-  }
-
-  return (
-    <FolderTreeNode
-      node={node}
-      currentDocumentId={currentDocumentId}
-      onSelectDocument={onSelectDocument}
-      onOpenSplitDocument={onOpenSplitDocument}
-      onCreateFolder={onCreateFolder}
-      onCreateDocument={onCreateDocument}
-      onDeleteFolder={onDeleteFolder}
-      onDeleteDocument={onDeleteDocument}
-      onRename={onRename}
-    />
-  );
-}
-
-// ---------------------------------------------------------------------------
-// DocumentTreeNode
-// ---------------------------------------------------------------------------
-
-interface DocumentTreeNodeProps {
-  node: DocumentNode;
-  currentDocumentId: string | null;
-  onSelectDocument: (id: string) => void;
-  onOpenSplitDocument: (id: string) => void;
-  onDeleteDocument: (id: string) => void;
-  onRename: (id: string, name: string, type: RenameTargetType) => void;
-}
-
-function DocumentTreeNode({
-  node,
-  currentDocumentId,
-  onSelectDocument,
-  onOpenSplitDocument,
-  onDeleteDocument,
-  onRename,
-}: DocumentTreeNodeProps) {
-  const displayName = node.name || 'Untitled';
-
-  const handleDelete = () => {
-    if (window.confirm('Delete document?')) {
-      onDeleteDocument(node.id);
-    }
-  };
-
-  return (
-    <SidebarMenuItem>
-      <div className="flex items-center group/item w-full gap-1">
-        <SidebarMenuButton
-          className="flex-1 min-w-0 rounded"
-          isActive={node.id === currentDocumentId}
-          onClick={() => onSelectDocument(node.id)}
-        >
-          <File className="h-4 w-4" />
-          <span className="truncate">{displayName}</span>
-        </SidebarMenuButton>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="Actions"
-              className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
-            >
-              <MoreVertical className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onClick={() => onRename(node.id, displayName, 'document')}
-            >
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onOpenSplitDocument(node.id)}>
-              Split View
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </SidebarMenuItem>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// FolderTreeNode
-// ---------------------------------------------------------------------------
-
-function FolderTreeNode({
-  node,
-  currentDocumentId,
-  onSelectDocument,
-  onOpenSplitDocument,
-  onCreateFolder,
-  onCreateDocument,
-  onDeleteFolder,
-  onDeleteDocument,
-  onRename,
-}: Omit<TreeNodeProps, 'node'> & { node: FolderNode }) {
-  // Shared props forwarded to every recursive TreeNode child
-  const sharedChildProps = {
-    currentDocumentId,
-    onSelectDocument,
-    onOpenSplitDocument,
-    onCreateFolder,
-    onCreateDocument,
-    onDeleteFolder,
-    onDeleteDocument,
-    onRename,
-  };
-
-  const handleDelete = () => {
-    if (window.confirm('Delete folder and contents?')) {
-      onDeleteFolder(node.id);
-    }
-  };
-
-  return (
-    <SidebarMenuItem>
-      <Collapsible className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90 w-full">
-        <div className="flex items-center group/item w-full gap-1">
-          <CollapsibleTrigger asChild>
-            <SidebarMenuButton className="flex-1 min-w-0 rounded">
-              <ChevronRight className="transition-transform h-4 w-4" />
-              <FolderIcon className="h-4 w-4" />
-              <span className="truncate">{node.name}</span>
-            </SidebarMenuButton>
-          </CollapsibleTrigger>
-
-          <div className="opacity-0 group-hover/item:opacity-100 flex items-center transition-opacity">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Actions"
-                  className="p-1 hover:bg-muted rounded text-muted-foreground"
-                >
-                  <MoreVertical className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => onRename(node.id, node.name, 'folder')}
-                >
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onCreateDocument(node.id)}>
-                  <File className="h-4 w-4 mr-2" />
-                  New Document
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onCreateFolder(node.id)}>
-                  <FolderIcon className="h-4 w-4 mr-2" />
-                  New Folder
-                </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-
-        <CollapsibleContent>
-          <div className="mt-1 ml-3 pl-2 border-l border-border">
-            <SidebarMenu>
-              {node.children.map((child) => (
-                <TreeNode key={child.id} node={child} {...sharedChildProps} />
-              ))}
-              {node.documents.map((doc) => (
-                <TreeNode key={doc.id} node={doc} {...sharedChildProps} />
-              ))}
-            </SidebarMenu>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-    </SidebarMenuItem>
   );
 }
