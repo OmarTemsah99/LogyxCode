@@ -1,7 +1,7 @@
-import { SidebarProvider } from '@/components/ui/sidebar';
-import { AppSidebar } from '@/components/app-sidebar';
-import { SiteHeader } from '@/components/sideBar/site-header';
 import { ActiveDocumentProvider } from '@/components/active-document-context';
+import { AppSidebar } from '@/components/sideBar/app-sidebar';
+import { SiteHeader } from '@/components/sideBar/site-header';
+import { SidebarProvider } from '@/components/ui/sidebar';
 
 export default function EditorLayout({
   children,

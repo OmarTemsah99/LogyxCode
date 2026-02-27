@@ -1,23 +1,29 @@
 'use client';
 
-import * as React from 'react';
+import { useMutation, useQuery } from '@apollo/client/react';
 import {
   ChevronRight,
   File,
-  LayoutGrid,
   FolderIcon,
-  Plus,
+  LayoutGrid,
   MoreVertical,
   Network,
+  Plus,
 } from 'lucide-react';
-import { useQuery, useMutation } from '@apollo/client/react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import * as React from 'react';
 
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
@@ -30,30 +36,24 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  GetMyProjectsDocument,
-  GetMyFoldersDocument,
-  GetMyDocumentsDocument,
-  CreateProjectDocument,
-  DeleteProjectDocument,
-  CreateFolderDocument,
-  DeleteFolderDocument,
-  CreateDocumentDocument,
-  DeleteDocumentDocument,
-  RenameProjectDocument,
-  RenameFolderDocument,
-  RenameDocumentDocument,
-} from '@/src/gql/graphql';
-import { Button } from './ui/button';
-import { RenameModal } from './rename-modal';
-import { NavUser } from './sideBar/nav-user';
 import { useSession } from '@/lib/auth-client';
+import {
+  CreateDocumentDocument,
+  CreateFolderDocument,
+  CreateProjectDocument,
+  DeleteDocumentDocument,
+  DeleteFolderDocument,
+  DeleteProjectDocument,
+  GetMyDocumentsDocument,
+  GetMyFoldersDocument,
+  GetMyProjectsDocument,
+  RenameDocumentDocument,
+  RenameFolderDocument,
+  RenameProjectDocument,
+} from '@/src/gql/graphql';
+import { RenameModal } from '../rename-modal';
+import { Button } from '../ui/button';
+import { NavUser } from './nav-user';
 
 // ---------------------------------------------------------------------------
 // Types

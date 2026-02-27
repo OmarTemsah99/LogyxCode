@@ -1,15 +1,15 @@
 'use client';
 
-import { useQuery } from '@apollo/client/react';
+import { useActiveDocument } from '@/components/active-document-context';
+import { Button } from '@/components/ui/button';
 import {
   DocumentBacklinksDocument,
   DocumentOutgoingLinksDocument,
 } from '@/src/gql/graphql';
-import { Network, ArrowRightCircle, ArrowLeftCircle, X } from 'lucide-react';
-import { useState, useEffect } from 'react';
-import { useActiveDocument } from './active-document-context';
+import { useQuery } from '@apollo/client/react';
+import { ArrowLeftCircle, ArrowRightCircle, Network, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Button } from './ui/button';
+import { useEffect, useState } from 'react';
 
 /**
  * @function BacklinksPanel

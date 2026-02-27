@@ -1,17 +1,16 @@
 'use client';
 
+import BacklinksPanel from '@/components/GraphView/backlinks-panel';
+import DocumentGraphView from '@/components/GraphView/document-graph';
 import DocumentsEditor from '@/components/mdEditor/documentsEditor';
+import { Button } from '@/components/ui/button';
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable';
-import React from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import BacklinksPanel from '@/components/backlinks-panel';
-import DocumentGraphView from '../document-graph';
 import { Network, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 interface DocumentsEditorLayoutProps {
   projectId?: string;
