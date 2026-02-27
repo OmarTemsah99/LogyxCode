@@ -53,4 +53,23 @@ export class FoldersService {
       where,
     });
   }
+
+  async isFolderDescendant(
+    ancestorId: string,
+    potentialDescendantId: string,
+  ): Promise<boolean> {
+    let currentId: string | null = potentialDescendantId;
+
+    while (currentId) {
+      const folder = await this.prisma.folder.findUnique({
+        where: { id: currentId },
+        select: { parentId: true },
+      });
+      if (!folder) break;
+      if (folder.parentId === ancestorId) return true;
+      currentId = folder.parentId;
+    }
+
+    return false;
+  }
 }

@@ -108,4 +108,32 @@ export class FoldersResolver {
 
     return this.foldersService.deleteFolder({ id });
   }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Folder)
+  async moveFolder(
+    @Args('id', { type: () => String }) id: string,
+    @Args('parentId', { type: () => String, nullable: true })
+    parentId: string | null,
+    @Session() session: UserSession,
+  ) {
+    const folder = await this.foldersService.folder({ id });
+    if (!folder) throw new Error('Folder not found');
+    if (folder.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    // Prevent moving a folder into itself or its own descendant
+    if (parentId) {
+      const isDescendant = await this.foldersService.isFolderDescendant(
+        id,
+        parentId,
+      );
+      if (isDescendant || parentId === id)
+        throw new Error('Cannot move folder into itself');
+    }
+
+    return this.foldersService.updateFolder({
+      where: { id },
+      data: { parentId: parentId ?? null },
+    });
+  }
 }

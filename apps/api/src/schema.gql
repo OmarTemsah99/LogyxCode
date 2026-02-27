@@ -107,6 +107,8 @@ type Mutation {
   createPost(createPostInput: CreatePostInput!): Post!
   createProject(createProjectInput: CreateProjectInput!): Project!
   createUser(createUserInput: CreateUserInput!): User!
+  moveDocument(folderId: String, id: String!): Document!
+  moveFolder(id: String!, parentId: String): Folder!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
   removePost(id: Int!): Post!

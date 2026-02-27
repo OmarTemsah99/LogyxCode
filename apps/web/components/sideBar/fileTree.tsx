@@ -21,6 +21,16 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 
+import {
+  DndContext,
+  useDraggable,
+  useDroppable,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { useDragAndDrop } from '@/hooks/useDragAndDrop';
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -114,21 +124,37 @@ export function buildFolderTree(
 // FileTree
 // ---------------------------------------------------------------------------
 
-export function FileTree({ treeData, ...sharedProps }: FileTreeProps) {
-  if (treeData.length === 0) {
-    return (
-      <div className="px-4 py-2 text-xs text-muted-foreground italic">
-        No files in this project
-      </div>
-    );
-  }
+export function FileTree({ treeData, ...props }: FileTreeProps) {
+  const { handleDragEnd } = useDragAndDrop();
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 8 }, // prevents accidental drags on clicks
+    }),
+  );
 
   return (
-    <SidebarMenu>
-      {treeData.map((node, index) => (
-        <TreeNode key={`${node.id}-${index}`} node={node} {...sharedProps} />
-      ))}
-    </SidebarMenu>
+    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      {/* make the root a drop zone for moving items out of folders */}
+      <RootDropZone>
+        <SidebarMenu>
+          {treeData.map((node, i) => (
+            <TreeNode key={`${node.id}-${i}`} node={node} {...props} />
+          ))}
+        </SidebarMenu>
+      </RootDropZone>
+    </DndContext>
+  );
+}
+
+function RootDropZone({ children }: { children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: 'root',
+    data: { type: 'root' },
+  });
+  return (
+    <div ref={setNodeRef} className={isOver ? 'bg-muted/40 rounded' : ''}>
+      {children}
+    </div>
   );
 }
 
@@ -162,6 +188,11 @@ function DocumentTreeNode({
 }) {
   const displayName = node.name || 'Untitled';
 
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: node.id,
+    data: { type: 'document' },
+  });
+
   const handleDelete = () => {
     if (window.confirm('Delete document?')) {
       onDeleteDocument(node.id);
@@ -169,7 +200,12 @@ function DocumentTreeNode({
   };
 
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem
+      ref={setNodeRef}
+      style={{ opacity: isDragging ? 0.4 : 1 }}
+      {...attributes}
+      {...listeners}
+    >
       <div className="flex items-center group/item w-full gap-1">
         <SidebarMenuButton
           className="flex-1 min-w-0 rounded"
@@ -218,6 +254,26 @@ function FolderTreeNode({
   node,
   ...sharedProps
 }: Omit<TreeNodeProps, 'node'> & { node: FolderNode }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
+    id: node.id,
+    data: { type: 'folder' },
+  });
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: node.id,
+    data: { type: 'folder' },
+  });
+
+  // Merge both refs
+  const setRef = (el: HTMLElement | null) => {
+    setDragRef(el);
+    setDropRef(el);
+  };
+
   const handleDelete = () => {
     if (window.confirm('Delete folder and contents?')) {
       sharedProps.onDeleteFolder(node.id);
@@ -225,7 +281,13 @@ function FolderTreeNode({
   };
 
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem
+      ref={setRef}
+      style={{ opacity: isDragging ? 0.4 : 1 }}
+      className={isOver ? 'ring-1 ring-primary rounded' : ''}
+      {...listeners}
+      {...attributes}
+    >
       <Collapsible className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90 w-full">
         <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>

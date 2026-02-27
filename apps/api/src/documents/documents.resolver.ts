@@ -169,4 +169,22 @@ export class DocumentsResolver {
 
     return this.documentsService.getDocumentOutgoingLinks(documentId);
   }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Document)
+  async moveDocument(
+    @Args('id', { type: () => String }) id: string,
+    @Args('folderId', { type: () => String, nullable: true })
+    folderId: string | null,
+    @Session() session: UserSession,
+  ) {
+    const document = await this.documentsService.document({ id });
+    if (!document) throw new Error('Document not found');
+    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    return this.documentsService.updateDocument({
+      where: { id },
+      data: { folderId: folderId ?? null },
+    });
+  }
 }

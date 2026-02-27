@@ -52,3 +52,10 @@ mutation SyncDocumentLinks(
     newTargetIds: $newTargetIds
   )
 }
+
+mutation MoveDocument($id: String!, $folderId: String) {
+  moveDocument(id: $id, folderId: $folderId) {
+    id
+    folderId
+  }
+}

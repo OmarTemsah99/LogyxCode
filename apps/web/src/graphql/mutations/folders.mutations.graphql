@@ -34,3 +34,10 @@ mutation DeleteFolder($id: String!) {
     id
   }
 }
+
+mutation MoveFolder($id: String!, $parentId: String) {
+  moveFolder(id: $id, parentId: $parentId) {
+    id
+    parentId
+  }
+}
