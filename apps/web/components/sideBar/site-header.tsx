@@ -20,6 +20,7 @@ import {
   GetMyDocumentsDocument,
 } from '@/src/gql/graphql';
 import { useActiveDocument } from '@/components/active-document-context';
+import { ModeToggle } from '../ui/ModeToggle';
 
 export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
@@ -105,32 +106,35 @@ export function SiteHeader() {
           <SidebarIcon />
         </Button>
         <Separator orientation="vertical" className="mr-2 h-4" />
-        <Breadcrumb className="hidden sm:block">
-          <BreadcrumbList>
-            {segments.map((seg, i) => {
-              const isLast = i === segments.length - 1;
-              return (
-                <span key={seg.key} className="flex items-center gap-1.5">
-                  <BreadcrumbItem>
-                    {isLast ? (
-                      <BreadcrumbPage>{seg.label}</BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink href="#">{seg.label}</BreadcrumbLink>
-                    )}
-                  </BreadcrumbItem>
-                  {!isLast && <BreadcrumbSeparator />}
-                </span>
-              );
-            })}
-            {segments.length === 0 && (
-              <BreadcrumbItem>
-                <BreadcrumbPage className="text-muted-foreground">
-                  Select a project
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            )}
-          </BreadcrumbList>
-        </Breadcrumb>
+        <div className="flex items-center justify-between w-full">
+          <Breadcrumb className="hidden sm:block">
+            <BreadcrumbList>
+              {segments.map((seg, i) => {
+                const isLast = i === segments.length - 1;
+                return (
+                  <span key={seg.key} className="flex items-center gap-1.5">
+                    <BreadcrumbItem>
+                      {isLast ? (
+                        <BreadcrumbPage>{seg.label}</BreadcrumbPage>
+                      ) : (
+                        <BreadcrumbLink href="#">{seg.label}</BreadcrumbLink>
+                      )}
+                    </BreadcrumbItem>
+                    {!isLast && <BreadcrumbSeparator />}
+                  </span>
+                );
+              })}
+              {segments.length === 0 && (
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="text-muted-foreground">
+                    Select a project
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
+              )}
+            </BreadcrumbList>
+          </Breadcrumb>
+          <ModeToggle />
+        </div>
       </div>
     </header>
   );

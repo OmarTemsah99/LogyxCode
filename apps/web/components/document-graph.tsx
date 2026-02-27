@@ -5,6 +5,7 @@ import { DocumentGraphDocument } from '@/src/gql/graphql';
 import { ForceGraphMethods } from 'react-force-graph-2d';
 import dynamic from 'next/dynamic';
 import { useEffect, useState, useRef } from 'react';
+import { useTheme } from 'next-themes';
 
 const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
   ssr: false,
@@ -14,15 +15,6 @@ const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
  * @function DocumentGraphView
  * @description Renders a force-directed 2D graph representing document relationships within a project.
  * Uses `react-force-graph-2d` for visualization.
- *
- * Features:
- * - Dynamic Resizing: Automatically scales to fit its container using `ResizeObserver`.
- * - Responsive Sizing: Nodes scale in size based on the number of links (`linkCount`).
- * - Interactive: Clicking a document node triggers the `onSelectDocument` callback for navigation.
- *
- * @param {Object} props - Component properties.
- * @param {string} props.projectId - The ID of the current project to fetch graph data for.
- * @param {(id: string) => void} props.onSelectDocument - Callback triggered when a node is clicked.
  */
 export default function DocumentGraphView({
   projectId,
@@ -36,9 +28,21 @@ export default function DocumentGraphView({
     skip: !projectId,
   });
 
+  const { theme, resolvedTheme } = useTheme();
+  const currentTheme = resolvedTheme || theme;
+  const isDark = currentTheme === 'dark';
+
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const containerRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<ForceGraphMethods>(null!);
+
+  // Theme-aware colors
+  const nodeColor = '#6155f5'; // Using brand primary
+  const nodeShadowColor = isDark
+    ? 'rgba(97, 85, 245, 0.2)'
+    : 'rgba(97, 85, 245, 0.15)';
+  const linkColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+  const labelColor = isDark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.7)';
 
   useEffect(() => {
     if (containerRef.current) {
@@ -90,8 +94,8 @@ export default function DocumentGraphView({
         graphData={graphData}
         nodeId="id"
         nodeLabel="name"
-        nodeColor={() => '#818cf8'}
-        linkColor={() => 'rgba(255, 255, 255, 0.1)'}
+        nodeColor={() => nodeColor}
+        linkColor={() => linkColor}
         linkDirectionalArrowLength={3}
         linkDirectionalArrowRelPos={1}
         onEngineStop={() => {
@@ -112,7 +116,7 @@ export default function DocumentGraphView({
             5 + ((node.linkCount as number) || 0) * 1.2,
           );
 
-          // Node shadow
+          // Node shadow/glow
           ctx.beginPath();
           ctx.arc(
             node.x as number,
@@ -122,7 +126,7 @@ export default function DocumentGraphView({
             2 * Math.PI,
             false,
           );
-          ctx.fillStyle = 'rgba(129, 140, 248, 0.2)';
+          ctx.fillStyle = nodeShadowColor;
           ctx.fill();
 
           // Main node circle
@@ -135,14 +139,14 @@ export default function DocumentGraphView({
             2 * Math.PI,
             false,
           );
-          ctx.fillStyle = '#818cf8';
+          ctx.fillStyle = nodeColor;
           ctx.fill();
 
           // Label
           ctx.font = `500 ${fontSize}px Inter, Sans-Serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+          ctx.fillStyle = labelColor;
           ctx.fillText(
             label,
             node.x as number,

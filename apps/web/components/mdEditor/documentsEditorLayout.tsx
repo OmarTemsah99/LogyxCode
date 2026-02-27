@@ -57,16 +57,16 @@ const DocumentsEditorLayout = ({
   if (view === 'graph') {
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
-        {/* Immersive Background Decor - Same as dialog but for the page */}
+        {/* Immersive Background Decor - Theme-aware pulse effects */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-500/5 blur-[120px] rounded-full animate-pulse" />
-          <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/5 blur-[120px] rounded-full animate-pulse delay-700" />
+          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 blur-[120px] rounded-full animate-pulse dark:bg-indigo-500/5" />
+          <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/10 blur-[120px] rounded-full animate-pulse delay-700 dark:bg-blue-500/5" />
         </div>
 
-        {/* Floating Controls */}
+        {/* Floating Controls - Using bg-background/80 for theme-aware glassmorphism */}
         <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
-          <div className="glass-card px-4 py-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-md shadow-xl">
-            <h2 className="text-sm font-semibold text-white/90 tracking-tight flex items-center gap-2">
+          <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl">
+            <h2 className="text-sm font-semibold text-foreground tracking-tight flex items-center gap-2">
               <Network size={16} className="text-primary" />
               Project Knowledge Graph
             </h2>
@@ -77,7 +77,7 @@ const DocumentsEditorLayout = ({
           <Button
             variant="ghost"
             size="sm"
-            className="h-9 w-9 p-0 rounded-full border border-white/10 bg-white/5 backdrop-blur-md hover:bg-white/10 text-white/70 hover:text-white shadow-xl transition-all"
+            className="h-9 w-9 p-0 rounded-full border border-border bg-background/80 backdrop-blur-md hover:bg-accent text-muted-foreground hover:text-foreground shadow-xl transition-all"
             onClick={handleCloseGraph}
           >
             <X size={18} />
@@ -98,7 +98,7 @@ const DocumentsEditorLayout = ({
 
         {/* Interactive Hint */}
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none">
-          <div className="glass-card px-4 py-1.5 rounded-full border border-white/10 bg-white/5 backdrop-blur-md text-[10px] uppercase tracking-widest text-white/40 font-medium whitespace-nowrap shadow-xl">
+          <div className="glass-card px-4 py-1.5 rounded-full border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
             Drag to pan • Scroll to zoom • Click node to open
           </div>
         </div>
