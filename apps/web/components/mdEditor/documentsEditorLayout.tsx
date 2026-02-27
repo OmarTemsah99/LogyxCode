@@ -1,0 +1,151 @@
+'use client';
+
+import DocumentsEditor from '@/components/mdEditor/documentsEditor';
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '@/components/ui/resizable';
+import React from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import BacklinksPanel from '@/components/backlinks-panel';
+import DocumentGraphView from '../document-graph';
+import { Network, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+
+interface DocumentsEditorLayoutProps {
+  projectId?: string;
+  folderId?: string;
+  documentId?: string;
+  splitDocumentId?: string;
+}
+
+const DocumentsEditorLayout = ({
+  projectId,
+  folderId,
+  documentId,
+  splitDocumentId,
+}: DocumentsEditorLayoutProps) => {
+  const router = useRouter();
+  const currentParams = useSearchParams();
+  const view = currentParams.get('view');
+
+  const handleCloseLeft = () => {
+    const params = new URLSearchParams(currentParams.toString());
+    const splitId = params.get('splitDocumentId');
+    if (splitId) {
+      params.set('documentId', splitId);
+      params.delete('splitDocumentId');
+    } else {
+      params.delete('documentId');
+    }
+    router.push(`?${params.toString()}`);
+  };
+
+  const handleCloseRight = () => {
+    const params = new URLSearchParams(currentParams.toString());
+    params.delete('splitDocumentId');
+    router.push(`?${params.toString()}`);
+  };
+
+  const handleCloseGraph = () => {
+    const params = new URLSearchParams(currentParams.toString());
+    params.delete('view');
+    router.push(`?${params.toString()}`);
+  };
+
+  if (view === 'graph') {
+    return (
+      <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
+        {/* Immersive Background Decor - Same as dialog but for the page */}
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-500/5 blur-[120px] rounded-full animate-pulse" />
+          <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/5 blur-[120px] rounded-full animate-pulse delay-700" />
+        </div>
+
+        {/* Floating Controls */}
+        <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
+          <div className="glass-card px-4 py-2 rounded-full border border-white/10 bg-white/5 backdrop-blur-md shadow-xl">
+            <h2 className="text-sm font-semibold text-white/90 tracking-tight flex items-center gap-2">
+              <Network size={16} className="text-primary" />
+              Project Knowledge Graph
+            </h2>
+          </div>
+        </div>
+
+        <div className="absolute top-6 right-6 z-10">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 w-9 p-0 rounded-full border border-white/10 bg-white/5 backdrop-blur-md hover:bg-white/10 text-white/70 hover:text-white shadow-xl transition-all"
+            onClick={handleCloseGraph}
+          >
+            <X size={18} />
+          </Button>
+        </div>
+
+        <div className="flex-1 min-h-0 relative cursor-crosshair">
+          <DocumentGraphView
+            projectId={projectId}
+            onSelectDocument={(id) => {
+              const params = new URLSearchParams(currentParams.toString());
+              params.delete('view');
+              params.set('documentId', id);
+              router.push(`?${params.toString()}`);
+            }}
+          />
+        </div>
+
+        {/* Interactive Hint */}
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none">
+          <div className="glass-card px-4 py-1.5 rounded-full border border-white/10 bg-white/5 backdrop-blur-md text-[10px] uppercase tracking-widest text-white/40 font-medium whitespace-nowrap shadow-xl">
+            Drag to pan • Scroll to zoom • Click node to open
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full h-full flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-full">
+        {documentId && splitDocumentId ? (
+          <ResizablePanelGroup
+            orientation="horizontal"
+            className="flex w-full h-full"
+          >
+            <ResizablePanel defaultSize={50} minSize={20}>
+              <DocumentsEditor
+                projectId={projectId}
+                folderId={folderId}
+                documentId={documentId}
+                isSplitView={true}
+                onClose={handleCloseLeft}
+              />
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize={50} minSize={20}>
+              <DocumentsEditor
+                projectId={projectId}
+                folderId={folderId}
+                documentId={splitDocumentId}
+                isSplitView={true}
+                onClose={handleCloseRight}
+              />
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        ) : (
+          <DocumentsEditor
+            projectId={projectId}
+            folderId={folderId}
+            documentId={documentId}
+            isSplitView={false}
+          />
+        )}
+      </div>
+      {!view && <BacklinksPanel />}
+    </div>
+  );
+};
+
+export default DocumentsEditorLayout;

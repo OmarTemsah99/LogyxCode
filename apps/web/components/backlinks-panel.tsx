@@ -71,7 +71,7 @@ export default function BacklinksPanel() {
     <div className="flex flex-col w-64 border-l border-border bg-background h-full overflow-hidden shrink-0 shadow-xl transition-all duration-300">
       <div className="p-4 border-b border-border flex items-center justify-between bg-muted/20">
         <div className="flex items-center gap-2">
-          <Network size={16} className="text-indigo-500" />
+          <Network size={16} className="text-primary" />
           <h3 className="text-xs font-bold text-foreground uppercase tracking-wider">
             References
           </h3>
@@ -131,7 +131,7 @@ export default function BacklinksPanel() {
         {/* Section: Linked From (Inbound/Backlinks) */}
         <div className="p-3">
           <div className="flex items-center gap-2 mb-2 px-1 text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-            <ArrowLeftCircle size={12} className="text-indigo-500" />
+            <ArrowLeftCircle size={12} className="text-primary" />
             Linked From
           </div>
           <div className="space-y-1">

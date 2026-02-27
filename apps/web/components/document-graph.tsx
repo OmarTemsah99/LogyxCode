@@ -2,6 +2,7 @@
 
 import { useQuery } from '@apollo/client/react';
 import { DocumentGraphDocument } from '@/src/gql/graphql';
+import { ForceGraphMethods } from 'react-force-graph-2d';
 import dynamic from 'next/dynamic';
 import { useEffect, useState, useRef } from 'react';
 
@@ -37,6 +38,7 @@ export default function DocumentGraphView({
 
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const fgRef = useRef<ForceGraphMethods>(null!);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -80,31 +82,50 @@ export default function DocumentGraphView({
   };
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-full bg-[#0f0f0f] rounded-lg overflow-hidden border border-border"
-    >
+    <div ref={containerRef} className="w-full h-full overflow-hidden">
       <ForceGraph2D
+        ref={fgRef}
         width={dimensions.width}
         height={dimensions.height}
         graphData={graphData}
         nodeId="id"
         nodeLabel="name"
-        nodeColor={() => '#6366f1'}
-        linkColor={() => '#4f4f4f'}
-        linkDirectionalArrowLength={4}
+        nodeColor={() => '#818cf8'}
+        linkColor={() => 'rgba(255, 255, 255, 0.1)'}
+        linkDirectionalArrowLength={3}
         linkDirectionalArrowRelPos={1}
+        onEngineStop={() => {
+          if (fgRef.current) {
+            fgRef.current.d3Force('charge')?.strength(-200);
+            fgRef.current.d3Force('center')?.strength(0.05);
+            fgRef.current.zoomToFit(400, 50);
+          }
+        }}
         onNodeClick={(node: Record<string, unknown>) =>
           onSelectDocument(node.id as string)
         }
         nodeCanvasObject={(node: Record<string, unknown>, ctx, globalScale) => {
           const label = node.name as string;
-          const fontSize = 12 / globalScale;
+          const fontSize = 11 / globalScale;
           const radius = Math.max(
-            4,
-            4 + ((node.linkCount as number) || 0) * 1.5,
+            5,
+            5 + ((node.linkCount as number) || 0) * 1.2,
           );
 
+          // Node shadow
+          ctx.beginPath();
+          ctx.arc(
+            node.x as number,
+            node.y as number,
+            radius + 2,
+            0,
+            2 * Math.PI,
+            false,
+          );
+          ctx.fillStyle = 'rgba(129, 140, 248, 0.2)';
+          ctx.fill();
+
+          // Main node circle
           ctx.beginPath();
           ctx.arc(
             node.x as number,
@@ -114,17 +135,18 @@ export default function DocumentGraphView({
             2 * Math.PI,
             false,
           );
-          ctx.fillStyle = '#6366f1';
+          ctx.fillStyle = '#818cf8';
           ctx.fill();
 
-          ctx.font = `${fontSize}px Sans-Serif`;
+          // Label
+          ctx.font = `500 ${fontSize}px Inter, Sans-Serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
           ctx.fillText(
             label,
             node.x as number,
-            (node.y as number) + radius + fontSize,
+            (node.y as number) + radius + fontSize + 2,
           );
         }}
       />

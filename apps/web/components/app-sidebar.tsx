@@ -8,6 +8,7 @@ import {
   FolderIcon,
   Plus,
   MoreVertical,
+  Network,
 } from 'lucide-react';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -479,6 +480,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     </div>
                   </SidebarMenuItem>
                 ))}
+
+                {/* Graph View Toggle */}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={searchParams.get('view') === 'graph'}
+                    className="rounded"
+                    onClick={() => {
+                      const params = buildCurrentSearchParams(searchParams);
+                      params.set('view', 'graph');
+                      // No longer deleting document IDs here to preserve context
+                      router.push(`?${params.toString()}`);
+                    }}
+                  >
+                    <Network className="h-4 w-4 text-primary" />
+                    <span className="truncate">Knowledge Graph</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

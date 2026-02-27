@@ -10,10 +10,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { FileText, Plus, Network } from 'lucide-react';
+import { FileText, Plus, X } from 'lucide-react';
 import { Block, PartialBlock } from '@blocknote/core';
 import DynamicEditor from './DynamicEditor';
-import DocumentGraphView from '../document-graph';
 import {
   CreateDocumentDocument,
   UpdateDocumentDocument,
@@ -60,11 +59,13 @@ const DocumentsEditor = ({
   folderId,
   documentId,
   isSplitView = false,
+  onClose,
 }: {
   projectId?: string;
   folderId?: string;
   documentId?: string;
   isSplitView?: boolean;
+  onClose?: () => void;
 }) => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -91,7 +92,6 @@ const DocumentsEditor = ({
     'saved',
   );
   const [editorWidth, setEditorWidth] = useState(1450);
-  const [viewMode, setViewMode] = useState<'editor' | 'graph'>('editor');
 
   // Refs for tracking latest state without triggering re-renders
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -302,26 +302,6 @@ const DocumentsEditor = ({
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="flex items-center bg-muted rounded-md p-0.5">
-                <Button
-                  variant={viewMode === 'editor' ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => setViewMode('editor')}
-                >
-                  <FileText size={14} className="mr-1" />
-                  Editor
-                </Button>
-                <Button
-                  variant={viewMode === 'graph' ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => setViewMode('graph')}
-                >
-                  <Network size={14} className="mr-1" />
-                  Graph
-                </Button>
-              </div>
               <span className="text-xs text-muted-foreground ml-2">
                 {saveStatus === 'saving'
                   ? 'Saving...'
@@ -329,58 +309,55 @@ const DocumentsEditor = ({
                     ? 'Saved'
                     : 'Unsaved changes'}
               </span>
+              <div className="flex items-center gap-1">
+                {isSplitView && onClose && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0"
+                    onClick={onClose}
+                  >
+                    <X size={14} />
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Editor/Graph Content */}
           <div className="flex-1 flex min-h-0">
             <ScrollArea className="flex-1 min-h-0">
               <div
-                className={`mx-auto pb-24 pt-12 transition-all duration-300 ${isSplitView ? 'w-full px-8' : 'px-16'} h-full`}
+                className={`mx-auto transition-all duration-300 ${
+                  isSplitView
+                    ? 'w-full px-8 pb-24 pt-12'
+                    : 'px-16 pb-24 pt-12 h-full'
+                }`}
                 style={
                   isSplitView
                     ? { maxWidth: '100%' }
                     : { maxWidth: `${editorWidth}px`, width: '100%' }
                 }
               >
-                {viewMode === 'editor' ? (
-                  <>
-                    {/* Title */}
-                    <Input
-                      type="text"
-                      value={docName}
-                      onChange={(e) => setDocName(e.target.value)}
-                      onBlur={handleRename}
-                      className="w-full bg-transparent border-none block mb-6 text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none"
-                      placeholder="Untitled"
-                    />
+                {/* Title */}
+                <Input
+                  type="text"
+                  value={docName}
+                  onChange={(e) => setDocName(e.target.value)}
+                  onBlur={handleRename}
+                  className="w-full bg-transparent border-none block mb-6 text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none"
+                  placeholder="Untitled"
+                />
 
-                    {/* BlockNote Editor */}
-                    <DynamicEditor
-                      key={selectedDocument.id}
-                      initialContent={initialContent}
-                      onChange={handleEditorChange}
-                      onLinksChange={(links) => {
-                        latestLinksRef.current = links;
-                      }}
-                      projectId={projectId}
-                    />
-                  </>
-                ) : (
-                  <DocumentGraphView
-                    projectId={projectId}
-                    onSelectDocument={(id) => {
-                      setViewMode('editor');
-                      setActiveDocumentId(id);
-
-                      const params = new URLSearchParams(
-                        searchParams.toString(),
-                      );
-                      params.set('documentId', id);
-                      router.push(`?${params.toString()}`);
-                    }}
-                  />
-                )}
+                {/* BlockNote Editor */}
+                <DynamicEditor
+                  key={selectedDocument.id}
+                  initialContent={initialContent}
+                  onChange={handleEditorChange}
+                  onLinksChange={(links) => {
+                    latestLinksRef.current = links;
+                  }}
+                  projectId={projectId}
+                />
               </div>
             </ScrollArea>
           </div>
