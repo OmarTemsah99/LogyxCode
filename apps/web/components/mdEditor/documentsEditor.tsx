@@ -7,25 +7,26 @@
  * Integrates with Apollo/GraphQL for document persistence.
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { useMutation, useQuery } from '@apollo/client/react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { FileText, Plus, X } from 'lucide-react';
-import { Block, PartialBlock } from '@blocknote/core';
-import DynamicEditor from './DynamicEditor';
+import { useActiveDocument } from '@/components/active-document-context';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Slider } from '@/components/ui/slider';
+import { extractDocumentLinks } from '@/lib/extract-document-links';
 import {
   CreateDocumentDocument,
-  UpdateDocumentDocument,
   GetDocumentDocument,
   RenameDocumentDocument,
   SyncDocumentLinksDocument,
+  UpdateDocumentDocument,
 } from '@/src/gql/graphql';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Slider } from '@/components/ui/slider';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { useActiveDocument } from '@/components/active-document-context';
-import { extractDocumentLinks } from '@/lib/extract-document-links';
+import { useMutation, useQuery } from '@apollo/client/react';
+import { Block, PartialBlock } from '@blocknote/core';
+import { FileText, Plus, X } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import DynamicEditor from './DynamicEditor';
 
 /**
  * @interface Document
@@ -72,9 +73,10 @@ const DocumentsEditor = ({
   const { setActiveDocumentId, setActiveDocumentName } = useActiveDocument();
 
   // Fetch document data from GraphQL
-  const { data: docData } = useQuery(GetDocumentDocument, {
+  const { data: docData, loading: docLoading } = useQuery(GetDocumentDocument, {
     variables: { id: documentId ?? '' },
     skip: !documentId,
+    fetchPolicy: 'cache-and-network',
   });
 
   // GraphQL Mutations
@@ -291,7 +293,41 @@ const DocumentsEditor = ({
         }
       }}
     >
-      {selectedDocument ? (
+      {documentId && docLoading ? (
+        <div className="flex-1 flex flex-col min-h-0 h-full">
+          {/* Toolbar */}
+          <div className="px-4 py-2 flex items-center justify-between border-b border-border">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+
+          {/* Editor body */}
+          <div className="flex-1 flex min-h-0">
+            <div className="flex-1">
+              <div className="mx-auto px-16 pb-24 pt-12 max-w-[1450px]">
+                {/* Title */}
+                <Skeleton className="h-10 w-1/2 mb-6" />
+
+                {/* Fake blocks */}
+                <div className="space-y-3">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-[92%]" />
+                  <Skeleton className="h-4 w-[85%]" />
+                  <Skeleton className="h-4 w-[96%]" />
+                  <Skeleton className="h-4 w-[75%]" />
+                  <Skeleton className="h-4 w-[88%]" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom bar */}
+          <div className="px-6 py-2 flex justify-between border-t border-border">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+        </div>
+      ) : selectedDocument ? (
         <>
           {/* Toolbar */}
           <div className="px-4 py-2 flex items-center justify-between shrink-0 border-b border-border">
