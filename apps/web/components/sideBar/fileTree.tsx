@@ -23,13 +23,16 @@ import { Button } from '@/components/ui/button';
 
 import {
   DndContext,
+  DragOverlay,
   useDraggable,
   useDroppable,
   PointerSensor,
   useSensor,
   useSensors,
+  defaultDropAnimationSideEffects,
 } from '@dnd-kit/core';
 import { useDragAndDrop } from '@/hooks/useDragAndDrop';
+import { MoveConfirmationModal } from './move-confirmation-modal';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -68,6 +71,7 @@ export interface FileTreeProps {
 
 interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
   node: FolderNode | DocumentNode;
+  parentName: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,26 +129,91 @@ export function buildFolderTree(
 // ---------------------------------------------------------------------------
 
 export function FileTree({ treeData, ...props }: FileTreeProps) {
-  const { handleDragEnd } = useDragAndDrop();
+  const {
+    handleDragEnd,
+    pendingMove,
+    confirmMove,
+    cancelMove,
+    loading,
+    error,
+  } = useDragAndDrop();
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: { distance: 8 }, // prevents accidental drags on clicks
+      activationConstraint: { distance: 8 },
     }),
   );
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      {/* make the root a drop zone for moving items out of folders */}
-      <RootDropZone>
-        <SidebarMenu>
-          {treeData.map((node, i) => (
-            <TreeNode key={`${node.id}-${i}`} node={node} {...props} />
-          ))}
-        </SidebarMenu>
-      </RootDropZone>
-    </DndContext>
+    <>
+      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <RootDropZone>
+          <SidebarMenu>
+            {treeData.map((node, i) => (
+              <TreeNode
+                key={`${node.id}-${i}`}
+                node={node}
+                parentName="Root"
+                {...props}
+              />
+            ))}
+          </SidebarMenu>
+        </RootDropZone>
+
+        <DragOverlay
+          dropAnimation={{
+            sideEffects: defaultDropAnimationSideEffects({
+              styles: {
+                active: {
+                  opacity: '0.5',
+                },
+              },
+            }),
+          }}
+        >
+          <DragPreview />
+        </DragOverlay>
+      </DndContext>
+
+      <MoveConfirmationModal
+        pendingMove={pendingMove}
+        onClose={cancelMove}
+        onConfirm={confirmMove}
+        loading={loading}
+      />
+
+      {error && (
+        <div className="mx-4 my-2 p-2 rounded bg-destructive/10 text-destructive text-xs border border-destructive/20">
+          Failed to move item. Please try again.
+        </div>
+      )}
+    </>
   );
 }
+
+import { useDndContext } from '@dnd-kit/core';
+
+function DragPreview() {
+  const { active } = useDndContext();
+  if (!active) return null;
+
+  const data = active.data.current;
+  const Icon = data?.type === 'document' ? File : FolderIcon;
+
+  return (
+    <div className="flex items-center gap-2 px-3 py-1.5 bg-background border border-primary/20 rounded shadow-lg ring-1 ring-primary/5 opacity-90 backdrop-blur-sm pointer-events-none">
+      <Icon className="h-4 w-4 text-primary" />
+      <span className="text-sm font-medium pr-1">
+        {data?.name || 'Untitled'}
+      </span>
+      <div className="h-4 w-4 flex items-center justify-center rounded-full bg-primary/10 border border-primary/20">
+        <Plus className="h-2.5 w-2.5 text-primary" />
+      </div>
+    </div>
+  );
+}
+
+import { Plus } from 'lucide-react';
 
 function RootDropZone({ children }: { children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({
@@ -162,11 +231,11 @@ function RootDropZone({ children }: { children: React.ReactNode }) {
 // TreeNode
 // ---------------------------------------------------------------------------
 
-function TreeNode({ node, ...props }: TreeNodeProps) {
+function TreeNode({ node, parentName, ...props }: TreeNodeProps) {
   if (node.type === 'document') {
-    return <DocumentTreeNode node={node} {...props} />;
+    return <DocumentTreeNode node={node} parentName={parentName} {...props} />;
   }
-  return <FolderTreeNode node={node} {...props} />;
+  return <FolderTreeNode node={node} parentName={parentName} {...props} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -180,17 +249,24 @@ function DocumentTreeNode({
   onOpenSplitDocument,
   onDeleteDocument,
   onRename,
+  parentName,
 }: Omit<
   TreeNodeProps,
   'node' | 'onCreateFolder' | 'onCreateDocument' | 'onDeleteFolder'
 > & {
   node: DocumentNode;
+  parentName: string;
 }) {
   const displayName = node.name || 'Untitled';
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: node.id,
-    data: { type: 'document' },
+    data: {
+      type: 'document',
+      name: displayName,
+      parentId: node.folderId,
+      parentName,
+    },
   });
 
   const handleDelete = () => {
@@ -252,8 +328,9 @@ function DocumentTreeNode({
 
 function FolderTreeNode({
   node,
+  parentName,
   ...sharedProps
-}: Omit<TreeNodeProps, 'node'> & { node: FolderNode }) {
+}: Omit<TreeNodeProps, 'node'> & { node: FolderNode; parentName: string }) {
   const {
     attributes,
     listeners,
@@ -261,11 +338,19 @@ function FolderTreeNode({
     isDragging,
   } = useDraggable({
     id: node.id,
-    data: { type: 'folder' },
+    data: {
+      type: 'folder',
+      name: node.name,
+      parentId: node.parentId,
+      parentName,
+    },
   });
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: node.id,
-    data: { type: 'folder' },
+    data: {
+      type: 'folder',
+      name: node.name,
+    },
   });
 
   // Merge both refs
@@ -342,10 +427,20 @@ function FolderTreeNode({
           <div className="mt-1 ml-3 pl-2 border-l border-border">
             <SidebarMenu>
               {node.children.map((child) => (
-                <TreeNode key={child.id} node={child} {...sharedProps} />
+                <TreeNode
+                  key={child.id}
+                  node={child}
+                  parentName={node.name}
+                  {...sharedProps}
+                />
               ))}
               {node.documents.map((doc) => (
-                <TreeNode key={doc.id} node={doc} {...sharedProps} />
+                <TreeNode
+                  key={doc.id}
+                  node={doc}
+                  parentName={node.name}
+                  {...sharedProps}
+                />
               ))}
             </SidebarMenu>
           </div>

@@ -1,36 +1,97 @@
-// hooks/use-drag-and-drop.ts
+import { useState } from 'react';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useMutation } from '@apollo/client/react';
 import { MoveDocumentDocument, MoveFolderDocument } from '@/src/gql/graphql';
 
+export interface PendingMove {
+  id: string;
+  name: string;
+  type: 'document' | 'folder';
+  newParentId: string | null;
+  newParentName: string;
+  oldParentId: string | null;
+  oldParentName: string;
+}
+
 export function useDragAndDrop() {
-  const [moveDocument] = useMutation(MoveDocumentDocument, {
-    refetchQueries: ['myDocuments', 'myFolders'],
-  });
-  const [moveFolder] = useMutation(MoveFolderDocument, {
-    refetchQueries: ['myFolders'],
-  });
+  const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
+
+  const [moveDocument, { loading: docLoading, error: docError }] = useMutation(
+    MoveDocumentDocument,
+    {
+      refetchQueries: ['GetMyDocuments', 'GetMyFolders'],
+    },
+  );
+
+  const [moveFolder, { loading: folderLoading, error: folderError }] =
+    useMutation(MoveFolderDocument, {
+      refetchQueries: ['GetMyFolders'],
+    });
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
-    const draggedType = active.data.current?.type as 'document' | 'folder';
-    const targetType = over.data.current?.type as 'folder' | 'root';
+    const data = active.data.current;
+    if (!data) return;
+
+    const draggedType = data.type as 'document' | 'folder';
+    const targetData = over.data.current;
+    const targetType = targetData?.type as 'folder' | 'root';
 
     // Dropping onto a folder or the root (null folderId)
     const newFolderId = targetType === 'folder' ? String(over.id) : null;
+    const newFolderName = targetType === 'folder' ? targetData?.name : 'Root';
 
-    if (draggedType === 'document') {
-      moveDocument({
-        variables: { id: String(active.id), folderId: newFolderId },
-      });
-    } else if (draggedType === 'folder') {
-      moveFolder({
-        variables: { id: String(active.id), parentId: newFolderId },
-      });
+    // Don't trigger if it's the same parent
+    const oldParentId = data.parentId ?? null;
+    if (newFolderId === oldParentId) return;
+
+    setPendingMove({
+      id: String(active.id),
+      name: data.name,
+      type: draggedType,
+      newParentId: newFolderId,
+      newParentName: newFolderName,
+      oldParentId,
+      oldParentName: data.parentName ?? 'Root',
+    });
+  };
+
+  const confirmMove = async () => {
+    if (!pendingMove) return;
+
+    try {
+      if (pendingMove.type === 'document') {
+        await moveDocument({
+          variables: {
+            id: pendingMove.id,
+            folderId: pendingMove.newParentId,
+          },
+        });
+      } else {
+        await moveFolder({
+          variables: {
+            id: pendingMove.id,
+            parentId: pendingMove.newParentId,
+          },
+        });
+      }
+    } finally {
+      setPendingMove(null);
     }
   };
 
-  return { handleDragEnd };
+  const cancelMove = () => {
+    setPendingMove(null);
+  };
+
+  return {
+    handleDragEnd,
+    pendingMove,
+    confirmMove,
+    cancelMove,
+    loading: docLoading || folderLoading,
+    error: docError || folderError,
+  };
 }
