@@ -309,7 +309,7 @@ const DocumentsEditor = ({
                 <Skeleton className="h-10 w-1/2 mb-6" />
 
                 {/* Fake blocks */}
-                <div className="space-y-3">
+                <div className="space-y-3 bg-muted/50 p-10 rounded-lg">
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-4 w-[92%]" />
                   <Skeleton className="h-4 w-[85%]" />

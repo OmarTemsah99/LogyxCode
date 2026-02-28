@@ -60,7 +60,7 @@ export function MoveConfirmationModal({
               </span>
             </div>
             <ArrowRight className="h-4 w-4 text-muted-foreground" />
-            <div className="flex flex-col gap-1 text-right">
+            <div className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground uppercase font-semibold">
                 To
               </span>

@@ -32,7 +32,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { MoveConfirmationModal } from './move-confirmation-modal';
+import { MoveConfirmationModal } from '../move-confirmation-modal';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -64,8 +64,8 @@ export interface FileTreeProps {
   onOpenSplitDocument: (id: string) => void;
   onCreateFolder: (parentId: string) => void;
   onCreateDocument: (folderId: string) => void;
-  onDeleteFolder: (id: string) => void;
-  onDeleteDocument: (id: string) => void;
+  onDeleteFolder: (id: string, name: string) => void;
+  onDeleteDocument: (id: string, name: string) => void;
   onRename: (id: string, name: string, type: RenameTargetType) => void;
 }
 
@@ -270,9 +270,7 @@ function DocumentTreeNode({
   });
 
   const handleDelete = () => {
-    if (window.confirm('Delete document?')) {
-      onDeleteDocument(node.id);
-    }
+    onDeleteDocument(node.id, displayName);
   };
 
   return (
@@ -360,9 +358,7 @@ function FolderTreeNode({
   };
 
   const handleDelete = () => {
-    if (window.confirm('Delete folder and contents?')) {
-      sharedProps.onDeleteFolder(node.id);
-    }
+    sharedProps.onDeleteFolder(node.id, node.name);
   };
 
   return (

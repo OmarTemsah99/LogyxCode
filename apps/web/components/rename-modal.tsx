@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Loader2 } from 'lucide-react';
 
 interface RenameModalProps {
   isOpen: boolean;
@@ -18,6 +19,8 @@ interface RenameModalProps {
   onConfirm: (newName: string) => void;
   currentName: string;
   title: string;
+  isLoading?: boolean;
+  submitLabel?: string;
 }
 
 export function RenameModal({
@@ -26,6 +29,8 @@ export function RenameModal({
   onConfirm,
   currentName,
   title,
+  isLoading = false,
+  submitLabel = 'Rename',
 }: RenameModalProps) {
   const [name, setName] = React.useState(currentName);
 
@@ -39,12 +44,14 @@ export function RenameModal({
     e.preventDefault();
     if (name.trim()) {
       onConfirm(name.trim());
-      onClose();
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => !open && !isLoading && onClose()}
+    >
       <DialogContent className="sm:max-w-[425px]">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
@@ -60,15 +67,24 @@ export function RenameModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="col-span-3"
+                disabled={isLoading}
                 autoFocus
               />
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isLoading}
+            >
               Cancel
             </Button>
-            <Button type="submit">Rename</Button>
+            <Button type="submit" disabled={!name.trim() || isLoading}>
+              {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {submitLabel}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

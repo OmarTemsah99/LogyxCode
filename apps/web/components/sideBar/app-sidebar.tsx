@@ -45,6 +45,7 @@ import {
   RenameProjectDocument,
 } from '@/src/gql/graphql';
 import { RenameModal } from '../rename-modal';
+import { DeleteModal } from '../delete-modal';
 import { Button } from '../ui/button';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
@@ -60,17 +61,41 @@ interface RenameState {
   type: RenameTargetType;
 }
 
+interface DeleteState {
+  isOpen: boolean;
+  id: string;
+  name: string;
+  type: 'project' | 'folder' | 'document';
+}
+
+interface CreateState {
+  isOpen: boolean;
+  type: 'project' | 'folder' | 'document';
+  parentId?: string;
+}
+
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const DEFAULT_DOCUMENT_NAME = 'New Document';
 const DEFAULT_DOCUMENT_CONTENT = '# New Document';
 
 const DEFAULT_RENAME_STATE: RenameState = {
   isOpen: false,
   id: '',
   currentName: '',
+  type: 'project',
+};
+
+const DEFAULT_DELETE_STATE: DeleteState = {
+  isOpen: false,
+  id: '',
+  name: '',
+  type: 'project',
+};
+
+const DEFAULT_CREATE_STATE: CreateState = {
+  isOpen: false,
   type: 'project',
 };
 
@@ -170,6 +195,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const [renameState, setRenameState] =
     React.useState<RenameState>(DEFAULT_RENAME_STATE);
+  const [deleteState, setDeleteState] =
+    React.useState<DeleteState>(DEFAULT_DELETE_STATE);
+  const [createState, setCreateState] =
+    React.useState<CreateState>(DEFAULT_CREATE_STATE);
+  const [isModalLoading, setIsModalLoading] = React.useState(false);
 
   // ── Effects ───────────────────────────────────────────────────────────────
 
@@ -220,49 +250,71 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     router.push(`?${params.toString()}`);
   };
 
+  // ── Side Effects ──────────────────────────────────────────────────────────
+
+  const closeModals = () => {
+    setRenameState((prev) => ({ ...prev, isOpen: false }));
+    setDeleteState((prev) => ({ ...prev, isOpen: false }));
+    setCreateState((prev) => ({ ...prev, isOpen: false }));
+    setIsModalLoading(false);
+  };
+
   // ── Mutation handlers ─────────────────────────────────────────────────────
 
-  const handleCreateProject = async () => {
-    const name = window.prompt('Project name:');
-    if (name)
-      await createProject({ variables: { createProjectInput: { name } } });
-  };
-
-  const handleDeleteProject = async (id: string, name: string) => {
-    if (!window.confirm(`Delete project "${name}" and all its contents?`))
-      return;
-    await deleteProject({ variables: { id } });
-    if (currentProjectId === id) router.push(window.location.pathname);
-  };
-
-  const handleCreateFolder = async (parentId?: string) => {
-    const name = window.prompt('Folder name:');
-    if (name && currentProjectId) {
-      await createFolder({
-        variables: {
-          createFolderInput: { name, projectId: currentProjectId, parentId },
-        },
-      });
+  const handleCreate = async (name: string) => {
+    const { type, parentId } = createState;
+    setIsModalLoading(true);
+    try {
+      if (type === 'project') {
+        await createProject({ variables: { createProjectInput: { name } } });
+      } else if (type === 'folder' && currentProjectId) {
+        await createFolder({
+          variables: {
+            createFolderInput: { name, projectId: currentProjectId, parentId },
+          },
+        });
+      } else if (type === 'document' && currentProjectId) {
+        await createDocument({
+          variables: {
+            createDocumentInput: {
+              projectId: currentProjectId,
+              folderId: parentId,
+              name,
+              rawContent: DEFAULT_DOCUMENT_CONTENT,
+              content: { rawContent: DEFAULT_DOCUMENT_CONTENT },
+            },
+          },
+        });
+      }
+      closeModals();
+    } catch (err) {
+      console.error('Error creating item:', err);
+      setIsModalLoading(false);
     }
   };
 
-  const handleCreateDocument = async (folderId?: string) => {
-    if (!currentProjectId) return;
-    await createDocument({
-      variables: {
-        createDocumentInput: {
-          projectId: currentProjectId,
-          folderId,
-          name: DEFAULT_DOCUMENT_NAME,
-          rawContent: DEFAULT_DOCUMENT_CONTENT,
-          content: { rawContent: DEFAULT_DOCUMENT_CONTENT },
-        },
-      },
-    });
+  const handleConfirmDelete = async () => {
+    const { id, type } = deleteState;
+    setIsModalLoading(true);
+    try {
+      if (type === 'project') {
+        await deleteProject({ variables: { id } });
+        if (currentProjectId === id) router.push(window.location.pathname);
+      } else if (type === 'folder') {
+        await deleteFolder({ variables: { id } });
+      } else if (type === 'document') {
+        await deleteDocument({ variables: { id } });
+      }
+      closeModals();
+    } catch (err) {
+      console.error('Error deleting item:', err);
+      setIsModalLoading(false);
+    }
   };
 
   const handleRename = async (newName: string) => {
     const { type, id } = renameState;
+    setIsModalLoading(true);
     try {
       if (type === 'project')
         await renameProject({
@@ -276,8 +328,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         await renameDocument({
           variables: { renameDocumentInput: { id, name: newName } },
         });
+      closeModals();
     } catch (err) {
       console.error('Error renaming item:', err);
+      setIsModalLoading(false);
     }
   };
 
@@ -289,8 +343,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setRenameState({ isOpen: true, id, currentName, type });
   };
 
-  const closeRenameModal = () => {
-    setRenameState((prev) => ({ ...prev, isOpen: false }));
+  const openDeleteModal = (
+    id: string,
+    name: string,
+    type: 'project' | 'folder' | 'document',
+  ) => {
+    setDeleteState({ isOpen: true, id, name, type });
+  };
+
+  const openCreateModal = (
+    type: 'project' | 'folder' | 'document',
+    parentId?: string,
+  ) => {
+    setCreateState({ isOpen: true, type, parentId });
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -315,7 +380,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleCreateProject();
+                  openCreateModal('project');
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -359,19 +424,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             Rename
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onClick={() => handleCreateDocument()}
+                            onClick={() => openCreateModal('document')}
                           >
                             Add New Doc
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onClick={() => handleCreateFolder()}
+                            onClick={() => openCreateModal('folder')}
                           >
                             Add New Folder
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             variant="destructive"
                             onClick={() =>
-                              handleDeleteProject(project.id, project.name)
+                              openDeleteModal(
+                                project.id,
+                                project.name,
+                                'project',
+                              )
                             }
                           >
                             Delete
@@ -414,7 +483,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     variant="light"
                     title="New Folder"
                     className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                    onClick={() => handleCreateFolder()}
+                    onClick={() => openCreateModal('folder')}
                   >
                     <FolderIcon className="h-3.5 w-3.5" />
                   </Button>
@@ -423,7 +492,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     variant="light"
                     title="New Document"
                     className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                    onClick={() => handleCreateDocument()}
+                    onClick={() => openCreateModal('document')}
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </Button>
@@ -436,13 +505,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   currentDocumentId={currentDocumentId}
                   onSelectDocument={handleSelectDocument}
                   onOpenSplitDocument={handleOpenSplitDocument}
-                  onCreateFolder={(parentId) => handleCreateFolder(parentId)}
-                  onCreateDocument={(folderId) =>
-                    handleCreateDocument(folderId)
+                  onCreateFolder={(parentId) =>
+                    openCreateModal('folder', parentId)
                   }
-                  onDeleteFolder={(id) => deleteFolder({ variables: { id } })}
-                  onDeleteDocument={(id) =>
-                    deleteDocument({ variables: { id } })
+                  onCreateDocument={(folderId) =>
+                    openCreateModal('document', folderId)
+                  }
+                  onDeleteFolder={(id, name) =>
+                    openDeleteModal(id, name, 'folder')
+                  }
+                  onDeleteDocument={(id, name) =>
+                    openDeleteModal(id, name, 'document')
                   }
                   onRename={openRenameModal}
                 />
@@ -457,8 +530,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           isOpen={renameState.isOpen}
           currentName={renameState.currentName}
           title={`Rename ${capitalizeFirst(renameState.type)}`}
-          onClose={closeRenameModal}
+          onClose={closeModals}
           onConfirm={handleRename}
+          isLoading={isModalLoading}
+        />
+
+        <RenameModal
+          isOpen={createState.isOpen}
+          currentName=""
+          title={`Create New ${capitalizeFirst(createState.type)}`}
+          onClose={closeModals}
+          onConfirm={handleCreate}
+          isLoading={isModalLoading}
+          submitLabel="Create"
+        />
+
+        <DeleteModal
+          isOpen={deleteState.isOpen}
+          itemName={deleteState.name}
+          title={`Delete ${capitalizeFirst(deleteState.type)}`}
+          onClose={closeModals}
+          onConfirm={handleConfirmDelete}
+          isLoading={isModalLoading}
         />
 
         <SidebarFooter>
