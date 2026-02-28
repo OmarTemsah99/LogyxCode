@@ -1,37 +1,37 @@
 'use client';
 
-import * as React from 'react';
 import { ChevronRight, File, FolderIcon, MoreVertical } from 'lucide-react';
+import * as React from 'react';
 
+import { Button } from '@/components/ui/button';
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
-
 import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from '@/components/ui/sidebar';
+
+import { useDragAndDrop } from '@/hooks/useDragAndDrop';
+import {
+  defaultDropAnimationSideEffects,
   DndContext,
   DragOverlay,
+  PointerSensor,
   useDraggable,
   useDroppable,
-  PointerSensor,
   useSensor,
   useSensors,
-  defaultDropAnimationSideEffects,
 } from '@dnd-kit/core';
-import { useDragAndDrop } from '@/hooks/useDragAndDrop';
 import { MoveConfirmationModal } from './move-confirmation-modal';
 
 // ---------------------------------------------------------------------------

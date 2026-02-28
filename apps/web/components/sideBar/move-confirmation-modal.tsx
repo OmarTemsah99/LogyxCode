@@ -1,6 +1,6 @@
 'use client';
 
-import * as React from 'react';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -9,9 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { ArrowRight, File, FolderIcon, Loader2 } from 'lucide-react';
 import { PendingMove } from '@/hooks/useDragAndDrop';
+import { ArrowRight, File, FolderIcon, Loader2 } from 'lucide-react';
 
 interface MoveConfirmationModalProps {
   pendingMove: PendingMove | null;
