@@ -52,7 +52,7 @@ export function RenameModal({
       open={isOpen}
       onOpenChange={(open) => !open && !isLoading && onClose()}
     >
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-fit">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>

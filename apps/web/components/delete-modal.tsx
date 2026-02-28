@@ -52,7 +52,7 @@ export function DeleteModal({
       open={isOpen}
       onOpenChange={(open) => !open && !isLoading && onClose()}
     >
-      <DialogContent className="sm:max-w-3xl">
+      <DialogContent className="sm:max-w-fit">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle className="text-destructive">{title}</DialogTitle>

@@ -34,7 +34,7 @@ export function MoveConfirmationModal({
       open={!!pendingMove}
       onOpenChange={(open) => !open && !loading && onClose()}
     >
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-fit">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             Confirm Move
