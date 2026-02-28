@@ -30,3 +30,9 @@ mutation DeleteProject($id: String!) {
     id
   }
 }
+mutation RestoreProject($id: String!) {
+  restoreProject(id: $id) {
+    id
+    name
+  }
+}

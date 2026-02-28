@@ -8,9 +8,13 @@ export class ProjectsService {
 
   async project(
     projectWhereUniqueInput: Prisma.ProjectWhereUniqueInput,
+    includeDeleted: boolean = false,
   ): Promise<Project | null> {
-    return this.prisma.project.findUnique({
-      where: projectWhereUniqueInput,
+    return this.prisma.project.findFirst({
+      where: {
+        ...projectWhereUniqueInput,
+        ...(includeDeleted ? {} : { deletedAt: null }),
+      },
     });
   }
 
@@ -20,13 +24,24 @@ export class ProjectsService {
     cursor?: Prisma.ProjectWhereUniqueInput;
     where?: Prisma.ProjectWhereInput;
     orderBy?: Prisma.ProjectOrderByWithRelationInput;
+    includeDeleted?: boolean;
   }): Promise<Project[]> {
-    const { skip, take, cursor, where, orderBy } = params;
-    return this.prisma.project.findMany({
+    const {
       skip,
       take,
       cursor,
       where,
+      orderBy,
+      includeDeleted = false,
+    } = params;
+    return this.prisma.project.findMany({
+      skip,
+      take,
+      cursor,
+      where: {
+        ...where,
+        ...(includeDeleted ? {} : { deletedAt: null }),
+      },
       orderBy,
     });
   }
@@ -51,8 +66,50 @@ export class ProjectsService {
   }
 
   async deleteProject(where: Prisma.ProjectWhereUniqueInput): Promise<Project> {
-    return this.prisma.project.delete({
+    return this.prisma.project.update({
       where,
+      data: {
+        deletedAt: new Date(),
+      },
     });
+  }
+
+  // TODO: make it for admins only (before release)
+  async restoreProject(
+    where: Prisma.ProjectWhereUniqueInput,
+  ): Promise<Project> {
+    return this.prisma.project.update({
+      where,
+      data: {
+        deletedAt: null,
+      },
+    });
+  }
+
+  // Fetch soft-deleted projects (admin panel)
+  async deletedProjects(): Promise<Project[]> {
+    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    return this.prisma.project.findMany({
+      where: {
+        deletedAt: { not: null, gte: cutoff },
+      },
+      orderBy: { deletedAt: 'desc' },
+      include: { author: true },
+    });
+  }
+
+  // Purge documents older than 7 days (call from a cron job)
+  async purgeExpiredProjects(): Promise<number> {
+    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    const { count } = await this.prisma.project.deleteMany({
+      where: {
+        deletedAt: {
+          lte: cutoff,
+        },
+      },
+    });
+
+    return count;
   }
 }

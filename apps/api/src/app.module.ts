@@ -15,9 +15,11 @@ import { DocumentsModule } from './documents/documents.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { FoldersModule } from './folders/folders.module.js';
 import GraphQLJSON from 'graphql-type-json';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
   imports: [
+    ScheduleModule.forRoot(),
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
       autoSchemaFile: join(process.cwd(), 'src/schema.gql'),

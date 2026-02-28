@@ -7,9 +7,11 @@ import {
   MoreVertical,
   Network,
   Plus,
+  Trash2,
 } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import * as React from 'react';
+import { toast } from 'sonner';
 
 import {
   DropdownMenu,
@@ -121,6 +123,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: session } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const pathname = usePathname();
 
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
@@ -293,23 +296,44 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   };
 
-  const handleConfirmDelete = async () => {
-    const { id, type } = deleteState;
-    setIsModalLoading(true);
-    try {
-      if (type === 'project') {
-        await deleteProject({ variables: { id } });
-        if (currentProjectId === id) router.push(window.location.pathname);
-      } else if (type === 'folder') {
-        await deleteFolder({ variables: { id } });
-      } else if (type === 'document') {
-        await deleteDocument({ variables: { id } });
-      }
-      closeModals();
-    } catch (err) {
-      console.error('Error deleting item:', err);
-      setIsModalLoading(false);
-    }
+  const handleConfirmDelete = () => {
+    const { id, type, name } = deleteState;
+    closeModals();
+
+    let isCancelled = false;
+
+    const toastId = toast.warning(`Deleting ${type} "${name}"...`, {
+      description: 'You have 5 seconds to undo this action.',
+      duration: 5000,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          isCancelled = true;
+          toast.dismiss(toastId);
+          toast.success(`Restored ${type} "${name}"`);
+        },
+      },
+      onAutoClose: async () => {
+        if (isCancelled) return;
+
+        try {
+          if (type === 'project') {
+            await deleteProject({ variables: { id } });
+            if (currentProjectId === id) router.push(window.location.pathname);
+          } else if (type === 'folder') {
+            await deleteFolder({ variables: { id } });
+          } else if (type === 'document') {
+            await deleteDocument({ variables: { id } });
+          }
+          toast.success(`${capitalizeFirst(type)} deleted successfully`);
+        } catch (err) {
+          console.error('Error deleting item:', err);
+          toast.error(
+            `Failed to delete ${type}: ${err instanceof Error ? err.message : 'Unknown error'}`,
+          );
+        }
+      },
+    });
   };
 
   const handleRename = async (newName: string) => {
@@ -464,6 +488,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   >
                     <Network className="h-4 w-4 text-primary" />
                     <span className="truncate">Knowledge Graph</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                {/* Trash Link */}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={pathname === '/admin/trash'}
+                    className="rounded"
+                    onClick={() => router.push('/admin/trash')}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                    <span className="truncate">Trash</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>

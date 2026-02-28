@@ -1,4 +1,4 @@
-import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
@@ -101,5 +101,31 @@ export class ProjectsResolver {
     }
 
     return this.projectsService.deleteProject({ id });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Project)
+  async restoreProject(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    // TODO: In production, check for admin role here
+    const project = await this.projectsService.project({ id }, true);
+    if (!project) throw new Error('Project not found');
+    if (project.authorId !== session.user.id) throw new Error('Unauthorized');
+    return this.projectsService.restoreProject({ id });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Project], { name: 'deletedProjects' })
+  async deletedProjects() {
+    // Admin-only in production
+    return this.projectsService.deletedProjects();
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Int)
+  async purgeExpiredProjects() {
+    return this.projectsService.purgeExpiredProjects();
   }
 }

@@ -1,0 +1,38 @@
+query GetDeletedDocuments {
+  deletedDocuments {
+    id
+    name
+    deletedAt
+    author {
+      id
+      name
+      email
+    }
+  }
+}
+
+query GetDeletedFolders {
+  deletedFolders {
+    id
+    name
+    deletedAt
+    author {
+      id
+      name
+      email
+    }
+  }
+}
+
+query GetDeletedProjects {
+  deletedProjects {
+    id
+    name
+    deletedAt
+    author {
+      id
+      name
+      email
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { ObjectType, Field, ID } from '@nestjs/graphql';
+import { User } from '../../users/entities/user.entity.js';
 
 @ObjectType()
 export class Folder {
@@ -22,4 +23,10 @@ export class Folder {
 
   @Field(() => Date)
   updatedAt: Date;
+
+  @Field(() => Date, { nullable: true })
+  deletedAt?: Date;
+
+  @Field(() => User)
+  author: User;
 }

@@ -3,10 +3,10 @@
 import React from 'react';
 import Link from 'next/link';
 import { useSession, signOut } from '@/lib/auth-client';
-import ProfileContainer from './NavBar/ProfileContainer';
-import LogyxCodeLogo from './logyxCodeLogo';
-import { Button } from './ui/button';
-import { ModeToggle } from './ui/ModeToggle';
+import ProfileContainer from '@/components/NavBar/ProfileContainer';
+import LogyxCodeLogo from '@/components/logyxCodeLogo';
+import { Button } from '@/components/ui/button';
+import { ModeToggle } from '@/components/ui/ModeToggle';
 import { Menu } from 'lucide-react';
 import {
   DropdownMenu,
@@ -16,7 +16,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useRouter } from 'next/navigation';
 
 const NavBar = () => {

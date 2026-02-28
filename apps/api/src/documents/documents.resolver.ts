@@ -116,6 +116,33 @@ export class DocumentsResolver {
 
     return this.documentsService.deleteDocument({ id });
   }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Document)
+  async restoreDocument(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    // TODO: In production, check for admin role here
+    const document = await this.documentsService.document({ id }, true);
+    if (!document) throw new Error('Document not found');
+    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    return this.documentsService.restoreDocument({ id });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Document], { name: 'deletedDocuments' })
+  async deletedDocuments() {
+    // Admin-only in production
+    return this.documentsService.deletedDocuments();
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Int)
+  async purgeExpiredDocuments() {
+    return this.documentsService.purgeExpiredDocuments();
+  }
+
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
   async syncDocumentLinks(

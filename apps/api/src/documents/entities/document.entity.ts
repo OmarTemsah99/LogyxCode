@@ -1,5 +1,6 @@
 import { ObjectType, Field, Int, ID } from '@nestjs/graphql';
 import { GraphQLJSON } from 'graphql-type-json';
+import { User } from '../../users/entities/user.entity.js';
 
 @ObjectType()
 export class Document {
@@ -32,4 +33,10 @@ export class Document {
 
   @Field(() => Date)
   updatedAt: Date;
+
+  @Field(() => Date, { nullable: true })
+  deletedAt?: Date;
+
+  @Field(() => User)
+  author: User;
 }

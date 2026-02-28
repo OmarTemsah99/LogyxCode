@@ -41,3 +41,9 @@ mutation MoveFolder($id: String!, $parentId: String) {
     parentId
   }
 }
+mutation RestoreFolder($id: String!) {
+  restoreFolder(id: $id) {
+    id
+    name
+  }
+}

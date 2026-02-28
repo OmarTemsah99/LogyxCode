@@ -1,4 +1,4 @@
-import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
@@ -107,6 +107,32 @@ export class FoldersResolver {
     }
 
     return this.foldersService.deleteFolder({ id });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Folder)
+  async restoreFolder(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    // TODO: In production, check for admin role here
+    const folder = await this.foldersService.folder({ id }, true);
+    if (!folder) throw new Error('Folder not found');
+    if (folder.authorId !== session.user.id) throw new Error('Unauthorized');
+    return this.foldersService.restoreFolder({ id });
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Folder], { name: 'deletedFolders' })
+  async deletedFolders() {
+    // Admin-only in production
+    return this.foldersService.deletedFolders();
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Int)
+  async purgeExpiredFolders() {
+    return this.foldersService.purgeExpiredFolders();
   }
 
   @UseGuards(AuthGuard)

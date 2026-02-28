@@ -8,9 +8,13 @@ export class DocumentsService {
 
   async document(
     documentWhereUniqueInput: Prisma.DocumentWhereUniqueInput,
+    includeDeleted: boolean = false,
   ): Promise<Document | null> {
-    return this.prisma.document.findUnique({
-      where: documentWhereUniqueInput,
+    return this.prisma.document.findFirst({
+      where: {
+        ...documentWhereUniqueInput,
+        ...(includeDeleted ? {} : { deletedAt: null }),
+      },
       include: {
         author: true,
       },
@@ -29,7 +33,10 @@ export class DocumentsService {
       skip,
       take,
       cursor,
-      where,
+      where: {
+        ...where,
+        deletedAt: null,
+      },
       orderBy,
       include: {
         author: true,
@@ -92,9 +99,51 @@ export class DocumentsService {
   async deleteDocument(
     where: Prisma.DocumentWhereUniqueInput,
   ): Promise<Document> {
-    return this.prisma.document.delete({
+    return this.prisma.document.update({
       where,
+      data: {
+        deletedAt: new Date(),
+      },
     });
+  }
+
+  // TODO: make it for admins only (before release)
+  async restoreDocument(
+    where: Prisma.DocumentWhereUniqueInput,
+  ): Promise<Document> {
+    return this.prisma.document.update({
+      where,
+      data: {
+        deletedAt: null,
+      },
+    });
+  }
+
+  // Fetch soft-deleted docs (admin panel)
+  async deletedDocuments(): Promise<Document[]> {
+    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    return this.prisma.document.findMany({
+      where: {
+        deletedAt: { not: null, gte: cutoff },
+      },
+      orderBy: { deletedAt: 'desc' },
+      include: { author: true },
+    });
+  }
+
+  // Purge documents older than 7 days (call from a cron job)
+  async purgeExpiredDocuments(): Promise<number> {
+    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    const { count } = await this.prisma.document.deleteMany({
+      where: {
+        deletedAt: {
+          lte: cutoff,
+        },
+      },
+    });
+
+    return count;
   }
 
   async syncDocumentLinks(

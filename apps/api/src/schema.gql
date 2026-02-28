@@ -44,9 +44,11 @@ A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date
 scalar DateTime
 
 type Document {
+  author: User!
   authorId: String!
   content: JSON
   createdAt: DateTime!
+  deletedAt: DateTime
   folderId: String
   id: ID!
   name: String!
@@ -73,8 +75,10 @@ type DocumentGraphNode {
 }
 
 type Folder {
+  author: User!
   authorId: String!
   createdAt: DateTime!
+  deletedAt: DateTime
   id: ID!
   name: String!
   parentId: String
@@ -94,6 +98,9 @@ type Mutation {
   createUser(createUserInput: CreateUserInput!): User!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
+  purgeExpiredDocuments: Int!
+  purgeExpiredFolders: Int!
+  purgeExpiredProjects: Int!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
   removeProject(id: String!): Project!
@@ -101,6 +108,9 @@ type Mutation {
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
   renameProject(renameProjectInput: RenameProjectInput!): Project!
+  restoreDocument(id: String!): Document!
+  restoreFolder(id: String!): Folder!
+  restoreProject(id: String!): Project!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
@@ -109,14 +119,19 @@ type Mutation {
 }
 
 type Project {
+  author: User!
   authorId: String!
   createdAt: DateTime!
+  deletedAt: DateTime
   id: ID!
   name: String!
   updatedAt: DateTime!
 }
 
 type Query {
+  deletedDocuments: [Document!]!
+  deletedFolders: [Folder!]!
+  deletedProjects: [Project!]!
   document(id: String!): Document!
   documentBacklinks(documentId: String!): [Document!]!
   documentBySid(sid: Int!): Document!
