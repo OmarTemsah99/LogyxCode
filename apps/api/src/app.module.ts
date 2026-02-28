@@ -9,7 +9,6 @@ import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin
 import { join } from 'path';
 import { AppResolver } from './app.resolver.js';
 import { UsersModule } from './users/users.module.js';
-import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma.module.js';
 import { CustomAuthModule } from './auth/auth.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
@@ -31,7 +30,6 @@ import GraphQLJSON from 'graphql-type-json';
       context: ({ req, res }) => ({ req, res }),
     }),
     UsersModule,
-    PostsModule,
     PrismaModule,
     AuthModule.forRoot({ auth }),
     CustomAuthModule,

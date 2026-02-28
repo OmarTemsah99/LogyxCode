@@ -1,9 +1,0 @@
-query GetPosts {
-  posts {
-    id
-    title
-    content
-    published
-    authorId
-  }
-}

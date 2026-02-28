@@ -16,20 +16,6 @@ input CreateFolderInput {
   projectId: String!
 }
 
-input CreatePostInput {
-  """The ID of the author"""
-  authorId: ID
-
-  """The content of the post"""
-  content: String
-
-  """Whether the post is published"""
-  published: Boolean
-
-  """The title of the post"""
-  title: String!
-}
-
 input CreateProjectInput {
   name: String!
 }
@@ -104,14 +90,12 @@ scalar JSON
 type Mutation {
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
-  createPost(createPostInput: CreatePostInput!): Post!
   createProject(createProjectInput: CreateProjectInput!): Project!
   createUser(createUserInput: CreateUserInput!): User!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
-  removePost(id: Int!): Post!
   removeProject(id: String!): Project!
   removeUser(id: ID!): User!
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
@@ -120,26 +104,8 @@ type Mutation {
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
-  updatePost(updatePostInput: UpdatePostInput!): Post!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
   updateUser(updateUserInput: UpdateUserInput!): User!
-}
-
-type Post {
-  """The author user ID"""
-  authorId: ID
-
-  """The content of the post"""
-  content: String
-
-  """The unique identifier of the post"""
-  id: Int!
-
-  """Whether the post is published"""
-  published: Boolean
-
-  """The title of the post"""
-  title: String!
 }
 
 type Project {
@@ -165,8 +131,6 @@ type Query {
   myDocuments(projectId: String): [Document!]!
   myFolders(projectId: String!): [Folder!]!
   myProjects: [Project!]!
-  post(id: Int!): Post!
-  posts: [Post!]!
   project(id: String!): Project!
   user(id: ID!): User!
   users: [User!]!
@@ -201,21 +165,6 @@ input UpdateFolderInput {
   name: String
   parentId: String
   projectId: String
-}
-
-input UpdatePostInput {
-  """The ID of the author"""
-  authorId: ID
-
-  """The content of the post"""
-  content: String
-  id: Int!
-
-  """Whether the post is published"""
-  published: Boolean
-
-  """The title of the post"""
-  title: String
 }
 
 input UpdateProjectInput {
