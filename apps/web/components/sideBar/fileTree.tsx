@@ -124,6 +124,33 @@ export function buildFolderTree(
   return rootNodes;
 }
 
+/**
+ * Finds the path of folder IDs that contain the given document ID.
+ */
+function findFolderParentPath(
+  nodes: (FolderNode | DocumentNode)[],
+  targetDocId: string,
+  currentPath: string[] = [],
+): string[] | null {
+  for (const node of nodes) {
+    if (node.type === 'document') {
+      if (node.id === targetDocId) {
+        return currentPath;
+      }
+    } else {
+      // Search in children and documents of this folder
+      const newPath = [...currentPath, node.id];
+      const result = findFolderParentPath(
+        [...node.children, ...node.documents],
+        targetDocId,
+        newPath,
+      );
+      if (result) return result;
+    }
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // FileTree
 // ---------------------------------------------------------------------------
@@ -144,6 +171,12 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
     }),
   );
 
+  const expandedFolderIds = React.useMemo(() => {
+    if (!props.currentDocumentId) return new Set<string>();
+    const path = findFolderParentPath(treeData, props.currentDocumentId);
+    return new Set(path || []);
+  }, [treeData, props.currentDocumentId]);
+
   return (
     <>
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
@@ -154,6 +187,7 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
                 key={`${node.id}-${i}`}
                 node={node}
                 parentName="Root"
+                expandedFolderIds={expandedFolderIds}
                 {...props}
               />
             ))}
@@ -231,11 +265,30 @@ function RootDropZone({ children }: { children: React.ReactNode }) {
 // TreeNode
 // ---------------------------------------------------------------------------
 
-function TreeNode({ node, parentName, ...props }: TreeNodeProps) {
+function TreeNode({
+  node,
+  parentName,
+  expandedFolderIds,
+  ...props
+}: TreeNodeProps & { expandedFolderIds: Set<string> }) {
   if (node.type === 'document') {
-    return <DocumentTreeNode node={node} parentName={parentName} {...props} />;
+    return (
+      <DocumentTreeNode
+        node={node}
+        parentName={parentName}
+        expandedFolderIds={expandedFolderIds}
+        {...props}
+      />
+    );
   }
-  return <FolderTreeNode node={node} parentName={parentName} {...props} />;
+  return (
+    <FolderTreeNode
+      node={node}
+      parentName={parentName}
+      expandedFolderIds={expandedFolderIds}
+      {...props}
+    />
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -256,6 +309,7 @@ function DocumentTreeNode({
 > & {
   node: DocumentNode;
   parentName: string;
+  expandedFolderIds: Set<string>;
 }) {
   const displayName = node.name || 'Untitled';
 
@@ -269,13 +323,28 @@ function DocumentTreeNode({
     },
   });
 
+  const isActive = node.id === currentDocumentId;
+  const itemRef = React.useRef<HTMLLIElement>(null);
+
+  React.useEffect(() => {
+    if (isActive) {
+      itemRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    }
+  }, [isActive]);
+
   const handleDelete = () => {
     onDeleteDocument(node.id, displayName);
   };
 
   return (
     <SidebarMenuItem
-      ref={setNodeRef}
+      ref={(el) => {
+        setNodeRef(el);
+        if (el) itemRef.current = el as HTMLLIElement;
+      }}
       style={{ opacity: isDragging ? 0.4 : 1 }}
       {...attributes}
       {...listeners}
@@ -327,8 +396,13 @@ function DocumentTreeNode({
 function FolderTreeNode({
   node,
   parentName,
+  expandedFolderIds,
   ...sharedProps
-}: Omit<TreeNodeProps, 'node'> & { node: FolderNode; parentName: string }) {
+}: Omit<TreeNodeProps, 'node'> & {
+  node: FolderNode;
+  parentName: string;
+  expandedFolderIds: Set<string>;
+}) {
   const {
     attributes,
     listeners,
@@ -361,6 +435,15 @@ function FolderTreeNode({
     sharedProps.onDeleteFolder(node.id, node.name);
   };
 
+  const isExpanded = expandedFolderIds.has(node.id);
+  const [isOpen, setIsOpen] = React.useState(isExpanded);
+
+  React.useEffect(() => {
+    if (isExpanded) {
+      setIsOpen(true);
+    }
+  }, [isExpanded, sharedProps.currentDocumentId]);
+
   return (
     <SidebarMenuItem
       ref={setRef}
@@ -369,7 +452,11 @@ function FolderTreeNode({
       {...listeners}
       {...attributes}
     >
-      <Collapsible className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90 w-full">
+      <Collapsible
+        open={isOpen}
+        onOpenChange={setIsOpen}
+        className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90 w-full"
+      >
         <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>
             <SidebarMenuButton className="flex-1 min-w-0 rounded">
@@ -427,6 +514,7 @@ function FolderTreeNode({
                   key={child.id}
                   node={child}
                   parentName={node.name}
+                  expandedFolderIds={expandedFolderIds}
                   {...sharedProps}
                 />
               ))}
@@ -435,6 +523,7 @@ function FolderTreeNode({
                   key={doc.id}
                   node={doc}
                   parentName={node.name}
+                  expandedFolderIds={expandedFolderIds}
                   {...sharedProps}
                 />
               ))}

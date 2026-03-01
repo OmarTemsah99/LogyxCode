@@ -13,6 +13,8 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import * as React from 'react';
 import { toast } from 'sonner';
 
+import { useActiveDocument } from '@/components/active-document-context';
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -124,6 +126,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  const { activeDocumentId } = useActiveDocument();
 
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
@@ -237,8 +240,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleSelectDocument = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
-    params.set('documentId', id);
-    params.delete('splitDocumentId');
+    const splitId = params.get('splitDocumentId');
+
+    if (splitId) {
+      // Replace the active document in split view
+      if (activeDocumentId === splitId) {
+        params.set('splitDocumentId', id);
+      } else {
+        params.set('documentId', id);
+      }
+    } else {
+      params.set('documentId', id);
+      params.delete('splitDocumentId');
+    }
     router.push(`?${params.toString()}`);
   };
 
@@ -324,6 +338,30 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             await deleteFolder({ variables: { id } });
           } else if (type === 'document') {
             await deleteDocument({ variables: { id } });
+
+            // Handle routing if the deleted document was open
+            const params = buildCurrentSearchParams(searchParams);
+            const docId = params.get('documentId');
+            const splitId = params.get('splitDocumentId');
+
+            let updated = false;
+            if (id === docId) {
+              if (splitId) {
+                // Shift split document to main view
+                params.set('documentId', splitId);
+                params.delete('splitDocumentId');
+              } else {
+                params.delete('documentId');
+              }
+              updated = true;
+            } else if (id === splitId) {
+              params.delete('splitDocumentId');
+              updated = true;
+            }
+
+            if (updated) {
+              router.push(`?${params.toString()}`);
+            }
           }
           toast.success(`${capitalizeFirst(type)} deleted successfully`);
         } catch (err) {
@@ -538,7 +576,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <SidebarGroupContent>
                 <FileTree
                   treeData={treeData}
-                  currentDocumentId={currentDocumentId}
+                  currentDocumentId={activeDocumentId || currentDocumentId}
                   onSelectDocument={handleSelectDocument}
                   onOpenSplitDocument={handleOpenSplitDocument}
                   onCreateFolder={(parentId) =>
