@@ -27,7 +27,6 @@ import { GetMyDocumentsDocument } from '@/src/gql/graphql';
 import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
 
 import '@blocknote/shadcn/style.css';
-import '@blocknote/core/fonts/inter.css';
 
 export interface EditorProps {
   initialContent?: PartialBlock[];
