@@ -8,6 +8,8 @@ query GetMyDocuments($projectId: String) {
     authorId
     projectId
     folderId
+    isPublic
+    shareToken
     createdAt
     updatedAt
   }
@@ -61,5 +63,14 @@ query DocumentOutgoingLinks($documentId: String!) {
     authorId
     createdAt
     updatedAt
+  }
+}
+
+query PublicDocument($shareToken: String!) {
+  publicDocument(shareToken: $shareToken) {
+    id
+    name
+    rawContent
+    isPublic
   }
 }

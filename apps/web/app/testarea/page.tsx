@@ -1,5 +1,7 @@
 import DocumentsEditorLayout from '@/components/mdEditor/documentsEditorLayout';
-import React from 'react';
+import React, { Suspense } from 'react';
+
+export const dynamic = 'force-dynamic';
 
 interface PageProps {
   searchParams: Promise<{
@@ -14,12 +16,14 @@ const Page = async ({ searchParams }: PageProps) => {
   const params = await searchParams;
 
   return (
-    <DocumentsEditorLayout
-      projectId={params.projectId}
-      folderId={params.folderId}
-      documentId={params.documentId}
-      splitDocumentId={params.splitDocumentId}
-    />
+    <Suspense fallback={null}>
+      <DocumentsEditorLayout
+        projectId={params.projectId}
+        folderId={params.folderId}
+        documentId={params.documentId}
+        splitDocumentId={params.splitDocumentId}
+      />
+    </Suspense>
   );
 };
 

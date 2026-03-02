@@ -1,6 +1,6 @@
 import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { AllowAnonymous, AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { DocumentsService } from './documents.service.js';
 import { Document } from './entities/document.entity.js';
@@ -213,5 +213,42 @@ export class DocumentsResolver {
       where: { id },
       data: { folderId: folderId ?? null },
     });
+  }
+
+  // ── Share functionality ──────────────────────────────────────────────────
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => String)
+  async generateShareLink(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    const document = await this.documentsService.document({ id });
+    if (!document) throw new Error('Document not found');
+    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    return this.documentsService.generateShareLink(id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  async revokeShareLink(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    const document = await this.documentsService.document({ id });
+    if (!document) throw new Error('Document not found');
+    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    return this.documentsService.revokeShareLink(id);
+  }
+
+  // No @UseGuards — public endpoint
+  @AllowAnonymous()
+  @Query(() => Document, { name: 'publicDocument', nullable: true })
+  async publicDocument(
+    @Args('shareToken', { type: () => String }) shareToken: string,
+  ) {
+    return this.documentsService.publicDocument(shareToken);
   }
 }

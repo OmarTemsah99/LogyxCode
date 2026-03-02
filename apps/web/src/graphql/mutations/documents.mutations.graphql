@@ -65,3 +65,11 @@ mutation RestoreDocument($id: String!) {
     name
   }
 }
+
+mutation GenerateShareLink($id: String!) {
+  generateShareLink(id: $id)
+}
+
+mutation RevokeShareLink($id: String!) {
+  revokeShareLink(id: $id)
+}

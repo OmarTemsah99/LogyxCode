@@ -51,9 +51,11 @@ type Document {
   deletedAt: DateTime
   folderId: String
   id: ID!
+  isPublic: Boolean!
   name: String!
   projectId: String!
   rawContent: String
+  shareToken: String
   sid: Int!
   updatedAt: DateTime!
 }
@@ -96,6 +98,7 @@ type Mutation {
   createFolder(createFolderInput: CreateFolderInput!): Folder!
   createProject(createProjectInput: CreateProjectInput!): Project!
   createUser(createUserInput: CreateUserInput!): User!
+  generateShareLink(id: String!): String!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   purgeExpiredDocuments: Int!
@@ -111,6 +114,7 @@ type Mutation {
   restoreDocument(id: String!): Document!
   restoreFolder(id: String!): Folder!
   restoreProject(id: String!): Project!
+  revokeShareLink(id: String!): Boolean!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
@@ -147,6 +151,7 @@ type Query {
   myFolders(projectId: String!): [Folder!]!
   myProjects: [Project!]!
   project(id: String!): Project!
+  publicDocument(shareToken: String!): Document
   user(id: ID!): User!
   users: [User!]!
 }

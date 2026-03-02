@@ -1,0 +1,230 @@
+'use client';
+
+import * as React from 'react';
+import { useMutation } from '@apollo/client/react';
+import { Check, Copy, Link, Loader2, Share2, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+  GenerateShareLinkDocument,
+  GetMyDocumentsDocument,
+  RevokeShareLinkDocument,
+} from '@/src/gql/graphql';
+import { exportAsMarkdown, exportAsPDF } from '@/lib/export';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+interface DocumentProps {
+  id: string;
+  name: string;
+  rawContent?: string | null;
+  isPublic: boolean;
+  shareToken?: string | null;
+}
+
+interface ExportShareDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  document: DocumentProps;
+  editorElementId: string;
+}
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
+
+export function ExportShareDialog({
+  open,
+  onOpenChange,
+  document,
+  editorElementId,
+}: ExportShareDialogProps) {
+  const [shareUrl, setShareUrl] = React.useState<string | null>(
+    document.isPublic && document.shareToken
+      ? `${window.location.origin}/share/${document.shareToken}`
+      : null,
+  );
+  const [copied, setCopied] = React.useState(false);
+
+  // Reset share URL when the dialog opens with a different document
+  React.useEffect(() => {
+    if (open) {
+      setShareUrl(
+        document.isPublic && document.shareToken
+          ? `${window.location.origin}/share/${document.shareToken}`
+          : null,
+      );
+      setCopied(false);
+    }
+  }, [open, document.id, document.isPublic, document.shareToken]);
+
+  const refetchQueries = [{ query: GetMyDocumentsDocument }];
+
+  const [generateShareLink, { loading: generating }] = useMutation(
+    GenerateShareLinkDocument,
+    {
+      refetchQueries,
+      onCompleted: (data) => {
+        const url = data.generateShareLink;
+        setShareUrl(url);
+        toast.success('Share link generated');
+      },
+      onError: (err) => {
+        toast.error(`Failed to generate link: ${err.message}`);
+      },
+    },
+  );
+
+  const [revokeShareLink, { loading: revoking }] = useMutation(
+    RevokeShareLinkDocument,
+    {
+      refetchQueries,
+      onCompleted: () => {
+        setShareUrl(null);
+        toast.success('Share link revoked');
+      },
+      onError: (err) => {
+        toast.error(`Failed to revoke link: ${err.message}`);
+      },
+    },
+  );
+
+  const handleGenerate = () => {
+    generateShareLink({ variables: { id: document.id } });
+  };
+
+  const handleRevoke = () => {
+    revokeShareLink({ variables: { id: document.id } });
+  };
+
+  const handleCopy = async () => {
+    if (!shareUrl) return;
+    await navigator.clipboard.writeText(shareUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleExportMarkdown = () => {
+    exportAsMarkdown(document.name, document.rawContent ?? '');
+    onOpenChange(false);
+  };
+
+  const handleExportPDF = () => {
+    exportAsPDF(document.name, editorElementId);
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Share2 className="h-4 w-4" />
+            Share &amp; Export
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-6 py-2">
+          {/* Export section */}
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Export</p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={handleExportMarkdown}
+              >
+                Markdown (.md)
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={handleExportPDF}
+              >
+                PDF
+              </Button>
+            </div>
+          </div>
+
+          <div className="border-t" />
+
+          {/* Share Link section */}
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Share Link</p>
+
+            {shareUrl ? (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <Input
+                    readOnly
+                    value={shareUrl}
+                    className="flex-1 text-xs text-muted-foreground"
+                  />
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handleCopy}
+                    title="Copy link"
+                  >
+                    {copied ? (
+                      <Check className="h-4 w-4 text-green-500" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-destructive border-destructive/30 hover:bg-destructive/10"
+                  disabled={revoking}
+                  onClick={handleRevoke}
+                >
+                  {revoking ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="mr-2 h-4 w-4" />
+                  )}
+                  Revoke Link
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Generate a public link so anyone with it can view this
+                  document without signing in.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  disabled={generating}
+                  onClick={handleGenerate}
+                >
+                  {generating ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Link className="mr-2 h-4 w-4" />
+                  )}
+                  Generate Share Link
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

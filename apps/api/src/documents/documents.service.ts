@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { Document, Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+
+const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
 
 @Injectable()
 export class DocumentsService {
@@ -246,5 +249,38 @@ export class DocumentsService {
     });
 
     return links.map((link) => link.target);
+  }
+
+  // ── Share functionality ──────────────────────────────────────────────────
+
+  async generateShareLink(id: string): Promise<string> {
+    const existing = await this.prisma.document.findUnique({
+      where: { id },
+      select: { shareToken: true },
+    });
+
+    const token = existing?.shareToken ?? randomUUID();
+
+    await this.prisma.document.update({
+      where: { id },
+      data: { isPublic: true, shareToken: token },
+    });
+
+    return `${APP_URL}/share/${token}`;
+  }
+
+  async revokeShareLink(id: string): Promise<boolean> {
+    await this.prisma.document.update({
+      where: { id },
+      data: { isPublic: false, shareToken: null },
+    });
+    return true;
+  }
+
+  async publicDocument(shareToken: string): Promise<Document | null> {
+    return this.prisma.document.findFirst({
+      where: { shareToken, isPublic: true, deletedAt: null },
+      include: { author: true },
+    });
   }
 }

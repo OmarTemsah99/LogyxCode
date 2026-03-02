@@ -37,6 +37,12 @@ export class Document {
   @Field(() => Date, { nullable: true })
   deletedAt?: Date;
 
+  @Field(() => Boolean)
+  isPublic: boolean;
+
+  @Field(() => String, { nullable: true })
+  shareToken?: string;
+
   @Field(() => User)
   author: User;
 }

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/resizable';
 import { Network, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 
 interface DocumentsEditorLayoutProps {
   projectId?: string;
@@ -20,6 +21,24 @@ interface DocumentsEditorLayoutProps {
 }
 
 const DocumentsEditorLayout = ({
+  projectId,
+  folderId,
+  documentId,
+  splitDocumentId,
+}: DocumentsEditorLayoutProps) => {
+  return (
+    <Suspense fallback={null}>
+      <DocumentsEditorLayoutInner
+        projectId={projectId}
+        folderId={folderId}
+        documentId={documentId}
+        splitDocumentId={splitDocumentId}
+      />
+    </Suspense>
+  );
+};
+
+const DocumentsEditorLayoutInner = ({
   projectId,
   folderId,
   documentId,

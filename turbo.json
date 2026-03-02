@@ -15,7 +15,8 @@
     "FRONTEND_URL",
     "NEXT_PUBLIC_API_URL",
     "GITHUB_CLIENT_ID",
-    "GITHUB_CLIENT_SECRET"
+    "GITHUB_CLIENT_SECRET",
+    "APP_URL"
   ],
   "tasks": {
     "dev": {

@@ -114,6 +114,8 @@ model Document {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   deletedAt  DateTime? // null = active, set = soft-deleted
+  isPublic   Boolean   @default(false)
+  shareToken String?   @unique @default(cuid())
 
   author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)

@@ -50,6 +50,7 @@ import {
 } from '@/src/gql/graphql';
 import { DeleteModal } from '../delete-modal';
 import { RenameModal } from '../rename-modal';
+import { ExportShareDialog } from '../export-share-dialog';
 import { Button } from '../ui/button';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
@@ -78,6 +79,17 @@ interface CreateState {
   isOpen: boolean;
   type: 'project' | 'folder' | 'document';
   parentId?: string;
+}
+
+interface ExportState {
+  open: boolean;
+  doc: {
+    id: string;
+    name: string;
+    rawContent?: string | null;
+    isPublic: boolean;
+    shareToken?: string | null;
+  } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -218,6 +230,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [createState, setCreateState] =
     useState<CreateState>(DEFAULT_CREATE_STATE);
   const [isModalLoading, setIsModalLoading] = useState(false);
+  const [exportState, setExportState] = useState<ExportState>({
+    open: false,
+    doc: null,
+  });
 
   // ── Effects ───────────────────────────────────────────────────────────────
 
@@ -443,6 +459,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setCreateState({ isOpen: true, type, parentId });
   };
 
+  const openExportDialog = (id: string, name: string) => {
+    const found = documentsData?.myDocuments?.find((d) => d.id === id);
+    if (!found) return;
+    setExportState({
+      open: true,
+      doc: {
+        id: found.id,
+        name: found.name ?? name,
+        rawContent: found.rawContent,
+        isPublic: found.isPublic,
+        shareToken: found.shareToken,
+      },
+    });
+  };
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -622,6 +653,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       openDeleteModal(id, name, 'document')
                     }
                     onRename={openRenameModal}
+                    onExportShare={openExportDialog}
                   />
                 )}
               </SidebarGroupContent>
@@ -673,6 +705,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           setIsSearchOpen(false);
         }}
       />
+
+      {exportState.doc && (
+        <ExportShareDialog
+          open={exportState.open}
+          onOpenChange={(open) => setExportState((prev) => ({ ...prev, open }))}
+          document={exportState.doc}
+          editorElementId="blocknote-editor"
+        />
+      )}
     </>
   );
 }

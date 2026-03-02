@@ -1,6 +1,12 @@
 'use client';
 
-import { ChevronRight, File, FolderIcon, MoreVertical } from 'lucide-react';
+import {
+  ChevronRight,
+  File,
+  FolderIcon,
+  MoreVertical,
+  Share2,
+} from 'lucide-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -46,6 +52,8 @@ export interface DocumentNode {
   name?: string | null;
   rawContent?: string | null;
   folderId?: string | null;
+  isPublic?: boolean | null;
+  shareToken?: string | null;
 }
 
 export interface FolderNode {
@@ -67,6 +75,7 @@ export interface FileTreeProps {
   onDeleteFolder: (id: string, name: string) => void;
   onDeleteDocument: (id: string, name: string) => void;
   onRename: (id: string, name: string, type: RenameTargetType) => void;
+  onExportShare: (id: string, name: string) => void;
 }
 
 interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
@@ -85,6 +94,8 @@ export function buildFolderTree(
     name?: string | null;
     rawContent?: string | null;
     folderId?: string | null;
+    isPublic?: boolean | null;
+    shareToken?: string | null;
   }>,
 ): (FolderNode | DocumentNode)[] {
   const rootNodes: (FolderNode | DocumentNode)[] = [];
@@ -302,6 +313,7 @@ function DocumentTreeNode({
   onOpenSplitDocument,
   onDeleteDocument,
   onRename,
+  onExportShare,
   parentName,
 }: Omit<
   TreeNodeProps,
@@ -378,6 +390,12 @@ function DocumentTreeNode({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onOpenSplitDocument(node.id)}>
               Split View
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => onExportShare(node.id, displayName)}
+            >
+              <Share2 className="h-4 w-4 mr-2" />
+              Share &amp; Export
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={handleDelete}>
               Delete
