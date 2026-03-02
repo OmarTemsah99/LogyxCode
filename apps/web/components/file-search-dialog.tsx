@@ -12,6 +12,13 @@ import {
 } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
 import { DocumentNode, FolderNode } from './sideBar/fileTree';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from './ui/breadcrumb';
 
 // Flatten the full tree into a searchable list of documents only
 interface FlatItem {
@@ -90,9 +97,31 @@ export function FileSearchDialog({
               <File className="h-4 w-4 shrink-0 text-muted-foreground" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{item.name}</p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {item.breadcrumb}
-                </p>
+                <Breadcrumb className="hidden sm:block">
+                  <BreadcrumbList>
+                    {item.breadcrumb.split(' / ').map((seg, i) => {
+                      const isLast =
+                        i === item.breadcrumb.split(' / ').length - 1;
+                      return (
+                        <span key={seg} className="flex items-center gap-1.5">
+                          <BreadcrumbItem>
+                            <BreadcrumbPage>{seg}</BreadcrumbPage>
+                          </BreadcrumbItem>
+                          {!isLast && (
+                            <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                          )}
+                        </span>
+                      );
+                    })}
+                    {item.breadcrumb.split(' / ').length === 0 && (
+                      <BreadcrumbItem>
+                        <BreadcrumbPage className="text-muted-foreground">
+                          Select a project
+                        </BreadcrumbPage>
+                      </BreadcrumbItem>
+                    )}
+                  </BreadcrumbList>
+                </Breadcrumb>
               </div>
             </CommandItem>
           ))}

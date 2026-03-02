@@ -4,7 +4,6 @@ import { SidebarIcon } from 'lucide-react';
 import {
   Breadcrumb,
   BreadcrumbItem,
-  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
@@ -114,13 +113,9 @@ export function SiteHeader() {
                 return (
                   <span key={seg.key} className="flex items-center gap-1.5">
                     <BreadcrumbItem>
-                      {isLast ? (
-                        <BreadcrumbPage>{seg.label}</BreadcrumbPage>
-                      ) : (
-                        <BreadcrumbLink href="#">{seg.label}</BreadcrumbLink>
-                      )}
+                      <BreadcrumbPage>{seg.label}</BreadcrumbPage>
                     </BreadcrumbItem>
-                    {!isLast && <BreadcrumbSeparator />}
+                    {!isLast && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
                   </span>
                 );
               })}
