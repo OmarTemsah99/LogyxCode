@@ -70,6 +70,7 @@ query PublicDocument($shareToken: String!) {
   publicDocument(shareToken: $shareToken) {
     id
     name
+    content
     rawContent
     isPublic
   }

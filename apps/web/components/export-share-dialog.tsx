@@ -18,7 +18,7 @@ import {
   GetMyDocumentsDocument,
   RevokeShareLinkDocument,
 } from '@/src/gql/graphql';
-import { exportAsMarkdown, exportAsPDF } from '@/lib/export';
+import { exportAsMarkdown } from '@/lib/export';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -47,7 +47,6 @@ export function ExportShareDialog({
   open,
   onOpenChange,
   document,
-  editorElementId,
 }: ExportShareDialogProps) {
   const [shareUrl, setShareUrl] = React.useState<string | null>(
     document.isPublic && document.shareToken
@@ -119,11 +118,6 @@ export function ExportShareDialog({
     onOpenChange(false);
   };
 
-  const handleExportPDF = () => {
-    exportAsPDF(document.name, editorElementId);
-    onOpenChange(false);
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -146,14 +140,6 @@ export function ExportShareDialog({
                 onClick={handleExportMarkdown}
               >
                 Markdown (.md)
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="flex-1"
-                onClick={handleExportPDF}
-              >
-                PDF
               </Button>
             </div>
           </div>
@@ -186,9 +172,9 @@ export function ExportShareDialog({
                   </Button>
                 </div>
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   size="sm"
-                  className="w-full text-destructive border-destructive/30 hover:bg-destructive/10"
+                  className="w-full"
                   disabled={revoking}
                   onClick={handleRevoke}
                 >
