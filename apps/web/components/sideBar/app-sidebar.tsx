@@ -9,7 +9,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { toast } from 'sonner';
 
@@ -33,6 +33,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/lib/auth-client';
 import {
   CreateDocumentDocument,
@@ -48,8 +49,8 @@ import {
   RenameFolderDocument,
   RenameProjectDocument,
 } from '@/src/gql/graphql';
-import { RenameModal } from '../rename-modal';
 import { DeleteModal } from '../delete-modal';
+import { RenameModal } from '../rename-modal';
 import { Button } from '../ui/button';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
@@ -139,17 +140,25 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   // ── Queries ──────────────────────────────────────────────────────────────
 
-  const { data: projectsData } = useQuery(GetMyProjectsDocument);
+  const { data: projectsData, loading: projectsLoading } = useQuery(
+    GetMyProjectsDocument,
+  );
 
-  const { data: foldersData } = useQuery(GetMyFoldersDocument, {
-    variables: { projectId: currentProjectId ?? '' },
-    skip: !currentProjectId,
-  });
+  const { data: foldersData, loading: foldersLoading } = useQuery(
+    GetMyFoldersDocument,
+    {
+      variables: { projectId: currentProjectId ?? '' },
+      skip: !currentProjectId,
+    },
+  );
 
-  const { data: documentsData } = useQuery(GetMyDocumentsDocument, {
-    variables: { projectId: currentProjectId },
-    skip: !currentProjectId,
-  });
+  const { data: documentsData, loading: documentsLoading } = useQuery(
+    GetMyDocumentsDocument,
+    {
+      variables: { projectId: currentProjectId },
+      skip: !currentProjectId,
+    },
+  );
 
   // ── Mutations ─────────────────────────────────────────────────────────────
 
@@ -451,67 +460,71 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
             <SidebarGroupContent>
               <SidebarMenu className="gap-2">
-                {projects.map((project) => (
-                  <SidebarMenuItem key={project.id}>
-                    <div className="flex items-center group/item w-full gap-2">
-                      <SidebarMenuButton
-                        isActive={currentProjectId === project.id}
-                        className="flex-1 rounded"
-                        onClick={() => handleSelectProject(project.id)}
-                      >
-                        <LayoutGrid className="h-4 w-4" />
-                        <span className="truncate">{project.name}</span>
-                      </SidebarMenuButton>
+                {projectsLoading ? (
+                  <SidebarSkeleton />
+                ) : (
+                  projects.map((project) => (
+                    <SidebarMenuItem key={project.id}>
+                      <div className="flex items-center group/item w-full gap-2">
+                        <SidebarMenuButton
+                          isActive={currentProjectId === project.id}
+                          className="flex-1 rounded"
+                          onClick={() => handleSelectProject(project.id)}
+                        >
+                          <LayoutGrid className="h-4 w-4" />
+                          <span className="truncate">{project.name}</span>
+                        </SidebarMenuButton>
 
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            className="opacity-0 group-hover/item:opacity-100 rounded"
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            onClick={() =>
-                              openRenameModal(
-                                project.id,
-                                project.name,
-                                'project',
-                              )
-                            }
-                          >
-                            Rename
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => openCreateModal('document')}
-                          >
-                            Add New Doc
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onClick={() => openCreateModal('folder')}
-                          >
-                            Add New Folder
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() =>
-                              openDeleteModal(
-                                project.id,
-                                project.name,
-                                'project',
-                              )
-                            }
-                          >
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </SidebarMenuItem>
-                ))}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              className="opacity-0 group-hover/item:opacity-100 rounded"
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() =>
+                                openRenameModal(
+                                  project.id,
+                                  project.name,
+                                  'project',
+                                )
+                              }
+                            >
+                              Rename
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => openCreateModal('document')}
+                            >
+                              Add New Doc
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => openCreateModal('folder')}
+                            >
+                              Add New Folder
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() =>
+                                openDeleteModal(
+                                  project.id,
+                                  project.name,
+                                  'project',
+                                )
+                              }
+                            >
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </SidebarMenuItem>
+                  ))
+                )}
 
                 {/* Graph View Toggle */}
                 <SidebarMenuItem>
@@ -574,25 +587,29 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               </div>
 
               <SidebarGroupContent>
-                <FileTree
-                  treeData={treeData}
-                  currentDocumentId={activeDocumentId || currentDocumentId}
-                  onSelectDocument={handleSelectDocument}
-                  onOpenSplitDocument={handleOpenSplitDocument}
-                  onCreateFolder={(parentId) =>
-                    openCreateModal('folder', parentId)
-                  }
-                  onCreateDocument={(folderId) =>
-                    openCreateModal('document', folderId)
-                  }
-                  onDeleteFolder={(id, name) =>
-                    openDeleteModal(id, name, 'folder')
-                  }
-                  onDeleteDocument={(id, name) =>
-                    openDeleteModal(id, name, 'document')
-                  }
-                  onRename={openRenameModal}
-                />
+                {documentsLoading || foldersLoading ? (
+                  <SidebarSkeleton />
+                ) : (
+                  <FileTree
+                    treeData={treeData}
+                    currentDocumentId={activeDocumentId || currentDocumentId}
+                    onSelectDocument={handleSelectDocument}
+                    onOpenSplitDocument={handleOpenSplitDocument}
+                    onCreateFolder={(parentId) =>
+                      openCreateModal('folder', parentId)
+                    }
+                    onCreateDocument={(folderId) =>
+                      openCreateModal('document', folderId)
+                    }
+                    onDeleteFolder={(id, name) =>
+                      openDeleteModal(id, name, 'folder')
+                    }
+                    onDeleteDocument={(id, name) =>
+                      openDeleteModal(id, name, 'document')
+                    }
+                    onRename={openRenameModal}
+                  />
+                )}
               </SidebarGroupContent>
             </SidebarGroup>
           )}
@@ -633,5 +650,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarFooter>
       </Sidebar>
     </>
+  );
+}
+
+function SidebarSkeleton() {
+  return (
+    <div className="flex flex-col gap-2 px-2 py-2">
+      <Skeleton className="h-7 w-full" />
+      <Skeleton className="h-7 w-[92%]" />
+      <Skeleton className="h-7 w-[85%]" />
+      <Skeleton className="h-7 w-[96%]" />
+      <Skeleton className="h-7 w-[75%]" />
+      <Skeleton className="h-7 w-[88%]" />
+    </div>
   );
 }
