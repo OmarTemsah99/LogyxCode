@@ -10,7 +10,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import * as React from 'react';
 import { toast } from 'sonner';
 
 import { useActiveDocument } from '@/components/active-document-context';
@@ -54,6 +53,8 @@ import { RenameModal } from '../rename-modal';
 import { Button } from '../ui/button';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
+import { FileSearchDialog } from '../file-search-dialog';
+import { useEffect, useState } from 'react';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -128,6 +129,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const { activeDocumentId } = useActiveDocument();
+
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
@@ -209,16 +212,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   // ── State ─────────────────────────────────────────────────────────────────
 
   const [renameState, setRenameState] =
-    React.useState<RenameState>(DEFAULT_RENAME_STATE);
+    useState<RenameState>(DEFAULT_RENAME_STATE);
   const [deleteState, setDeleteState] =
-    React.useState<DeleteState>(DEFAULT_DELETE_STATE);
+    useState<DeleteState>(DEFAULT_DELETE_STATE);
   const [createState, setCreateState] =
-    React.useState<CreateState>(DEFAULT_CREATE_STATE);
-  const [isModalLoading, setIsModalLoading] = React.useState(false);
+    useState<CreateState>(DEFAULT_CREATE_STATE);
+  const [isModalLoading, setIsModalLoading] = useState(false);
 
   // ── Effects ───────────────────────────────────────────────────────────────
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (projectsData?.myProjects?.length && !currentProjectId) {
       const firstProjectId = projectsData.myProjects[0]?.id;
       if (firstProjectId) {
@@ -228,6 +231,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       }
     }
   }, [projectsData, currentProjectId, searchParams, router]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
+        e.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 
   // ── Derived data ──────────────────────────────────────────────────────────
 
@@ -649,6 +663,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <NavUser user={user} />
         </SidebarFooter>
       </Sidebar>
+
+      <FileSearchDialog
+        open={isSearchOpen}
+        onOpenChange={setIsSearchOpen}
+        treeData={treeData}
+        onSelectDocument={(id) => {
+          handleSelectDocument(id);
+          setIsSearchOpen(false);
+        }}
+      />
     </>
   );
 }
