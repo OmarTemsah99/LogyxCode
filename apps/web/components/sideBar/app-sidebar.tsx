@@ -2,10 +2,12 @@
 
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
+  File,
   FolderIcon,
   LayoutGrid,
   MoreVertical,
   Network,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -540,16 +542,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                                 )
                               }
                             >
+                              <Pencil className="h-4 w-4 mr-2" />
                               Rename
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => openCreateModal('document')}
                             >
+                              <File className="h-4 w-4 mr-2" />
                               Add New Doc
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => openCreateModal('folder')}
                             >
+                              <FolderIcon className="h-4 w-4 mr-2" />
                               Add New Folder
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -562,6 +567,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                                 )
                               }
                             >
+                              <Trash2 className="h-4 w-4 mr-2" />
                               Delete
                             </DropdownMenuItem>
                           </DropdownMenuContent>

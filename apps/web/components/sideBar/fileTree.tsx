@@ -5,7 +5,10 @@ import {
   File,
   FolderIcon,
   MoreVertical,
+  Pencil,
   Share2,
+  SquareSplitHorizontal,
+  Trash2,
 } from 'lucide-react';
 import * as React from 'react';
 
@@ -386,9 +389,11 @@ function DocumentTreeNode({
             <DropdownMenuItem
               onClick={() => onRename(node.id, displayName, 'document')}
             >
+              <Pencil className="h-4 w-4 mr-2" />
               Rename
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onOpenSplitDocument(node.id)}>
+              <SquareSplitHorizontal className="h-4 w-4 mr-2" />
               Split View
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -398,6 +403,7 @@ function DocumentTreeNode({
               Share &amp; Export
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+              <Trash2 className="h-4 w-4 mr-2" />
               Delete
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -502,6 +508,7 @@ function FolderTreeNode({
                     sharedProps.onRename(node.id, node.name, 'folder')
                   }
                 >
+                  <Pencil className="h-4 w-4 mr-2" />
                   Rename
                 </DropdownMenuItem>
                 <DropdownMenuItem
@@ -517,6 +524,7 @@ function FolderTreeNode({
                   New Folder
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+                  <Trash2 className="h-4 w-4 mr-2" />
                   Delete
                 </DropdownMenuItem>
               </DropdownMenuContent>

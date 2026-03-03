@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { DocumentsResolver } from './documents.resolver';
-import { DocumentsService } from './documents.service';
+import { DocumentsResolver } from './documents.resolver.js';
+import { DocumentsService } from './documents.service.js';
+import { beforeEach, describe, expect, it } from '@jest/globals';
 
 describe('DocumentsResolver', () => {
   let resolver: DocumentsResolver;
