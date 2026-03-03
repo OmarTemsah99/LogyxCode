@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  Bookmark,
+  BookmarkCheck,
   ChevronRight,
   File,
   FolderIcon,
@@ -79,6 +81,8 @@ export interface FileTreeProps {
   onDeleteDocument: (id: string, name: string) => void;
   onRename: (id: string, name: string, type: RenameTargetType) => void;
   onExportShare: (id: string, name: string) => void;
+  onToggleBookmark: (id: string) => void;
+  bookmarkedIds: Set<string>;
 }
 
 interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
@@ -318,6 +322,8 @@ function DocumentTreeNode({
   onRename,
   onExportShare,
   parentName,
+  onToggleBookmark,
+  bookmarkedIds,
 }: Omit<
   TreeNodeProps,
   'node' | 'onCreateFolder' | 'onCreateDocument' | 'onDeleteFolder'
@@ -401,6 +407,18 @@ function DocumentTreeNode({
             >
               <Share2 className="h-4 w-4 mr-2" />
               Share &amp; Export
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onToggleBookmark(node.id)}>
+              {bookmarkedIds.has(node.id) ? (
+                <>
+                  <BookmarkCheck className="h-4 w-4 mr-2 text-yellow-500" />{' '}
+                  Remove Bookmark
+                </>
+              ) : (
+                <>
+                  <Bookmark className="h-4 w-4 mr-2" /> Bookmark
+                </>
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={handleDelete}>
               <Trash2 className="h-4 w-4 mr-2" />

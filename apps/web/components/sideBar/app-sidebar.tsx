@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
+  Bookmark,
   File,
   FolderIcon,
   LayoutGrid,
@@ -43,12 +44,14 @@ import {
   DeleteDocumentDocument,
   DeleteFolderDocument,
   DeleteProjectDocument,
+  MyBookmarksDocument,
   GetMyDocumentsDocument,
   GetMyFoldersDocument,
   GetMyProjectsDocument,
   RenameDocumentDocument,
   RenameFolderDocument,
   RenameProjectDocument,
+  ToggleBookmarkDocument,
 } from '@/src/gql/graphql';
 import { DeleteModal } from '../delete-modal';
 import { RenameModal } from '../rename-modal';
@@ -57,7 +60,7 @@ import { Button } from '../ui/button';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
 import { FileSearchDialog } from '../file-search-dialog';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -177,6 +180,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     },
   );
 
+  const { data: bookmarksData, loading: bookmarksLoading } = useQuery(
+    MyBookmarksDocument,
+    {
+      variables: { projectId: currentProjectId },
+      skip: !currentProjectId,
+    },
+  );
+
   // ── Mutations ─────────────────────────────────────────────────────────────
 
   const projectRefetch = [{ query: GetMyProjectsDocument }];
@@ -221,6 +232,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   });
   const [renameDocument] = useMutation(RenameDocumentDocument, {
     refetchQueries: documentRefetch,
+  });
+
+  const [toggleBookmark] = useMutation(ToggleBookmarkDocument, {
+    refetchQueries: [
+      {
+        query: MyBookmarksDocument,
+        variables: { projectId: currentProjectId ?? '' },
+      },
+    ],
+    onCompleted: (data) => {
+      toast.success(data.toggleBookmark ? 'Bookmarked' : 'Bookmark removed');
+    },
   });
 
   // ── State ─────────────────────────────────────────────────────────────────
@@ -476,6 +499,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     });
   };
 
+  const bookmarkedIds = useMemo(
+    () => new Set(bookmarksData?.myBookmarks?.map((b) => b.document.id) ?? []),
+    [bookmarksData],
+  );
+
+  const handleToggleBookmark = (documentId: string) => {
+    toggleBookmark({ variables: { documentId } });
+  };
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -608,6 +640,42 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarGroupContent>
           </SidebarGroup>
 
+          {currentProjectId && (
+            <SidebarGroup className="gap-2">
+              <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Bookmarks
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu className="gap-1">
+                  {bookmarksLoading ? (
+                    <SidebarSkeleton />
+                  ) : bookmarksData?.myBookmarks?.length === 0 ? (
+                    <p className="text-xs text-muted-foreground px-2 py-1">
+                      No bookmarks yet
+                    </p>
+                  ) : (
+                    bookmarksData?.myBookmarks?.map((bookmark) => (
+                      <SidebarMenuItem key={bookmark.id}>
+                        <SidebarMenuButton
+                          isActive={currentDocumentId === bookmark.document.id}
+                          className="rounded"
+                          onClick={() =>
+                            handleSelectDocument(bookmark.document.id)
+                          }
+                        >
+                          <Bookmark className="h-4 w-4 text-yellow-500" />
+                          <span className="truncate">
+                            {bookmark.document.name}
+                          </span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))
+                  )}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          )}
+
           {/* Files section — only shown when a project is selected */}
           {currentProjectId && (
             <SidebarGroup className="gap-2">
@@ -660,6 +728,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     }
                     onRename={openRenameModal}
                     onExportShare={openExportDialog}
+                    bookmarkedIds={bookmarkedIds}
+                    onToggleBookmark={handleToggleBookmark}
                   />
                 )}
               </SidebarGroupContent>

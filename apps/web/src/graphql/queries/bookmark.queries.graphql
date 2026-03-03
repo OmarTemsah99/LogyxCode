@@ -1,0 +1,13 @@
+query MyBookmarks($projectId: String) {
+  myBookmarks(projectId: $projectId) {
+    id
+    documentId
+    projectId
+    createdAt
+    document {
+      id
+      name
+      folderId
+    }
+  }
+}

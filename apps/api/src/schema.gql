@@ -2,6 +2,15 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type Bookmark {
+  createdAt: DateTime!
+  document: Document!
+  documentId: String!
+  id: ID!
+  projectId: String!
+  userId: String!
+}
+
 input CreateDocumentInput {
   content: JSON
   folderId: String
@@ -116,6 +125,7 @@ type Mutation {
   restoreProject(id: String!): Project!
   revokeShareLink(id: String!): Boolean!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
+  toggleBookmark(documentId: String!): Boolean!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
@@ -147,6 +157,7 @@ type Query {
 
   """Get the current authenticated user"""
   me: CurrentUser!
+  myBookmarks(projectId: String): [Bookmark!]!
   myDocuments(projectId: String): [Document!]!
   myFolders(projectId: String!): [Folder!]!
   myProjects: [Project!]!
