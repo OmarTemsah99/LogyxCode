@@ -80,6 +80,7 @@ export function SignupForm({
                   placeholder="John Doe"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2"
                 />
               </Field>
               <Field>
@@ -93,6 +94,7 @@ export function SignupForm({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
+                  className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2"
                 />
               </Field>
               <Field>
@@ -110,6 +112,7 @@ export function SignupForm({
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={8}
+                  className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2"
                 />
               </Field>
               {error && <p className="text-sm text-destructive">{error}</p>}
