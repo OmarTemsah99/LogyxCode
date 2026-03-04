@@ -29,6 +29,11 @@ input CreateProjectInput {
   name: String!
 }
 
+input CreateUploadInput {
+  """Example field (placeholder)"""
+  exampleField: Int!
+}
+
 input CreateUserInput {
   """The email of the user"""
   email: String!
@@ -106,6 +111,7 @@ type Mutation {
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
   createProject(createProjectInput: CreateProjectInput!): Project!
+  createUpload(createUploadInput: CreateUploadInput!): Upload!
   createUser(createUserInput: CreateUserInput!): User!
   generateShareLink(id: String!): String!
   moveDocument(folderId: String, id: String!): Document!
@@ -116,6 +122,7 @@ type Mutation {
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
   removeProject(id: String!): Project!
+  removeUpload(id: Int!): Upload!
   removeUser(id: ID!): User!
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
@@ -129,6 +136,7 @@ type Mutation {
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
+  updateUpload(updateUploadInput: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
 }
 
@@ -163,6 +171,8 @@ type Query {
   myProjects: [Project!]!
   project(id: String!): Project!
   publicDocument(shareToken: String!): Document
+  upload(id: Int!): Upload!
+  uploads: [Upload!]!
   user(id: ID!): User!
   users: [User!]!
 }
@@ -203,6 +213,12 @@ input UpdateProjectInput {
   name: String
 }
 
+input UpdateUploadInput {
+  """Example field (placeholder)"""
+  exampleField: Int
+  id: Int!
+}
+
 input UpdateUserInput {
   """The email of the user"""
   email: String
@@ -210,6 +226,33 @@ input UpdateUserInput {
 
   """The name of the user"""
   name: String
+}
+
+type Upload {
+  context: UploadContext!
+  createdAt: DateTime!
+  documentId: String
+  filename: String!
+  id: ID!
+  key: String!
+  mimeType: String!
+  projectId: String
+  size: Int!
+  type: UploadType!
+  uploadedBy: String!
+  url: String!
+}
+
+enum UploadContext {
+  DOCUMENT_ATTACHMENT
+  EDITOR_INLINE
+  USER_AVATAR
+}
+
+enum UploadType {
+  FILE
+  IMAGE
+  VIDEO
 }
 
 type User {

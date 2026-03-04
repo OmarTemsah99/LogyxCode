@@ -17,6 +17,7 @@ import { FoldersModule } from './folders/folders.module.js';
 import GraphQLJSON from 'graphql-type-json';
 import { ScheduleModule } from '@nestjs/schedule';
 import { BookmarksModule } from './bookmarks/bookmarks.module.js';
+import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { BookmarksModule } from './bookmarks/bookmarks.module.js';
     ProjectsModule,
     FoldersModule,
     BookmarksModule,
+    UploadsModule,
   ],
   providers: [AppService, AppResolver],
 })

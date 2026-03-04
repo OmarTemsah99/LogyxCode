@@ -1,0 +1,28 @@
+import { ObjectType, Field, ID, Int, registerEnumType } from '@nestjs/graphql';
+import { UploadType, UploadContext } from '@prisma/client';
+
+registerEnumType(UploadType, { name: 'UploadType' });
+registerEnumType(UploadContext, { name: 'UploadContext' });
+
+@ObjectType()
+export class PresignedUploadResult {
+  @Field() uploadUrl: string;
+  @Field() key: string;
+  @Field() token: string;
+}
+
+@ObjectType()
+export class Upload {
+  @Field(() => ID) id: string;
+  @Field() key: string;
+  @Field() url: string;
+  @Field() filename: string;
+  @Field() mimeType: string;
+  @Field(() => Int) size: number;
+  @Field(() => UploadType) type: UploadType;
+  @Field(() => UploadContext) context: UploadContext;
+  @Field() uploadedBy: string;
+  @Field({ nullable: true }) documentId?: string;
+  @Field({ nullable: true }) projectId?: string;
+  @Field() createdAt: Date;
+}
