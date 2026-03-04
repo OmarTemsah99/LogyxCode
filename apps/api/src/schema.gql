@@ -29,11 +29,6 @@ input CreateProjectInput {
   name: String!
 }
 
-input CreateUploadInput {
-  """Example field (placeholder)"""
-  exampleField: Int!
-}
-
 input CreateUserInput {
   """The email of the user"""
   email: String!
@@ -108,12 +103,14 @@ The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://
 scalar JSON
 
 type Mutation {
+  confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
   createProject(createProjectInput: CreateProjectInput!): Project!
-  createUpload(createUploadInput: CreateUploadInput!): Upload!
   createUser(createUserInput: CreateUserInput!): User!
+  deleteUpload(id: ID!): Boolean!
   generateShareLink(id: String!): String!
+  getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!): PresignedUploadResult!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   purgeExpiredDocuments: Int!
@@ -122,7 +119,6 @@ type Mutation {
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
   removeProject(id: String!): Project!
-  removeUpload(id: Int!): Upload!
   removeUser(id: ID!): User!
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
@@ -136,8 +132,13 @@ type Mutation {
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
-  updateUpload(updateUploadInput: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
+}
+
+type PresignedUploadResult {
+  key: String!
+  token: String!
+  uploadUrl: String!
 }
 
 type Project {
@@ -155,6 +156,7 @@ type Query {
   deletedFolders: [Folder!]!
   deletedProjects: [Project!]!
   document(id: String!): Document!
+  documentAttachments(documentId: ID!): [Upload!]!
   documentBacklinks(documentId: String!): [Document!]!
   documentBySid(sid: Int!): Document!
   documentGraph(projectId: String!): DocumentGraph!
@@ -171,8 +173,6 @@ type Query {
   myProjects: [Project!]!
   project(id: String!): Project!
   publicDocument(shareToken: String!): Document
-  upload(id: Int!): Upload!
-  uploads: [Upload!]!
   user(id: ID!): User!
   users: [User!]!
 }
@@ -211,12 +211,6 @@ input UpdateFolderInput {
 input UpdateProjectInput {
   id: String!
   name: String
-}
-
-input UpdateUploadInput {
-  """Example field (placeholder)"""
-  exampleField: Int
-  id: Int!
 }
 
 input UpdateUserInput {

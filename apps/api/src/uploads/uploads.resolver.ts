@@ -1,39 +1,69 @@
-import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args, Int, ID } from '@nestjs/graphql';
+import { UseGuards } from '@nestjs/common';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { UploadsService } from './uploads.service.js';
-import { Upload } from './entities/upload.entity.js';
-import { CreateUploadInput } from './dto/create-upload.input.js';
-import { UpdateUploadInput } from './dto/update-upload.input.js';
+import { Upload, PresignedUploadResult } from './entities/upload.entity.js';
+import { UploadContext } from '@prisma/client';
 
 @Resolver(() => Upload)
 export class UploadsResolver {
   constructor(private readonly uploadsService: UploadsService) {}
 
-  @Mutation(() => Upload)
-  createUpload(
-    @Args('createUploadInput') createUploadInput: CreateUploadInput,
+  @UseGuards(AuthGuard)
+  @Mutation(() => PresignedUploadResult)
+  getUploadUrl(
+    @Session() session: UserSession,
+    @Args('filename') filename: string,
+    @Args('mimeType') mimeType: string,
+    @Args('size', { type: () => Int }) size: number,
+    @Args('context', { type: () => UploadContext }) context: UploadContext,
   ) {
-    return this.uploadsService.create(createUploadInput);
+    return this.uploadsService.getPresignedUploadUrl(session.user.id, {
+      filename,
+      mimeType,
+      size,
+      context,
+    });
   }
 
-  @Query(() => [Upload], { name: 'uploads' })
-  findAll() {
-    return this.uploadsService.findAll();
-  }
-
-  @Query(() => Upload, { name: 'upload' })
-  findOne(@Args('id', { type: () => Int }) id: number) {
-    return this.uploadsService.findOne(id);
-  }
-
+  @UseGuards(AuthGuard)
   @Mutation(() => Upload)
-  updateUpload(
-    @Args('updateUploadInput') updateUploadInput: UpdateUploadInput,
+  confirmUpload(
+    @Session() session: UserSession,
+    @Args('key') key: string,
+    @Args('context', { type: () => UploadContext }) context: UploadContext,
+    @Args('filename') filename: string,
+    @Args('mimeType') mimeType: string,
+    @Args('size', { type: () => Int }) size: number,
+    @Args('documentId', { nullable: true }) documentId?: string,
+    @Args('projectId', { nullable: true }) projectId?: string,
   ) {
-    return this.uploadsService.update(updateUploadInput.id, updateUploadInput);
+    return this.uploadsService.confirmUpload(session.user.id, {
+      key,
+      context,
+      filename,
+      mimeType,
+      size,
+      documentId,
+      projectId,
+    });
   }
 
-  @Mutation(() => Upload)
-  removeUpload(@Args('id', { type: () => Int }) id: number) {
-    return this.uploadsService.remove(id);
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  deleteUpload(
+    @Session() session: UserSession,
+    @Args('id', { type: () => ID }) id: string,
+  ) {
+    return this.uploadsService.deleteUpload(session.user.id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Upload], { name: 'documentAttachments' })
+  documentAttachments(
+    @Args('documentId', { type: () => ID }) documentId: string,
+  ) {
+    return this.uploadsService.documentAttachments(documentId);
   }
 }
