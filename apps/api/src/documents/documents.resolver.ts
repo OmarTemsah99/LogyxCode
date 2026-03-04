@@ -1,6 +1,10 @@
 import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AllowAnonymous, AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import {
+  AllowAnonymous,
+  AuthGuard,
+  Session,
+} from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { DocumentsService } from './documents.service.js';
 import { Document } from './entities/document.entity.js';
