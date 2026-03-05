@@ -16,8 +16,8 @@ import {
 
 const ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const ALLOWED_VIDEO = ['video/mp4', 'video/webm', 'video/ogg'];
-const MAX_IMAGE = 10 * 1024 * 1024; // 10 MB
-const MAX_VIDEO = 100 * 1024 * 1024; // 100 MB
+const MAX_IMAGE = 5 * 1024 * 1024; // 5 MB
+const MAX_VIDEO = 5 * 1024 * 1024; // 5 MB
 
 const BUCKET_MAP: Record<UploadContext, string> = {
   EDITOR_INLINE: 'editor-uploads',
@@ -31,13 +31,20 @@ export class UploadsService {
 
   constructor(private readonly prisma: PrismaService) {
     const supabaseUrl = process.env.PROJECT_URL;
-    const supabaseServiceKey = process.env.PUBLISHABLE_KEY;
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!supabaseUrl || !supabaseServiceKey) {
-      console.warn('Supabase credentials missing. Uploads may fail.');
+      throw new Error(
+        'Missing Supabase credentials: PROJECT_URL and SUPABASE_SERVICE_ROLE_KEY must be set',
+      );
     }
 
-    this.supabase = createClient(supabaseUrl || '', supabaseServiceKey || '');
+    this.supabase = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
   }
 
   async getPresignedUploadUrl(userId: string, input: GetUploadUrlInput) {
@@ -46,13 +53,11 @@ export class UploadsService {
     // Validate mime type and size
     if (ALLOWED_IMAGE.includes(mimeType)) {
       if (size > MAX_IMAGE)
-        throw new BadRequestException('Image size exceeds 10MB limit');
+        throw new BadRequestException('Image size exceeds 5MB limit');
     } else if (ALLOWED_VIDEO.includes(mimeType)) {
       if (size > MAX_VIDEO)
-        throw new BadRequestException('Video size exceeds 100MB limit');
+        throw new BadRequestException('Video size exceeds 5MB limit');
     } else {
-      // For general files in attachments, we might allow more, but let's stick to the prompt's implied restrictions if any.
-      // If it's not explicitly IMAGE or VIDEO, and it's for an attachment, we might allow it.
       if (
         context === UploadContext.USER_AVATAR ||
         context === UploadContext.EDITOR_INLINE

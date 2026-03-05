@@ -19,12 +19,14 @@ import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
 import { useTheme } from 'next-themes';
 import { codeBlockOptions } from '@blocknote/code-block';
-import { useQuery } from '@apollo/client/react';
+import { useQuery, useApolloClient } from '@apollo/client/react';
+import { ApolloClient } from '@apollo/client';
 
 import { DocumentMention } from '../../lib/document-mention';
 import { extractDocumentLinks } from '../../lib/extract-document-links';
-import { GetMyDocumentsDocument } from '@/src/gql/graphql';
+import { GetMyDocumentsDocument, UploadContext } from '@/src/gql/graphql';
 import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
+import { uploadFile } from '@/lib/upload';
 
 import '@blocknote/shadcn/style.css';
 
@@ -74,9 +76,20 @@ const Editor = ({
     });
   }, []);
 
+  const apolloClient = useApolloClient();
+
   const editor = useCreateBlockNote({
     schema,
     initialContent: initialContent?.length ? initialContent : undefined,
+    uploadFile: async (file: File) => {
+      const { url } = await uploadFile(
+        apolloClient as ApolloClient,
+        file,
+        UploadContext.EditorInline,
+        { projectId },
+      );
+      return url;
+    },
   });
 
   useEffect(() => {

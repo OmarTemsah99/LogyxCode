@@ -1,0 +1,49 @@
+mutation GetUploadUrl(
+  $filename: String!
+  $mimeType: String!
+  $size: Int!
+  $context: UploadContext!
+) {
+  getUploadUrl(
+    filename: $filename
+    mimeType: $mimeType
+    size: $size
+    context: $context
+  ) {
+    uploadUrl
+    key
+    token
+  }
+}
+
+mutation ConfirmUpload(
+  $key: String!
+  $context: UploadContext!
+  $filename: String!
+  $mimeType: String!
+  $size: Int!
+  $documentId: String
+  $projectId: String
+) {
+  confirmUpload(
+    key: $key
+    context: $context
+    filename: $filename
+    mimeType: $mimeType
+    size: $size
+    documentId: $documentId
+    projectId: $projectId
+  ) {
+    id
+    url
+    filename
+    mimeType
+    size
+    type
+    context
+  }
+}
+
+mutation DeleteUpload($id: ID!) {
+  deleteUpload(id: $id)
+}

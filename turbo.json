@@ -18,7 +18,8 @@
     "GITHUB_CLIENT_SECRET",
     "APP_URL",
     "PROJECT_URL",
-    "PUBLISHABLE_KEY"
+    "PUBLISHABLE_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY"
   ],
   "tasks": {
     "dev": {

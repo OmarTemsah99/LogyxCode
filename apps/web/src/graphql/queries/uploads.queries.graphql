@@ -1,0 +1,11 @@
+query DocumentAttachments($documentId: ID!) {
+  documentAttachments(documentId: $documentId) {
+    id
+    url
+    filename
+    mimeType
+    size
+    type
+    createdAt
+  }
+}
