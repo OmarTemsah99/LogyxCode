@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useProjectState } from '@/hooks/useProjectState';
 import { toast } from 'sonner';
 
 import { useActiveDocument } from '@/components/active-document-context';
@@ -54,6 +55,8 @@ import {
   ToggleBookmarkDocument,
   ProjectAttachmentsDocument,
   UploadContext,
+  DeleteUploadDocument,
+  UpdateUploadDocument,
 } from '@/src/gql/graphql';
 import { uploadFile } from '@/lib/upload';
 import { DeleteModal } from '../delete-modal';
@@ -80,7 +83,7 @@ interface DeleteState {
   isOpen: boolean;
   id: string;
   name: string;
-  type: 'project' | 'folder' | 'document';
+  type: 'project' | 'folder' | 'document' | 'attachment';
 }
 
 interface CreateState {
@@ -258,6 +261,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     },
   });
 
+  const attachmentRefetch = [
+    {
+      query: ProjectAttachmentsDocument,
+      variables: { projectId: currentProjectId ?? '' },
+    },
+  ];
+  const [deleteAttachment] = useMutation(DeleteUploadDocument, {
+    refetchQueries: attachmentRefetch,
+  });
+  const [updateUpload] = useMutation(UpdateUploadDocument, {
+    refetchQueries: attachmentRefetch,
+  });
+
   // ── State ─────────────────────────────────────────────────────────────────
 
   const [renameState, setRenameState] =
@@ -308,16 +324,37 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       url: att.url,
       mimeType: att.mimeType,
       size: att.size,
+      folderId: att.folderId,
     })),
   );
 
-  // ── Navigation handlers ───────────────────────────────────────────────────
+  const { save: saveProjectState, restore: restoreProjectState } =
+    useProjectState(currentProjectId);
 
   const handleSelectProject = (id: string) => {
+    // Save current state before switching
+    if (currentProjectId) {
+      saveProjectState({
+        documentId: searchParams.get('documentId') ?? undefined,
+        splitDocumentId: searchParams.get('splitDocumentId') ?? undefined,
+        attachmentId: searchParams.get('attachmentId') ?? undefined,
+      });
+    }
+
     const params = buildCurrentSearchParams(searchParams);
     params.set('projectId', id);
     params.delete('folderId');
     params.delete('documentId');
+    params.delete('splitDocumentId');
+    params.delete('attachmentId');
+
+    // Restore previous state for the target project
+    const saved = restoreProjectState(id);
+    if (saved?.documentId) params.set('documentId', saved.documentId);
+    if (saved?.splitDocumentId)
+      params.set('splitDocumentId', saved.splitDocumentId);
+    if (saved?.attachmentId) params.set('attachmentId', saved.attachmentId);
+
     router.push(`?${params.toString()}`);
   };
 
@@ -453,6 +490,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             if (updated) {
               router.push(`?${params.toString()}`);
             }
+          } else if (type === 'attachment') {
+            await deleteAttachment({ variables: { id } });
+
+            // Handle routing if the deleted attachment was being previewed
+            const params = buildCurrentSearchParams(searchParams);
+            if (params.get('attachmentId') === id) {
+              params.delete('attachmentId');
+              router.push(`?${params.toString()}`);
+            }
           }
           toast.success(`${capitalizeFirst(type)} deleted successfully`);
         } catch (err) {
@@ -481,6 +527,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         await renameDocument({
           variables: { renameDocumentInput: { id, name: newName } },
         });
+      else if (type === 'attachment')
+        await updateUpload({
+          variables: { input: { id, filename: newName } },
+        });
       closeModals();
     } catch (err) {
       console.error('Error renaming item:', err);
@@ -499,7 +549,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const openDeleteModal = (
     id: string,
     name: string,
-    type: 'project' | 'folder' | 'document',
+    type: 'project' | 'folder' | 'document' | 'attachment',
   ) => {
     setDeleteState({ isOpen: true, id, name, type });
   };
@@ -784,6 +834,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     bookmarkedIds={bookmarkedIds}
                     onToggleBookmark={handleToggleBookmark}
                     onDropFiles={handleDropFiles}
+                    onDeleteAttachment={(id, name) =>
+                      openDeleteModal(id, name, 'attachment')
+                    }
+                    onRenameAttachment={(id, name) =>
+                      openRenameModal(id, name, 'attachment')
+                    }
                   />
                 )}
               </SidebarGroupContent>
@@ -832,6 +888,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         treeData={treeData}
         onSelectDocument={(id) => {
           handleSelectDocument(id);
+          setIsSearchOpen(false);
+        }}
+        onSelectAttachment={(id) => {
+          handleSelectAttachment(id);
           setIsSearchOpen(false);
         }}
       />

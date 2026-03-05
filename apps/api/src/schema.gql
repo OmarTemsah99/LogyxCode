@@ -132,6 +132,7 @@ type Mutation {
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
+  updateUpload(input: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
 }
 
@@ -214,6 +215,12 @@ input UpdateProjectInput {
   name: String
 }
 
+input UpdateUploadInput {
+  filename: String
+  folderId: String
+  id: ID!
+}
+
 input UpdateUserInput {
   """The email of the user"""
   email: String
@@ -228,6 +235,7 @@ type Upload {
   createdAt: DateTime!
   documentId: String
   filename: String!
+  folderId: String
   id: ID!
   key: String!
   mimeType: String!

@@ -1,4 +1,8 @@
-import { MoveDocumentDocument, MoveFolderDocument } from '@/src/gql/graphql';
+import {
+  MoveDocumentDocument,
+  MoveFolderDocument,
+  UpdateUploadDocument,
+} from '@/src/gql/graphql';
 import { useMutation } from '@apollo/client/react';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useState } from 'react';
@@ -6,7 +10,7 @@ import { useState } from 'react';
 export interface PendingMove {
   id: string;
   name: string;
-  type: 'document' | 'folder';
+  type: 'document' | 'folder' | 'attachment';
   newParentId: string | null;
   newParentName: string;
   oldParentId: string | null;
@@ -28,6 +32,11 @@ export function useDragAndDrop() {
       refetchQueries: ['GetMyFolders'],
     });
 
+  const [updateUpload, { loading: attachmentLoading, error: attachmentError }] =
+    useMutation(UpdateUploadDocument, {
+      refetchQueries: ['ProjectAttachments'],
+    });
+
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -35,7 +44,7 @@ export function useDragAndDrop() {
     const data = active.data.current;
     if (!data) return;
 
-    const draggedType = data.type as 'document' | 'folder';
+    const draggedType = data.type as 'document' | 'folder' | 'attachment';
     const targetData = over.data.current;
     const targetType = targetData?.type as 'folder' | 'root';
 
@@ -69,6 +78,15 @@ export function useDragAndDrop() {
             folderId: pendingMove.newParentId,
           },
         });
+      } else if (pendingMove.type === 'attachment') {
+        await updateUpload({
+          variables: {
+            input: {
+              id: pendingMove.id,
+              folderId: pendingMove.newParentId,
+            },
+          },
+        });
       } else {
         await moveFolder({
           variables: {
@@ -91,7 +109,7 @@ export function useDragAndDrop() {
     pendingMove,
     confirmMove,
     cancelMove,
-    loading: docLoading || folderLoading,
-    error: docError || folderError,
+    loading: docLoading || folderLoading || attachmentLoading,
+    error: docError || folderError || attachmentError,
   };
 }

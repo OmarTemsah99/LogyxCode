@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { File } from 'lucide-react';
+import { File, Paperclip } from 'lucide-react';
 import {
   CommandDialog,
   CommandEmpty,
@@ -20,11 +20,11 @@ import {
   BreadcrumbSeparator,
 } from './ui/breadcrumb';
 
-// Flatten the full tree into a searchable list of documents only
+// Flatten the full tree into a searchable list of documents and attachments
 interface FlatItem {
   id: string;
   name: string;
-  type: 'document';
+  type: 'document' | 'attachment';
   breadcrumb: string; // e.g. "Root / MyFolder"
 }
 
@@ -42,12 +42,28 @@ function flattenTreeToDocuments(
         breadcrumb: parentPath,
       });
     } else if (node.type === 'folder') {
+      // Add folder's attachments
+      for (const att of node.attachments) {
+        items.push({
+          id: att.id,
+          name: att.name || 'Attachment',
+          type: 'attachment',
+          breadcrumb: `${parentPath} / ${node.name}`,
+        });
+      }
       items.push(
         ...flattenTreeToDocuments(
           [...node.children, ...node.documents],
           `${parentPath} / ${node.name}`,
         ),
       );
+    } else if (node.type === 'attachment') {
+      items.push({
+        id: node.id,
+        name: node.name || 'Attachment',
+        type: 'attachment',
+        breadcrumb: parentPath,
+      });
     }
   }
   return items;
@@ -58,6 +74,7 @@ interface FileSearchDialogProps {
   onOpenChange: (open: boolean) => void;
   treeData: (FolderNode | DocumentNode | AttachmentNode)[];
   onSelectDocument: (id: string) => void;
+  onSelectAttachment?: (id: string) => void;
 }
 
 export function FileSearchDialog({
@@ -65,6 +82,7 @@ export function FileSearchDialog({
   onOpenChange,
   treeData,
   onSelectDocument,
+  onSelectAttachment,
 }: FileSearchDialogProps) {
   const allDocuments = React.useMemo(
     () => flattenTreeToDocuments(treeData),
@@ -72,7 +90,11 @@ export function FileSearchDialog({
   );
 
   const handleSelect = (item: FlatItem) => {
-    onSelectDocument(item.id);
+    if (item.type === 'attachment' && onSelectAttachment) {
+      onSelectAttachment(item.id);
+    } else {
+      onSelectDocument(item.id);
+    }
     onOpenChange(false);
   };
 
@@ -80,12 +102,12 @@ export function FileSearchDialog({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Search documents"
-      description="Type a name to search for documents in your project."
+      title="Search files"
+      description="Type a name to search for documents and attachments in your project."
     >
-      <CommandInput placeholder="Search documents..." />
+      <CommandInput placeholder="Search files..." />
       <CommandList className="max-h-[320px] no-scrollbar">
-        <CommandEmpty>No documents found.</CommandEmpty>
+        <CommandEmpty>No files found.</CommandEmpty>
         <CommandGroup>
           {allDocuments.map((item) => (
             <CommandItem
@@ -94,7 +116,11 @@ export function FileSearchDialog({
               className="flex items-center gap-3 px-3 py-2 cursor-pointer"
               value={item.name}
             >
-              <File className="h-4 w-4 shrink-0 text-muted-foreground" />
+              {item.type === 'attachment' ? (
+                <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <File className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{item.name}</p>
                 <Breadcrumb className="hidden sm:block">

@@ -100,6 +100,7 @@ model Folder {
   parent    Folder?    @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
   children  Folder[]   @relation("FolderTree")
   documents Document[]
+  uploads   Upload[]
 
   @@index([authorId])
   @@index([projectId])
@@ -201,9 +202,13 @@ model Upload {
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
+  folderId String?
+  folder   Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
 
   @@index([uploadedBy])
   @@index([documentId])
   @@index([projectId])
+  @@index([folderId])
 }

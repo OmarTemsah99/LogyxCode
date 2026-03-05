@@ -4,6 +4,7 @@ import {
   Bookmark,
   BookmarkCheck,
   ChevronRight,
+  Download,
   File,
   FolderIcon,
   MoreVertical,
@@ -50,7 +51,7 @@ import { MoveConfirmationModal } from '../move-confirmation-modal';
 // Types
 // ---------------------------------------------------------------------------
 
-export type RenameTargetType = 'project' | 'folder' | 'document';
+export type RenameTargetType = 'project' | 'folder' | 'document' | 'attachment';
 
 export interface DocumentNode {
   type: 'document';
@@ -69,8 +70,7 @@ export interface AttachmentNode {
   url: string;
   mimeType: string;
   size: number;
-  documentId?: string | null;
-  projectId?: string | null;
+  folderId?: string | null;
 }
 
 export interface FolderNode {
@@ -80,6 +80,7 @@ export interface FolderNode {
   parentId?: string | null;
   children: FolderNode[];
   documents: DocumentNode[];
+  attachments: AttachmentNode[];
 }
 
 export interface FileTreeProps {
@@ -96,6 +97,8 @@ export interface FileTreeProps {
   onToggleBookmark: (id: string) => void;
   bookmarkedIds: Set<string>;
   onSelectAttachment?: (id: string) => void;
+  onDeleteAttachment?: (id: string, name: string) => void;
+  onRenameAttachment?: (id: string, name: string) => void;
   onDropFiles?: (files: File[], parentId?: string) => void;
 }
 
@@ -124,8 +127,7 @@ export function buildFolderTree(
     url: string;
     mimeType: string;
     size: number;
-    documentId?: string | null;
-    projectId?: string | null;
+    folderId?: string | null;
   }> = [],
 ): (FolderNode | DocumentNode | AttachmentNode)[] {
   const rootNodes: (FolderNode | DocumentNode | AttachmentNode)[] = [];
@@ -137,6 +139,7 @@ export function buildFolderTree(
       type: 'folder',
       children: [],
       documents: [],
+      attachments: [],
     });
   }
 
@@ -171,10 +174,14 @@ export function buildFolderTree(
       url: att.url,
       mimeType: att.mimeType,
       size: att.size,
-      documentId: att.documentId,
-      projectId: att.projectId,
+      folderId: att.folderId ?? null,
     };
-    rootNodes.push(attNode);
+    const parentFolder = att.folderId ? folderMap.get(att.folderId) : undefined;
+    if (parentFolder) {
+      parentFolder.attachments.push(attNode);
+    } else {
+      rootNodes.push(attNode);
+    }
   }
 
   return rootNodes;
@@ -407,7 +414,10 @@ function TreeNode({
     return (
       <AttachmentTreeNode
         node={node}
+        parentName={parentName}
         onSelectAttachment={props.onSelectAttachment}
+        onDeleteAttachment={props.onDeleteAttachment}
+        onRenameAttachment={props.onRenameAttachment}
       />
     );
   }
@@ -427,13 +437,36 @@ function TreeNode({
 
 function AttachmentTreeNode({
   node,
+  parentName,
   onSelectAttachment,
+  onDeleteAttachment,
+  onRenameAttachment,
 }: {
   node: AttachmentNode;
+  parentName: string;
   onSelectAttachment?: (id: string) => void;
+  onDeleteAttachment?: (id: string, name: string) => void;
+  onRenameAttachment?: (id: string, name: string) => void;
 }) {
+  const displayName = node.name || 'Attachment';
+
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: node.id,
+    data: {
+      type: 'attachment',
+      name: displayName,
+      parentId: node.folderId ?? null,
+      parentName,
+    },
+  });
+
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem
+      ref={setNodeRef}
+      style={{ opacity: isDragging ? 0.4 : 1 }}
+      {...listeners}
+      {...attributes}
+    >
       <div className="flex items-center group/item w-full gap-1">
         <SidebarMenuButton
           className="flex-1 min-w-0 rounded"
@@ -442,8 +475,45 @@ function AttachmentTreeNode({
           }}
         >
           <Paperclip className="h-4 w-4" />
-          <span className="truncate">{node.name || 'Attachment'}</span>
+          <span className="truncate">{displayName}</span>
         </SidebarMenuButton>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="Actions"
+              className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+            >
+              <MoreVertical className="h-3.5 w-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start">
+            <DropdownMenuItem
+              onClick={() => {
+                if (onRenameAttachment)
+                  onRenameAttachment(node.id, displayName);
+              }}
+            >
+              <Pencil className="h-4 w-4 mr-2" />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => window.open(node.url, '_blank')}>
+              <Download className="h-4 w-4 mr-2" />
+              Download
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => {
+                if (onDeleteAttachment)
+                  onDeleteAttachment(node.id, displayName);
+              }}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </SidebarMenuItem>
   );
@@ -715,6 +785,15 @@ function FolderTreeNode({
                 <TreeNode
                   key={doc.id}
                   node={doc}
+                  parentName={node.name}
+                  expandedFolderIds={expandedFolderIds}
+                  {...sharedProps}
+                />
+              ))}
+              {node.attachments.map((att) => (
+                <TreeNode
+                  key={att.id}
+                  node={att}
                   parentName={node.name}
                   expandedFolderIds={expandedFolderIds}
                   {...sharedProps}

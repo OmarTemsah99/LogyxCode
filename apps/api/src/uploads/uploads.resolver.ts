@@ -4,6 +4,7 @@ import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { UploadsService } from './uploads.service.js';
 import { Upload, PresignedUploadResult } from './entities/upload.entity.js';
+import { UpdateUploadInput } from './dto/update-upload.input.js';
 import { UploadContext } from '@prisma/client';
 
 import { Throttle } from '@nestjs/throttler';
@@ -55,6 +56,15 @@ export class UploadsResolver {
       documentId,
       projectId,
     });
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Upload)
+  updateUpload(
+    @Session() session: UserSession,
+    @Args('input') input: UpdateUploadInput,
+  ) {
+    return this.uploadsService.updateUpload(session.user.id, input);
   }
 
   @UseGuards(AuthGuard)

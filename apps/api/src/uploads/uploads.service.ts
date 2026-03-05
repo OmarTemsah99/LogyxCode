@@ -265,4 +265,43 @@ export class UploadsService {
 
     return idsToDelete.length;
   }
+
+  async updateUpload(
+    userId: string,
+    input: { id: string; filename?: string; folderId?: string | null },
+  ) {
+    const upload = await this.prisma.upload.findUnique({
+      where: { id: input.id },
+    });
+
+    if (!upload) throw new NotFoundException('Upload not found');
+    if (upload.uploadedBy !== userId) {
+      throw new ForbiddenException('Unauthorized');
+    }
+
+    // If moving to a folder, verify the folder belongs to the same project
+    if (input.folderId !== undefined && input.folderId !== null) {
+      const folder = await this.prisma.folder.findUnique({
+        where: { id: input.folderId },
+      });
+      if (!folder || folder.projectId !== upload.projectId) {
+        throw new ForbiddenException(
+          'Folder does not belong to the same project',
+        );
+      }
+    }
+
+    const data: Record<string, unknown> = {};
+    if (input.filename !== undefined) {
+      data.filename = input.filename;
+    }
+    if (input.folderId !== undefined) {
+      data.folderId = input.folderId;
+    }
+
+    return this.prisma.upload.update({
+      where: { id: input.id },
+      data,
+    });
+  }
 }

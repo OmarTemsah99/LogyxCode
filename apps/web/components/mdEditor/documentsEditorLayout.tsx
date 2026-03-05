@@ -77,6 +77,12 @@ const DocumentsEditorLayoutInner = ({
     router.push(`?${params.toString()}`);
   };
 
+  const handleCloseAttachment = () => {
+    const params = new URLSearchParams(currentParams.toString());
+    params.delete('attachmentId');
+    router.push(`?${params.toString()}`);
+  };
+
   if (view === 'graph') {
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
@@ -86,7 +92,7 @@ const DocumentsEditorLayoutInner = ({
           <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/10 blur-[120px] rounded-full animate-pulse delay-700 dark:bg-blue-500/5" />
         </div>
 
-        {/* Floating Controls - Using bg-background/80 for theme-aware glassmorphism */}
+        {/* Floating Controls */}
         <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
           <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl">
             <h2 className="text-sm font-semibold text-foreground tracking-tight flex items-center gap-2">
@@ -129,12 +135,62 @@ const DocumentsEditorLayoutInner = ({
     );
   }
 
-  return (
-    <div className="w-full h-full flex min-h-0 overflow-hidden">
-      <div className="flex-1 flex flex-col min-w-0 h-full">
-        {attachmentId ? (
-          <FilePreview attachmentId={attachmentId} />
-        ) : documentId && splitDocumentId ? (
+  const hasAttachment = !!(attachmentId && projectId);
+  const hasDocument = !!documentId;
+  const hasSplit = !!(documentId && splitDocumentId);
+
+  // Attachment + Document = split view (attachment left, document right)
+  if (hasAttachment && hasDocument) {
+    return (
+      <div className="w-full h-full flex min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 h-full">
+          <ResizablePanelGroup
+            orientation="horizontal"
+            className="flex w-full h-full"
+          >
+            <ResizablePanel defaultSize={50} minSize={20}>
+              <FilePreview
+                attachmentId={attachmentId}
+                projectId={projectId}
+                onClose={handleCloseAttachment}
+              />
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize={50} minSize={20}>
+              <DocumentsEditor
+                projectId={projectId}
+                folderId={folderId}
+                documentId={documentId}
+                isSplitView={true}
+                onClose={handleCloseLeft}
+              />
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </div>
+      </div>
+    );
+  }
+
+  // Attachment only (no document open)
+  if (hasAttachment) {
+    return (
+      <div className="w-full h-full flex min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 h-full">
+          <FilePreview
+            attachmentId={attachmentId}
+            projectId={projectId}
+            onClose={handleCloseAttachment}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Two documents split view
+  if (hasSplit) {
+    return (
+      <div className="w-full h-full flex min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 h-full">
           <ResizablePanelGroup
             orientation="horizontal"
             className="flex w-full h-full"
@@ -159,16 +215,24 @@ const DocumentsEditorLayoutInner = ({
               />
             </ResizablePanel>
           </ResizablePanelGroup>
-        ) : (
-          <DocumentsEditor
-            projectId={projectId}
-            folderId={folderId}
-            documentId={documentId}
-            isSplitView={false}
-          />
-        )}
+        </div>
       </div>
-      {!view && <BacklinksPanel />}
+    );
+  }
+
+  // Default: single document
+  return (
+    <div className="w-full h-full flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-full">
+        <DocumentsEditor
+          projectId={projectId}
+          folderId={folderId}
+          documentId={documentId}
+          isSplitView={false}
+        />
+      </div>
+
+      {view === 'backlinks' && documentId && <BacklinksPanel />}
     </div>
   );
 };

@@ -24,5 +24,6 @@ export class Upload {
   @Field() uploadedBy: string;
   @Field({ nullable: true }) documentId?: string;
   @Field({ nullable: true }) projectId?: string;
+  @Field({ nullable: true }) folderId?: string;
   @Field() createdAt: Date;
 }

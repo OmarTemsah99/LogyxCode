@@ -1,23 +1,53 @@
 'use client';
 
 import React from 'react';
-import { useQuery } from '@apollo/client/react';
-import { ProjectAttachmentsDocument } from '@/src/gql/graphql';
-import { useSearchParams } from 'next/navigation';
-import { Download, File, ImageIcon, Video } from 'lucide-react';
+import { useQuery, useMutation } from '@apollo/client/react';
+import {
+  ProjectAttachmentsDocument,
+  DeleteUploadDocument,
+} from '@/src/gql/graphql';
+import {
+  Download,
+  File,
+  ImageIcon,
+  Video,
+  X,
+  MoreVertical,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import Image from 'next/image';
+import { toast } from 'sonner';
 
 interface FilePreviewProps {
   attachmentId: string;
+  projectId: string;
+  onClose: () => void;
+  onRename?: (id: string, name: string) => void;
 }
 
-export const FilePreview: React.FC<FilePreviewProps> = ({ attachmentId }) => {
-  const searchParams = useSearchParams();
-  const projectId = searchParams.get('projectId');
+export const FilePreview: React.FC<FilePreviewProps> = ({
+  attachmentId,
+  projectId,
+  onClose,
+  onRename,
+}) => {
   const { data, loading } = useQuery(ProjectAttachmentsDocument, {
-    variables: { projectId: projectId! },
+    variables: { projectId },
     skip: !projectId,
+  });
+
+  const [deleteUpload] = useMutation(DeleteUploadDocument, {
+    refetchQueries: [
+      { query: ProjectAttachmentsDocument, variables: { projectId } },
+    ],
   });
 
   const attachment = data?.projectAttachments?.find(
@@ -46,21 +76,38 @@ export const FilePreview: React.FC<FilePreviewProps> = ({ attachmentId }) => {
     window.open(url, '_blank');
   };
 
+  const handleDelete = async () => {
+    try {
+      await deleteUpload({ variables: { id: attachmentId } });
+      toast.success('Attachment deleted');
+      onClose();
+    } catch (err) {
+      console.error('Failed to delete attachment:', err);
+      toast.error('Failed to delete attachment');
+    }
+  };
+
+  const handleRename = () => {
+    if (onRename) {
+      onRename(attachmentId, filename);
+    }
+  };
+
   const isImage = mimeType.startsWith('image/');
   const isVideo = mimeType.startsWith('video/');
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 bg-background overflow-hidden relative w-full">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-background/50 backdrop-blur-sm z-10 shrink-0">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-background/50 backdrop-blur-sm z-10 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="p-2 bg-primary/10 rounded-lg shrink-0">
+          <div className="p-1.5 bg-primary/10 rounded-md shrink-0">
             {isImage ? (
-              <ImageIcon size={20} className="text-primary" />
+              <ImageIcon size={16} className="text-primary" />
             ) : isVideo ? (
-              <Video size={20} className="text-primary" />
+              <Video size={16} className="text-primary" />
             ) : (
-              <File size={20} className="text-primary" />
+              <File size={16} className="text-primary" />
             )}
           </div>
           <div className="flex flex-col min-w-0">
@@ -72,14 +119,48 @@ export const FilePreview: React.FC<FilePreviewProps> = ({ attachmentId }) => {
             </p>
           </div>
         </div>
-        <Button
-          onClick={handleDownload}
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-        >
-          <Download className="mr-2 h-4 w-4" /> Download
-        </Button>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <Button
+            onClick={handleDownload}
+            variant="ghost"
+            size="icon-sm"
+            title="Download"
+          >
+            <Download className="h-4 w-4" />
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" title="Actions">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={handleRename}>
+                <Pencil className="h-4 w-4 mr-2" />
+                Rename
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleDownload}>
+                <Download className="h-4 w-4 mr-2" />
+                Download
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button
+            onClick={onClose}
+            variant="ghost"
+            size="icon-sm"
+            title="Close preview"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Preview Area */}
@@ -113,8 +194,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({ attachmentId }) => {
                 File Preview Unavailable
               </h3>
               <p className="text-sm text-muted-foreground px-4">
-                This file type cannot be previewed in the browser. You can
-                download it to view the contents.
+                This file type cannot be previewed. Download it to view.
               </p>
             </div>
             <Button onClick={handleDownload} className="w-full">

@@ -47,3 +47,16 @@ mutation ConfirmUpload(
 mutation DeleteUpload($id: ID!) {
   deleteUpload(id: $id)
 }
+
+mutation UpdateUpload($input: UpdateUploadInput!) {
+  updateUpload(input: $input) {
+    id
+    filename
+    folderId
+    url
+    mimeType
+    size
+    type
+    context
+  }
+}
