@@ -151,7 +151,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const { activeDocumentId } = useActiveDocument();
+  const { activeDocumentId, activeAttachmentId } = useActiveDocument();
   const apolloClient = useApolloClient();
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -338,6 +338,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         documentId: searchParams.get('documentId') ?? undefined,
         splitDocumentId: searchParams.get('splitDocumentId') ?? undefined,
         attachmentId: searchParams.get('attachmentId') ?? undefined,
+        splitAttachmentId: searchParams.get('splitAttachmentId') ?? undefined,
       });
     }
 
@@ -347,6 +348,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     params.delete('documentId');
     params.delete('splitDocumentId');
     params.delete('attachmentId');
+    params.delete('splitAttachmentId');
 
     // Restore previous state for the target project
     const saved = restoreProjectState(id);
@@ -354,34 +356,52 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     if (saved?.splitDocumentId)
       params.set('splitDocumentId', saved.splitDocumentId);
     if (saved?.attachmentId) params.set('attachmentId', saved.attachmentId);
+    if (saved?.splitAttachmentId)
+      params.set('splitAttachmentId', saved.splitAttachmentId);
 
     router.push(`?${params.toString()}`);
   };
 
   const handleSelectDocument = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
-    const splitId = params.get('splitDocumentId');
+    const hasSplitDoc = params.has('splitDocumentId');
+    const hasSplitAtt = params.has('splitAttachmentId');
+    const hasSplit = hasSplitDoc || hasSplitAtt;
 
-    if (splitId) {
-      // Replace the active document in split view
-      if (activeDocumentId === splitId) {
+    if (hasSplit) {
+      // Determine if the right panel is active
+      const rightIsActive =
+        (hasSplitDoc && activeDocumentId === params.get('splitDocumentId')) ||
+        (hasSplitAtt && activeAttachmentId === params.get('splitAttachmentId'));
+
+      if (rightIsActive) {
+        // Replace right panel with doc
+        params.delete('splitAttachmentId');
         params.set('splitDocumentId', id);
       } else {
+        // Replace left panel with doc
+        params.delete('attachmentId');
         params.set('documentId', id);
       }
     } else {
+      // No split: replace whatever is in the left slot
+      params.delete('attachmentId');
       params.set('documentId', id);
       params.delete('splitDocumentId');
+      params.delete('splitAttachmentId');
     }
     router.push(`?${params.toString()}`);
   };
 
   const handleOpenSplitDocument = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
-    const existingDocumentId = params.get('documentId');
-    if (existingDocumentId && existingDocumentId !== id) {
+    const hasLeft = params.has('documentId') || params.has('attachmentId');
+    if (hasLeft) {
+      // Place in right slot, clear opposite type
+      params.delete('splitAttachmentId');
       params.set('splitDocumentId', id);
     } else {
+      // Nothing in left slot, put it there
       params.set('documentId', id);
     }
     router.push(`?${params.toString()}`);
@@ -389,9 +409,46 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleSelectAttachment = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
-    params.set('attachmentId', id);
-    params.delete('documentId');
-    params.delete('splitDocumentId');
+    const hasSplitDoc = params.has('splitDocumentId');
+    const hasSplitAtt = params.has('splitAttachmentId');
+    const hasSplit = hasSplitDoc || hasSplitAtt;
+
+    if (hasSplit) {
+      // Determine if the right panel is active
+      const rightIsActive =
+        (hasSplitDoc && activeDocumentId === params.get('splitDocumentId')) ||
+        (hasSplitAtt && activeAttachmentId === params.get('splitAttachmentId'));
+
+      if (rightIsActive) {
+        // Replace right panel with attachment
+        params.delete('splitDocumentId');
+        params.set('splitAttachmentId', id);
+      } else {
+        // Replace left panel with attachment
+        params.delete('documentId');
+        params.set('attachmentId', id);
+      }
+    } else {
+      // No split: replace whatever is in the left slot
+      params.delete('documentId');
+      params.set('attachmentId', id);
+      params.delete('splitDocumentId');
+      params.delete('splitAttachmentId');
+    }
+    router.push(`?${params.toString()}`);
+  };
+
+  const handleOpenSplitAttachment = (id: string) => {
+    const params = buildCurrentSearchParams(searchParams);
+    const hasLeft = params.has('documentId') || params.has('attachmentId');
+    if (hasLeft) {
+      // Place in right slot, clear opposite type
+      params.delete('splitDocumentId');
+      params.set('splitAttachmentId', id);
+    } else {
+      // Nothing in left slot, put it there
+      params.set('attachmentId', id);
+    }
     router.push(`?${params.toString()}`);
   };
 
@@ -495,8 +552,24 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
             // Handle routing if the deleted attachment was being previewed
             const params = buildCurrentSearchParams(searchParams);
-            if (params.get('attachmentId') === id) {
-              params.delete('attachmentId');
+            const currentAttId = params.get('attachmentId');
+            const splitAttId = params.get('splitAttachmentId');
+            let attUpdated = false;
+
+            if (id === currentAttId) {
+              if (splitAttId) {
+                params.set('attachmentId', splitAttId);
+                params.delete('splitAttachmentId');
+              } else {
+                params.delete('attachmentId');
+              }
+              attUpdated = true;
+            } else if (id === splitAttId) {
+              params.delete('splitAttachmentId');
+              attUpdated = true;
+            }
+
+            if (attUpdated) {
               router.push(`?${params.toString()}`);
             }
           }
@@ -816,6 +889,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     currentDocumentId={activeDocumentId || currentDocumentId}
                     onSelectDocument={handleSelectDocument}
                     onSelectAttachment={handleSelectAttachment}
+                    onOpenSplitAttachment={handleOpenSplitAttachment}
                     onOpenSplitDocument={handleOpenSplitDocument}
                     onCreateFolder={(parentId) =>
                       openCreateModal('folder', parentId)

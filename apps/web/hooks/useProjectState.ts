@@ -6,6 +6,7 @@ interface ProjectState {
   documentId?: string;
   splitDocumentId?: string;
   attachmentId?: string;
+  splitAttachmentId?: string;
 }
 
 const STORAGE_KEY_PREFIX = 'logyxcode_project_state_';

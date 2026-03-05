@@ -97,6 +97,7 @@ export interface FileTreeProps {
   onToggleBookmark: (id: string) => void;
   bookmarkedIds: Set<string>;
   onSelectAttachment?: (id: string) => void;
+  onOpenSplitAttachment?: (id: string) => void;
   onDeleteAttachment?: (id: string, name: string) => void;
   onRenameAttachment?: (id: string, name: string) => void;
   onDropFiles?: (files: File[], parentId?: string) => void;
@@ -416,6 +417,7 @@ function TreeNode({
         node={node}
         parentName={parentName}
         onSelectAttachment={props.onSelectAttachment}
+        onOpenSplitAttachment={props.onOpenSplitAttachment}
         onDeleteAttachment={props.onDeleteAttachment}
         onRenameAttachment={props.onRenameAttachment}
       />
@@ -439,12 +441,14 @@ function AttachmentTreeNode({
   node,
   parentName,
   onSelectAttachment,
+  onOpenSplitAttachment,
   onDeleteAttachment,
   onRenameAttachment,
 }: {
   node: AttachmentNode;
   parentName: string;
   onSelectAttachment?: (id: string) => void;
+  onOpenSplitAttachment?: (id: string) => void;
   onDeleteAttachment?: (id: string, name: string) => void;
   onRenameAttachment?: (id: string, name: string) => void;
 }) {
@@ -498,6 +502,12 @@ function AttachmentTreeNode({
               <Pencil className="h-4 w-4 mr-2" />
               Rename
             </DropdownMenuItem>
+            {onOpenSplitAttachment && (
+              <DropdownMenuItem onClick={() => onOpenSplitAttachment(node.id)}>
+                <SquareSplitHorizontal className="h-4 w-4 mr-2" />
+                Split View
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => window.open(node.url, '_blank')}>
               <Download className="h-4 w-4 mr-2" />
               Download

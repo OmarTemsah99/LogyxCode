@@ -7,6 +7,8 @@ type ActiveDocumentContextType = {
   activeDocumentName: string | null;
   setActiveDocumentId: (id: string | null) => void;
   setActiveDocumentName: (name: string | null) => void;
+  activeAttachmentId: string | null;
+  setActiveAttachmentId: (id: string | null) => void;
 };
 
 const ActiveDocumentContext = createContext<ActiveDocumentContextType | null>(
@@ -22,6 +24,9 @@ export const ActiveDocumentProvider = ({
   const [activeDocumentName, setActiveDocumentName] = useState<string | null>(
     null,
   );
+  const [activeAttachmentId, setActiveAttachmentId] = useState<string | null>(
+    null,
+  );
   return (
     <ActiveDocumentContext.Provider
       value={{
@@ -29,6 +34,8 @@ export const ActiveDocumentProvider = ({
         activeDocumentName,
         setActiveDocumentId,
         setActiveDocumentName,
+        activeAttachmentId,
+        setActiveAttachmentId,
       }}
     >
       {children}

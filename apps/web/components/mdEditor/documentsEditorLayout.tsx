@@ -20,6 +20,7 @@ interface DocumentsEditorLayoutProps {
   documentId?: string;
   splitDocumentId?: string;
   attachmentId?: string;
+  splitAttachmentId?: string;
 }
 
 const DocumentsEditorLayout = ({
@@ -28,6 +29,7 @@ const DocumentsEditorLayout = ({
   documentId,
   splitDocumentId,
   attachmentId,
+  splitAttachmentId,
 }: DocumentsEditorLayoutProps) => {
   return (
     <Suspense fallback={null}>
@@ -37,6 +39,7 @@ const DocumentsEditorLayout = ({
         documentId={documentId}
         splitDocumentId={splitDocumentId}
         attachmentId={attachmentId}
+        splitAttachmentId={splitAttachmentId}
       />
     </Suspense>
   );
@@ -48,38 +51,45 @@ const DocumentsEditorLayoutInner = ({
   documentId,
   splitDocumentId,
   attachmentId,
+  splitAttachmentId,
 }: DocumentsEditorLayoutProps) => {
   const router = useRouter();
   const currentParams = useSearchParams();
   const view = currentParams.get('view');
 
+  // ── Unified close handlers ────────────────────────────────────────────────
+
   const handleCloseLeft = () => {
     const params = new URLSearchParams(currentParams.toString());
-    const splitId = params.get('splitDocumentId');
-    if (splitId) {
-      params.set('documentId', splitId);
+    const splitDocId = params.get('splitDocumentId');
+    const splitAttId = params.get('splitAttachmentId');
+
+    // Clear the left slot
+    params.delete('documentId');
+    params.delete('attachmentId');
+
+    // Promote right → left (if exists)
+    if (splitDocId) {
+      params.set('documentId', splitDocId);
       params.delete('splitDocumentId');
-    } else {
-      params.delete('documentId');
+    } else if (splitAttId) {
+      params.set('attachmentId', splitAttId);
+      params.delete('splitAttachmentId');
     }
+
     router.push(`?${params.toString()}`);
   };
 
   const handleCloseRight = () => {
     const params = new URLSearchParams(currentParams.toString());
     params.delete('splitDocumentId');
+    params.delete('splitAttachmentId');
     router.push(`?${params.toString()}`);
   };
 
   const handleCloseGraph = () => {
     const params = new URLSearchParams(currentParams.toString());
     params.delete('view');
-    router.push(`?${params.toString()}`);
-  };
-
-  const handleCloseAttachment = () => {
-    const params = new URLSearchParams(currentParams.toString());
-    params.delete('attachmentId');
     router.push(`?${params.toString()}`);
   };
 
@@ -135,58 +145,54 @@ const DocumentsEditorLayoutInner = ({
     );
   }
 
-  const hasAttachment = !!(attachmentId && projectId);
-  const hasDocument = !!documentId;
-  const hasSplit = !!(documentId && splitDocumentId);
+  // ── Determine left / right panel content ─────────────────────────────────
 
-  // Attachment + Document = split view (attachment left, document right)
-  if (hasAttachment && hasDocument) {
+  // Left slot: documentId XOR attachmentId (doc takes priority if both present)
+  const leftType: 'doc' | 'attachment' | null = documentId
+    ? 'doc'
+    : attachmentId && projectId
+      ? 'attachment'
+      : null;
+
+  // Right slot: splitDocumentId XOR splitAttachmentId
+  const rightType: 'doc' | 'attachment' | null = splitDocumentId
+    ? 'doc'
+    : splitAttachmentId && projectId
+      ? 'attachment'
+      : null;
+
+  const hasSplit = leftType !== null && rightType !== null;
+
+  // Helper to render a panel's content
+  const renderPanel = (
+    type: 'doc' | 'attachment',
+    panelDocId: string | undefined,
+    panelAttId: string | undefined,
+    onClose: () => void,
+    isSplit: boolean,
+  ) => {
+    if (type === 'attachment' && panelAttId && projectId) {
+      return (
+        <FilePreview
+          attachmentId={panelAttId}
+          projectId={projectId}
+          onClose={onClose}
+        />
+      );
+    }
     return (
-      <div className="w-full h-full flex min-h-0 overflow-hidden">
-        <div className="flex-1 flex flex-col min-w-0 h-full">
-          <ResizablePanelGroup
-            orientation="horizontal"
-            className="flex w-full h-full"
-          >
-            <ResizablePanel defaultSize={50} minSize={20}>
-              <FilePreview
-                attachmentId={attachmentId}
-                projectId={projectId}
-                onClose={handleCloseAttachment}
-              />
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={50} minSize={20}>
-              <DocumentsEditor
-                projectId={projectId}
-                folderId={folderId}
-                documentId={documentId}
-                isSplitView={true}
-                onClose={handleCloseLeft}
-              />
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </div>
-      </div>
+      <DocumentsEditor
+        projectId={projectId}
+        folderId={folderId}
+        documentId={panelDocId}
+        isSplitView={isSplit}
+        onClose={onClose}
+      />
     );
-  }
+  };
 
-  // Attachment only (no document open)
-  if (hasAttachment) {
-    return (
-      <div className="w-full h-full flex min-h-0 overflow-hidden">
-        <div className="flex-1 flex flex-col min-w-0 h-full">
-          <FilePreview
-            attachmentId={attachmentId}
-            projectId={projectId}
-            onClose={handleCloseAttachment}
-          />
-        </div>
-      </div>
-    );
-  }
+  // ── Split view (any left + right combo) ──────────────────────────────────
 
-  // Two documents split view
   if (hasSplit) {
     return (
       <div className="w-full h-full flex min-h-0 overflow-hidden">
@@ -196,23 +202,23 @@ const DocumentsEditorLayoutInner = ({
             className="flex w-full h-full"
           >
             <ResizablePanel defaultSize={50} minSize={20}>
-              <DocumentsEditor
-                projectId={projectId}
-                folderId={folderId}
-                documentId={documentId}
-                isSplitView={true}
-                onClose={handleCloseLeft}
-              />
+              {renderPanel(
+                leftType,
+                documentId,
+                attachmentId,
+                handleCloseLeft,
+                true,
+              )}
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={50} minSize={20}>
-              <DocumentsEditor
-                projectId={projectId}
-                folderId={folderId}
-                documentId={splitDocumentId}
-                isSplitView={true}
-                onClose={handleCloseRight}
-              />
+              {renderPanel(
+                rightType,
+                splitDocumentId,
+                splitAttachmentId,
+                handleCloseRight,
+                true,
+              )}
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>
@@ -220,7 +226,24 @@ const DocumentsEditorLayoutInner = ({
     );
   }
 
-  // Default: single document
+  // ── Single attachment ────────────────────────────────────────────────────
+
+  if (leftType === 'attachment' && attachmentId && projectId) {
+    return (
+      <div className="w-full h-full flex min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 h-full">
+          <FilePreview
+            attachmentId={attachmentId}
+            projectId={projectId}
+            onClose={handleCloseLeft}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // ── Default: single document ─────────────────────────────────────────────
+
   return (
     <div className="w-full h-full flex min-h-0 overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full">

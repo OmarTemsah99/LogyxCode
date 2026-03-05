@@ -296,7 +296,7 @@ const DocumentsEditor = ({
       {documentId && docLoading ? (
         <div className="flex-1 flex flex-col min-h-0 h-full">
           {/* Toolbar */}
-          <div className="px-4 py-2 flex items-center justify-between border-b border-border">
+          <div className="px-4 py-2.5 flex items-center justify-between border-b border-border">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-4 w-20" />
           </div>
@@ -330,9 +330,9 @@ const DocumentsEditor = ({
       ) : selectedDocument ? (
         <>
           {/* Toolbar */}
-          <div className="px-4 py-2 flex items-center justify-between shrink-0 border-b border-border">
+          <div className="flex items-center justify-between px-4 py-2.5 shrink-0 border-b border-border">
             <div className="flex items-center gap-1">
-              <span className="text-xs text-muted-foreground font-medium px-2">
+              <span className="text-sm text-muted-foreground font-medium py-2 px-2">
                 {docName || 'Untitled'}
               </span>
             </div>
@@ -348,12 +348,12 @@ const DocumentsEditor = ({
               <div className="flex items-center gap-1">
                 {isSplitView && onClose && (
                   <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 w-7 p-0"
                     onClick={onClose}
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Close Document"
                   >
-                    <X size={14} />
+                    <X className="h-4 w-4" />
                   </Button>
                 )}
               </div>

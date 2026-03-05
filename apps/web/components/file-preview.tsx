@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useQuery, useMutation } from '@apollo/client/react';
 import {
   ProjectAttachmentsDocument,
@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import Image from 'next/image';
 import { toast } from 'sonner';
+import { useActiveDocument } from '@/components/active-document-context';
 
 interface FilePreviewProps {
   attachmentId: string;
@@ -53,6 +54,13 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
   const attachment = data?.projectAttachments?.find(
     (a) => a.id === attachmentId,
   );
+
+  const { setActiveAttachmentId } = useActiveDocument();
+
+  useEffect(() => {
+    setActiveAttachmentId(attachmentId);
+    return () => setActiveAttachmentId(null);
+  }, [attachmentId, setActiveAttachmentId]);
 
   if (loading || (!attachment && projectId)) {
     return (

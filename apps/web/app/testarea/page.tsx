@@ -10,6 +10,7 @@ interface PageProps {
     documentId?: string;
     splitDocumentId?: string;
     attachmentId?: string;
+    splitAttachmentId?: string;
   }>;
 }
 
@@ -24,6 +25,7 @@ const Page = async ({ searchParams }: PageProps) => {
         documentId={params.documentId}
         splitDocumentId={params.splitDocumentId}
         attachmentId={params.attachmentId}
+        splitAttachmentId={params.splitAttachmentId}
       />
     </Suspense>
   );
