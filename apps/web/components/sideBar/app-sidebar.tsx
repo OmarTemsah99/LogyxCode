@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   Bookmark,
   File,
@@ -52,7 +52,10 @@ import {
   RenameFolderDocument,
   RenameProjectDocument,
   ToggleBookmarkDocument,
+  ProjectAttachmentsDocument,
+  UploadContext,
 } from '@/src/gql/graphql';
+import { uploadFile } from '@/lib/upload';
 import { DeleteModal } from '../delete-modal';
 import { RenameModal } from '../rename-modal';
 import { ExportShareDialog } from '../export-share-dialog';
@@ -146,6 +149,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const { activeDocumentId } = useActiveDocument();
+  const apolloClient = useApolloClient();
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
@@ -184,6 +188,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     MyBookmarksDocument,
     {
       variables: { projectId: currentProjectId },
+      skip: !currentProjectId,
+    },
+  );
+
+  const { data: attachmentsData, refetch: refetchAttachments } = useQuery(
+    ProjectAttachmentsDocument,
+    {
+      variables: { projectId: currentProjectId ?? '' },
       skip: !currentProjectId,
     },
   );
@@ -290,6 +302,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const treeData = buildFolderTree(
     foldersData?.myFolders ?? [],
     documentsData?.myDocuments ?? [],
+    (attachmentsData?.projectAttachments ?? []).map((att) => ({
+      id: att.id,
+      filename: att.filename,
+      url: att.url,
+      mimeType: att.mimeType,
+      size: att.size,
+    })),
   );
 
   // ── Navigation handlers ───────────────────────────────────────────────────
@@ -328,6 +347,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     } else {
       params.set('documentId', id);
     }
+    router.push(`?${params.toString()}`);
+  };
+
+  const handleSelectAttachment = (id: string) => {
+    const params = buildCurrentSearchParams(searchParams);
+    params.set('attachmentId', id);
+    params.delete('documentId');
+    params.delete('splitDocumentId');
     router.push(`?${params.toString()}`);
   };
 
@@ -506,6 +533,31 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleToggleBookmark = (documentId: string) => {
     toggleBookmark({ variables: { documentId } });
+  };
+
+  const handleDropFiles = async (files: File[]) => {
+    if (!currentProjectId) return;
+
+    setIsModalLoading(true);
+    const toastId = toast.loading('Uploading files...');
+
+    try {
+      await Promise.all(
+        files.map((file) =>
+          uploadFile(apolloClient, file, UploadContext.DocumentAttachment, {
+            projectId: currentProjectId,
+            // We ignore parentId because attachments belong to the project, not a specific folder in schema
+          }),
+        ),
+      );
+      toast.success('Files uploaded successfully', { id: toastId });
+      refetchAttachments();
+    } catch (err) {
+      console.error('Failed to upload files:', err);
+      toast.error('Failed to upload files', { id: toastId });
+    } finally {
+      setIsModalLoading(false);
+    }
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -713,6 +765,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     treeData={treeData}
                     currentDocumentId={activeDocumentId || currentDocumentId}
                     onSelectDocument={handleSelectDocument}
+                    onSelectAttachment={handleSelectAttachment}
                     onOpenSplitDocument={handleOpenSplitDocument}
                     onCreateFolder={(parentId) =>
                       openCreateModal('folder', parentId)
@@ -730,6 +783,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     onExportShare={openExportDialog}
                     bookmarkedIds={bookmarkedIds}
                     onToggleBookmark={handleToggleBookmark}
+                    onDropFiles={handleDropFiles}
                   />
                 )}
               </SidebarGroupContent>

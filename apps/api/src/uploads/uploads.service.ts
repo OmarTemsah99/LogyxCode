@@ -93,10 +93,36 @@ export class UploadsService {
   async confirmUpload(userId: string, input: CreateUploadInput) {
     const { key, context, filename, mimeType, size, documentId, projectId } =
       input;
-    const bucket = BUCKET_MAP[context];
 
-    const { data } = this.supabase.storage.from(bucket).getPublicUrl(key);
-    const url = data.publicUrl;
+    // 1. Ownership checks
+    if (!key.startsWith(`${userId}/`)) {
+      throw new ForbiddenException('Invalid key prefix');
+    }
+
+    if (documentId) {
+      const doc = await this.prisma.document.findUnique({
+        where: { id: documentId },
+      });
+      if (!doc || doc.authorId !== userId) {
+        throw new ForbiddenException('You do not own this document');
+      }
+    }
+
+    if (projectId) {
+      const project = await this.prisma.project.findUnique({
+        where: { id: projectId },
+      });
+      // Ownership check for project (assuming userId is author or has direct relation)
+      if (!project || project.authorId !== userId) {
+        throw new ForbiddenException('You do not own this project');
+      }
+    }
+
+    const bucket = BUCKET_MAP[context];
+    const { data: publicData } = this.supabase.storage
+      .from(bucket)
+      .getPublicUrl(key);
+    const url = publicData.publicUrl;
 
     const type = ALLOWED_IMAGE.includes(mimeType)
       ? UploadType.IMAGE
@@ -104,7 +130,7 @@ export class UploadsService {
         ? UploadType.VIDEO
         : UploadType.FILE;
 
-    return this.prisma.upload.create({
+    const upload = await this.prisma.upload.create({
       data: {
         key,
         url,
@@ -118,6 +144,34 @@ export class UploadsService {
         projectId,
       },
     });
+
+    // 2. Avatar persistence & cleanup
+    if (context === UploadContext.USER_AVATAR) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { image: url },
+      });
+
+      // Delete previous avatar from Supabase & DB
+      const oldAvatar = await this.prisma.upload.findFirst({
+        where: {
+          uploadedBy: userId,
+          context: UploadContext.USER_AVATAR,
+          id: { not: upload.id },
+        },
+      });
+
+      if (oldAvatar) {
+        await this.supabase.storage
+          .from('avatars')
+          .remove([oldAvatar.key as string]);
+        await this.prisma.upload.delete({
+          where: { id: oldAvatar.id },
+        });
+      }
+    }
+
+    return upload;
   }
 
   async deleteUpload(userId: string, id: string) {
@@ -157,5 +211,58 @@ export class UploadsService {
         createdAt: 'desc',
       },
     });
+  }
+
+  async projectAttachments(projectId: string) {
+    return this.prisma.upload.findMany({
+      where: {
+        projectId,
+        context: UploadContext.DOCUMENT_ATTACHMENT,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  async cleanupOrphanedEditorUploads(
+    userId: string,
+    documentId: string,
+    currentUrls: string[],
+  ) {
+    // Find all EDITOR_INLINE uploads for this document
+    const uploads = await this.prisma.upload.findMany({
+      where: {
+        documentId,
+        context: UploadContext.EDITOR_INLINE,
+      },
+    });
+
+    const currentUrlSet = new Set(currentUrls);
+    const toDelete = uploads.filter((upload) => !currentUrlSet.has(upload.url));
+
+    if (toDelete.length === 0) return 0;
+
+    const bucket = BUCKET_MAP[UploadContext.EDITOR_INLINE];
+    const keysToDelete = toDelete.map((u) => u.key as string).filter(Boolean);
+
+    // Remove from Supabase
+    if (keysToDelete.length > 0) {
+      const { error } = await this.supabase.storage
+        .from(bucket)
+        .remove(keysToDelete);
+
+      if (error) {
+        console.error('Failed to cleanup orphaned images from storage:', error);
+      }
+    }
+
+    // Remove from DB
+    const idsToDelete = toDelete.map((u) => u.id);
+    await this.prisma.upload.deleteMany({
+      where: { id: { in: idsToDelete } },
+    });
+
+    return idsToDelete.length;
   }
 }

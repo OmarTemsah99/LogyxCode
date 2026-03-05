@@ -172,6 +172,7 @@ type Query {
   myFolders(projectId: String!): [Folder!]!
   myProjects: [Project!]!
   project(id: String!): Project!
+  projectAttachments(projectId: ID!): [Upload!]!
   publicDocument(shareToken: String!): Document
   user(id: ID!): User!
   users: [User!]!

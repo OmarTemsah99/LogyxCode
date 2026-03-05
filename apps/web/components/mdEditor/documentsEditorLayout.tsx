@@ -3,6 +3,7 @@
 import BacklinksPanel from '@/components/GraphView/backlinks-panel';
 import DocumentGraphView from '@/components/GraphView/document-graph';
 import DocumentsEditor from '@/components/mdEditor/documentsEditor';
+import { FilePreview } from '@/components/file-preview';
 import { Button } from '@/components/ui/button';
 import {
   ResizableHandle,
@@ -18,6 +19,7 @@ interface DocumentsEditorLayoutProps {
   folderId?: string;
   documentId?: string;
   splitDocumentId?: string;
+  attachmentId?: string;
 }
 
 const DocumentsEditorLayout = ({
@@ -25,6 +27,7 @@ const DocumentsEditorLayout = ({
   folderId,
   documentId,
   splitDocumentId,
+  attachmentId,
 }: DocumentsEditorLayoutProps) => {
   return (
     <Suspense fallback={null}>
@@ -33,6 +36,7 @@ const DocumentsEditorLayout = ({
         folderId={folderId}
         documentId={documentId}
         splitDocumentId={splitDocumentId}
+        attachmentId={attachmentId}
       />
     </Suspense>
   );
@@ -43,6 +47,7 @@ const DocumentsEditorLayoutInner = ({
   folderId,
   documentId,
   splitDocumentId,
+  attachmentId,
 }: DocumentsEditorLayoutProps) => {
   const router = useRouter();
   const currentParams = useSearchParams();
@@ -127,7 +132,9 @@ const DocumentsEditorLayoutInner = ({
   return (
     <div className="w-full h-full flex min-h-0 overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full">
-        {documentId && splitDocumentId ? (
+        {attachmentId ? (
+          <FilePreview attachmentId={attachmentId} />
+        ) : documentId && splitDocumentId ? (
           <ResizablePanelGroup
             orientation="horizontal"
             className="flex w-full h-full"

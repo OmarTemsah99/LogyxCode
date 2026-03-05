@@ -36,6 +36,7 @@ export interface EditorProps {
   onLinksChange?: (links: string[]) => void;
   editable?: boolean;
   projectId?: string;
+  documentId?: string;
 }
 
 /**
@@ -55,6 +56,7 @@ const Editor = ({
   onLinksChange,
   editable = true,
   projectId,
+  documentId,
 }: EditorProps) => {
   const { resolvedTheme } = useTheme();
 
@@ -86,7 +88,7 @@ const Editor = ({
         apolloClient as ApolloClient,
         file,
         UploadContext.EditorInline,
-        { projectId },
+        { projectId, documentId },
       );
       return url;
     },

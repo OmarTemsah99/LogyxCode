@@ -6,5 +6,6 @@ import { PrismaModule } from '../prisma.module.js';
 @Module({
   imports: [PrismaModule],
   providers: [UploadsResolver, UploadsService],
+  exports: [UploadsService],
 })
 export class UploadsModule {}

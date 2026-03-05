@@ -1,0 +1,128 @@
+'use client';
+
+import React from 'react';
+import { useQuery } from '@apollo/client/react';
+import { ProjectAttachmentsDocument } from '@/src/gql/graphql';
+import { useSearchParams } from 'next/navigation';
+import { Download, File, ImageIcon, Video } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import Image from 'next/image';
+
+interface FilePreviewProps {
+  attachmentId: string;
+}
+
+export const FilePreview: React.FC<FilePreviewProps> = ({ attachmentId }) => {
+  const searchParams = useSearchParams();
+  const projectId = searchParams.get('projectId');
+  const { data, loading } = useQuery(ProjectAttachmentsDocument, {
+    variables: { projectId: projectId! },
+    skip: !projectId,
+  });
+
+  const attachment = data?.projectAttachments?.find(
+    (a) => a.id === attachmentId,
+  );
+
+  if (loading || (!attachment && projectId)) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-8 h-full min-h-0 bg-background text-muted-foreground w-full">
+        Loading preview...
+      </div>
+    );
+  }
+
+  if (!attachment) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-8 h-full min-h-0 bg-background text-muted-foreground w-full">
+        Attachment not found.
+      </div>
+    );
+  }
+
+  const { filename, url, mimeType, size } = attachment;
+
+  const handleDownload = () => {
+    window.open(url, '_blank');
+  };
+
+  const isImage = mimeType.startsWith('image/');
+  const isVideo = mimeType.startsWith('video/');
+
+  return (
+    <div className="flex-1 flex flex-col h-full min-h-0 bg-background overflow-hidden relative w-full">
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-background/50 backdrop-blur-sm z-10 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2 bg-primary/10 rounded-lg shrink-0">
+            {isImage ? (
+              <ImageIcon size={20} className="text-primary" />
+            ) : isVideo ? (
+              <Video size={20} className="text-primary" />
+            ) : (
+              <File size={20} className="text-primary" />
+            )}
+          </div>
+          <div className="flex flex-col min-w-0">
+            <h2 className="text-sm font-semibold truncate" title={filename}>
+              {filename}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {(size / 1024 / 1024).toFixed(2)} MB • {mimeType}
+            </p>
+          </div>
+        </div>
+        <Button
+          onClick={handleDownload}
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+        >
+          <Download className="mr-2 h-4 w-4" /> Download
+        </Button>
+      </div>
+
+      {/* Preview Area */}
+      <div className="flex-1 flex items-center justify-center p-8 overflow-auto min-h-0 bg-muted/30">
+        {isImage ? (
+          <div className="relative max-w-full max-h-full rounded-lg overflow-hidden border border-border bg-background shadow-lg group">
+            <Image
+              src={url}
+              alt={filename}
+              width={1200}
+              height={800}
+              className="object-contain w-auto h-auto max-h-[80vh] max-w-full transition-transform duration-300 group-hover:scale-[1.02]"
+              unoptimized
+            />
+          </div>
+        ) : isVideo ? (
+          <div className="relative max-w-full max-h-full rounded-lg overflow-hidden shadow-lg border border-border bg-black">
+            <video
+              src={url}
+              controls
+              className="max-h-[80vh] max-w-full outline-none"
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center max-w-sm w-full p-12 rounded-2xl bg-background border border-border shadow-lg text-center gap-6">
+            <div className="p-6 bg-primary/5 rounded-full">
+              <File size={64} className="text-primary opacity-80" />
+            </div>
+            <div className="space-y-2">
+              <h3 className="font-semibold text-lg text-foreground">
+                File Preview Unavailable
+              </h3>
+              <p className="text-sm text-muted-foreground px-4">
+                This file type cannot be previewed in the browser. You can
+                download it to view the contents.
+              </p>
+            </div>
+            <Button onClick={handleDownload} className="w-full">
+              Download File
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

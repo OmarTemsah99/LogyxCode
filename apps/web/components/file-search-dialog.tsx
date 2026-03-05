@@ -11,7 +11,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
-import { DocumentNode, FolderNode } from './sideBar/fileTree';
+import { DocumentNode, FolderNode, AttachmentNode } from './sideBar/fileTree';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -29,7 +29,7 @@ interface FlatItem {
 }
 
 function flattenTreeToDocuments(
-  nodes: (FolderNode | DocumentNode)[],
+  nodes: (FolderNode | DocumentNode | AttachmentNode)[],
   parentPath = 'Root',
 ): FlatItem[] {
   const items: FlatItem[] = [];
@@ -41,7 +41,7 @@ function flattenTreeToDocuments(
         type: 'document',
         breadcrumb: parentPath,
       });
-    } else {
+    } else if (node.type === 'folder') {
       items.push(
         ...flattenTreeToDocuments(
           [...node.children, ...node.documents],
@@ -56,7 +56,7 @@ function flattenTreeToDocuments(
 interface FileSearchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  treeData: (FolderNode | DocumentNode)[];
+  treeData: (FolderNode | DocumentNode | AttachmentNode)[];
   onSelectDocument: (id: string) => void;
 }
 

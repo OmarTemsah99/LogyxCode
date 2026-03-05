@@ -1,15 +1,22 @@
 import { Resolver, Query, Mutation, Args, Int, ID } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
+import { UseGuards, ForbiddenException } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { UploadsService } from './uploads.service.js';
 import { Upload, PresignedUploadResult } from './entities/upload.entity.js';
 import { UploadContext } from '@prisma/client';
 
+import { Throttle } from '@nestjs/throttler';
+import { PrismaService } from '../prisma.service.js';
+
 @Resolver(() => Upload)
 export class UploadsResolver {
-  constructor(private readonly uploadsService: UploadsService) {}
+  constructor(
+    private readonly uploadsService: UploadsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseGuards(AuthGuard)
   @Mutation(() => PresignedUploadResult)
   getUploadUrl(
@@ -61,9 +68,31 @@ export class UploadsResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => [Upload], { name: 'documentAttachments' })
-  documentAttachments(
+  async documentAttachments(
+    @Session() session: UserSession,
     @Args('documentId', { type: () => ID }) documentId: string,
   ) {
+    const doc = await this.prisma.document.findUnique({
+      where: { id: documentId },
+    });
+    if (!doc || doc.authorId !== session.user.id) {
+      throw new ForbiddenException('Unauthorized access to document');
+    }
     return this.uploadsService.documentAttachments(documentId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Upload], { name: 'projectAttachments' })
+  async projectAttachments(
+    @Session() session: UserSession,
+    @Args('projectId', { type: () => ID }) projectId: string,
+  ) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+    });
+    if (!project || project.authorId !== session.user.id) {
+      throw new ForbiddenException('Unauthorized access to project');
+    }
+    return this.uploadsService.projectAttachments(projectId);
   }
 }

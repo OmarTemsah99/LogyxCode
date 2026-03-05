@@ -11,6 +11,7 @@ import {
   Share2,
   SquareSplitHorizontal,
   Trash2,
+  Paperclip,
 } from 'lucide-react';
 import * as React from 'react';
 
@@ -61,6 +62,17 @@ export interface DocumentNode {
   shareToken?: string | null;
 }
 
+export interface AttachmentNode {
+  type: 'attachment';
+  id: string; // Upload ID
+  name: string; // original filename
+  url: string;
+  mimeType: string;
+  size: number;
+  documentId?: string | null;
+  projectId?: string | null;
+}
+
 export interface FolderNode {
   type: 'folder';
   id: string;
@@ -71,7 +83,7 @@ export interface FolderNode {
 }
 
 export interface FileTreeProps {
-  treeData: (FolderNode | DocumentNode)[];
+  treeData: (FolderNode | DocumentNode | AttachmentNode)[];
   currentDocumentId: string | null;
   onSelectDocument: (id: string) => void;
   onOpenSplitDocument: (id: string) => void;
@@ -83,10 +95,12 @@ export interface FileTreeProps {
   onExportShare: (id: string, name: string) => void;
   onToggleBookmark: (id: string) => void;
   bookmarkedIds: Set<string>;
+  onSelectAttachment?: (id: string) => void;
+  onDropFiles?: (files: File[], parentId?: string) => void;
 }
 
 interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
-  node: FolderNode | DocumentNode;
+  node: FolderNode | DocumentNode | AttachmentNode;
   parentName: string;
 }
 
@@ -104,8 +118,17 @@ export function buildFolderTree(
     isPublic?: boolean | null;
     shareToken?: string | null;
   }>,
-): (FolderNode | DocumentNode)[] {
-  const rootNodes: (FolderNode | DocumentNode)[] = [];
+  attachments: Array<{
+    id: string;
+    filename: string;
+    url: string;
+    mimeType: string;
+    size: number;
+    documentId?: string | null;
+    projectId?: string | null;
+  }> = [],
+): (FolderNode | DocumentNode | AttachmentNode)[] {
+  const rootNodes: (FolderNode | DocumentNode | AttachmentNode)[] = [];
   const folderMap = new Map<string, FolderNode>();
 
   for (const folder of folders) {
@@ -139,6 +162,21 @@ export function buildFolderTree(
     }
   }
 
+  // Attachments mapping
+  for (const att of attachments) {
+    const attNode: AttachmentNode = {
+      type: 'attachment',
+      id: att.id,
+      name: att.filename,
+      url: att.url,
+      mimeType: att.mimeType,
+      size: att.size,
+      documentId: att.documentId,
+      projectId: att.projectId,
+    };
+    rootNodes.push(attNode);
+  }
+
   return rootNodes;
 }
 
@@ -146,7 +184,7 @@ export function buildFolderTree(
  * Finds the path of folder IDs that contain the given document ID.
  */
 function findFolderParentPath(
-  nodes: (FolderNode | DocumentNode)[],
+  nodes: (FolderNode | DocumentNode | AttachmentNode)[],
   targetDocId: string,
   currentPath: string[] = [],
 ): string[] | null {
@@ -155,7 +193,7 @@ function findFolderParentPath(
       if (node.id === targetDocId) {
         return currentPath;
       }
-    } else {
+    } else if (node.type === 'folder') {
       // Search in children and documents of this folder
       const newPath = [...currentPath, node.id];
       const result = findFolderParentPath(
@@ -198,7 +236,7 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
   return (
     <>
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <RootDropZone>
+        <RootDropZone onDropFiles={props.onDropFiles}>
           <SidebarMenu>
             {treeData.map((node, i) => (
               <TreeNode
@@ -267,13 +305,79 @@ function DragPreview() {
 
 import { Plus } from 'lucide-react';
 
-function RootDropZone({ children }: { children: React.ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({
+function RootDropZone({
+  children,
+  onDropFiles,
+}: {
+  children: React.ReactNode;
+  onDropFiles?: (files: File[]) => void;
+}) {
+  const { setNodeRef, isOver: isDndOver } = useDroppable({
     id: 'root',
     data: { type: 'root' },
   });
+
+  const [isNativeOver, setIsNativeOver] = React.useState(false);
+  const dragCounter = React.useRef(0);
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current = 0;
+    setIsNativeOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      if (onDropFiles) onDropFiles(Array.from(e.dataTransfer.files));
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer.types.includes('Files')) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer.types.includes('Files')) {
+      dragCounter.current += 1;
+      setIsNativeOver(true);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current -= 1;
+    if (dragCounter.current === 0) {
+      setIsNativeOver(false);
+    }
+  };
+
+  const isOver = isDndOver || isNativeOver;
+
   return (
-    <div ref={setNodeRef} className={isOver ? 'bg-muted/40 rounded' : ''}>
+    <div
+      ref={setNodeRef}
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+      className={`min-h-[300px] h-full flex-1 flex flex-col relative rounded-md transition-all duration-200 ${
+        isOver
+          ? 'bg-primary/5 ring-2 ring-primary border-primary border-dashed'
+          : ''
+      }`}
+    >
+      {isNativeOver && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm border-2 border-primary border-dashed rounded-lg">
+          <p className="text-primary font-medium pointer-events-none px-4 py-2 bg-background border rounded-lg shadow-sm">
+            Drop files to upload
+          </p>
+        </div>
+      )}
       {children}
     </div>
   );
@@ -299,6 +403,14 @@ function TreeNode({
       />
     );
   }
+  if (node.type === 'attachment') {
+    return (
+      <AttachmentTreeNode
+        node={node}
+        onSelectAttachment={props.onSelectAttachment}
+      />
+    );
+  }
   return (
     <FolderTreeNode
       node={node}
@@ -306,6 +418,34 @@ function TreeNode({
       expandedFolderIds={expandedFolderIds}
       {...props}
     />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AttachmentTreeNode
+// ---------------------------------------------------------------------------
+
+function AttachmentTreeNode({
+  node,
+  onSelectAttachment,
+}: {
+  node: AttachmentNode;
+  onSelectAttachment?: (id: string) => void;
+}) {
+  return (
+    <SidebarMenuItem>
+      <div className="flex items-center group/item w-full gap-1">
+        <SidebarMenuButton
+          className="flex-1 min-w-0 rounded"
+          onClick={() => {
+            if (onSelectAttachment) onSelectAttachment(node.id);
+          }}
+        >
+          <Paperclip className="h-4 w-4" />
+          <span className="truncate">{node.name || 'Attachment'}</span>
+        </SidebarMenuButton>
+      </div>
+    </SidebarMenuItem>
   );
 }
 
@@ -491,6 +631,15 @@ function FolderTreeNode({
       ref={setRef}
       style={{ opacity: isDragging ? 0.4 : 1 }}
       className={isOver ? 'ring-1 ring-primary rounded' : ''}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          if (sharedProps.onDropFiles)
+            sharedProps.onDropFiles(Array.from(e.dataTransfer.files), node.id);
+        }
+      }}
+      onDragOver={(e) => e.preventDefault()}
       {...listeners}
       {...attributes}
     >

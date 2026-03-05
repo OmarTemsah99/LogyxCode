@@ -12,10 +12,15 @@ import { DocumentGraph } from './entities/document-graph.entity.js';
 import { CreateDocumentInput } from './dto/create-document.input.js';
 import { UpdateDocumentInput } from './dto/update-document.input.js';
 import { RenameDocumentInput } from './dto/rename-document.input.js';
+import { UploadsService } from '../uploads/uploads.service.js';
+import { extractImageUrls } from '../lib/extract-image-urls.js';
 
 @Resolver(() => Document)
 export class DocumentsResolver {
-  constructor(private readonly documentsService: DocumentsService) {}
+  constructor(
+    private readonly documentsService: DocumentsService,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   @UseGuards(AuthGuard)
   @Mutation(() => Document)
@@ -76,10 +81,21 @@ export class DocumentsResolver {
       throw new Error('Unauthorized: You can only update your own documents');
     }
 
-    return this.documentsService.updateDocument({
+    const updatedDocument = await this.documentsService.updateDocument({
       where: { id: updateDocumentInput.id },
       data: updateDocumentInput,
     });
+
+    if (updateDocumentInput.content) {
+      const currentUrls = extractImageUrls(updateDocumentInput.content);
+      await this.uploadsService.cleanupOrphanedEditorUploads(
+        session.user.id,
+        updatedDocument.id,
+        currentUrls,
+      );
+    }
+
+    return updatedDocument;
   }
 
   @UseGuards(AuthGuard)

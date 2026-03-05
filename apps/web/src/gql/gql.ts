@@ -24,7 +24,7 @@ type Documents = {
     "query GetMyFolders($projectId: String!) {\n  myFolders(projectId: $projectId) {\n    id\n    name\n    authorId\n    projectId\n    parentId\n    createdAt\n    updatedAt\n  }\n}\n\nquery GetFolder($id: String!) {\n  folder(id: $id) {\n    id\n    name\n    authorId\n    projectId\n    parentId\n    createdAt\n    updatedAt\n  }\n}": typeof types.GetMyFoldersDocument,
     "query GetMyProjects {\n  myProjects {\n    id\n    name\n    authorId\n    createdAt\n    updatedAt\n  }\n}\n\nquery GetProject($id: String!) {\n  project(id: $id) {\n    id\n    name\n    authorId\n    createdAt\n    updatedAt\n  }\n}": typeof types.GetMyProjectsDocument,
     "query GetDeletedDocuments {\n  deletedDocuments {\n    id\n    name\n    deletedAt\n    author {\n      id\n      name\n      email\n    }\n  }\n}\n\nquery GetDeletedFolders {\n  deletedFolders {\n    id\n    name\n    deletedAt\n    author {\n      id\n      name\n      email\n    }\n  }\n}\n\nquery GetDeletedProjects {\n  deletedProjects {\n    id\n    name\n    deletedAt\n    author {\n      id\n      name\n      email\n    }\n  }\n}": typeof types.GetDeletedDocumentsDocument,
-    "query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}": typeof types.DocumentAttachmentsDocument,
+    "query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}\n\nquery ProjectAttachments($projectId: ID!) {\n  projectAttachments(projectId: $projectId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}": typeof types.DocumentAttachmentsDocument,
 };
 const documents: Documents = {
     "mutation ToggleBookmark($documentId: String!) {\n  toggleBookmark(documentId: $documentId)\n}": types.ToggleBookmarkDocument,
@@ -37,7 +37,7 @@ const documents: Documents = {
     "query GetMyFolders($projectId: String!) {\n  myFolders(projectId: $projectId) {\n    id\n    name\n    authorId\n    projectId\n    parentId\n    createdAt\n    updatedAt\n  }\n}\n\nquery GetFolder($id: String!) {\n  folder(id: $id) {\n    id\n    name\n    authorId\n    projectId\n    parentId\n    createdAt\n    updatedAt\n  }\n}": types.GetMyFoldersDocument,
     "query GetMyProjects {\n  myProjects {\n    id\n    name\n    authorId\n    createdAt\n    updatedAt\n  }\n}\n\nquery GetProject($id: String!) {\n  project(id: $id) {\n    id\n    name\n    authorId\n    createdAt\n    updatedAt\n  }\n}": types.GetMyProjectsDocument,
     "query GetDeletedDocuments {\n  deletedDocuments {\n    id\n    name\n    deletedAt\n    author {\n      id\n      name\n      email\n    }\n  }\n}\n\nquery GetDeletedFolders {\n  deletedFolders {\n    id\n    name\n    deletedAt\n    author {\n      id\n      name\n      email\n    }\n  }\n}\n\nquery GetDeletedProjects {\n  deletedProjects {\n    id\n    name\n    deletedAt\n    author {\n      id\n      name\n      email\n    }\n  }\n}": types.GetDeletedDocumentsDocument,
-    "query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}": types.DocumentAttachmentsDocument,
+    "query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}\n\nquery ProjectAttachments($projectId: ID!) {\n  projectAttachments(projectId: $projectId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}": types.DocumentAttachmentsDocument,
 };
 
 /**
@@ -97,7 +97,7 @@ export function graphql(source: "query GetDeletedDocuments {\n  deletedDocuments
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}"): (typeof documents)["query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}"];
+export function graphql(source: "query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}\n\nquery ProjectAttachments($projectId: ID!) {\n  projectAttachments(projectId: $projectId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}"): (typeof documents)["query DocumentAttachments($documentId: ID!) {\n  documentAttachments(documentId: $documentId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}\n\nquery ProjectAttachments($projectId: ID!) {\n  projectAttachments(projectId: $projectId) {\n    id\n    url\n    filename\n    mimeType\n    size\n    type\n    createdAt\n  }\n}"];
 
 export function graphql(source: string) {
   return (documents as any)[source] ?? {};

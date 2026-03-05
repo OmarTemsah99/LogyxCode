@@ -16,12 +16,19 @@ import { ProjectsModule } from './projects/projects.module.js';
 import { FoldersModule } from './folders/folders.module.js';
 import GraphQLJSON from 'graphql-type-json';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { BookmarksModule } from './bookmarks/bookmarks.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 20,
+      },
+    ]),
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
       autoSchemaFile: join(process.cwd(), 'src/schema.gql'),

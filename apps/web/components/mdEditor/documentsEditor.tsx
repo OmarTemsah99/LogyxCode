@@ -393,6 +393,7 @@ const DocumentsEditor = ({
                     latestLinksRef.current = links;
                   }}
                   projectId={projectId}
+                  documentId={selectedDocument.id}
                 />
               </div>
             </ScrollArea>
