@@ -184,14 +184,15 @@ enum UploadContext {
 }
 
 model Upload {
-  id       String        @id @default(cuid())
-  key      String        @unique // Supabase storage path e.g. "abc123/uuid.jpg"
-  url      String // Public Supabase CDN URL
-  filename String
-  mimeType String
-  size     Int // bytes
-  type     UploadType
-  context  UploadContext
+  id        String        @id @default(cuid())
+  key       String        @unique // Supabase storage path e.g. "abc123/uuid.jpg"
+  url       String // Public Supabase CDN URL
+  filename  String
+  mimeType  String
+  size      Int // bytes
+  deletedAt DateTime? // null = active, set = soft-deleted
+  type      UploadType
+  context   UploadContext
 
   uploadedBy String
   user       User   @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)

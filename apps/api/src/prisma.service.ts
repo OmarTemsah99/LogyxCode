@@ -55,6 +55,7 @@ export class PrismaService
 
     super({
       adapter,
+      // TODO: remove this in production
       log: ['query', 'error', 'warn'],
     });
 
