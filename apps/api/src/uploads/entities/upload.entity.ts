@@ -1,5 +1,6 @@
 import { ObjectType, Field, ID, Int, registerEnumType } from '@nestjs/graphql';
 import { UploadType, UploadContext } from '@prisma/client';
+import { User } from '../../users/entities/user.entity.js';
 
 registerEnumType(UploadType, { name: 'UploadType' });
 registerEnumType(UploadContext, { name: 'UploadContext' });
@@ -26,4 +27,11 @@ export class Upload {
   @Field({ nullable: true }) projectId?: string;
   @Field({ nullable: true }) folderId?: string;
   @Field() createdAt: Date;
+
+  @Field(() => Date, { nullable: true })
+  deletedAt?: Date;
+
+  // Returning the user who uploaded it
+  @Field(() => User)
+  user: User;
 }

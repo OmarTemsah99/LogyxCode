@@ -60,3 +60,7 @@ mutation UpdateUpload($input: UpdateUploadInput!) {
     context
   }
 }
+
+mutation RestoreUpload($id: ID!) {
+  restoreUpload(id: $id)
+}

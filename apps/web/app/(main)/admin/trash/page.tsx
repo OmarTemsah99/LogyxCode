@@ -10,6 +10,10 @@ import {
   FileText,
   FolderIcon,
   LayoutGrid,
+  ImageIcon,
+  Film,
+  FileIcon,
+  UploadCloud,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
@@ -18,9 +22,11 @@ import {
   GetDeletedDocumentsDocument,
   GetDeletedFoldersDocument,
   GetDeletedProjectsDocument,
+  GetDeletedUploadsDocument,
   RestoreDocumentDocument,
   RestoreFolderDocument,
   RestoreProjectDocument,
+  RestoreUploadDocument,
   GetMyProjectsDocument,
   GetMyFoldersDocument,
   GetMyDocumentsDocument,
@@ -43,17 +49,25 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 interface TrashItem {
   id: string;
-  name: string;
+  name?: string;
+  filename?: string;
   deletedAt: Date | string | null;
   author?: {
     id: string;
     name?: string | null;
     email: string;
   } | null;
+  user?: {
+    id: string;
+    name?: string | null;
+    email: string;
+  } | null;
+  type?: string;
 }
 
 export default function TrashPage() {
   const [search, setSearch] = React.useState('');
+  const [activeTab, setActiveTab] = React.useState('documents');
 
   // Queries
   const { data: docsData, loading: docsLoading } = useQuery(
@@ -64,6 +78,9 @@ export default function TrashPage() {
   );
   const { data: projectsData, loading: projectsLoading } = useQuery(
     GetDeletedProjectsDocument,
+  );
+  const { data: uploadsData, loading: uploadsLoading } = useQuery(
+    GetDeletedUploadsDocument,
   );
 
   // Mutations
@@ -76,16 +93,20 @@ export default function TrashPage() {
   const [restoreProject] = useMutation(RestoreProjectDocument, {
     refetchQueries: [GetDeletedProjectsDocument, GetMyProjectsDocument],
   });
+  const [restoreUploadDoc] = useMutation(RestoreUploadDocument, {
+    refetchQueries: [GetDeletedUploadsDocument],
+  });
 
   const handleRestore = async (
     id: string,
     name: string,
-    type: 'document' | 'folder' | 'project',
+    type: 'document' | 'folder' | 'project' | 'upload',
   ) => {
     try {
       if (type === 'document') await restoreDoc({ variables: { id } });
       else if (type === 'folder') await restoreFolder({ variables: { id } });
       else if (type === 'project') await restoreProject({ variables: { id } });
+      else if (type === 'upload') await restoreUploadDoc({ variables: { id } });
 
       toast.success(`${type} "${name}" restored successfully`);
     } catch (err) {
@@ -97,15 +118,18 @@ export default function TrashPage() {
   const docs = docsData?.deletedDocuments ?? [];
   const folders = foldersData?.deletedFolders ?? [];
   const projects = projectsData?.deletedProjects ?? [];
+  const uploadsItems = uploadsData?.deletedUploads ?? [];
 
   const filterItems = (items: TrashItem[]) =>
     items.filter((item) =>
-      item.name?.toLowerCase().includes(search.toLowerCase()),
+      (item.name || item.filename || '')
+        ?.toLowerCase()
+        .includes(search.toLowerCase()),
     );
 
   const renderTable = (
     items: TrashItem[],
-    type: 'document' | 'folder' | 'project',
+    type: 'document' | 'folder' | 'project' | 'upload',
     isLoading: boolean,
   ) => {
     if (isLoading) {
@@ -126,7 +150,8 @@ export default function TrashPage() {
           <Trash2 className="h-12 w-12 mb-4 opacity-20" />
           <p className="text-lg font-medium">Trash is empty</p>
           <p className="text-sm">
-            Items you delete will show up here for 7 days.
+            Items you delete will show up here. Documents, folders, and projects
+            for 7 days, and uploads for 3 days.
           </p>
         </div>
       );
@@ -157,18 +182,26 @@ export default function TrashPage() {
                     {type === 'project' && (
                       <LayoutGrid className="h-4 w-4 text-purple-500" />
                     )}
+                    {type === 'upload' &&
+                      (item.type === 'IMAGE' ? (
+                        <ImageIcon className="h-4 w-4 text-pink-500" />
+                      ) : item.type === 'VIDEO' ? (
+                        <Film className="h-4 w-4 text-red-500" />
+                      ) : (
+                        <FileIcon className="h-4 w-4 text-gray-500" />
+                      ))}
                     <span className="truncate max-w-[200px] sm:max-w-md">
-                      {item.name}
+                      {item.name || item.filename}
                     </span>
                   </div>
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-col">
                     <span className="text-sm">
-                      {item.author?.name || 'Unknown'}
+                      {item.author?.name || item.user?.name || 'Unknown'}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {item.author?.email}
+                      {item.author?.email || item.user?.email}
                     </span>
                   </div>
                 </TableCell>
@@ -189,7 +222,13 @@ export default function TrashPage() {
                     variant="ghost"
                     size="sm"
                     className="hover:bg-primary/10 hover:text-primary transition-colors gap-2"
-                    onClick={() => handleRestore(item.id, item.name, type)}
+                    onClick={() =>
+                      handleRestore(
+                        item.id,
+                        item.name || item.filename || 'Item',
+                        type,
+                      )
+                    }
                   >
                     <RotateCcw className="h-4 w-4" />
                     <span className="hidden sm:inline">Restore</span>
@@ -209,8 +248,8 @@ export default function TrashPage() {
         <div className="space-y-1">
           <h2 className="text-3xl font-bold tracking-tight">Trash Bin</h2>
           <p className="text-muted-foreground">
-            Manage your recently deleted docs, folders, and projects. Items are
-            permanently purged after 7 days.
+            Manage your recently deleted docs, folders, projects, and uploads.
+            Items are permanently purged after their retention period.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -218,7 +257,7 @@ export default function TrashPage() {
             variant="outline"
             className="px-3 py-1 font-medium bg-muted/50"
           >
-            Retention: 7 Days
+            Retention: {activeTab === 'uploads' ? '3 Days' : '7 Days'}
           </Badge>
         </div>
       </div>
@@ -235,7 +274,11 @@ export default function TrashPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="documents" className="space-y-6">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="space-y-6"
+      >
         <TabsList className="bg-muted p-1 rounded-lg">
           <TabsTrigger
             value="documents"
@@ -276,6 +319,19 @@ export default function TrashPage() {
               {projects.length}
             </Badge>
           </TabsTrigger>
+          <TabsTrigger
+            value="uploads"
+            className="flex items-center gap-2 rounded-md transition-all px-6 py-2"
+          >
+            <UploadCloud className="h-4 w-4" />
+            Uploads
+            <Badge
+              variant="secondary"
+              className="ml-1 h-5 min-w-[20px] px-1 hover:bg-transparent"
+            >
+              {uploadsItems.length}
+            </Badge>
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent
@@ -295,6 +351,12 @@ export default function TrashPage() {
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           {renderTable(projects, 'project', projectsLoading)}
+        </TabsContent>
+        <TabsContent
+          value="uploads"
+          className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          {renderTable(uploadsItems, 'upload', uploadsLoading)}
         </TabsContent>
       </Tabs>
     </div>

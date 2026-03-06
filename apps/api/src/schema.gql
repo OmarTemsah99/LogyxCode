@@ -116,6 +116,7 @@ type Mutation {
   purgeExpiredDocuments: Int!
   purgeExpiredFolders: Int!
   purgeExpiredProjects: Int!
+  purgeExpiredUploads: Int!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
   removeProject(id: String!): Project!
@@ -126,6 +127,7 @@ type Mutation {
   restoreDocument(id: String!): Document!
   restoreFolder(id: String!): Folder!
   restoreProject(id: String!): Project!
+  restoreUpload(id: ID!): Boolean!
   revokeShareLink(id: String!): Boolean!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   toggleBookmark(documentId: String!): Boolean!
@@ -156,6 +158,7 @@ type Query {
   deletedDocuments: [Document!]!
   deletedFolders: [Folder!]!
   deletedProjects: [Project!]!
+  deletedUploads: [Upload!]!
   document(id: String!): Document!
   documentAttachments(documentId: ID!): [Upload!]!
   documentBacklinks(documentId: String!): [Document!]!
@@ -233,6 +236,7 @@ input UpdateUserInput {
 type Upload {
   context: UploadContext!
   createdAt: DateTime!
+  deletedAt: DateTime
   documentId: String
   filename: String!
   folderId: String
@@ -244,6 +248,7 @@ type Upload {
   type: UploadType!
   uploadedBy: String!
   url: String!
+  user: User!
 }
 
 enum UploadContext {

@@ -183,22 +183,85 @@ export class UploadsService {
     if (upload.uploadedBy !== userId)
       throw new ForbiddenException('Unauthorized');
 
-    const bucket = BUCKET_MAP[upload.context];
-    const { error } = await this.supabase.storage
-      .from(bucket)
-      .remove([upload.key as string]);
-
-    if (error) {
-      throw new BadRequestException(
-        `Failed to delete file from storage: ${error.message}`,
-      );
-    }
-
-    await this.prisma.upload.delete({
+    // Soft delete: Do not remove from Supabase yet, just set deletedAt
+    await this.prisma.upload.update({
       where: { id },
+      data: { deletedAt: new Date() },
     });
 
     return true;
+  }
+
+  async restoreUpload(userId: string, id: string) {
+    const upload = await this.prisma.upload.findUnique({
+      where: { id },
+    });
+
+    if (!upload) throw new NotFoundException('Upload not found');
+    if (upload.uploadedBy !== userId)
+      throw new ForbiddenException('Unauthorized');
+
+    await this.prisma.upload.update({
+      where: { id },
+      data: { deletedAt: null },
+    });
+
+    return true;
+  }
+
+  async deletedUploads() {
+    const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    return this.prisma.upload.findMany({
+      where: {
+        deletedAt: { not: null, gte: cutoff },
+      },
+      orderBy: { deletedAt: 'desc' },
+      include: { user: true },
+    });
+  }
+
+  // Purge uploads older than 3 days (call from a cron job)
+  async purgeExpiredUploads(): Promise<number> {
+    const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+
+    const expiredUploads = await this.prisma.upload.findMany({
+      where: {
+        deletedAt: {
+          lte: cutoff,
+        },
+      },
+    });
+
+    if (expiredUploads.length === 0) return 0;
+
+    // Remove from Supabase
+    for (const upload of expiredUploads) {
+      if (upload.key && upload.context) {
+        const bucket = BUCKET_MAP[upload.context];
+        if (bucket) {
+          const { error } = await this.supabase.storage
+            .from(bucket)
+            .remove([upload.key]);
+          if (error) {
+            console.error(
+              `Failed to delete expired upload ${upload.key} from storage:`,
+              error,
+            );
+          }
+        }
+      }
+    }
+
+    // Remove from DB
+    const { count } = await this.prisma.upload.deleteMany({
+      where: {
+        deletedAt: {
+          lte: cutoff,
+        },
+      },
+    });
+
+    return count;
   }
 
   async documentAttachments(documentId: string) {
@@ -206,6 +269,7 @@ export class UploadsService {
       where: {
         documentId,
         context: UploadContext.DOCUMENT_ATTACHMENT,
+        deletedAt: null,
       },
       orderBy: {
         createdAt: 'desc',
@@ -218,6 +282,7 @@ export class UploadsService {
       where: {
         projectId,
         context: UploadContext.DOCUMENT_ATTACHMENT,
+        deletedAt: null,
       },
       orderBy: {
         createdAt: 'desc',

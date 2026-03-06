@@ -36,3 +36,20 @@ query GetDeletedProjects {
     }
   }
 }
+
+query GetDeletedUploads {
+  deletedUploads {
+    id
+    filename
+    mimeType
+    size
+    type
+    context
+    deletedAt
+    user {
+      id
+      name
+      email
+    }
+  }
+}

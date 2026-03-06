@@ -77,6 +77,28 @@ export class UploadsResolver {
   }
 
   @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  restoreUpload(
+    @Session() session: UserSession,
+    @Args('id', { type: () => ID }) id: string,
+  ) {
+    return this.uploadsService.restoreUpload(session.user.id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Upload], { name: 'deletedUploads' })
+  async deletedUploads() {
+    // Admin-only in production
+    return this.uploadsService.deletedUploads();
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Int)
+  async purgeExpiredUploads() {
+    return this.uploadsService.purgeExpiredUploads();
+  }
+
+  @UseGuards(AuthGuard)
   @Query(() => [Upload], { name: 'documentAttachments' })
   async documentAttachments(
     @Session() session: UserSession,
