@@ -12,14 +12,19 @@ import { DocumentGraph } from './entities/document-graph.entity.js';
 import { CreateDocumentInput } from './dto/create-document.input.js';
 import { UpdateDocumentInput } from './dto/update-document.input.js';
 import { RenameDocumentInput } from './dto/rename-document.input.js';
+import { ReorderDocumentInput } from './dto/reorder-document.input.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+import { PrismaService } from '../prisma.service.js';
 import { extractImageUrls } from '../lib/extract-image-urls.js';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { pubSub } from './document-events.resolver.js';
 
 @Resolver(() => Document)
 export class DocumentsResolver {
   constructor(
     private readonly documentsService: DocumentsService,
     private readonly uploadsService: UploadsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @UseGuards(AuthGuard)
@@ -34,16 +39,16 @@ export class DocumentsResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, WorkspaceGuard)
   @Query(() => [Document], { name: 'myDocuments' })
   findMyDocuments(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
     @Args('projectId', { type: () => String, nullable: true })
     projectId: string,
-    @Session() session: UserSession,
   ) {
     return this.documentsService.documents({
       where: {
-        authorId: session.user.id,
+        project: { organizationId: workspaceId },
         projectId: projectId || undefined,
       },
       orderBy: { createdAt: 'desc' },
@@ -68,18 +73,7 @@ export class DocumentsResolver {
     @Args('updateDocumentInput') updateDocumentInput: UpdateDocumentInput,
     @Session() session: UserSession,
   ) {
-    // Verify ownership
-    const document = await this.documentsService.document({
-      id: updateDocumentInput.id,
-    });
-
-    if (!document) {
-      throw new Error('Document not found');
-    }
-
-    if (document.authorId !== session.user.id) {
-      throw new Error('Unauthorized: You can only update your own documents');
-    }
+    await this.assertCanEditDocument(updateDocumentInput.id, session.user.id);
 
     const updatedDocument = await this.documentsService.updateDocument({
       where: { id: updateDocumentInput.id },
@@ -95,6 +89,13 @@ export class DocumentsResolver {
       );
     }
 
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: updatedDocument.id,
+        updatedBy: session.user.id,
+      },
+    });
+
     return updatedDocument;
   }
 
@@ -104,17 +105,56 @@ export class DocumentsResolver {
     @Args('renameDocumentInput') renameDocumentInput: RenameDocumentInput,
     @Session() session: UserSession,
   ) {
-    const document = await this.documentsService.document({
-      id: renameDocumentInput.id,
-    });
-
-    if (!document) throw new Error('Document not found');
-    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    await this.assertCanEditDocument(renameDocumentInput.id, session.user.id);
 
     return this.documentsService.updateDocument({
       where: { id: renameDocumentInput.id },
       data: { name: renameDocumentInput.name },
     });
+  }
+
+  @UseGuards(AuthGuard, WorkspaceGuard)
+  @Mutation(() => [Document])
+  async reorderDocuments(
+    @Args('input', { type: () => [ReorderDocumentInput] })
+    input: ReorderDocumentInput[],
+    @Session() session: UserSession,
+  ) {
+    // Admin checks or simple scope checks should happen here depending on requirements
+    // For now we assume they have the right to reorder if it's in their workspace
+    console.log('Reordering documents', input);
+    return [];
+  }
+
+  private async assertCanEditDocument(documentId: string, userId: string) {
+    const document = await this.prisma.document.findUnique({
+      where: { id: documentId },
+      include: { project: true },
+    });
+
+    if (!document) {
+      throw new Error('Document not found');
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: document.project.organizationId,
+        userId: userId,
+      },
+    });
+
+    if (!member) {
+      throw new Error('Unauthorized: You are not a member of this workspace');
+    }
+
+    // RBAC: strict role checking
+    if (member.role === 'member' && document.authorId !== userId) {
+      throw new Error(
+        'Unauthorized: Members can only update their own documents',
+      );
+    }
+
+    return document;
   }
 
   @UseGuards(AuthGuard)
@@ -123,16 +163,7 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    // Verify ownership
-    const document = await this.documentsService.document({ id });
-
-    if (!document) {
-      throw new Error('Document not found');
-    }
-
-    if (document.authorId !== session.user.id) {
-      throw new Error('Unauthorized: You can only delete your own documents');
-    }
+    await this.assertCanEditDocument(id, session.user.id);
 
     return this.documentsService.deleteDocument({ id });
   }
@@ -143,18 +174,17 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    // TODO: In production, check for admin role here
-    const document = await this.documentsService.document({ id }, true);
-    if (!document) throw new Error('Document not found');
-    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    await this.assertCanEditDocument(id, session.user.id);
+
     return this.documentsService.restoreDocument({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, WorkspaceGuard)
   @Query(() => [Document], { name: 'deletedDocuments' })
-  async deletedDocuments() {
-    // Admin-only in production
-    return this.documentsService.deletedDocuments();
+  async deletedDocuments(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+  ) {
+    return this.documentsService.deletedDocuments(workspaceId);
   }
 
   @UseGuards(AuthGuard)
@@ -185,13 +215,13 @@ export class DocumentsResolver {
     return true;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, WorkspaceGuard)
   @Query(() => DocumentGraph, { name: 'documentGraph' })
   async documentGraph(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
     @Args('projectId', { type: () => String }) projectId: string,
   ) {
-    // Basic auth check can go here (check if user has access to project)
-    return this.documentsService.getDocumentGraph(projectId);
+    return this.documentsService.getDocumentGraph(projectId, workspaceId);
   }
 
   @UseGuards(AuthGuard)

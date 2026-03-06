@@ -1,8 +1,9 @@
-query GetMyProjects {
-  myProjects {
+query GetMyProjects($workspaceId: String!) {
+  myProjects(workspaceId: $workspaceId) {
     id
     name
     authorId
+    organizationId
     createdAt
     updatedAt
   }
@@ -13,6 +14,7 @@ query GetProject($id: String!) {
     id
     name
     authorId
+    organizationId
     createdAt
     updatedAt
   }

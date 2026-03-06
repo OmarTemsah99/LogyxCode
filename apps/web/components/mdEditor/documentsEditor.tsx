@@ -20,13 +20,18 @@ import {
   RenameDocumentDocument,
   SyncDocumentLinksDocument,
   UpdateDocumentDocument,
+  DocumentUpdatedDocument,
+  GetWorkspaceMembersDocument,
 } from '@/src/gql/graphql';
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
 import { Block, PartialBlock } from '@blocknote/core';
 import { FileText, Plus, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DynamicEditor from './DynamicEditor';
+import { useSession } from '@/lib/auth-client';
+import { useWorkspace } from '@/components/workspace-context';
+import { toast } from 'sonner';
 
 /**
  * @interface Document
@@ -71,6 +76,8 @@ const DocumentsEditor = ({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setActiveDocumentId, setActiveDocumentName } = useActiveDocument();
+  const { data: session } = useSession();
+  const { workspaceId } = useWorkspace();
 
   // Fetch document data from GraphQL
   const { data: docData, loading: docLoading } = useQuery(GetDocumentDocument, {
@@ -84,6 +91,16 @@ const DocumentsEditor = ({
   const [updateDocument] = useMutation(UpdateDocumentDocument);
   const [renameDocument] = useMutation(RenameDocumentDocument);
   const [syncDocumentLinks] = useMutation(SyncDocumentLinksDocument);
+
+  // Workspace Role for RBAC
+  const { data: membersData } = useQuery(GetWorkspaceMembersDocument, {
+    variables: { workspaceId: workspaceId ?? '' },
+    skip: !workspaceId,
+  });
+
+  const currentMember = membersData?.workspaceMembers?.find(
+    (m) => m.userId === session?.user?.id,
+  );
 
   // Component State
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(
@@ -99,6 +116,31 @@ const DocumentsEditor = ({
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const latestBlocksRef = useRef<Block[]>([]);
   const latestLinksRef = useRef<string[]>([]);
+
+  // Derived RBAC state
+  const isReadOnly =
+    currentMember?.role === 'member' &&
+    selectedDocument &&
+    selectedDocument.authorId !== session?.user?.id;
+
+  // Live Collaboration Subscription
+  useSubscription(DocumentUpdatedDocument, {
+    variables: { documentId: documentId ?? '' },
+    skip: !documentId || !session?.user?.id,
+    onData: ({ data }) => {
+      const event = data.data?.documentUpdated;
+      if (event && event.updatedBy !== session?.user?.id) {
+        toast.info('Document updated remotely', {
+          description: 'A teammate made changes. Click to refresh.',
+          action: {
+            label: 'Refresh',
+            onClick: () => window.location.reload(),
+          },
+          duration: 10000,
+        });
+      }
+    },
+  });
 
   /**
    * Effect: Load editor width from localStorage on mount.
@@ -162,7 +204,7 @@ const DocumentsEditor = ({
    */
   const handleSave = useCallback(
     async (blocks: Block[], markdown: string) => {
-      if (!selectedDocument) return;
+      if (!selectedDocument || isReadOnly) return;
       setSaveStatus('saving');
       try {
         // Run update and sync in parallel
@@ -190,7 +232,13 @@ const DocumentsEditor = ({
         setSaveStatus('unsaved');
       }
     },
-    [selectedDocument, updateDocument, syncDocumentLinks, projectId],
+    [
+      selectedDocument,
+      updateDocument,
+      syncDocumentLinks,
+      projectId,
+      isReadOnly,
+    ],
   );
 
   /**
@@ -198,6 +246,7 @@ const DocumentsEditor = ({
    */
   const handleEditorChange = useCallback(
     (blocks: Block[], markdown: string) => {
+      if (isReadOnly) return;
       latestBlocksRef.current = blocks;
       setSaveStatus('unsaved');
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
@@ -206,7 +255,7 @@ const DocumentsEditor = ({
         AUTOSAVE_DELAY_MS,
       );
     },
-    [handleSave],
+    [handleSave, isReadOnly],
   );
 
   /**
@@ -374,27 +423,40 @@ const DocumentsEditor = ({
                     : { maxWidth: `${editorWidth}px`, width: '100%' }
                 }
               >
-                {/* Title */}
+                {/* Input fields disabled if readonly */}
                 <Input
                   type="text"
                   value={docName}
                   onChange={(e) => setDocName(e.target.value)}
                   onBlur={handleRename}
-                  className="w-full bg-transparent border-none block mb-6 text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none"
-                  placeholder="Untitled"
+                  disabled={isReadOnly as boolean}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className={`w-full bg-transparent border-none block text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none ${isReadOnly ? 'opacity-80' : ''}`}
+                  placeholder="Document Title"
                 />
 
-                {/* BlockNote Editor */}
-                <DynamicEditor
-                  key={selectedDocument.id}
-                  initialContent={initialContent}
-                  onChange={handleEditorChange}
-                  onLinksChange={(links) => {
-                    latestLinksRef.current = links;
-                  }}
-                  projectId={projectId}
-                  documentId={selectedDocument.id}
-                />
+                <div className="flex-1 w-full max-w-4xl mx-auto py-8 px-4 h-full relative cursor-text">
+                  {isReadOnly && (
+                    <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
+                      View Only
+                    </div>
+                  )}
+                  <DynamicEditor
+                    key={selectedDocument.id}
+                    initialContent={initialContent}
+                    onChange={handleEditorChange}
+                    onLinksChange={(links) => {
+                      if (!isReadOnly) latestLinksRef.current = links;
+                    }}
+                    editable={!isReadOnly}
+                    projectId={projectId}
+                    documentId={selectedDocument.id}
+                  />
+                </div>
               </div>
             </ScrollArea>
           </div>

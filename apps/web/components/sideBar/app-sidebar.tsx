@@ -35,6 +35,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  SidebarHeader,
 } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/lib/auth-client';
@@ -65,8 +66,10 @@ import { ExportShareDialog } from '../export-share-dialog';
 import { Button } from '../ui/button';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
+import { WorkspaceSwitcher } from './workspace-switcher';
 import { FileSearchDialog } from '../file-search-dialog';
 import { useEffect, useMemo, useState } from 'react';
+import { useWorkspace } from '@/components/workspace-context';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -148,6 +151,7 @@ function capitalizeFirst(str: string) {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: session } = useSession();
+  const { workspaceId } = useWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -169,6 +173,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const { data: projectsData, loading: projectsLoading } = useQuery(
     GetMyProjectsDocument,
+    {
+      variables: { workspaceId: workspaceId ?? '' },
+      skip: !workspaceId,
+    },
   );
 
   const { data: foldersData, loading: foldersLoading } = useQuery(
@@ -182,8 +190,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: documentsData, loading: documentsLoading } = useQuery(
     GetMyDocumentsDocument,
     {
-      variables: { projectId: currentProjectId },
-      skip: !currentProjectId,
+      variables: {
+        workspaceId: workspaceId ?? '',
+        projectId: currentProjectId,
+      },
+      skip: !currentProjectId || !workspaceId,
     },
   );
 
@@ -205,7 +216,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   // ── Mutations ─────────────────────────────────────────────────────────────
 
-  const projectRefetch = [{ query: GetMyProjectsDocument }];
+  const projectRefetch = [
+    {
+      query: GetMyProjectsDocument,
+      variables: { workspaceId: workspaceId ?? '' },
+    },
+  ];
   const folderRefetch = [
     {
       query: GetMyFoldersDocument,
@@ -215,7 +231,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const documentRefetch = [
     {
       query: GetMyDocumentsDocument,
-      variables: { projectId: currentProjectId ?? '' },
+      variables: {
+        workspaceId: workspaceId ?? '',
+        projectId: currentProjectId ?? '',
+      },
     },
   ];
 
@@ -468,7 +487,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setIsModalLoading(true);
     try {
       if (type === 'project') {
-        await createProject({ variables: { createProjectInput: { name } } });
+        await createProject({
+          variables: {
+            createProjectInput: { name, workspaceId: workspaceId ?? '' },
+          },
+        });
       } else if (type === 'folder' && currentProjectId) {
         await createFolder({
           variables: {
@@ -691,6 +714,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         className="top-(--header-height) h-[calc(100svh-var(--header-height))]!"
         {...props}
       >
+        <SidebarHeader>
+          <WorkspaceSwitcher />
+        </SidebarHeader>
         <SidebarContent>
           {/* Projects section */}
           <SidebarGroup className="gap-2">

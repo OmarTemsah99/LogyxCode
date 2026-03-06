@@ -19,6 +19,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { BookmarksModule } from './bookmarks/bookmarks.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
+import { OrganizationsModule } from './organizations/organizations.module.js';
 
 @Module({
   imports: [
@@ -39,6 +40,9 @@ import { UploadsModule } from './uploads/uploads.module.js';
       playground: false,
       plugins: [ApolloServerPluginLandingPageLocalDefault()],
       context: ({ req, res }) => ({ req, res }),
+      subscriptions: {
+        'graphql-ws': true,
+      },
     }),
     UsersModule,
     PrismaModule,
@@ -49,6 +53,7 @@ import { UploadsModule } from './uploads/uploads.module.js';
     FoldersModule,
     BookmarksModule,
     UploadsModule,
+    OrganizationsModule,
   ],
   providers: [AppService, AppResolver],
 })

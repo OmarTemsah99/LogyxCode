@@ -20,12 +20,15 @@ import {
 } from '@/src/gql/graphql';
 import { useActiveDocument } from '@/components/active-document-context';
 import { ModeToggle } from '../ui/ModeToggle';
+import { useWorkspace } from '@/components/workspace-context';
+import { InvitationsDropdown } from '@/components/invitations-dropdown';
 
 export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
   const searchParams = useSearchParams();
 
   const currentProjectId = searchParams.get('projectId');
+  const { workspaceId } = useWorkspace();
   const currentFolderId = searchParams.get('folderId');
   const urlDocumentId = searchParams.get('documentId');
   const splitDocumentId = searchParams.get('splitDocumentId');
@@ -39,7 +42,10 @@ export function SiteHeader() {
     currentDocumentId = activeDocumentId;
   }
 
-  const { data: projectsData } = useQuery(GetMyProjectsDocument);
+  const { data: projectsData } = useQuery(GetMyProjectsDocument, {
+    variables: { workspaceId: workspaceId ?? '' },
+    skip: !workspaceId,
+  });
 
   const { data: foldersData } = useQuery(GetMyFoldersDocument, {
     variables: { projectId: currentProjectId ?? '' },
@@ -47,8 +53,8 @@ export function SiteHeader() {
   });
 
   const { data: documentsData } = useQuery(GetMyDocumentsDocument, {
-    variables: { projectId: currentProjectId },
-    skip: !currentProjectId,
+    variables: { workspaceId: workspaceId ?? '', projectId: currentProjectId },
+    skip: !currentProjectId || !workspaceId,
   });
 
   const projects = projectsData?.myProjects ?? [];
@@ -128,7 +134,10 @@ export function SiteHeader() {
               )}
             </BreadcrumbList>
           </Breadcrumb>
-          <ModeToggle />
+          <div className="flex items-center gap-2">
+            <InvitationsDropdown />
+            <ModeToggle />
+          </div>
         </div>
       </div>
     </header>

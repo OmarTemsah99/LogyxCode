@@ -6,6 +6,7 @@ import { ForceGraphMethods } from 'react-force-graph-2d';
 import dynamic from 'next/dynamic';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useTheme } from 'next-themes';
+import { useWorkspace } from '@/components/workspace-context';
 
 /**
  * Dynamically import ForceGraph2D to prevent SSR (Server-Side Rendering) issues,
@@ -43,10 +44,11 @@ export default function DocumentGraphView({
   projectId,
   onSelectDocument,
 }: DocumentGraphViewProps) {
+  const { workspaceId } = useWorkspace();
   /** GraphQL query to fetch nodes and edges */
   const { data, loading } = useQuery(DocumentGraphDocument, {
-    variables: { projectId: projectId || '' },
-    skip: !projectId,
+    variables: { workspaceId: workspaceId ?? '', projectId: projectId || '' },
+    skip: !projectId || !workspaceId,
   });
 
   const { theme, resolvedTheme } = useTheme();

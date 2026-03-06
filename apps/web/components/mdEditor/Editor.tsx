@@ -27,6 +27,7 @@ import { extractDocumentLinks } from '../../lib/extract-document-links';
 import { GetMyDocumentsDocument, UploadContext } from '@/src/gql/graphql';
 import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
 import { uploadFile } from '@/lib/upload';
+import { useWorkspace } from '@/components/workspace-context';
 
 import '@blocknote/shadcn/style.css';
 
@@ -59,10 +60,11 @@ const Editor = ({
   documentId,
 }: EditorProps) => {
   const { resolvedTheme } = useTheme();
+  const { workspaceId } = useWorkspace();
 
   const { data: projectDocs } = useQuery(GetMyDocumentsDocument, {
-    variables: { projectId: projectId || '' },
-    skip: !projectId,
+    variables: { workspaceId: workspaceId ?? '', projectId: projectId || '' },
+    skip: !projectId || !workspaceId,
   });
 
   const schema = useMemo(() => {

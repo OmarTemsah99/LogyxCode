@@ -82,11 +82,12 @@ export class FoldersService {
     });
   }
 
-  // Fetch soft-deleted folders (admin panel)
-  async deletedFolders(): Promise<Folder[]> {
+  // Fetch soft-deleted folders scoped to a workspace
+  async deletedFolders(organizationId: string): Promise<Folder[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     return this.prisma.folder.findMany({
       where: {
+        project: { organizationId },
         deletedAt: { not: null, gte: cutoff },
       },
       orderBy: { deletedAt: 'desc' },

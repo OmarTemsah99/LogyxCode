@@ -1,0 +1,235 @@
+'use client';
+
+import * as React from 'react';
+import { Bell, Check, X, Loader2, Building2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { authClient } from '@/lib/auth-client';
+import { useWorkspace } from '@/components/workspace-context';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Button } from '@/components/ui/button';
+
+type InvitationResponse = {
+  invitation?: { id: string; role: string; status: string };
+  organization?: { id: string; name: string };
+  id?: string;
+  status?: string;
+  role?: string;
+  organizationName?: string;
+  organizationId?: string;
+};
+
+export function InvitationsDropdown() {
+  const { refreshOrganizations, setWorkspaceId } = useWorkspace();
+  const [invitations, setInvitations] = React.useState<InvitationResponse[]>(
+    [],
+  );
+  const [loading, setLoading] = React.useState(true);
+  const [actionLoadingId, setActionLoadingId] = React.useState<string | null>(
+    null,
+  );
+
+  const fetchInvitations = React.useCallback(async () => {
+    try {
+      const { data, error } =
+        await authClient.organization.listUserInvitations();
+      if (!error && data) {
+        const pending = data.filter((item: unknown) => {
+          const i = item as InvitationResponse;
+          return (i.invitation?.status || i.status) === 'pending';
+        });
+        setInvitations(pending as InvitationResponse[]);
+      }
+    } catch (err) {
+      console.error('Failed to fetch invitations:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    fetchInvitations();
+    const interval = setInterval(fetchInvitations, 30000);
+    return () => clearInterval(interval);
+  }, [fetchInvitations]);
+
+  const handleAccept = async (e: React.MouseEvent, invitationId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setActionLoadingId(invitationId);
+    try {
+      const { data, error } = await authClient.organization.acceptInvitation({
+        invitationId,
+      });
+      if (error) {
+        toast.error(error.message || 'Failed to accept invitation');
+      } else {
+        toast.success('Invitation accepted!');
+        await refreshOrganizations();
+        const targetOrgId =
+          (data as Record<string, unknown>)?.organizationId ||
+          (
+            (data as Record<string, unknown>)?.organization as Record<
+              string,
+              unknown
+            >
+          )?.id;
+        if (typeof targetOrgId === 'string') setWorkspaceId(targetOrgId);
+        await fetchInvitations();
+      }
+    } catch {
+      toast.error('An unexpected error occurred');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleReject = async (e: React.MouseEvent, invitationId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setActionLoadingId(invitationId);
+    try {
+      const { error } = await authClient.organization.rejectInvitation({
+        invitationId,
+      });
+      if (error) {
+        toast.error(error.message || 'Failed to reject invitation');
+      } else {
+        toast.success('Invitation rejected');
+        await fetchInvitations();
+      }
+    } catch {
+      toast.error('An unexpected error occurred');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative h-8 w-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+        >
+          <Bell className="h-4 w-4" />
+          {invitations.length > 0 && (
+            <span className="absolute top-1 right-1 flex h-1.5 w-1.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-500" />
+            </span>
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className="w-72 p-0 overflow-hidden rounded-xl border border-border/60 shadow-lg"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border/60 bg-muted/30">
+          <div className="flex items-center gap-2">
+            <Bell className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-sm font-medium">Invitations</span>
+          </div>
+          {invitations.length > 0 && (
+            <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full tabular-nums">
+              {invitations.length} pending
+            </span>
+          )}
+        </div>
+
+        {/* Body */}
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+          </div>
+        ) : invitations.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
+              <Bell className="h-4 w-4 text-muted-foreground" />
+            </div>
+            <p className="text-sm text-muted-foreground text-center">
+              No pending invitations
+            </p>
+          </div>
+        ) : (
+          <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
+            {invitations.map((item) => {
+              const inv = (item.invitation || item) as {
+                id: string;
+                role: string;
+              };
+              const org = (item.organization || {
+                name: item.organizationName || 'A Workspace',
+              }) as { name: string };
+              const isLoading = actionLoadingId === inv.id;
+
+              return (
+                <div key={inv.id} className="p-3 flex flex-col gap-3">
+                  {/* Workspace info */}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-background">
+                      <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
+                    </div>
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-sm font-medium leading-none truncate">
+                        {org.name}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Invited as{' '}
+                        <span className="font-medium text-foreground/70 capitalize">
+                          {inv.role}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Action buttons — constrained to full width of the card */}
+                  <div className="grid grid-cols-2 gap-2 w-full">
+                    <Button
+                      size="sm"
+                      className="h-7 text-xs w-full"
+                      onClick={(e) => handleAccept(e, inv.id)}
+                      disabled={isLoading}
+                    >
+                      {isLoading ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <>
+                          <Check className="h-3 w-3 mr-1.5" />
+                          Accept
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs w-full"
+                      onClick={(e) => handleReject(e, inv.id)}
+                      disabled={isLoading}
+                    >
+                      {isLoading ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <>
+                          <X className="h-3 w-3 mr-1.5" />
+                          Decline
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

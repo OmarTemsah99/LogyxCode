@@ -1,5 +1,5 @@
-query GetMyDocuments($projectId: String) {
-  myDocuments(projectId: $projectId) {
+query GetMyDocuments($workspaceId: String!, $projectId: String) {
+  myDocuments(workspaceId: $workspaceId, projectId: $projectId) {
     id
     sid
     name
@@ -30,8 +30,8 @@ query GetDocument($id: String!) {
   }
 }
 
-query DocumentGraph($projectId: String!) {
-  documentGraph(projectId: $projectId) {
+query DocumentGraph($workspaceId: String!, $projectId: String!) {
+  documentGraph(workspaceId: $workspaceId, projectId: $projectId) {
     nodes {
       id
       name

@@ -122,11 +122,12 @@ export class DocumentsService {
     });
   }
 
-  // Fetch soft-deleted docs (admin panel)
-  async deletedDocuments(): Promise<Document[]> {
+  // Fetch soft-deleted docs scoped to a workspace
+  async deletedDocuments(organizationId: string): Promise<Document[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     return this.prisma.document.findMany({
       where: {
+        project: { organizationId },
         deletedAt: { not: null, gte: cutoff },
       },
       orderBy: { deletedAt: 'desc' },
@@ -189,14 +190,14 @@ export class DocumentsService {
     }
   }
 
-  async getDocumentGraph(projectId: string) {
+  async getDocumentGraph(projectId: string, workspaceId: string) {
     const documents = await this.prisma.document.findMany({
-      where: { projectId },
+      where: { projectId, project: { organizationId: workspaceId } },
       select: { id: true, name: true },
     });
 
     const links = await this.prisma.documentLink.findMany({
-      where: { projectId },
+      where: { projectId, project: { organizationId: workspaceId } },
       select: { sourceId: true, targetId: true },
     });
 

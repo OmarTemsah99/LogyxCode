@@ -27,6 +27,7 @@ input CreateFolderInput {
 
 input CreateProjectInput {
   name: String!
+  workspaceId: String!
 }
 
 input CreateUserInput {
@@ -85,6 +86,11 @@ type DocumentGraphNode {
   name: String!
 }
 
+type DocumentUpdatedEvent {
+  documentId: String!
+  updatedBy: String!
+}
+
 type Folder {
   author: User!
   authorId: String!
@@ -101,6 +107,15 @@ type Folder {
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
 """
 scalar JSON
+
+type MemberEntity {
+  createdAt: DateTime!
+  email: String
+  id: ID!
+  organizationId: String!
+  role: String!
+  userId: String!
+}
 
 type Mutation {
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
@@ -124,6 +139,7 @@ type Mutation {
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
   renameProject(renameProjectInput: RenameProjectInput!): Project!
+  reorderDocuments(input: [ReorderDocumentInput!]!): [Document!]!
   restoreDocument(id: String!): Document!
   restoreFolder(id: String!): Folder!
   restoreProject(id: String!): Project!
@@ -136,6 +152,15 @@ type Mutation {
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
   updateUpload(input: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
+}
+
+type OrganizationEntity {
+  createdAt: DateTime!
+  id: ID!
+  logo: String
+  metadata: String
+  name: String!
+  slug: String!
 }
 
 type PresignedUploadResult {
@@ -151,19 +176,20 @@ type Project {
   deletedAt: DateTime
   id: ID!
   name: String!
+  organizationId: String!
   updatedAt: DateTime!
 }
 
 type Query {
-  deletedDocuments: [Document!]!
-  deletedFolders: [Folder!]!
-  deletedProjects: [Project!]!
+  deletedDocuments(workspaceId: String!): [Document!]!
+  deletedFolders(workspaceId: String!): [Folder!]!
+  deletedProjects(workspaceId: String!): [Project!]!
   deletedUploads: [Upload!]!
   document(id: String!): Document!
   documentAttachments(documentId: ID!): [Upload!]!
   documentBacklinks(documentId: String!): [Document!]!
   documentBySid(sid: Int!): Document!
-  documentGraph(projectId: String!): DocumentGraph!
+  documentGraph(projectId: String!, workspaceId: String!): DocumentGraph!
   documentOutgoingLinks(documentId: String!): [Document!]!
   folder(id: String!): Folder!
   hello: String!
@@ -172,14 +198,17 @@ type Query {
   """Get the current authenticated user"""
   me: CurrentUser!
   myBookmarks(projectId: String): [Bookmark!]!
-  myDocuments(projectId: String): [Document!]!
+  myDocuments(projectId: String, workspaceId: String!): [Document!]!
   myFolders(projectId: String!): [Folder!]!
-  myProjects: [Project!]!
+  myOrganizations: [OrganizationEntity!]!
+  myProjects(workspaceId: String!): [Project!]!
+  organization(id: String!): OrganizationEntity
   project(id: String!): Project!
   projectAttachments(projectId: ID!): [Upload!]!
   publicDocument(shareToken: String!): Document
   user(id: ID!): User!
   users: [User!]!
+  workspaceMembers(workspaceId: String!): [MemberEntity!]!
 }
 
 input RenameDocumentInput {
@@ -195,6 +224,15 @@ input RenameFolderInput {
 input RenameProjectInput {
   id: String!
   name: String!
+}
+
+input ReorderDocumentInput {
+  id: String!
+  order: Int!
+}
+
+type Subscription {
+  documentUpdated(documentId: String!): DocumentUpdatedEvent!
 }
 
 input UpdateDocumentInput {
@@ -216,6 +254,7 @@ input UpdateFolderInput {
 input UpdateProjectInput {
   id: String!
   name: String
+  workspaceId: String
 }
 
 input UpdateUploadInput {

@@ -1,0 +1,174 @@
+'use client';
+
+import * as React from 'react';
+import { BuildingIcon, Check, ChevronsUpDown, Plus } from 'lucide-react';
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from '@/components/ui/sidebar';
+import { useWorkspace } from '@/components/workspace-context';
+import { useApolloClient } from '@apollo/client/react';
+import { useRouter } from 'next/navigation';
+import { WorkspaceSettingsModal } from '../workspace-settings-modal';
+import { CreateWorkspaceModal } from '../create-workspace-modal';
+
+export function WorkspaceSwitcher() {
+  const { isMobile } = useSidebar();
+  const { workspaceId, setWorkspaceId, organizations, loading } =
+    useWorkspace();
+  const apolloClient = useApolloClient();
+  const router = useRouter();
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [createOpen, setCreateOpen] = React.useState(false);
+
+  if (loading) {
+    return (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            size="lg"
+            className="opacity-50 pointer-events-none"
+          >
+            <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+              <BuildingIcon className="w-4 h-4" />
+            </div>
+            <div className="grid flex-1 text-left text-sm leading-tight">
+              <span className="truncate font-medium">Loading...</span>
+              <span className="truncate text-xs">Workspaces</span>
+            </div>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    );
+  }
+
+  const activeOrg =
+    organizations.find((org) => org.id === workspaceId) ||
+    organizations[0] ||
+    null;
+
+  const handleSwitchInfo = async (id: string) => {
+    if (id === workspaceId) return;
+    setWorkspaceId(id);
+
+    // Clear Apollo cache to avoid leaking data across workspaces
+    await apolloClient.clearStore();
+
+    // Navigate to root to reset URL params like projectId that might belong to the previous workspace
+    router.push('/');
+  };
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+            >
+              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground overflow-hidden">
+                {activeOrg?.logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={activeOrg.logo}
+                    alt={activeOrg.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <BuildingIcon className="size-4" />
+                )}
+              </div>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium">
+                  {activeOrg?.name ?? 'Select Workspace'}
+                </span>
+                <span className="truncate text-xs">
+                  {activeOrg ? 'Workspace' : 'No workspace active'}
+                </span>
+              </div>
+              <ChevronsUpDown className="ml-auto" />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+            align="start"
+            side={isMobile ? 'bottom' : 'right'}
+            sideOffset={4}
+          >
+            <DropdownMenuLabel className="text-xs text-muted-foreground">
+              Workspaces
+            </DropdownMenuLabel>
+            {organizations.map((org, index) => (
+              <DropdownMenuItem
+                key={org.id}
+                onClick={() => handleSwitchInfo(org.id)}
+                className="gap-2 p-2"
+              >
+                <div className="flex size-6 items-center justify-center rounded-sm border overflow-hidden">
+                  {org.logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={org.logo}
+                      alt={org.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <BuildingIcon className="size-4" />
+                  )}
+                </div>
+                {org.name}
+                <DropdownMenuShortcut>⌘{index + 1}</DropdownMenuShortcut>
+                {activeOrg && org.id === activeOrg.id && (
+                  <Check className="ml-auto h-4 w-4" />
+                )}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="gap-2 p-2 cursor-pointer disabled:opacity-50"
+              onClick={() => setSettingsOpen(true)}
+              disabled={!activeOrg}
+            >
+              <div className="flex size-6 items-center justify-center rounded-md border bg-background">
+                <BuildingIcon className="size-4" />
+              </div>
+              <div className="font-medium text-muted-foreground">
+                Workspace Settings
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="gap-2 p-2 cursor-pointer"
+              onClick={() => setCreateOpen(true)}
+            >
+              <div className="flex size-6 items-center justify-center rounded-md border bg-background">
+                <Plus className="size-4" />
+              </div>
+              <div className="font-medium text-muted-foreground">
+                Add workspace
+              </div>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+
+      <WorkspaceSettingsModal
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+      />
+      <CreateWorkspaceModal open={createOpen} onOpenChange={setCreateOpen} />
+    </SidebarMenu>
+  );
+}

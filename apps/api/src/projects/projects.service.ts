@@ -87,10 +87,11 @@ export class ProjectsService {
   }
 
   // Fetch soft-deleted projects (admin panel)
-  async deletedProjects(): Promise<Project[]> {
+  async deletedProjects(organizationId: string): Promise<Project[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     return this.prisma.project.findMany({
       where: {
+        organizationId,
         deletedAt: { not: null, gte: cutoff },
       },
       orderBy: { deletedAt: 'desc' },

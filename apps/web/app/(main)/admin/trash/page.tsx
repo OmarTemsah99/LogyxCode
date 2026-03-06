@@ -44,6 +44,7 @@ import {
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useWorkspace } from '@/components/workspace-context';
 
 // TODO: This page should be admin locked when we start adding roles
 
@@ -68,16 +69,20 @@ interface TrashItem {
 export default function TrashPage() {
   const [search, setSearch] = React.useState('');
   const [activeTab, setActiveTab] = React.useState('documents');
+  const { workspaceId } = useWorkspace();
 
   // Queries
   const { data: docsData, loading: docsLoading } = useQuery(
     GetDeletedDocumentsDocument,
+    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
   );
   const { data: foldersData, loading: foldersLoading } = useQuery(
     GetDeletedFoldersDocument,
+    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
   );
   const { data: projectsData, loading: projectsLoading } = useQuery(
     GetDeletedProjectsDocument,
+    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
   );
   const { data: uploadsData, loading: uploadsLoading } = useQuery(
     GetDeletedUploadsDocument,
@@ -85,13 +90,40 @@ export default function TrashPage() {
 
   // Mutations
   const [restoreDoc] = useMutation(RestoreDocumentDocument, {
-    refetchQueries: [GetDeletedDocumentsDocument, GetMyDocumentsDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedDocumentsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+      {
+        query: GetMyDocumentsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
   });
   const [restoreFolder] = useMutation(RestoreFolderDocument, {
-    refetchQueries: [GetDeletedFoldersDocument, GetMyFoldersDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedFoldersDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+      {
+        query: GetMyFoldersDocument,
+        variables: { workspaceId: workspaceId ?? '', projectId: '' },
+      },
+    ],
   });
   const [restoreProject] = useMutation(RestoreProjectDocument, {
-    refetchQueries: [GetDeletedProjectsDocument, GetMyProjectsDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedProjectsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+      {
+        query: GetMyProjectsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
   });
   const [restoreUploadDoc] = useMutation(RestoreUploadDocument, {
     refetchQueries: [GetDeletedUploadsDocument],

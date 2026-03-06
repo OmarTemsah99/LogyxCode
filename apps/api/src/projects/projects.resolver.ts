@@ -7,28 +7,32 @@ import { Project } from './entities/project.entity.js';
 import { CreateProjectInput } from './dto/create-project.input.js';
 import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
 @Resolver(() => Project)
 export class ProjectsResolver {
   constructor(private readonly projectsService: ProjectsService) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, WorkspaceGuard)
   @Mutation(() => Project)
   createProject(
     @Args('createProjectInput') createProjectInput: CreateProjectInput,
     @Session() session: UserSession,
   ) {
     return this.projectsService.createProject({
-      ...createProjectInput,
+      name: createProjectInput.name,
       authorId: session.user.id,
+      organizationId: createProjectInput.workspaceId,
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, WorkspaceGuard)
   @Query(() => [Project], { name: 'myProjects' })
-  findMyProjects(@Session() session: UserSession) {
+  findMyProjects(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+  ) {
     return this.projectsService.projects({
-      where: { authorId: session.user.id },
+      where: { organizationId: workspaceId },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -45,7 +49,6 @@ export class ProjectsResolver {
     @Args('updateProjectInput') updateProjectInput: UpdateProjectInput,
     @Session() session: UserSession,
   ) {
-    // Verify ownership
     const project = await this.projectsService.project({
       id: updateProjectInput.id,
     });
@@ -54,13 +57,15 @@ export class ProjectsResolver {
       throw new Error('Project not found');
     }
 
+    // Owner/Admin: full access. Member: only own projects.
     if (project.authorId !== session.user.id) {
+      // TODO: check req.workspaceMember.role for admin/owner bypass
       throw new Error('Unauthorized: You can only update your own projects');
     }
 
     return this.projectsService.updateProject({
       where: { id: updateProjectInput.id },
-      data: updateProjectInput,
+      data: { name: updateProjectInput.name },
     });
   }
 
@@ -89,7 +94,6 @@ export class ProjectsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    // Verify ownership
     const project = await this.projectsService.project({ id });
 
     if (!project) {
@@ -109,7 +113,6 @@ export class ProjectsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    // TODO: In production, check for admin role here
     const project = await this.projectsService.project({ id }, true);
     if (!project) throw new Error('Project not found');
     if (project.authorId !== session.user.id) throw new Error('Unauthorized');
@@ -118,9 +121,10 @@ export class ProjectsResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => [Project], { name: 'deletedProjects' })
-  async deletedProjects() {
-    // Admin-only in production
-    return this.projectsService.deletedProjects();
+  async deletedProjects(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+  ) {
+    return this.projectsService.deletedProjects(workspaceId);
   }
 
   @UseGuards(AuthGuard)

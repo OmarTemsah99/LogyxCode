@@ -1,5 +1,5 @@
-query GetDeletedDocuments {
-  deletedDocuments {
+query GetDeletedDocuments($workspaceId: String!) {
+  deletedDocuments(workspaceId: $workspaceId) {
     id
     name
     deletedAt
@@ -11,8 +11,8 @@ query GetDeletedDocuments {
   }
 }
 
-query GetDeletedFolders {
-  deletedFolders {
+query GetDeletedFolders($workspaceId: String!) {
+  deletedFolders(workspaceId: $workspaceId) {
     id
     name
     deletedAt
@@ -24,8 +24,8 @@ query GetDeletedFolders {
   }
 }
 
-query GetDeletedProjects {
-  deletedProjects {
+query GetDeletedProjects($workspaceId: String!) {
+  deletedProjects(workspaceId: $workspaceId) {
     id
     name
     deletedAt

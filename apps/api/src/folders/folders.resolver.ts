@@ -7,6 +7,7 @@ import { Folder } from './entities/folder.entity.js';
 import { CreateFolderInput } from './dto/create-folder.input.js';
 import { UpdateFolderInput } from './dto/update-folder.input.js';
 import { RenameFolderInput } from './dto/rename-folder.input.js';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
 @Resolver(() => Folder)
 export class FoldersResolver {
@@ -122,11 +123,12 @@ export class FoldersResolver {
     return this.foldersService.restoreFolder({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, WorkspaceGuard)
   @Query(() => [Folder], { name: 'deletedFolders' })
-  async deletedFolders() {
-    // Admin-only in production
-    return this.foldersService.deletedFolders();
+  async deletedFolders(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+  ) {
+    return this.foldersService.deletedFolders(workspaceId);
   }
 
   @UseGuards(AuthGuard)

@@ -12,6 +12,9 @@ export class Project {
   @Field(() => String)
   authorId: string;
 
+  @Field(() => String)
+  organizationId: string;
+
   @Field(() => Date)
   createdAt: Date;
 

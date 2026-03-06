@@ -1,0 +1,30 @@
+query GetMyOrganizations {
+  myOrganizations {
+    id
+    name
+    slug
+    logo
+    createdAt
+  }
+}
+
+query GetOrganization($id: String!) {
+  organization(id: $id) {
+    id
+    name
+    slug
+    logo
+    createdAt
+  }
+}
+
+query GetWorkspaceMembers($workspaceId: String!) {
+  workspaceMembers(workspaceId: $workspaceId) {
+    id
+    organizationId
+    userId
+    email
+    role
+    createdAt
+  }
+}

@@ -1,0 +1,330 @@
+'use client';
+
+import * as React from 'react';
+import { toast } from 'sonner';
+import { useQuery } from '@apollo/client/react';
+import {
+  Loader2,
+  Mail,
+  ShieldAlert,
+  MoreHorizontal,
+  UserMinus,
+} from 'lucide-react';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useWorkspace } from '@/components/workspace-context';
+import { authClient } from '@/lib/auth-client';
+import { GetWorkspaceMembersDocument } from '@/src/gql/graphql';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+
+export function WorkspaceSettingsModal({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { workspaceId, organizations } = useWorkspace();
+  const [inviteEmail, setInviteEmail] = React.useState('');
+  const [inviteRole, setInviteRole] = React.useState('member');
+  const [isInviting, setIsInviting] = React.useState(false);
+  const [updateName, setUpdateName] = React.useState('');
+  const [isUpdatingOrg, setIsUpdatingOrg] = React.useState(false);
+
+  const activeOrg = organizations.find((o) => o.id === workspaceId);
+
+  React.useEffect(() => {
+    if (activeOrg && !updateName) {
+      setUpdateName(activeOrg.name);
+    }
+  }, [activeOrg, updateName]);
+
+  const {
+    data: membersData,
+    loading: membersLoading,
+    refetch: refetchMembers,
+  } = useQuery(GetWorkspaceMembersDocument, {
+    variables: { workspaceId: workspaceId ?? '' },
+    skip: !workspaceId || !open,
+  });
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail || !workspaceId) return;
+
+    setIsInviting(true);
+    const { error } = await authClient.organization.inviteMember({
+      email: inviteEmail,
+      role: inviteRole as 'member' | 'admin' | 'owner',
+      organizationId: workspaceId,
+    });
+
+    setIsInviting(false);
+
+    if (error) {
+      toast.error(error.message || 'Failed to send invite');
+    } else {
+      toast.success('Invitation sent successfully');
+      setInviteEmail('');
+      refetchMembers();
+    }
+  };
+
+  const handleUpdateRole = async (memberId: string, newRole: string) => {
+    if (!workspaceId) return;
+    const toastId = toast.loading('Updating role...');
+    const { error } = await authClient.organization.updateMemberRole({
+      memberId,
+      role: newRole as 'member' | 'admin' | 'owner',
+      organizationId: workspaceId,
+    });
+
+    if (error) {
+      toast.error(error.message || 'Failed to update role', { id: toastId });
+    } else {
+      toast.success('Role updated', { id: toastId });
+      refetchMembers();
+    }
+  };
+
+  const handleRemoveMember = async (memberIdOrEmail: string) => {
+    if (!workspaceId) return;
+    const toastId = toast.loading('Removing member...');
+    const { error } = await authClient.organization.removeMember({
+      memberIdOrEmail,
+      organizationId: workspaceId,
+    });
+
+    if (error) {
+      toast.error(error.message || 'Failed to remove member', { id: toastId });
+    } else {
+      toast.success('Member removed', { id: toastId });
+      refetchMembers();
+    }
+  };
+
+  const handleUpdateOrg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!workspaceId || !updateName) return;
+
+    setIsUpdatingOrg(true);
+    const { error } = await authClient.organization.update({
+      organizationId: workspaceId,
+      data: {
+        name: updateName,
+      },
+    });
+    setIsUpdatingOrg(false);
+
+    if (error) {
+      toast.error(error.message || 'Failed to update workspace');
+    } else {
+      toast.success('Workspace updated successfully');
+      // A full reload or context update would be needed to reflect name change globally immediately
+      window.location.reload();
+    }
+  };
+
+  if (!activeOrg) return null;
+
+  const members = membersData?.workspaceMembers ?? [];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-xl">
+            Workspace Settings
+          </DialogTitle>
+          <DialogDescription>
+            Manage your workspace details, members, and access control.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Tabs defaultValue="members" className="w-full mt-4">
+          <TabsList className="grid w-full grid-cols-2 max-w-[400px]">
+            <TabsTrigger value="members">Members</TabsTrigger>
+            <TabsTrigger value="general">General</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="members" className="mt-4 space-y-6">
+            {/* Invite Form */}
+            <div className="bg-muted/50 p-4 rounded-lg border">
+              <h3 className="text-sm font-medium mb-3">Invite New Member</h3>
+              <form onSubmit={handleInvite} className="flex gap-3">
+                <div className="relative flex-1">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    type="email"
+                    placeholder="email@example.com"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    className="pl-9"
+                    required
+                  />
+                </div>
+                <Select value={inviteRole} onValueChange={setInviteRole}>
+                  <SelectTrigger className="w-[120px]">
+                    <SelectValue placeholder="Role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="member">Member</SelectItem>
+                    <SelectItem value="admin">Admin</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button type="submit" disabled={isInviting || !inviteEmail}>
+                  {isInviting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    'Invite'
+                  )}
+                </Button>
+              </form>
+            </div>
+
+            {/* Members List */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-medium">Workspace Members</h3>
+              {membersLoading ? (
+                <div className="flex items-center justify-center p-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : members.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No members found.
+                </p>
+              ) : (
+                <div className="rounded-md border divide-y">
+                  {members.map((member) => (
+                    <div
+                      key={member.id}
+                      className="flex items-center justify-between p-4"
+                    >
+                      <div className="flex flex-col gap-1">
+                        <span className="text-sm font-medium">
+                          {member.email}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-full">
+                            {member.role}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Select
+                          value={member.role as string}
+                          onValueChange={(val: string) =>
+                            handleUpdateRole(member.id, val)
+                          }
+                        >
+                          <SelectTrigger className="w-[110px] h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="member">Member</SelectItem>
+                            <SelectItem value="admin">Admin</SelectItem>
+                            <SelectItem value="owner">Owner</SelectItem>
+                          </SelectContent>
+                        </Select>
+
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive gap-2"
+                              onClick={() => handleRemoveMember(member.id)}
+                            >
+                              <UserMinus className="h-4 w-4" />
+                              Remove Member
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="general" className="mt-4 space-y-6">
+            <div className="space-y-4 border p-4 rounded-lg">
+              <div className="space-y-2">
+                <h3 className="text-sm font-medium">Workspace Name</h3>
+                <p className="text-xs text-muted-foreground">
+                  This is your workspace&apos;s visible name across the app.
+                </p>
+              </div>
+              <form onSubmit={handleUpdateOrg} className="flex gap-4 max-w-sm">
+                <Input
+                  value={updateName}
+                  onChange={(e) => setUpdateName(e.target.value)}
+                  placeholder="Workspace Name"
+                  required
+                />
+                <Button
+                  type="submit"
+                  disabled={isUpdatingOrg || updateName === activeOrg.name}
+                >
+                  {isUpdatingOrg ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    'Save'
+                  )}
+                </Button>
+              </form>
+            </div>
+
+            <div className="space-y-4 border border-destructive/20 p-4 rounded-lg bg-destructive/5">
+              <div className="flex items-start gap-3 text-destructive">
+                <ShieldAlert className="h-5 w-5 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-medium">Delete Workspace</h3>
+                  <p className="text-xs opacity-90 mt-1">
+                    Once you delete a workspace, there is no going back. All
+                    projects, folders, documents, and data will be permanently
+                    purged.
+                  </p>
+                </div>
+              </div>
+              {/* Note: Delete organization requires owner privilege. Omitting the actual execution for safety, but UI is here. */}
+              <Button variant="destructive" className="ml-8" disabled>
+                Delete Workspace (Coming Soon)
+              </Button>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
+  );
+}

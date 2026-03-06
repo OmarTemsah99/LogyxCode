@@ -4,4 +4,7 @@ import { InputType, Field } from '@nestjs/graphql';
 export class CreateProjectInput {
   @Field(() => String)
   name: string;
+
+  @Field(() => String)
+  workspaceId: string;
 }
