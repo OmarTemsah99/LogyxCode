@@ -334,7 +334,7 @@ const DocumentsEditor = ({
 
   return (
     <div
-      className="flex-1 flex flex-col min-h-0 h-full bg-background text-foreground overflow-hidden"
+      className="flex-1 flex flex-col min-h-0 min-w-0 h-full bg-background text-foreground overflow-hidden"
       onClickCapture={() => {
         if (documentId) {
           setActiveDocumentId(documentId);
@@ -343,7 +343,7 @@ const DocumentsEditor = ({
       }}
     >
       {documentId && docLoading ? (
-        <div className="flex-1 flex flex-col min-h-0 h-full">
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 h-full">
           {/* Toolbar */}
           <div className="px-4 py-2.5 flex items-center justify-between border-b border-border">
             <Skeleton className="h-4 w-32" />
@@ -351,7 +351,7 @@ const DocumentsEditor = ({
           </div>
 
           {/* Editor body */}
-          <div className="flex-1 flex min-h-0">
+          <div className="flex-1 flex min-h-0 min-w-0">
             <div className="flex-1">
               <div className="mx-auto px-16 pb-24 pt-12 max-w-[1450px]">
                 {/* Title */}
@@ -409,8 +409,8 @@ const DocumentsEditor = ({
             </div>
           </div>
 
-          <div className="flex-1 flex min-h-0">
-            <ScrollArea className="flex-1 min-h-0">
+          <div className="flex-1 flex min-h-0 min-w-0">
+            <ScrollArea className="flex-1 min-h-0 min-w-0">
               <div
                 className={`mx-auto transition-all duration-300 ${
                   isSplitView
@@ -439,7 +439,9 @@ const DocumentsEditor = ({
                   placeholder="Document Title"
                 />
 
-                <div className="flex-1 w-full max-w-4xl mx-auto py-8 px-4 h-full relative cursor-text">
+                <div
+                  className={`flex-1 w-full mx-auto py-8 px-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
+                >
                   {isReadOnly && (
                     <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
                       View Only
