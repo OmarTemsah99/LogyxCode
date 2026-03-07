@@ -10,6 +10,7 @@ import {
   InMemoryCache,
   SSRMultipartLink,
 } from '@apollo/client-integration-nextjs';
+import { authClient } from './auth-client';
 
 /**
  * Apollo Link that auto-injects the active `workspaceId` into the variables
@@ -54,6 +55,11 @@ function makeClient() {
       ? new GraphQLWsLink(
           createClient({
             url: 'ws://localhost:5000/graphql',
+            connectionParams: async () => {
+              // Wait for session to be initialized to avoid race conditions on page refresh
+              await authClient.getSession();
+              return {};
+            },
           }),
         )
       : null;

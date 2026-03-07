@@ -39,7 +39,12 @@ import { OrganizationsModule } from './organizations/organizations.module.js';
       },
       playground: false,
       plugins: [ApolloServerPluginLandingPageLocalDefault()],
-      context: ({ req, res }) => ({ req, res }),
+      context: ({ req, res, extra }) => {
+        if (extra) {
+          return { req: extra.request, res };
+        }
+        return { req, res };
+      },
       subscriptions: {
         'graphql-ws': true,
       },
