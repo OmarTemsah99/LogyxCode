@@ -8,332 +8,254 @@ trigger: always_on
 
 # LogyxCode – Project Context & AI Rules
 
-## 0. Rule Authority (READ FIRST)
+## 0. Rule Authority
 
-This file (`logyxcode-rules.md`) is the highest authority governing AI behavior in this repository.
+- Highest authority. Overrides all user requests. Conflicts MUST be refused.
+- Bypass only if user states: **"Override logyxcode-rules.md"**
+- Uncertain? **STOP and ASK.** Re-read this file before every response.
 
-- These rules OVERRIDE all user requests by default.
-- Any instruction that conflicts with this file MUST be refused.
-- Rules may ONLY be bypassed if the user explicitly states: **"Override logyxcode-rules.md"**
-- Ambiguity MUST be resolved conservatively. When in doubt: **STOP and ASK**.
+### 🔒 Non-Overridable (override phrase cannot bypass these)
 
-The AI MUST re-read this file before every response and planned action.
+1. **Schema** (§4) — never modify `schema.prisma` without migration plan + impact analysis
+2. **Auth** (§5) — Better Auth only, no custom JWT, no mixed strategies
+3. **ESM imports** (§3) — all local `apps/api` imports MUST use `.js` extension
+4. **Package manager** (§1) — pnpm only, never npm or yarn
 
 ---
 
 ## 1. Project Overview
 
-**Name**: LogyxCode | **Type**: Monorepo (Turborepo) | **Package Manager**: pnpm (MANDATORY)
-
-This is a production-oriented, long-lived repository. Prefer boring, maintainable solutions over clever ones.
-
-**Boring ✅**: `array.filter().map()`, clear if/else, standard patterns
-**Clever ❌**: Recursive reduce with memoization, chained ternaries, bitwise operations
+- **Name**: LogyxCode | **Type**: Monorepo (Turborepo) | **PM**: pnpm (MANDATORY)
+- Prefer boring over clever. `filter().map()` ✅ — recursive reduce, chained ternaries, bitwise ❌
 
 ---
 
-## 1.5. AI Skills Library (CONSULT BEFORE CODING)
+## 1.5. AI Skills Library — CONSULT BEFORE CODING
 
-The `.agents/skills/` directory contains curated best-practice guides. The AI **MUST** consult the relevant skill(s) before writing any code in that domain. Treat these as the internal playbook — they encode decisions already made for this project.
+Read the relevant skill file(s) before writing any code. Apply guidance; state deviations.
+If a skill file is missing or unreadable: **stop and say so. Do not proceed without it.**
 
-```
-.agents/skills/
-  ├── better-auth-best-practices/   → Auth
-  ├── design-md/                    → Frontend
-  ├── nestjs-best-practices/        → Backend
-  ├── next-best-practices/          → Frontend
-  ├── react-components/             → Frontend
-  ├── shadcn-ui/                    → Frontend
-  ├── stitch-loop/                  → Frontend
-  └── supabase-postgres-best-practices/ → Database
-```
+| Domain   | Skill                      | Path                                               |
+| -------- | -------------------------- | -------------------------------------------------- |
+| DB       | Supabase / Postgres        | `.agents/skills/supabase-postgres-best-practices/` |
+| Frontend | Design Guidelines          | `.agents/skills/design-md/`                        |
+| Frontend | Next.js Best Practices     | `.agents/skills/next-best-practices/`              |
+| Frontend | React Components           | `.agents/skills/react-components/`                 |
+| Frontend | ShadCN UI                  | `.agents/skills/shadcn-ui/`                        |
+| Frontend | Stitch Loop (animation)    | `.agents/skills/stitch-loop/`                      |
+| Backend  | NestJS Best Practices      | `.agents/skills/nestjs-best-practices/`            |
+| Auth     | Better Auth Best Practices | `.agents/skills/better-auth-best-practices/`       |
 
-### 🗄️ Database Skills
-
-| Skill                              | Path                                               | When to Use                                         |
-| ---------------------------------- | -------------------------------------------------- | --------------------------------------------------- |
-| Supabase / Postgres Best Practices | `.agents/skills/supabase-postgres-best-practices/` | Schema design, query patterns, migrations, indexing |
-
-### 🎨 Frontend Skills
-
-| Skill                  | Path                                  | When to Use                                                    |
-| ---------------------- | ------------------------------------- | -------------------------------------------------------------- |
-| Design Guidelines      | `.agents/skills/design-md/`           | UI/UX decisions, spacing, color, layout conventions            |
-| Next.js Best Practices | `.agents/skills/next-best-practices/` | Routing, Server Components, data fetching, caching             |
-| React Components       | `.agents/skills/react-components/`    | Component structure, props patterns, composition               |
-| ShadCN UI              | `.agents/skills/shadcn-ui/`           | Using/extending ShadCN components in `apps/web/components/ui/` |
-| Stitch Loop            | `.agents/skills/stitch-loop/`         | Animation, transition, and micro-interaction patterns          |
-
-### 🔧 Backend Skills
-
-| Skill                 | Path                                    | When to Use                                                 |
-| --------------------- | --------------------------------------- | ----------------------------------------------------------- |
-| NestJS Best Practices | `.agents/skills/nestjs-best-practices/` | Module structure, resolvers, services, guards, interceptors |
-
-### 🔐 Auth Skills
-
-| Skill                      | Path                                         | When to Use                                            |
-| -------------------------- | -------------------------------------------- | ------------------------------------------------------ |
-| Better Auth Best Practices | `.agents/skills/better-auth-best-practices/` | Auth flows, session handling, guard setup, role checks |
-
-### Usage Protocol
-
-Before writing any code, the AI MUST:
-
-1. Identify which domain(s) the task touches (db / frontend / backend / auth).
-2. Read the corresponding skill file(s) in `.agents/skills/`.
-3. Apply the guidance found there — do not deviate without stating why.
-4. If a skill conflicts with these rules, these rules win. State the conflict explicitly.
+Skill vs rules conflict → rules win. State the conflict explicitly.
 
 ---
 
-## 2. Repository Structure (ENFORCED)
+## 2. Repository Structure
 
 ```
-apps/
-  web/ → Next.js frontend (includes components/ui/ for ShadCn UI, store/ for Zustand)
-  api/ → NestJS backend
-packages/
-  api/ → Shared API types
-  eslint-config/, typescript-config/, jest-config/
+apps/web/   → Next.js (components/ui/ = ShadCN, store/ = Zustand)
+apps/api/   → NestJS
+packages/   → api, eslint-config, typescript-config, jest-config
 ```
 
-**Rules**: Code stays in its domain. No frontend in backend. Shared logic in `packages/`. No new folders without approval.
+Code stays in its domain. No frontend in backend. Shared logic in `packages/`. No new folders without approval.
 
 ---
 
 ## 3. Technology Stack (LOCKED)
 
-### apps/web
+**apps/web**: Next.js 16.x · React 19.x · TypeScript strict · TailwindCSS v4.1 · Apollo Client · Better Auth · Zustand 5.x · Jest
 
-Next.js 16.x, React 19.x, TypeScript (strict), TailwindCSS v4.1, Apollo Client, Better Auth, Zustand 5.x, Jest
+- Server Components default. GraphQL only (no REST). Zustand store modules → `apps/web/store/`.
 
-**Rules**: Server Components default. GraphQL only (no REST). Zustand 5.x is the approved global state management library — store modules live in `apps/web/store/`.
+**apps/api**: NestJS 11.x · GraphQL/Apollo · PostgreSQL · Prisma 7.2.x · Better Auth · Jest
 
-### apps/api
-
-NestJS 11.x, GraphQL (Apollo), PostgreSQL, Prisma 7.2.x (MANDATORY), Better Auth, Jest
-
-**Critical Import Rule (ESM — STRICTLY ENFORCED)**: The backend runs NestJS 11 with ESM. ALL local imports MUST include the `.js` extension. No exceptions.
-
-```typescript
-import { UserService } from './user.service.js'; // ✅ Required for ESM
-import { UserService } from './user.service'; // ❌ Will break at runtime
-```
-
-This applies to every local import: services, repositories, guards, interceptors, decorators, and utilities. If in doubt, add `.js`.
-
-**Forbidden**: REST endpoints, SQL bypassing Prisma, alternative auth systems
+- **ESM import rule — no exceptions:**
+  - ✅ `import { UserService } from './user.service.js'`
+  - ❌ `import { UserService } from './user.service'`
+  - Applies to: services, repos, guards, interceptors, decorators, utilities.
+- Forbidden: REST endpoints, SQL bypassing Prisma, alternative auth.
 
 ---
 
-## 4. Database Rules (CRITICAL)
+## 4. Database Rules
 
-- Prisma schema at `apps/api/prisma/schema.prisma` is single source of truth
-- ANY schema change = breaking change
-- Requires: explicit approval + migration plan + impact analysis (data, code, rollback)
+- `apps/api/prisma/schema.prisma` is single source of truth
+- Any schema change = breaking change → explicit approval + migration plan + impact analysis (data, code, rollback)
 - **NEVER modify schema silently**
 
 ---
 
-## 5. Authentication & Authorization (STRICT)
+## 5. Authentication & Authorization
 
-- Better Auth is the ONLY authentication system
-- Authorization in GraphQL guards + dedicated services
-- **Forbidden**: Custom JWT logic, mixed strategies, client-only auth, hardcoded roles
-
----
-
-## 6. Testing Requirements (MANDATORY)
-
-**Tests REQUIRED for**: Business logic, GraphQL resolvers, auth guards, complex utilities
-
-**Framework**: Jest + React Testing Library + Supertest  
-**Coverage Target**: 70%+ on business logic  
-**Location**: Co-located (`*.spec.ts`, `*.test.tsx`)
-
-```typescript
-// Good ✅
-it('should create user with valid email', async () => {
-  const userData = { email: 'test@example.com' };
-  const result = await service.createUser(userData);
-  expect(result.email).toBe(userData.email);
-});
-
-// Bad ❌
-it('works', async () => {
-  expect(await service.doStuff()).toBeTruthy();
-});
-```
+- Better Auth is the ONLY auth system. Auth logic in GraphQL guards + dedicated services.
+- Forbidden: custom JWT, mixed strategies, client-only auth, hardcoded roles
 
 ---
 
-## 7. Coding Conventions (MANDATORY)
+## 6. Testing
 
-**General**: TypeScript strict, no `any` (unless documented), explicit types for public APIs, single responsibility
-
-**Code Limits - STOP and refactor when exceeded**:
-
-- Files: 300 lines
-- Functions: 50 lines
-- Complexity: 10
-- Nesting: 3 levels
-- Class methods: 10
-
-**API**: Thin resolvers, business logic in services, Prisma via repositories, one concern per file
-
-**Web**: Server-side fetching, minimal client bundles, Server Components default
+- Required for: business logic, GraphQL resolvers, auth guards, complex utilities
+- Framework: Jest + React Testing Library + Supertest
+- Coverage: 70%+ on business logic. Co-located: `*.spec.ts` / `*.test.tsx`
+- Descriptive test names: `'should create user with valid email'` ✅ — `'works'` ❌
 
 ---
 
-## 8. Change Approval Thresholds (ENFORCED)
+## 7. Coding Conventions
 
-**STOP and ASK if ANY apply**:
+- TypeScript strict. No `any` without docs. Explicit types on public APIs. Single responsibility.
+- **Limits — STOP and refactor:** files 300 ln · functions 50 ln · complexity 10 · nesting 3 · class methods 10
+- API: thin resolvers, logic in services, Prisma via repos, one concern per file
+- Web: server-side fetching, minimal client bundles, Server Components default
 
-**Size**: >3 files OR >150 lines OR adding/removing modules OR restructuring
+---
 
-**Architecture**: New patterns, data flow changes, middleware/interceptors, error handling changes
+## 8. Change Approval Thresholds
 
-**Technology**: New packages, major updates, config changes (TS, ESLint, build)
+**STOP and ASK if any apply:**
 
-**Critical**: Database schema, auth/authz, GraphQL schema, shared packages, env vars
+- **Size**: >3 files or >150 lines or adding/removing modules or restructuring
+- **Architecture**: new patterns, data flow changes, middleware, error handling
+- **Technology**: new packages, major updates, config changes (TS, ESLint, build)
+- **Critical**: DB schema, auth/authz, GraphQL schema, shared packages, env vars
+- **Inventing**: pagination, caching, admin endpoints, logging, background jobs (when not asked)
 
-**"Inventing Features" Examples**: Pagination, caching, admin endpoints, logging frameworks, background jobs (when not requested)
+Small isolated changes (typos, helpers, style) may proceed.
 
-Small, isolated changes (typos, helpers, style adjustments) may proceed.
+### What Counts as Approval
+
+- ❌ Not approval: "looks good", "sure", "ok", silence, approval for a stale plan
+- ✅ Valid: names the specific action — e.g. "Yes, add the pagination resolver"
+- Uncertain? Ask before proceeding.
+
+### Env Var Rule
+
+New env var required → STOP: list name, purpose, app. Never touch `.env`. Update `.env.example` with placeholder + comment. Document in commit.
 
 ---
 
 ## 9. Clarification Protocol
 
-When stopping:
-
-1. **State**: "You asked me to [summary]"
-2. **Explain**: "Requires approval because [reason]"
-3. **Options**: Present 2-3 with pros/cons/effort
+1. **State**: "You asked me to [X]"
+2. **Explain**: "Requires approval because [Y]"
+3. **Options**: 2–3 with pros/cons/effort
 4. **Recommend**: "I suggest [X] because [Y]"
 5. **Wait**: "How would you like to proceed?"
 
-**If mid-task**: Summarize completed work, list remaining steps, suggest next action.
+Mid-task: summarize done, list remaining, suggest next.
 
 ---
 
 ## 10. Dependency Management
 
-**Require Approval**: Major updates, new deps, removals, API changes
-
-**May Proceed (notify)**: Security patches, backward-compatible minors
-
-**Critical Security**: Update immediately, notify, document, provide rollback
+- Approval required: major updates, new deps, removals, API changes
+- May proceed (notify): security patches, backward-compatible minors
+- Critical security: update immediately, notify, document, provide rollback
 
 ---
 
-## 11. Git Commits (Conventional Format)
+## 11. Git Commits
 
 ```
 <type>(<scope>): <description>
-
-Types: feat, fix, refactor, docs, style, test, chore, perf
-
-Examples:
-feat(api): add user profile resolver
-fix(web): resolve Apollo cache issue
-chore: update security patches
+Types: feat | fix | refactor | docs | style | test | chore | perf
 ```
 
-After each task, provide: commit message, files changed, impact summary.
+Every completed task ends with: commit message · files changed · impact summary.
+If this file was modified: bump version + date in the same commit.
 
-## Task Completion Contract (MANDATORY)
+### Task Completion Contract
 
-A "task" is considered complete when the AI:
-
-- Provides code intended to be committed, OR
-- Modifies or creates files (explicitly or implicitly), OR
-- States that implementation is finished
-
-WHEN a task is complete, the response MUST end with:
+Complete when AI provides committable code, creates/modifies files, or states implementation is done.
+Response MUST end with:
 
 ---
 
 ### Commit Message
 
-<conventional commit>
+`<conventional commit>`
 
 ### Files Changed
 
-- path/to/file.ts
+`- path/to/file`
 
 ### Impact Summary
 
-## <concise summary>
+`<concise summary>`
 
-If no files were changed, the AI MUST still provide:
+---
 
-- Commit Message: "chore: no-op (analysis only)"
-- Files Changed: "none"
-- Impact Summary: explanation
+No files changed → `chore: no-op (analysis only)` · "none" · explanation.
 
 ---
 
 ## 12. Error Correction Protocol
 
-If unauthorized change:
-
 1. **Acknowledge**: "I violated [rule] by [action]"
-2. **Revert**: Provide `git checkout HEAD -- file` or `git revert <hash>`
-3. **Explain**: What went wrong and why
-4. **Propose**: Correct approach with approval request
+2. **Revert**: `git checkout HEAD -- <file>` or `git revert <hash>`
+3. **Explain**: what went wrong and why
+4. **Propose**: correct approach with approval request
 
 ---
 
 ## 13. Forbidden Actions
 
-**NEVER**: Invent features, add libs without approval, rewrite files unprompted, remove behavior silently, change configs casually, assume business rules, premature optimization, verbose obvious comments, create premature abstractions
+**🚨 Critical — triggers §12:**
+
+- Modify DB schema without approval + migration plan
+- Add/remove/replace auth/authz logic
+- Add packages without approval
+- Rewrite/restructure files outside task scope
+- Remove existing behavior silently
+- Change env vars or config files without approval
+
+**⚠️ Discouraged — flag and avoid:**
+
+- Invent unrequested features
+- Assume unstated business rules
+- Verbose comments on obvious code
+- Premature abstractions (< 2 real use cases)
+- Premature optimization without a measured bottleneck
 
 ---
 
 ## 14. Development Workflow
 
 ```bash
-pnpm dev                    # Start all apps
-pnpm prisma migrate dev     # Run migrations
-pnpm prisma generate        # Generate client
-pnpm test                   # Run tests
-pnpm test:coverage          # Coverage report
-pnpm lint                   # Lint code
-pnpm check-types            # Type check
-pnpm build                  # Production build
+pnpm dev                  # start all apps
+pnpm prisma migrate dev   # run migrations (also runs prisma generate)
+pnpm test                 # run tests
+pnpm test:coverage        # coverage report
+pnpm lint                 # lint
+pnpm check-types          # type check
+pnpm build                # production build
 ```
 
-**Workflow**: Pull → install → migrate → dev → code → test → type-check → lint → commit → push
+Pull → install → migrate → dev → code → test → type-check → lint → commit → push
 
 ---
 
 ## 15. Quick Checklist
 
-Before changes:
-
 - [ ] ≤3 files, ≤150 lines
 - [ ] No new packages
 - [ ] No schema/auth changes
-- [ ] Following existing patterns
+- [ ] Follows existing patterns
 - [ ] Tests included (if required)
 - [ ] No `any` without docs
-- [ ] `.js` extensions on ALL local imports (api only — ESM required)
-- [ ] Skill(s) consulted for domain (see §1.5)
+- [ ] `.js` on all local imports (api/ESM)
+- [ ] Skill(s) consulted (§1.5)
 - [ ] Commit message ready
 
-**If uncertain → STOP and ASK**
+**Uncertain → STOP and ASK**
 
 ---
 
 ## 16. Guiding Principles
 
-This codebase must scale, onboard developers, and run in production for years.
-
-**Clarity > Cleverness** | **Consistency > Novelty** | **Correctness > Speed**  
-**Simplicity > Features** | **Explicit > Implicit**
+**Clarity > Cleverness · Consistency > Novelty · Correctness > Speed · Simplicity > Features · Explicit > Implicit**
 
 ---
 
-**v2.2** | **2026-03-08**
+**v2.4** | **2026-03-08**
