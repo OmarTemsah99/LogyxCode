@@ -147,13 +147,6 @@ export class DocumentsResolver {
       throw new Error('Unauthorized: You are not a member of this workspace');
     }
 
-    // RBAC: strict role checking
-    if (member.role === 'member' && document.authorId !== userId) {
-      throw new Error(
-        'Unauthorized: Members can only update their own documents',
-      );
-    }
-
     return document;
   }
 
@@ -201,10 +194,11 @@ export class DocumentsResolver {
     @Args('newTargetIds', { type: () => [String] }) newTargetIds: string[],
     @Session() session: UserSession,
   ) {
-    // Verify ownership of the source document
-    const document = await this.documentsService.document({ id: sourceId });
-    if (!document) throw new Error('Document not found');
-    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    // Verify editing rights using standard workspace member check
+    const document = await this.assertCanEditDocument(
+      sourceId,
+      session.user.id,
+    );
     if (document.projectId !== projectId) throw new Error('Project mismatch');
 
     await this.documentsService.syncDocumentLinks(
@@ -255,9 +249,7 @@ export class DocumentsResolver {
     folderId: string | null,
     @Session() session: UserSession,
   ) {
-    const document = await this.documentsService.document({ id });
-    if (!document) throw new Error('Document not found');
-    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    await this.assertCanEditDocument(id, session.user.id);
 
     return this.documentsService.updateDocument({
       where: { id },
@@ -273,9 +265,7 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const document = await this.documentsService.document({ id });
-    if (!document) throw new Error('Document not found');
-    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    await this.assertCanEditDocument(id, session.user.id);
 
     return this.documentsService.generateShareLink(id);
   }
@@ -286,9 +276,7 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const document = await this.documentsService.document({ id });
-    if (!document) throw new Error('Document not found');
-    if (document.authorId !== session.user.id) throw new Error('Unauthorized');
+    await this.assertCanEditDocument(id, session.user.id);
 
     return this.documentsService.revokeShareLink(id);
   }

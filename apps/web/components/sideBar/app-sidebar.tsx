@@ -13,7 +13,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useProjectState } from '@/hooks/useProjectState';
 import { toast } from 'sonner';
 
 import { useActiveDocument } from '@/components/active-document-context';
@@ -70,6 +69,7 @@ import { WorkspaceSwitcher } from './workspace-switcher';
 import { FileSearchDialog } from '../file-search-dialog';
 import { useEffect, useMemo, useState } from 'react';
 import { useWorkspace } from '@/components/workspace-context';
+import { useNavigationStore } from '@/store/useNavigationStore';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -318,7 +318,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         router.replace(`?${params.toString()}`);
       }
     }
-  }, [projectsData, currentProjectId, searchParams, router]);
+
+    // Auto-save the active project into Zustand when currentProjectId changes cleanly
+    if (workspaceId && currentProjectId && projectsData) {
+      const { setActiveProject } = useNavigationStore.getState();
+      setActiveProject(workspaceId, currentProjectId);
+    }
+  }, [projectsData, currentProjectId, searchParams, router, workspaceId]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -347,18 +353,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     })),
   );
 
-  const { save: saveProjectState, restore: restoreProjectState } =
-    useProjectState(currentProjectId);
+  const { setActiveProject, setProjectContext, projectContexts } =
+    useNavigationStore();
 
   const handleSelectProject = (id: string) => {
-    // Save current state before switching
-    if (currentProjectId) {
-      saveProjectState({
-        documentId: searchParams.get('documentId') ?? undefined,
-        splitDocumentId: searchParams.get('splitDocumentId') ?? undefined,
-        attachmentId: searchParams.get('attachmentId') ?? undefined,
-        splitAttachmentId: searchParams.get('splitAttachmentId') ?? undefined,
-      });
+    // Save current state before switching is now handled instantly on selecting docs
+
+    if (workspaceId) {
+      setActiveProject(workspaceId, id);
     }
 
     const params = buildCurrentSearchParams(searchParams);
@@ -369,12 +371,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     params.delete('attachmentId');
     params.delete('splitAttachmentId');
 
-    // Restore previous state for the target project
-    const saved = restoreProjectState(id);
-    if (saved?.documentId) params.set('documentId', saved.documentId);
+    // Restore previous state for the target project from Zustand
+    const saved = projectContexts[id];
+    if (saved?.activeDocumentId)
+      params.set('documentId', saved.activeDocumentId);
     if (saved?.splitDocumentId)
       params.set('splitDocumentId', saved.splitDocumentId);
-    if (saved?.attachmentId) params.set('attachmentId', saved.attachmentId);
+    if (saved?.activeAttachmentId)
+      params.set('attachmentId', saved.activeAttachmentId);
     if (saved?.splitAttachmentId)
       params.set('splitAttachmentId', saved.splitAttachmentId);
 
@@ -410,6 +414,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       params.delete('splitAttachmentId');
     }
     router.push(`?${params.toString()}`);
+
+    if (currentProjectId) {
+      setProjectContext(currentProjectId, {
+        activeDocumentId: params.get('documentId') || undefined,
+        splitDocumentId: params.get('splitDocumentId') || undefined,
+        activeAttachmentId: params.get('attachmentId') || undefined,
+        splitAttachmentId: params.get('splitAttachmentId') || undefined,
+      });
+    }
   };
 
   const handleOpenSplitDocument = (id: string) => {
@@ -424,6 +437,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       params.set('documentId', id);
     }
     router.push(`?${params.toString()}`);
+
+    if (currentProjectId) {
+      setProjectContext(currentProjectId, {
+        activeDocumentId: params.get('documentId') || undefined,
+        splitDocumentId: params.get('splitDocumentId') || undefined,
+        activeAttachmentId: params.get('attachmentId') || undefined,
+        splitAttachmentId: params.get('splitAttachmentId') || undefined,
+      });
+    }
   };
 
   const handleSelectAttachment = (id: string) => {
@@ -455,6 +477,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       params.delete('splitAttachmentId');
     }
     router.push(`?${params.toString()}`);
+
+    if (currentProjectId) {
+      setProjectContext(currentProjectId, {
+        activeDocumentId: params.get('documentId') || undefined,
+        splitDocumentId: params.get('splitDocumentId') || undefined,
+        activeAttachmentId: params.get('attachmentId') || undefined,
+        splitAttachmentId: params.get('splitAttachmentId') || undefined,
+      });
+    }
   };
 
   const handleOpenSplitAttachment = (id: string) => {
@@ -469,6 +500,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       params.set('attachmentId', id);
     }
     router.push(`?${params.toString()}`);
+
+    if (currentProjectId) {
+      setProjectContext(currentProjectId, {
+        activeDocumentId: params.get('documentId') || undefined,
+        splitDocumentId: params.get('splitDocumentId') || undefined,
+        activeAttachmentId: params.get('attachmentId') || undefined,
+        splitAttachmentId: params.get('splitAttachmentId') || undefined,
+      });
+    }
   };
 
   // ── Side Effects ──────────────────────────────────────────────────────────

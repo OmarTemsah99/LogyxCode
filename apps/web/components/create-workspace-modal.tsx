@@ -12,7 +12,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { authClient } from '@/lib/auth-client';
+import { authClient, useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
@@ -30,6 +30,8 @@ export function CreateWorkspaceModal({
   const [loading, setLoading] = React.useState(false);
   const [name, setName] = React.useState('');
   const [slug, setSlug] = React.useState('');
+
+  const { data: session } = useSession();
 
   // Auto-generate slug from name
   React.useEffect(() => {
@@ -51,6 +53,9 @@ export function CreateWorkspaceModal({
       const { data, error } = await authClient.organization.create({
         name: name,
         slug: slug,
+        metadata: {
+          creatorEmail: session?.user?.email || '',
+        },
       });
 
       if (error) {

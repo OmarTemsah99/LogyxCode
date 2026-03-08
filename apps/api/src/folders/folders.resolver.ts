@@ -8,10 +8,14 @@ import { CreateFolderInput } from './dto/create-folder.input.js';
 import { UpdateFolderInput } from './dto/update-folder.input.js';
 import { RenameFolderInput } from './dto/rename-folder.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { PrismaService } from '../prisma.service.js';
 
 @Resolver(() => Folder)
 export class FoldersResolver {
-  constructor(private readonly foldersService: FoldersService) {}
+  constructor(
+    private readonly foldersService: FoldersService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @UseGuards(AuthGuard)
   @Mutation(() => Folder)
@@ -27,13 +31,31 @@ export class FoldersResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => [Folder], { name: 'myFolders' })
-  findMyFolders(
+  async findMyFolders(
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
   ) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+    });
+
+    if (!project) {
+      throw new Error('Project not found');
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new Error('Unauthorized access to project folders');
+    }
+
     return this.foldersService.folders({
       where: {
-        authorId: session.user.id,
         projectId: projectId,
       },
       orderBy: { createdAt: 'desc' },

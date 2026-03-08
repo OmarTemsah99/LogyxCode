@@ -19,19 +19,20 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { useWorkspace } from '@/components/workspace-context';
-import { useApolloClient } from '@apollo/client/react';
 import { useRouter } from 'next/navigation';
 import { WorkspaceSettingsModal } from '../workspace-settings-modal';
 import { CreateWorkspaceModal } from '../create-workspace-modal';
+import { useNavigationStore } from '@/store/useNavigationStore';
 
 export function WorkspaceSwitcher() {
   const { isMobile } = useSidebar();
   const { workspaceId, setWorkspaceId, organizations, loading } =
     useWorkspace();
-  const apolloClient = useApolloClient();
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
+  const { workspaceContexts, projectContexts, setActiveWorkspace } =
+    useNavigationStore();
 
   if (loading) {
     return (
@@ -62,12 +63,26 @@ export function WorkspaceSwitcher() {
   const handleSwitchInfo = async (id: string) => {
     if (id === workspaceId) return;
     setWorkspaceId(id);
+    setActiveWorkspace(id);
 
-    // Clear Apollo cache to avoid leaking data across workspaces
-    await apolloClient.clearStore();
+    // Look up remembered project for this workspace
+    const targetProjectId = workspaceContexts[id]?.activeProjectId;
+    const params = new URLSearchParams();
 
-    // Navigate to root to reset URL params like projectId that might belong to the previous workspace
-    router.push('/');
+    if (targetProjectId) {
+      params.set('projectId', targetProjectId);
+      const projState = projectContexts[targetProjectId];
+      if (projState?.activeDocumentId)
+        params.set('documentId', projState.activeDocumentId);
+      if (projState?.activeAttachmentId)
+        params.set('attachmentId', projState.activeAttachmentId);
+      if (projState?.splitDocumentId)
+        params.set('splitDocumentId', projState.splitDocumentId);
+      if (projState?.splitAttachmentId)
+        params.set('splitAttachmentId', projState.splitAttachmentId);
+    }
+
+    router.push(`${window.location.pathname}?${params.toString()}`);
   };
 
   return (

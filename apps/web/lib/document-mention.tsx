@@ -1,5 +1,5 @@
 import { createReactInlineContentSpec } from '@blocknote/react';
-import { useActiveDocument } from '../components/active-document-context';
+
 import { useRouter, useSearchParams } from 'next/navigation';
 
 /**
@@ -15,7 +15,6 @@ const DocumentMentionComponent = ({
   documentId: string;
   documentName: string;
 }) => {
-  const { setActiveDocumentId } = useActiveDocument();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -24,8 +23,6 @@ const DocumentMentionComponent = ({
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-
-        setActiveDocumentId(documentId);
 
         // Update URL search params while preserving existing ones (like projectId)
         const params = new URLSearchParams(searchParams.toString());

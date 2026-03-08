@@ -106,8 +106,21 @@ export class UploadsResolver {
   ) {
     const doc = await this.prisma.document.findUnique({
       where: { id: documentId },
+      include: { project: true },
     });
-    if (!doc || doc.authorId !== session.user.id) {
+
+    if (!doc) {
+      throw new ForbiddenException('Document not found');
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: doc.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
       throw new ForbiddenException('Unauthorized access to document');
     }
     return this.uploadsService.documentAttachments(documentId);
@@ -122,7 +135,19 @@ export class UploadsResolver {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
     });
-    if (!project || project.authorId !== session.user.id) {
+
+    if (!project) {
+      throw new ForbiddenException('Project not found');
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
       throw new ForbiddenException('Unauthorized access to project');
     }
     return this.uploadsService.projectAttachments(projectId);

@@ -36,6 +36,16 @@ export class OrganizationsService {
       orderBy: { createdAt: 'asc' },
     });
 
+    for (const m of members) {
+      if (!m.email && m.user?.email) {
+        await this.prisma.member.update({
+          where: { id: m.id },
+          data: { email: m.user.email },
+        });
+        m.email = m.user.email;
+      }
+    }
+
     return members.map((m) => ({
       ...m,
       email: m.email || m.user.email,

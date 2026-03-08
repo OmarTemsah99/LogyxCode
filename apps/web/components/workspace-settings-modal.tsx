@@ -225,6 +225,9 @@ export function WorkspaceSettingsModal({
                         <span className="text-sm font-medium">
                           {member.email}
                         </span>
+                        <span className="text-xs text-muted-foreground">
+                          Joined: {new Date(member.createdAt).toLocaleString()}
+                        </span>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-full">
                             {member.role}

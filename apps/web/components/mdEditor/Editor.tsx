@@ -112,15 +112,17 @@ const Editor = ({
     <BlockNoteView
       editor={editor}
       theme={blockNoteTheme}
-      onChange={async () => {
-        const markdown = await editor.blocksToMarkdownLossy(editor.document);
-        onChange?.(editor.document as unknown as Block[], markdown);
+      onChange={() => {
+        setTimeout(async () => {
+          const markdown = await editor.blocksToMarkdownLossy(editor.document);
+          onChange?.(editor.document as unknown as Block[], markdown);
 
-        // Extract and notify about links
-        const links = extractDocumentLinks(
-          editor.document as unknown as Block[],
-        );
-        onLinksChange?.(links);
+          // Extract and notify about links
+          const links = extractDocumentLinks(
+            editor.document as unknown as Block[],
+          );
+          onLinksChange?.(links);
+        }, 0);
       }}
     >
       <SuggestionMenuController
