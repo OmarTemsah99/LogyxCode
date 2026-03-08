@@ -91,7 +91,7 @@ Before writing any code, the AI MUST:
 
 ```
 apps/
-  web/ → Next.js frontend (includes components/ui/ for ShadCn UI)
+  web/ → Next.js frontend (includes components/ui/ for ShadCn UI, store/ for Zustand)
   api/ → NestJS backend
 packages/
   api/ → Shared API types
@@ -106,20 +106,22 @@ packages/
 
 ### apps/web
 
-Next.js 16, React 19, TypeScript (strict), TailwindCSS v4, Apollo Client, Better Auth, Jest
+Next.js 16.x, React 19.x, TypeScript (strict), TailwindCSS v4.1, Apollo Client, Better Auth, Zustand 5.x, Jest
 
-**Rules**: Server Components default. GraphQL only (no REST). No global state libs without approval.
+**Rules**: Server Components default. GraphQL only (no REST). Zustand 5.x is the approved global state management library — store modules live in `apps/web/store/`.
 
 ### apps/api
 
-NestJS 11, GraphQL (Apollo), PostgreSQL, Prisma (MANDATORY), Better Auth, Jest
+NestJS 11.x, GraphQL (Apollo), PostgreSQL, Prisma 7.2.x (MANDATORY), Better Auth, Jest
 
-**Critical Import Rule**: ALL local imports MUST use `.js` extensions
+**Critical Import Rule (ESM — STRICTLY ENFORCED)**: The backend runs NestJS 11 with ESM. ALL local imports MUST include the `.js` extension. No exceptions.
 
 ```typescript
-import { UserService } from './user.service.js'; // ✅
-import { UserService } from './user.service'; // ❌
+import { UserService } from './user.service.js'; // ✅ Required for ESM
+import { UserService } from './user.service'; // ❌ Will break at runtime
 ```
+
+This applies to every local import: services, repositories, guards, interceptors, decorators, and utilities. If in doubt, add `.js`.
 
 **Forbidden**: REST endpoints, SQL bypassing Prisma, alternative auth systems
 
@@ -317,7 +319,7 @@ Before changes:
 - [ ] Following existing patterns
 - [ ] Tests included (if required)
 - [ ] No `any` without docs
-- [ ] `.js` imports (api only)
+- [ ] `.js` extensions on ALL local imports (api only — ESM required)
 - [ ] Skill(s) consulted for domain (see §1.5)
 - [ ] Commit message ready
 
@@ -334,4 +336,4 @@ This codebase must scale, onboard developers, and run in production for years.
 
 ---
 
-**v2.1** | **2026-02-19**
+**v2.2** | **2026-03-08**
