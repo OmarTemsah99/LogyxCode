@@ -98,9 +98,19 @@ function SidebarProvider({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.key.toLowerCase() === SIDEBAR_KEYBOARD_SHORTCUT &&
-        (event.metaKey || event.ctrlKey) &&
-        event.shiftKey
+        (event.metaKey || event.ctrlKey)
       ) {
+        // Prevent toggling if user is typing in an input, textarea or contenteditable
+        const target = event.target as HTMLElement;
+        if (
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"]')
+        ) {
+          return;
+        }
+
         event.preventDefault();
         toggleSidebar();
       }

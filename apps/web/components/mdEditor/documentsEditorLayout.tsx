@@ -13,6 +13,7 @@ import {
 import { Network, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 
 interface DocumentsEditorLayoutProps {
   projectId?: string;
@@ -33,7 +34,7 @@ const DocumentsEditorLayout = ({
 }: DocumentsEditorLayoutProps) => {
   return (
     <Suspense fallback={null}>
-      <DocumentsEditorLayoutInner
+      <DocumentsEditorLayoutOuter
         projectId={projectId}
         folderId={folderId}
         documentId={documentId}
@@ -195,33 +196,31 @@ const DocumentsEditorLayoutInner = ({
 
   if (hasSplit) {
     return (
-      <div className="w-full h-full flex min-h-0 overflow-hidden">
-        <div className="flex-1 flex flex-col min-w-0 h-full">
-          <ResizablePanelGroup
-            orientation="horizontal"
-            className="flex w-full h-full"
-          >
-            <ResizablePanel defaultSize={50} minSize={20}>
-              {renderPanel(
-                leftType,
-                documentId,
-                attachmentId,
-                handleCloseLeft,
-                true,
-              )}
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={50} minSize={20}>
-              {renderPanel(
-                rightType,
-                splitDocumentId,
-                splitAttachmentId,
-                handleCloseRight,
-                true,
-              )}
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </div>
+      <div className="flex-1 flex flex-col min-w-0 h-full">
+        <ResizablePanelGroup
+          orientation="horizontal"
+          className="flex w-full h-full"
+        >
+          <ResizablePanel defaultSize={50} minSize={20}>
+            {renderPanel(
+              leftType,
+              documentId,
+              attachmentId,
+              handleCloseLeft,
+              true,
+            )}
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel defaultSize={50} minSize={20}>
+            {renderPanel(
+              rightType,
+              splitDocumentId,
+              splitAttachmentId,
+              handleCloseRight,
+              true,
+            )}
+          </ResizablePanel>
+        </ResizablePanelGroup>
       </div>
     );
   }
@@ -230,14 +229,12 @@ const DocumentsEditorLayoutInner = ({
 
   if (leftType === 'attachment' && attachmentId && projectId) {
     return (
-      <div className="w-full h-full flex min-h-0 overflow-hidden">
-        <div className="flex-1 flex flex-col min-w-0 h-full">
-          <FilePreview
-            attachmentId={attachmentId}
-            projectId={projectId}
-            onClose={handleCloseLeft}
-          />
-        </div>
+      <div className="flex-1 flex flex-col min-w-0 h-full">
+        <FilePreview
+          attachmentId={attachmentId}
+          projectId={projectId}
+          onClose={handleCloseLeft}
+        />
       </div>
     );
   }
@@ -245,17 +242,47 @@ const DocumentsEditorLayoutInner = ({
   // ── Default: single document ─────────────────────────────────────────────
 
   return (
-    <div className="w-full h-full flex min-h-0 overflow-hidden">
-      <div className="flex-1 flex flex-col min-w-0 h-full">
-        <DocumentsEditor
-          projectId={projectId}
-          folderId={folderId}
-          documentId={documentId}
-          isSplitView={false}
-        />
-      </div>
+    <div className="flex-1 flex flex-col min-w-0 h-full">
+      <DocumentsEditor
+        projectId={projectId}
+        folderId={folderId}
+        documentId={documentId}
+        isSplitView={false}
+      />
+    </div>
+  );
+};
 
-      {view === 'backlinks' && documentId && <BacklinksPanel />}
+// Wrap inner to handle common elements like BacklinksPanel
+const DocumentsEditorLayoutOuter = (props: DocumentsEditorLayoutProps) => {
+  const searchParams = useSearchParams();
+  const view = searchParams.get('view');
+  const isBacklinksOpen = view === 'backlinks' && !!props.documentId;
+
+  return (
+    <div className="w-full h-full flex min-h-0 overflow-hidden">
+      <DocumentsEditorLayoutInner {...props} />
+      <AnimatePresence>
+        {isBacklinksOpen && (
+          <motion.div
+            key="backlinks-panel"
+            initial={{ width: 0 }}
+            animate={{ width: 256 }}
+            exit={{ width: 0 }}
+            transition={{
+              type: 'spring',
+              damping: 25,
+              stiffness: 200,
+              bounce: 0,
+            }}
+            className="h-full flex shrink-0 overflow-hidden border-l border-border"
+          >
+            <div className="w-64 h-full shrink-0">
+              <BacklinksPanel />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

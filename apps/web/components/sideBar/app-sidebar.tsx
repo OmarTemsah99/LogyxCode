@@ -328,14 +328,34 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Ctrl + P for Search
       if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
         e.preventDefault();
         setIsSearchOpen(true);
       }
+
+      // Ctrl + Shift + G for Backlinks (Graph view references)
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === 'g'
+      ) {
+        e.preventDefault();
+        const params = buildCurrentSearchParams(searchParams);
+        const currentView = params.get('view');
+
+        if (currentView === 'backlinks') {
+          params.delete('view');
+        } else {
+          params.set('view', 'backlinks');
+        }
+
+        router.push(`?${params.toString()}`);
+      }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, []);
+  }, [router, searchParams]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
 

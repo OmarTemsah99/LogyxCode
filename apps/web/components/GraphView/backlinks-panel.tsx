@@ -9,8 +9,6 @@ import {
 import { useQuery } from '@apollo/client/react';
 import { ArrowLeftCircle, ArrowRightCircle, Network, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
-
 /**
  * @function BacklinksPanel
  * @description A project-level panel that displays references related to the active document.
@@ -22,7 +20,6 @@ import { useEffect, useState } from 'react';
  * the user switches focus between documents.
  */
 export default function BacklinksPanel() {
-  const [isOpen, setIsOpen] = useState(false);
   const { activeDocumentId, activeDocumentName } = useActiveDocument();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -32,7 +29,7 @@ export default function BacklinksPanel() {
     DocumentBacklinksDocument,
     {
       variables: { documentId: activeDocumentId || '' },
-      skip: !activeDocumentId || !isOpen,
+      skip: !activeDocumentId,
       fetchPolicy: 'network-only',
     },
   );
@@ -42,24 +39,10 @@ export default function BacklinksPanel() {
     DocumentOutgoingLinksDocument,
     {
       variables: { documentId: activeDocumentId || '' },
-      skip: !activeDocumentId || !isOpen,
+      skip: !activeDocumentId,
       fetchPolicy: 'network-only',
     },
   );
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g') {
-        e.preventDefault();
-        setIsOpen((prev) => !prev);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  if (!isOpen) return null;
 
   const navigateToDocument = (id: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -68,7 +51,7 @@ export default function BacklinksPanel() {
   };
 
   return (
-    <div className="flex flex-col w-64 border-l border-border bg-background h-full overflow-hidden shrink-0 shadow-xl transition-all duration-300">
+    <div className="flex flex-col w-64 bg-background h-full overflow-hidden shrink-0">
       <div className="p-4 border-b border-border flex items-center justify-between bg-muted/20">
         <div className="flex items-center gap-2">
           <Network size={16} className="text-primary" />
@@ -77,7 +60,11 @@ export default function BacklinksPanel() {
           </h3>
         </div>
         <Button
-          onClick={() => setIsOpen(false)}
+          onClick={() => {
+            const params = new URLSearchParams(searchParams.toString());
+            params.delete('view');
+            router.push(`?${params.toString()}`);
+          }}
           variant="ghost"
           size="icon-sm"
           title="Close Panel (Ctrl+Shift+G)"
