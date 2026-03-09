@@ -150,6 +150,21 @@ export class DocumentsService {
     return count;
   }
 
+  // Purge document operations older than 30 days
+  async purgeExpiredDocumentOperations(): Promise<number> {
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+    const { count } = await this.prisma.documentOperation.deleteMany({
+      where: {
+        createdAt: {
+          lte: cutoff,
+        },
+      },
+    });
+
+    return count;
+  }
+
   async syncDocumentLinks(
     sourceId: string,
     projectId: string,

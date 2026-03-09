@@ -8,7 +8,15 @@ export class DocumentsScheduler {
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async handlePurge() {
-    const count = await this.documentsService.purgeExpiredDocuments();
-    console.log(`Purged ${count} expired documents`);
+    const docCount = await this.documentsService.purgeExpiredDocuments();
+    if (docCount > 0) {
+      console.log(`Purged ${docCount} expired documents`);
+    }
+
+    const opCount =
+      await this.documentsService.purgeExpiredDocumentOperations();
+    if (opCount > 0) {
+      console.log(`Purged ${opCount} expired document operations`);
+    }
   }
 }

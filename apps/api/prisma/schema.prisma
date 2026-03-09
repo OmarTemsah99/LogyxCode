@@ -7,22 +7,24 @@ datasource db {
 }
 
 model User {
-  id            String       @id
-  name          String?
-  email         String       @unique
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  accounts      Account[]
-  projects      Project[]
-  folders       Folder[]
-  documents     Document[]
-  bookmarks     Bookmark[]
-  sessions      Session[]
-  uploads       Upload[]
-  members       Member[]
-  invitations   Invitation[]
+  id                 String              @id
+  name               String?
+  email              String              @unique
+  emailVerified      Boolean             @default(false)
+  image              String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  accounts           Account[]
+  projects           Project[]
+  folders            Folder[]
+  documents          Document[]
+  updatedDocuments   Document[]          @relation("DocumentUpdatedBy")
+  bookmarks          Bookmark[]
+  sessions           Session[]
+  uploads            Upload[]
+  members            Member[]
+  invitations        Invitation[]
+  documentOperations DocumentOperation[]
 }
 
 model Session {
@@ -127,21 +129,48 @@ model Document {
   deletedAt  DateTime? // null = active, set = soft-deleted
   isPublic   Boolean   @default(false)
   shareToken String?   @unique @default(cuid())
+  version    Int       @default(1)
+  updatedBy  String?
 
-  author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  folder  Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  author        User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  project       Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  folder        Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  updatedByUser User?   @relation("DocumentUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
 
   bookmarks     Bookmark[]
-  outgoingLinks DocumentLink[] @relation("SourceLinks")
-  incomingLinks DocumentLink[] @relation("TargetLinks")
+  outgoingLinks DocumentLink[]      @relation("SourceLinks")
+  incomingLinks DocumentLink[]      @relation("TargetLinks")
   uploads       Upload[]
+  operations    DocumentOperation[]
 
   @@index([authorId])
   @@index([projectId])
   @@index([folderId])
   @@index([sid])
   @@index([createdAt])
+}
+
+enum OperationType {
+  update
+  insert
+  delete
+}
+
+model DocumentOperation {
+  id         String        @id @default(cuid())
+  docId      String
+  blockId    String
+  userId     String
+  opType     OperationType
+  beforeData Json?
+  afterData  Json?
+  createdAt  DateTime      @default(now())
+
+  document Document @relation(fields: [docId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([docId, createdAt(sort: Desc)])
+  @@index([blockId, createdAt(sort: Desc)])
 }
 
 model DocumentLink {
