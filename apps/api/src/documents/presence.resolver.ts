@@ -21,14 +21,23 @@ export class PresenceResolver {
     @Args('input') input: UpdatePresenceInput,
     @Session() session: UserSession,
   ) {
-    const activeUsers = await this.presenceService.updatePresence(
+    const result = await this.presenceService.updatePresence(
       input.docId,
       session.user.id,
       input.blockId,
       input.color,
       input.name,
     );
-    return { activeUsers };
+    return result;
+  }
+
+  @Mutation(() => DocumentPresenceResult)
+  @UseGuards(AuthGuard)
+  async removePresence(
+    @Args('docId') docId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.presenceService.removePresence(docId, session.user.id);
   }
 
   @Subscription(() => DocumentPresenceResult, {
@@ -36,9 +45,13 @@ export class PresenceResolver {
       return payload.presenceChanged.docId === variables.docId;
     },
     resolve: (payload) => {
-      return { activeUsers: payload.presenceChanged.activeUsers };
+      return {
+        activeUsers: payload.presenceChanged.activeUsers,
+        lockedBy: payload.presenceChanged.lockedBy,
+      };
     },
   })
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   presenceChanged(@Args({ name: 'docId', type: () => String }) docId: string) {
     return presencePubSub.asyncIterableIterator('presenceChanged');
   }

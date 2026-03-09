@@ -22,6 +22,9 @@ export class PresenceState {
 export class DocumentPresenceResult {
   @Field(() => [PresenceState])
   activeUsers: PresenceState[];
+
+  @Field(() => String, { nullable: true })
+  lockedBy?: string | null;
 }
 
 @InputType()

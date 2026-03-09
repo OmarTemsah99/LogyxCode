@@ -90,6 +90,7 @@ type DocumentGraphNode {
 
 type DocumentPresenceResult {
   activeUsers: [PresenceState!]!
+  lockedBy: String
 }
 
 type DocumentUpdatedEvent {
@@ -143,6 +144,7 @@ type Mutation {
   purgeExpiredUploads: Int!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
+  removePresence(docId: String!): DocumentPresenceResult!
   removeProject(id: String!): Project!
   removeUser(id: ID!): User!
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!

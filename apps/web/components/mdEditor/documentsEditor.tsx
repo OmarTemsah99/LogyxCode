@@ -26,7 +26,7 @@ import {
   DocumentOutgoingLinksDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
-import { Block, BlockNoteEditor, PartialBlock } from '@blocknote/core';
+import { Block, PartialBlock } from '@blocknote/core';
 import { FileText, Plus, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,7 +35,6 @@ import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { toast } from 'sonner';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
-import { ConflictResolver } from './ConflictResolver';
 import { usePresence } from '@/hooks/usePresence';
 
 /**
@@ -118,6 +117,7 @@ const DocumentsEditor = ({
     'saved' | 'saving' | 'unsaved' | 'error'
   >('saved');
   const [editorWidth, setEditorWidth] = useState(1450);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [editorInstance, setEditorInstance] = useState<any>(null);
 
   // Refs for tracking latest state without triggering re-renders
@@ -187,7 +187,7 @@ const DocumentsEditor = ({
         createdAt: doc.createdAt.toString(),
         updatedAt: doc.updatedAt.toString(),
         // Pass version along to avoid TS errors when casting later
-        ...(doc as any),
+        ...(doc as Record<string, unknown>),
       });
       setDocName(doc.name || 'Untitled');
 
@@ -207,26 +207,24 @@ const DocumentsEditor = ({
     }
   }, [docData, documentId, setActiveDocumentId, setActiveDocumentName]);
 
-  // Sync Engine for Real-Time diffs
-  const {
-    syncStatus,
-    handleEditorChangeDebounced,
-    flushSync,
-    activeConflicts,
-    resolveConflicts,
-    cancelConflicts,
-  } = useSyncEngine({
-    documentId: selectedDocument?.id ?? '',
-    initialVersion: (selectedDocument as any)?.version ?? 1,
-    initialBlocks: (selectedDocument?.content as unknown as Block[]) || [],
-    isReadOnly: isReadOnly as boolean,
-  });
-
   // Real-time Presence / Focus Tracking
-  const { remoteUsers } = usePresence(
+  const { remoteUsers, lockedBy } = usePresence(
     selectedDocument?.id ?? '',
     editorInstance,
   );
+
+  const isLockedByOther = !!lockedBy && lockedBy !== session?.user?.id;
+  const isDynamicReadOnly = isReadOnly || isLockedByOther;
+
+  // Sync Engine for Real-Time diffs
+  const { syncStatus, handleEditorChangeDebounced, flushSync } = useSyncEngine({
+    documentId: selectedDocument?.id ?? '',
+    initialVersion:
+      ((selectedDocument as Record<string, unknown> | null)
+        ?.version as number) ?? 1,
+    initialBlocks: (selectedDocument?.content as unknown as Block[]) || [],
+    isReadOnly: isDynamicReadOnly as boolean,
+  });
 
   /**
    * Effect: Sync save status from engine to UI.
@@ -240,7 +238,7 @@ const DocumentsEditor = ({
    */
   const handleSave = useCallback(
     async (blocks?: Block[], markdown?: string) => {
-      if (!selectedDocument || isReadOnly) return;
+      if (!selectedDocument || isDynamicReadOnly) return;
 
       // The Sync Engine handles the blocks. We still use updateDocument for rawContent (markdown) and title updates on save if needed.
       if (markdown !== undefined) {
@@ -273,7 +271,7 @@ const DocumentsEditor = ({
       updateDocument,
       syncDocumentLinks,
       projectId,
-      isReadOnly,
+      isDynamicReadOnly,
       flushSync,
     ],
   );
@@ -283,7 +281,7 @@ const DocumentsEditor = ({
    */
   const handleEditorChange = useCallback(
     (blocks: Block[], markdown: string) => {
-      if (isReadOnly) return;
+      if (isDynamicReadOnly) return;
       latestBlocksRef.current = blocks;
 
       // 1. Pass blocks to the engine. It will diff against baseline and auto-debounced save.
@@ -296,7 +294,7 @@ const DocumentsEditor = ({
         AUTOSAVE_DELAY_MS * 2,
       );
     },
-    [handleSave, isReadOnly, handleEditorChangeDebounced],
+    [handleSave, isDynamicReadOnly, handleEditorChangeDebounced],
   );
 
   /**
@@ -470,32 +468,40 @@ const DocumentsEditor = ({
                   value={docName}
                   onChange={(e) => setDocName(e.target.value)}
                   onBlur={handleRename}
-                  disabled={isReadOnly as boolean}
+                  disabled={isDynamicReadOnly as boolean}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.currentTarget.blur();
                     }
                   }}
-                  className={`w-full bg-transparent border-none block text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none ${isReadOnly ? 'opacity-80' : ''}`}
+                  className={`w-full bg-transparent border-none block text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none ${isDynamicReadOnly ? 'opacity-80' : ''}`}
                   placeholder="Document Title"
                 />
 
                 <div
                   className={`flex-1 w-full mx-auto py-8 px-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
                 >
-                  {isReadOnly && (
+                  {isLockedByOther ? (
+                    <div className="absolute top-0 right-4 p-2 bg-yellow-500/20 text-yellow-600 text-xs font-medium rounded-md z-10 border border-yellow-500/30 flex items-center gap-2">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-500"></span>
+                      </span>
+                      Document locked by another user
+                    </div>
+                  ) : isReadOnly ? (
                     <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
                       View Only
                     </div>
-                  )}
+                  ) : null}
                   <DynamicEditor
                     key={selectedDocument.id}
                     initialContent={initialContent}
                     onChange={handleEditorChange}
                     onLinksChange={(links) => {
-                      if (!isReadOnly) latestLinksRef.current = links;
+                      if (!isDynamicReadOnly) latestLinksRef.current = links;
                     }}
-                    editable={!isReadOnly}
+                    editable={!isDynamicReadOnly}
                     projectId={projectId}
                     documentId={selectedDocument.id}
                     onEditorReady={setEditorInstance}
@@ -557,14 +563,6 @@ const DocumentsEditor = ({
             </Button>
           </div>
         </div>
-      )}
-
-      {activeConflicts.length > 0 && (
-        <ConflictResolver
-          conflicts={activeConflicts}
-          onResolve={resolveConflicts}
-          onCancel={cancelConflicts}
-        />
       )}
 
       {/* Dynamic styles to show active cursors / soft locks */}

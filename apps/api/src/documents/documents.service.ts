@@ -1,9 +1,5 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { GraphQLError } from 'graphql';
 import { PrismaService } from '../prisma.service.js';
 import { Document, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -123,9 +119,14 @@ export class DocumentsService {
 
       // 2. Check version
       if (clientVersion !== dbDoc.version) {
-        throw new ConflictException({
-          currentDoc: dbDoc,
-          version: dbDoc.version,
+        throw new GraphQLError('Conflict Exception', {
+          extensions: {
+            code: 'CONFLICT',
+            response: {
+              currentDoc: dbDoc,
+              version: dbDoc.version,
+            },
+          },
         });
       }
 
@@ -187,9 +188,14 @@ export class DocumentsService {
       }
 
       if (orphans.length > 0) {
-        throw new UnprocessableEntityException({
-          error: 'BLOCK_DELETED',
-          orphans,
+        throw new GraphQLError('Orphan blocks detected', {
+          extensions: {
+            code: 'UNPROCESSABLE_ENTITY',
+            response: {
+              error: 'BLOCK_DELETED',
+              orphans,
+            },
+          },
         });
       }
 

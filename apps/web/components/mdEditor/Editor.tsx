@@ -9,7 +9,6 @@
 import { useEffect, useMemo } from 'react';
 import {
   Block,
-  BlockNoteEditor,
   BlockNoteSchema,
   createCodeBlockSpec,
   defaultBlockSpecs,
@@ -39,6 +38,7 @@ export interface EditorProps {
   editable?: boolean;
   projectId?: string;
   documentId?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onEditorReady?: (editor: any) => void;
 }
 

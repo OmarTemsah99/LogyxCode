@@ -11,6 +11,9 @@ export class PresenceService {
   // docId -> Map<userId, PresenceState>
   private documentPresence = new Map<string, Map<string, PresenceState>>();
 
+  // docId -> { userId, lastSeen }
+  private documentLocks = new Map<string, { userId: string; lastSeen: Date }>();
+
   /**
    * Updates a user's presence in a document.
    */
@@ -20,7 +23,7 @@ export class PresenceService {
     blockId: string,
     color: string,
     name: string,
-  ): Promise<PresenceState[]> {
+  ): Promise<{ activeUsers: PresenceState[]; lockedBy: string | null }> {
     if (!this.documentPresence.has(docId)) {
       this.documentPresence.set(docId, new Map());
     }
@@ -39,15 +42,77 @@ export class PresenceService {
 
     const activeUsers = Array.from(docPresence.values());
 
+    // Lock logic: acquire if unlocked, or refresh if we already hold it
+    let currentLock = this.documentLocks.get(docId);
+    if (!currentLock || currentLock.userId === userId) {
+      this.documentLocks.set(docId, { userId, lastSeen: new Date() });
+      currentLock = this.documentLocks.get(docId);
+    }
+
     // Broadcast the updated state
     await presencePubSub.publish('presenceChanged', {
       presenceChanged: {
         docId,
         activeUsers,
+        lockedBy: currentLock?.userId || null,
       },
     });
 
-    return activeUsers;
+    return { activeUsers, lockedBy: currentLock?.userId || null };
+  }
+
+  /**
+   * Gets the lock for a document.
+   */
+  getLock(docId: string): string | null {
+    const lock = this.documentLocks.get(docId);
+    return lock ? lock.userId : null;
+  }
+
+  /**
+   * Explicitly removes a user's presence and frees their lock immediately
+   */
+  async removePresence(
+    docId: string,
+    userId: string,
+  ): Promise<{ activeUsers: PresenceState[]; lockedBy: string | null }> {
+    let activeUsers: PresenceState[] = [];
+    let currentLockedBy: string | null = null;
+    let changed = false;
+
+    if (this.documentPresence.has(docId)) {
+      const docPresence = this.documentPresence.get(docId)!;
+      if (docPresence.has(userId)) {
+        docPresence.delete(userId);
+        changed = true;
+      }
+      activeUsers = Array.from(docPresence.values());
+    }
+
+    const currentLock = this.documentLocks.get(docId);
+    if (currentLock?.userId === userId) {
+      this.documentLocks.delete(docId);
+      changed = true;
+    } else if (currentLock) {
+      currentLockedBy = currentLock.userId;
+    }
+
+    if (changed) {
+      await presencePubSub.publish('presenceChanged', {
+        presenceChanged: {
+          docId,
+          activeUsers,
+          lockedBy: currentLockedBy,
+        },
+      });
+    }
+
+    // Cleanup empty maps
+    if (this.documentPresence.get(docId)?.size === 0) {
+      this.documentPresence.delete(docId);
+    }
+
+    return { activeUsers, lockedBy: currentLockedBy };
   }
 
   /**
@@ -80,12 +145,21 @@ export class PresenceService {
         }
       }
 
+      // Check lock expiration
+      const lock = this.documentLocks.get(docId);
+      if (lock && now - lock.lastSeen.getTime() > staleThresholdMs) {
+        this.documentLocks.delete(docId);
+        changed = true;
+        this.logger.debug(`Pruned stale lock for doc ${docId}`);
+      }
+
       if (changed) {
         // Broadcast the updated state after pruning
         await presencePubSub.publish('presenceChanged', {
           presenceChanged: {
             docId,
             activeUsers: Array.from(docPresence.values()),
+            lockedBy: this.documentLocks.get(docId)?.userId || null,
           },
         });
       }
@@ -93,6 +167,8 @@ export class PresenceService {
       // Cleanup empty maps to prevent memory leaks over time
       if (docPresence.size === 0) {
         this.documentPresence.delete(docId);
+        // Also cleanup lock just in case
+        this.documentLocks.delete(docId);
       }
     }
   }

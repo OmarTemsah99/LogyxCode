@@ -1,4 +1,5 @@
 import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
 import {
   AllowAnonymous,
@@ -18,6 +19,7 @@ import { PrismaService } from '../prisma.service.js';
 import { extractImageUrls } from '../lib/extract-image-urls.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { pubSub } from './document-events.resolver.js';
+import { PresenceService } from './presence.service.js';
 import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { Throttle } from '@nestjs/throttler';
@@ -28,6 +30,7 @@ export class DocumentsResolver {
     private readonly documentsService: DocumentsService,
     private readonly uploadsService: UploadsService,
     private readonly prisma: PrismaService,
+    private readonly presenceService: PresenceService,
   ) {}
 
   @UseGuards(AuthGuard)
@@ -110,6 +113,16 @@ export class DocumentsResolver {
     @Session() session: UserSession,
   ) {
     await this.assertCanEditDocument(input.docId, session.user.id);
+
+    // Enforce lock
+    const lock = this.presenceService.getLock(input.docId);
+    if (lock && lock !== session.user.id) {
+      throw new GraphQLError('Document is locked by another user', {
+        extensions: {
+          code: 'FORBIDDEN',
+        },
+      });
+    }
 
     const updatedDocument = await this.documentsService.syncDocumentBlocks(
       input.docId,

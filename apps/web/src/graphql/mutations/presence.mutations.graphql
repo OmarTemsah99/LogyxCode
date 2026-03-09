@@ -7,5 +7,19 @@ mutation UpdatePresence($input: UpdatePresenceInput!) {
       name
       lastSeen
     }
+    lockedBy
+  }
+}
+
+mutation RemovePresence($docId: String!) {
+  removePresence(docId: $docId) {
+    activeUsers {
+      userId
+      blockId
+      color
+      name
+      lastSeen
+    }
+    lockedBy
   }
 }

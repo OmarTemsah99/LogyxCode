@@ -11,7 +11,9 @@ query GetMyDocuments($workspaceId: String!, $projectId: String) {
     isPublic
     shareToken
     createdAt
+    createdAt
     updatedAt
+    version
   }
 }
 
@@ -26,7 +28,9 @@ query GetDocument($id: String!) {
     projectId
     folderId
     createdAt
+    createdAt
     updatedAt
+    version
   }
 }
 
@@ -71,7 +75,9 @@ query PublicDocument($shareToken: String!) {
     id
     name
     content
+    content
     rawContent
     isPublic
+    version
   }
 }

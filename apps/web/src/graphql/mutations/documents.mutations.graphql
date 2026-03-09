@@ -10,6 +10,7 @@ mutation CreateDocument($createDocumentInput: CreateDocumentInput!) {
     folderId
     createdAt
     updatedAt
+    version
   }
 }
 
@@ -32,6 +33,7 @@ mutation UpdateDocument($updateDocumentInput: UpdateDocumentInput!) {
     folderId
     createdAt
     updatedAt
+    version
   }
 }
 

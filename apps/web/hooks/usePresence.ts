@@ -3,9 +3,11 @@ import { useSubscription, useMutation } from '@apollo/client/react';
 import {
   PresenceChangedDocument,
   UpdatePresenceDocument,
+  RemovePresenceDocument,
 } from '@/src/gql/graphql';
 import { useSession } from '@/lib/auth-client';
 import { BlockNoteEditor } from '@blocknote/core';
+import { PresenceState } from '@/src/gql/graphql';
 
 // A simple deterministic color generator based on userId string
 function stringToColor(str: string) {
@@ -17,11 +19,18 @@ function stringToColor(str: string) {
   return '#' + '00000'.substring(0, 6 - c.length) + c;
 }
 
-export function usePresence(documentId: string, editor: any) {
+export function usePresence(
+  documentId: string,
+  editor: BlockNoteEditor | null,
+) {
   const { data: session } = useSession();
-  const [activeUsers, setActiveUsers] = useState<any[]>([]);
+  const [activeUsers, setActiveUsers] = useState<
+    Omit<PresenceState, '__typename'>[]
+  >([]);
+  const [lockedBy, setLockedBy] = useState<string | null>(null);
 
   const [updatePresence] = useMutation(UpdatePresenceDocument);
+  const [removePresence] = useMutation(RemovePresenceDocument);
   const currentColor = useMemo(
     () => (session?.user?.id ? stringToColor(session.user.id) : '#000000'),
     [session?.user?.id],
@@ -38,13 +47,21 @@ export function usePresence(documentId: string, editor: any) {
   useSubscription(PresenceChangedDocument, {
     variables: { docId: documentId },
     skip: !documentId || !session?.user?.id,
-    onData: ({ data }: { data: any }) => {
-      const presenceData = data.data?.presenceChanged?.activeUsers || [];
+    onData: ({ data }: { data: Record<string, unknown> }) => {
+      const payload = data.data as Record<string, unknown> | undefined;
+      const presencePayload = payload?.presenceChanged as
+        | Record<string, unknown>
+        | undefined;
+      const presenceData =
+        (presencePayload?.activeUsers as PresenceState[]) || [];
+      const currentLockedBy =
+        (presencePayload?.lockedBy as string | null) || null;
       // Filter out our own presence from the display list
       const remoteUsers = presenceData.filter(
-        (u: any) => u.userId !== session?.user?.id,
+        (u: PresenceState) => u.userId !== session?.user?.id,
       );
       setActiveUsers(remoteUsers);
+      setLockedBy(currentLockedBy);
     },
   });
 
@@ -61,12 +78,30 @@ export function usePresence(documentId: string, editor: any) {
             name: currentName,
           },
         },
-      }).catch((err: any) =>
-        console.error('Failed to broadcast presence:', err),
-      );
+      })
+        .then((res) => {
+          if (res.data?.updatePresence?.lockedBy !== undefined) {
+            setLockedBy(res.data.updatePresence.lockedBy);
+          }
+        })
+        .catch((err) => console.error('Failed to broadcast presence:', err));
     },
     [documentId, session?.user?.id, updatePresence, currentColor, currentName],
   );
+
+  // 2.5 Ensure we remove presence when leaving the document
+  useEffect(() => {
+    return () => {
+      if (documentId && session?.user?.id) {
+        // Use a fire-and-forget explicit unmount promise via the mutation reference
+        removePresence({
+          variables: { docId: documentId },
+        }).catch((err) =>
+          console.error('Failed to remote presence on exit', err),
+        );
+      }
+    };
+  }, [documentId, session?.user?.id, removePresence]);
 
   // 3. Listen to cursor/selection changes in the editor
   useEffect(() => {
@@ -103,5 +138,6 @@ export function usePresence(documentId: string, editor: any) {
 
   return {
     remoteUsers: activeUsers,
+    lockedBy,
   };
 }

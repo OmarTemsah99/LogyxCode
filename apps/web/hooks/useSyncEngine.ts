@@ -1,12 +1,8 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Block } from '@blocknote/core';
-import { useMutation, useApolloClient } from '@apollo/client/react';
-import {
-  GetDocumentDocument,
-  SyncDocumentBlocksDocument,
-} from '@/src/gql/graphql';
+import { useMutation } from '@apollo/client/react';
+import { SyncDocumentBlocksDocument } from '@/src/gql/graphql';
 import { toast } from 'sonner';
-import { mergeBlock } from '@/lib/threeWayMerge';
 
 type BlockStatus = 'idle' | 'pending' | 'synced' | 'error';
 
@@ -23,7 +19,7 @@ export function useSyncEngine({
   initialBlocks,
   isReadOnly = false,
 }: SyncEngineProps) {
-  const [clientVersion, setClientVersion] = useState(initialVersion);
+  // removed clientVersion to use clientVersionRef instead below
   const [syncStatus, setSyncStatus] = useState<
     'saved' | 'saving' | 'unsaved' | 'error'
   >('saved');
@@ -35,248 +31,194 @@ export function useSyncEngine({
   // Track sync status per block
   const blockStatusRef = useRef<Map<string, BlockStatus>>(new Map());
 
-  const apolloClient = useApolloClient();
   const [syncBlocksMutation] = useMutation(SyncDocumentBlocksDocument);
+
+  const [, setClientVersionState] = useState(initialVersion);
+  const clientVersionRef = useRef(initialVersion);
+
+  const setClientVersion = useCallback((v: number) => {
+    clientVersionRef.current = v;
+    setClientVersionState(v);
+  }, []);
+
+  const prevDocumentIdRef = useRef(documentId);
 
   // Initialize lastSyncedState only once on mount or when initialBlocks fully changes (e.g. new doc)
   useEffect(() => {
-    lastSyncedStateRef.current.clear();
-    dirtyBlocksRef.current.clear();
-    blockStatusRef.current.clear();
+    const isNewDocument = prevDocumentIdRef.current !== documentId;
 
-    initialBlocks.forEach((block) => {
-      lastSyncedStateRef.current.set(block.id, { ...block });
-      blockStatusRef.current.set(block.id, 'idle');
-    });
-    setClientVersion(initialVersion);
-    setSyncStatus('saved');
-  }, [documentId, initialVersion]); // Don't depend on initialBlocks to avoid resetting dirty state on normal edits
+    // Only completely reset if we have no baseline, OR if the server pushed a newer version
+    // than we were locally tracking (e.g. from a separate subscription or initial load), or doc changed.
+    // This prevents wiping out dirtyBlocks when we explicitly update clientVersion after an auto-merge.
+    if (
+      isNewDocument ||
+      lastSyncedStateRef.current.size === 0 ||
+      initialVersion > clientVersionRef.current
+    ) {
+      lastSyncedStateRef.current.clear();
+      dirtyBlocksRef.current.clear();
+      blockStatusRef.current.clear();
 
-  // Manual conflict resolution state exposed to UI
-  const [activeConflicts, setActiveConflicts] = useState<
-    { id: string; serverBlock: Block | null; clientBlock: Block | null }[]
-  >([]);
+      const blocksToLoad = Array.isArray(initialBlocks) ? initialBlocks : [];
+      blocksToLoad.forEach((block) => {
+        lastSyncedStateRef.current.set(block.id, { ...block });
+        blockStatusRef.current.set(block.id, 'idle');
+      });
+      setClientVersion(initialVersion);
+      setSyncStatus('saved');
+      prevDocumentIdRef.current = documentId;
+    }
+  }, [documentId, initialVersion, initialBlocks, setClientVersion]); // Removed clientVersion dependency from React baseline tracking to avoid infinite resets
 
-  // Rebases local dirty blocks on top of server state, using 3-way merge
+  // Handle server sync conflicts (now prevented by document lock, but act as fallback)
   const handleConflict = useCallback(
-    async (serverDoc: any) => {
+    async (serverDoc: Record<string, unknown>) => {
       const serverBlocks = (serverDoc.content || []) as Block[];
-      const newServerVersion = serverDoc.version;
+      const newServerVersion = serverDoc.version as number;
 
       // 1. Update our baseline to the new server truth (base for next merge)
       const newLastSyncedState = new Map<string, Block>();
       serverBlocks.forEach((b) => newLastSyncedState.set(b.id, { ...b }));
 
-      const serverStateMap = new Map(newLastSyncedState); // For quick lookup
-
-      // 2. Perform 3-way merge for all dirty blocks
-      const activeDirtyIds = Array.from(dirtyBlocksRef.current.keys());
-      const manualConflicts: {
-        id: string;
-        serverBlock: Block | null;
-        clientBlock: Block | null;
-      }[] = [];
-
-      for (const id of activeDirtyIds) {
-        const baseBlock = lastSyncedStateRef.current.get(id); // What we thought server had
-        const serverBlock = serverStateMap.get(id); // What server actually has
-        const clientBlock = dirtyBlocksRef.current.get(id); // What we want to save
-
-        const mergeResult = mergeBlock(baseBlock, serverBlock, clientBlock);
-
-        if (mergeResult.conflict) {
-          manualConflicts.push({
-            id,
-            serverBlock: serverBlock || null,
-            clientBlock: clientBlock || null,
-          });
-        } else {
-          // Auto-merged! Update our dirty state to the merged result to push back to server.
-          // If merged result is null (deleted), remove from dirty (it's handled).
-          if (!mergeResult.mergedBlock) {
-            dirtyBlocksRef.current.delete(id);
-          } else {
-            dirtyBlocksRef.current.set(id, mergeResult.mergedBlock);
-          }
-        }
-      }
+      // 2. We can no longer edit this safely, discard dirty blocks
+      dirtyBlocksRef.current.clear();
 
       // Update baseline to new server truth
       lastSyncedStateRef.current = newLastSyncedState;
       setClientVersion(newServerVersion);
 
-      // If we have manual conflicts, pop up the UI and abort auto-sync
-      if (manualConflicts.length > 0) {
-        setActiveConflicts(manualConflicts);
-        setSyncStatus('error');
-        toast.error('Merge conflicts detected. Please resolve manually.');
-        return;
-      }
-
-      // 3. Update UI implicitly (the caller will re-render because Editor uses Apollo Query which we should update)
-      // We update the local Apollo cache to reflect the merged state
-      apolloClient.writeQuery({
-        query: GetDocumentDocument,
-        variables: { id: documentId },
-        data: {
-          document: {
-            ...serverDoc,
-            // Re-apply dirty blocks on top of server blocks for the UI
-            content: serverBlocks
-              .map((b) =>
-                dirtyBlocksRef.current.has(b.id)
-                  ? dirtyBlocksRef.current.get(b.id)
-                  : b,
-              )
-              .filter(Boolean), // Filter out deletions
-          },
-        },
-      });
-
-      // 4. Retry sync with remaining dirty blocks
-      if (dirtyBlocksRef.current.size > 0) {
-        setSyncStatus('unsaved');
-      } else {
-        setSyncStatus('saved');
-      }
-    },
-    [documentId, apolloClient],
-  );
-
-  const resolveConflicts = useCallback(
-    (resolvedBlocks: Map<string, Block | null>) => {
-      setActiveConflicts([]); // Close UI
-
-      // Apply manual resolutions to our dirty state
-      for (const [id, block] of resolvedBlocks.entries()) {
-        if (!block) {
-          dirtyBlocksRef.current.delete(id);
-        } else {
-          dirtyBlocksRef.current.set(id, block);
-        }
-      }
-
-      // Trigger save next cycle
-      setSyncStatus('unsaved');
-      toast.success('Conflicts resolved.');
-    },
-    [],
-  );
-
-  const cancelConflicts = useCallback(() => {
-    setActiveConflicts([]); // Close UI
-    // User gave up, clear our dirty state to revert to server state
-    dirtyBlocksRef.current.clear();
-    setSyncStatus('saved');
-    toast.info('Reverted to server version.');
-    // Page reload might be needed to cleanly reset BlockNote UI, or Apollo writeQuery.
-    window.location.reload();
-  }, []);
-
-  const handleOrphans = useCallback((orphanIds: string[]) => {
-    // Treat orphans as server-deleted conflicts
-    const manualConflicts = orphanIds.map((id) => ({
-      id,
-      serverBlock: null, // Deleted on server
-      clientBlock: dirtyBlocksRef.current.get(id) || null,
-    }));
-
-    if (manualConflicts.length > 0) {
-      setActiveConflicts((prev) => [...prev, ...manualConflicts]);
       setSyncStatus('error');
-    } else {
-      setSyncStatus('saved');
-    }
-  }, []);
-
-  const flushSync = useCallback(
-    async (forceBlocks?: Block[]) => {
-      if (isReadOnly || !documentId) return;
-
-      const currentDirtyBlocks = Array.from(dirtyBlocksRef.current.values());
-      if (currentDirtyBlocks.length === 0) return;
-
-      setSyncStatus('saving');
-
-      // Mark pending
-      currentDirtyBlocks.forEach((b) =>
-        blockStatusRef.current.set(b.id, 'pending'),
+      toast.error(
+        'Document is locked or changed by another user. Reloading...',
       );
 
-      try {
-        const { data } = await syncBlocksMutation({
-          variables: {
-            input: {
-              docId: documentId,
-              clientVersion,
-              changes: currentDirtyBlocks,
-            },
-          },
-          errorPolicy: 'none', // Changed to none to ensure throws
-        });
-
-        if (data?.syncDocumentBlocks) {
-          // Success
-          setClientVersion(data.syncDocumentBlocks.version);
-
-          // Move dirty -> synced state
-          currentDirtyBlocks.forEach((b) => {
-            lastSyncedStateRef.current.set(b.id, { ...b });
-            dirtyBlocksRef.current.delete(b.id);
-            blockStatusRef.current.set(b.id, 'synced');
-          });
-
-          setSyncStatus(dirtyBlocksRef.current.size > 0 ? 'unsaved' : 'saved');
-        }
-      } catch (err: any) {
-        console.error('Sync failed:', err);
-
-        // Handle 409 Conflict via ApolloError graphQLErrors
-        const graphQLError = err.graphQLErrors?.[0];
-        if (graphQLError) {
-          if (
-            graphQLError.extensions?.code === 'CONFLICT' ||
-            graphQLError.message.includes('ConflictException')
-          ) {
-            const conflictData = graphQLError.extensions?.response as any;
-            if (conflictData && conflictData.currentDoc) {
-              handleConflict(conflictData.currentDoc);
-              return; // Exit early, handleConflict will trigger another sync
-            }
-          }
-
-          // Handle 422 Orphan
-          if (
-            graphQLError.extensions?.code === 'UNPROCESSABLE_ENTITY' ||
-            graphQLError.message.includes('BLOCK_DELETED')
-          ) {
-            toast.error('Some blocks were deleted by another user.');
-            const orphanData = graphQLError.extensions?.response as any;
-            if (orphanData && orphanData.orphans) {
-              handleOrphans(orphanData.orphans);
-              return;
-            }
-          }
-        }
-
-        setSyncStatus('error');
-        currentDirtyBlocks.forEach((b) =>
-          blockStatusRef.current.set(b.id, 'error'),
-        );
-        toast.error('Failed to save changes. Will retry.');
-      }
+      setTimeout(() => {
+        window.location.reload();
+      }, 2000);
     },
-    [
-      documentId,
-      clientVersion,
-      isReadOnly,
-      syncBlocksMutation,
-      handleConflict,
-      handleOrphans,
-    ],
+    [setClientVersion],
   );
 
-  // Removed handleConflict and handleOrphans as they were hoisted above flushSync
+  const handleOrphans = useCallback((orphanIds: string[]) => {
+    // Treat orphans as server-deleted
+    dirtyBlocksRef.current.clear();
+    setSyncStatus('error');
+    toast.error(
+      `Some blocks (${orphanIds.length}) were deleted by another user. Reloading...`,
+    );
+    setTimeout(() => {
+      window.location.reload();
+    }, 2000);
+  }, []);
+
+  const flushSync = useCallback(async () => {
+    if (isReadOnly || !documentId) return;
+
+    const currentDirtyBlocks = Array.from(dirtyBlocksRef.current.values());
+    if (currentDirtyBlocks.length === 0) return;
+
+    setSyncStatus('saving');
+
+    // Mark pending
+    currentDirtyBlocks.forEach((b) =>
+      blockStatusRef.current.set(b.id, 'pending'),
+    );
+
+    try {
+      const { data } = await syncBlocksMutation({
+        variables: {
+          input: {
+            docId: documentId,
+            clientVersion: clientVersionRef.current,
+            changes: currentDirtyBlocks,
+          },
+        },
+        errorPolicy: 'none', // Changed to none to ensure throws
+      });
+
+      if (data?.syncDocumentBlocks) {
+        // Success
+        setClientVersion(data.syncDocumentBlocks.version);
+
+        // Move dirty -> synced state
+        currentDirtyBlocks.forEach((b) => {
+          lastSyncedStateRef.current.set(b.id, { ...b });
+          dirtyBlocksRef.current.delete(b.id);
+          blockStatusRef.current.set(b.id, 'synced');
+        });
+
+        setSyncStatus(dirtyBlocksRef.current.size > 0 ? 'unsaved' : 'saved');
+      }
+    } catch (err) {
+      console.error('Sync failed:', err);
+
+      // Handle 409 Conflict via ApolloError graphQLErrors
+      const graphQLError = (err as Record<string, unknown>).graphQLErrors as
+        | Record<string, unknown>[]
+        | undefined;
+      const firstGqlErr = graphQLError?.[0];
+      if (firstGqlErr) {
+        const gqlExtensions = firstGqlErr.extensions as
+          | Record<string, unknown>
+          | undefined;
+        if (
+          gqlExtensions?.code === 'CONFLICT' ||
+          gqlExtensions?.code === 'FORBIDDEN' ||
+          (firstGqlErr.message as string).includes('ConflictException') ||
+          (firstGqlErr.message as string).includes('locked')
+        ) {
+          const conflictData = gqlExtensions?.response as
+            | Record<string, unknown>
+            | undefined;
+          if (conflictData && conflictData.currentDoc) {
+            handleConflict(conflictData.currentDoc as Record<string, unknown>);
+          } else {
+            setSyncStatus('error');
+            toast.error('Document is locked or changed by another user.');
+            setTimeout(() => {
+              window.location.reload();
+            }, 2000);
+          }
+          return;
+        }
+
+        // Handle 422 Orphan
+        if (
+          gqlExtensions?.code === 'UNPROCESSABLE_ENTITY' ||
+          (firstGqlErr.message as string).includes('BLOCK_DELETED')
+        ) {
+          toast.error('Some blocks were deleted by another user.');
+          const orphanData = gqlExtensions?.response as
+            | Record<string, unknown>
+            | undefined;
+          if (orphanData && orphanData.orphans) {
+            handleOrphans(orphanData.orphans as string[]);
+            return;
+          }
+        }
+      }
+
+      setSyncStatus('error');
+      currentDirtyBlocks.forEach((b) =>
+        blockStatusRef.current.set(b.id, 'error'),
+      );
+      toast.error('Failed to save changes. Will retry.');
+    }
+  }, [
+    documentId,
+    isReadOnly,
+    syncBlocksMutation,
+    handleConflict,
+    handleOrphans,
+    setClientVersion,
+  ]);
+
+  const flushSyncRef = useRef(flushSync);
+  useEffect(() => {
+    flushSyncRef.current = flushSync;
+  }, [flushSync]);
+
+  const debouncedSaveRef = useRef<NodeJS.Timeout | null>(null);
 
   // Called by Editor.onChange
   const handleEditorChangeDebounced = useCallback(
@@ -312,13 +254,17 @@ export function useSyncEngine({
           dirtyBlocksRef.current.set(syncedId, {
             ...syncedBlock,
             _deleted: true,
-          } as any);
+          } as unknown as Block);
           hasChanges = true;
         }
       }
 
       if (hasChanges) {
         setSyncStatus('unsaved');
+        if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current);
+        debouncedSaveRef.current = setTimeout(() => {
+          flushSyncRef.current();
+        }, 1000);
       }
     },
     [isReadOnly],
@@ -342,8 +288,5 @@ export function useSyncEngine({
     handleEditorChangeDebounced,
     flushSync,
     blockStatus: blockStatusRef.current,
-    activeConflicts,
-    resolveConflicts,
-    cancelConflicts,
   };
 }
