@@ -43,6 +43,12 @@ export class Document {
   @Field(() => String, { nullable: true })
   shareToken?: string;
 
-  @Field(() => User)
-  author: User;
+  @Field(() => User, { nullable: true })
+  author?: User;
+
+  @Field(() => Int, { defaultValue: 1 })
+  version: number;
+
+  @Field(() => String, { nullable: true })
+  updatedBy?: string;
 }

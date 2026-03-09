@@ -225,6 +225,7 @@ No files changed → `chore: no-op (analysis only)` · "none" · explanation.
 ```bash
 pnpm dev                  # start all apps
 pnpm prisma migrate dev   # run migrations (also runs prisma generate)
+pnpm codegen              # run for generating graphql hooks for mutation and query files
 pnpm test                 # run tests
 pnpm test:coverage        # coverage report
 pnpm lint                 # lint

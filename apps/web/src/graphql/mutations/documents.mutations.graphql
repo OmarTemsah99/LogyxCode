@@ -73,3 +73,11 @@ mutation GenerateShareLink($id: String!) {
 mutation RevokeShareLink($id: String!) {
   revokeShareLink(id: $id)
 }
+
+mutation SyncDocumentBlocks($input: SyncDocumentBlocksInput!) {
+  syncDocumentBlocks(input: $input) {
+    id
+    version
+    content
+  }
+}

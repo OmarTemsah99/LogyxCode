@@ -68,7 +68,7 @@ export type CurrentUser = {
 
 export type Document = {
   __typename?: 'Document';
-  author: User;
+  author: Maybe<User>;
   authorId: Scalars['String']['output'];
   content: Maybe<Scalars['JSON']['output']>;
   createdAt: Scalars['DateTime']['output'];
@@ -82,6 +82,8 @@ export type Document = {
   shareToken: Maybe<Scalars['String']['output']>;
   sid: Scalars['Int']['output'];
   updatedAt: Scalars['DateTime']['output'];
+  updatedBy: Maybe<Scalars['String']['output']>;
+  version: Scalars['Int']['output'];
 };
 
 export type DocumentGraph = {
@@ -161,6 +163,7 @@ export type Mutation = {
   restoreProject: Project;
   restoreUpload: Scalars['Boolean']['output'];
   revokeShareLink: Scalars['Boolean']['output'];
+  syncDocumentBlocks: Document;
   syncDocumentLinks: Scalars['Boolean']['output'];
   toggleBookmark: Scalars['Boolean']['output'];
   updateDocument: Document;
@@ -294,6 +297,11 @@ export type MutationRestoreUploadArgs = {
 
 export type MutationRevokeShareLinkArgs = {
   id: Scalars['String']['input'];
+};
+
+
+export type MutationSyncDocumentBlocksArgs = {
+  input: SyncDocumentBlocksInput;
 };
 
 
@@ -530,6 +538,12 @@ export type SubscriptionDocumentUpdatedArgs = {
   documentId: Scalars['String']['input'];
 };
 
+export type SyncDocumentBlocksInput = {
+  changes: Array<Scalars['JSON']['input']>;
+  clientVersion: Scalars['Int']['input'];
+  docId: Scalars['String']['input'];
+};
+
 export type UpdateDocumentInput = {
   content?: InputMaybe<Scalars['JSON']['input']>;
   folderId?: InputMaybe<Scalars['String']['input']>;
@@ -687,6 +701,13 @@ export type RevokeShareLinkMutationVariables = Exact<{
 
 
 export type RevokeShareLinkMutation = { __typename?: 'Mutation', revokeShareLink: boolean };
+
+export type SyncDocumentBlocksMutationVariables = Exact<{
+  input: SyncDocumentBlocksInput;
+}>;
+
+
+export type SyncDocumentBlocksMutation = { __typename?: 'Mutation', syncDocumentBlocks: { __typename?: 'Document', id: string, version: number, content: any | null } };
 
 export type CreateFolderMutationVariables = Exact<{
   createFolderInput: CreateFolderInput;
@@ -913,7 +934,7 @@ export type GetDeletedDocumentsQueryVariables = Exact<{
 }>;
 
 
-export type GetDeletedDocumentsQuery = { __typename?: 'Query', deletedDocuments: Array<{ __typename?: 'Document', id: string, name: string, deletedAt: Date | null, author: { __typename?: 'User', id: string, name: string | null, email: string } }> };
+export type GetDeletedDocumentsQuery = { __typename?: 'Query', deletedDocuments: Array<{ __typename?: 'Document', id: string, name: string, deletedAt: Date | null, author: { __typename?: 'User', id: string, name: string | null, email: string } | null }> };
 
 export type GetDeletedFoldersQueryVariables = Exact<{
   workspaceId: Scalars['String']['input'];
@@ -966,6 +987,7 @@ export const MoveDocumentDocument = {"kind":"Document","definitions":[{"kind":"O
 export const RestoreDocumentDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"RestoreDocument"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"restoreDocument"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}}]}}]}}]} as unknown as DocumentNode<RestoreDocumentMutation, RestoreDocumentMutationVariables>;
 export const GenerateShareLinkDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"GenerateShareLink"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"generateShareLink"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}]}]}}]} as unknown as DocumentNode<GenerateShareLinkMutation, GenerateShareLinkMutationVariables>;
 export const RevokeShareLinkDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"RevokeShareLink"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"revokeShareLink"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}]}]}}]} as unknown as DocumentNode<RevokeShareLinkMutation, RevokeShareLinkMutationVariables>;
+export const SyncDocumentBlocksDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"SyncDocumentBlocks"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"SyncDocumentBlocksInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"syncDocumentBlocks"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"version"}},{"kind":"Field","name":{"kind":"Name","value":"content"}}]}}]}}]} as unknown as DocumentNode<SyncDocumentBlocksMutation, SyncDocumentBlocksMutationVariables>;
 export const CreateFolderDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"CreateFolder"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"createFolderInput"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"CreateFolderInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"createFolder"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"createFolderInput"},"value":{"kind":"Variable","name":{"kind":"Name","value":"createFolderInput"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"authorId"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"parentId"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<CreateFolderMutation, CreateFolderMutationVariables>;
 export const RenameFolderDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"RenameFolder"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"renameFolderInput"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"RenameFolderInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"renameFolder"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"renameFolderInput"},"value":{"kind":"Variable","name":{"kind":"Name","value":"renameFolderInput"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}}]}}]}}]} as unknown as DocumentNode<RenameFolderMutation, RenameFolderMutationVariables>;
 export const UpdateFolderDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"UpdateFolder"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"updateFolderInput"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"UpdateFolderInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"updateFolder"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"updateFolderInput"},"value":{"kind":"Variable","name":{"kind":"Name","value":"updateFolderInput"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"authorId"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"parentId"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<UpdateFolderMutation, UpdateFolderMutationVariables>;

@@ -34,6 +34,7 @@ import DynamicEditor from './DynamicEditor';
 import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { toast } from 'sonner';
+import { useSyncEngine } from '@/hooks/useSyncEngine';
 
 /**
  * @interface Document
@@ -111,9 +112,9 @@ const DocumentsEditor = ({
     null,
   );
   const [docName, setDocName] = useState('');
-  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>(
-    'saved',
-  );
+  const [saveStatus, setSaveStatus] = useState<
+    'saved' | 'saving' | 'unsaved' | 'error'
+  >('saved');
   const [editorWidth, setEditorWidth] = useState(1450);
 
   // Refs for tracking latest state without triggering re-renders
@@ -182,6 +183,8 @@ const DocumentsEditor = ({
         projectId: doc.projectId,
         createdAt: doc.createdAt.toString(),
         updatedAt: doc.updatedAt.toString(),
+        // Pass version along to avoid TS errors when casting later
+        ...(doc as any),
       });
       setDocName(doc.name || 'Untitled');
 
@@ -201,40 +204,53 @@ const DocumentsEditor = ({
     }
   }, [docData, documentId, setActiveDocumentId, setActiveDocumentName]);
 
+  // Sync Engine for Real-Time diffs
+  const { syncStatus, handleEditorChangeDebounced, flushSync } = useSyncEngine({
+    documentId: selectedDocument?.id ?? '',
+    initialVersion: (selectedDocument as any)?.version ?? 1,
+    initialBlocks: (selectedDocument?.content as unknown as Block[]) || [],
+    isReadOnly: isReadOnly as boolean,
+  });
+
   /**
-   * handleSave: Persists both JSON blocks and Markdown to the database.
-   * @param {Block[]} blocks - The structured block data from BlockNote.
-   * @param {string} markdown - The lossy markdown representation of the blocks.
+   * Effect: Sync save status from engine to UI.
+   */
+  useEffect(() => {
+    setSaveStatus(syncStatus);
+  }, [syncStatus]);
+
+  /**
+   * handleSave: Used for immediate explicit saves (ctrl+S or link updates).
    */
   const handleSave = useCallback(
-    async (blocks: Block[], markdown: string) => {
+    async (blocks?: Block[], markdown?: string) => {
       if (!selectedDocument || isReadOnly) return;
-      setSaveStatus('saving');
-      try {
-        // Run update and sync in parallel
-        await Promise.all([
-          updateDocument({
-            variables: {
-              updateDocumentInput: {
-                id: selectedDocument.id,
-                content: blocks,
-                rawContent: markdown,
-              },
+
+      // The Sync Engine handles the blocks. We still use updateDocument for rawContent (markdown) and title updates on save if needed.
+      if (markdown !== undefined) {
+        updateDocument({
+          variables: {
+            updateDocumentInput: {
+              id: selectedDocument.id,
+              rawContent: markdown,
             },
-          }),
-          syncDocumentLinks({
-            variables: {
-              sourceId: selectedDocument.id,
-              projectId: projectId || selectedDocument.projectId,
-              newTargetIds: latestLinksRef.current,
-            },
-          }),
-        ]);
-        setSaveStatus('saved');
-      } catch (err) {
-        console.error('Error saving document:', err);
-        setSaveStatus('unsaved');
+          },
+        }).catch((err) => console.error(err));
       }
+
+      // Sync links immediately if needed
+      if (latestLinksRef.current.length > 0) {
+        syncDocumentLinks({
+          variables: {
+            sourceId: selectedDocument.id,
+            projectId: projectId || selectedDocument.projectId,
+            newTargetIds: latestLinksRef.current,
+          },
+        }).catch((err) => console.error(err));
+      }
+
+      // Flush any pending json block diffs using the engine
+      await flushSync();
     },
     [
       selectedDocument,
@@ -242,24 +258,29 @@ const DocumentsEditor = ({
       syncDocumentLinks,
       projectId,
       isReadOnly,
+      flushSync,
     ],
   );
 
   /**
-   * handleEditorChange: Debounced auto-save handler for the BlockNote editor.
+   * handleEditorChange: Called on every keystroke by BlockNote.
    */
   const handleEditorChange = useCallback(
     (blocks: Block[], markdown: string) => {
       if (isReadOnly) return;
       latestBlocksRef.current = blocks;
-      setSaveStatus('unsaved');
+
+      // 1. Pass blocks to the engine. It will diff against baseline and auto-debounced save.
+      handleEditorChangeDebounced(blocks);
+
+      // 2. We use our old debounce handler exclusively for the markdown save to reduce DB writes for non-critical fallback text
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = setTimeout(
-        () => handleSave(blocks, markdown),
-        AUTOSAVE_DELAY_MS,
+        () => handleSave(undefined, markdown),
+        AUTOSAVE_DELAY_MS * 2,
       );
     },
-    [handleSave, isReadOnly],
+    [handleSave, isReadOnly, handleEditorChangeDebounced],
   );
 
   /**
