@@ -18,6 +18,9 @@ import { PrismaService } from '../prisma.service.js';
 import { extractImageUrls } from '../lib/extract-image-urls.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { pubSub } from './document-events.resolver.js';
+import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
+import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
+import { Throttle } from '@nestjs/throttler';
 
 @Resolver(() => Document)
 export class DocumentsResolver {
@@ -88,6 +91,32 @@ export class DocumentsResolver {
         currentUrls,
       );
     }
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: updatedDocument.id,
+        updatedBy: session.user.id,
+      },
+    });
+
+    return updatedDocument;
+  }
+
+  @UseGuards(AuthGuard, GqlThrottlerGuard)
+  @Throttle({ default: { limit: 30, ttl: 60 } })
+  @Mutation(() => Document)
+  async syncDocumentBlocks(
+    @Args('input') input: SyncDocumentBlocksInput,
+    @Session() session: UserSession,
+  ) {
+    await this.assertCanEditDocument(input.docId, session.user.id);
+
+    const updatedDocument = await this.documentsService.syncDocumentBlocks(
+      input.docId,
+      input.clientVersion,
+      input.changes,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {

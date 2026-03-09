@@ -145,6 +145,7 @@ type Mutation {
   restoreProject(id: String!): Project!
   restoreUpload(id: ID!): Boolean!
   revokeShareLink(id: String!): Boolean!
+  syncDocumentBlocks(input: SyncDocumentBlocksInput!): Document!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   toggleBookmark(documentId: String!): Boolean!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
@@ -233,6 +234,12 @@ input ReorderDocumentInput {
 
 type Subscription {
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
+}
+
+input SyncDocumentBlocksInput {
+  changes: [JSON!]!
+  clientVersion: Int!
+  docId: String!
 }
 
 input UpdateDocumentInput {

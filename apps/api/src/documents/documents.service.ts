@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { Document, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -96,6 +101,118 @@ export class DocumentsService {
       include: {
         author: true,
       },
+    });
+  }
+
+  async syncDocumentBlocks(
+    docId: string,
+    clientVersion: number,
+    changes: any[],
+    userId: string,
+  ): Promise<Document> {
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Lock document
+      const docs = await tx.$queryRaw<
+        Document[]
+      >`SELECT * FROM "Document" WHERE id = ${docId} FOR UPDATE`;
+      const dbDoc = docs[0];
+
+      if (!dbDoc) {
+        throw new NotFoundException('Document not found');
+      }
+
+      // 2. Check version
+      if (clientVersion !== dbDoc.version) {
+        throw new ConflictException({
+          currentDoc: dbDoc,
+          version: dbDoc.version,
+        });
+      }
+
+      const currentBlocks: any[] = Array.isArray(dbDoc.content)
+        ? [...dbDoc.content]
+        : [];
+
+      const orphans: string[] = [];
+      const operationsToCreate: Prisma.DocumentOperationCreateManyInput[] = [];
+
+      for (const change of changes) {
+        const id = change.id as string;
+        const idx = currentBlocks.findIndex((b: any) => b.id === id);
+
+        if (idx === -1) {
+          const pastOp = await tx.documentOperation.findFirst({
+            where: { docId, blockId: id },
+          });
+
+          if (pastOp) {
+            orphans.push(id);
+          } else {
+            if (!change._deleted) {
+              currentBlocks.push(change);
+              operationsToCreate.push({
+                docId,
+                blockId: id,
+                userId,
+                opType: 'insert',
+                beforeData: Prisma.DbNull,
+                afterData: change,
+              });
+            }
+          }
+        } else {
+          const beforeData = currentBlocks[idx];
+          if (change._deleted) {
+            currentBlocks.splice(idx, 1);
+            operationsToCreate.push({
+              docId,
+              blockId: id,
+              userId,
+              opType: 'delete',
+              beforeData,
+              afterData: Prisma.DbNull,
+            });
+          } else {
+            currentBlocks[idx] = change;
+            operationsToCreate.push({
+              docId,
+              blockId: id,
+              userId,
+              opType: 'update',
+              beforeData,
+              afterData: change,
+            });
+          }
+        }
+      }
+
+      if (orphans.length > 0) {
+        throw new UnprocessableEntityException({
+          error: 'BLOCK_DELETED',
+          orphans,
+        });
+      }
+
+      // No changes, just return doc
+      if (operationsToCreate.length === 0) return dbDoc;
+
+      // Create operations
+      await tx.documentOperation.createMany({
+        data: operationsToCreate,
+      });
+
+      // Update document
+      const updatedDoc = await tx.document.update({
+        where: { id: docId },
+        data: {
+          content: currentBlocks,
+          version: dbDoc.version + 1,
+          updatedBy: userId,
+        },
+        include: { author: true },
+      });
+
+      return updatedDoc;
     });
   }
 
