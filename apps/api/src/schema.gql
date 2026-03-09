@@ -131,6 +131,9 @@ type Mutation {
   createUser(createUserInput: CreateUserInput!): User!
   deleteUpload(id: ID!): Boolean!
   generateShareLink(id: String!): String!
+
+  """Generate a short-lived one-time token for WebSocket authentication"""
+  generateWsToken: String!
   getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!): PresignedUploadResult!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!

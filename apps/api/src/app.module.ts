@@ -20,6 +20,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { BookmarksModule } from './bookmarks/bookmarks.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
+import { WsAuthService } from './auth/ws-auth.service.js';
 
 @Module({
   imports: [
@@ -30,24 +31,42 @@ import { OrganizationsModule } from './organizations/organizations.module.js';
         limit: 20,
       },
     ]),
-    GraphQLModule.forRoot<ApolloDriverConfig>({
+    GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
-      sortSchema: true,
-      resolvers: {
-        JSON: GraphQLJSON,
-      },
-      playground: false,
-      plugins: [ApolloServerPluginLandingPageLocalDefault()],
-      context: ({ req, res, extra }) => {
-        if (extra) {
-          return { req: extra.request, res };
-        }
-        return { req, res };
-      },
-      subscriptions: {
-        'graphql-ws': true,
-      },
+      imports: [CustomAuthModule],
+      inject: [WsAuthService],
+      useFactory: (wsAuthService: WsAuthService) => ({
+        autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
+        sortSchema: true,
+        resolvers: {
+          JSON: GraphQLJSON,
+        },
+        playground: false,
+        plugins: [ApolloServerPluginLandingPageLocalDefault()],
+        context: ({ req, res, extra, connectionParams }) => {
+          if (extra) {
+            return { req: extra.request, res, connectionParams };
+          }
+          return { req, res };
+        },
+        subscriptions: {
+          'graphql-ws': {
+            onConnect: (context: any) => {
+              const token = context.connectionParams?.token;
+              if (!token || typeof token !== 'string') return false; // reject WS connection
+
+              const session = wsAuthService.acknowledgeToken(token);
+              if (!session) return false; // reject if token is invalid or expired
+
+              // Map the session tightly into the HTTP upgrade request mock
+              // This empowers standard AuthGuard and @Session() decorator seamlessly
+              context.extra.request.session = session;
+              context.extra.request.user = session.user;
+              return true;
+            },
+          },
+        },
+      }),
     }),
     UsersModule,
     PrismaModule,

@@ -1,7 +1,8 @@
-import { Query, Resolver, ObjectType, Field } from '@nestjs/graphql';
+import { Query, Resolver, ObjectType, Field, Mutation } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { WsAuthService } from './ws-auth.service.js';
 
 @ObjectType()
 class CurrentUser {
@@ -20,6 +21,8 @@ class CurrentUser {
 
 @Resolver()
 export class AuthResolver {
+  constructor(private wsAuthService: WsAuthService) {}
+
   /**
    * Query to get the current authenticated user.
    * Authentication is handled via Better Auth REST endpoints (/api/auth/*).
@@ -37,5 +40,14 @@ export class AuthResolver {
       name: user.name,
       image: user.image,
     };
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => String, {
+    description:
+      'Generate a short-lived one-time token for WebSocket authentication',
+  })
+  async generateWsToken(@Session() session: UserSession): Promise<string> {
+    return this.wsAuthService.generateToken(session);
   }
 }

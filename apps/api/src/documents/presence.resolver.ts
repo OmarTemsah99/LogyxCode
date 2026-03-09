@@ -7,13 +7,16 @@ import {
 } from './entities/presence.entity.js';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
+import { Throttle } from '@nestjs/throttler';
 
 @Resolver()
 export class PresenceResolver {
   constructor(private readonly presenceService: PresenceService) {}
 
   @Mutation(() => DocumentPresenceResult)
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, GqlThrottlerGuard)
+  @Throttle({ default: { limit: 240, ttl: 60 } })
   async updatePresence(
     @Args('input') input: UpdatePresenceInput,
     @Session() session: UserSession,

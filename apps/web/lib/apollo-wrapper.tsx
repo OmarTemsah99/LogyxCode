@@ -42,8 +42,12 @@ function createWorkspaceLink() {
 }
 
 function makeClient() {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+  const graphqlUrl = `${apiUrl}/graphql`;
+  const wsUrl = apiUrl.replace(/^http/, 'ws') + '/graphql';
+
   const httpLink = new HttpLink({
-    uri: 'http://localhost:5000/graphql',
+    uri: graphqlUrl,
     fetchOptions: { cache: 'no-store' },
     credentials: 'include',
   });
@@ -54,11 +58,26 @@ function makeClient() {
     typeof window !== 'undefined'
       ? new GraphQLWsLink(
           createClient({
-            url: 'ws://localhost:5000/graphql',
+            url: wsUrl,
             connectionParams: async () => {
               // Wait for session to be initialized to avoid race conditions on page refresh
               await authClient.getSession();
-              return {};
+              try {
+                // Exchange logyxcode session for a one-time WebSocket token
+                const res = await fetch(graphqlUrl, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  credentials: 'include',
+                  body: JSON.stringify({
+                    query: 'mutation { generateWsToken }',
+                  }),
+                });
+                const { data } = await res.json();
+                return { token: data?.generateWsToken || null };
+              } catch (e) {
+                console.error('Failed to fetch WS token', e);
+                return {};
+              }
             },
           }),
         )
