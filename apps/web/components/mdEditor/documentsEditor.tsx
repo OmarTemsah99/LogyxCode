@@ -22,6 +22,8 @@ import {
   UpdateDocumentDocument,
   DocumentUpdatedDocument,
   GetWorkspaceMembersDocument,
+  DocumentBacklinksDocument,
+  DocumentOutgoingLinksDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
 import { Block, PartialBlock } from '@blocknote/core';
@@ -90,7 +92,9 @@ const DocumentsEditor = ({
   const [createDocument] = useMutation(CreateDocumentDocument);
   const [updateDocument] = useMutation(UpdateDocumentDocument);
   const [renameDocument] = useMutation(RenameDocumentDocument);
-  const [syncDocumentLinks] = useMutation(SyncDocumentLinksDocument);
+  const [syncDocumentLinks] = useMutation(SyncDocumentLinksDocument, {
+    refetchQueries: [DocumentBacklinksDocument, DocumentOutgoingLinksDocument],
+  });
 
   // Workspace Role for RBAC
   const { data: membersData } = useQuery(GetWorkspaceMembersDocument, {
