@@ -35,6 +35,7 @@ import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { toast } from 'sonner';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
+import { ConflictResolver } from './ConflictResolver';
 
 /**
  * @interface Document
@@ -205,7 +206,14 @@ const DocumentsEditor = ({
   }, [docData, documentId, setActiveDocumentId, setActiveDocumentName]);
 
   // Sync Engine for Real-Time diffs
-  const { syncStatus, handleEditorChangeDebounced, flushSync } = useSyncEngine({
+  const {
+    syncStatus,
+    handleEditorChangeDebounced,
+    flushSync,
+    activeConflicts,
+    resolveConflicts,
+    cancelConflicts,
+  } = useSyncEngine({
     documentId: selectedDocument?.id ?? '',
     initialVersion: (selectedDocument as any)?.version ?? 1,
     initialBlocks: (selectedDocument?.content as unknown as Block[]) || [],
@@ -540,6 +548,14 @@ const DocumentsEditor = ({
             </Button>
           </div>
         </div>
+      )}
+
+      {activeConflicts.length > 0 && (
+        <ConflictResolver
+          conflicts={activeConflicts}
+          onResolve={resolveConflicts}
+          onCancel={cancelConflicts}
+        />
       )}
     </div>
   );

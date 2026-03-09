@@ -6,6 +6,7 @@ import {
   SyncDocumentBlocksDocument,
 } from '@/src/gql/graphql';
 import { toast } from 'sonner';
+import { mergeBlock } from '@/lib/threeWayMerge';
 
 type BlockStatus = 'idle' | 'pending' | 'synced' | 'error';
 
@@ -51,29 +52,65 @@ export function useSyncEngine({
     setSyncStatus('saved');
   }, [documentId, initialVersion]); // Don't depend on initialBlocks to avoid resetting dirty state on normal edits
 
-  // Rebases local dirty blocks on top of server state
+  // Manual conflict resolution state exposed to UI
+  const [activeConflicts, setActiveConflicts] = useState<
+    { id: string; serverBlock: Block | null; clientBlock: Block | null }[]
+  >([]);
+
+  // Rebases local dirty blocks on top of server state, using 3-way merge
   const handleConflict = useCallback(
     async (serverDoc: any) => {
-      toast.warning('Conflict detected. Synchronizing...');
-
       const serverBlocks = (serverDoc.content || []) as Block[];
       const newServerVersion = serverDoc.version;
 
-      // 1. Update our baseline to the new server truth
+      // 1. Update our baseline to the new server truth (base for next merge)
       const newLastSyncedState = new Map<string, Block>();
       serverBlocks.forEach((b) => newLastSyncedState.set(b.id, { ...b }));
+
+      const serverStateMap = new Map(newLastSyncedState); // For quick lookup
+
+      // 2. Perform 3-way merge for all dirty blocks
+      const activeDirtyIds = Array.from(dirtyBlocksRef.current.keys());
+      const manualConflicts: {
+        id: string;
+        serverBlock: Block | null;
+        clientBlock: Block | null;
+      }[] = [];
+
+      for (const id of activeDirtyIds) {
+        const baseBlock = lastSyncedStateRef.current.get(id); // What we thought server had
+        const serverBlock = serverStateMap.get(id); // What server actually has
+        const clientBlock = dirtyBlocksRef.current.get(id); // What we want to save
+
+        const mergeResult = mergeBlock(baseBlock, serverBlock, clientBlock);
+
+        if (mergeResult.conflict) {
+          manualConflicts.push({
+            id,
+            serverBlock: serverBlock || null,
+            clientBlock: clientBlock || null,
+          });
+        } else {
+          // Auto-merged! Update our dirty state to the merged result to push back to server.
+          // If merged result is null (deleted), remove from dirty (it's handled).
+          if (!mergeResult.mergedBlock) {
+            dirtyBlocksRef.current.delete(id);
+          } else {
+            dirtyBlocksRef.current.set(id, mergeResult.mergedBlock);
+          }
+        }
+      }
+
+      // Update baseline to new server truth
       lastSyncedStateRef.current = newLastSyncedState;
       setClientVersion(newServerVersion);
 
-      // 2. Diff dirty blocks against new truth.
-      // In Phase 4 we will do 3-way merge. For now, we just keep our dirty blocks if they still exist.
-      const activeDirtyIds = Array.from(dirtyBlocksRef.current.keys());
-      for (const id of activeDirtyIds) {
-        if (!newLastSyncedState.has(id)) {
-          // Block was deleted on server!
-          // We handle this as an orphan in Phase 4. For now, drop the local change to prevent 422 loops.
-          dirtyBlocksRef.current.delete(id);
-        }
+      // If we have manual conflicts, pop up the UI and abort auto-sync
+      if (manualConflicts.length > 0) {
+        setActiveConflicts(manualConflicts);
+        setSyncStatus('error');
+        toast.error('Merge conflicts detected. Please resolve manually.');
+        return;
       }
 
       // 3. Update UI implicitly (the caller will re-render because Editor uses Apollo Query which we should update)
@@ -85,33 +122,68 @@ export function useSyncEngine({
           document: {
             ...serverDoc,
             // Re-apply dirty blocks on top of server blocks for the UI
-            content: serverBlocks.map((b) =>
-              dirtyBlocksRef.current.has(b.id)
-                ? dirtyBlocksRef.current.get(b.id)
-                : b,
-            ),
+            content: serverBlocks
+              .map((b) =>
+                dirtyBlocksRef.current.has(b.id)
+                  ? dirtyBlocksRef.current.get(b.id)
+                  : b,
+              )
+              .filter(Boolean), // Filter out deletions
           },
         },
       });
 
       // 4. Retry sync with remaining dirty blocks
-      // We'll hoist flushSync as a ref or use it implicitly later in the effect
-      // Actually we need to avoid circular dependency. Instead of calling flushSync
-      // here, we just set the version. The next change triggers a flush or we set unsaved status.
       if (dirtyBlocksRef.current.size > 0) {
         setSyncStatus('unsaved');
       } else {
         setSyncStatus('saved');
       }
     },
-    [documentId, apolloClient], // removed flushSync to break cycle
+    [documentId, apolloClient],
   );
 
+  const resolveConflicts = useCallback(
+    (resolvedBlocks: Map<string, Block | null>) => {
+      setActiveConflicts([]); // Close UI
+
+      // Apply manual resolutions to our dirty state
+      for (const [id, block] of resolvedBlocks.entries()) {
+        if (!block) {
+          dirtyBlocksRef.current.delete(id);
+        } else {
+          dirtyBlocksRef.current.set(id, block);
+        }
+      }
+
+      // Trigger save next cycle
+      setSyncStatus('unsaved');
+      toast.success('Conflicts resolved.');
+    },
+    [],
+  );
+
+  const cancelConflicts = useCallback(() => {
+    setActiveConflicts([]); // Close UI
+    // User gave up, clear our dirty state to revert to server state
+    dirtyBlocksRef.current.clear();
+    setSyncStatus('saved');
+    toast.info('Reverted to server version.');
+    // Page reload might be needed to cleanly reset BlockNote UI, or Apollo writeQuery.
+    window.location.reload();
+  }, []);
+
   const handleOrphans = useCallback((orphanIds: string[]) => {
-    // Remove orphans from dirty tracker to unblock syncing the rest
-    orphanIds.forEach((id) => dirtyBlocksRef.current.delete(id));
-    if (dirtyBlocksRef.current.size > 0) {
-      setSyncStatus('unsaved'); // replaced flushSync to break cycle
+    // Treat orphans as server-deleted conflicts
+    const manualConflicts = orphanIds.map((id) => ({
+      id,
+      serverBlock: null, // Deleted on server
+      clientBlock: dirtyBlocksRef.current.get(id) || null,
+    }));
+
+    if (manualConflicts.length > 0) {
+      setActiveConflicts((prev) => [...prev, ...manualConflicts]);
+      setSyncStatus('error');
     } else {
       setSyncStatus('saved');
     }
@@ -270,5 +342,8 @@ export function useSyncEngine({
     handleEditorChangeDebounced,
     flushSync,
     blockStatus: blockStatusRef.current,
+    activeConflicts,
+    resolveConflicts,
+    cancelConflicts,
   };
 }
