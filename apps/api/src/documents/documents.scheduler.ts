@@ -26,6 +26,8 @@ export class DocumentsScheduler {
 
   @Cron('*/10 * * * * *')
   handlePresencePruning() {
-    this.presenceService.pruneStalePresence();
+    this.presenceService.pruneStalePresence().catch((err: unknown) => {
+      console.error('Presence pruning failed:', err);
+    });
   }
 }

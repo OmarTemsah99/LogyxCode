@@ -160,7 +160,6 @@ export class DocumentsResolver {
   async reorderDocuments(
     @Args('input', { type: () => [ReorderDocumentInput] })
     input: ReorderDocumentInput[],
-    @Session() session: UserSession,
   ) {
     // Admin checks or simple scope checks should happen here depending on requirements
     // For now we assume they have the right to reorder if it's in their workspace
