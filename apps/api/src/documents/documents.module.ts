@@ -6,6 +6,8 @@ import { DocumentEventsResolver } from './document-events.resolver.js';
 import { DocumentsScheduler } from './documents.scheduler.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
+import { PresenceService } from './presence.service.js';
+import { PresenceResolver } from './presence.resolver.js';
 
 @Module({
   imports: [PrismaModule, UploadsModule, OrganizationsModule],
@@ -14,7 +16,9 @@ import { OrganizationsModule } from '../organizations/organizations.module.js';
     DocumentsService,
     DocumentsScheduler,
     DocumentEventsResolver,
+    PresenceService,
+    PresenceResolver,
   ],
-  exports: [DocumentsService],
+  exports: [DocumentsService, PresenceService],
 })
 export class DocumentsModule {}

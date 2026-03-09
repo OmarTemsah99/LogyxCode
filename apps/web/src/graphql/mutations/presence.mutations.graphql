@@ -1,0 +1,11 @@
+mutation UpdatePresence($input: UpdatePresenceInput!) {
+  updatePresence(input: $input) {
+    activeUsers {
+      userId
+      blockId
+      color
+      name
+      lastSeen
+    }
+  }
+}

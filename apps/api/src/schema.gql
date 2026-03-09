@@ -88,6 +88,10 @@ type DocumentGraphNode {
   name: String!
 }
 
+type DocumentPresenceResult {
+  activeUsers: [PresenceState!]!
+}
+
 type DocumentUpdatedEvent {
   documentId: String!
   updatedBy: String!
@@ -152,6 +156,7 @@ type Mutation {
   toggleBookmark(documentId: String!): Boolean!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
+  updatePresence(input: UpdatePresenceInput!): DocumentPresenceResult!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
   updateUpload(input: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
@@ -164,6 +169,14 @@ type OrganizationEntity {
   metadata: String
   name: String!
   slug: String!
+}
+
+type PresenceState {
+  blockId: String!
+  color: String!
+  lastSeen: DateTime!
+  name: String!
+  userId: ID!
 }
 
 type PresignedUploadResult {
@@ -236,6 +249,7 @@ input ReorderDocumentInput {
 
 type Subscription {
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
+  presenceChanged(docId: String!): DocumentPresenceResult!
 }
 
 input SyncDocumentBlocksInput {
@@ -258,6 +272,13 @@ input UpdateFolderInput {
   name: String
   parentId: String
   projectId: String
+}
+
+input UpdatePresenceInput {
+  blockId: String!
+  color: String!
+  docId: ID!
+  name: String!
 }
 
 input UpdateProjectInput {

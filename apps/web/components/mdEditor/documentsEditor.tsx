@@ -26,7 +26,7 @@ import {
   DocumentOutgoingLinksDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
-import { Block, PartialBlock } from '@blocknote/core';
+import { Block, BlockNoteEditor, PartialBlock } from '@blocknote/core';
 import { FileText, Plus, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -36,6 +36,7 @@ import { useWorkspace } from '@/components/workspace-context';
 import { toast } from 'sonner';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
 import { ConflictResolver } from './ConflictResolver';
+import { usePresence } from '@/hooks/usePresence';
 
 /**
  * @interface Document
@@ -117,6 +118,7 @@ const DocumentsEditor = ({
     'saved' | 'saving' | 'unsaved' | 'error'
   >('saved');
   const [editorWidth, setEditorWidth] = useState(1450);
+  const [editorInstance, setEditorInstance] = useState<any>(null);
 
   // Refs for tracking latest state without triggering re-renders
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -219,6 +221,12 @@ const DocumentsEditor = ({
     initialBlocks: (selectedDocument?.content as unknown as Block[]) || [],
     isReadOnly: isReadOnly as boolean,
   });
+
+  // Real-time Presence / Focus Tracking
+  const { remoteUsers } = usePresence(
+    selectedDocument?.id ?? '',
+    editorInstance,
+  );
 
   /**
    * Effect: Sync save status from engine to UI.
@@ -490,6 +498,7 @@ const DocumentsEditor = ({
                     editable={!isReadOnly}
                     projectId={projectId}
                     documentId={selectedDocument.id}
+                    onEditorReady={setEditorInstance}
                   />
                 </div>
               </div>
@@ -556,6 +565,38 @@ const DocumentsEditor = ({
           onResolve={resolveConflicts}
           onCancel={cancelConflicts}
         />
+      )}
+
+      {/* Dynamic styles to show active cursors / soft locks */}
+      {remoteUsers.length > 0 && (
+        <style>
+          {remoteUsers
+            .map(
+              (user) => `
+            .bn-container [data-id="${user.blockId}"] {
+              position: relative;
+            }
+            .bn-container [data-id="${user.blockId}"]::after {
+              content: "${user.name}";
+              position: absolute;
+              top: -12px;
+              right: 0;
+              background: ${user.color};
+              color: white;
+              font-size: 10px;
+              padding: 2px 6px;
+              border-radius: 4px;
+              z-index: 50;
+              opacity: 0.8;
+              pointer-events: none;
+            }
+            .bn-container [data-id="${user.blockId}"] > div {
+              border-right: 2px solid ${user.color};
+            }
+          `,
+            )
+            .join('\n')}
+        </style>
       )}
     </div>
   );

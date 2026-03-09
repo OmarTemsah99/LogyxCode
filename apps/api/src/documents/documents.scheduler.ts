@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { DocumentsService } from './documents.service.js';
+import { PresenceService } from './presence.service.js';
 
 @Injectable()
 export class DocumentsScheduler {
-  constructor(private readonly documentsService: DocumentsService) {}
+  constructor(
+    private readonly documentsService: DocumentsService,
+    private readonly presenceService: PresenceService,
+  ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async handlePurge() {
@@ -18,5 +22,10 @@ export class DocumentsScheduler {
     if (opCount > 0) {
       console.log(`Purged ${opCount} expired document operations`);
     }
+  }
+
+  @Cron('*/10 * * * * *')
+  handlePresencePruning() {
+    this.presenceService.pruneStalePresence();
   }
 }

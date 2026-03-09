@@ -1,0 +1,11 @@
+subscription PresenceChanged($docId: String!) {
+  presenceChanged(docId: $docId) {
+    activeUsers {
+      userId
+      blockId
+      color
+      name
+      lastSeen
+    }
+  }
+}

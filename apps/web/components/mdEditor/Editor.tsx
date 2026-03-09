@@ -9,6 +9,7 @@
 import { useEffect, useMemo } from 'react';
 import {
   Block,
+  BlockNoteEditor,
   BlockNoteSchema,
   createCodeBlockSpec,
   defaultBlockSpecs,
@@ -38,6 +39,7 @@ export interface EditorProps {
   editable?: boolean;
   projectId?: string;
   documentId?: string;
+  onEditorReady?: (editor: any) => void;
 }
 
 /**
@@ -58,6 +60,7 @@ const Editor = ({
   editable = true,
   projectId,
   documentId,
+  onEditorReady,
 }: EditorProps) => {
   const { resolvedTheme } = useTheme();
   const { workspaceId } = useWorkspace();
@@ -103,6 +106,12 @@ const Editor = ({
       editor.isEditable = true;
     }
   }, [editor, editable]);
+
+  useEffect(() => {
+    if (editor && onEditorReady) {
+      onEditorReady(editor);
+    }
+  }, [editor, onEditorReady]);
 
   const blockNoteTheme = useMemo(() => {
     return resolvedTheme === 'dark' ? 'dark' : 'light';
