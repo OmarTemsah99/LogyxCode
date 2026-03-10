@@ -1,174 +1,113 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Block } from '@blocknote/core';
 import { useMutation } from '@apollo/client/react';
-import { SyncDocumentBlocksDocument } from '@/src/gql/graphql';
+import { UpdateDocumentDocument } from '@/src/gql/graphql';
 import { toast } from 'sonner';
-
-type BlockStatus = 'idle' | 'pending' | 'synced' | 'error';
 
 interface SyncEngineProps {
   documentId: string;
   initialVersion: number;
   initialBlocks: Block[];
   isReadOnly?: boolean;
+  onSave?: () => void;
 }
 
 /**
- * Performs a semantic comparison of two blocks to ignore non-meaningful changes
- * like property order or keys added/restructured by BlockNote.
+ * Produces a stable, cheap hash of the editor's content so we can detect
+ * whether blocks actually changed vs. BlockNote firing onChange for internal
+ * reasons (focus, normalization, editability toggle, etc.).
+ *
+ * We deliberately exclude ephemeral fields that BlockNote may mutate without
+ * user intent (e.g. nothing right now, but the pattern is future-proof).
  */
-function isEqualBlock(a: Block, b: Block): boolean {
-  if (a.id !== b.id || a.type !== b.type) return false;
-
-  // Compare content and props semantically
-  const cleanA = {
-    content: a.content,
-    props: a.props,
-  };
-  const cleanB = {
-    content: b.content,
-    props: b.props,
-  };
-
-  return JSON.stringify(cleanA) === JSON.stringify(cleanB);
+function hashBlocks(blocks: Block[]): string {
+  try {
+    return JSON.stringify(blocks);
+  } catch {
+    return '';
+  }
 }
 
 export function useSyncEngine({
   documentId,
-  initialVersion,
-  initialBlocks,
   isReadOnly = false,
+  initialBlocks,
+  onSave,
 }: SyncEngineProps) {
   const [syncStatus, setSyncStatus] = useState<
     'saved' | 'saving' | 'unsaved' | 'error'
   >('saved');
 
-  // Track the last known state from the server
-  const lastSyncedStateRef = useRef<Map<string, Block>>(new Map());
-  // Track blocks modified locally but not yet synced
-  const dirtyBlocksRef = useRef<Map<string, Block>>(new Map());
-  // Track sync status per block
-  const blockStatusRef = useRef<Map<string, BlockStatus>>(new Map());
+  const [updateDocumentMutation] = useMutation(UpdateDocumentDocument);
 
-  const [syncBlocksMutation] = useMutation(SyncDocumentBlocksDocument);
+  // Track the latest blocks and markdown string to save
+  const pendingBlocksRef = useRef<Block[] | null>(null);
+  const pendingMarkdownRef = useRef<string | null>(null);
 
-  const [, setClientVersionState] = useState(initialVersion);
-  const clientVersionRef = useRef(initialVersion);
-
-  const setClientVersion = useCallback((v: number) => {
-    clientVersionRef.current = v;
-    setClientVersionState(v);
-  }, []);
+  // ── NEW: track the last-synced content hash so we can skip no-op saves ──
+  // Initialised from the server-provided blocks so the very first onChange
+  // fired by BlockNote (focus / normalise on mount) doesn't trigger a save.
+  const lastSyncedHashRef = useRef<string>(hashBlocks(initialBlocks ?? []));
 
   const prevDocumentIdRef = useRef(documentId);
 
-  // Synchronously initialize or reset state if documentId changes
-  // This ensures we have a baseline before the first onChange fires
+  // Synchronously resets state if documentId changes
   if (prevDocumentIdRef.current !== documentId) {
-    lastSyncedStateRef.current.clear();
-    dirtyBlocksRef.current.clear();
-    blockStatusRef.current.clear();
-
-    const blocksToLoad = Array.isArray(initialBlocks) ? initialBlocks : [];
-    blocksToLoad.forEach((block) => {
-      lastSyncedStateRef.current.set(block.id, { ...block });
-      blockStatusRef.current.set(block.id, 'idle');
-    });
-    clientVersionRef.current = initialVersion;
+    pendingBlocksRef.current = null;
+    pendingMarkdownRef.current = null;
+    // Reset the hash baseline to the new document's initial content so the
+    // first onChange on the new doc is also not treated as a dirty change.
+    lastSyncedHashRef.current = hashBlocks(initialBlocks ?? []);
     prevDocumentIdRef.current = documentId;
   }
 
-  // Effect to handle server-side version updates (e.g. from initial load or sync response)
-  useEffect(() => {
-    if (initialVersion > clientVersionRef.current) {
-      // Server version advanced; if we have no dirty blocks, we can just update baseline
-      if (dirtyBlocksRef.current.size === 0) {
-        lastSyncedStateRef.current.clear();
-        const blocksToLoad = Array.isArray(initialBlocks) ? initialBlocks : [];
-        blocksToLoad.forEach((block) => {
-          lastSyncedStateRef.current.set(block.id, { ...block });
-        });
-        setClientVersion(initialVersion);
-      }
-    }
-  }, [initialVersion, initialBlocks, setClientVersion]);
-
-  // Handle server sync conflicts (now prevented by document lock, but act as fallback)
-  const handleConflict = useCallback(
-    async (serverDoc: Record<string, unknown>) => {
-      const serverBlocks = (serverDoc.content || []) as Block[];
-      const newServerVersion = serverDoc.version as number;
-
-      // Update our baseline to the new server truth
-      const newLastSyncedState = new Map<string, Block>();
-      serverBlocks.forEach((b) => newLastSyncedState.set(b.id, { ...b }));
-
-      // We can no longer edit this safely
-      dirtyBlocksRef.current.clear();
-      lastSyncedStateRef.current = newLastSyncedState;
-      setClientVersion(newServerVersion);
-
-      setSyncStatus('error');
-      toast.error(
-        'Document is locked or changed by another user. Reloading...',
-      );
-
-      setTimeout(() => {
-        window.location.reload();
-      }, 2000);
-    },
-    [setClientVersion],
-  );
-
-  const handleOrphans = useCallback((orphanIds: string[]) => {
-    dirtyBlocksRef.current.clear();
-    setSyncStatus('error');
-    toast.error(
-      `Some blocks (${orphanIds.length}) were deleted by another user. Reloading...`,
-    );
-    setTimeout(() => {
-      window.location.reload();
-    }, 2000);
-  }, []);
-
   const flushSync = useCallback(async () => {
-    if (isReadOnly || !documentId) return;
+    // If the component suddenly became read-only, ensure we don't try to flush
+    // and clear any pending blocks so they don't get saved if it becomes editable again.
+    if (isReadOnly) {
+      pendingBlocksRef.current = null;
+      return;
+    }
 
-    // IMPORTANT: Only proceed if there are actual dirty blocks
-    const currentDirtyBlocks = Array.from(dirtyBlocksRef.current.values());
-    if (currentDirtyBlocks.length === 0) return;
+    if (!documentId) return;
+
+    const blocksToSave = pendingBlocksRef.current;
+    if (!blocksToSave) return; // Nothing to save
 
     setSyncStatus('saving');
 
-    currentDirtyBlocks.forEach((b) =>
-      blockStatusRef.current.set(b.id, 'pending'),
-    );
+    // Clear queue so new typing during the network request gets queued for the next save
+    pendingBlocksRef.current = null;
 
     try {
-      const { data } = await syncBlocksMutation({
+      await updateDocumentMutation({
         variables: {
-          input: {
-            docId: documentId,
-            clientVersion: clientVersionRef.current,
-            changes: currentDirtyBlocks,
+          updateDocumentInput: {
+            id: documentId,
+            content: blocksToSave,
           },
         },
         errorPolicy: 'none',
       });
 
-      if (data?.syncDocumentBlocks) {
-        setClientVersion(data.syncDocumentBlocks.version);
+      // Record the hash of what we just persisted so future identical
+      // onChange events are correctly identified as no-ops.
+      lastSyncedHashRef.current = hashBlocks(blocksToSave);
 
-        currentDirtyBlocks.forEach((b) => {
-          lastSyncedStateRef.current.set(b.id, { ...b });
-          dirtyBlocksRef.current.delete(b.id);
-          blockStatusRef.current.set(b.id, 'synced');
-        });
-
-        setSyncStatus(dirtyBlocksRef.current.size > 0 ? 'unsaved' : 'saved');
+      // If no new changes came in during the save, mark as saved
+      if (!pendingBlocksRef.current) {
+        setSyncStatus('saved');
+        onSave?.();
+      } else {
+        setSyncStatus('unsaved');
       }
     } catch (err) {
       console.error('Sync failed:', err);
+      // Put blocks back if no newer changes are queued
+      if (!pendingBlocksRef.current) {
+        pendingBlocksRef.current = blocksToSave;
+      }
+      setSyncStatus('error');
 
       const graphQLError = (err as Record<string, unknown>).graphQLErrors as
         | Record<string, unknown>[]
@@ -181,123 +120,84 @@ export function useSyncEngine({
         if (
           gqlExtensions?.code === 'CONFLICT' ||
           gqlExtensions?.code === 'FORBIDDEN' ||
-          (firstGqlErr.message as string).includes('ConflictException') ||
           (firstGqlErr.message as string).includes('locked')
         ) {
-          const conflictData = gqlExtensions?.response as
-            | Record<string, unknown>
-            | undefined;
-          if (conflictData && conflictData.currentDoc) {
-            handleConflict(conflictData.currentDoc as Record<string, unknown>);
-          } else {
-            setSyncStatus('error');
-            toast.error('Document is locked or changed by another user.');
-            setTimeout(() => {
-              window.location.reload();
-            }, 2000);
-          }
+          toast.error('Document is locked by another user. Reloading...');
+          setTimeout(() => {
+            window.location.reload();
+          }, 2000);
           return;
-        }
-
-        if (
-          gqlExtensions?.code === 'UNPROCESSABLE_ENTITY' ||
-          (firstGqlErr.message as string).includes('BLOCK_DELETED')
-        ) {
-          toast.error('Some blocks were deleted by another user.');
-          const orphanData = gqlExtensions?.response as
-            | Record<string, unknown>
-            | undefined;
-          if (orphanData && orphanData.orphans) {
-            handleOrphans(orphanData.orphans as string[]);
-            return;
-          }
         }
       }
 
-      setSyncStatus('error');
-      currentDirtyBlocks.forEach((b) =>
-        blockStatusRef.current.set(b.id, 'error'),
-      );
       toast.error('Failed to save changes. Will retry.');
     }
-  }, [
-    documentId,
-    isReadOnly,
-    syncBlocksMutation,
-    handleConflict,
-    handleOrphans,
-    setClientVersion,
-  ]);
+  }, [documentId, isReadOnly, updateDocumentMutation, onSave]);
 
   const flushSyncRef = useRef(flushSync);
   useEffect(() => {
     flushSyncRef.current = flushSync;
   }, [flushSync]);
 
-  const debouncedSaveRef = useRef<NodeJS.Timeout | null>(null);
-
   const handleEditorChangeDebounced = useCallback(
-    (blocks: Block[]) => {
+    (blocks: Block[], markdown: string) => {
       if (isReadOnly) return;
 
-      let hasChanges = false;
-
-      // Diff current blocks against lastSyncedState
-      for (const block of blocks) {
-        const syncedBlock = lastSyncedStateRef.current.get(block.id);
-
-        if (!syncedBlock || !isEqualBlock(block, syncedBlock)) {
-          dirtyBlocksRef.current.set(block.id, { ...block });
-          blockStatusRef.current.set(block.id, 'idle');
-          hasChanges = true;
-        }
+      // ── GUARD: skip if the content is identical to what's already saved ──
+      // This is the primary fix. BlockNote fires onChange on focus, on
+      // editability toggles, and on internal normalisation passes — none of
+      // which represent a user change.  By comparing the serialised content
+      // against the last successfully synced snapshot we avoid queuing a save
+      // for those phantom events.
+      const incomingHash = hashBlocks(blocks);
+      if (incomingHash === lastSyncedHashRef.current) {
+        return; // content hasn't actually changed — bail out
       }
 
-      // Detect deleted blocks
-      const currentBlockIds = new Set(blocks.map((b) => b.id));
-      for (const [
-        syncedId,
-        syncedBlock,
-      ] of lastSyncedStateRef.current.entries()) {
-        if (!currentBlockIds.has(syncedId)) {
-          dirtyBlocksRef.current.set(syncedId, {
-            ...syncedBlock,
-            _deleted: true,
-          } as unknown as Block);
-          hasChanges = true;
-        }
-      }
-
-      if (hasChanges) {
-        setSyncStatus('unsaved');
-        if (debouncedSaveRef.current) clearTimeout(debouncedSaveRef.current);
-        debouncedSaveRef.current = setTimeout(() => {
-          flushSyncRef.current();
-        }, 1000);
-      }
+      pendingBlocksRef.current = [...blocks] as Block[];
+      pendingMarkdownRef.current = markdown;
+      setSyncStatus('unsaved');
     },
     [isReadOnly],
   );
 
+  // ── NEW: 20-second reminder toaster for unsaved changes ──
+  useEffect(() => {
+    let reminderTimeout: NodeJS.Timeout | null = null;
+
+    if (syncStatus === 'unsaved') {
+      reminderTimeout = setTimeout(() => {
+        toast.warning('You have unsaved changes.', {
+          description: 'Please save your work (Ctrl+S or Save button).',
+          duration: 10000,
+        });
+      }, 20000);
+    }
+
+    return () => {
+      if (reminderTimeout) clearTimeout(reminderTimeout);
+    };
+  }, [syncStatus]);
+
   useEffect(() => {
     const handleBeforeUnload = () => {
-      flushSync();
+      flushSyncRef.current();
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      // Only flush on unmount if we have actual dirty blocks
-      if (dirtyBlocksRef.current.size > 0) {
-        flushSync();
+      // Only flush on unmount if we have actual un-saved blocks
+      if (pendingBlocksRef.current) {
+        flushSyncRef.current();
       }
     };
-  }, [flushSync]);
+  }, []);
 
   return {
     syncStatus,
     handleEditorChangeDebounced,
     flushSync,
-    blockStatus: blockStatusRef.current,
+    blockStatus: new Map<string, string>(),
   };
 }

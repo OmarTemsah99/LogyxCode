@@ -42,6 +42,7 @@ If a skill file is missing or unreadable: **stop and say so. Do not proceed with
 | Frontend | Next.js Best Practices     | `.agents/skills/next-best-practices/`              |
 | Frontend | React Components           | `.agents/skills/react-components/`                 |
 | Frontend | ShadCN UI                  | `.agents/skills/shadcn-ui/`                        |
+| Frontend | ShadCN UI                  | `.agents/skills/shadcn/`                           |
 | Frontend | Stitch Loop (animation)    | `.agents/skills/stitch-loop/`                      |
 | Backend  | NestJS Best Practices      | `.agents/skills/nestjs-best-practices/`            |
 | Auth     | Better Auth Best Practices | `.agents/skills/better-auth-best-practices/`       |

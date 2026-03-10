@@ -81,6 +81,21 @@ export class DocumentsResolver {
   ) {
     await this.assertCanEditDocument(updateDocumentInput.id, session.user.id);
 
+    // Enforce lock if trying to update document content
+    if (
+      updateDocumentInput.content ||
+      updateDocumentInput.rawContent !== undefined
+    ) {
+      const lock = this.presenceService.getLock(updateDocumentInput.id);
+      if (lock && lock !== session.user.id) {
+        throw new GraphQLError('Document is locked by another user', {
+          extensions: {
+            code: 'FORBIDDEN',
+          },
+        });
+      }
+    }
+
     const updatedDocument = await this.documentsService.updateDocument({
       where: { id: updateDocumentInput.id },
       data: updateDocumentInput,

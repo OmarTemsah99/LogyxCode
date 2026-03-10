@@ -8,6 +8,7 @@
  */
 
 import { useActiveDocument } from '@/components/active-document-context';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -19,7 +20,6 @@ import {
   GetDocumentDocument,
   RenameDocumentDocument,
   SyncDocumentLinksDocument,
-  UpdateDocumentDocument,
   DocumentUpdatedDocument,
   GetWorkspaceMembersDocument,
   DocumentBacklinksDocument,
@@ -27,7 +27,7 @@ import {
 } from '@/src/gql/graphql';
 import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
 import { Block, PartialBlock } from '@blocknote/core';
-import { FileText, Plus, X } from 'lucide-react';
+import { FileText, Loader2, Save, Plus, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DynamicEditor from './DynamicEditor';
@@ -52,8 +52,6 @@ interface Document {
   createdAt: string;
   updatedAt: string;
 }
-
-const AUTOSAVE_DELAY_MS = 1500;
 
 /**
  * @component DocumentsEditor
@@ -92,7 +90,6 @@ const DocumentsEditor = ({
 
   // GraphQL Mutations
   const [createDocument] = useMutation(CreateDocumentDocument);
-  const [updateDocument] = useMutation(UpdateDocumentDocument);
   const [renameDocument] = useMutation(RenameDocumentDocument);
   const [syncDocumentLinks] = useMutation(SyncDocumentLinksDocument, {
     refetchQueries: [DocumentBacklinksDocument, DocumentOutgoingLinksDocument],
@@ -117,11 +114,7 @@ const DocumentsEditor = ({
     'saved' | 'saving' | 'unsaved' | 'error'
   >('saved');
   const [editorWidth, setEditorWidth] = useState(1450);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [editorInstance, setEditorInstance] = useState<any>(null);
 
-  // Refs for tracking latest state without triggering re-renders
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const latestBlocksRef = useRef<Block[]>([]);
   const latestLinksRef = useRef<string[]>([]);
 
@@ -208,10 +201,7 @@ const DocumentsEditor = ({
   }, [docData, documentId, setActiveDocumentId, setActiveDocumentName]);
 
   // Real-time Presence / Focus Tracking
-  const { remoteUsers, lockedBy } = usePresence(
-    selectedDocument?.id ?? '',
-    editorInstance,
-  );
+  const { lockedBy, lockedByName } = usePresence(selectedDocument?.id ?? '');
 
   const isLockedByOther = !!lockedBy && lockedBy !== session?.user?.id;
   const isDynamicReadOnly = isReadOnly || isLockedByOther;
@@ -224,6 +214,17 @@ const DocumentsEditor = ({
         ?.version as number) ?? 1,
     initialBlocks: (selectedDocument?.content as unknown as Block[]) || [],
     isReadOnly: isDynamicReadOnly as boolean,
+    onSave: () => {
+      if (latestLinksRef.current.length > 0 && selectedDocument) {
+        syncDocumentLinks({
+          variables: {
+            sourceId: selectedDocument.id,
+            projectId: projectId || selectedDocument.projectId,
+            newTargetIds: latestLinksRef.current,
+          },
+        }).catch((err) => console.error(err));
+      }
+    },
   });
 
   /**
@@ -234,67 +235,49 @@ const DocumentsEditor = ({
   }, [syncStatus]);
 
   /**
-   * handleSave: Used for immediate explicit saves (ctrl+S or link updates).
+   * Effect: Keyboard listener for manual saving (Ctrl+S or Cmd+S)
    */
-  const handleSave = useCallback(
-    async (blocks?: Block[], markdown?: string) => {
-      if (!selectedDocument || isDynamicReadOnly) return;
-
-      // The Sync Engine handles the blocks. We still use updateDocument for rawContent (markdown) and title updates on save if needed.
-      if (markdown !== undefined) {
-        updateDocument({
-          variables: {
-            updateDocumentInput: {
-              id: selectedDocument.id,
-              rawContent: markdown,
-            },
-          },
-        }).catch((err) => console.error(err));
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Check for Ctrl+S or Cmd+S
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault(); // Prevent browser save dialog
+        if (syncStatus === 'unsaved' && !isDynamicReadOnly) {
+          flushSync();
+        }
       }
+    };
 
-      // Sync links immediately if needed
-      if (latestLinksRef.current.length > 0) {
-        syncDocumentLinks({
-          variables: {
-            sourceId: selectedDocument.id,
-            projectId: projectId || selectedDocument.projectId,
-            newTargetIds: latestLinksRef.current,
-          },
-        }).catch((err) => console.error(err));
-      }
-
-      // Flush any pending json block diffs using the engine
-      await flushSync();
-    },
-    [
-      selectedDocument,
-      updateDocument,
-      syncDocumentLinks,
-      projectId,
-      isDynamicReadOnly,
-      flushSync,
-    ],
-  );
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [syncStatus, isDynamicReadOnly, flushSync]);
 
   /**
    * handleEditorChange: Called on every keystroke by BlockNote.
+   *
+   * FIX: Added an explicit `isDynamicReadOnly` guard here in addition to the
+   * guard inside useSyncEngine.  When the user switches the active document
+   * in split-view, `isDynamicReadOnly` can briefly flip true→false while
+   * BlockNote is re-emitting its current document during the editability
+   * transition.  Without this guard those events would race past the sync
+   * engine's hash check (because the hash hasn't been initialised yet for the
+   * newly-active pane) and queue a phantom save.
    */
   const handleEditorChange = useCallback(
     (blocks: Block[], markdown: string) => {
+      // Primary guard — never save when read-only, regardless of what BlockNote
+      // fires.  This also catches the editability-toggle window described above.
       if (isDynamicReadOnly) return;
+
       latestBlocksRef.current = blocks;
 
-      // 1. Pass blocks to the engine. It will diff against baseline and auto-debounced save.
-      handleEditorChangeDebounced(blocks);
-
-      // 2. We use our old debounce handler exclusively for the markdown save to reduce DB writes for non-critical fallback text
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = setTimeout(
-        () => handleSave(undefined, markdown),
-        AUTOSAVE_DELAY_MS * 2,
-      );
+      // 1. Pass blocks and markdown to the engine. It will diff the JSON blocks
+      //    against baseline and auto-debounce the combined package save.
+      //    If JSON block content is identical to the last sync
+      //    the engine will cleanly no-op.
+      handleEditorChangeDebounced(blocks, markdown);
     },
-    [handleSave, isDynamicReadOnly, handleEditorChangeDebounced],
+    [isDynamicReadOnly, handleEditorChangeDebounced],
   );
 
   /**
@@ -425,7 +408,7 @@ const DocumentsEditor = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-4">
               <span className="text-xs text-muted-foreground ml-2">
                 {saveStatus === 'saving'
                   ? 'Saving...'
@@ -433,6 +416,26 @@ const DocumentsEditor = ({
                     ? 'Saved'
                     : 'Unsaved changes'}
               </span>
+
+              <Button
+                variant={saveStatus === 'unsaved' ? 'solid' : 'secondary'}
+                size="sm"
+                onClick={flushSync}
+                disabled={
+                  saveStatus === 'saving' ||
+                  isDynamicReadOnly ||
+                  saveStatus === 'saved'
+                }
+                className="flex items-center gap-2 h-8"
+              >
+                {saveStatus === 'saving' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                Save
+              </Button>
+
               <div className="flex items-center gap-1">
                 {isSplitView && onClose && (
                   <Button
@@ -482,12 +485,17 @@ const DocumentsEditor = ({
                   className={`flex-1 w-full mx-auto py-8 px-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
                 >
                   {isLockedByOther ? (
-                    <div className="absolute top-0 right-4 p-2 bg-yellow-500/20 text-yellow-600 text-xs font-medium rounded-md z-10 border border-yellow-500/30 flex items-center gap-2">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-500"></span>
-                      </span>
-                      Document locked by another user
+                    <div className="absolute top-0 right-4 p-2 z-10 transition-opacity">
+                      <Badge
+                        variant="destructive"
+                        className="flex flex-row items-center gap-2 px-3 py-1 text-xs"
+                      >
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                        </span>
+                        Locked by {lockedByName || 'Another User'}
+                      </Badge>
                     </div>
                   ) : isReadOnly ? (
                     <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
@@ -504,7 +512,6 @@ const DocumentsEditor = ({
                     editable={!isDynamicReadOnly}
                     projectId={projectId}
                     documentId={selectedDocument.id}
-                    onEditorReady={setEditorInstance}
                   />
                 </div>
               </div>
@@ -563,38 +570,6 @@ const DocumentsEditor = ({
             </Button>
           </div>
         </div>
-      )}
-
-      {/* Dynamic styles to show active cursors / soft locks */}
-      {remoteUsers.length > 0 && (
-        <style>
-          {remoteUsers
-            .map(
-              (user) => `
-            .bn-container [data-id="${user.blockId}"] {
-              position: relative;
-            }
-            .bn-container [data-id="${user.blockId}"]::after {
-              content: "${user.name}";
-              position: absolute;
-              top: -12px;
-              right: 0;
-              background: ${user.color};
-              color: white;
-              font-size: 10px;
-              padding: 2px 6px;
-              border-radius: 4px;
-              z-index: 50;
-              opacity: 0.8;
-              pointer-events: none;
-            }
-            .bn-container [data-id="${user.blockId}"] > div {
-              border-right: 2px solid ${user.color};
-            }
-          `,
-            )
-            .join('\n')}
-        </style>
       )}
     </div>
   );

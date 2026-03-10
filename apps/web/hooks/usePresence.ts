@@ -6,7 +6,6 @@ import {
   RemovePresenceDocument,
 } from '@/src/gql/graphql';
 import { useSession } from '@/lib/auth-client';
-import { BlockNoteEditor } from '@blocknote/core';
 import { PresenceState } from '@/src/gql/graphql';
 import { useActiveDocument } from '@/components/active-document-context';
 
@@ -20,10 +19,7 @@ function stringToColor(str: string) {
   return '#' + '00000'.substring(0, 6 - c.length) + c;
 }
 
-export function usePresence(
-  documentId: string,
-  editor: BlockNoteEditor | null,
-) {
+export function usePresence(documentId: string) {
   const { data: session } = useSession();
   const { activeDocumentId } = useActiveDocument();
   const [activeUsers, setActiveUsers] = useState<
@@ -43,7 +39,7 @@ export function usePresence(
     [session],
   );
 
-  const focusedBlockIdRef = useRef<string | null>(null);
+  const presenceActiveRef = useRef<boolean>(false);
 
   // 1. Subscribe to incoming presence changes from other users
   useSubscription(PresenceChangedDocument, {
@@ -68,128 +64,135 @@ export function usePresence(
   });
 
   // 2. Broadcast our own presence
-  const broadcastPresence = useCallback(
-    (blockId: string | null) => {
-      // ONLY broadcast if this document is the globally active one
-      if (
-        !documentId ||
-        !session?.user?.id ||
-        documentId !== activeDocumentId
-      ) {
-        return;
-      }
+  const broadcastPresence = useCallback(() => {
+    // ONLY broadcast if this document is the globally active one
+    // and the document is actually visible to the user
+    if (
+      !documentId ||
+      !session?.user?.id ||
+      documentId !== activeDocumentId ||
+      document.visibilityState === 'hidden'
+    ) {
+      return;
+    }
 
-      updatePresence({
-        variables: {
-          input: {
-            docId: documentId,
-            blockId: blockId || '',
-            color: currentColor,
-            name: currentName,
-          },
+    presenceActiveRef.current = true;
+
+    updatePresence({
+      variables: {
+        input: {
+          docId: documentId,
+          blockId: '', // cursor tracking removed
+          color: currentColor,
+          name: currentName,
         },
+      },
+    })
+      .then((res) => {
+        if (res.data?.updatePresence?.lockedBy !== undefined) {
+          setLockedBy(res.data.updatePresence.lockedBy);
+        }
       })
-        .then((res) => {
-          if (res.data?.updatePresence?.lockedBy !== undefined) {
-            setLockedBy(res.data.updatePresence.lockedBy);
-          }
-        })
-        .catch((err) => console.error('Failed to broadcast presence:', err));
-    },
-    [
-      documentId,
-      session?.user?.id,
-      updatePresence,
-      currentColor,
-      currentName,
-      activeDocumentId,
-    ],
-  );
+      .catch((err) => console.error('Failed to broadcast presence:', err));
+  }, [
+    documentId,
+    session?.user?.id,
+    updatePresence,
+    currentColor,
+    currentName,
+    activeDocumentId,
+  ]);
 
-  // 2.5 Ensure we remove presence/lock when this document is no longer active
+  // 3. Ensure we remove presence/lock when this document is no longer active globally (e.g. split view)
   useEffect(() => {
     if (documentId && session?.user?.id && activeDocumentId !== documentId) {
-      // If we are still marked as having a focused block, but the document is no longer active globally,
-      // we should clear our block ref and remove presence (unlocking)
-      if (focusedBlockIdRef.current) {
-        focusedBlockIdRef.current = null;
+      if (presenceActiveRef.current) {
+        presenceActiveRef.current = false;
         removePresence({
           variables: { docId: documentId },
         }).catch((err) =>
-          console.error('Failed to remote presence on deactivation', err),
+          console.error('Failed to remove presence on deactivation', err),
         );
       }
     } else if (
       documentId &&
       session?.user?.id &&
       activeDocumentId === documentId &&
-      editor &&
-      !focusedBlockIdRef.current
+      !presenceActiveRef.current
     ) {
-      // If we switched BACK to this document, re-evaluate selection
-      const selection = editor.getTextCursorPosition();
-      if (selection?.block.id) {
-        focusedBlockIdRef.current = selection.block.id;
-        broadcastPresence(selection.block.id);
-      }
+      broadcastPresence();
     }
   }, [
     documentId,
     session?.user?.id,
     removePresence,
     activeDocumentId,
-    editor,
     broadcastPresence,
   ]);
 
-  // 3. Listen to cursor/selection changes in the editor
+  // 4. Handle Tab visibility changes (minimize, switch tabs, etc.) for instant unlock
   useEffect(() => {
-    if (!editor) return;
-
-    const unsubscribe = editor.onSelectionChange(() => {
-      const selection = editor.getTextCursorPosition();
-      const currentBlockId = selection?.block.id || null;
-
-      // Only broadcast if the block actually changed
-      if (currentBlockId !== focusedBlockIdRef.current) {
-        focusedBlockIdRef.current = currentBlockId;
-
-        // Broadcast immediately on change
-        broadcastPresence(currentBlockId);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (presenceActiveRef.current && documentId) {
+          presenceActiveRef.current = false;
+          removePresence({
+            variables: { docId: documentId },
+          }).catch((err) =>
+            console.error('Failed to remove presence on hide', err),
+          );
+        }
+      } else if (document.visibilityState === 'visible') {
+        if (activeDocumentId === documentId) {
+          broadcastPresence();
+        }
       }
-    });
-
-    return () => {
-      unsubscribe();
     };
-  }, [editor, broadcastPresence]);
 
-  // 4. Set up a heartbeat to keep our lock alive (every 10s) if we are still focused on something
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [documentId, removePresence, activeDocumentId, broadcastPresence]);
+
+  // 5. Set up a heartbeat to keep our lock alive (every 10s)
   useEffect(() => {
+    if (activeDocumentId === documentId) {
+      broadcastPresence();
+    }
+
     const interval = setInterval(() => {
-      if (focusedBlockIdRef.current) {
-        broadcastPresence(focusedBlockIdRef.current);
+      if (presenceActiveRef.current) {
+        broadcastPresence();
       }
     }, 10000); // 10s heartbeat matches backend 30s expiry
 
     return () => clearInterval(interval);
-  }, [broadcastPresence]);
+  }, [broadcastPresence, activeDocumentId, documentId]);
 
-  // 2.6 (Existing unmount cleanup)
+  // 6. Unmount cleanup
   useEffect(() => {
     return () => {
       if (documentId && session?.user?.id) {
         removePresence({
           variables: { docId: documentId },
         }).catch((err) =>
-          console.error('Failed to remote presence on exit', err),
+          console.error('Failed to remove presence on exit', err),
         );
       }
     };
   }, [documentId, session?.user?.id, removePresence]);
 
+  const lockedByName = useMemo(() => {
+    if (!lockedBy) return null;
+    if (lockedBy === session?.user?.id) return currentName;
+    const remoteUser = activeUsers.find((u) => u.userId === lockedBy);
+    return remoteUser?.name || 'Another User';
+  }, [lockedBy, activeUsers, session?.user?.id, currentName]);
+
   return {
     remoteUsers: activeUsers,
     lockedBy,
+    lockedByName,
   };
 }

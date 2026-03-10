@@ -86,11 +86,44 @@ export class DocumentsService {
     });
   }
 
+  /**
+   * updateDocument — with a content-equality short-circuit.
+   *
+   * FIX: Before issuing the Prisma UPDATE we compare the incoming `content`
+   * (as a JSON string) against what's already stored.  If they are identical
+   * we return the existing document record without touching `updatedAt` or
+   * `version`.  This is a backend safety-net for any phantom saves that slip
+   * past the frontend hash guard.
+   */
   async updateDocument(params: {
     where: Prisma.DocumentWhereUniqueInput;
     data: Prisma.DocumentUncheckedUpdateInput;
   }): Promise<Document> {
     const { data, where } = params;
+
+    // Only do the equality check when a content payload is present — rename,
+    // folder-move, and other metadata mutations should always go through.
+    if (data.content !== undefined) {
+      const existing = await this.prisma.document.findFirst({
+        where: { ...where, deletedAt: null },
+        select: { content: true },
+      });
+
+      if (existing) {
+        const incomingJson = JSON.stringify(data.content);
+        const storedJson = JSON.stringify(existing.content);
+
+        if (incomingJson === storedJson) {
+          // Content is identical — return the full record without a write.
+          // We still need the full document shape (with author) for callers.
+          return this.prisma.document.findFirst({
+            where: { ...where, deletedAt: null },
+            include: { author: true },
+          }) as Promise<Document>;
+        }
+      }
+    }
+
     return this.prisma.document.update({
       data,
       where,
