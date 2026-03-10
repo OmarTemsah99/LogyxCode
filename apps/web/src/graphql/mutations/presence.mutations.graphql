@@ -3,7 +3,6 @@ mutation UpdatePresence($input: UpdatePresenceInput!) {
     activeUsers {
       userId
       blockId
-      color
       name
       lastSeen
     }
@@ -16,7 +15,6 @@ mutation RemovePresence($docId: String!) {
     activeUsers {
       userId
       blockId
-      color
       name
       lastSeen
     }

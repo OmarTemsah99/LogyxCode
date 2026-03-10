@@ -9,9 +9,6 @@ export class PresenceState {
   blockId: string;
 
   @Field()
-  color: string;
-
-  @Field()
   name: string;
 
   @Field()
@@ -34,9 +31,6 @@ export class UpdatePresenceInput {
 
   @Field()
   blockId: string;
-
-  @Field()
-  color: string;
 
   @Field()
   name: string;

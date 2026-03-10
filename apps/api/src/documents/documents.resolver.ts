@@ -24,6 +24,11 @@ import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { Throttle } from '@nestjs/throttler';
 
+/**
+ * DocumentsResolver handles GraphQL requests for document operations.
+ * It enforces authorization, document locking, and publishes real-time 
+ * events via PubSub.
+ */
 @Resolver(() => Document)
 export class DocumentsResolver {
   constructor(

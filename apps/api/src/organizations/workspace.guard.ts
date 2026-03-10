@@ -8,17 +8,22 @@ import { GqlExecutionContext } from '@nestjs/graphql';
 import { PrismaService } from '../prisma.service.js';
 
 /**
- * @class WorkspaceGuard
- * @description Validates that the authenticated user is a member of the
- * workspace specified by `workspaceId` in the GQL args or input.
- *
- * Usage: Apply after AuthGuard. The resolver must accept `workspaceId`
- * either as a top-level @Args('workspaceId') or inside an input type.
+ * WorkspaceGuard prevents cross-workspace data access.
+ * It extracts `workspaceId` from GraphQL arguments or inputs and verifies
+ * that the authenticated user is a member of that organization.
+ * 
+ * Usage: Apply to resolvers that are scoped to a workspace/organization.
  */
 @Injectable()
 export class WorkspaceGuard implements CanActivate {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Determines if the current user can activate the route based on workspace membership.
+   * Extracts `workspaceId` from GraphQL arguments and verifies the user's membership.
+   * @param context The execution context.
+   * @returns A promise that resolves to true if the user is a member of the workspace, otherwise throws a ForbiddenException.
+   */
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const gqlCtx = GqlExecutionContext.create(context);
     const args = gqlCtx.getArgs();

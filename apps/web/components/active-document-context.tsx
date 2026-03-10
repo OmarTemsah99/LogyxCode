@@ -11,6 +11,11 @@ type ActiveDocumentContextType = {
   setActiveAttachmentId: (id: string | null) => void;
 };
 
+/**
+ * ActiveDocumentProvider manages the state of the currently viewed document,
+ * including its identity, name, and any active attachments (e.g., images).
+ * This state is shared across the editor and sidebar.
+ */
 const ActiveDocumentContext = createContext<ActiveDocumentContextType | null>(
   null,
 );

@@ -77,7 +77,7 @@ export default function DocumentGraphView({
     ? 'rgba(97, 85, 245, 0.2)'
     : 'rgba(97, 85, 245, 0.15)';
   const linkColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
-  const labelColor = isDark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.7)';
+    const labelColor = isDark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.7)';
 
   /**
    * Measures the container and updates dimensions state.
@@ -157,7 +157,8 @@ export default function DocumentGraphView({
           linkDirectionalArrowRelPos={1}
           /**
            * Triggered when the initial D3 simulation settles.
-           * Adjusts force strengths and focuses the view.
+           * Adjusts force strengths to prevent nodes from flying off-screen
+           * and focuses the view to centrally align the graph.
            */
           onEngineStop={() => {
             if (fgRef.current) {

@@ -1,71 +1,52 @@
-# With-NestJs | API
+# LogyxCode Backend (API)
 
-## Getting Started
+The backend is built with [NestJS](https://nestjs.com/), providing a robust and scalable GraphQL API.
 
-### Database Setup (Supabase)
+## 🏗️ Architecture
 
-This project is configured to use Supabase as the database provider. To set up your database:
+- **Resolvers**: Handle GraphQL queries and mutations. They should be "thin" and delegate logic to services.
+- **Services**: Contain business logic and interact with repositories/Prisma.
+- **DTOs & Entities**: Define input and output shapes for the GraphQL API.
+- **Prisma**: Type-safe database client and migration tool.
+- **Better Auth**: Handles user authentication and session management.
 
-1. **Create a Supabase project** at [supabase.com](https://supabase.com)
+## 📜 Key Technical Rules
 
-2. **Get your connection string** from:
-   - Supabase Dashboard > Project Settings > Database > Connection string (URI)
-   - Format: `postgresql://postgres:[YOUR-PASSWORD]@db.[YOUR-PROJECT-REF].supabase.co:5432/postgres`
+- **ESM Modules**: All local imports **MUST** use the `.js` extension (e.g., `import { ... } from './user.service.js'`).
+- **Auth**: Only use **Better Auth** for session management.
+- **Database**: The `prisma/schema.prisma` is the single source of truth for the data model.
 
-3. **Set up environment variables** (create a `.env` file in the `apps/api` directory):
+## 🚀 Getting Started
+
+1. **Environment Config**:
+
+   Create a `.env` file in this directory with the following variables:
+
    ```env
-   # Database Configuration
-   DATABASE_URL=postgresql://postgres:[YOUR-PASSWORD]@db.[YOUR-PROJECT-REF].supabase.co:5432/postgres
-   
-   # SSL Configuration (required for Supabase)
-   DATABASE_SSL=true
-   DATABASE_SSL_REJECT_UNAUTHORIZED=false
-   
-   # Connection Pool Settings
-   DATABASE_POOL_MAX=20
-   
-   # Better Auth Configuration
-   BETTER_AUTH_SECRET=your-secret-key-here-change-in-production
-   BETTER_AUTH_URL=http://localhost:3000
+   DATABASE_URL=postgresql://...
+   BETTER_AUTH_SECRET=...
+   BETTER_AUTH_URL=http://localhost:5000
    FRONTEND_URL=http://localhost:3001
-   
-   # JWT Configuration
-   JWT_ACCESS_SECRET=your-jwt-access-secret
-   JWT_REFRESH_SECRET=your-jwt-refresh-secret
-   
-   # Environment
-   NODE_ENV=development
    ```
 
-4. **Run database migrations**:
+2. **Database Migration**:
+
    ```bash
-   cd apps/api
-   npx prisma migrate deploy
-   # or for development
-   npx prisma migrate dev
+   pnpm prisma migrate dev
    ```
 
-### Running the Development Server
+3. **Run Server**:
 
-First, run the development server:
+   ```bash
+   pnpm dev
+   ```
 
-```bash
-pnpm run dev
-# Also works with NPM, YARN, BUN, ...
-```
+## 🛠️ Internal Tooling
 
-By default, your server will run at [localhost:3000](http://localhost:3000). You can use your favorite API platform like [Insomnia](https://insomnia.rest/) or [Postman](https://www.postman.com/) to test your APIs
+- `pnpm codegen`: Generates GraphQL hooks and types.
+- `pnpm test`: Runs unit and integration tests.
+- `pnpm test:coverage`: Generates a test coverage report.
 
-You can start editing the demo **APIs** by modifying [linksService](./src/links/links.service.ts) provider.
+---
 
-### Important Note 🚧
-
-If you plan to `build` or `test` the app. Please make sure to build the `packages/*` first.
-
-## Learn More
-
-Learn more about `NestJs` with following resources:
-
-- [Official Documentation](https://docs.nestjs.com) - A progressive Node.js framework for building efficient, reliable and scalable server-side applications.
-- [Official NestJS Courses](https://courses.nestjs.com) - Learn everything you need to master NestJS and tackle modern backend applications at any scale.
-- [GitHub Repo](https://github.com/nestjs/nest)
+*Refer to the root [README.md](../../README.md) for monorepo-wide information.*

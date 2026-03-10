@@ -15,6 +15,13 @@ const ALLOWED = [
   'video/ogg',
 ];
 
+/**
+ * uploadFile orchestrates a multi-step upload process:
+ * 1. Validates file types and sizes client-side.
+ * 2. Requests a signed PUT URL from the backend.
+ * 3. Uploads the file directly to cloud storage (Supabase).
+ * 4. Confirms the upload to the backend to persist metadata.
+ */
 export async function uploadFile(
   client: ApolloClient,
   file: File,

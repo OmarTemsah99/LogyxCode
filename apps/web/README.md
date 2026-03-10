@@ -1,29 +1,39 @@
-# Getting Started
+# LogyxCode Frontend (Web)
 
-First, run the development server:
+The frontend is a [Next.js](https://nextjs.org/) 16+ application leveraging the latest features of the App Router and React Server Components.
 
-```bash
-pnpm dev
-# Also works with NPM, YARN, BUN, ...
-```
+## 🏗️ Architecture
 
-Browse [localhost:3001](http://localhost:3001) to see the result.
+- **App Router**: Uses file-based routing with Server Components as the default.
+- **Apollo Client**: Manages GraphQL queries, mutations, and real-time subscriptions.
+- **Zustand**: Client-side state management for navigation and local UI state.
+- **TailwindCSS v4**: Modern utility-first styling.
+- **ShadCN UI**: Accessible, high-quality UI components.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 📜 Key Technical Rules
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load Inter, a custom Google Font.
+- **Server Components**: Prefer RSC for data fetching to minimize client-side JS.
+- **State**: Use Zustand for complex cross-component state; preference for URL state where applicable.
 
-## Learn More
+## 🚀 Getting Started
 
-Learn more about `Next.js` with the following resources:
+1. **Environment Config**:
+   Create a `.env` file with `NEXT_PUBLIC_API_URL` pointing to your running backend.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+2. **Run Development Server**:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   ```bash
+   pnpm dev
+   ```
 
-## Deploy on Vercel
+3. **GraphQL Types**:
+   Run `pnpm codegen` in the root or in this directory to sync GraphQL types and generate hooks.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 🛠️ Internal Tooling
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `pnpm lint`: Runs ESLint for code quality checks.
+- `pnpm test`: Runs client-side unit tests.
+
+---
+
+*Refer to the root [README.md](../../README.md) for monorepo-wide information.*

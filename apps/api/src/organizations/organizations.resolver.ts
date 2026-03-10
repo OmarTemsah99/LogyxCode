@@ -7,6 +7,10 @@ import { OrganizationEntity } from './entities/organization.entity.js';
 import { MemberEntity } from './entities/member.entity.js';
 import { WorkspaceGuard } from './workspace.guard.js';
 
+/**
+ * OrganizationsResolver provides GraphQL endpoints for fetching 
+ * user organizations and workspace members.
+ */
 @Resolver()
 export class OrganizationsResolver {
   constructor(private readonly organizationsService: OrganizationsService) {}

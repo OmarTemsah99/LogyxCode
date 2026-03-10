@@ -41,19 +41,36 @@ function createWorkspaceLink() {
   });
 }
 
+/**
+ * Creates and configures the Apollo Client instance.
+ * 
+ * It handles:
+ * 1. HTTP Link for Queries/Mutations.
+ * 2. WebSocket Link for Subscriptions (with one-time token auth).
+ * 3. Link splitting (WS for subscriptions, HTTP for others).
+ * 4. SSR support via ApolloNextAppProvider.
+ */
 function makeClient() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
   const graphqlUrl = `${apiUrl}/graphql`;
   const wsUrl = apiUrl.replace(/^http/, 'ws') + '/graphql';
 
+  /**
+   * Standard HTTP Link for non-subscription operations.
+   */
   const httpLink = new HttpLink({
     uri: graphqlUrl,
     fetchOptions: { cache: 'no-store' },
-    credentials: 'include',
+    credentials: 'include', // Ensures cookies (sessions) are sent
   });
 
   const workspaceLink = createWorkspaceLink();
 
+  /**
+   * WebSocket Link for real-time features.
+   * On connection, it swaps the current session for a short-lived token
+   * via a GraphQL mutation to authorize the WS handshake.
+   */
   const wsLink =
     typeof window !== 'undefined'
       ? new GraphQLWsLink(
@@ -83,6 +100,11 @@ function makeClient() {
         )
       : null;
 
+  /**
+   * Split operations based on type: 
+   * Subscriptions -> wsLink
+   * Everything else -> httpLink
+   */
   const splitLink =
     typeof window !== 'undefined' && wsLink != null
       ? split(
@@ -103,6 +125,7 @@ function makeClient() {
     link:
       typeof window === 'undefined'
         ? ApolloLink.from([
+            // Link for flushing multipart chunks to the browser during SSR
             new SSRMultipartLink({
               stripDefer: true,
             }),

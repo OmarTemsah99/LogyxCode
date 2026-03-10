@@ -25,7 +25,6 @@ export class PresenceResolver {
       input.docId,
       session.user.id,
       input.blockId,
-      input.color,
       input.name,
     );
     return result;

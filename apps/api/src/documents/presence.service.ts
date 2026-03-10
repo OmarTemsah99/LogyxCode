@@ -4,14 +4,25 @@ import { PubSub } from 'graphql-subscriptions';
 
 export const presencePubSub = new PubSub();
 
+/**
+ * PresenceService manages real-time user activity tracking and document locking.
+ * It tracks which users are currently viewing/editing a document and which user
+ * currently holds the exclusive edit lock.
+ */
 @Injectable()
 export class PresenceService {
   private readonly logger = new Logger(PresenceService.name);
 
-  // docId -> Map<userId, PresenceState>
+  /**
+   * Internal state mapping document IDs to a map of user IDs and their presence status.
+   * Format: docId -> Map<userId, PresenceState>
+   */
   private documentPresence = new Map<string, Map<string, PresenceState>>();
 
-  // docId -> { userId, lastSeen }
+  /**
+   * Internal state mapping document IDs to the user who currently holds the edit lock.
+   * Format: docId -> { userId, lastSeen }
+   */
   private documentLocks = new Map<string, { userId: string; lastSeen: Date }>();
 
   /**
@@ -21,7 +32,6 @@ export class PresenceService {
     docId: string,
     userId: string,
     blockId: string,
-    color: string,
     name: string,
   ): Promise<{ activeUsers: PresenceState[]; lockedBy: string | null }> {
     if (!this.documentPresence.has(docId)) {
@@ -33,7 +43,6 @@ export class PresenceService {
     const newState: PresenceState = {
       userId,
       blockId,
-      color,
       name,
       lastSeen: new Date(),
     };

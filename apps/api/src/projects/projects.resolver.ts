@@ -9,6 +9,10 @@ import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
+/**
+ * ProjectsResolver provides the GraphQL interface for project operations.
+ * It enforces access control via AuthGuard and WorkspaceGuard.
+ */
 @Resolver(() => Project)
 export class ProjectsResolver {
   constructor(private readonly projectsService: ProjectsService) {}

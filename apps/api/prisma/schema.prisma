@@ -6,6 +6,8 @@ datasource db {
   provider = "postgresql"
 }
 
+// ── User Management ──────────────────────────────────────────────────────────
+
 model User {
   id                 String              @id
   name               String?
@@ -79,7 +81,7 @@ model Project {
   organizationId String
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
-  deletedAt      DateTime? // null = active, set = soft-deleted
+  deletedAt      DateTime? // Soft-delete pattern: null = active, set = deleted
 
   author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -117,10 +119,10 @@ model Folder {
 
 model Document {
   id         String    @id @default(cuid())
-  sid        Int       @unique @default(autoincrement())
+  sid        Int       @unique @default(autoincrement()) // Short ID for cleaner URLs
   name       String    @default("New Document")
-  content    Json?
-  rawContent String?
+  content    Json?     // EditorJS / Block-based content
+  rawContent String?   // Plain text representation for search/indexing
   authorId   String
   projectId  String
   folderId   String?

@@ -1,124 +1,63 @@
-# Turborepo starter
+# LogyxCode - Full-Stack Monorepo Starter
 
-This is a community-maintained example. If you experience a problem, please submit a pull request with a fix. GitHub Issues will be closed.
+LogyxCode is a modern, full-stack monorepo designed for scalability and performance. It leverages Turborepo to manage a Next.js frontend and a NestJS backend, both written in TypeScript.
 
-## Using this example
+## 🏗️ Architecture Overview
 
-Run the following command:
-
-```bash
-npx create-turbo@latest -e with-nestjs
+```mermaid
+graph TD
+    User([User]) --> Web[apps/web: Next.js]
+    Web --> API[apps/api: NestJS]
+    API --> DB[(PostgreSQL: Prisma)]
+    API --> Auth[Better Auth]
+    Web -.-> GraphQL[Apollo Client / GraphQL]
+    GraphQL --> API
 ```
 
-## What's inside?
+## 📂 Project Structure
 
-This Turborepo includes the following packages & apps:
+- **`apps/web`**: The Next.js 16+ frontend application using TailwindCSS v4 and ShadCN UI.
+- **`apps/api`**: The NestJS 11+ backend application providing a GraphQL API and integrated with Better Auth.
+- **`packages/`**: Shared configurations and resources used across the monorepo.
+  - `@repo/api`: Shared NestJS modules and utilities.
+  - `@repo/eslint-config`: Centralized linting rules.
+  - `@repo/typescript-config`: Shared TypeScript configurations.
 
-### Apps and Packages
+## 🚀 Getting Started
 
-```shell
-.
-├── apps
-│   ├── api                       # NestJS app (https://nestjs.com).
-│   └── web                       # Next.js app (https://nextjs.org).
-└── packages
-    ├── @repo/api                 # Shared `NestJS` resources.
-    ├── @repo/eslint-config       # `eslint` configurations (includes `prettier`)
-    ├── @repo/jest-config         # `jest` configurations
-    ├── @repo/typescript-config   # `tsconfig.json`s used throughout the monorepo
-    └── @repo/ui                  # Shareable stub React component library.
-```
+### Prerequisites
 
-Each package and application are mostly written in [TypeScript](https://www.typescriptlang.org/).
+- pnpm 9.x+
+- Node.js 20.x+
 
-### Utilities
+### Quick Setup
 
-This `Turborepo` has some additional tools already set for you:
+1. **Install dependencies:**
 
-- [TypeScript](https://www.typescriptlang.org/) for static type-safety
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-- [Jest](https://prettier.io) & [Playwright](https://playwright.dev/) for testing
+   ```bash
+   pnpm install
+   ```
 
-### Commands
+2. **Database Setup:**
 
-This `Turborepo` already configured useful commands for all your apps and packages.
+   - Configure `DATABASE_URL` in `apps/api/.env`.
+   - Run migrations: `cd apps/api && pnpm prisma migrate dev`.
 
-#### Build
+3. **Run for Development:**
 
-```bash
-# Will build all the app & packages with the supported `build` script.
-pnpm run build
+   ```bash
+   pnpm dev
+   ```
 
-# ℹ️ If you plan to only build apps individually,
-# Please make sure you've built the packages first.
-```
+## 📖 Documentation
 
-#### Develop
+- [Backend README](apps/api/README.md) - Backend-specific details.
+- [Frontend README](apps/web/README.md) - Frontend-specific details.
 
-```bash
-# Will run the development server for all the app & packages with the supported `dev` script.
-pnpm run dev
-```
+## ⚖️ License
 
-#### test
+Project-specific license goes here.
 
-```bash
-# Will launch a test suites for all the app & packages with the supported `test` script.
-pnpm run test
+---
 
-# You can launch e2e testes with `test:e2e`
-pnpm run test:e2e
-
-# See `@repo/jest-config` to customize the behavior.
-```
-
-#### Lint
-
-```bash
-# Will lint all the app & packages with the supported `lint` script.
-# See `@repo/eslint-config` to customize the behavior.
-pnpm run lint
-```
-
-#### Format
-
-```bash
-# Will format all the supported `.ts,.js,json,.tsx,.jsx` files.
-# See `@repo/eslint-config/prettier-base.js` to customize the behavior.
-pnpm format
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.com/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-```bash
-npx turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-```bash
-npx turbo link
-```
-
-## Useful Links
-
-This example take some inspiration the [with-nextjs](https://github.com/vercel/turborepo/tree/main/examples/with-nextjs) `Turbo` example and [01-cats-app](https://github.com/nestjs/nest/tree/master/sample/01-cats-app) `NestJs` sample.
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.com/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.com/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.com/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.com/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.com/docs/reference/configuration)
-- [CLI Usage](https://turborepo.com/docs/reference/command-line-reference)
+*For questions, please refer to the [nest-cli.json](apps/api/nest-cli.json) or [codegen.ts](apps/web/codegen.ts) for internal tooling specifics.*

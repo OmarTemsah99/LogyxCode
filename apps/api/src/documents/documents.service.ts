@@ -6,6 +6,10 @@ import { randomUUID } from 'node:crypto';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
 
+/**
+ * DocumentsService manages the lifecycle of documents, including
+ * creation, metadata updates, and the complex synchronization of blocks.
+ */
 @Injectable()
 export class DocumentsService {
   constructor(private prisma: PrismaService) {}
@@ -133,6 +137,12 @@ export class DocumentsService {
     });
   }
 
+  /**
+   * syncDocumentBlocks synchronizes internal EditorJS blocks using a
+   * transaction-based optimistic locking mechanism (version check).
+   * It records history via `DocumentOperation` and identifies "orphan"
+   * blocks that were deleted by others.
+   */
   async syncDocumentBlocks(
     docId: string,
     clientVersion: number,
@@ -237,7 +247,14 @@ export class DocumentsService {
 
       // Create operations
       await tx.documentOperation.createMany({
-        data: operationsToCreate,
+        data: operationsToCreate.map((op) => ({
+          docId: op.docId,
+          blockId: op.blockId,
+          userId: op.userId,
+          opType: op.opType,
+          beforeData: op.beforeData,
+          afterData: op.afterData,
+        })),
       });
 
       // Update document

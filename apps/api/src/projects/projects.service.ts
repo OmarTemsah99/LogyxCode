@@ -2,10 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { Project, Prisma } from '@prisma/client';
 
+/**
+ * ProjectsService handles core domain logic for projects, including
+ * creation, soft-deletion, and automated purging of expired projects.
+ */
 @Injectable()
 export class ProjectsService {
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * Fetches a single project by a unique input (e.g., id).
+   * By default, it ignores soft-deleted projects.
+   */
   async project(
     projectWhereUniqueInput: Prisma.ProjectWhereUniqueInput,
     includeDeleted: boolean = false,
@@ -65,6 +73,10 @@ export class ProjectsService {
     });
   }
 
+  /**
+   * Performs a soft-delete by setting the `deletedAt` timestamp.
+   * Soft-deleted projects are hidden from main queries but can be restored.
+   */
   async deleteProject(where: Prisma.ProjectWhereUniqueInput): Promise<Project> {
     return this.prisma.project.update({
       where,
@@ -100,6 +112,10 @@ export class ProjectsService {
   }
 
   // Purge documents older than 7 days (call from a cron job)
+  /**
+   * Permanently deletes projects that have been soft-deleted for more than 7 days.
+   * Should be triggered by a scheduled task.
+   */
   async purgeExpiredProjects(): Promise<number> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 

@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { User, Prisma } from '@prisma/client';
 
+/**
+ * UsersService provides basic CRUD operations for User entities.
+ * User creation is typically handled by the Auth module.
+ */
 @Injectable()
 export class UsersService {
   constructor(private prisma: PrismaService) {}

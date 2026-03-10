@@ -2,8 +2,19 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 
+/**
+ * WsAuthService provides a secure, one-time-use token mechanism for WebSocket authentication.
+ * 
+ * Since WebSockets often cannot send custom headers (like Authorization) during the initial 
+ * handshake in all environments, this service allows swapping a standard session for a 
+ * short-lived token that can be passed as a query parameter or sub-protocol.
+ */
 @Injectable()
 export class WsAuthService {
+  /**
+   * Temporary store for generated tokens and their associated sessions.
+   * Tokens are purged after use or expiration.
+   */
   private tokens = new Map<
     string,
     { session: UserSession; expiresAt: number }

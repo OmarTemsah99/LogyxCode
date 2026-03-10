@@ -178,7 +178,6 @@ type OrganizationEntity {
 
 type PresenceState {
   blockId: String!
-  color: String!
   lastSeen: DateTime!
   name: String!
   userId: ID!
@@ -281,7 +280,6 @@ input UpdateFolderInput {
 
 input UpdatePresenceInput {
   blockId: String!
-  color: String!
   docId: ID!
   name: String!
 }

@@ -149,6 +149,14 @@ function capitalizeFirst(str: string) {
 // AppSidebar
 // ---------------------------------------------------------------------------
 
+/**
+ * AppSidebar is the primary navigation hub of the application.
+ * It manages:
+ * - Project and workspace selection.
+ * - Hierarchical file tree (folders, docs, attachments).
+ * - Global search and keyboard shortcuts.
+ * - CRUD modals for all file system entities.
+ */
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();

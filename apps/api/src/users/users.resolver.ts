@@ -6,6 +6,10 @@ import { UpdateUserInput } from './dto/update-user.input.js';
 
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 
+/**
+ * UsersResolver exposes user management operations via GraphQL.
+ * Access is mostly public for onboarding/profile lookup.
+ */
 @AllowAnonymous()
 @Resolver(() => User)
 export class UsersResolver {

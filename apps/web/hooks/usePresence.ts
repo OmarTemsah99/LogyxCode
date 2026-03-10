@@ -9,16 +9,17 @@ import { useSession } from '@/lib/auth-client';
 import { PresenceState } from '@/src/gql/graphql';
 import { useActiveDocument } from '@/components/active-document-context';
 
-// A simple deterministic color generator based on userId string
-function stringToColor(str: string) {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const c = (hash & 0x00ffffff).toString(16).toUpperCase();
-  return '#' + '00000'.substring(0, 6 - c.length) + c;
-}
-
+/**
+ * usePresence is a hook that manages real-time collaboration presence and locking.
+ * It broadcasts the current user's activity to others and listens for updates
+ * from remote users via GraphQL Subscriptions.
+ *
+ * Key Features:
+ * - Real-time active user list syncing.
+ * - Exclusive document locking (first-come, first-served).
+ * - Heartbeat mechanism to maintain locks/presence.
+ * - Visibility handling to release locks when the tab is hidden.
+ */
 export function usePresence(documentId: string) {
   const { data: session } = useSession();
   const { activeDocumentId } = useActiveDocument();
@@ -29,10 +30,7 @@ export function usePresence(documentId: string) {
 
   const [updatePresence] = useMutation(UpdatePresenceDocument);
   const [removePresence] = useMutation(RemovePresenceDocument);
-  const currentColor = useMemo(
-    () => (session?.user?.id ? stringToColor(session.user.id) : '#000000'),
-    [session?.user?.id],
-  );
+
   const currentName = useMemo(
     () =>
       session?.user?.name || session?.user?.email?.split('@')[0] || 'Anonymous',
@@ -83,7 +81,6 @@ export function usePresence(documentId: string) {
         input: {
           docId: documentId,
           blockId: '', // cursor tracking removed
-          color: currentColor,
           name: currentName,
         },
       },
@@ -98,7 +95,6 @@ export function usePresence(documentId: string) {
     documentId,
     session?.user?.id,
     updatePresence,
-    currentColor,
     currentName,
     activeDocumentId,
   ]);

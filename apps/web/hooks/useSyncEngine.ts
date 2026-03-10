@@ -28,6 +28,17 @@ function hashBlocks(blocks: Block[]): string {
   }
 }
 
+/**
+ * useSyncEngine manages the auto-saving and manual-saving of document content.
+ * It uses a hashing mechanism to detect real changes and prevent phantom saves
+ * caused by BlockNote normalization or focus events.
+ *
+ * Features:
+ * - Debounced auto-save.
+ * - Manual save via `flushSync` (mapped to Ctrl+S).
+ * - Conflict detection (optimistic locking).
+ * - Dirty state tracking with beforeunload protection.
+ */
 export function useSyncEngine({
   documentId,
   isReadOnly = false,

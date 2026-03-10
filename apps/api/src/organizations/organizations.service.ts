@@ -2,6 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { Organization, Member } from '@prisma/client';
 
+/**
+ * OrganizationsService handles workspace management and membership lookup.
+ */
 @Injectable()
 export class OrganizationsService {
   constructor(private readonly prisma: PrismaService) {}

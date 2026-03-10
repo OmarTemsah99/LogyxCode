@@ -255,13 +255,11 @@ const DocumentsEditor = ({
   /**
    * handleEditorChange: Called on every keystroke by BlockNote.
    *
-   * FIX: Added an explicit `isDynamicReadOnly` guard here in addition to the
-   * guard inside useSyncEngine.  When the user switches the active document
-   * in split-view, `isDynamicReadOnly` can briefly flip true→false while
-   * BlockNote is re-emitting its current document during the editability
-   * transition.  Without this guard those events would race past the sync
-   * engine's hash check (because the hash hasn't been initialised yet for the
-   * newly-active pane) and queue a phantom save.
+   * @guard isDynamicReadOnly - Prevents any sync attempts if the document is
+   * locked by another user or if the user has read-only permissions for this workspace.
+   * 
+   * @logic - It passes blocks to the sync engine which handles the diffing, 
+   * versioning, and debounced saving to the GraphQL backend.
    */
   const handleEditorChange = useCallback(
     (blocks: Block[], markdown: string) => {
@@ -273,8 +271,6 @@ const DocumentsEditor = ({
 
       // 1. Pass blocks and markdown to the engine. It will diff the JSON blocks
       //    against baseline and auto-debounce the combined package save.
-      //    If JSON block content is identical to the last sync
-      //    the engine will cleanly no-op.
       handleEditorChangeDebounced(blocks, markdown);
     },
     [isDynamicReadOnly, handleEditorChangeDebounced],

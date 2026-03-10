@@ -24,6 +24,11 @@ import { WorkspaceSettingsModal } from '../workspace-settings-modal';
 import { CreateWorkspaceModal } from '../create-workspace-modal';
 import { useNavigationStore } from '@/store/useNavigationStore';
 
+/**
+ * WorkspaceSwitcher allows users to toggle between different organizations.
+ * It integrates with `useNavigationStore` to remember and restore the 
+ * last active project/document for each workspace upon switching.
+ */
 export function WorkspaceSwitcher() {
   const { isMobile } = useSidebar();
   const { workspaceId, setWorkspaceId, organizations, loading } =

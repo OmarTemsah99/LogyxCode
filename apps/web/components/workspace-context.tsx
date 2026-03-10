@@ -27,6 +27,11 @@ interface WorkspaceContextValue {
   refreshOrganizations: () => Promise<void>;
 }
 
+/**
+ * WorkspaceContext provides the globally active workspace (organization) for
+ * the session. It handles workspace selection, persistence (via localStorage),
+ * and syncs the list of user organizations from the auth client.
+ */
 const WorkspaceContext = createContext<WorkspaceContextValue>({
   workspaceId: null,
   setWorkspaceId: () => {},

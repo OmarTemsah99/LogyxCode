@@ -112,6 +112,11 @@ interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
 // Helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * buildFolderTree transforms flat lists of folders, documents, and 
+ * attachments from GraphQL into a nested hierarchical structure for 
+ * the sidebar's tree view.
+ */
 export function buildFolderTree(
   folders: Array<{ id: string; name: string; parentId?: string | null }>,
   documents: Array<{
