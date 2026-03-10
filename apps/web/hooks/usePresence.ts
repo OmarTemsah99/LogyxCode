@@ -8,6 +8,7 @@ import {
 import { useSession } from '@/lib/auth-client';
 import { BlockNoteEditor } from '@blocknote/core';
 import { PresenceState } from '@/src/gql/graphql';
+import { useActiveDocument } from '@/components/active-document-context';
 
 // A simple deterministic color generator based on userId string
 function stringToColor(str: string) {
@@ -24,6 +25,7 @@ export function usePresence(
   editor: BlockNoteEditor | null,
 ) {
   const { data: session } = useSession();
+  const { activeDocumentId } = useActiveDocument();
   const [activeUsers, setActiveUsers] = useState<
     Omit<PresenceState, '__typename'>[]
   >([]);
@@ -68,7 +70,15 @@ export function usePresence(
   // 2. Broadcast our own presence
   const broadcastPresence = useCallback(
     (blockId: string | null) => {
-      if (!documentId || !session?.user?.id) return;
+      // ONLY broadcast if this document is the globally active one
+      if (
+        !documentId ||
+        !session?.user?.id ||
+        documentId !== activeDocumentId
+      ) {
+        return;
+      }
+
       updatePresence({
         variables: {
           input: {
@@ -86,22 +96,51 @@ export function usePresence(
         })
         .catch((err) => console.error('Failed to broadcast presence:', err));
     },
-    [documentId, session?.user?.id, updatePresence, currentColor, currentName],
+    [
+      documentId,
+      session?.user?.id,
+      updatePresence,
+      currentColor,
+      currentName,
+      activeDocumentId,
+    ],
   );
 
-  // 2.5 Ensure we remove presence when leaving the document
+  // 2.5 Ensure we remove presence/lock when this document is no longer active
   useEffect(() => {
-    return () => {
-      if (documentId && session?.user?.id) {
-        // Use a fire-and-forget explicit unmount promise via the mutation reference
+    if (documentId && session?.user?.id && activeDocumentId !== documentId) {
+      // If we are still marked as having a focused block, but the document is no longer active globally,
+      // we should clear our block ref and remove presence (unlocking)
+      if (focusedBlockIdRef.current) {
+        focusedBlockIdRef.current = null;
         removePresence({
           variables: { docId: documentId },
         }).catch((err) =>
-          console.error('Failed to remote presence on exit', err),
+          console.error('Failed to remote presence on deactivation', err),
         );
       }
-    };
-  }, [documentId, session?.user?.id, removePresence]);
+    } else if (
+      documentId &&
+      session?.user?.id &&
+      activeDocumentId === documentId &&
+      editor &&
+      !focusedBlockIdRef.current
+    ) {
+      // If we switched BACK to this document, re-evaluate selection
+      const selection = editor.getTextCursorPosition();
+      if (selection?.block.id) {
+        focusedBlockIdRef.current = selection.block.id;
+        broadcastPresence(selection.block.id);
+      }
+    }
+  }, [
+    documentId,
+    session?.user?.id,
+    removePresence,
+    activeDocumentId,
+    editor,
+    broadcastPresence,
+  ]);
 
   // 3. Listen to cursor/selection changes in the editor
   useEffect(() => {
@@ -135,6 +174,19 @@ export function usePresence(
 
     return () => clearInterval(interval);
   }, [broadcastPresence]);
+
+  // 2.6 (Existing unmount cleanup)
+  useEffect(() => {
+    return () => {
+      if (documentId && session?.user?.id) {
+        removePresence({
+          variables: { docId: documentId },
+        }).catch((err) =>
+          console.error('Failed to remote presence on exit', err),
+        );
+      }
+    };
+  }, [documentId, session?.user?.id, removePresence]);
 
   return {
     remoteUsers: activeUsers,

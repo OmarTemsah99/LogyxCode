@@ -13,13 +13,32 @@ interface SyncEngineProps {
   isReadOnly?: boolean;
 }
 
+/**
+ * Performs a semantic comparison of two blocks to ignore non-meaningful changes
+ * like property order or keys added/restructured by BlockNote.
+ */
+function isEqualBlock(a: Block, b: Block): boolean {
+  if (a.id !== b.id || a.type !== b.type) return false;
+
+  // Compare content and props semantically
+  const cleanA = {
+    content: a.content,
+    props: a.props,
+  };
+  const cleanB = {
+    content: b.content,
+    props: b.props,
+  };
+
+  return JSON.stringify(cleanA) === JSON.stringify(cleanB);
+}
+
 export function useSyncEngine({
   documentId,
   initialVersion,
   initialBlocks,
   isReadOnly = false,
 }: SyncEngineProps) {
-  // removed clientVersion to use clientVersionRef instead below
   const [syncStatus, setSyncStatus] = useState<
     'saved' | 'saving' | 'unsaved' | 'error'
   >('saved');
@@ -43,32 +62,36 @@ export function useSyncEngine({
 
   const prevDocumentIdRef = useRef(documentId);
 
-  // Initialize lastSyncedState only once on mount or when initialBlocks fully changes (e.g. new doc)
+  // Synchronously initialize or reset state if documentId changes
+  // This ensures we have a baseline before the first onChange fires
+  if (prevDocumentIdRef.current !== documentId) {
+    lastSyncedStateRef.current.clear();
+    dirtyBlocksRef.current.clear();
+    blockStatusRef.current.clear();
+
+    const blocksToLoad = Array.isArray(initialBlocks) ? initialBlocks : [];
+    blocksToLoad.forEach((block) => {
+      lastSyncedStateRef.current.set(block.id, { ...block });
+      blockStatusRef.current.set(block.id, 'idle');
+    });
+    clientVersionRef.current = initialVersion;
+    prevDocumentIdRef.current = documentId;
+  }
+
+  // Effect to handle server-side version updates (e.g. from initial load or sync response)
   useEffect(() => {
-    const isNewDocument = prevDocumentIdRef.current !== documentId;
-
-    // Only completely reset if we have no baseline, OR if the server pushed a newer version
-    // than we were locally tracking (e.g. from a separate subscription or initial load), or doc changed.
-    // This prevents wiping out dirtyBlocks when we explicitly update clientVersion after an auto-merge.
-    if (
-      isNewDocument ||
-      lastSyncedStateRef.current.size === 0 ||
-      initialVersion > clientVersionRef.current
-    ) {
-      lastSyncedStateRef.current.clear();
-      dirtyBlocksRef.current.clear();
-      blockStatusRef.current.clear();
-
-      const blocksToLoad = Array.isArray(initialBlocks) ? initialBlocks : [];
-      blocksToLoad.forEach((block) => {
-        lastSyncedStateRef.current.set(block.id, { ...block });
-        blockStatusRef.current.set(block.id, 'idle');
-      });
-      setClientVersion(initialVersion);
-      setSyncStatus('saved');
-      prevDocumentIdRef.current = documentId;
+    if (initialVersion > clientVersionRef.current) {
+      // Server version advanced; if we have no dirty blocks, we can just update baseline
+      if (dirtyBlocksRef.current.size === 0) {
+        lastSyncedStateRef.current.clear();
+        const blocksToLoad = Array.isArray(initialBlocks) ? initialBlocks : [];
+        blocksToLoad.forEach((block) => {
+          lastSyncedStateRef.current.set(block.id, { ...block });
+        });
+        setClientVersion(initialVersion);
+      }
     }
-  }, [documentId, initialVersion, initialBlocks, setClientVersion]); // Removed clientVersion dependency from React baseline tracking to avoid infinite resets
+  }, [initialVersion, initialBlocks, setClientVersion]);
 
   // Handle server sync conflicts (now prevented by document lock, but act as fallback)
   const handleConflict = useCallback(
@@ -76,14 +99,12 @@ export function useSyncEngine({
       const serverBlocks = (serverDoc.content || []) as Block[];
       const newServerVersion = serverDoc.version as number;
 
-      // 1. Update our baseline to the new server truth (base for next merge)
+      // Update our baseline to the new server truth
       const newLastSyncedState = new Map<string, Block>();
       serverBlocks.forEach((b) => newLastSyncedState.set(b.id, { ...b }));
 
-      // 2. We can no longer edit this safely, discard dirty blocks
+      // We can no longer edit this safely
       dirtyBlocksRef.current.clear();
-
-      // Update baseline to new server truth
       lastSyncedStateRef.current = newLastSyncedState;
       setClientVersion(newServerVersion);
 
@@ -100,7 +121,6 @@ export function useSyncEngine({
   );
 
   const handleOrphans = useCallback((orphanIds: string[]) => {
-    // Treat orphans as server-deleted
     dirtyBlocksRef.current.clear();
     setSyncStatus('error');
     toast.error(
@@ -114,12 +134,12 @@ export function useSyncEngine({
   const flushSync = useCallback(async () => {
     if (isReadOnly || !documentId) return;
 
+    // IMPORTANT: Only proceed if there are actual dirty blocks
     const currentDirtyBlocks = Array.from(dirtyBlocksRef.current.values());
     if (currentDirtyBlocks.length === 0) return;
 
     setSyncStatus('saving');
 
-    // Mark pending
     currentDirtyBlocks.forEach((b) =>
       blockStatusRef.current.set(b.id, 'pending'),
     );
@@ -133,14 +153,12 @@ export function useSyncEngine({
             changes: currentDirtyBlocks,
           },
         },
-        errorPolicy: 'none', // Changed to none to ensure throws
+        errorPolicy: 'none',
       });
 
       if (data?.syncDocumentBlocks) {
-        // Success
         setClientVersion(data.syncDocumentBlocks.version);
 
-        // Move dirty -> synced state
         currentDirtyBlocks.forEach((b) => {
           lastSyncedStateRef.current.set(b.id, { ...b });
           dirtyBlocksRef.current.delete(b.id);
@@ -152,7 +170,6 @@ export function useSyncEngine({
     } catch (err) {
       console.error('Sync failed:', err);
 
-      // Handle 409 Conflict via ApolloError graphQLErrors
       const graphQLError = (err as Record<string, unknown>).graphQLErrors as
         | Record<string, unknown>[]
         | undefined;
@@ -182,7 +199,6 @@ export function useSyncEngine({
           return;
         }
 
-        // Handle 422 Orphan
         if (
           gqlExtensions?.code === 'UNPROCESSABLE_ENTITY' ||
           (firstGqlErr.message as string).includes('BLOCK_DELETED')
@@ -220,7 +236,6 @@ export function useSyncEngine({
 
   const debouncedSaveRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Called by Editor.onChange
   const handleEditorChangeDebounced = useCallback(
     (blocks: Block[]) => {
       if (isReadOnly) return;
@@ -228,15 +243,10 @@ export function useSyncEngine({
       let hasChanges = false;
 
       // Diff current blocks against lastSyncedState
-      // We strictly use block UUID, never array index
       for (const block of blocks) {
         const syncedBlock = lastSyncedStateRef.current.get(block.id);
 
-        // Deep compare could go here; for now we use JSON.stringify as a quick heuristic
-        if (
-          !syncedBlock ||
-          JSON.stringify(block) !== JSON.stringify(syncedBlock)
-        ) {
+        if (!syncedBlock || !isEqualBlock(block, syncedBlock)) {
           dirtyBlocksRef.current.set(block.id, { ...block });
           blockStatusRef.current.set(block.id, 'idle');
           hasChanges = true;
@@ -250,7 +260,6 @@ export function useSyncEngine({
         syncedBlock,
       ] of lastSyncedStateRef.current.entries()) {
         if (!currentBlockIds.has(syncedId)) {
-          // Block was deleted locally
           dirtyBlocksRef.current.set(syncedId, {
             ...syncedBlock,
             _deleted: true,
@@ -270,7 +279,6 @@ export function useSyncEngine({
     [isReadOnly],
   );
 
-  // Flush on unmount or blur
   useEffect(() => {
     const handleBeforeUnload = () => {
       flushSync();
@@ -279,7 +287,10 @@ export function useSyncEngine({
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      flushSync();
+      // Only flush on unmount if we have actual dirty blocks
+      if (dirtyBlocksRef.current.size > 0) {
+        flushSync();
+      }
     };
   }, [flushSync]);
 
