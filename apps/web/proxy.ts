@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-const PUBLIC_ROUTES = ['/', '/login', '/signup', '/testarea'];
+const PUBLIC_ROUTES = ['/', '/login', '/signup', '/testarea', '/loader-demo'];
 
 export default function proxy(request: NextRequest) {
   const token =
