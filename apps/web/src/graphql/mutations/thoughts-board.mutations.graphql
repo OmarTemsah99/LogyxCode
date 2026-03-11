@@ -1,0 +1,61 @@
+mutation UpdateFokeraPosition($id: ID!, $positionX: Float!, $positionY: Float!) {
+  updateFokeraPosition(id: $id, positionX: $positionX, positionY: $positionY) {
+    id
+    positionX
+    positionY
+  }
+}
+
+mutation UpdateFokeraContent($id: ID!, $content: JSON!) {
+  updateFokeraContent(id: $id, content: $content) {
+    id
+    content
+  }
+}
+
+mutation UpdateThoughtBubblePosition($id: ID!, $positionX: Float!, $positionY: Float!) {
+  updateThoughtBubblePosition(id: $id, positionX: $positionX, positionY: $positionY) {
+    id
+    positionX
+    positionY
+  }
+}
+
+mutation UpdateThoughtBubbleSize($id: ID!, $width: Float!, $height: Float!) {
+  updateThoughtBubbleSize(id: $id, width: $width, height: $height) {
+    id
+    width
+    height
+  }
+}
+
+mutation UpdateBoardStrings($boardId: ID!, $strings: [RedStringInput!]!) {
+  updateBoardStrings(boardId: $boardId, strings: $strings) {
+    id
+    strings
+  }
+}
+
+mutation CreateFokera($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!) {
+  createFokera(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY) {
+    id
+    positionX
+    positionY
+  }
+}
+
+mutation CreateThoughtBubble($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!) {
+  createThoughtBubble(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY) {
+    id
+    positionX
+    positionY
+  }
+}
+
+mutation DeleteFokera($id: ID!, $boardId: ID!, $strings: [RedStringInput!]!) {
+  deleteFokera(id: $id, boardId: $boardId, strings: $strings)
+}
+
+mutation DeleteThoughtBubble($id: ID!, $deleteFokeras: Boolean!) {
+  deleteThoughtBubble(id: $id, deleteFokeras: $deleteFokeras)
+}

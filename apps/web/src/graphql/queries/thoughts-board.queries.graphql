@@ -1,0 +1,27 @@
+query ThoughtsBoard($projectId: ID!) {
+  thoughtsBoard(projectId: $projectId) {
+    id
+    projectId
+    strings
+    updatedAt
+    fokeras {
+      id
+      content
+      positionX
+      positionY
+      width
+      height
+      color
+      thoughtBubbleId
+    }
+    bubbles {
+      id
+      label
+      color
+      positionX
+      positionY
+      width
+      height
+    }
+  }
+}

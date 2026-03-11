@@ -21,6 +21,9 @@ import { BookmarksModule } from './bookmarks/bookmarks.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { WsAuthService } from './auth/ws-auth.service.js';
+import { ThoughtsBoardModule } from './thoughts-board/thoughts-board.module.js';
+import { FokeraModule } from './fokera/fokera.module.js';
+import { ThoughtBubbleModule } from './thought-bubble/thought-bubble.module.js';
 
 @Module({
   imports: [
@@ -78,6 +81,9 @@ import { WsAuthService } from './auth/ws-auth.service.js';
     BookmarksModule,
     UploadsModule,
     OrganizationsModule,
+    ThoughtsBoardModule,
+    FokeraModule,
+    ThoughtBubbleModule,
   ],
   providers: [AppService, AppResolver],
 })

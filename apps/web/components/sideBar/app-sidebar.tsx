@@ -3,6 +3,7 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   Bookmark,
+  Brain,
   File,
   FolderIcon,
   LayoutGrid,
@@ -891,6 +892,22 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   >
                     <Network className="h-4 w-4 text-primary" />
                     <span className="truncate">Knowledge Graph</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                {/* Thoughts Board Link */}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={searchParams.get('view') === 'thoughts'}
+                    className="rounded"
+                    onClick={() => {
+                      const params = buildCurrentSearchParams(searchParams);
+                      params.set('view', 'thoughts');
+                      router.push(`?${params.toString()}`);
+                    }}
+                  >
+                    <Brain className="h-4 w-4 text-pink-500" />
+                    <span className="truncate">Thoughts Board</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
 

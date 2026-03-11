@@ -98,6 +98,22 @@ type DocumentUpdatedEvent {
   updatedBy: String!
 }
 
+type Fokera {
+  color: String
+  content: JSON
+  createdAt: DateTime!
+  height: Float!
+  id: ID!
+  positionX: Float!
+  positionY: Float!
+  thoughtBubble: ThoughtBubble
+  thoughtBubbleId: String
+  thoughtsBoard: ThoughtsBoard!
+  thoughtsBoardId: String!
+  updatedAt: DateTime!
+  width: Float!
+}
+
 type Folder {
   author: User!
   authorId: String!
@@ -125,11 +141,16 @@ type MemberEntity {
 }
 
 type Mutation {
+  assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
+  createFokera(positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
   createProject(createProjectInput: CreateProjectInput!): Project!
+  createThoughtBubble(positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): ThoughtBubble!
   createUser(createUserInput: CreateUserInput!): User!
+  deleteFokera(boardId: ID!, id: ID!, strings: [RedStringInput!]!): Boolean!
+  deleteThoughtBubble(deleteFokeras: Boolean!, id: ID!): Boolean!
   deleteUpload(id: ID!): Boolean!
   generateShareLink(id: String!): String!
 
@@ -159,10 +180,18 @@ type Mutation {
   syncDocumentBlocks(input: SyncDocumentBlocksInput!): Document!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   toggleBookmark(documentId: String!): Boolean!
+  updateBoardStrings(boardId: ID!, strings: [RedStringInput!]!): ThoughtsBoard!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
+  updateFokeraColor(color: String, id: ID!): Fokera!
+  updateFokeraContent(content: JSON!, id: ID!): Fokera!
+  updateFokeraPosition(id: ID!, positionX: Float!, positionY: Float!): Fokera!
+  updateFokeraSize(height: Float!, id: ID!, width: Float!): Fokera!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updatePresence(input: UpdatePresenceInput!): DocumentPresenceResult!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
+  updateThoughtBubble(color: String, id: ID!, label: String): ThoughtBubble!
+  updateThoughtBubblePosition(id: ID!, positionX: Float!, positionY: Float!): ThoughtBubble!
+  updateThoughtBubbleSize(height: Float!, id: ID!, width: Float!): ThoughtBubble!
   updateUpload(input: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
 }
@@ -226,9 +255,16 @@ type Query {
   project(id: String!): Project!
   projectAttachments(projectId: ID!): [Upload!]!
   publicDocument(shareToken: String!): Document
+  thoughtsBoard(projectId: ID!): ThoughtsBoard!
   user(id: ID!): User!
   users: [User!]!
   workspaceMembers(workspaceId: String!): [MemberEntity!]!
+}
+
+input RedStringInput {
+  fromFokeraId: String!
+  id: String!
+  toFokeraId: String!
 }
 
 input RenameDocumentInput {
@@ -260,6 +296,30 @@ input SyncDocumentBlocksInput {
   changes: [JSON!]!
   clientVersion: Int!
   docId: String!
+}
+
+type ThoughtBubble {
+  color: String
+  createdAt: DateTime!
+  fokeras: [Fokera!]!
+  height: Float!
+  id: ID!
+  label: String
+  positionX: Float!
+  positionY: Float!
+  thoughtsBoard: ThoughtsBoard!
+  thoughtsBoardId: String!
+  updatedAt: DateTime!
+  width: Float!
+}
+
+type ThoughtsBoard {
+  bubbles: [ThoughtBubble!]!
+  fokeras: [Fokera!]!
+  id: ID!
+  projectId: String!
+  strings: JSON!
+  updatedAt: DateTime!
 }
 
 input UpdateDocumentInput {

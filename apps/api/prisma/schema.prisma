@@ -90,6 +90,7 @@ model Project {
   documentLinks DocumentLink[]
   bookmarks     Bookmark[]
   uploads       Upload[]
+  thoughtsBoard ThoughtsBoard?
 
   @@index([authorId])
   @@index([organizationId])
@@ -296,4 +297,54 @@ model Invitation {
 
   @@index([organizationId])
   @@index([email])
+}
+
+// ── Thoughts Board ──────────────────────────────────────────────────────────
+
+model ThoughtsBoard {
+  id        String          @id @default(cuid())
+  projectId String          @unique
+  strings   Json            @default("[]")
+  fokeras   Fokera[]
+  bubbles   ThoughtBubble[]
+  updatedAt DateTime        @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Fokera {
+  id              String         @id @default(cuid())
+  thoughtsBoardId String
+  content         Json?
+  positionX       Float
+  positionY       Float
+  width           Float          @default(320)
+  height          Float          @default(200)
+  color           String?
+  thoughtBubbleId String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  thoughtsBoard ThoughtsBoard  @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade)
+  thoughtBubble ThoughtBubble? @relation(fields: [thoughtBubbleId], references: [id], onDelete: SetNull)
+
+  @@index([thoughtsBoardId])
+}
+
+model ThoughtBubble {
+  id              String        @id @default(cuid())
+  thoughtsBoardId String
+  label           String?
+  color           String?
+  positionX       Float
+  positionY       Float
+  width           Float         @default(500)
+  height          Float         @default(400)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  thoughtsBoard ThoughtsBoard @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade)
+  fokeras       Fokera[]
+
+  @@index([thoughtsBoardId])
 }
