@@ -1,4 +1,8 @@
-mutation UpdateFokeraPosition($id: ID!, $positionX: Float!, $positionY: Float!) {
+mutation UpdateFokeraPosition(
+  $id: ID!
+  $positionX: Float!
+  $positionY: Float!
+) {
   updateFokeraPosition(id: $id, positionX: $positionX, positionY: $positionY) {
     id
     positionX
@@ -20,8 +24,16 @@ mutation UpdateFokeraName($id: ID!, $name: String!) {
   }
 }
 
-mutation UpdateThoughtBubblePosition($id: ID!, $positionX: Float!, $positionY: Float!) {
-  updateThoughtBubblePosition(id: $id, positionX: $positionX, positionY: $positionY) {
+mutation UpdateThoughtBubblePosition(
+  $id: ID!
+  $positionX: Float!
+  $positionY: Float!
+) {
+  updateThoughtBubblePosition(
+    id: $id
+    positionX: $positionX
+    positionY: $positionY
+  ) {
     id
     positionX
     positionY
@@ -66,8 +78,18 @@ mutation UpdateBoardStrings($boardId: ID!, $strings: [RedStringInput!]!) {
   }
 }
 
-mutation CreateFokera($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!, $name: String) {
-  createFokera(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY, name: $name) {
+mutation CreateFokera(
+  $thoughtsBoardId: ID!
+  $positionX: Float!
+  $positionY: Float!
+  $name: String
+) {
+  createFokera(
+    thoughtsBoardId: $thoughtsBoardId
+    positionX: $positionX
+    positionY: $positionY
+    name: $name
+  ) {
     id
     content
     positionX
@@ -80,8 +102,18 @@ mutation CreateFokera($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Flo
   }
 }
 
-mutation CreateThoughtBubble($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!, $label: String) {
-  createThoughtBubble(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY, label: $label) {
+mutation CreateThoughtBubble(
+  $thoughtsBoardId: ID!
+  $positionX: Float!
+  $positionY: Float!
+  $label: String
+) {
+  createThoughtBubble(
+    thoughtsBoardId: $thoughtsBoardId
+    positionX: $positionX
+    positionY: $positionY
+    label: $label
+  ) {
     id
     label
     color

@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import { EdgeProps, getSimpleBezierPath, EdgeLabelRenderer } from 'reactflow';
 import { Scissors } from 'lucide-react';

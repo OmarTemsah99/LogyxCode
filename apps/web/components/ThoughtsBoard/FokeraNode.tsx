@@ -1,7 +1,13 @@
 'use client';
 
 import React, { memo, useState } from 'react';
-import { Handle, Position, NodeProps, NodeResizer, OnResizeEnd } from 'reactflow';
+import {
+  Handle,
+  Position,
+  NodeProps,
+  NodeResizer,
+  OnResizeEnd,
+} from 'reactflow';
 import DynamicEditor from '../mdEditor/DynamicEditor';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,7 +20,10 @@ import {
 import { Block } from '@blocknote/core';
 import { NamingDialog } from './NamingDialog';
 
-const FokeraNode = ({ data, selected }: NodeProps<{
+const FokeraNode = ({
+  data,
+  selected,
+}: NodeProps<{
   id: string;
   name?: string | null;
   content?: Block[];

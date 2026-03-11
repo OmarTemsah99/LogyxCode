@@ -1,4 +1,12 @@
-import { Resolver, Mutation, Args, ID, Float, ResolveField, Parent } from '@nestjs/graphql';
+import {
+  Resolver,
+  Mutation,
+  Args,
+  ID,
+  Float,
+  ResolveField,
+  Parent,
+} from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@thallesp/nestjs-better-auth';
 import { ThoughtBubbleService } from './thought-bubble.service.js';
@@ -22,7 +30,12 @@ export class ThoughtBubbleResolver {
     @Args('positionY', { type: () => Float }) positionY: number,
     @Args('label', { type: () => String, nullable: true }) label?: string,
   ) {
-    return this.thoughtBubbleService.createThoughtBubble(thoughtsBoardId, positionX, positionY, label);
+    return this.thoughtBubbleService.createThoughtBubble(
+      thoughtsBoardId,
+      positionX,
+      positionY,
+      label,
+    );
   }
 
   @UseGuards(AuthGuard)
@@ -42,7 +55,11 @@ export class ThoughtBubbleResolver {
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
   ) {
-    return this.thoughtBubbleService.updateThoughtBubblePosition(id, positionX, positionY);
+    return this.thoughtBubbleService.updateThoughtBubblePosition(
+      id,
+      positionX,
+      positionY,
+    );
   }
 
   @UseGuards(AuthGuard)
@@ -66,11 +83,15 @@ export class ThoughtBubbleResolver {
 
   @ResolveField(() => ThoughtsBoard)
   async thoughtsBoard(@Parent() bubble: ThoughtBubble) {
-    return this.prisma.thoughtsBoard.findUnique({ where: { id: bubble.thoughtsBoardId } });
+    return this.prisma.thoughtsBoard.findUnique({
+      where: { id: bubble.thoughtsBoardId },
+    });
   }
 
   @ResolveField(() => [Fokera])
   async fokeras(@Parent() bubble: ThoughtBubble) {
-    return this.prisma.fokera.findMany({ where: { thoughtBubbleId: bubble.id } });
+    return this.prisma.fokera.findMany({
+      where: { thoughtBubbleId: bubble.id },
+    });
   }
 }

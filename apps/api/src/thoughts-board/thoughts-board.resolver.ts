@@ -1,4 +1,12 @@
-import { Resolver, Query, Mutation, Args, ID, ResolveField, Parent } from '@nestjs/graphql';
+import {
+  Resolver,
+  Query,
+  Mutation,
+  Args,
+  ID,
+  ResolveField,
+  Parent,
+} from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@thallesp/nestjs-better-auth';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
@@ -27,18 +35,23 @@ export class ThoughtsBoardResolver {
   @Mutation(() => ThoughtsBoard)
   async updateBoardStrings(
     @Args('boardId', { type: () => ID }) boardId: string,
-    @Args('strings', { type: () => [RedStringInput] }) strings: RedStringInput[],
+    @Args('strings', { type: () => [RedStringInput] })
+    strings: RedStringInput[],
   ) {
     return this.thoughtsBoardService.updateStrings(boardId, strings);
   }
 
   @ResolveField(() => [Fokera])
   async fokeras(@Parent() board: ThoughtsBoard) {
-    return this.prisma.fokera.findMany({ where: { thoughtsBoardId: board.id } });
+    return this.prisma.fokera.findMany({
+      where: { thoughtsBoardId: board.id },
+    });
   }
 
   @ResolveField(() => [ThoughtBubble])
   async bubbles(@Parent() board: ThoughtsBoard) {
-    return this.prisma.thoughtBubble.findMany({ where: { thoughtsBoardId: board.id } });
+    return this.prisma.thoughtBubble.findMany({
+      where: { thoughtsBoardId: board.id },
+    });
   }
 }

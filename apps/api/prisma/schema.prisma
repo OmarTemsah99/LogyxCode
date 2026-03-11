@@ -122,8 +122,8 @@ model Document {
   id         String    @id @default(cuid())
   sid        Int       @unique @default(autoincrement()) // Short ID for cleaner URLs
   name       String    @default("New Document")
-  content    Json?     // EditorJS / Block-based content
-  rawContent String?   // Plain text representation for search/indexing
+  content    Json? // EditorJS / Block-based content
+  rawContent String? // Plain text representation for search/indexing
   authorId   String
   projectId  String
   folderId   String?
@@ -313,18 +313,18 @@ model ThoughtsBoard {
 }
 
 model Fokera {
-  id              String         @id @default(cuid())
+  id              String   @id @default(cuid())
   thoughtsBoardId String
   name            String?
   content         Json?
   positionX       Float
   positionY       Float
-  width           Float          @default(400)
-  height          Float          @default(300)
+  width           Float    @default(400)
+  height          Float    @default(300)
   color           String?
   thoughtBubbleId String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   thoughtsBoard ThoughtsBoard  @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade)
   thoughtBubble ThoughtBubble? @relation(fields: [thoughtBubbleId], references: [id], onDelete: SetNull)
@@ -333,16 +333,16 @@ model Fokera {
 }
 
 model ThoughtBubble {
-  id              String        @id @default(cuid())
+  id              String   @id @default(cuid())
   thoughtsBoardId String
   label           String?
   color           String?
   positionX       Float
   positionY       Float
-  width           Float         @default(600)
-  height          Float         @default(500)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  width           Float    @default(600)
+  height          Float    @default(500)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   thoughtsBoard ThoughtsBoard @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade)
   fokeras       Fokera[]

@@ -11,7 +11,12 @@ export class FokeraService {
     private thoughtsBoardService: ThoughtsBoardService,
   ) {}
 
-  async createFokera(thoughtsBoardId: string, positionX: number, positionY: number, name?: string): Promise<Fokera> {
+  async createFokera(
+    thoughtsBoardId: string,
+    positionX: number,
+    positionY: number,
+    name?: string,
+  ): Promise<Fokera> {
     return this.prisma.fokera.create({
       data: {
         thoughtsBoardId,
@@ -38,14 +43,22 @@ export class FokeraService {
     });
   }
 
-  async updateFokeraPosition(id: string, positionX: number, positionY: number): Promise<Fokera> {
+  async updateFokeraPosition(
+    id: string,
+    positionX: number,
+    positionY: number,
+  ): Promise<Fokera> {
     return this.prisma.fokera.update({
       where: { id },
       data: { positionX, positionY },
     });
   }
 
-  async updateFokeraSize(id: string, width: number, height: number): Promise<Fokera> {
+  async updateFokeraSize(
+    id: string,
+    width: number,
+    height: number,
+  ): Promise<Fokera> {
     return this.prisma.fokera.update({
       where: { id },
       data: { width, height },
@@ -59,24 +72,31 @@ export class FokeraService {
     });
   }
 
-  async assignFokeraToBubble(id: string, thoughtBubbleId?: string): Promise<Fokera> {
+  async assignFokeraToBubble(
+    id: string,
+    thoughtBubbleId?: string,
+  ): Promise<Fokera> {
     return this.prisma.fokera.update({
       where: { id },
       data: { thoughtBubbleId: thoughtBubbleId ?? null },
     });
   }
 
-  async deleteFokera(id: string, boardId: string, strings: RedStringInput[]): Promise<boolean> {
+  async deleteFokera(
+    id: string,
+    boardId: string,
+    strings: RedStringInput[],
+  ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       // 1. Delete the fokera
       await tx.fokera.delete({ where: { id } });
-      
+
       // 2. Update the board strings
       await tx.thoughtsBoard.update({
         where: { id: boardId },
         data: { strings: strings as any },
       });
-      
+
       return true;
     });
   }
