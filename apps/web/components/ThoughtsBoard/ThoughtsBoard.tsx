@@ -22,6 +22,10 @@ import {
   CreateFokeraDocument,
   CreateThoughtBubbleDocument,
   UpdateThoughtBubbleSizeDocument,
+  UpdateFokeraSizeDocument,
+  AssignFokeraToBubbleDocument,
+  DeleteFokeraDocument,
+  DeleteThoughtBubbleDocument,
 } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
 import { Plus, Maximize2 } from 'lucide-react';
@@ -29,6 +33,7 @@ import { Plus, Maximize2 } from 'lucide-react';
 import FokeraNode from './FokeraNode';
 import ThoughtBubbleNode from './ThoughtBubbleNode';
 import RedStringEdge from './RedStringEdge';
+import { NamingDialog } from './NamingDialog';
 
 const nodeTypes = {
   fokera: FokeraNode,
@@ -48,7 +53,7 @@ export const ThoughtsBoard = ({ projectId }: { projectId: string }) => {
 };
 
 const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
-  const { data, loading, refetch } = useQuery(ThoughtsBoardDocument, {
+  const { data, loading } = useQuery(ThoughtsBoardDocument, {
     variables: { projectId },
   });
 
@@ -57,31 +62,206 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     UpdateThoughtBubblePositionDocument,
   );
   const [updateBubbleSize] = useMutation(UpdateThoughtBubbleSizeDocument);
+  const [updateFokeraSize] = useMutation(UpdateFokeraSizeDocument);
+  const [assignFokera] = useMutation(AssignFokeraToBubbleDocument);
   const [updateStrings] = useMutation(UpdateBoardStringsDocument);
-  const [createFokera] = useMutation(CreateFokeraDocument);
-  const [createBubble] = useMutation(CreateThoughtBubbleDocument);
+  const [createFokera, { loading: isCreatingFokera }] = useMutation(CreateFokeraDocument, {
+    update(cache, { data: mutationData }) {
+      const newFokera = mutationData?.createFokera;
+      if (!newFokera) return;
+      
+      const existing = cache.readQuery<any>({
+        query: ThoughtsBoardDocument,
+        variables: { projectId },
+      });
+      
+      if (existing?.thoughtsBoard) {
+        cache.writeQuery({
+          query: ThoughtsBoardDocument,
+          variables: { projectId },
+          data: {
+            thoughtsBoard: {
+              ...existing.thoughtsBoard,
+              fokeras: [...existing.thoughtsBoard.fokeras, newFokera],
+            },
+          },
+        });
+      }
+    },
+  });
+
+  const [createBubble, { loading: isCreatingBubble }] = useMutation(CreateThoughtBubbleDocument, {
+    update(cache, { data: mutationData }) {
+      const newBubble = mutationData?.createThoughtBubble;
+      if (!newBubble) return;
+      
+      const existing = cache.readQuery<any>({
+        query: ThoughtsBoardDocument,
+        variables: { projectId },
+      });
+      
+      if (existing?.thoughtsBoard) {
+        cache.writeQuery({
+          query: ThoughtsBoardDocument,
+          variables: { projectId },
+          data: {
+            thoughtsBoard: {
+              ...existing.thoughtsBoard,
+              bubbles: [...existing.thoughtsBoard.bubbles, newBubble],
+            },
+          },
+        });
+      }
+    },
+  });
+
+  const [deleteFokera] = useMutation(DeleteFokeraDocument, {
+    update(cache, _data, { variables }) {
+      const existing = cache.readQuery<any>({
+        query: ThoughtsBoardDocument,
+        variables: { projectId },
+      });
+      
+      if (existing?.thoughtsBoard) {
+        cache.writeQuery({
+          query: ThoughtsBoardDocument,
+          variables: { projectId },
+          data: {
+            thoughtsBoard: {
+              ...existing.thoughtsBoard,
+              fokeras: existing.thoughtsBoard.fokeras.filter((f: any) => f.id !== variables?.id),
+              strings: variables?.strings,
+            },
+          },
+        });
+      }
+    },
+  });
+
+  const [deleteBubble] = useMutation(DeleteThoughtBubbleDocument, {
+    update(cache, _data, { variables }) {
+      const existing = cache.readQuery<any>({
+        query: ThoughtsBoardDocument,
+        variables: { projectId },
+      });
+      
+      if (existing?.thoughtsBoard) {
+        cache.writeQuery({
+          query: ThoughtsBoardDocument,
+          variables: { projectId },
+          data: {
+            thoughtsBoard: {
+              ...existing.thoughtsBoard,
+              bubbles: existing.thoughtsBoard.bubbles.filter((b: any) => b.id !== variables?.id),
+            },
+          },
+        });
+      }
+    },
+  });
+
+  const [namingConfig, setNamingConfig] = React.useState<{
+    isOpen: boolean;
+    type: 'fokera' | 'bubble';
+  }>({ isOpen: false, type: 'fokera' });
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+
+  const handleDeleteFokera = useCallback(
+    async (id: string) => {
+      if (!data?.thoughtsBoard?.id) return;
+
+      // Filter out strings connected to this fokera
+      const currentStrings = (data.thoughtsBoard.strings as any[]) || [];
+      const updatedStrings = currentStrings.filter(
+        (s) => s.fromFokeraId !== id && s.toFokeraId !== id,
+      );
+
+      await deleteFokera({
+        variables: {
+          id,
+          boardId: data.thoughtsBoard.id,
+          strings: updatedStrings,
+        },
+      });
+    },
+    [data, deleteFokera],
+  );
+
+  const handleDeleteString = useCallback(
+    async (stringId: string) => {
+      if (!data?.thoughtsBoard?.id) return;
+
+      const currentStrings = (data.thoughtsBoard.strings as any[]) || [];
+      const updatedStrings = currentStrings
+        .filter((s) => s.id !== stringId)
+        .map((s) => ({
+          id: s.id,
+          fromFokeraId: s.fromFokeraId,
+          toFokeraId: s.toFokeraId,
+          sourceHandle: s.sourceHandle,
+          targetHandle: s.targetHandle,
+        }));
+
+      await updateStrings({
+        variables: {
+          boardId: data.thoughtsBoard.id,
+          strings: updatedStrings,
+        },
+      });
+    },
+    [data, updateStrings],
+  );
+  
+  const handleDeleteBubble = useCallback(
+    async (id: string) => {
+      if (!data?.thoughtsBoard?.id) return;
+
+      await deleteBubble({
+        variables: {
+          id,
+          deleteFokeras: false, // Keep fokeras, just ungroup them
+        },
+      });
+    },
+    [data, deleteBubble],
+  );
 
   useEffect(() => {
     if (data?.thoughtsBoard) {
       const board = data.thoughtsBoard;
 
-      const fokeraNodes = board.fokeras.map((f: any) => ({
+      const fokeraNodes = board.fokeras.map((f) => ({
         id: `fokera-${f.id}`,
         type: 'fokera',
         position: { x: f.positionX, y: f.positionY },
-        data: { ...f, thoughtsBoard: board },
+        data: {
+          ...f,
+          thoughtsBoard: board,
+          onDelete: () => handleDeleteFokera(f.id),
+          onResizeEnd: (_event: any, params: any) => {
+            updateFokeraSize({
+              variables: {
+                id: f.id,
+                width: params.width,
+                height: params.height,
+              },
+            });
+          },
+        },
+        style: { width: f.width, height: f.height },
+        zIndex: 10,
       }));
 
-      const bubbleNodes = board.bubbles.map((b: any) => ({
+      const bubbleNodes = board.bubbles.map((b) => ({
         id: `bubble-${b.id}`,
         type: 'bubble',
         position: { x: b.positionX, y: b.positionY },
         data: {
           ...b,
-          onResizeEnd: (event: any, params: any) => {
+          onDelete: () => handleDeleteBubble(b.id),
+          onResizeEnd: (_event: any, params: any) => {
             updateBubbleSize({
               variables: {
                 id: b.id,
@@ -92,27 +272,59 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           },
         },
         style: { width: b.width, height: b.height },
+        zIndex: 1,
+        dragHandle: '.bubble-header',
       }));
 
       setNodes([...bubbleNodes, ...fokeraNodes]);
 
       // Map strings to edges
-      const stringEdges = ((board.strings as any[]) || []).map((s: any) => ({
+      const stringEdges = ((board.strings as any[]) || []).map((s) => ({
         id: s.id,
         source: `fokera-${s.fromFokeraId}`,
         target: `fokera-${s.toFokeraId}`,
+        sourceHandle: s.sourceHandle,
+        targetHandle: s.targetHandle,
         type: 'redstring',
+        data: {
+          onDelete: () => handleDeleteString(s.id),
+        },
       }));
       setEdges(stringEdges);
     }
-  }, [data, setNodes, setEdges, updateBubbleSize]);
+  }, [
+    data,
+    setNodes,
+    setEdges,
+    updateBubbleSize,
+    updateFokeraSize,
+    handleDeleteFokera,
+    handleDeleteString,
+    handleDeleteBubble,
+  ]);
 
   const onNodeDragStop = useCallback(
-    (event: any, node: Node) => {
+    (_event: any, node: Node) => {
       const dbId = node.id.split('-')[1];
       if (!dbId) return;
 
       if (node.id.startsWith('fokera-')) {
+        // Detect if dropped over a bubble
+        const overlappingBubble = nodes.find(
+          (n) =>
+            n.type === 'bubble' &&
+            node.position.x >= n.position.x &&
+            node.position.y >= n.position.y &&
+            node.position.x <=
+              n.position.x + ((n.style?.width as number) || 0) &&
+            node.position.y <=
+              n.position.y + ((n.style?.height as number) || 0),
+        );
+
+        const newBubbleId = overlappingBubble
+          ? overlappingBubble.id.split('-')[1]
+          : null;
+
         updateFokeraPosition({
           variables: {
             id: dbId,
@@ -120,6 +332,15 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
             positionY: node.position?.y ?? 0,
           },
         });
+
+        if (newBubbleId !== (node.data?.thoughtBubbleId || null)) {
+          assignFokera({
+            variables: {
+              fokeraId: dbId,
+              bubbleId: newBubbleId,
+            },
+          });
+        }
       } else if (node.id.startsWith('bubble-')) {
         updateBubblePosition({
           variables: {
@@ -130,7 +351,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         });
       }
     },
-    [updateFokeraPosition, updateBubblePosition],
+    [nodes, updateFokeraPosition, updateBubblePosition, assignFokera],
   );
 
   const onConnect: OnConnect = useCallback(
@@ -148,6 +369,8 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           id: `string-${Date.now()}`,
           fromFokeraId: fromId,
           toFokeraId: toId,
+          sourceHandle: params.sourceHandle,
+          targetHandle: params.targetHandle,
         };
 
         const currentStrings = (data?.thoughtsBoard?.strings as any[]) || [];
@@ -162,31 +385,40 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     [data, updateStrings],
   );
 
-  const handleAddFokera = async () => {
-    if (!data?.thoughtsBoard?.id) return;
-    await createFokera({
-      variables: {
-        thoughtsBoardId: data.thoughtsBoard.id,
-        positionX: Math.random() * 500,
-        positionY: Math.random() * 500,
-      },
-    });
-    refetch();
+  const handleAddFokera = () => {
+    setNamingConfig({ isOpen: true, type: 'fokera' });
   };
 
-  const handleAddBubble = async () => {
-    if (!data?.thoughtsBoard?.id) return;
-    await createBubble({
-      variables: {
-        thoughtsBoardId: data.thoughtsBoard.id,
-        positionX: Math.random() * 200,
-        positionY: Math.random() * 200,
-      },
-    });
-    refetch();
+  const handleAddBubble = () => {
+    setNamingConfig({ isOpen: true, type: 'bubble' });
   };
 
-  if (loading)
+  const onConfirmNaming = async (name: string) => {
+    if (!data?.thoughtsBoard?.id) return;
+
+    if (namingConfig.type === 'fokera') {
+      await createFokera({
+        variables: {
+          thoughtsBoardId: data.thoughtsBoard.id,
+          positionX: Math.random() * 500,
+          positionY: Math.random() * 500,
+          name: name,
+        },
+      });
+    } else {
+      await createBubble({
+        variables: {
+          thoughtsBoardId: data.thoughtsBoard.id,
+          positionX: Math.random() * 200,
+          positionY: Math.random() * 200,
+          label: name,
+        },
+      });
+    }
+    setNamingConfig({ ...namingConfig, isOpen: false });
+  };
+
+  if (loading && !data?.thoughtsBoard)
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
         Loading Board...
@@ -215,7 +447,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
             className="bg-background/80 backdrop-blur-md shadow-lg border-border/50 hover:bg-pink-500/10 hover:text-pink-500 transition-all"
             onClick={handleAddFokera}
           >
-            <Plus className="mr-2 h-4 w-4" /> Add Fokera
+            <Plus className="mr-2 h-4 w-4" /> Summon Fokera
           </Button>
           <Button
             size="sm"
@@ -227,6 +459,23 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           </Button>
         </Panel>
       </ReactFlow>
+
+      <NamingDialog
+        isOpen={namingConfig.isOpen}
+        onClose={() => setNamingConfig({ ...namingConfig, isOpen: false })}
+        onConfirm={onConfirmNaming}
+        isLoading={isCreatingFokera || isCreatingBubble}
+        title={
+          namingConfig.type === 'fokera'
+            ? 'Create New Fokera'
+            : 'Create New Thought Bubble'
+        }
+        placeholder={
+          namingConfig.type === 'fokera'
+            ? 'Enter fokera name...'
+            : 'Enter bubble label...'
+        }
+      />
     </div>
   );
 };

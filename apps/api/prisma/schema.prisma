@@ -315,11 +315,12 @@ model ThoughtsBoard {
 model Fokera {
   id              String         @id @default(cuid())
   thoughtsBoardId String
+  name            String?
   content         Json?
   positionX       Float
   positionY       Float
-  width           Float          @default(320)
-  height          Float          @default(200)
+  width           Float          @default(400)
+  height          Float          @default(300)
   color           String?
   thoughtBubbleId String?
   createdAt       DateTime       @default(now())
@@ -338,8 +339,8 @@ model ThoughtBubble {
   color           String?
   positionX       Float
   positionY       Float
-  width           Float         @default(500)
-  height          Float         @default(400)
+  width           Float         @default(600)
+  height          Float         @default(500)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 

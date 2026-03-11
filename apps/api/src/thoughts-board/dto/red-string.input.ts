@@ -10,4 +10,10 @@ export class RedStringInput {
 
   @Field(() => String)
   toFokeraId: string;
+
+  @Field(() => String, { nullable: true })
+  sourceHandle?: string;
+
+  @Field(() => String, { nullable: true })
+  targetHandle?: string;
 }

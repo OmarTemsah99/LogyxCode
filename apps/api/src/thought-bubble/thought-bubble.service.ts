@@ -6,14 +6,15 @@ import { ThoughtBubble } from '@prisma/client';
 export class ThoughtBubbleService {
   constructor(private prisma: PrismaService) {}
 
-  async createThoughtBubble(thoughtsBoardId: string, positionX: number, positionY: number): Promise<ThoughtBubble> {
+  async createThoughtBubble(thoughtsBoardId: string, positionX: number, positionY: number, label?: string): Promise<ThoughtBubble> {
     return this.prisma.thoughtBubble.create({
       data: {
         thoughtsBoardId,
         positionX,
         positionY,
-        width: 500,
-        height: 400,
+        label,
+        width: 600,
+        height: 500,
       },
     });
   }

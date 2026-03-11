@@ -104,6 +104,7 @@ type Fokera {
   createdAt: DateTime!
   height: Float!
   id: ID!
+  name: String
   positionX: Float!
   positionY: Float!
   thoughtBubble: ThoughtBubble
@@ -144,10 +145,10 @@ type Mutation {
   assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
-  createFokera(positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
+  createFokera(name: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
   createProject(createProjectInput: CreateProjectInput!): Project!
-  createThoughtBubble(positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): ThoughtBubble!
+  createThoughtBubble(label: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): ThoughtBubble!
   createUser(createUserInput: CreateUserInput!): User!
   deleteFokera(boardId: ID!, id: ID!, strings: [RedStringInput!]!): Boolean!
   deleteThoughtBubble(deleteFokeras: Boolean!, id: ID!): Boolean!
@@ -184,6 +185,7 @@ type Mutation {
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFokeraColor(color: String, id: ID!): Fokera!
   updateFokeraContent(content: JSON!, id: ID!): Fokera!
+  updateFokeraName(id: ID!, name: String!): Fokera!
   updateFokeraPosition(id: ID!, positionX: Float!, positionY: Float!): Fokera!
   updateFokeraSize(height: Float!, id: ID!, width: Float!): Fokera!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
@@ -264,6 +266,8 @@ type Query {
 input RedStringInput {
   fromFokeraId: String!
   id: String!
+  sourceHandle: String
+  targetHandle: String
   toFokeraId: String!
 }
 

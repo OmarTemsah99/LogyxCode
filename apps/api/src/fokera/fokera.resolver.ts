@@ -22,8 +22,18 @@ export class FokeraResolver {
     @Args('thoughtsBoardId', { type: () => ID }) thoughtsBoardId: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Args('name', { type: () => String, nullable: true }) name?: string,
   ) {
-    return this.fokeraService.createFokera(thoughtsBoardId, positionX, positionY);
+    return this.fokeraService.createFokera(thoughtsBoardId, positionX, positionY, name);
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Fokera)
+  async updateFokeraName(
+    @Args('id', { type: () => ID }) id: string,
+    @Args('name', { type: () => String }) name: string,
+  ) {
+    return this.fokeraService.updateFokeraName(id, name);
   }
 
   @UseGuards(AuthGuard)

@@ -11,14 +11,15 @@ export class FokeraService {
     private thoughtsBoardService: ThoughtsBoardService,
   ) {}
 
-  async createFokera(thoughtsBoardId: string, positionX: number, positionY: number): Promise<Fokera> {
+  async createFokera(thoughtsBoardId: string, positionX: number, positionY: number, name?: string): Promise<Fokera> {
     return this.prisma.fokera.create({
       data: {
         thoughtsBoardId,
         positionX,
         positionY,
-        width: 320,
-        height: 200,
+        name,
+        width: 400,
+        height: 300,
       },
     });
   }
@@ -27,6 +28,13 @@ export class FokeraService {
     return this.prisma.fokera.update({
       where: { id },
       data: { content },
+    });
+  }
+
+  async updateFokeraName(id: string, name: string): Promise<Fokera> {
+    return this.prisma.fokera.update({
+      where: { id },
+      data: { name },
     });
   }
 

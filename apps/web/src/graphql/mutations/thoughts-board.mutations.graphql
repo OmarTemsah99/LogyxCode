@@ -13,6 +13,13 @@ mutation UpdateFokeraContent($id: ID!, $content: JSON!) {
   }
 }
 
+mutation UpdateFokeraName($id: ID!, $name: String!) {
+  updateFokeraName(id: $id, name: $name) {
+    id
+    name
+  }
+}
+
 mutation UpdateThoughtBubblePosition($id: ID!, $positionX: Float!, $positionY: Float!) {
   updateThoughtBubblePosition(id: $id, positionX: $positionX, positionY: $positionY) {
     id
@@ -29,6 +36,29 @@ mutation UpdateThoughtBubbleSize($id: ID!, $width: Float!, $height: Float!) {
   }
 }
 
+mutation UpdateThoughtBubble($id: ID!, $label: String, $color: String) {
+  updateThoughtBubble(id: $id, label: $label, color: $color) {
+    id
+    label
+    color
+  }
+}
+
+mutation UpdateFokeraSize($id: ID!, $width: Float!, $height: Float!) {
+  updateFokeraSize(id: $id, width: $width, height: $height) {
+    id
+    width
+    height
+  }
+}
+
+mutation AssignFokeraToBubble($fokeraId: ID!, $bubbleId: ID) {
+  assignFokeraToBubble(fokeraId: $fokeraId, bubbleId: $bubbleId) {
+    id
+    thoughtBubbleId
+  }
+}
+
 mutation UpdateBoardStrings($boardId: ID!, $strings: [RedStringInput!]!) {
   updateBoardStrings(boardId: $boardId, strings: $strings) {
     id
@@ -36,19 +66,29 @@ mutation UpdateBoardStrings($boardId: ID!, $strings: [RedStringInput!]!) {
   }
 }
 
-mutation CreateFokera($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!) {
-  createFokera(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY) {
+mutation CreateFokera($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!, $name: String) {
+  createFokera(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY, name: $name) {
     id
+    content
     positionX
     positionY
+    width
+    height
+    color
+    name
+    thoughtBubbleId
   }
 }
 
-mutation CreateThoughtBubble($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!) {
-  createThoughtBubble(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY) {
+mutation CreateThoughtBubble($thoughtsBoardId: ID!, $positionX: Float!, $positionY: Float!, $label: String) {
+  createThoughtBubble(thoughtsBoardId: $thoughtsBoardId, positionX: $positionX, positionY: $positionY, label: $label) {
     id
+    label
+    color
     positionX
     positionY
+    width
+    height
   }
 }
 

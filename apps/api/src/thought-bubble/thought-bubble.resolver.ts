@@ -20,8 +20,9 @@ export class ThoughtBubbleResolver {
     @Args('thoughtsBoardId', { type: () => ID }) thoughtsBoardId: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Args('label', { type: () => String, nullable: true }) label?: string,
   ) {
-    return this.thoughtBubbleService.createThoughtBubble(thoughtsBoardId, positionX, positionY);
+    return this.thoughtBubbleService.createThoughtBubble(thoughtsBoardId, positionX, positionY, label);
   }
 
   @UseGuards(AuthGuard)

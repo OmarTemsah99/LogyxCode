@@ -1,0 +1,8 @@
+-- AlterTable
+ALTER TABLE "Fokera" ADD COLUMN     "name" TEXT,
+ALTER COLUMN "width" SET DEFAULT 400,
+ALTER COLUMN "height" SET DEFAULT 300;
+
+-- AlterTable
+ALTER TABLE "ThoughtBubble" ALTER COLUMN "width" SET DEFAULT 600,
+ALTER COLUMN "height" SET DEFAULT 500;

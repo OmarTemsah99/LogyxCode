@@ -12,6 +12,7 @@ query ThoughtsBoard($projectId: ID!) {
       width
       height
       color
+      name
       thoughtBubbleId
     }
     bubbles {
