@@ -11,6 +11,7 @@ import ReactFlow, {
   ReactFlowProvider,
   BackgroundVariant,
   OnConnect,
+  OnResizeEnd,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { useQuery, useMutation } from '@apollo/client/react';
@@ -26,9 +27,11 @@ import {
   AssignFokeraToBubbleDocument,
   DeleteFokeraDocument,
   DeleteThoughtBubbleDocument,
+  ThoughtsBoardQuery,
+  RedStringInput,
 } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
-import { Plus, Maximize2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import FokeraNode from './FokeraNode';
 import ThoughtBubbleNode from './ThoughtBubbleNode';
@@ -65,63 +68,69 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   const [updateFokeraSize] = useMutation(UpdateFokeraSizeDocument);
   const [assignFokera] = useMutation(AssignFokeraToBubbleDocument);
   const [updateStrings] = useMutation(UpdateBoardStringsDocument);
-  const [createFokera, { loading: isCreatingFokera }] = useMutation(CreateFokeraDocument, {
-    update(cache, { data: mutationData }) {
-      const newFokera = mutationData?.createFokera;
-      if (!newFokera) return;
-      
-      const existing = cache.readQuery<any>({
-        query: ThoughtsBoardDocument,
-        variables: { projectId },
-      });
-      
-      if (existing?.thoughtsBoard) {
-        cache.writeQuery({
-          query: ThoughtsBoardDocument,
-          variables: { projectId },
-          data: {
-            thoughtsBoard: {
-              ...existing.thoughtsBoard,
-              fokeras: [...existing.thoughtsBoard.fokeras, newFokera],
-            },
-          },
-        });
-      }
-    },
-  });
+  const [createFokera, { loading: isCreatingFokera }] = useMutation(
+    CreateFokeraDocument,
+    {
+      update(cache, { data: mutationData }) {
+        const newFokera = mutationData?.createFokera;
+        if (!newFokera) return;
 
-  const [createBubble, { loading: isCreatingBubble }] = useMutation(CreateThoughtBubbleDocument, {
-    update(cache, { data: mutationData }) {
-      const newBubble = mutationData?.createThoughtBubble;
-      if (!newBubble) return;
-      
-      const existing = cache.readQuery<any>({
-        query: ThoughtsBoardDocument,
-        variables: { projectId },
-      });
-      
-      if (existing?.thoughtsBoard) {
-        cache.writeQuery({
+        const existing = cache.readQuery<ThoughtsBoardQuery>({
           query: ThoughtsBoardDocument,
           variables: { projectId },
-          data: {
-            thoughtsBoard: {
-              ...existing.thoughtsBoard,
-              bubbles: [...existing.thoughtsBoard.bubbles, newBubble],
-            },
-          },
         });
-      }
+
+        if (existing?.thoughtsBoard) {
+          cache.writeQuery({
+            query: ThoughtsBoardDocument,
+            variables: { projectId },
+            data: {
+              thoughtsBoard: {
+                ...existing.thoughtsBoard,
+                fokeras: [...existing.thoughtsBoard.fokeras, newFokera],
+              },
+            },
+          });
+        }
+      },
     },
-  });
+  );
+
+  const [createBubble, { loading: isCreatingBubble }] = useMutation(
+    CreateThoughtBubbleDocument,
+    {
+      update(cache, { data: mutationData }) {
+        const newBubble = mutationData?.createThoughtBubble;
+        if (!newBubble) return;
+
+        const existing = cache.readQuery<ThoughtsBoardQuery>({
+          query: ThoughtsBoardDocument,
+          variables: { projectId },
+        });
+
+        if (existing?.thoughtsBoard) {
+          cache.writeQuery({
+            query: ThoughtsBoardDocument,
+            variables: { projectId },
+            data: {
+              thoughtsBoard: {
+                ...existing.thoughtsBoard,
+                bubbles: [...existing.thoughtsBoard.bubbles, newBubble],
+              },
+            },
+          });
+        }
+      },
+    },
+  );
 
   const [deleteFokera] = useMutation(DeleteFokeraDocument, {
     update(cache, _data, { variables }) {
-      const existing = cache.readQuery<any>({
+      const existing = cache.readQuery<ThoughtsBoardQuery>({
         query: ThoughtsBoardDocument,
         variables: { projectId },
       });
-      
+
       if (existing?.thoughtsBoard) {
         cache.writeQuery({
           query: ThoughtsBoardDocument,
@@ -129,7 +138,9 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           data: {
             thoughtsBoard: {
               ...existing.thoughtsBoard,
-              fokeras: existing.thoughtsBoard.fokeras.filter((f: any) => f.id !== variables?.id),
+              fokeras: existing.thoughtsBoard.fokeras.filter(
+                (f) => f.id !== variables?.id,
+              ),
               strings: variables?.strings,
             },
           },
@@ -140,11 +151,11 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   const [deleteBubble] = useMutation(DeleteThoughtBubbleDocument, {
     update(cache, _data, { variables }) {
-      const existing = cache.readQuery<any>({
+      const existing = cache.readQuery<ThoughtsBoardQuery>({
         query: ThoughtsBoardDocument,
         variables: { projectId },
       });
-      
+
       if (existing?.thoughtsBoard) {
         cache.writeQuery({
           query: ThoughtsBoardDocument,
@@ -152,7 +163,9 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           data: {
             thoughtsBoard: {
               ...existing.thoughtsBoard,
-              bubbles: existing.thoughtsBoard.bubbles.filter((b: any) => b.id !== variables?.id),
+              bubbles: existing.thoughtsBoard.bubbles.filter(
+                (b) => b.id !== variables?.id,
+              ),
             },
           },
         });
@@ -173,7 +186,8 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
       if (!data?.thoughtsBoard?.id) return;
 
       // Filter out strings connected to this fokera
-      const currentStrings = (data.thoughtsBoard.strings as any[]) || [];
+      const currentStrings =
+        (data.thoughtsBoard.strings as RedStringInput[]) || [];
       const updatedStrings = currentStrings.filter(
         (s) => s.fromFokeraId !== id && s.toFokeraId !== id,
       );
@@ -193,7 +207,8 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     async (stringId: string) => {
       if (!data?.thoughtsBoard?.id) return;
 
-      const currentStrings = (data.thoughtsBoard.strings as any[]) || [];
+      const currentStrings =
+        (data.thoughtsBoard.strings as RedStringInput[]) || [];
       const updatedStrings = currentStrings
         .filter((s) => s.id !== stringId)
         .map((s) => ({
@@ -213,7 +228,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     },
     [data, updateStrings],
   );
-  
+
   const handleDeleteBubble = useCallback(
     async (id: string) => {
       if (!data?.thoughtsBoard?.id) return;
@@ -240,7 +255,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           ...f,
           thoughtsBoard: board,
           onDelete: () => handleDeleteFokera(f.id),
-          onResizeEnd: (_event: any, params: any) => {
+          onResizeEnd: ((_event, params) => {
             updateFokeraSize({
               variables: {
                 id: f.id,
@@ -248,7 +263,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
                 height: params.height,
               },
             });
-          },
+          }) as OnResizeEnd,
         },
         style: { width: f.width, height: f.height },
         zIndex: 10,
@@ -261,7 +276,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         data: {
           ...b,
           onDelete: () => handleDeleteBubble(b.id),
-          onResizeEnd: (_event: any, params: any) => {
+          onResizeEnd: ((_event, params) => {
             updateBubbleSize({
               variables: {
                 id: b.id,
@@ -269,7 +284,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
                 height: params.height,
               },
             });
-          },
+          }) as OnResizeEnd,
         },
         style: { width: b.width, height: b.height },
         zIndex: 1,
@@ -279,17 +294,19 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
       setNodes([...bubbleNodes, ...fokeraNodes]);
 
       // Map strings to edges
-      const stringEdges = ((board.strings as any[]) || []).map((s) => ({
-        id: s.id,
-        source: `fokera-${s.fromFokeraId}`,
-        target: `fokera-${s.toFokeraId}`,
-        sourceHandle: s.sourceHandle,
-        targetHandle: s.targetHandle,
-        type: 'redstring',
-        data: {
-          onDelete: () => handleDeleteString(s.id),
-        },
-      }));
+      const stringEdges = ((board.strings as RedStringInput[]) || []).map(
+        (s) => ({
+          id: s.id,
+          source: `fokera-${s.fromFokeraId}`,
+          target: `fokera-${s.toFokeraId}`,
+          sourceHandle: s.sourceHandle,
+          targetHandle: s.targetHandle,
+          type: 'redstring',
+          data: {
+            onDelete: () => handleDeleteString(s.id),
+          },
+        }),
+      );
       setEdges(stringEdges);
     }
   }, [
@@ -304,7 +321,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   ]);
 
   const onNodeDragStop = useCallback(
-    (_event: any, node: Node) => {
+    (_event: React.MouseEvent, node: Node) => {
       const dbId = node.id.split('-')[1];
       if (!dbId) return;
 
@@ -373,7 +390,8 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           targetHandle: params.targetHandle,
         };
 
-        const currentStrings = (data?.thoughtsBoard?.strings as any[]) || [];
+        const currentStrings =
+          (data?.thoughtsBoard?.strings as RedStringInput[]) || [];
         updateStrings({
           variables: {
             boardId: data!.thoughtsBoard.id,
@@ -455,7 +473,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
             className="bg-background/80 backdrop-blur-md shadow-lg border-border/50 hover:bg-purple-500/10 hover:text-purple-500 transition-all"
             onClick={handleAddBubble}
           >
-            <Maximize2 className="mr-2 h-4 w-4" /> Add Bubble
+            <Plus className="mr-2 h-4 w-4" /> Add Bubble
           </Button>
         </Panel>
       </ReactFlow>

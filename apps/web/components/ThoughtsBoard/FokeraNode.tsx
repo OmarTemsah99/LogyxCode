@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useState } from 'react';
-import { Handle, Position, NodeProps, NodeResizer } from 'reactflow';
+import { Handle, Position, NodeProps, NodeResizer, OnResizeEnd } from 'reactflow';
 import DynamicEditor from '../mdEditor/DynamicEditor';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,14 @@ import {
 import { Block } from '@blocknote/core';
 import { NamingDialog } from './NamingDialog';
 
-const FokeraNode = ({ data, selected }: NodeProps) => {
+const FokeraNode = ({ data, selected }: NodeProps<{
+  id: string;
+  name?: string | null;
+  content?: Block[];
+  thoughtsBoard: { projectId: string };
+  onDelete: () => void;
+  onResizeEnd: OnResizeEnd;
+}>) => {
   const [updateContent] = useMutation(UpdateFokeraContentDocument);
   const [updateName] = useMutation(UpdateFokeraNameDocument);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
@@ -71,7 +78,7 @@ const FokeraNode = ({ data, selected }: NodeProps) => {
       {/* Content Area */}
       <div className="flex-1 p-2 overflow-auto rounded-b-xl">
         <DynamicEditor
-          initialContent={data.content as any}
+          initialContent={data.content}
           onChange={handleContentChange}
           projectId={data.thoughtsBoard.projectId}
         />
