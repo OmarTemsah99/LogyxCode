@@ -415,16 +415,12 @@ const DocumentsEditor = ({
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
-                Save
-              </Button>
-
-              <span className="text-xs text-muted-foreground ml-2">
                 {saveStatus === 'saving'
                   ? 'Saving...'
                   : saveStatus === 'saved'
                     ? 'Saved'
-                    : 'Unsaved changes'}
-              </span>
+                    : 'Save changes'}
+              </Button>
             </div>
 
             <div className="flex items-center gap-1">
