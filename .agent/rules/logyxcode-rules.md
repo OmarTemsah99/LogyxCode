@@ -223,18 +223,79 @@ No files changed → `chore: no-op (analysis only)` · "none" · explanation.
 
 ## 14. Development Workflow
 
+### ⚠️ Command Location Rule — CRITICAL
+
+**Never run app-specific commands from the monorepo root.**
+Always `cd` into the correct app directory first. Running commands from the wrong directory will silently fail or affect the wrong workspace.
+
+| Command                       | Correct Directory | Full Command                        |
+| ----------------------------- | ----------------- | ----------------------------------- |
+| Run migrations                | `apps/api`        | `cd apps/api && pnpm db:migrate`    |
+| Generate Prisma client        | `apps/api`        | `cd apps/api && pnpm db:generate`   |
+| Push schema without migration | `apps/api`        | `cd apps/api && pnpm db:push`       |
+| Run API dev server            | `apps/api`        | `cd apps/api && pnpm dev`           |
+| Run API tests                 | `apps/api`        | `cd apps/api && pnpm test`          |
+| Run API lint                  | `apps/api`        | `cd apps/api && pnpm lint`          |
+| Run GraphQL codegen           | `apps/web`        | `cd apps/web && pnpm codegen`       |
+| Watch GraphQL codegen         | `apps/web`        | `cd apps/web && pnpm codegen:watch` |
+| Run web dev server            | `apps/web`        | `cd apps/web && pnpm dev`           |
+| Run web tests                 | `apps/web`        | `cd apps/web && pnpm test`          |
+| Run web type check            | `apps/web`        | `cd apps/web && pnpm check-types`   |
+| Run web lint                  | `apps/web`        | `cd apps/web && pnpm lint`          |
+
+**Root-level commands** (run from monorepo root — these are the ONLY commands valid at root):
+
 ```bash
-pnpm dev                  # start all apps
-pnpm prisma migrate dev   # run migrations (also runs prisma generate)
-pnpm codegen              # run for generating graphql hooks for mutation and query files
-pnpm test                 # run tests
-pnpm test:coverage        # coverage report
-pnpm lint                 # lint
-pnpm check-types          # type check
-pnpm build                # production build
+pnpm dev          # starts all apps via Turborepo
+pnpm build        # builds all apps
+pnpm test         # runs all tests across all apps
+pnpm lint         # lints all apps
+pnpm check-types  # type checks all apps
+pnpm install      # installs all dependencies
 ```
 
-Pull → install → migrate → dev → code → test → type-check → lint → commit → push
+### Reference: App Script Aliases
+
+**`apps/api` scripts:**
+
+```json
+"db:generate": "prisma generate"
+"db:migrate":  "prisma migrate dev"
+"db:push":     "prisma db push"
+"dev":         "nest start --watch"
+"build":       "nest build"
+"test":        "jest"
+"test:watch":  "jest --watch"
+"test:e2e":    "jest --config ./test/jest-e2e.json"
+"lint":        "eslint \"{src,apps,libs,test}/**/*.ts\""
+```
+
+**`apps/web` scripts:**
+
+```json
+"dev":            "next dev --turbopack --port 3001"
+"build":          "next build"
+"lint":           "eslint . --max-warnings 0"
+"check-types":    "tsc --noEmit"
+"codegen":        "graphql-codegen --config codegen.ts"
+"codegen:watch":  "graphql-codegen --config codegen.ts --watch"
+"test":           "jest"
+"test:watch":     "jest --watch"
+```
+
+### Standard Task Workflow
+
+```
+Pull → pnpm install (root) → cd apps/api && pnpm db:migrate → code → test → type-check → lint → commit → push
+```
+
+After any GraphQL schema change on the API:
+
+```
+cd apps/web && pnpm codegen
+```
+
+This must be run before writing any frontend code that uses the updated schema.
 
 ---
 
@@ -248,6 +309,7 @@ Pull → install → migrate → dev → code → test → type-check → lint �
 - [ ] No `any` without docs
 - [ ] `.js` on all local imports (api/ESM)
 - [ ] Skill(s) consulted (§1.5)
+- [ ] **Commands run from correct directory (§14)**
 - [ ] Commit message ready
 
 **Uncertain → STOP and ASK**
@@ -259,5 +321,3 @@ Pull → install → migrate → dev → code → test → type-check → lint �
 **Clarity > Cleverness · Consistency > Novelty · Correctness > Speed · Simplicity > Features · Explicit > Implicit**
 
 ---
-
-**v2.4** | **2026-03-08**
