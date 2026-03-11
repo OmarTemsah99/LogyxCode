@@ -257,8 +257,8 @@ const DocumentsEditor = ({
    *
    * @guard isDynamicReadOnly - Prevents any sync attempts if the document is
    * locked by another user or if the user has read-only permissions for this workspace.
-   * 
-   * @logic - It passes blocks to the sync engine which handles the diffing, 
+   *
+   * @logic - It passes blocks to the sync engine which handles the diffing,
    * versioning, and debounced saving to the GraphQL backend.
    */
   const handleEditorChange = useCallback(
@@ -398,21 +398,7 @@ const DocumentsEditor = ({
         <>
           {/* Toolbar */}
           <div className="flex items-center justify-between px-4 py-2.5 shrink-0 border-b border-border">
-            <div className="flex items-center gap-1">
-              <span className="text-sm text-muted-foreground font-medium py-2 px-2">
-                {docName || 'Untitled'}
-              </span>
-            </div>
-
             <div className="flex items-center gap-4">
-              <span className="text-xs text-muted-foreground ml-2">
-                {saveStatus === 'saving'
-                  ? 'Saving...'
-                  : saveStatus === 'saved'
-                    ? 'Saved'
-                    : 'Unsaved changes'}
-              </span>
-
               <Button
                 variant={saveStatus === 'unsaved' ? 'solid' : 'secondary'}
                 size="sm"
@@ -432,18 +418,26 @@ const DocumentsEditor = ({
                 Save
               </Button>
 
-              <div className="flex items-center gap-1">
-                {isSplitView && onClose && (
-                  <Button
-                    onClick={onClose}
-                    variant="ghost"
-                    size="icon-sm"
-                    title="Close Document"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
+              <span className="text-xs text-muted-foreground ml-2">
+                {saveStatus === 'saving'
+                  ? 'Saving...'
+                  : saveStatus === 'saved'
+                    ? 'Saved'
+                    : 'Unsaved changes'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {isSplitView && onClose && (
+                <Button
+                  onClick={onClose}
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Close Document"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
             </div>
           </div>
 
