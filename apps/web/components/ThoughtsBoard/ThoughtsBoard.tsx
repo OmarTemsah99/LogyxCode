@@ -1,42 +1,46 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+import {
+  AssignFokeraToBubbleDocument,
+  CreateFokeraDocument,
+  CreateThoughtBubbleDocument,
+  DeleteFokeraDocument,
+  DeleteThoughtBubbleDocument,
+  RedStringInput,
+  ThoughtsBoardDocument,
+  ThoughtsBoardQuery,
+  UpdateBoardStringsDocument,
+  UpdateFokeraPositionDocument,
+  UpdateFokeraSizeDocument,
+  UpdateThoughtBubblePositionDocument,
+  UpdateThoughtBubbleSizeDocument,
+} from '@/src/gql/graphql';
+import { useMutation, useQuery } from '@apollo/client/react';
+import { Plus } from 'lucide-react';
 import React, { useCallback, useEffect } from 'react';
 import ReactFlow, {
   Background,
-  Controls,
-  Panel,
-  useNodesState,
-  useEdgesState,
-  Node,
-  ReactFlowProvider,
   BackgroundVariant,
+  Controls,
+  MiniMap,
+  Node,
   OnConnect,
   OnResizeEnd,
+  Panel,
+  ReactFlowProvider,
+  SmoothStepEdge,
+  StepEdge,
+  StraightEdge,
+  useEdgesState,
+  useNodesState,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { useQuery, useMutation } from '@apollo/client/react';
-import {
-  ThoughtsBoardDocument,
-  UpdateFokeraPositionDocument,
-  UpdateThoughtBubblePositionDocument,
-  UpdateBoardStringsDocument,
-  CreateFokeraDocument,
-  CreateThoughtBubbleDocument,
-  UpdateThoughtBubbleSizeDocument,
-  UpdateFokeraSizeDocument,
-  AssignFokeraToBubbleDocument,
-  DeleteFokeraDocument,
-  DeleteThoughtBubbleDocument,
-  ThoughtsBoardQuery,
-  RedStringInput,
-} from '@/src/gql/graphql';
-import { Button } from '@/components/ui/button';
-import { Plus } from 'lucide-react';
 
 import FokeraNode from './FokeraNode';
-import ThoughtBubbleNode from './ThoughtBubbleNode';
-import RedStringEdge from './RedStringEdge';
 import { NamingDialog } from './NamingDialog';
+import RedStringEdge from './RedStringEdge';
+import ThoughtBubbleNode from './ThoughtBubbleNode';
 
 const nodeTypes = {
   fokera: FokeraNode,
@@ -45,6 +49,9 @@ const nodeTypes = {
 
 const edgeTypes = {
   redstring: RedStringEdge,
+  step: StepEdge,
+  straight: StraightEdge,
+  smoothstep: SmoothStepEdge,
 };
 
 export const ThoughtsBoard = ({ projectId }: { projectId: string }) => {
@@ -267,6 +274,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         },
         style: { width: f.width, height: f.height },
         zIndex: 10,
+        dragHandle: '.fokera-footer',
       }));
 
       const bubbleNodes = board.bubbles.map((b) => ({
@@ -456,23 +464,35 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         edgeTypes={edgeTypes}
         fitView
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={25}
+          size={1.5}
+          color="#6155f5"
+          className="opacity-50"
+        />
         <Controls />
-        <Panel position="bottom-right" className="flex gap-2 p-4">
-          <Button
-            size="sm"
-            variant="secondary"
-            className="bg-background/80 backdrop-blur-md shadow-lg border-border/50 hover:bg-pink-500/10 hover:text-pink-500 transition-all"
-            onClick={handleAddFokera}
-          >
+        <MiniMap
+          style={{
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            borderRadius: '12px',
+            border: '1px solid rgba(97, 85, 245, 0.2)',
+          }}
+          maskColor="rgba(97, 85, 245, 0.1)"
+          nodeColor={(n) => {
+            if (n.type === 'bubble') return '#9333ea';
+            if (n.type === 'fokera') return '#6155f5';
+            return '#fff';
+          }}
+          pannable
+          zoomable
+          className="backdrop-blur-xl"
+        />
+        <Panel position="top-center" className="flex gap-2 p-4">
+          <Button size="sm" variant="light" onClick={handleAddFokera}>
             <Plus className="mr-2 h-4 w-4" /> Summon Fokera
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="bg-background/80 backdrop-blur-md shadow-lg border-border/50 hover:bg-purple-500/10 hover:text-purple-500 transition-all"
-            onClick={handleAddBubble}
-          >
+          <Button size="sm" variant="light" onClick={handleAddBubble}>
             <Plus className="mr-2 h-4 w-4" /> Add Bubble
           </Button>
         </Panel>

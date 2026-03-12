@@ -8,17 +8,14 @@ import {
   NodeResizer,
   OnResizeEnd,
 } from 'reactflow';
-import DynamicEditor from '../mdEditor/DynamicEditor';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { X, GripHorizontal, Pencil } from 'lucide-react';
+import FokeraEditor from './FokeraEditor';
 import { useMutation } from '@apollo/client/react';
 import {
   UpdateFokeraContentDocument,
   UpdateFokeraNameDocument,
 } from '@/src/gql/graphql';
-import { Block } from '@blocknote/core';
 import { NamingDialog } from './NamingDialog';
+import { toast } from 'sonner';
 
 const FokeraNode = ({
   data,
@@ -26,100 +23,105 @@ const FokeraNode = ({
 }: NodeProps<{
   id: string;
   name?: string | null;
-  content?: Block[];
+  content?: string | unknown;
   thoughtsBoard: { projectId: string };
   onDelete: () => void;
   onResizeEnd: OnResizeEnd;
 }>) => {
-  const [updateContent] = useMutation(UpdateFokeraContentDocument);
+  const [updateContent, { loading: isSaving }] = useMutation(
+    UpdateFokeraContentDocument,
+  );
   const [updateName] = useMutation(UpdateFokeraNameDocument);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const [localContent, setLocalContent] = useState<string | unknown>(
+    data.content,
+  );
+  const [isDirty, setIsDirty] = useState(false);
 
-  const handleContentChange = (blocks: Block[]) => {
-    updateContent({
-      variables: {
-        id: data.id,
-        content: blocks,
-      },
-    });
+  // Synchronize local content with data from parent if it changes remotely
+  React.useEffect(() => {
+    setLocalContent(data.content);
+    setIsDirty(false);
+  }, [data.content]);
+
+  const handleSave = async (contentToSave?: string) => {
+    const finalContent =
+      contentToSave ?? (typeof localContent === 'string' ? localContent : '');
+    try {
+      await updateContent({
+        variables: {
+          id: data.id,
+          content: finalContent,
+        },
+      });
+      setIsDirty(false);
+      toast.success('Fokera saved');
+    } catch (error) {
+      console.error('Failed to save Fokera:', error);
+      toast.error('Failed to save Fokera');
+    }
+  };
+
+  const handleContentChange = (newContent: string) => {
+    setLocalContent(newContent);
+    setIsDirty(true);
   };
 
   return (
-    <Card
-      className={`w-full h-full shadow-2xl border-border/50 bg-background/80 backdrop-blur-xl flex flex-col group transition-all ${selected ? 'ring-2 ring-pink-500 border-pink-500/50' : ''}`}
+    <div
+      className={`w-full h-full relative transition-all ${selected ? 'z-50' : 'z-0'}`}
     >
+      <div className="w-full h-full pointer-events-auto">
+        <FokeraEditor
+          name={data.name}
+          initialContent={localContent}
+          onChange={handleContentChange}
+          onSave={handleSave}
+          onDelete={data.onDelete}
+          onRename={() => setIsRenameOpen(true)}
+          isSaving={isSaving}
+          isDirty={isDirty}
+          selected={selected}
+        />
+      </div>
+
       <NodeResizer
-        color="#ec4899"
+        color="#6155f5"
         isVisible={selected}
         minWidth={300}
         minHeight={200}
         onResizeEnd={data.onResizeEnd}
+        lineStyle={{ border: 'none' }}
+        handleClassName="!w-3 !h-3 !bg-[#6155f5] !border-2 !border-white !rounded-full !shadow-[0_0_10px_#6155f5] !opacity-0 hover:!opacity-100 transition-opacity"
       />
 
-      {/* Top Handle bar */}
-      <div className="h-8 shrink-0 bg-secondary/30 border-b border-border/50 flex items-center justify-between px-2 cursor-grab active:cursor-grabbing nodrag rounded-t-xl">
-        <div className="flex-1 flex items-center gap-1.5 min-w-0 pr-2">
-          <GripHorizontal className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0" />
-          <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground/70 truncate">
-            {data.name || 'Untitled Fokera'}
-          </span>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-            onClick={() => setIsRenameOpen(true)}
-          >
-            <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-            onClick={data.onDelete}
-          >
-            <X className="w-3.5 h-3.5 text-muted-foreground hover:text-destructive" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Content Area */}
-      <div className="flex-1 p-2 overflow-auto rounded-b-xl">
-        <DynamicEditor
-          initialContent={data.content}
-          onChange={handleContentChange}
-          projectId={data.thoughtsBoard.projectId}
-        />
-      </div>
-
-      {/* Connection Handles */}
+      {/* Connection Handles - Positioned outside the clipping zone */}
       <Handle
         id="top"
         type="target"
         position={Position.Top}
-        className="w-5 h-5 bg-pink-500! border-2! border-background! cursor-crosshair shadow-[0_0_15px_rgba(236,72,153,1)] hover:scale-125 transition-transform z-50"
+        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform top-[-8px]!"
         title="Drag to connect"
       />
       <Handle
         id="bottom"
         type="source"
         position={Position.Bottom}
-        className="w-5 h-5 bg-pink-500! border-2! border-background! cursor-crosshair shadow-[0_0_15px_rgba(236,72,153,1)] hover:scale-125 transition-transform z-50"
+        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform bottom-[-8px]!"
         title="Drag to connect"
       />
       <Handle
         id="left"
         type="target"
         position={Position.Left}
-        className="w-5 h-5 bg-pink-500! border-2! border-background! cursor-crosshair shadow-[0_0_15px_rgba(236,72,153,1)] hover:scale-125 transition-transform z-50"
+        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform left-[-8px]!"
         title="Drag to connect"
       />
       <Handle
         id="right"
         type="source"
         position={Position.Right}
-        className="w-5 h-5 bg-pink-500! border-2! border-background! cursor-crosshair shadow-[0_0_15px_rgba(236,72,153,1)] hover:scale-125 transition-transform z-50"
+        className="w-4 h-4 bg-[#6155f5]! border-2! border-background! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform right-[-8px]!"
         title="Drag to connect"
       />
 
@@ -132,7 +134,7 @@ const FokeraNode = ({
         title="Rename Fokera"
         placeholder="Enter new fokera name..."
       />
-    </Card>
+    </div>
   );
 };
 

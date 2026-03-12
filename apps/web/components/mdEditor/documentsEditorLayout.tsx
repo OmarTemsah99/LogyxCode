@@ -149,14 +149,9 @@ const DocumentsEditorLayoutInner = ({
   if (view === 'thoughts') {
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden animate-in fade-in duration-500">
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-pink-500/10 blur-[120px] rounded-full animate-pulse dark:bg-pink-500/5" />
-          <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-500/10 blur-[120px] rounded-full animate-pulse delay-700 dark:bg-purple-500/5" />
-        </div>
-
         <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
           <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl flex items-center gap-2">
-            <Brain size={16} className="text-pink-500" />
+            <Brain size={16} className="text-primary" />
             <h2 className="text-sm font-semibold text-foreground tracking-tight">
               Thoughts Board
             </h2>

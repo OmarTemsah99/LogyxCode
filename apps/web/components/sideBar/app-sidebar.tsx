@@ -906,7 +906,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       router.push(`?${params.toString()}`);
                     }}
                   >
-                    <Brain className="h-4 w-4 text-pink-500" />
+                    <Brain className="h-4 w-4 text-[#6155f5]" />
                     <span className="truncate">Thoughts Board</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
