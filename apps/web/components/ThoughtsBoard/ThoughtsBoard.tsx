@@ -41,6 +41,7 @@ import FokeraNode from './FokeraNode';
 import { NamingDialog } from './NamingDialog';
 import RedStringEdge from './RedStringEdge';
 import ThoughtBubbleNode from './ThoughtBubbleNode';
+import LogyxLoader from '@/components/Loaders/LogyxLoader';
 
 const nodeTypes = {
   fokera: FokeraNode,
@@ -446,13 +447,11 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   if (loading && !data?.thoughtsBoard)
     return (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
-        Loading Board...
-      </div>
+      <LogyxLoader isLoading={loading} fullScreen={false} />
     );
 
   return (
-    <div className="w-full h-full">
+    <div className="w-full h-full relative">
       <ReactFlow
         nodes={nodes}
         edges={edges}

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { useTheme } from 'next-themes';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -28,6 +29,8 @@ export interface LogyxLoaderProps {
   showProgress?: boolean;
   /** z-index of the overlay. Default: 9999 */
   zIndex?: number;
+  /** Whether the loader should be full-screen or contained in parent. Default: true */
+  fullScreen?: boolean;
 }
 
 // ─── Path data ────────────────────────────────────────────────────────────────
@@ -277,6 +280,30 @@ const LAYER_DURATION: Record<Layer, number> = {
   accent: 0.22,
 };
 
+// Colors
+const COLOR_BRAND = '#6155f5';
+
+const THEME_CONFIG = {
+  dark: {
+    bg: '#0a0a0a',
+    bgFloating: 'rgba(10, 10, 10, 0.8)',
+    dot: 'rgba(135,46,185,0.1)',
+    glow: 'rgba(97, 85, 245, 0.1)',
+    label: '#6155f5',
+    progress: 'linear-gradient(90deg, transparent, #872eb9 40%, #c084e8 60%, transparent)',
+    progressBg: 'rgba(97, 85, 245, 0.06)',
+  },
+  light: {
+    bg: '#ffffff',
+    bgFloating: 'rgba(255, 255, 255, 0.8)',
+    dot: 'rgba(97, 85, 245, 0.1)',
+    glow: 'rgba(97, 85, 245, 0.05)',
+    label: '#6155f5',
+    progress: 'linear-gradient(90deg, transparent, #6155f5 40%, #8b5cf6 60%, transparent)',
+    progressBg: 'rgba(97, 85, 245, 0.1)',
+  },
+};
+
 // ─── AnimatedPath ─────────────────────────────────────────────────────────────
 
 interface AnimatedPathProps {
@@ -292,7 +319,7 @@ function AnimatedPath({ def, animate }: AnimatedPathProps) {
     if (ref.current) setLen(ref.current.getTotalLength());
   }, []);
 
-  const { color, width } = LAYER_STROKE[def.layer];
+  const width = LAYER_STROKE[def.layer].width;
   const duration = LAYER_DURATION[def.layer];
 
   return (
@@ -303,7 +330,7 @@ function AnimatedPath({ def, animate }: AnimatedPathProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
       style={{
-        stroke: color,
+        stroke: COLOR_BRAND,
         strokeWidth: width,
         strokeDasharray: len || undefined,
         strokeDashoffset: animate ? 0 : len || undefined,
@@ -344,15 +371,22 @@ export default function LogyxLoader({
   showLabel = true,
   showProgress = true,
   zIndex = 9999,
+  fullScreen = true,
 }: LogyxLoaderProps) {
-  // 'idle'    — mounted, not yet triggered
-  // 'drawing' — animating in
-  // 'done'    — draw finished, idle glow
-  // 'exiting' — fading out
-  // 'hidden'  — unmounted
   type Phase = 'idle' | 'drawing' | 'done' | 'exiting' | 'hidden';
   const [phase, setPhase] = useState<Phase>('idle');
+  const [mounted, setMounted] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const { resolvedTheme } = useTheme();
+
+  // 'light' or 'dark' adaptive palette
+  const themeMode = useMemo(() => {
+    if (!mounted) return 'dark'; // Safe default for SSR
+    return resolvedTheme === 'light' ? 'light' : 'dark';
+  }, [mounted, resolvedTheme]);
+
+  const colors = useMemo(() => THEME_CONFIG[themeMode], [themeMode]);
 
   const addTimer = useCallback((fn: () => void, ms: number) => {
     const id = setTimeout(fn, ms);
@@ -365,8 +399,9 @@ export default function LogyxLoader({
     timers.current = [];
   }, []);
 
-  // Start drawing on mount
+  // Handle mounting and initial drawing
   useEffect(() => {
+    setMounted(true);
     addTimer(() => setPhase('drawing'), 50); // brief delay so lengths are measured
     addTimer(() => setPhase('done'), DRAW_COMPLETE_MS);
     return clearAllTimers;
@@ -413,19 +448,20 @@ export default function LogyxLoader({
       {/* Backdrop */}
       <div
         style={{
-          position: 'fixed',
+          position: fullScreen ? 'fixed' : 'absolute',
           inset: 0,
           zIndex,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#0a0a0a',
+          background: fullScreen ? colors.bg : colors.bgFloating,
+          backdropFilter: fullScreen ? 'none' : 'blur(8px)',
           overflow: 'hidden',
           fontFamily: "'DM Mono', 'Courier New', monospace",
           opacity: phase === 'exiting' ? 0 : 1,
           transition:
-            phase === 'exiting' ? `opacity ${FADE_OUT_MS}ms ease` : 'none',
+            phase === 'exiting' ? `opacity ${FADE_OUT_MS}ms ease, background 0.3s ease` : 'none',
         }}
       >
         {/* Dot grid */}
@@ -434,8 +470,7 @@ export default function LogyxLoader({
             position: 'absolute',
             inset: 0,
             pointerEvents: 'none',
-            backgroundImage:
-              'radial-gradient(circle, rgba(135,46,185,0.1) 1px, transparent 1px)',
+            backgroundImage: `radial-gradient(circle, ${colors.dot} 1px, transparent 1px)`,
             backgroundSize: '28px 28px',
           }}
         />
@@ -448,8 +483,7 @@ export default function LogyxLoader({
             height: 520,
             borderRadius: '50%',
             pointerEvents: 'none',
-            background:
-              'radial-gradient(circle, rgba(97, 85, 245, 0.1) 0%, transparent 65%)',
+            background: `radial-gradient(circle, ${colors.glow} 0%, transparent 65%)`,
             filter: 'blur(80px)',
             animation: '_lyx_glow 4s ease-in-out infinite',
           }}
@@ -502,7 +536,7 @@ export default function LogyxLoader({
               style={{
                 fontSize: 13,
                 letterSpacing: '0.32em',
-                color: '#6155f5',
+                color: colors.label,
                 textTransform: 'uppercase',
                 fontWeight: 500,
               }}
@@ -513,7 +547,7 @@ export default function LogyxLoader({
               style={{
                 fontSize: 9,
                 letterSpacing: '0.36em',
-                color: '#6155f5',
+                color: colors.label,
                 textTransform: 'uppercase',
               }}
             >
@@ -532,14 +566,13 @@ export default function LogyxLoader({
               left: 0,
               width: '100%',
               height: 1,
-              background: 'rgba(97, 85, 245, 0.06)',
+              background: colors.progressBg,
             }}
           >
             <div
               style={{
                 height: '100%',
-                background:
-                  'linear-gradient(90deg, transparent, #872eb9 40%, #c084e8 60%, transparent)',
+                background: colors.progress,
                 animation:
                   '_lyx_sweep 2.1s cubic-bezier(0.4,0,0.2,1) 0.1s forwards',
               }}

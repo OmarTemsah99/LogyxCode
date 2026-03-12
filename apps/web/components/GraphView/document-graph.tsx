@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useTheme } from 'next-themes';
 import { useWorkspace } from '@/components/workspace-context';
+import LogyxLoader from '@/components/Loaders/LogyxLoader';
 
 /**
  * Dynamically import ForceGraph2D to prevent SSR (Server-Side Rendering) issues,
@@ -136,11 +137,9 @@ export default function DocumentGraphView({
      * This means ResizeObserver starts measuring immediately on mount, so dimensions
      * are ready by the time the graph needs to render after data loads.
      */
-    <div ref={containerRef} className="w-full h-full overflow-hidden">
+    <div ref={containerRef} className="w-full h-full overflow-hidden relative">
       {loading && (
-        <div className="flex items-center justify-center h-full text-muted-foreground">
-          Loading graph...
-        </div>
+        <LogyxLoader isLoading={loading} fullScreen={false} />
       )}
 
       {!loading && graphData && dimensions.width > 0 && (
