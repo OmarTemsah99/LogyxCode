@@ -113,8 +113,8 @@ interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
 // ---------------------------------------------------------------------------
 
 /**
- * buildFolderTree transforms flat lists of folders, documents, and 
- * attachments from GraphQL into a nested hierarchical structure for 
+ * buildFolderTree transforms flat lists of folders, documents, and
+ * attachments from GraphQL into a nested hierarchical structure for
  * the sidebar's tree view.
  */
 export function buildFolderTree(
@@ -497,7 +497,7 @@ function AttachmentTreeNode({
               <MoreVertical className="h-3.5 w-3.5" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="right" align="start">
+          <DropdownMenuContent align="end">
             <DropdownMenuItem
               onClick={() => {
                 if (onRenameAttachment)
