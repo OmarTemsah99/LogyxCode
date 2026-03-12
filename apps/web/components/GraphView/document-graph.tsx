@@ -78,7 +78,7 @@ export default function DocumentGraphView({
     ? 'rgba(97, 85, 245, 0.2)'
     : 'rgba(97, 85, 245, 0.15)';
   const linkColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
-    const labelColor = isDark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.7)';
+  const labelColor = isDark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.7)';
 
   /**
    * Measures the container and updates dimensions state.
@@ -138,9 +138,14 @@ export default function DocumentGraphView({
      * are ready by the time the graph needs to render after data loads.
      */
     <div ref={containerRef} className="w-full h-full overflow-hidden relative">
-      {loading && (
-        <LogyxLoader isLoading={loading} fullScreen={false} />
-      )}
+      <div
+        className="absolute inset-0 pointer-events-none opacity-50"
+        style={{
+          backgroundImage: `radial-gradient(#6155f5 1.5px, transparent 1.5px)`,
+          backgroundSize: '25px 25px',
+        }}
+      />
+      {loading && <LogyxLoader isLoading={loading} fullScreen={false} />}
 
       {!loading && graphData && dimensions.width > 0 && (
         <ForceGraph2D

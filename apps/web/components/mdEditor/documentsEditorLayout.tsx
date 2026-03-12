@@ -98,12 +98,6 @@ const DocumentsEditorLayoutInner = ({
   if (view === 'graph') {
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
-        {/* Immersive Background Decor - Theme-aware pulse effects */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 blur-[120px] rounded-full animate-pulse dark:bg-indigo-500/5" />
-          <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/10 blur-[120px] rounded-full animate-pulse delay-700 dark:bg-blue-500/5" />
-        </div>
-
         {/* Floating Controls */}
         <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
           <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl">
