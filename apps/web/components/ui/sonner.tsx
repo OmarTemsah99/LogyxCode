@@ -24,6 +24,18 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: <OctagonXIcon className="size-4" />,
         loading: <Loader2Icon className="size-4 animate-spin" />,
       }}
+      toastOptions={{
+        classNames: {
+          toast: "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
+          description: "group-[.toast]:text-muted-foreground",
+          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
+          cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
+          info: "!bg-blue-500/10 !text-blue-500 !border-blue-500",
+          success: "!bg-emerald-500/10 !text-emerald-500 !border-emerald-500",
+          warning: "!bg-yellow-500/10 !text-yellow-500 !border-yellow-500",
+          error: "!bg-red-500/10 !text-red-500 !border-red-500",
+        },
+      }}
       style={
         {
           "--normal-bg": "var(--popover)",

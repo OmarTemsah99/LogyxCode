@@ -15,10 +15,21 @@ import {
   defaultInlineContentSpecs,
   PartialBlock,
 } from '@blocknote/core';
-import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react';
+import {
+  SuggestionMenuController,
+  useCreateBlockNote,
+  getDefaultReactSlashMenuItems,
+} from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
 import { useTheme } from 'next-themes';
 import { codeBlockOptions } from '@blocknote/code-block';
+import {
+  AlertCircleIcon,
+  InfoIcon,
+  LightbulbIcon,
+  StarIcon,
+  AlertTriangleIcon,
+} from 'lucide-react';
 import { useQuery, useApolloClient } from '@apollo/client/react';
 import { ApolloClient } from '@apollo/client';
 
@@ -28,6 +39,7 @@ import { GetMyDocumentsDocument, UploadContext } from '@/src/gql/graphql';
 import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
 import { uploadFile } from '@/lib/upload';
 import { useWorkspace } from '@/components/workspace-context';
+import { InfoBlock } from './customBlocks/InfoBlock';
 
 import '@blocknote/shadcn/style.css';
 
@@ -75,6 +87,7 @@ const Editor = ({
       blockSpecs: {
         ...defaultBlockSpecs,
         codeBlock: createCodeBlockSpec(codeBlockOptions),
+        info: InfoBlock(),
       },
       inlineContentSpecs: {
         ...defaultInlineContentSpecs,
@@ -134,6 +147,58 @@ const Editor = ({
         }, 0);
       }}
     >
+      <SuggestionMenuController
+        triggerCharacter="/"
+        getItems={async (query) =>
+          getDefaultReactSlashMenuItems(editor).filter((item) =>
+            item.title.toLowerCase().includes(query.toLowerCase()),
+          )
+        }
+      />
+      <SuggestionMenuController
+        triggerCharacter=">[!"
+        getItems={async (query) => {
+          const types = [
+            { type: 'info', title: 'Info', icon: <InfoIcon size={18} /> },
+            { type: 'tip', title: 'Tip', icon: <LightbulbIcon size={18} /> },
+            {
+              type: 'important',
+              title: 'Important',
+              icon: <StarIcon size={18} />,
+            },
+            {
+              type: 'warning',
+              title: 'Warning',
+              icon: <AlertTriangleIcon size={18} />,
+            },
+            {
+              type: 'danger',
+              title: 'Danger',
+              icon: <AlertCircleIcon size={18} />,
+            },
+          ];
+
+          return types
+            .filter((t) => t.type.includes(query.toLowerCase()))
+            .map((t) => ({
+              title: t.title,
+              icon: t.icon,
+              onItemClick: () => {
+                editor.updateBlock(editor.getTextCursorPosition().block, {
+                  type: 'info',
+                  props: {
+                    type: t.type as
+                      | 'info'
+                      | 'tip'
+                      | 'important'
+                      | 'warning'
+                      | 'danger',
+                  },
+                });
+              },
+            }));
+        }}
+      />
       <SuggestionMenuController
         triggerCharacter="[["
         getItems={async (query) => {
