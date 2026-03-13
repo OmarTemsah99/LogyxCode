@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import Image from 'next/image';
 import { toast } from 'sonner';
-import { useActiveDocument } from '@/components/active-document-context';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 
 interface FilePreviewProps {
   attachmentId: string;
@@ -55,7 +55,9 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
     (a) => a.id === attachmentId,
   );
 
-  const { setActiveAttachmentId } = useActiveDocument();
+  const setActiveAttachmentId = useActiveDocumentStore(
+    (s) => s.setActiveAttachmentId,
+  );
 
   useEffect(() => {
     setActiveAttachmentId(attachmentId);

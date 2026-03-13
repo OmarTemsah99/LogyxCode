@@ -15,6 +15,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ThoughtsBoard } from '../ThoughtsBoard/ThoughtsBoard';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 
 interface DocumentsEditorLayoutProps {
   projectId?: string;
@@ -48,16 +49,24 @@ const DocumentsEditorLayout = ({
 };
 
 const DocumentsEditorLayoutInner = ({
-  projectId,
-  folderId,
-  documentId,
-  splitDocumentId,
-  attachmentId,
-  splitAttachmentId,
+  projectId: propProjectId,
+  folderId: propFolderId,
+  documentId: propDocumentId,
+  splitDocumentId: propSplitDocumentId,
+  attachmentId: propAttachmentId,
+  splitAttachmentId: propSplitAttachmentId,
 }: DocumentsEditorLayoutProps) => {
   const router = useRouter();
   const currentParams = useSearchParams();
   const view = currentParams.get('view');
+
+  // Prioritize URL parameters for reactivity
+  const documentId = currentParams.get('documentId') || propDocumentId;
+  const splitDocumentId = currentParams.get('splitDocumentId') || propSplitDocumentId;
+  const attachmentId = currentParams.get('attachmentId') || propAttachmentId;
+  const splitAttachmentId = currentParams.get('splitAttachmentId') || propSplitAttachmentId;
+  const projectId = currentParams.get('projectId') || propProjectId;
+  const folderId = currentParams.get('folderId') || propFolderId;
 
   // ── Unified close handlers ────────────────────────────────────────────────
 
@@ -125,7 +134,9 @@ const DocumentsEditorLayoutInner = ({
             onSelectDocument={(id) => {
               const params = new URLSearchParams(currentParams.toString());
               params.delete('view');
-              params.set('documentId', id);
+              const store = useActiveDocumentStore.getState();
+              const slotToUse = store.activeSlot === 'split' ? 'splitDocumentId' : 'documentId';
+              params.set(slotToUse, id);
               router.push(`?${params.toString()}`);
             }}
           />
@@ -201,6 +212,7 @@ const DocumentsEditorLayoutInner = ({
     panelAttId: string | undefined,
     onClose: () => void,
     isSplit: boolean,
+    slot: 'main' | 'split',
   ) => {
     if (type === 'attachment' && panelAttId && projectId) {
       return (
@@ -217,6 +229,7 @@ const DocumentsEditorLayoutInner = ({
         folderId={folderId}
         documentId={panelDocId}
         isSplitView={isSplit}
+        slot={slot}
         onClose={onClose}
       />
     );
@@ -238,6 +251,7 @@ const DocumentsEditorLayoutInner = ({
               attachmentId,
               handleCloseLeft,
               true,
+              'main',
             )}
           </ResizablePanel>
           <ResizableHandle withHandle />
@@ -248,6 +262,7 @@ const DocumentsEditorLayoutInner = ({
               splitAttachmentId,
               handleCloseRight,
               true,
+              'split',
             )}
           </ResizablePanel>
         </ResizablePanelGroup>

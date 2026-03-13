@@ -1,6 +1,7 @@
 'use client';
 
-import { useActiveDocument } from '@/components/active-document-context';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
 import {
   DocumentBacklinksDocument,
@@ -20,7 +21,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
  * the user switches focus between documents.
  */
 export default function BacklinksPanel() {
-  const { activeDocumentId, activeDocumentName } = useActiveDocument();
+  const { activeDocumentId, activeDocumentName } = useActiveDocumentStore(
+    useShallow((s) => ({
+      activeDocumentId: s.activeDocumentId,
+      activeDocumentName: s.activeDocumentName,
+    })),
+  );
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -46,7 +52,9 @@ export default function BacklinksPanel() {
 
   const navigateToDocument = (id: string) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set('documentId', id);
+    const store = useActiveDocumentStore.getState();
+    const slotToUse = store.activeSlot === 'split' ? 'splitDocumentId' : 'documentId';
+    params.set(slotToUse, id);
     router.push(`?${params.toString()}`);
   };
 

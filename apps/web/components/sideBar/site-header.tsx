@@ -18,7 +18,7 @@ import {
   GetMyFoldersDocument,
   GetMyDocumentsDocument,
 } from '@/src/gql/graphql';
-import { useActiveDocument } from '@/components/active-document-context';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
 import { InvitationsDropdown } from '@/components/invitations-dropdown';
@@ -32,7 +32,7 @@ export function SiteHeader() {
   const currentFolderId = searchParams.get('folderId');
   const urlDocumentId = searchParams.get('documentId');
   const splitDocumentId = searchParams.get('splitDocumentId');
-  const { activeDocumentId } = useActiveDocument();
+  const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
 
   let currentDocumentId = urlDocumentId;
   if (

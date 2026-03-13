@@ -7,7 +7,7 @@ import {
 } from '@/src/gql/graphql';
 import { useSession } from '@/lib/auth-client';
 import { PresenceState } from '@/src/gql/graphql';
-import { useActiveDocument } from '@/components/active-document-context';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 
 /**
  * usePresence is a hook that manages real-time collaboration presence and locking.
@@ -22,7 +22,7 @@ import { useActiveDocument } from '@/components/active-document-context';
  */
 export function usePresence(documentId: string) {
   const { data: session } = useSession();
-  const { activeDocumentId } = useActiveDocument();
+  const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const [activeUsers, setActiveUsers] = useState<
     Omit<PresenceState, '__typename'>[]
   >([]);

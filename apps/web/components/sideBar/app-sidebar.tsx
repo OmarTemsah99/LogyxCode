@@ -16,7 +16,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
-import { useActiveDocument } from '@/components/active-document-context';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 
 import {
   DropdownMenu,
@@ -164,7 +164,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const { activeDocumentId, activeAttachmentId } = useActiveDocument();
+  const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const apolloClient = useApolloClient();
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -421,10 +421,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     const hasSplit = hasSplitDoc || hasSplitAtt;
 
     if (hasSplit) {
-      // Determine if the right panel is active
-      const rightIsActive =
-        (hasSplitDoc && activeDocumentId === params.get('splitDocumentId')) ||
-        (hasSplitAtt && activeAttachmentId === params.get('splitAttachmentId'));
+      const store = useActiveDocumentStore.getState();
+      const rightIsActive = store.activeSlot === 'split';
 
       if (rightIsActive) {
         // Replace right panel with doc
@@ -475,6 +473,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         splitAttachmentId: params.get('splitAttachmentId') || undefined,
       });
     }
+
+    // Set right slot as active
+    useActiveDocumentStore.getState().setActiveSlot('split');
   };
 
   const handleSelectAttachment = (id: string) => {
@@ -484,10 +485,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     const hasSplit = hasSplitDoc || hasSplitAtt;
 
     if (hasSplit) {
-      // Determine if the right panel is active
-      const rightIsActive =
-        (hasSplitDoc && activeDocumentId === params.get('splitDocumentId')) ||
-        (hasSplitAtt && activeAttachmentId === params.get('splitAttachmentId'));
+      const store = useActiveDocumentStore.getState();
+      const rightIsActive = store.activeSlot === 'split';
 
       if (rightIsActive) {
         // Replace right panel with attachment
@@ -538,6 +537,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         splitAttachmentId: params.get('splitAttachmentId') || undefined,
       });
     }
+
+    // Set right slot as active
+    useActiveDocumentStore.getState().setActiveSlot('split');
   };
 
   // ── Side Effects ──────────────────────────────────────────────────────────

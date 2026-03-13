@@ -7,7 +7,7 @@
  * Integrates with Apollo/GraphQL for document persistence.
  */
 
-import { useActiveDocument } from '@/components/active-document-context';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -67,17 +67,24 @@ const DocumentsEditor = ({
   folderId,
   documentId,
   isSplitView = false,
+  slot = 'main',
   onClose,
 }: {
   projectId?: string;
   folderId?: string;
   documentId?: string;
   isSplitView?: boolean;
+  slot?: 'main' | 'split';
   onClose?: () => void;
 }) => {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setActiveDocumentId, setActiveDocumentName } = useActiveDocument();
+  const setActiveDocumentId = useActiveDocumentStore(
+    (s) => s.setActiveDocumentId,
+  );
+  const setActiveDocumentName = useActiveDocumentStore(
+    (s) => s.setActiveDocumentName,
+  );
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();
 
@@ -355,8 +362,11 @@ const DocumentsEditor = ({
       className="flex-1 flex flex-col min-h-0 min-w-0 h-full bg-background text-foreground overflow-hidden"
       onClickCapture={() => {
         if (documentId) {
-          setActiveDocumentId(documentId);
-          setActiveDocumentName(docName || 'Untitled');
+          useActiveDocumentStore.getState().setActiveDocument(
+            documentId,
+            docName || 'Untitled',
+            slot
+          );
         }
       }}
     >
