@@ -62,9 +62,11 @@ const DocumentsEditorLayoutInner = ({
 
   // Prioritize URL parameters for reactivity
   const documentId = currentParams.get('documentId') || propDocumentId;
-  const splitDocumentId = currentParams.get('splitDocumentId') || propSplitDocumentId;
+  const splitDocumentId =
+    currentParams.get('splitDocumentId') || propSplitDocumentId;
   const attachmentId = currentParams.get('attachmentId') || propAttachmentId;
-  const splitAttachmentId = currentParams.get('splitAttachmentId') || propSplitAttachmentId;
+  const splitAttachmentId =
+    currentParams.get('splitAttachmentId') || propSplitAttachmentId;
   const projectId = currentParams.get('projectId') || propProjectId;
   const folderId = currentParams.get('folderId') || propFolderId;
 
@@ -135,7 +137,8 @@ const DocumentsEditorLayoutInner = ({
               const params = new URLSearchParams(currentParams.toString());
               params.delete('view');
               const store = useActiveDocumentStore.getState();
-              const slotToUse = store.activeSlot === 'split' ? 'splitDocumentId' : 'documentId';
+              const slotToUse =
+                store.activeSlot === 'split' ? 'splitDocumentId' : 'documentId';
               params.set(slotToUse, id);
               router.push(`?${params.toString()}`);
             }}

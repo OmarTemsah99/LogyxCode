@@ -11,6 +11,7 @@ export class ThoughtBubbleService {
     positionX: number,
     positionY: number,
     label?: string,
+    thoughtBubbleId?: string,
   ): Promise<ThoughtBubble> {
     return this.prisma.thoughtBubble.create({
       data: {
@@ -18,6 +19,7 @@ export class ThoughtBubbleService {
         positionX,
         positionY,
         label,
+        thoughtBubbleId: thoughtBubbleId ?? null,
         width: 600,
         height: 500,
       },
@@ -28,12 +30,14 @@ export class ThoughtBubbleService {
     id: string,
     label?: string,
     color?: string,
+    thoughtBubbleId?: string | null,
   ): Promise<ThoughtBubble> {
     return this.prisma.thoughtBubble.update({
       where: { id },
       data: {
         ...(label !== undefined ? { label } : {}),
         ...(color !== undefined ? { color } : {}),
+        ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
       },
     });
   }
@@ -42,10 +46,15 @@ export class ThoughtBubbleService {
     id: string,
     positionX: number,
     positionY: number,
+    thoughtBubbleId?: string | null,
   ): Promise<ThoughtBubble> {
     return this.prisma.thoughtBubble.update({
       where: { id },
-      data: { positionX, positionY },
+      data: {
+        positionX,
+        positionY,
+        ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
+      },
     });
   }
 
@@ -64,26 +73,27 @@ export class ThoughtBubbleService {
     id: string,
     deleteFokeras: boolean,
   ): Promise<boolean> {
+    // 1. Handle child fokeras
     if (!deleteFokeras) {
       // Release fokeras by setting thoughtBubbleId to null
       await this.prisma.fokera.updateMany({
         where: { thoughtBubbleId: id },
         data: { thoughtBubbleId: null },
       });
-    }
-    // Deletion of bubble will cascade to fokeras if deleteFokeras logic is handled by DB?
-    // Actually the schema has fokeras: Fokera[] in ThoughtBubble, but Fokera has thoughtBubbleId as SetNull on delete.
-    // Wait, let's check schema.prisma again for Fokera.thoughtBubbleId relation.
-    // Line 333: thoughtBubble ThoughtBubble? @relation(fields: [thoughtBubbleId], references: [id], onDelete: SetNull)
-    // So if I delete the bubble, Prisma will set fokera.thoughtBubbleId to null automatically.
-    // If deleteFokeras is true, I need to manually delete them first if I want to respect the flag.
-
-    if (deleteFokeras) {
+    } else {
       await this.prisma.fokera.deleteMany({
         where: { thoughtBubbleId: id },
       });
     }
 
+    // 2. Handle sub-bubbles
+    // We ungroup them by default when parent is deleted
+    await this.prisma.thoughtBubble.updateMany({
+      where: { thoughtBubbleId: id },
+      data: { thoughtBubbleId: null },
+    });
+
+    // 3. Delete the bubble
     await this.prisma.thoughtBubble.delete({
       where: { id },
     });

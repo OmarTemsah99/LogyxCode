@@ -26,6 +26,9 @@ export class ThoughtBubble {
   @Field(() => Float)
   height: number;
 
+  @Field(() => ID, { nullable: true })
+  thoughtBubbleId?: string;
+
   @Field(() => Date)
   createdAt: Date;
 

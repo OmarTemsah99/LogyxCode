@@ -148,7 +148,7 @@ type Mutation {
   createFokera(name: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
   createProject(createProjectInput: CreateProjectInput!): Project!
-  createThoughtBubble(label: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): ThoughtBubble!
+  createThoughtBubble(label: String, positionX: Float!, positionY: Float!, thoughtBubbleId: ID, thoughtsBoardId: ID!): ThoughtBubble!
   createUser(createUserInput: CreateUserInput!): User!
   deleteFokera(boardId: ID!, id: ID!, strings: [RedStringInput!]!): Boolean!
   deleteThoughtBubble(deleteFokeras: Boolean!, id: ID!): Boolean!
@@ -186,13 +186,13 @@ type Mutation {
   updateFokeraColor(color: String, id: ID!): Fokera!
   updateFokeraContent(content: JSON!, id: ID!): Fokera!
   updateFokeraName(id: ID!, name: String!): Fokera!
-  updateFokeraPosition(id: ID!, positionX: Float!, positionY: Float!): Fokera!
+  updateFokeraPosition(id: ID!, positionX: Float!, positionY: Float!, thoughtBubbleId: ID): Fokera!
   updateFokeraSize(height: Float!, id: ID!, width: Float!): Fokera!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
   updatePresence(input: UpdatePresenceInput!): DocumentPresenceResult!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
-  updateThoughtBubble(color: String, id: ID!, label: String): ThoughtBubble!
-  updateThoughtBubblePosition(id: ID!, positionX: Float!, positionY: Float!): ThoughtBubble!
+  updateThoughtBubble(color: String, id: ID!, label: String, thoughtBubbleId: ID): ThoughtBubble!
+  updateThoughtBubblePosition(id: ID!, positionX: Float!, positionY: Float!, thoughtBubbleId: ID): ThoughtBubble!
   updateThoughtBubbleSize(height: Float!, id: ID!, width: Float!): ThoughtBubble!
   updateUpload(input: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
@@ -311,6 +311,8 @@ type ThoughtBubble {
   label: String
   positionX: Float!
   positionY: Float!
+  subBubbles: [ThoughtBubble!]!
+  thoughtBubbleId: ID
   thoughtsBoard: ThoughtsBoard!
   thoughtsBoardId: String!
   updatedAt: DateTime!

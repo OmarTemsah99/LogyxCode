@@ -47,10 +47,15 @@ export class FokeraService {
     id: string,
     positionX: number,
     positionY: number,
+    thoughtBubbleId?: string | null,
   ): Promise<Fokera> {
     return this.prisma.fokera.update({
       where: { id },
-      data: { positionX, positionY },
+      data: {
+        positionX,
+        positionY,
+        ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
+      },
     });
   }
 

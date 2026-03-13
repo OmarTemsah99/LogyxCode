@@ -26,7 +26,7 @@ import { Throttle } from '@nestjs/throttler';
 
 /**
  * DocumentsResolver handles GraphQL requests for document operations.
- * It enforces authorization, document locking, and publishes real-time 
+ * It enforces authorization, document locking, and publishes real-time
  * events via PubSub.
  */
 @Resolver(() => Document)

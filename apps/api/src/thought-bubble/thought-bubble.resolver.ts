@@ -29,12 +29,15 @@ export class ThoughtBubbleResolver {
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
     @Args('label', { type: () => String, nullable: true }) label?: string,
+    @Args('thoughtBubbleId', { type: () => ID, nullable: true })
+    thoughtBubbleId?: string,
   ) {
     return this.thoughtBubbleService.createThoughtBubble(
       thoughtsBoardId,
       positionX,
       positionY,
       label,
+      thoughtBubbleId,
     );
   }
 
@@ -44,8 +47,15 @@ export class ThoughtBubbleResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('label', { type: () => String, nullable: true }) label?: string,
     @Args('color', { type: () => String, nullable: true }) color?: string,
+    @Args('thoughtBubbleId', { type: () => ID, nullable: true })
+    thoughtBubbleId?: string,
   ) {
-    return this.thoughtBubbleService.updateThoughtBubble(id, label, color);
+    return this.thoughtBubbleService.updateThoughtBubble(
+      id,
+      label,
+      color,
+      thoughtBubbleId,
+    );
   }
 
   @UseGuards(AuthGuard)
@@ -54,11 +64,14 @@ export class ThoughtBubbleResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Args('thoughtBubbleId', { type: () => ID, nullable: true })
+    thoughtBubbleId?: string,
   ) {
     return this.thoughtBubbleService.updateThoughtBubblePosition(
       id,
       positionX,
       positionY,
+      thoughtBubbleId,
     );
   }
 
@@ -91,6 +104,13 @@ export class ThoughtBubbleResolver {
   @ResolveField(() => [Fokera])
   async fokeras(@Parent() bubble: ThoughtBubble) {
     return this.prisma.fokera.findMany({
+      where: { thoughtBubbleId: bubble.id },
+    });
+  }
+
+  @ResolveField(() => [ThoughtBubble])
+  async subBubbles(@Parent() bubble: ThoughtBubble) {
+    return this.prisma.thoughtBubble.findMany({
       where: { thoughtBubbleId: bubble.id },
     });
   }

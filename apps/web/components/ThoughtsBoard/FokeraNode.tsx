@@ -27,6 +27,7 @@ const FokeraNode = ({
   thoughtsBoard: { projectId: string };
   onDelete: () => void;
   onResizeEnd: OnResizeEnd;
+  isNew?: boolean;
 }>) => {
   const [updateContent, { loading: isSaving }] = useMutation(
     UpdateFokeraContentDocument,
@@ -82,6 +83,8 @@ const FokeraNode = ({
           isSaving={isSaving}
           isDirty={isDirty}
           selected={selected}
+          isNew={data.isNew}
+          dragHandleClass={`fokera-handle-${data.id}`}
         />
       </div>
 

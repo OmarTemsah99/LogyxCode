@@ -380,12 +380,21 @@ export class DocumentsService {
 
   async getDocumentGraph(projectId: string, workspaceId: string) {
     const documents = await this.prisma.document.findMany({
-      where: { projectId, project: { organizationId: workspaceId } },
+      where: {
+        projectId,
+        project: { organizationId: workspaceId },
+        deletedAt: null,
+      },
       select: { id: true, name: true },
     });
 
     const links = await this.prisma.documentLink.findMany({
-      where: { projectId, project: { organizationId: workspaceId } },
+      where: {
+        projectId,
+        project: { organizationId: workspaceId },
+        source: { deletedAt: null },
+        target: { deletedAt: null },
+      },
       select: { sourceId: true, targetId: true },
     });
 

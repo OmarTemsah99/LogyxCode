@@ -23,6 +23,7 @@ query ThoughtsBoard($projectId: ID!) {
       positionY
       width
       height
+      thoughtBubbleId
     }
   }
 }

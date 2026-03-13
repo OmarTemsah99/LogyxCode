@@ -341,11 +341,14 @@ model ThoughtBubble {
   positionY       Float
   width           Float    @default(600)
   height          Float    @default(500)
+  thoughtBubbleId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  thoughtsBoard ThoughtsBoard @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade)
+  thoughtsBoard ThoughtsBoard   @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade)
   fokeras       Fokera[]
+  parentBubble  ThoughtBubble?  @relation("BubbleNesting", fields: [thoughtBubbleId], references: [id], onDelete: SetNull)
+  subBubbles    ThoughtBubble[] @relation("BubbleNesting")
 
   @@index([thoughtsBoardId])
 }

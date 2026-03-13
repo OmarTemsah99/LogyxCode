@@ -34,8 +34,10 @@ interface FokeraEditorProps {
   isSaving?: boolean;
   isDirty?: boolean;
   selected?: boolean;
+  isNew?: boolean;
   placeholder?: string;
   className?: string;
+  dragHandleClass?: string;
 }
 
 const FokeraEditor: React.FC<FokeraEditorProps> = ({
@@ -48,12 +50,20 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
   isSaving,
   isDirty,
   selected,
+  isNew,
   placeholder = 'Write your thoughts...',
   className = '',
+  dragHandleClass = '',
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [content, setContent] = useState<string>('');
   const [isEditing, setIsEditing] = useState(false);
+
+  useEffect(() => {
+    if (isNew) {
+      setIsEditing(true);
+    }
+  }, [isNew]);
 
   const saveStatus = isSaving ? 'saving' : isDirty ? 'unsaved' : 'saved';
 
@@ -198,7 +208,9 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
       <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#6155f5]/10 blur-[100px] pointer-events-none rounded-full" />
 
       {/* Premium Integrated Header */}
-      <div className="h-12 shrink-0 bg-black/5 dark:bg-white/5 border-b border-[#6155f5]/10 flex items-center justify-between px-4 z-10 nodrag cursor-default group/header">
+      <div
+        className={`h-12 shrink-0 bg-black/5 dark:bg-white/5 border-b border-[#6155f5]/10 flex items-center justify-between px-4 z-10 cursor-grab fokera-drag-handle active:cursor-grabbing group/header ${dragHandleClass}`}
+      >
         <div className="flex-1 flex items-center gap-2.5 min-w-0 pr-4">
           <div className="w-2 h-2 rounded-full bg-[#6155f5] shadow-[0_0_10px_#6155f5] animate-pulse" />
           <span className="text-[10px] uppercase tracking-[0.2em] font-black text-[#6155f5] dark:text-[#6155f5]/80 truncate selection:bg-[#6155f5]/20">
@@ -324,7 +336,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             autoFocus
-            className="flex-1 w-full bg-transparent p-6 resize-none focus:outline-none focus:ring-0 text-[14px] leading-relaxed font-mono selection:bg-[#6155f5]/30 scrollbar-hide text-foreground/90"
+            className="flex-1 w-full bg-transparent p-6 resize-none focus:outline-none focus:ring-0 text-[14px] leading-relaxed font-mono selection:bg-[#6155f5]/30 scrollbar-hide text-foreground/90 fokera-editor-textarea"
           />
         ) : (
           <div

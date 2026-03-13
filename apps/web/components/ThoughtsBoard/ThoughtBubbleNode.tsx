@@ -18,7 +18,7 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps) => {
       className={`relative w-full h-full rounded-[40px] border-2 border-dashed transition-all pointer-events-none ${
         selected
           ? 'border-[#6155f5] bg-[#6155f5]/5'
-          : 'border-muted-foreground/20 bg-muted/50'
+          : 'border-muted-foreground/20 bg-muted/10'
       }`}
       style={{
         boxShadow: selected ? '0 0 20px rgba(97, 85, 245, 0.1)' : 'none',
@@ -34,7 +34,9 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps) => {
         />
       </div>
 
-      <div className="absolute -top-10 left-6 flex items-center gap-2 group/title bubble-header cursor-grab active:cursor-grabbing pointer-events-auto">
+      <div
+        className={`absolute -top-10 left-6 flex items-center gap-2 group/title bubble-header cursor-grab active:cursor-grabbing pointer-events-auto bubble-handle-${data.id} z-50`}
+      >
         <span className="text-xl font-bold text-[#6155f5] px-0 py-1 uppercase tracking-wider">
           {data.label || 'New Thought Bubble'}
         </span>

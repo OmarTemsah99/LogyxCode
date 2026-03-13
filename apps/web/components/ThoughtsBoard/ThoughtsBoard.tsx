@@ -2,7 +2,6 @@
 
 import { Button } from '@/components/ui/button';
 import {
-  AssignFokeraToBubbleDocument,
   CreateFokeraDocument,
   CreateThoughtBubbleDocument,
   DeleteFokeraDocument,
@@ -74,7 +73,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   );
   const [updateBubbleSize] = useMutation(UpdateThoughtBubbleSizeDocument);
   const [updateFokeraSize] = useMutation(UpdateFokeraSizeDocument);
-  const [assignFokera] = useMutation(AssignFokeraToBubbleDocument);
   const [updateStrings] = useMutation(UpdateBoardStringsDocument);
   const [createFokera, { loading: isCreatingFokera }] = useMutation(
     CreateFokeraDocument,
@@ -188,6 +186,117 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const [justCreatedNodeId, setJustCreatedNodeId] = React.useState<
+    string | null
+  >(null);
+
+  const findEmptySpace = useCallback(
+    (type: 'fokera' | 'bubble') => {
+      const width = type === 'fokera' ? 400 : 600;
+      const height = type === 'fokera' ? 300 : 500;
+
+      // Start at a reasonable center point or random
+      let x = Math.random() * 500;
+      let y = Math.random() * 500;
+
+      const isOccupied = (x: number, y: number) => {
+        return nodes.some((node) => {
+          const nodeWidth =
+            (node.style?.width as number) ||
+            (node.type === 'fokera' ? 400 : 600);
+          const nodeHeight =
+            (node.style?.height as number) ||
+            (node.type === 'fokera' ? 300 : 500);
+
+          return (
+            x < node.position.x + nodeWidth &&
+            x + width > node.position.x &&
+            y < node.position.y + nodeHeight &&
+            y + height > node.position.y
+          );
+        });
+      };
+
+      // Try a few times to find an empty spot
+      for (let i = 0; i < 50; i++) {
+        if (!isOccupied(x, y)) return { x, y };
+        x = Math.random() * 1000;
+        y = Math.random() * 1000;
+      }
+
+      return { x, y };
+    },
+    [nodes],
+  );
+
+  const handleAddFokera = useCallback(async () => {
+    if (!data?.thoughtsBoard?.id) return;
+    const pos = findEmptySpace('fokera');
+    const { data: result } = await createFokera({
+      variables: {
+        thoughtsBoardId: data.thoughtsBoard.id,
+        positionX: pos.x,
+        positionY: pos.y,
+        name: 'FOKERA',
+      },
+    });
+    if (result?.createFokera?.id) {
+      setJustCreatedNodeId(`fokera-${result.createFokera.id}`);
+    }
+  }, [data, createFokera, findEmptySpace]);
+
+  const handleAddBubble = useCallback(async () => {
+    if (!data?.thoughtsBoard?.id) return;
+    const pos = findEmptySpace('bubble');
+    await createBubble({
+      variables: {
+        thoughtsBoardId: data.thoughtsBoard.id,
+        positionX: pos.x,
+        positionY: pos.y,
+        label: 'BUBBLE',
+      },
+    });
+  }, [data, createBubble, findEmptySpace]);
+
+  const addFokeraRef = React.useRef(handleAddFokera);
+  const addBubbleRef = React.useRef(handleAddBubble);
+
+  useEffect(() => {
+    addFokeraRef.current = handleAddFokera;
+    addBubbleRef.current = handleAddBubble;
+  }, [handleAddFokera, handleAddBubble]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger if user is typing in an input or textarea
+      const target = e.target as HTMLElement;
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable ||
+        target.closest('.fokera-editor-textarea') // Specific check for our editor
+      ) {
+        return;
+      }
+
+      // Detect Ctrl+N or Cmd+N
+      const isN = e.key.toLowerCase() === 'n' || e.code === 'KeyN';
+      if ((e.ctrlKey || e.metaKey) && isN) {
+        // Prevent browser from opening new window/incognito
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (e.shiftKey) {
+          addBubbleRef.current();
+        } else {
+          addFokeraRef.current();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, []);
 
   const handleDeleteFokera = useCallback(
     async (id: string) => {
@@ -259,9 +368,13 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         id: `fokera-${f.id}`,
         type: 'fokera',
         position: { x: f.positionX, y: f.positionY },
+        parentNode: f.thoughtBubbleId
+          ? `bubble-${f.thoughtBubbleId}`
+          : undefined,
         data: {
           ...f,
           thoughtsBoard: board,
+          isNew: justCreatedNodeId === `fokera-${f.id}`,
           onDelete: () => handleDeleteFokera(f.id),
           onResizeEnd: ((_event, params) => {
             updateFokeraSize({
@@ -275,13 +388,16 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         },
         style: { width: f.width, height: f.height },
         zIndex: 10,
-        dragHandle: '.fokera-footer',
+        dragHandle: `.fokera-handle-${f.id}`,
       }));
 
       const bubbleNodes = board.bubbles.map((b) => ({
         id: `bubble-${b.id}`,
         type: 'bubble',
         position: { x: b.positionX, y: b.positionY },
+        parentNode: b.thoughtBubbleId
+          ? `bubble-${b.thoughtBubbleId}`
+          : undefined,
         data: {
           ...b,
           onDelete: () => handleDeleteBubble(b.id),
@@ -296,11 +412,31 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           }) as OnResizeEnd,
         },
         style: { width: b.width, height: b.height },
-        zIndex: 1,
-        dragHandle: '.bubble-header',
+        zIndex: b.thoughtBubbleId ? 5 : 1,
+        dragHandle: `.bubble-handle-${b.id}`,
       }));
 
-      setNodes([...bubbleNodes, ...fokeraNodes]);
+      // Use functional update to avoid overwriting positions that are being updated locally
+      setNodes((prevNodes) => {
+        const newNodes = [...bubbleNodes, ...fokeraNodes];
+
+        return newNodes.map((newNode) => {
+          const prevNode = prevNodes.find((n) => n.id === newNode.id);
+          if (!prevNode) return newNode;
+
+          // If the node is currently being dragged, keep the local version
+          if (prevNode.dragging) return prevNode;
+
+          // Ensure selected nodes stay on top
+          const finalZIndex = prevNode.selected ? 1000 : newNode.zIndex;
+
+          return {
+            ...newNode,
+            selected: prevNode.selected,
+            zIndex: finalZIndex,
+          };
+        });
+      });
 
       // Map strings to edges
       const stringEdges = ((board.strings as RedStringInput[]) || []).map(
@@ -317,6 +453,10 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         }),
       );
       setEdges(stringEdges);
+
+      if (justCreatedNodeId) {
+        setJustCreatedNodeId(null);
+      }
     }
   }, [
     data,
@@ -327,6 +467,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     handleDeleteFokera,
     handleDeleteString,
     handleDeleteBubble,
+    justCreatedNodeId,
   ]);
 
   const onNodeDragStop = useCallback(
@@ -334,50 +475,101 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
       const dbId = node.id.split('-')[1];
       if (!dbId) return;
 
-      if (node.id.startsWith('fokera-')) {
-        // Detect if dropped over a bubble
-        const overlappingBubble = nodes.find(
-          (n) =>
-            n.type === 'bubble' &&
-            node.position.x >= n.position.x &&
-            node.position.y >= n.position.y &&
-            node.position.x <=
-              n.position.x + ((n.style?.width as number) || 0) &&
-            node.position.y <=
-              n.position.y + ((n.style?.height as number) || 0),
-        );
+      if (node.id.startsWith('fokera-') || node.id.startsWith('bubble-')) {
+        const isFokera = node.id.startsWith('fokera-');
 
-        const newBubbleId = overlappingBubble
-          ? overlappingBubble.id.split('-')[1]
+        // Recursive helper to get the absolute position of any node
+        const getAbsolutePos = (n: Node): { x: number; y: number } => {
+          const pos = n.position || { x: 0, y: 0 };
+          if (!n.parentNode) return pos;
+          const parent = nodes.find((p) => p.id === n.parentNode);
+          if (!parent) return pos;
+          const parentPos = getAbsolutePos(parent);
+          return {
+            x: pos.x + parentPos.x,
+            y: pos.y + parentPos.y,
+          };
+        };
+
+        const absolutePos = getAbsolutePos(node);
+
+        // Find all overlapping bubbles (excluding itself)
+        const possibleParents = nodes
+          .filter((n) => n.type === 'bubble' && node.id !== n.id)
+          .map((n) => ({
+            node: n,
+            absPos: getAbsolutePos(n),
+            area:
+              ((n.style?.width as number) || 600) *
+              ((n.style?.height as number) || 500),
+          }))
+          .filter(
+            ({ node: n, absPos }) =>
+              absolutePos.x >= absPos.x &&
+              absolutePos.y >= absPos.y &&
+              absolutePos.x <= absPos.x + ((n.style?.width as number) || 600) &&
+              absolutePos.y <= absPos.y + ((n.style?.height as number) || 500),
+          )
+          .sort((a, b) => a.area - b.area);
+
+        // Pick the innermost bubble (smallest area)
+        const firstParent =
+          possibleParents.length > 0 ? possibleParents[0] : null;
+        const overlappingBubble = firstParent ? firstParent.node : null;
+
+        const newParentId = overlappingBubble
+          ? (overlappingBubble.id.split('-')[1] as string)
           : null;
 
-        updateFokeraPosition({
-          variables: {
-            id: dbId,
-            positionX: node.position?.x ?? 0,
-            positionY: node.position?.y ?? 0,
-          },
-        });
+        let finalX = absolutePos.x;
+        let finalY = absolutePos.y;
 
-        if (newBubbleId !== (node.data?.thoughtBubbleId || null)) {
-          assignFokera({
+        // If it should have a parent, calculate position relative to that parent
+        if (overlappingBubble && firstParent) {
+          finalX = absolutePos.x - firstParent.absPos.x;
+          finalY = absolutePos.y - firstParent.absPos.y;
+        }
+
+        if (isFokera) {
+          updateFokeraPosition({
             variables: {
-              fokeraId: dbId,
-              bubbleId: newBubbleId,
+              id: dbId,
+              positionX: finalX,
+              positionY: finalY,
+              thoughtBubbleId: newParentId as string | null,
+            },
+            optimisticResponse: {
+              updateFokeraPosition: {
+                __typename: 'Fokera',
+                id: dbId,
+                positionX: finalX,
+                positionY: finalY,
+                thoughtBubbleId: newParentId as string | null,
+              },
+            },
+          });
+        } else {
+          updateBubblePosition({
+            variables: {
+              id: dbId,
+              positionX: finalX,
+              positionY: finalY,
+              thoughtBubbleId: newParentId as string | null,
+            },
+            optimisticResponse: {
+              updateThoughtBubblePosition: {
+                __typename: 'ThoughtBubble',
+                id: dbId,
+                positionX: finalX,
+                positionY: finalY,
+                thoughtBubbleId: newParentId as string | null,
+              },
             },
           });
         }
-      } else if (node.id.startsWith('bubble-')) {
-        updateBubblePosition({
-          variables: {
-            id: dbId,
-            positionX: node.position?.x ?? 0,
-            positionY: node.position?.y ?? 0,
-          },
-        });
       }
     },
-    [nodes, updateFokeraPosition, updateBubblePosition, assignFokera],
+    [nodes, updateFokeraPosition, updateBubblePosition],
   );
 
   const onConnect: OnConnect = useCallback(
@@ -412,19 +604,11 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     [data, updateStrings],
   );
 
-  const handleAddFokera = () => {
-    setNamingConfig({ isOpen: true, type: 'fokera' });
-  };
-
-  const handleAddBubble = () => {
-    setNamingConfig({ isOpen: true, type: 'bubble' });
-  };
-
   const onConfirmNaming = async (name: string) => {
     if (!data?.thoughtsBoard?.id) return;
 
     if (namingConfig.type === 'fokera') {
-      await createFokera({
+      const { data: result } = await createFokera({
         variables: {
           thoughtsBoardId: data.thoughtsBoard.id,
           positionX: Math.random() * 500,
@@ -432,6 +616,9 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           name: name,
         },
       });
+      if (result?.createFokera?.id) {
+        setJustCreatedNodeId(`fokera-${result.createFokera.id}`);
+      }
     } else {
       await createBubble({
         variables: {
@@ -446,9 +633,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   };
 
   if (loading && !data?.thoughtsBoard)
-    return (
-      <LogyxLoader isLoading={loading} fullScreen={false} />
-    );
+    return <LogyxLoader isLoading={loading} fullScreen={false} />;
 
   return (
     <div className="w-full h-full relative">

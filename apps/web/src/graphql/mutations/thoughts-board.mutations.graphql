@@ -2,11 +2,18 @@ mutation UpdateFokeraPosition(
   $id: ID!
   $positionX: Float!
   $positionY: Float!
+  $thoughtBubbleId: ID
 ) {
-  updateFokeraPosition(id: $id, positionX: $positionX, positionY: $positionY) {
+  updateFokeraPosition(
+    id: $id
+    positionX: $positionX
+    positionY: $positionY
+    thoughtBubbleId: $thoughtBubbleId
+  ) {
     id
     positionX
     positionY
+    thoughtBubbleId
   }
 }
 
@@ -28,15 +35,18 @@ mutation UpdateThoughtBubblePosition(
   $id: ID!
   $positionX: Float!
   $positionY: Float!
+  $thoughtBubbleId: ID
 ) {
   updateThoughtBubblePosition(
     id: $id
     positionX: $positionX
     positionY: $positionY
+    thoughtBubbleId: $thoughtBubbleId
   ) {
     id
     positionX
     positionY
+    thoughtBubbleId
   }
 }
 
@@ -107,12 +117,14 @@ mutation CreateThoughtBubble(
   $positionX: Float!
   $positionY: Float!
   $label: String
+  $thoughtBubbleId: ID
 ) {
   createThoughtBubble(
     thoughtsBoardId: $thoughtsBoardId
     positionX: $positionX
     positionY: $positionY
     label: $label
+    thoughtBubbleId: $thoughtBubbleId
   ) {
     id
     label
@@ -121,6 +133,7 @@ mutation CreateThoughtBubble(
     positionY
     width
     height
+    thoughtBubbleId
   }
 }
 

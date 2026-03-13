@@ -64,8 +64,15 @@ export class FokeraResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Args('thoughtBubbleId', { type: () => ID, nullable: true })
+    thoughtBubbleId?: string,
   ) {
-    return this.fokeraService.updateFokeraPosition(id, positionX, positionY);
+    return this.fokeraService.updateFokeraPosition(
+      id,
+      positionX,
+      positionY,
+      thoughtBubbleId,
+    );
   }
 
   @UseGuards(AuthGuard)
