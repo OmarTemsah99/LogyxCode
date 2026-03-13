@@ -124,7 +124,7 @@ const FokeraNode = ({
         id="right"
         type="source"
         position={Position.Right}
-        className="w-4 h-4 bg-[#6155f5]! border-2! border-background! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform right-[-8px]!"
+        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform right-[-8px]!"
         title="Drag to connect"
       />
 

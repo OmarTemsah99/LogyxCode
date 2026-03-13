@@ -14,7 +14,6 @@ import {
   X,
   Type,
   Trash2,
-  GripVertical,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -62,6 +61,16 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
   useEffect(() => {
     if (isNew) {
       setIsEditing(true);
+      // Give it a tiny delay to ensure render is done and focus it
+      const timer = setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          // Move cursor to end
+          const val = textareaRef.current.value;
+          textareaRef.current.setSelectionRange(val.length, val.length);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
     }
   }, [isNew]);
 
@@ -360,11 +369,6 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
             >
               {isEditing ? 'Edit Mode' : 'View Mode'}
             </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 text-muted-foreground/40 text-[8px] font-black uppercase tracking-[0.2em] group-hover/footer:text-[#6155f5] transition-colors">
-            <GripVertical className="w-2.5 h-2.5" />
-            <span>Grab to move</span>
           </div>
         </div>
 

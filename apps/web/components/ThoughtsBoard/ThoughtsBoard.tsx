@@ -18,6 +18,7 @@ import {
 import { useMutation, useQuery } from '@apollo/client/react';
 import { Plus } from 'lucide-react';
 import React, { useCallback, useEffect } from 'react';
+import { toast } from 'sonner';
 import ReactFlow, {
   Background,
   BackgroundVariant,
@@ -73,7 +74,11 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   );
   const [updateBubbleSize] = useMutation(UpdateThoughtBubbleSizeDocument);
   const [updateFokeraSize] = useMutation(UpdateFokeraSizeDocument);
-  const [updateStrings] = useMutation(UpdateBoardStringsDocument);
+  const [updateStrings] = useMutation(UpdateBoardStringsDocument, {
+    onCompleted() {
+      toast.success('Connection updated');
+    },
+  });
   const [createFokera, { loading: isCreatingFokera }] = useMutation(
     CreateFokeraDocument,
     {
@@ -97,6 +102,28 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
               },
             },
           });
+        }
+      },
+      optimisticResponse: (vars) => ({
+        createFokera: {
+          __typename: 'Fokera' as const,
+          id: `temp-${Math.random()}`,
+          content: '',
+          positionX: vars.positionX,
+          positionY: vars.positionY,
+          width: 300,
+          height: 150,
+          color: '#6155f5',
+          name: vars.name ?? null,
+          thoughtBubbleId: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+      onCompleted(mutationData) {
+        toast.success('Fokera created');
+        if (mutationData?.createFokera?.id) {
+          setJustCreatedNodeId(`fokera-${mutationData.createFokera.id}`);
         }
       },
     },
@@ -127,6 +154,24 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           });
         }
       },
+      optimisticResponse: (vars) => ({
+        createThoughtBubble: {
+          __typename: 'ThoughtBubble' as const,
+          id: `temp-${Math.random()}`,
+          label: vars.label ?? null,
+          color: '#6155f5',
+          positionX: vars.positionX,
+          positionY: vars.positionY,
+          width: 600,
+          height: 500,
+          thoughtBubbleId: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+      onCompleted() {
+        toast.success('Thought Bubble created');
+      },
     },
   );
 
@@ -153,6 +198,12 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         });
       }
     },
+    optimisticResponse: () => ({
+      deleteFokera: true,
+    }),
+    onCompleted() {
+      toast.success('Fokera deleted');
+    },
   });
 
   const [deleteBubble] = useMutation(DeleteThoughtBubbleDocument, {
@@ -169,13 +220,29 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           data: {
             thoughtsBoard: {
               ...existing.thoughtsBoard,
-              bubbles: existing.thoughtsBoard.bubbles.filter(
-                (b) => b.id !== variables?.id,
+              // Release children and nested bubbles
+              fokeras: existing.thoughtsBoard.fokeras.map((f) =>
+                f.thoughtBubbleId === variables?.id
+                  ? { ...f, thoughtBubbleId: null }
+                  : f,
               ),
+              bubbles: existing.thoughtsBoard.bubbles
+                .filter((b) => b.id !== variables?.id)
+                .map((b) =>
+                  b.thoughtBubbleId === variables?.id
+                    ? { ...b, thoughtBubbleId: null }
+                    : b,
+                ),
             },
           },
         });
       }
+    },
+    optimisticResponse: () => ({
+      deleteThoughtBubble: true,
+    }),
+    onCompleted() {
+      toast.success('Thought Bubble deleted');
     },
   });
 
@@ -231,8 +298,10 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   const handleAddFokera = useCallback(async () => {
     if (!data?.thoughtsBoard?.id) return;
+
     const pos = findEmptySpace('fokera');
-    const { data: result } = await createFokera({
+
+    await createFokera({
       variables: {
         thoughtsBoardId: data.thoughtsBoard.id,
         positionX: pos.x,
@@ -240,14 +309,13 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         name: 'FOKERA',
       },
     });
-    if (result?.createFokera?.id) {
-      setJustCreatedNodeId(`fokera-${result.createFokera.id}`);
-    }
   }, [data, createFokera, findEmptySpace]);
 
   const handleAddBubble = useCallback(async () => {
     if (!data?.thoughtsBoard?.id) return;
+
     const pos = findEmptySpace('bubble');
+
     await createBubble({
       variables: {
         thoughtsBoardId: data.thoughtsBoard.id,
@@ -268,34 +336,46 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if user is typing in an input or textarea
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.isContentEditable ||
-        target.closest('.fokera-editor-textarea') // Specific check for our editor
-      ) {
-        return;
-      }
-
-      // Detect Ctrl+N or Cmd+N
+      // Detect N key
       const isN = e.key.toLowerCase() === 'n' || e.code === 'KeyN';
-      if ((e.ctrlKey || e.metaKey) && isN) {
-        // Prevent browser from opening new window/incognito
+
+      // Fokera: Alt + N
+      // Bubble: Ctrl + Alt + N (or Cmd + Alt + N)
+      const isAltN = e.altKey && !e.ctrlKey && !e.metaKey && isN;
+      const isCtrlAltN = e.altKey && (e.ctrlKey || e.metaKey) && isN;
+
+      if (isAltN || isCtrlAltN) {
+        // First check if we should allow it (user typing)
+        const target = e.target as HTMLElement;
+        if (
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable ||
+          target.closest('.fokera-editor-textarea')
+        ) {
+          return;
+        }
+
+        // It's for us. Stop it immediately and prevent browser default.
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
 
-        if (e.shiftKey) {
+        if (isCtrlAltN) {
           addBubbleRef.current();
         } else {
           addFokeraRef.current();
         }
+        return false;
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keydown', handleKeyDown, {
+      capture: true,
+      passive: false,
+    });
+    return () =>
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, []);
 
   const handleDeleteFokera = useCallback(
@@ -453,10 +533,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         }),
       );
       setEdges(stringEdges);
-
-      if (justCreatedNodeId) {
-        setJustCreatedNodeId(null);
-      }
     }
   }, [
     data,
@@ -646,6 +722,14 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         onConnect={onConnect}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        onPaneClick={() => {
+          if (justCreatedNodeId) setJustCreatedNodeId(null);
+        }}
+        onNodeDragStart={() => {
+          if (justCreatedNodeId) setJustCreatedNodeId(null);
+        }}
+        minZoom={0.05}
+        maxZoom={4}
         fitView
       >
         <Background
@@ -673,10 +757,10 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           className="backdrop-blur-xl"
         />
         <Panel position="top-center" className="flex gap-2 p-4">
-          <Button size="sm" variant="light" onClick={handleAddFokera}>
+          <Button size="sm" variant="bordered" onClick={handleAddFokera}>
             <Plus className="mr-2 h-4 w-4" /> Summon Fokera
           </Button>
-          <Button size="sm" variant="light" onClick={handleAddBubble}>
+          <Button size="sm" variant="bordered" onClick={handleAddBubble}>
             <Plus className="mr-2 h-4 w-4" /> Add Bubble
           </Button>
         </Panel>

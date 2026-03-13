@@ -6,7 +6,7 @@ import { useMutation } from '@apollo/client/react';
 import { UpdateThoughtBubbleDocument } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
 
-import { Pencil, X } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { NamingDialog } from './NamingDialog';
 
 const ThoughtBubbleNode = ({ data, selected }: NodeProps) => {
@@ -43,18 +43,18 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps) => {
         <Button
           variant="ghost"
           size="icon-sm"
-          className="h-8 w-8 opacity-0 group-hover/title:opacity-100 transition-opacity"
+          className="h-8 w-8 opacity-0 hover:text-primary group-hover/title:opacity-100 transition-opacity"
           onClick={() => setIsRenameOpen(true)}
         >
-          <Pencil className="w-4 h-4 text-[#6155f5]" />
+          <Pencil className="w-4 h-4" />
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="h-8 w-8 opacity-0 group-hover/title:opacity-100 transition-opacity ml-auto"
+          className="h-8 w-8 opacity-0 hover:text-destructive group-hover/title:opacity-100 transition-opacity ml-auto"
           onClick={data.onDelete}
         >
-          <X className="w-4 h-4 text-muted-foreground hover:text-destructive" />
+          <Trash2 className="w-4 h-4" />
         </Button>
       </div>
 
