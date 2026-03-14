@@ -1,0 +1,6 @@
+.react-flow__selection {
+  border: 2px dashed #6155f5 !important;
+  background: rgba(97, 85, 245, 0.1) !important;
+  border-radius: 4px;
+  box-shadow: 0 0 15px rgba(97, 85, 245, 0.2);
+}

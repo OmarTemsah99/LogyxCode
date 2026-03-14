@@ -34,4 +34,16 @@ export class ThoughtsBoardService {
       include: { fokeras: true, bubbles: true },
     });
   }
+
+  async clearBoard(boardId: string): Promise<boolean> {
+    await this.prisma.$transaction([
+      this.prisma.fokera.deleteMany({ where: { thoughtsBoardId: boardId } }),
+      this.prisma.thoughtBubble.deleteMany({ where: { thoughtsBoardId: boardId } }),
+      this.prisma.thoughtsBoard.update({
+        where: { id: boardId },
+        data: { strings: [] },
+      }),
+    ]);
+    return true;
+  }
 }

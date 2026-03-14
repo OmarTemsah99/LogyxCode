@@ -100,4 +100,38 @@ export class ThoughtBubbleService {
 
     return true;
   }
+
+  async deleteThoughtBubbles(
+    ids: string[],
+    deleteFokeras: boolean,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Handle child fokeras
+      if (!deleteFokeras) {
+        // Release fokeras by setting thoughtBubbleId to null
+        await tx.fokera.updateMany({
+          where: { thoughtBubbleId: { in: ids } },
+          data: { thoughtBubbleId: null },
+        });
+      } else {
+        await tx.fokera.deleteMany({
+          where: { thoughtBubbleId: { in: ids } },
+        });
+      }
+
+      // 2. Handle sub-bubbles
+      // We ungroup them by default when parents are deleted
+      await tx.thoughtBubble.updateMany({
+        where: { thoughtBubbleId: { in: ids } },
+        data: { thoughtBubbleId: null },
+      });
+
+      // 3. Delete the bubbles
+      await tx.thoughtBubble.deleteMany({
+        where: { id: { in: ids } },
+      });
+
+      return true;
+    });
+  }
 }

@@ -143,6 +143,7 @@ type MemberEntity {
 
 type Mutation {
   assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
+  clearBoard(boardId: ID!): Boolean!
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFokera(name: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
@@ -151,7 +152,9 @@ type Mutation {
   createThoughtBubble(label: String, positionX: Float!, positionY: Float!, thoughtBubbleId: ID, thoughtsBoardId: ID!): ThoughtBubble!
   createUser(createUserInput: CreateUserInput!): User!
   deleteFokera(boardId: ID!, id: ID!, strings: [RedStringInput!]!): Boolean!
+  deleteFokeras(boardId: ID!, ids: [ID!]!, strings: [RedStringInput!]!): Boolean!
   deleteThoughtBubble(deleteFokeras: Boolean!, id: ID!): Boolean!
+  deleteThoughtBubbles(deleteFokeras: Boolean!, ids: [ID!]!): Boolean!
   deleteUpload(id: ID!): Boolean!
   generateShareLink(id: String!): String!
 

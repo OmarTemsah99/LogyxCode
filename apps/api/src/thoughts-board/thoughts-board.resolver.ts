@@ -41,6 +41,12 @@ export class ThoughtsBoardResolver {
     return this.thoughtsBoardService.updateStrings(boardId, strings);
   }
 
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  async clearBoard(@Args('boardId', { type: () => ID }) boardId: string) {
+    return this.thoughtsBoardService.clearBoard(boardId);
+  }
+
   @ResolveField(() => [Fokera])
   async fokeras(@Parent() board: ThoughtsBoard) {
     return this.prisma.fokera.findMany({

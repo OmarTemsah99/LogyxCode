@@ -114,6 +114,17 @@ export class FokeraResolver {
     return this.fokeraService.deleteFokera(id, boardId, strings);
   }
 
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  async deleteFokeras(
+    @Args('ids', { type: () => [ID] }) ids: string[],
+    @Args('boardId', { type: () => ID }) boardId: string,
+    @Args('strings', { type: () => [RedStringInput] })
+    strings: RedStringInput[],
+  ) {
+    return this.fokeraService.deleteFokeras(ids, boardId, strings);
+  }
+
   @ResolveField(() => ThoughtsBoard)
   async thoughtsBoard(@Parent() fokera: Fokera) {
     return this.prisma.thoughtsBoard.findUnique({

@@ -105,4 +105,25 @@ export class FokeraService {
       return true;
     });
   }
+
+  async deleteFokeras(
+    ids: string[],
+    boardId: string,
+    strings: RedStringInput[],
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Delete multiple fokeras
+      await tx.fokera.deleteMany({
+        where: { id: { in: ids } },
+      });
+
+      // 2. Update the board strings
+      await tx.thoughtsBoard.update({
+        where: { id: boardId },
+        data: { strings: strings as any },
+      });
+
+      return true;
+    });
+  }
 }

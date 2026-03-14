@@ -144,3 +144,15 @@ mutation DeleteFokera($id: ID!, $boardId: ID!, $strings: [RedStringInput!]!) {
 mutation DeleteThoughtBubble($id: ID!, $deleteFokeras: Boolean!) {
   deleteThoughtBubble(id: $id, deleteFokeras: $deleteFokeras)
 }
+
+mutation ClearBoard($boardId: ID!) {
+  clearBoard(boardId: $boardId)
+}
+
+mutation DeleteFokeras($ids: [ID!]!, $boardId: ID!, $strings: [RedStringInput!]!) {
+  deleteFokeras(ids: $ids, boardId: $boardId, strings: $strings)
+}
+
+mutation DeleteThoughtBubbles($ids: [ID!]!, $deleteFokeras: Boolean!) {
+  deleteThoughtBubbles(ids: $ids, deleteFokeras: $deleteFokeras)
+}

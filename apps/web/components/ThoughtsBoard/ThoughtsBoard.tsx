@@ -2,10 +2,13 @@
 
 import { Button } from '@/components/ui/button';
 import {
+  ClearBoardDocument,
   CreateFokeraDocument,
   CreateThoughtBubbleDocument,
   DeleteFokeraDocument,
+  DeleteFokerasDocument,
   DeleteThoughtBubbleDocument,
+  DeleteThoughtBubblesDocument,
   RedStringInput,
   ThoughtsBoardDocument,
   ThoughtsBoardQuery,
@@ -16,7 +19,13 @@ import {
   UpdateThoughtBubbleSizeDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { Plus } from 'lucide-react';
+import {
+  MousePointer2,
+  Plus,
+  SquareDashedMousePointer,
+  Trash2,
+  Zap,
+} from 'lucide-react';
 import React, { useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
 import ReactFlow, {
@@ -35,8 +44,19 @@ import ReactFlow, {
   useEdgesState,
   useNodesState,
 } from 'reactflow';
+import { SelectionMode } from 'reactflow';
 import 'reactflow/dist/style.css';
+import './ThoughtsBoard.css';
 
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+
+import { ConfirmationDialog } from './ConfirmationDialog';
 import FokeraNode from './FokeraNode';
 import { NamingDialog } from './NamingDialog';
 import RedStringEdge from './RedStringEdge';
@@ -74,9 +94,29 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   );
   const [updateBubbleSize] = useMutation(UpdateThoughtBubbleSizeDocument);
   const [updateFokeraSize] = useMutation(UpdateFokeraSizeDocument);
-  const [updateStrings] = useMutation(UpdateBoardStringsDocument, {
+  const [updateStrings] = useMutation(UpdateBoardStringsDocument);
+  const [clearBoard] = useMutation(ClearBoardDocument, {
+    refetchQueries: [
+      { query: ThoughtsBoardDocument, variables: { projectId } },
+    ],
     onCompleted() {
-      toast.success('Connection updated');
+      toast.success('Board cleared');
+    },
+  });
+  const [deleteFokeras] = useMutation(DeleteFokerasDocument, {
+    refetchQueries: [
+      { query: ThoughtsBoardDocument, variables: { projectId } },
+    ],
+    onCompleted() {
+      toast.success('Selected fokeras deleted');
+    },
+  });
+  const [deleteThoughtBubbles] = useMutation(DeleteThoughtBubblesDocument, {
+    refetchQueries: [
+      { query: ThoughtsBoardDocument, variables: { projectId } },
+    ],
+    onCompleted() {
+      toast.success('Selected thought bubbles deleted');
     },
   });
   const [createFokera, { loading: isCreatingFokera }] = useMutation(
@@ -251,11 +291,25 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     type: 'fokera' | 'bubble';
   }>({ isOpen: false, type: 'fokera' });
 
+  const [confirmConfig, setConfirmConfig] = React.useState<{
+    isOpen: boolean;
+    title: string;
+    description: string;
+    onConfirm: () => void | Promise<void>;
+    confirmText?: string;
+  }>({
+    isOpen: false,
+    title: '',
+    description: '',
+    onConfirm: () => {},
+  });
+
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [justCreatedNodeId, setJustCreatedNodeId] = React.useState<
     string | null
   >(null);
+  const [isSelectorMode, setIsSelectorMode] = React.useState(false);
 
   const findEmptySpace = useCallback(
     (type: 'fokera' | 'bubble') => {
@@ -439,6 +493,80 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     },
     [data, deleteBubble],
   );
+
+  const handleClearAll = useCallback(async () => {
+    if (!data?.thoughtsBoard?.id) return;
+    
+    setConfirmConfig({
+      isOpen: true,
+      title: 'Clear Board',
+      description: 'Are you sure you want to clear the entire board? This action is permanent and cannot be undone.',
+      confirmText: 'Clear Everything',
+      onConfirm: async () => {
+        await clearBoard({ variables: { boardId: data.thoughtsBoard!.id } });
+      },
+    });
+  }, [data, clearBoard]);
+
+  const handleDeleteSelected = useCallback(async () => {
+    if (!data?.thoughtsBoard?.id) return;
+
+    const selectedNodes = nodes.filter((n) => n.selected);
+    if (selectedNodes.length === 0) return;
+
+    setConfirmConfig({
+      isOpen: true,
+      title: 'Delete Selected',
+      description: 'Are you sure you want to delete the selected items?',
+      confirmText: 'Delete Items',
+      onConfirm: async () => {
+        const fokeraIds = selectedNodes
+          .filter((n) => n.type === 'fokera')
+          .map((n) => n.id.split('-')[1])
+          .filter(Boolean) as string[];
+        const bubbleIds = selectedNodes
+          .filter((n) => n.type === 'bubble')
+          .map((n) => n.id.split('-')[1])
+          .filter(Boolean) as string[];
+
+        if (fokeraIds.length > 0) {
+          // Filter out strings connected to these fokeras
+          const currentStrings =
+            (data.thoughtsBoard!.strings as RedStringInput[]) || [];
+          const updatedStrings: RedStringInput[] = currentStrings
+            .filter(
+              (s) =>
+                !fokeraIds.includes(s.fromFokeraId) &&
+                !fokeraIds.includes(s.toFokeraId),
+            )
+            .map((s) => ({
+              id: s.id,
+              fromFokeraId: s.fromFokeraId,
+              toFokeraId: s.toFokeraId,
+              sourceHandle: s.sourceHandle,
+              targetHandle: s.targetHandle,
+            }));
+
+          await deleteFokeras({
+            variables: {
+              ids: fokeraIds,
+              boardId: data.thoughtsBoard!.id,
+              strings: updatedStrings,
+            },
+          });
+        }
+
+        if (bubbleIds.length > 0) {
+          await deleteThoughtBubbles({
+            variables: {
+              ids: bubbleIds,
+              deleteFokeras: false,
+            },
+          });
+        }
+      },
+    });
+  }, [data, nodes, deleteFokeras, deleteThoughtBubbles]);
 
   useEffect(() => {
     if (data?.thoughtsBoard) {
@@ -713,58 +841,123 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   return (
     <div className="w-full h-full relative">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeDragStop={onNodeDragStop}
-        onConnect={onConnect}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onPaneClick={() => {
-          if (justCreatedNodeId) setJustCreatedNodeId(null);
-        }}
-        onNodeDragStart={() => {
-          if (justCreatedNodeId) setJustCreatedNodeId(null);
-        }}
-        minZoom={0.05}
-        maxZoom={4}
-        fitView
-      >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={25}
-          size={1.5}
-          color="#6155f5"
-          className="opacity-50"
-        />
-        <Controls />
-        <MiniMap
-          style={{
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            borderRadius: '12px',
-            border: '1px solid rgba(97, 85, 245, 0.2)',
-          }}
-          maskColor="rgba(97, 85, 245, 0.1)"
-          nodeColor={(n) => {
-            if (n.type === 'bubble') return '#9333ea';
-            if (n.type === 'fokera') return '#6155f5';
-            return '#fff';
-          }}
-          pannable
-          zoomable
-          className="backdrop-blur-xl"
-        />
-        <Panel position="top-center" className="flex gap-2 p-4">
-          <Button size="sm" variant="bordered" onClick={handleAddFokera}>
-            <Plus className="mr-2 h-4 w-4" /> Summon Fokera
-          </Button>
-          <Button size="sm" variant="bordered" onClick={handleAddBubble}>
-            <Plus className="mr-2 h-4 w-4" /> Add Bubble
-          </Button>
-        </Panel>
-      </ReactFlow>
+      <ContextMenu>
+        <ContextMenuTrigger className="w-full h-full">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onNodeDragStop={onNodeDragStop}
+            onConnect={onConnect}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onPaneClick={() => {
+              if (justCreatedNodeId) setJustCreatedNodeId(null);
+            }}
+            onNodeDragStart={() => {
+              if (justCreatedNodeId) setJustCreatedNodeId(null);
+            }}
+            selectionOnDrag={isSelectorMode}
+            panOnDrag={!isSelectorMode}
+            selectionMode={
+              isSelectorMode ? SelectionMode.Partial : SelectionMode.Full
+            }
+            minZoom={0.05}
+            maxZoom={4}
+            fitView
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={25}
+              size={1.5}
+              color="#6155f5"
+              className="opacity-50"
+            />
+            <Controls />
+            <MiniMap
+              style={{
+                backgroundColor: 'rgba(0,0,0,0.5)',
+                borderRadius: '12px',
+                border: '1px solid rgba(97, 85, 245, 0.2)',
+              }}
+              maskColor="rgba(97, 85, 245, 0.1)"
+              nodeColor={(n) => {
+                if (n.type === 'bubble') return '#9333ea';
+                if (n.type === 'fokera') return '#6155f5';
+                return '#fff';
+              }}
+              pannable
+              zoomable
+              className="backdrop-blur-xl"
+            />
+            <Panel position="top-center" className="flex gap-2 p-4">
+              <Button size="sm" variant="bordered" onClick={handleAddFokera}>
+                <Plus className="mr-2 h-4 w-4" /> Summon Fokera
+              </Button>
+              <Button size="sm" variant="bordered" onClick={handleAddBubble}>
+                <Plus className="mr-2 h-4 w-4" /> Add Bubble
+              </Button>
+              <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
+              <Button
+                size="sm"
+                variant={isSelectorMode ? 'solid' : 'bordered'}
+                onClick={() => setIsSelectorMode(!isSelectorMode)}
+                className={isSelectorMode ? 'bg-[#6155f5] text-white' : ''}
+              >
+                {isSelectorMode ? (
+                  <SquareDashedMousePointer className="mr-2 h-4 w-4" />
+                ) : (
+                  <MousePointer2 className="mr-2 h-4 w-4" />
+                )}
+                {isSelectorMode ? 'Selector Active' : 'Selector'}
+              </Button>
+            </Panel>
+          </ReactFlow>
+        </ContextMenuTrigger>
+
+        <ContextMenuContent className="w-64 bg-background/80 backdrop-blur-xl border-[#6155f5]/20 shadow-2xl rounded-2xl p-2">
+          <ContextMenuItem
+            onClick={handleAddFokera}
+            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
+          >
+            <Zap className="w-4 h-4" /> Summon Fokera
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={handleAddBubble}
+            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
+          >
+            <Plus className="w-4 h-4" /> Add Bubble
+          </ContextMenuItem>
+          <ContextMenuSeparator className="bg-[#6155f5]/10 my-1" />
+          <ContextMenuItem
+            onClick={() => setIsSelectorMode(!isSelectorMode)}
+            className={`flex items-center gap-2 font-black uppercase text-[10px] tracking-widest rounded-xl cursor-pointer py-3 transition-all ${isSelectorMode ? 'bg-[#6155f5]/20 text-[#6155f5]' : 'hover:bg-[#6155f5]/10'}`}
+          >
+            {isSelectorMode ? (
+              <SquareDashedMousePointer className="w-4 h-4" />
+            ) : (
+              <MousePointer2 className="w-4 h-4" />
+            )}
+            {isSelectorMode ? 'Disable Selector' : 'Enable Selector'}
+          </ContextMenuItem>
+          <ContextMenuSeparator className="bg-[#6155f5]/10 my-1" />
+          <ContextMenuItem
+            disabled={nodes.filter((n) => n.selected).length === 0}
+            onClick={handleDeleteSelected}
+            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-destructive hover:bg-destructive/10 rounded-xl cursor-pointer py-3 transition-all disabled:opacity-30"
+          >
+            <Trash2 className="w-4 h-4" /> Delete Selected (
+            {nodes.filter((n) => n.selected).length})
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={handleClearAll}
+            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-destructive hover:bg-destructive/10 rounded-xl cursor-pointer py-3 transition-all"
+          >
+            <Trash2 className="w-4 h-4" /> Clear All
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       <NamingDialog
         isOpen={namingConfig.isOpen}
@@ -781,6 +974,16 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
             ? 'Enter fokera name...'
             : 'Enter bubble label...'
         }
+      />
+
+      <ConfirmationDialog
+        isOpen={confirmConfig.isOpen}
+        onClose={() => setConfirmConfig({ ...confirmConfig, isOpen: false })}
+        onConfirm={confirmConfig.onConfirm}
+        title={confirmConfig.title}
+        description={confirmConfig.description}
+        confirmText={confirmConfig.confirmText}
+        variant="destructive"
       />
     </div>
   );

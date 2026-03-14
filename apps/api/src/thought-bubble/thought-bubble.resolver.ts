@@ -94,6 +94,15 @@ export class ThoughtBubbleResolver {
     return this.thoughtBubbleService.deleteThoughtBubble(id, deleteFokeras);
   }
 
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  async deleteThoughtBubbles(
+    @Args('ids', { type: () => [ID] }) ids: string[],
+    @Args('deleteFokeras', { type: () => Boolean }) deleteFokeras: boolean,
+  ) {
+    return this.thoughtBubbleService.deleteThoughtBubbles(ids, deleteFokeras);
+  }
+
   @ResolveField(() => ThoughtsBoard)
   async thoughtsBoard(@Parent() bubble: ThoughtBubble) {
     return this.prisma.thoughtsBoard.findUnique({
