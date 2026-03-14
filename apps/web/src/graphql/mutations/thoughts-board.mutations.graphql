@@ -165,8 +165,16 @@ mutation ToggleBoardPublic($boardId: ID!, $isPublic: Boolean!) {
   }
 }
 
-mutation ImportFromPersonalBoard($projectId: ID!) {
-  importFromPersonalBoard(projectId: $projectId) {
+mutation ImportFromPersonalBoard(
+  $projectId: String!
+  $fokeraIds: [String!]
+  $bubbleIds: [String!]
+) {
+  importFromPersonalBoard(
+    projectId: $projectId
+    fokeraIds: $fokeraIds
+    bubbleIds: $bubbleIds
+  ) {
     id
     projectId
     strings

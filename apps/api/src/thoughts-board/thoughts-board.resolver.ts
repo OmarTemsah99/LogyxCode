@@ -76,10 +76,17 @@ export class ThoughtsBoardResolver {
   @Mutation(() => ThoughtsBoard)
   @UseGuards(AuthGuard)
   async importFromPersonalBoard(
-    @Args('projectId', { type: () => ID }) projectId: string,
     @Session() session: UserSession,
+    @Args('projectId', { type: () => String }) projectId: string,
+    @Args('fokeraIds', { type: () => [String], nullable: true }) fokeraIds?: string[],
+    @Args('bubbleIds', { type: () => [String], nullable: true }) bubbleIds?: string[],
   ) {
-    return this.thoughtsBoardService.importFromPersonalBoard(session.user.id, projectId);
+    return this.thoughtsBoardService.importFromPersonalBoard(
+      session.user.id,
+      projectId,
+      fokeraIds,
+      bubbleIds,
+    );
   }
 
   @UseGuards(AuthGuard)

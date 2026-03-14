@@ -174,7 +174,7 @@ type Mutation {
   """Generate a short-lived one-time token for WebSocket authentication"""
   generateWsToken: String!
   getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!): PresignedUploadResult!
-  importFromPersonalBoard(projectId: ID!): ThoughtsBoard!
+  importFromPersonalBoard(bubbleIds: [String!], fokeraIds: [String!], projectId: String!): ThoughtsBoard!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   purgeExpiredDocuments: Int!

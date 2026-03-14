@@ -22,6 +22,7 @@ import {
   ToggleBoardPublicDocument,
   ImportFromPersonalBoardDocument,
   LockState,
+  GetMyProjectsDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
@@ -70,6 +71,15 @@ import { NamingDialog } from './NamingDialog';
 import RedStringEdge from './RedStringEdge';
 import ThoughtBubbleNode from './ThoughtBubbleNode';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
+import { useWorkspace } from '@/components/workspace-context';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 const nodeTypes = {
   fokera: FokeraNode,
@@ -190,29 +200,209 @@ const ThoughtsBoardInner = ({
   const [toggleBoardPublic] = useMutation(ToggleBoardPublicDocument, {
     refetchQueries,
   });
-  const [importFromPersonal] = useMutation(ImportFromPersonalBoardDocument, {
-    refetchQueries,
-    onCompleted() {
-      toast.success('Imported from personal board');
+  const [importFromPersonal, { loading: isExporting }] = useMutation(
+    ImportFromPersonalBoardDocument,
+    {
+      update(cache, { data: mutationData }) {
+        if (mutationData?.importFromPersonalBoard && isPersonal) {
+          // Successful export from personal -> cleanup local cache
+          const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
+          });
+          if (existing?.personalThoughtsBoard) {
+            // The mutation returns the target board, but we want to update the personal board cache
+            // since the service deleted the items from the personal board.
+            // However, since we don't know exactly WHICH items were cloned (the service decided),
+            // it's safer to refetch or manually filter based on what we SENT.
+            // But wait, the service already deleted them. If we just refetch, it's easier.
+            // For now, let's just refetch personal board to be atomic.
+            cache.evict({ id: cache.identify(existing.personalThoughtsBoard) });
+            cache.gc();
+          }
+        }
+      },
+      onCompleted() {
+        toast.success(
+          isPersonal
+            ? 'Exported to team board and cleared from personal'
+            : 'Imported from personal board',
+        );
+        setExportDialog({ isOpen: false });
+      },
     },
-  });
+  );
 
   const [clearBoard] = useMutation(ClearBoardDocument, {
-    refetchQueries,
+    update(cache) {
+      if (!boardData?.id) return;
+      if (isPersonal) {
+        const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+          query: PersonalThoughtsBoardDocument,
+          variables: {},
+        });
+        if (existing?.personalThoughtsBoard) {
+          cache.writeQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
+            data: {
+              personalThoughtsBoard: {
+                ...existing.personalThoughtsBoard,
+                fokeras: [],
+                bubbles: [],
+                strings: [],
+              },
+            },
+          });
+        }
+      } else {
+        const existing = cache.readQuery<ThoughtsBoardQuery>({
+          query: ThoughtsBoardDocument,
+          variables,
+        });
+        if (existing?.thoughtsBoard) {
+          cache.writeQuery<ThoughtsBoardQuery>({
+            query: ThoughtsBoardDocument,
+            variables,
+            data: {
+              thoughtsBoard: {
+                ...existing.thoughtsBoard,
+                fokeras: [],
+                bubbles: [],
+                strings: [],
+              },
+            },
+          });
+        }
+      }
+    },
+    optimisticResponse: {
+      clearBoard: true,
+    },
     onCompleted() {
       toast.success('Board cleared');
     },
   });
 
   const [deleteFokeras] = useMutation(DeleteFokerasDocument, {
-    refetchQueries,
+    update(cache, _data, { variables: mutationVars }) {
+      if (!boardData?.id) return;
+      const deletedIds = mutationVars?.ids || [];
+      if (isPersonal) {
+        const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+          query: PersonalThoughtsBoardDocument,
+          variables: {},
+        });
+        if (existing?.personalThoughtsBoard) {
+          cache.writeQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
+            data: {
+              personalThoughtsBoard: {
+                ...existing.personalThoughtsBoard,
+                fokeras: existing.personalThoughtsBoard.fokeras.filter(
+                  (f) => !deletedIds.includes(f.id),
+                ),
+                strings: mutationVars?.strings as RedStringInput[],
+              },
+            },
+          });
+        }
+      } else {
+        const existing = cache.readQuery<ThoughtsBoardQuery>({
+          query: ThoughtsBoardDocument,
+          variables,
+        });
+        if (existing?.thoughtsBoard) {
+          cache.writeQuery<ThoughtsBoardQuery>({
+            query: ThoughtsBoardDocument,
+            variables,
+            data: {
+              thoughtsBoard: {
+                ...existing.thoughtsBoard,
+                fokeras: existing.thoughtsBoard.fokeras.filter(
+                  (f) => !deletedIds.includes(f.id),
+                ),
+                strings: mutationVars?.strings as RedStringInput[],
+              },
+            },
+          });
+        }
+      }
+    },
+    optimisticResponse: {
+      deleteFokeras: true,
+    },
     onCompleted() {
       toast.success('Selected fokeras deleted');
     },
   });
 
   const [deleteThoughtBubbles] = useMutation(DeleteThoughtBubblesDocument, {
-    refetchQueries,
+    update(cache, _data, { variables: mutationVars }) {
+      if (!boardData?.id) return;
+      const deletedIds = mutationVars?.ids || [];
+      if (isPersonal) {
+        const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+          query: PersonalThoughtsBoardDocument,
+          variables: {},
+        });
+        if (existing?.personalThoughtsBoard) {
+          cache.writeQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
+            data: {
+              personalThoughtsBoard: {
+                ...existing.personalThoughtsBoard,
+                fokeras: existing.personalThoughtsBoard.fokeras.map((f) =>
+                  f.thoughtBubbleId && deletedIds.includes(f.thoughtBubbleId)
+                    ? { ...f, thoughtBubbleId: null }
+                    : f,
+                ),
+                bubbles: existing.personalThoughtsBoard.bubbles
+                  .filter((b) => !deletedIds.includes(b.id))
+                  .map((b) =>
+                    b.thoughtBubbleId && deletedIds.includes(b.thoughtBubbleId)
+                      ? { ...b, thoughtBubbleId: null }
+                      : b,
+                  ),
+              },
+            },
+          });
+        }
+      } else {
+        const existing = cache.readQuery<ThoughtsBoardQuery>({
+          query: ThoughtsBoardDocument,
+          variables,
+        });
+        if (existing?.thoughtsBoard) {
+          cache.writeQuery<ThoughtsBoardQuery>({
+            query: ThoughtsBoardDocument,
+            variables,
+            data: {
+              thoughtsBoard: {
+                ...existing.thoughtsBoard,
+                fokeras: existing.thoughtsBoard.fokeras.map((f) =>
+                  f.thoughtBubbleId && deletedIds.includes(f.thoughtBubbleId)
+                    ? { ...f, thoughtBubbleId: null }
+                    : f,
+                ),
+                bubbles: existing.thoughtsBoard.bubbles
+                  .filter((b) => !deletedIds.includes(b.id))
+                  .map((b) =>
+                    b.thoughtBubbleId && deletedIds.includes(b.thoughtBubbleId)
+                      ? { ...b, thoughtBubbleId: null }
+                      : b,
+                  ),
+              },
+            },
+          });
+        }
+      }
+    },
+    optimisticResponse: {
+      deleteThoughtBubbles: true,
+    },
     onCompleted() {
       toast.success('Selected thought bubbles deleted');
     },
@@ -326,7 +516,7 @@ const ThoughtsBoardInner = ({
   );
 
   const [deleteFokera] = useMutation(DeleteFokeraDocument, {
-    update(cache, _data, { variables }) {
+    update(cache, _data, { variables: mutationVars }) {
       if (!boardData?.id) return;
       if (isPersonal) {
         const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
@@ -341,9 +531,9 @@ const ThoughtsBoardInner = ({
               personalThoughtsBoard: {
                 ...existing.personalThoughtsBoard,
                 fokeras: existing.personalThoughtsBoard.fokeras.filter(
-                  (f) => f.id !== variables?.id,
+                  (f) => f.id !== mutationVars?.id,
                 ),
-                strings: variables?.strings as RedStringInput[],
+                strings: mutationVars?.strings as RedStringInput[],
               },
             },
           });
@@ -361,14 +551,17 @@ const ThoughtsBoardInner = ({
               thoughtsBoard: {
                 ...existing.thoughtsBoard,
                 fokeras: existing.thoughtsBoard.fokeras.filter(
-                  (f) => f.id !== variables?.id,
+                  (f) => f.id !== mutationVars?.id,
                 ),
-                strings: variables?.strings as RedStringInput[],
+                strings: mutationVars?.strings as RedStringInput[],
               },
             },
           });
         }
       }
+    },
+    optimisticResponse: {
+      deleteFokera: true,
     },
     onCompleted() {
       toast.success('Fokera deleted');
@@ -376,7 +569,7 @@ const ThoughtsBoardInner = ({
   });
 
   const [deleteBubble] = useMutation(DeleteThoughtBubbleDocument, {
-    update(cache, _data, { variables }) {
+    update(cache, _data, { variables: mutationVars }) {
       if (!boardData?.id) return;
       if (isPersonal) {
         const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
@@ -391,14 +584,14 @@ const ThoughtsBoardInner = ({
               personalThoughtsBoard: {
                 ...existing.personalThoughtsBoard,
                 fokeras: existing.personalThoughtsBoard.fokeras.map((f) =>
-                  f.thoughtBubbleId === variables?.id
+                  f.thoughtBubbleId === mutationVars?.id
                     ? { ...f, thoughtBubbleId: null }
                     : f,
                 ),
                 bubbles: existing.personalThoughtsBoard.bubbles
-                  .filter((b) => b.id !== variables?.id)
+                  .filter((b) => b.id !== mutationVars?.id)
                   .map((b) =>
-                    b.thoughtBubbleId === variables?.id
+                    b.thoughtBubbleId === mutationVars?.id
                       ? { ...b, thoughtBubbleId: null }
                       : b,
                   ),
@@ -419,14 +612,14 @@ const ThoughtsBoardInner = ({
               thoughtsBoard: {
                 ...existing.thoughtsBoard,
                 fokeras: existing.thoughtsBoard.fokeras.map((f) =>
-                  f.thoughtBubbleId === variables?.id
+                  f.thoughtBubbleId === mutationVars?.id
                     ? { ...f, thoughtBubbleId: null }
                     : f,
                 ),
                 bubbles: existing.thoughtsBoard.bubbles
-                  .filter((b) => b.id !== variables?.id)
+                  .filter((b) => b.id !== mutationVars?.id)
                   .map((b) =>
-                    b.thoughtBubbleId === variables?.id
+                    b.thoughtBubbleId === mutationVars?.id
                       ? { ...b, thoughtBubbleId: null }
                       : b,
                   ),
@@ -435,6 +628,9 @@ const ThoughtsBoardInner = ({
           });
         }
       }
+    },
+    optimisticResponse: {
+      deleteThoughtBubble: true,
     },
     onCompleted() {
       toast.success('Thought Bubble deleted');
@@ -452,15 +648,46 @@ const ThoughtsBoardInner = ({
     description: string;
     onConfirm: () => void | Promise<void>;
     confirmText?: string;
-  }>({
-    isOpen: false,
-    title: '',
-    description: '',
-    onConfirm: () => {},
-  });
+  }>({ isOpen: false, title: '', description: '', onConfirm: () => {} });
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+
+  const [exportDialog, setExportDialog] = React.useState<{
+    isOpen: boolean;
+  }>({ isOpen: false });
+
+  const { workspaceId } = useWorkspace();
+  const { data: projectsData, loading: projectsLoading } = useQuery(
+    GetMyProjectsDocument,
+    {
+      variables: { workspaceId: workspaceId || '' },
+      skip: !exportDialog.isOpen || !isPersonal,
+    },
+  );
+
+  const handleExport = useCallback(
+    async (targetProjectId: string) => {
+      const selectedNodes = nodes.filter((n) => n.selected);
+      const fokeraIds = selectedNodes
+        .filter((n) => n.type === 'fokera')
+        .map((n) => n.id.split('-')[1])
+        .filter(Boolean) as string[];
+      const bubbleIds = selectedNodes
+        .filter((n) => n.type === 'bubble')
+        .map((n) => n.id.split('-')[1])
+        .filter(Boolean) as string[];
+
+      await importFromPersonal({
+        variables: {
+          projectId: targetProjectId,
+          fokeraIds: fokeraIds.length > 0 ? fokeraIds : undefined,
+          bubbleIds: bubbleIds.length > 0 ? bubbleIds : undefined,
+        },
+      });
+    },
+    [nodes, importFromPersonal],
+  );
   const [justCreatedNodeId, setJustCreatedNodeId] = React.useState<
     string | null
   >(null);
@@ -1113,6 +1340,16 @@ const ThoughtsBoardInner = ({
                       <Import className="mr-2 h-4 w-4" /> Import Personal
                     </Button>
                   )}
+                  {isPersonal && (
+                    <Button
+                      size="sm"
+                      variant="bordered"
+                      onClick={() => setExportDialog({ isOpen: true })}
+                    >
+                      <Import className="mr-2 h-4 w-4 rotate-180" /> Export to
+                      Team
+                    </Button>
+                  )}
                 </>
               )}
               {isReadOnly && (
@@ -1202,6 +1439,60 @@ const ThoughtsBoardInner = ({
         confirmText={confirmConfig.confirmText}
         variant="destructive"
       />
+
+      <Dialog
+        open={exportDialog.isOpen}
+        onOpenChange={(open) => setExportDialog({ isOpen: open })}
+      >
+        <DialogContent className="sm:max-w-[425px] bg-background/80 backdrop-blur-xl border-[#6155f5]/20">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Import className="w-5 h-5 rotate-180 text-[#6155f5]" />
+              Export to Team Board
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm text-muted-foreground mb-4">
+              Select a project to export the{' '}
+              {nodes.filter((n) => n.selected).length > 0 ? 'selected' : 'all'}{' '}
+              items from your personal board.
+              <span className="text-destructive font-bold block mt-2">
+                Note: Exported items will be deleted from your personal board to
+                prevent duplicates.
+              </span>
+            </p>
+            <ScrollArea className="h-[200px] rounded-md border border-[#6155f5]/10 p-2">
+              {projectsLoading ? (
+                <div className="flex justify-center py-4 text-xs animate-pulse">
+                  Loading projects...
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {projectsData?.myProjects.map((project) => (
+                    <Button
+                      key={project.id}
+                      variant="ghost"
+                      className="w-full justify-start text-left hover:bg-[#6155f5]/10"
+                      onClick={() => handleExport(project.id)}
+                      disabled={isExporting}
+                    >
+                      {project.name}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="bordered"
+              onClick={() => setExportDialog({ isOpen: false })}
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
