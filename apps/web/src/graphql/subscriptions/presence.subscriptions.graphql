@@ -7,5 +7,10 @@ subscription PresenceChanged($docId: String!) {
       lastSeen
     }
     lockedBy
+    locks {
+      blockId
+      userId
+      lastSeen
+    }
   }
 }

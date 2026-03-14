@@ -27,6 +27,7 @@ model User {
   members            Member[]
   invitations        Invitation[]
   documentOperations DocumentOperation[]
+  thoughtsBoards     ThoughtsBoard[]
 }
 
 model Session {
@@ -301,15 +302,28 @@ model Invitation {
 
 // ── Thoughts Board ──────────────────────────────────────────────────────────
 
-model ThoughtsBoard {
-  id        String          @id @default(cuid())
-  projectId String          @unique
-  strings   Json            @default("[]")
-  fokeras   Fokera[]
-  bubbles   ThoughtBubble[]
-  updatedAt DateTime        @updatedAt
+enum BoardType {
+  PERSONAL
+  TEAM
+}
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+model ThoughtsBoard {
+  id         String   @id @default(cuid())
+  type       BoardType @default(TEAM)
+  projectId  String?  @unique
+  userId     String?
+  isPublic   Boolean  @default(false)
+  shareToken String?  @unique @default(cuid())
+  strings    Json     @default("[]")
+  fokeras    Fokera[]
+  bubbles    ThoughtBubble[]
+  updatedAt  DateTime @updatedAt
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([shareToken])
 }
 
 model Fokera {

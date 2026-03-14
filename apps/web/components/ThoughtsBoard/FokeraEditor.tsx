@@ -27,9 +27,11 @@ interface FokeraEditorProps {
   name?: string | null;
   initialContent?: string | unknown;
   onChange?: (content: string) => void;
-  onSave?: () => void;
+  onSave?: (content?: string) => void;
   onDelete?: () => void;
   onRename?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   isSaving?: boolean;
   isDirty?: boolean;
   selected?: boolean;
@@ -37,6 +39,7 @@ interface FokeraEditorProps {
   placeholder?: string;
   className?: string;
   dragHandleClass?: string;
+  lockedBy?: { userId: string; name: string } | null;
 }
 
 const FokeraEditor: React.FC<FokeraEditorProps> = ({
@@ -46,6 +49,8 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
   onSave,
   onDelete,
   onRename,
+  onFocus,
+  onBlur,
   isSaving,
   isDirty,
   selected,
@@ -53,6 +58,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
   placeholder = 'Write your thoughts...',
   className = '',
   dragHandleClass = '',
+  lockedBy,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [content, setContent] = useState<string>('');
@@ -335,14 +341,26 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
         </TooltipProvider>
       </div>
 
+      {/* Lock Indicator */}
+      {lockedBy && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 bg-amber-500 text-white text-[8px] font-bold uppercase tracking-tighter px-3 py-1 rounded-full z-60 shadow-[0_0_15px_rgba(245,158,11,0.5)] flex items-center gap-1.5 animate-in fade-in zoom-in duration-300">
+          <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />
+          Locked by {lockedBy.name}
+        </div>
+      )}
+
       {/* Master Content Area */}
-      <div className="flex-1 relative min-h-0 bg-black/5 flex flex-col">
-        {isEditing ? (
+      <div
+        className={`flex-1 relative min-h-0 bg-black/5 flex flex-col ${lockedBy ? 'opacity-60 grayscale-[0.5]' : ''}`}
+      >
+        {isEditing && !lockedBy ? (
           <textarea
             ref={textareaRef}
             value={content}
             onChange={handleTextChange}
             onKeyDown={handleKeyDown}
+            onFocus={onFocus}
+            onBlur={onBlur}
             placeholder={placeholder}
             autoFocus
             className="flex-1 w-full bg-transparent p-6 resize-none focus:outline-none focus:ring-0 text-[14px] leading-relaxed font-mono selection:bg-[#6155f5]/30 scrollbar-hide text-foreground/90 fokera-editor-textarea"

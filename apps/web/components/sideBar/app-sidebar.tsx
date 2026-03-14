@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -909,7 +910,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     }}
                   >
                     <Brain className="h-4 w-4 text-[#6155f5]" />
-                    <span className="truncate">Thoughts Board</span>
+                    <span className="truncate">Team Thoughts</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                {/* Personal Thoughts Board Link */}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={searchParams.get('view') === 'personal-thoughts'}
+                    className="rounded"
+                    onClick={() => {
+                      const params = buildCurrentSearchParams(searchParams);
+                      params.set('view', 'personal-thoughts');
+                      router.push(`?${params.toString()}`);
+                    }}
+                  >
+                    <Zap className="h-4 w-4 text-[#6155f5]" />
+                    <span className="truncate">Personal Thoughts</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
 

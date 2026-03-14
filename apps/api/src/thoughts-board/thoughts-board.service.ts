@@ -1,6 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
-import { ThoughtsBoard } from '@prisma/client';
+import {
+  ThoughtsBoard,
+  BoardType,
+  ThoughtBubble,
+  Prisma,
+} from '@prisma/client';
 import { RedStringInput } from './dto/red-string.input.js';
 
 @Injectable()
@@ -10,14 +19,175 @@ export class ThoughtsBoardService {
   async getOrCreateBoard(projectId: string): Promise<ThoughtsBoard> {
     const existing = await this.prisma.thoughtsBoard.findUnique({
       where: { projectId },
-      include: { fokeras: true, bubbles: true },
     });
     if (existing) return existing;
 
     return this.prisma.thoughtsBoard.create({
-      data: { projectId },
+      data: {
+        projectId,
+        type: BoardType.TEAM,
+      },
+    });
+  }
+
+  async getOrCreatePersonalBoard(userId: string): Promise<ThoughtsBoard> {
+    const existing = await this.prisma.thoughtsBoard.findFirst({
+      where: { userId, type: BoardType.PERSONAL },
+    });
+    if (existing) return existing;
+
+    return this.prisma.thoughtsBoard.create({
+      data: {
+        userId,
+        type: BoardType.PERSONAL,
+      },
+    });
+  }
+
+  async findByShareToken(shareToken: string): Promise<ThoughtsBoard | null> {
+    const board = await this.prisma.thoughtsBoard.findUnique({
+      where: { shareToken },
+    });
+    if (!board || !board.isPublic) return null;
+    return board;
+  }
+
+  async toggleBoardPublic(
+    boardId: string,
+    userId: string,
+    isPublic: boolean,
+  ): Promise<ThoughtsBoard> {
+    const board = await this.prisma.thoughtsBoard.findUnique({
+      where: { id: boardId },
+    });
+    if (!board) throw new NotFoundException('Board not found');
+    if (board.userId !== userId)
+      throw new ForbiddenException('Only the owner can share this board');
+
+    return this.prisma.thoughtsBoard.update({
+      where: { id: boardId },
+      data: { isPublic },
+    });
+  }
+
+  async importFromPersonalBoard(
+    userId: string,
+    targetProjectId: string,
+  ): Promise<ThoughtsBoard> {
+    const personalBoard = await this.prisma.thoughtsBoard.findFirst({
+      where: { userId, type: BoardType.PERSONAL },
       include: { fokeras: true, bubbles: true },
     });
+
+    if (!personalBoard) throw new NotFoundException('Personal board not found');
+
+    const targetBoard = await this.getOrCreateBoard(targetProjectId);
+
+    // Deep copy personal board content to target board
+    await this.prisma.$transaction(async (tx) => {
+      // 1. Create mapping for old IDs to new IDs
+      const bubbleMap = new Map<string, string>();
+      const fokeraMap = new Map<string, string>();
+
+      // 2. Fetch current strings from target board to merge
+      const currentTargetBoard = await tx.thoughtsBoard.findUnique({
+        where: { id: targetBoard.id },
+        select: { strings: true },
+      });
+      const existingStrings =
+        (currentTargetBoard?.strings as unknown as RedStringInput[]) || [];
+
+      // 3. Clone Bubbles (handle hierarchy)
+      const sortedBubbles = this.sortBubblesByHierarchy(
+        personalBoard.bubbles as ThoughtBubble[],
+      );
+      for (const bubble of sortedBubbles) {
+        const newBubble = await tx.thoughtBubble.create({
+          data: {
+            thoughtsBoardId: targetBoard.id,
+            label: bubble.label,
+            color: bubble.color,
+            positionX: bubble.positionX,
+            positionY: bubble.positionY,
+            width: bubble.width,
+            height: bubble.height,
+            thoughtBubbleId: bubble.thoughtBubbleId
+              ? (bubbleMap.get(bubble.thoughtBubbleId as string) ?? null)
+              : null,
+          },
+        });
+        bubbleMap.set(bubble.id as string, newBubble.id);
+      }
+
+      // 4. Clone Fokeras
+      for (const fokera of personalBoard.fokeras) {
+        const newFokera = await tx.fokera.create({
+          data: {
+            thoughtsBoardId: targetBoard.id,
+            name: fokera.name,
+            content: fokera.content as Prisma.InputJsonValue,
+            positionX: fokera.positionX,
+            positionY: fokera.positionY,
+            width: fokera.width,
+            height: fokera.height,
+            color: fokera.color,
+            thoughtBubbleId: fokera.thoughtBubbleId
+              ? (bubbleMap.get(fokera.thoughtBubbleId as string) ?? null)
+              : null,
+          },
+        });
+        fokeraMap.set(fokera.id as string, newFokera.id);
+      }
+
+      // 5. Update strings (edges) with new Fokera IDs and merge with existing
+      const oldStrings =
+        (personalBoard.strings as unknown as RedStringInput[]) || [];
+      const newStrings = oldStrings
+        .map((s) => {
+          const fromId = s.fromFokeraId ? fokeraMap.get(s.fromFokeraId) : null;
+          const toId = s.toFokeraId ? fokeraMap.get(s.toFokeraId) : null;
+
+          if (!fromId || !toId) return null;
+
+          return {
+            ...s,
+            id: `edge-${fromId}-${toId}`,
+            fromFokeraId: fromId,
+            toFokeraId: toId,
+          };
+        })
+        .filter((s): s is NonNullable<typeof s> => s !== null);
+
+      const mergedStrings = [...existingStrings, ...newStrings];
+
+      await tx.thoughtsBoard.update({
+        where: { id: targetBoard.id },
+        data: { strings: mergedStrings as unknown as Prisma.InputJsonValue },
+      });
+    });
+
+    return (await this.prisma.thoughtsBoard.findUnique({
+      where: { id: targetBoard.id },
+      include: { fokeras: true, bubbles: true },
+    })) as ThoughtsBoard;
+  }
+
+  private sortBubblesByHierarchy(bubbles: ThoughtBubble[]): ThoughtBubble[] {
+    const sorted: ThoughtBubble[] = [];
+    const visited = new Set<string>();
+    const map = new Map<string, ThoughtBubble>(bubbles.map((b) => [b.id, b]));
+
+    const visit = (id: string) => {
+      if (visited.has(id)) return;
+      const b = map.get(id);
+      if (!b) return;
+      if (b.thoughtBubbleId) visit(b.thoughtBubbleId);
+      visited.add(id);
+      sorted.push(b);
+    };
+
+    bubbles.forEach((b) => visit(b.id));
+    return sorted;
   }
 
   async getBoardByProject(projectId: string): Promise<ThoughtsBoard | null> {
@@ -27,10 +197,13 @@ export class ThoughtsBoardService {
     });
   }
 
-  async updateStrings(boardId: string, strings: RedStringInput[]): Promise<ThoughtsBoard> {
+  async updateStrings(
+    boardId: string,
+    strings: RedStringInput[],
+  ): Promise<ThoughtsBoard> {
     return this.prisma.thoughtsBoard.update({
       where: { id: boardId },
-      data: { strings: strings as any },
+      data: { strings: strings as unknown as Prisma.InputJsonValue },
       include: { fokeras: true, bubbles: true },
     });
   }
@@ -38,7 +211,9 @@ export class ThoughtsBoardService {
   async clearBoard(boardId: string): Promise<boolean> {
     await this.prisma.$transaction([
       this.prisma.fokera.deleteMany({ where: { thoughtsBoardId: boardId } }),
-      this.prisma.thoughtBubble.deleteMany({ where: { thoughtsBoardId: boardId } }),
+      this.prisma.thoughtBubble.deleteMany({
+        where: { thoughtsBoardId: boardId },
+      }),
       this.prisma.thoughtsBoard.update({
         where: { id: boardId },
         data: { strings: [] },

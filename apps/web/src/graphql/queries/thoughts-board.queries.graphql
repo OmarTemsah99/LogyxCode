@@ -1,7 +1,42 @@
-query ThoughtsBoard($projectId: ID!) {
-  thoughtsBoard(projectId: $projectId) {
+query ThoughtsBoard($projectId: ID, $shareToken: String) {
+  thoughtsBoard(projectId: $projectId, shareToken: $shareToken) {
     id
     projectId
+    type
+    isPublic
+    shareToken
+    strings
+    updatedAt
+    fokeras {
+      id
+      content
+      positionX
+      positionY
+      width
+      height
+      color
+      name
+      thoughtBubbleId
+    }
+    bubbles {
+      id
+      label
+      color
+      positionX
+      positionY
+      width
+      height
+      thoughtBubbleId
+    }
+  }
+}
+
+query PersonalThoughtsBoard {
+  personalThoughtsBoard {
+    id
+    type
+    isPublic
+    shareToken
     strings
     updatedAt
     fokeras {

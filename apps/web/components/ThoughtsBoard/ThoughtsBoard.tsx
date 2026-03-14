@@ -9,14 +9,19 @@ import {
   DeleteFokerasDocument,
   DeleteThoughtBubbleDocument,
   DeleteThoughtBubblesDocument,
+  PersonalThoughtsBoardDocument,
   RedStringInput,
   ThoughtsBoardDocument,
   ThoughtsBoardQuery,
+  PersonalThoughtsBoardQuery,
   UpdateBoardStringsDocument,
   UpdateFokeraPositionDocument,
   UpdateFokeraSizeDocument,
   UpdateThoughtBubblePositionDocument,
   UpdateThoughtBubbleSizeDocument,
+  ToggleBoardPublicDocument,
+  ImportFromPersonalBoardDocument,
+  LockState,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
@@ -25,8 +30,10 @@ import {
   SquareDashedMousePointer,
   Trash2,
   Zap,
+  Share2,
+  Import,
 } from 'lucide-react';
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import ReactFlow, {
   Background,
@@ -44,6 +51,7 @@ import ReactFlow, {
   useEdgesState,
   useNodesState,
 } from 'reactflow';
+import { usePresence } from '@/hooks/usePresence';
 import { SelectionMode } from 'reactflow';
 import 'reactflow/dist/style.css';
 import './ThoughtsBoard.css';
@@ -75,18 +83,101 @@ const edgeTypes = {
   smoothstep: SmoothStepEdge,
 };
 
-export const ThoughtsBoard = ({ projectId }: { projectId: string }) => {
+export const ThoughtsBoard = ({
+  projectId,
+  shareToken,
+}: {
+  projectId?: string;
+  shareToken?: string;
+}) => {
+  const isPersonal = !projectId && !shareToken;
+  const variables = { projectId, shareToken };
+
+  const { data: personalData, loading: personalLoading } = useQuery(
+    PersonalThoughtsBoardDocument,
+    {
+      skip: !isPersonal,
+    },
+  );
+  const { data: teamData, loading: teamLoading } = useQuery(
+    ThoughtsBoardDocument,
+    {
+      variables: variables as { projectId?: string; shareToken?: string },
+      skip: isPersonal,
+    },
+  );
+
+  const data = isPersonal
+    ? (personalData as PersonalThoughtsBoardQuery | undefined)
+    : (teamData as ThoughtsBoardQuery | undefined);
+  const loading = isPersonal ? personalLoading : teamLoading;
+
+  const boardData = useMemo((): BoardData | undefined => {
+    if (!data) return undefined;
+    if (isPersonal) {
+      return (data as unknown as PersonalThoughtsBoardQuery)
+        .personalThoughtsBoard;
+    }
+    return (data as unknown as ThoughtsBoardQuery).thoughtsBoard;
+  }, [data, isPersonal]);
+
+  const { locks, updatePresenceWithBlock } = usePresence(boardData?.id || '');
+
   return (
     <ReactFlowProvider>
-      <ThoughtsBoardInner projectId={projectId} />
+      <ThoughtsBoardInner
+        projectId={projectId}
+        shareToken={shareToken}
+        isPersonal={isPersonal}
+        data={data as ThoughtsBoardQuery | PersonalThoughtsBoardQuery}
+        loading={loading}
+        locks={locks}
+        updatePresenceWithBlock={updatePresenceWithBlock}
+      />
     </ReactFlowProvider>
   );
 };
 
-const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
-  const { data, loading } = useQuery(ThoughtsBoardDocument, {
-    variables: { projectId },
-  });
+type BoardData = NonNullable<
+  | ThoughtsBoardQuery['thoughtsBoard']
+  | PersonalThoughtsBoardQuery['personalThoughtsBoard']
+>;
+
+interface ThoughtsBoardInnerProps {
+  projectId?: string;
+  shareToken?: string;
+  isPersonal: boolean;
+  data: ThoughtsBoardQuery | PersonalThoughtsBoardQuery | undefined;
+  loading: boolean;
+  locks: Omit<LockState, '__typename'>[];
+  updatePresenceWithBlock: (blockId: string) => void;
+}
+
+const ThoughtsBoardInner = ({
+  projectId,
+  shareToken,
+  isPersonal,
+  data,
+  loading,
+  locks,
+  updatePresenceWithBlock,
+}: ThoughtsBoardInnerProps) => {
+  const query = isPersonal
+    ? PersonalThoughtsBoardDocument
+    : ThoughtsBoardDocument;
+  const variables = useMemo(
+    () => ({
+      projectId,
+      shareToken,
+    }),
+    [projectId, shareToken],
+  );
+
+  const boardData: BoardData | undefined = isPersonal
+    ? (data as PersonalThoughtsBoardQuery | undefined)?.personalThoughtsBoard
+    : (data as ThoughtsBoardQuery | undefined)?.thoughtsBoard;
+
+  const refetchQueries = [{ query, variables: isPersonal ? {} : variables }];
 
   const [updateFokeraPosition] = useMutation(UpdateFokeraPositionDocument);
   const [updateBubblePosition] = useMutation(
@@ -95,71 +186,84 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   const [updateBubbleSize] = useMutation(UpdateThoughtBubbleSizeDocument);
   const [updateFokeraSize] = useMutation(UpdateFokeraSizeDocument);
   const [updateStrings] = useMutation(UpdateBoardStringsDocument);
+
+  const [toggleBoardPublic] = useMutation(ToggleBoardPublicDocument, {
+    refetchQueries,
+  });
+  const [importFromPersonal] = useMutation(ImportFromPersonalBoardDocument, {
+    refetchQueries,
+    onCompleted() {
+      toast.success('Imported from personal board');
+    },
+  });
+
   const [clearBoard] = useMutation(ClearBoardDocument, {
-    refetchQueries: [
-      { query: ThoughtsBoardDocument, variables: { projectId } },
-    ],
+    refetchQueries,
     onCompleted() {
       toast.success('Board cleared');
     },
   });
+
   const [deleteFokeras] = useMutation(DeleteFokerasDocument, {
-    refetchQueries: [
-      { query: ThoughtsBoardDocument, variables: { projectId } },
-    ],
+    refetchQueries,
     onCompleted() {
       toast.success('Selected fokeras deleted');
     },
   });
+
   const [deleteThoughtBubbles] = useMutation(DeleteThoughtBubblesDocument, {
-    refetchQueries: [
-      { query: ThoughtsBoardDocument, variables: { projectId } },
-    ],
+    refetchQueries,
     onCompleted() {
       toast.success('Selected thought bubbles deleted');
     },
   });
+
   const [createFokera, { loading: isCreatingFokera }] = useMutation(
     CreateFokeraDocument,
     {
       update(cache, { data: mutationData }) {
         const newFokera = mutationData?.createFokera;
-        if (!newFokera) return;
+        if (!newFokera || !boardData?.id) return;
 
-        const existing = cache.readQuery<ThoughtsBoardQuery>({
-          query: ThoughtsBoardDocument,
-          variables: { projectId },
-        });
-
-        if (existing?.thoughtsBoard) {
-          cache.writeQuery({
-            query: ThoughtsBoardDocument,
-            variables: { projectId },
-            data: {
-              thoughtsBoard: {
-                ...existing.thoughtsBoard,
-                fokeras: [...existing.thoughtsBoard.fokeras, newFokera],
-              },
-            },
+        if (isPersonal) {
+          const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
           });
+          if (existing?.personalThoughtsBoard) {
+            cache.writeQuery<PersonalThoughtsBoardQuery>({
+              query: PersonalThoughtsBoardDocument,
+              variables: {},
+              data: {
+                personalThoughtsBoard: {
+                  ...existing.personalThoughtsBoard,
+                  fokeras: [
+                    ...existing.personalThoughtsBoard.fokeras,
+                    newFokera,
+                  ],
+                },
+              },
+            });
+          }
+        } else {
+          const existing = cache.readQuery<ThoughtsBoardQuery>({
+            query: ThoughtsBoardDocument,
+            variables,
+          });
+          if (existing?.thoughtsBoard) {
+            cache.writeQuery<ThoughtsBoardQuery>({
+              query: ThoughtsBoardDocument,
+              variables,
+              data: {
+                thoughtsBoard: {
+                  ...existing.thoughtsBoard,
+                  fokeras: [...existing.thoughtsBoard.fokeras, newFokera],
+                },
+              },
+            });
+          }
         }
       },
-      optimisticResponse: (vars) => ({
-        createFokera: {
-          __typename: 'Fokera' as const,
-          id: `temp-${Math.random()}`,
-          content: '',
-          positionX: vars.positionX,
-          positionY: vars.positionY,
-          width: 300,
-          height: 150,
-          color: '#6155f5',
-          name: vars.name ?? null,
-          thoughtBubbleId: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      }),
       onCompleted(mutationData) {
         toast.success('Fokera created');
         if (mutationData?.createFokera?.id) {
@@ -174,41 +278,47 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     {
       update(cache, { data: mutationData }) {
         const newBubble = mutationData?.createThoughtBubble;
-        if (!newBubble) return;
+        if (!newBubble || !boardData?.id) return;
 
-        const existing = cache.readQuery<ThoughtsBoardQuery>({
-          query: ThoughtsBoardDocument,
-          variables: { projectId },
-        });
-
-        if (existing?.thoughtsBoard) {
-          cache.writeQuery({
-            query: ThoughtsBoardDocument,
-            variables: { projectId },
-            data: {
-              thoughtsBoard: {
-                ...existing.thoughtsBoard,
-                bubbles: [...existing.thoughtsBoard.bubbles, newBubble],
-              },
-            },
+        if (isPersonal) {
+          const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
           });
+          if (existing?.personalThoughtsBoard) {
+            cache.writeQuery<PersonalThoughtsBoardQuery>({
+              query: PersonalThoughtsBoardDocument,
+              variables: {},
+              data: {
+                personalThoughtsBoard: {
+                  ...existing.personalThoughtsBoard,
+                  bubbles: [
+                    ...existing.personalThoughtsBoard.bubbles,
+                    newBubble,
+                  ],
+                },
+              },
+            });
+          }
+        } else {
+          const existing = cache.readQuery<ThoughtsBoardQuery>({
+            query: ThoughtsBoardDocument,
+            variables,
+          });
+          if (existing?.thoughtsBoard) {
+            cache.writeQuery<ThoughtsBoardQuery>({
+              query: ThoughtsBoardDocument,
+              variables,
+              data: {
+                thoughtsBoard: {
+                  ...existing.thoughtsBoard,
+                  bubbles: [...existing.thoughtsBoard.bubbles, newBubble],
+                },
+              },
+            });
+          }
         }
       },
-      optimisticResponse: (vars) => ({
-        createThoughtBubble: {
-          __typename: 'ThoughtBubble' as const,
-          id: `temp-${Math.random()}`,
-          label: vars.label ?? null,
-          color: '#6155f5',
-          positionX: vars.positionX,
-          positionY: vars.positionY,
-          width: 600,
-          height: 500,
-          thoughtBubbleId: null,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      }),
       onCompleted() {
         toast.success('Thought Bubble created');
       },
@@ -217,30 +327,49 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   const [deleteFokera] = useMutation(DeleteFokeraDocument, {
     update(cache, _data, { variables }) {
-      const existing = cache.readQuery<ThoughtsBoardQuery>({
-        query: ThoughtsBoardDocument,
-        variables: { projectId },
-      });
-
-      if (existing?.thoughtsBoard) {
-        cache.writeQuery({
-          query: ThoughtsBoardDocument,
-          variables: { projectId },
-          data: {
-            thoughtsBoard: {
-              ...existing.thoughtsBoard,
-              fokeras: existing.thoughtsBoard.fokeras.filter(
-                (f) => f.id !== variables?.id,
-              ),
-              strings: variables?.strings,
-            },
-          },
+      if (!boardData?.id) return;
+      if (isPersonal) {
+        const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+          query: PersonalThoughtsBoardDocument,
+          variables: {},
         });
+        if (existing?.personalThoughtsBoard) {
+          cache.writeQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
+            data: {
+              personalThoughtsBoard: {
+                ...existing.personalThoughtsBoard,
+                fokeras: existing.personalThoughtsBoard.fokeras.filter(
+                  (f) => f.id !== variables?.id,
+                ),
+                strings: variables?.strings as RedStringInput[],
+              },
+            },
+          });
+        }
+      } else {
+        const existing = cache.readQuery<ThoughtsBoardQuery>({
+          query: ThoughtsBoardDocument,
+          variables,
+        });
+        if (existing?.thoughtsBoard) {
+          cache.writeQuery<ThoughtsBoardQuery>({
+            query: ThoughtsBoardDocument,
+            variables,
+            data: {
+              thoughtsBoard: {
+                ...existing.thoughtsBoard,
+                fokeras: existing.thoughtsBoard.fokeras.filter(
+                  (f) => f.id !== variables?.id,
+                ),
+                strings: variables?.strings as RedStringInput[],
+              },
+            },
+          });
+        }
       }
     },
-    optimisticResponse: () => ({
-      deleteFokera: true,
-    }),
     onCompleted() {
       toast.success('Fokera deleted');
     },
@@ -248,39 +377,65 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   const [deleteBubble] = useMutation(DeleteThoughtBubbleDocument, {
     update(cache, _data, { variables }) {
-      const existing = cache.readQuery<ThoughtsBoardQuery>({
-        query: ThoughtsBoardDocument,
-        variables: { projectId },
-      });
-
-      if (existing?.thoughtsBoard) {
-        cache.writeQuery({
-          query: ThoughtsBoardDocument,
-          variables: { projectId },
-          data: {
-            thoughtsBoard: {
-              ...existing.thoughtsBoard,
-              // Release children and nested bubbles
-              fokeras: existing.thoughtsBoard.fokeras.map((f) =>
-                f.thoughtBubbleId === variables?.id
-                  ? { ...f, thoughtBubbleId: null }
-                  : f,
-              ),
-              bubbles: existing.thoughtsBoard.bubbles
-                .filter((b) => b.id !== variables?.id)
-                .map((b) =>
-                  b.thoughtBubbleId === variables?.id
-                    ? { ...b, thoughtBubbleId: null }
-                    : b,
-                ),
-            },
-          },
+      if (!boardData?.id) return;
+      if (isPersonal) {
+        const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
+          query: PersonalThoughtsBoardDocument,
+          variables: {},
         });
+        if (existing?.personalThoughtsBoard) {
+          cache.writeQuery<PersonalThoughtsBoardQuery>({
+            query: PersonalThoughtsBoardDocument,
+            variables: {},
+            data: {
+              personalThoughtsBoard: {
+                ...existing.personalThoughtsBoard,
+                fokeras: existing.personalThoughtsBoard.fokeras.map((f) =>
+                  f.thoughtBubbleId === variables?.id
+                    ? { ...f, thoughtBubbleId: null }
+                    : f,
+                ),
+                bubbles: existing.personalThoughtsBoard.bubbles
+                  .filter((b) => b.id !== variables?.id)
+                  .map((b) =>
+                    b.thoughtBubbleId === variables?.id
+                      ? { ...b, thoughtBubbleId: null }
+                      : b,
+                  ),
+              },
+            },
+          });
+        }
+      } else {
+        const existing = cache.readQuery<ThoughtsBoardQuery>({
+          query: ThoughtsBoardDocument,
+          variables,
+        });
+        if (existing?.thoughtsBoard) {
+          cache.writeQuery<ThoughtsBoardQuery>({
+            query: ThoughtsBoardDocument,
+            variables,
+            data: {
+              thoughtsBoard: {
+                ...existing.thoughtsBoard,
+                fokeras: existing.thoughtsBoard.fokeras.map((f) =>
+                  f.thoughtBubbleId === variables?.id
+                    ? { ...f, thoughtBubbleId: null }
+                    : f,
+                ),
+                bubbles: existing.thoughtsBoard.bubbles
+                  .filter((b) => b.id !== variables?.id)
+                  .map((b) =>
+                    b.thoughtBubbleId === variables?.id
+                      ? { ...b, thoughtBubbleId: null }
+                      : b,
+                  ),
+              },
+            },
+          });
+        }
       }
     },
-    optimisticResponse: () => ({
-      deleteThoughtBubble: true,
-    }),
     onCompleted() {
       toast.success('Thought Bubble deleted');
     },
@@ -316,7 +471,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
       const width = type === 'fokera' ? 400 : 600;
       const height = type === 'fokera' ? 300 : 500;
 
-      // Start at a reasonable center point or random
       let x = Math.random() * 500;
       let y = Math.random() * 500;
 
@@ -338,7 +492,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         });
       };
 
-      // Try a few times to find an empty spot
       for (let i = 0; i < 50; i++) {
         if (!isOccupied(x, y)) return { x, y };
         x = Math.random() * 1000;
@@ -351,34 +504,34 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
   );
 
   const handleAddFokera = useCallback(async () => {
-    if (!data?.thoughtsBoard?.id) return;
+    if (!boardData?.id) return;
 
     const pos = findEmptySpace('fokera');
 
     await createFokera({
       variables: {
-        thoughtsBoardId: data.thoughtsBoard.id,
+        thoughtsBoardId: boardData.id,
         positionX: pos.x,
         positionY: pos.y,
         name: 'FOKERA',
       },
     });
-  }, [data, createFokera, findEmptySpace]);
+  }, [boardData, createFokera, findEmptySpace]);
 
   const handleAddBubble = useCallback(async () => {
-    if (!data?.thoughtsBoard?.id) return;
+    if (!boardData?.id) return;
 
     const pos = findEmptySpace('bubble');
 
     await createBubble({
       variables: {
-        thoughtsBoardId: data.thoughtsBoard.id,
+        thoughtsBoardId: boardData.id,
         positionX: pos.x,
         positionY: pos.y,
         label: 'BUBBLE',
       },
     });
-  }, [data, createBubble, findEmptySpace]);
+  }, [boardData, createBubble, findEmptySpace]);
 
   const addFokeraRef = React.useRef(handleAddFokera);
   const addBubbleRef = React.useRef(handleAddBubble);
@@ -390,16 +543,11 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Detect N key
       const isN = e.key.toLowerCase() === 'n' || e.code === 'KeyN';
-
-      // Fokera: Alt + N
-      // Bubble: Ctrl + Alt + N (or Cmd + Alt + N)
       const isAltN = e.altKey && !e.ctrlKey && !e.metaKey && isN;
       const isCtrlAltN = e.altKey && (e.ctrlKey || e.metaKey) && isN;
 
       if (isAltN || isCtrlAltN) {
-        // First check if we should allow it (user typing)
         const target = e.target as HTMLElement;
         if (
           target.tagName === 'INPUT' ||
@@ -410,7 +558,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           return;
         }
 
-        // It's for us. Stop it immediately and prevent browser default.
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -434,11 +581,9 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
   const handleDeleteFokera = useCallback(
     async (id: string) => {
-      if (!data?.thoughtsBoard?.id) return;
+      if (!boardData?.id) return;
 
-      // Filter out strings connected to this fokera
-      const currentStrings =
-        (data.thoughtsBoard.strings as RedStringInput[]) || [];
+      const currentStrings = (boardData.strings as RedStringInput[]) || [];
       const updatedStrings = currentStrings.filter(
         (s) => s.fromFokeraId !== id && s.toFokeraId !== id,
       );
@@ -446,20 +591,19 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
       await deleteFokera({
         variables: {
           id,
-          boardId: data.thoughtsBoard.id,
+          boardId: boardData.id,
           strings: updatedStrings,
         },
       });
     },
-    [data, deleteFokera],
+    [boardData, deleteFokera],
   );
 
   const handleDeleteString = useCallback(
     async (stringId: string) => {
-      if (!data?.thoughtsBoard?.id) return;
+      if (!boardData?.id) return;
 
-      const currentStrings =
-        (data.thoughtsBoard.strings as RedStringInput[]) || [];
+      const currentStrings = (boardData.strings as RedStringInput[]) || [];
       const updatedStrings = currentStrings
         .filter((s) => s.id !== stringId)
         .map((s) => ({
@@ -472,44 +616,45 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
       await updateStrings({
         variables: {
-          boardId: data.thoughtsBoard.id,
+          boardId: boardData.id,
           strings: updatedStrings,
         },
       });
     },
-    [data, updateStrings],
+    [boardData, updateStrings],
   );
 
   const handleDeleteBubble = useCallback(
     async (id: string) => {
-      if (!data?.thoughtsBoard?.id) return;
+      if (!boardData?.id) return;
 
       await deleteBubble({
         variables: {
           id,
-          deleteFokeras: false, // Keep fokeras, just ungroup them
+          deleteFokeras: false,
         },
       });
     },
-    [data, deleteBubble],
+    [boardData, deleteBubble],
   );
 
   const handleClearAll = useCallback(async () => {
-    if (!data?.thoughtsBoard?.id) return;
-    
+    if (!boardData?.id) return;
+
     setConfirmConfig({
       isOpen: true,
       title: 'Clear Board',
-      description: 'Are you sure you want to clear the entire board? This action is permanent and cannot be undone.',
+      description:
+        'Are you sure you want to clear the entire board? This action is permanent and cannot be undone.',
       confirmText: 'Clear Everything',
       onConfirm: async () => {
-        await clearBoard({ variables: { boardId: data.thoughtsBoard!.id } });
+        await clearBoard({ variables: { boardId: boardData!.id } });
       },
     });
-  }, [data, clearBoard]);
+  }, [boardData, clearBoard]);
 
   const handleDeleteSelected = useCallback(async () => {
-    if (!data?.thoughtsBoard?.id) return;
+    if (!boardData?.id) return;
 
     const selectedNodes = nodes.filter((n) => n.selected);
     if (selectedNodes.length === 0) return;
@@ -530,9 +675,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           .filter(Boolean) as string[];
 
         if (fokeraIds.length > 0) {
-          // Filter out strings connected to these fokeras
-          const currentStrings =
-            (data.thoughtsBoard!.strings as RedStringInput[]) || [];
+          const currentStrings = (boardData!.strings as RedStringInput[]) || [];
           const updatedStrings: RedStringInput[] = currentStrings
             .filter(
               (s) =>
@@ -550,7 +693,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           await deleteFokeras({
             variables: {
               ids: fokeraIds,
-              boardId: data.thoughtsBoard!.id,
+              boardId: boardData!.id,
               strings: updatedStrings,
             },
           });
@@ -566,13 +709,13 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         }
       },
     });
-  }, [data, nodes, deleteFokeras, deleteThoughtBubbles]);
+  }, [boardData, nodes, deleteFokeras, deleteThoughtBubbles]);
 
   useEffect(() => {
-    if (data?.thoughtsBoard) {
-      const board = data.thoughtsBoard;
+    if (boardData) {
+      const board = boardData;
 
-      const fokeraNodes = board.fokeras.map((f) => ({
+      const fokeraNodes = (board.fokeras || []).map((f) => ({
         id: `fokera-${f.id}`,
         type: 'fokera',
         position: { x: f.positionX, y: f.positionY },
@@ -581,21 +724,24 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           : undefined,
         data: {
           ...f,
+          locks,
+          updatePresenceWithBlock,
           thoughtsBoard: board,
           isNew: justCreatedNodeId === `fokera-${f.id}`,
           onDelete: () => handleDeleteFokera(f.id),
-          onResizeEnd: ((_event, params) => {
+          onResizeEnd: ((_e: unknown, _p: unknown, _elem: unknown) => {
+            const el = _elem as HTMLElement;
             updateFokeraSize({
               variables: {
                 id: f.id,
-                width: params.width,
-                height: params.height,
+                width: el.clientWidth,
+                height: el.clientHeight,
               },
             });
-          }) as OnResizeEnd,
+          }) as unknown as OnResizeEnd,
         },
         style: { width: f.width, height: f.height },
-        zIndex: 10,
+        zIndex: f.id === justCreatedNodeId ? 1000 : 1,
         dragHandle: `.fokera-handle-${f.id}`,
       }));
 
@@ -609,33 +755,29 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         data: {
           ...b,
           onDelete: () => handleDeleteBubble(b.id),
-          onResizeEnd: ((_event, params) => {
+          onResizeEnd: ((_event: unknown, params: unknown) => {
+            const p = params as { width: number; height: number };
             updateBubbleSize({
               variables: {
                 id: b.id,
-                width: params.width,
-                height: params.height,
+                width: p.width,
+                height: p.height,
               },
             });
-          }) as OnResizeEnd,
+          }) as unknown as OnResizeEnd,
         },
         style: { width: b.width, height: b.height },
         zIndex: b.thoughtBubbleId ? 5 : 1,
         dragHandle: `.bubble-handle-${b.id}`,
       }));
 
-      // Use functional update to avoid overwriting positions that are being updated locally
       setNodes((prevNodes) => {
         const newNodes = [...bubbleNodes, ...fokeraNodes];
 
         return newNodes.map((newNode) => {
           const prevNode = prevNodes.find((n) => n.id === newNode.id);
           if (!prevNode) return newNode;
-
-          // If the node is currently being dragged, keep the local version
           if (prevNode.dragging) return prevNode;
-
-          // Ensure selected nodes stay on top
           const finalZIndex = prevNode.selected ? 1000 : newNode.zIndex;
 
           return {
@@ -646,7 +788,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         });
       });
 
-      // Map strings to edges
       const stringEdges = ((board.strings as RedStringInput[]) || []).map(
         (s) => ({
           id: s.id,
@@ -663,7 +804,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
       setEdges(stringEdges);
     }
   }, [
-    data,
+    boardData,
     setNodes,
     setEdges,
     updateBubbleSize,
@@ -672,6 +813,8 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     handleDeleteString,
     handleDeleteBubble,
     justCreatedNodeId,
+    locks,
+    updatePresenceWithBlock,
   ]);
 
   const onNodeDragStop = useCallback(
@@ -682,7 +825,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
       if (node.id.startsWith('fokera-') || node.id.startsWith('bubble-')) {
         const isFokera = node.id.startsWith('fokera-');
 
-        // Recursive helper to get the absolute position of any node
         const getAbsolutePos = (n: Node): { x: number; y: number } => {
           const pos = n.position || { x: 0, y: 0 };
           if (!n.parentNode) return pos;
@@ -697,7 +839,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
 
         const absolutePos = getAbsolutePos(node);
 
-        // Find all overlapping bubbles (excluding itself)
         const possibleParents = nodes
           .filter((n) => n.type === 'bubble' && node.id !== n.id)
           .map((n) => ({
@@ -716,7 +857,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           )
           .sort((a, b) => a.area - b.area);
 
-        // Pick the innermost bubble (smallest area)
         const firstParent =
           possibleParents.length > 0 ? possibleParents[0] : null;
         const overlappingBubble = firstParent ? firstParent.node : null;
@@ -728,7 +868,6 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         let finalX = absolutePos.x;
         let finalY = absolutePos.y;
 
-        // If it should have a parent, calculate position relative to that parent
         if (overlappingBubble && firstParent) {
           finalX = absolutePos.x - firstParent.absPos.x;
           finalY = absolutePos.y - firstParent.absPos.y;
@@ -785,7 +924,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
         const fromId = params.source.split('-')[1];
         const toId = params.target.split('-')[1];
 
-        if (!fromId || !toId) return;
+        if (!fromId || !toId || !boardData?.id) return;
 
         const newString = {
           id: `string-${Date.now()}`,
@@ -795,26 +934,54 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
           targetHandle: params.targetHandle,
         };
 
-        const currentStrings =
-          (data?.thoughtsBoard?.strings as RedStringInput[]) || [];
+        const currentStrings = (boardData?.strings as RedStringInput[]) || [];
         updateStrings({
           variables: {
-            boardId: data!.thoughtsBoard.id,
+            boardId: boardData.id,
             strings: [...currentStrings, newString],
           },
         });
       }
     },
-    [data, updateStrings],
+    [boardData, updateStrings],
   );
 
+  const handleShare = useCallback(async () => {
+    if (!boardData?.id) return;
+    const isPublic = !boardData.isPublic;
+    await toggleBoardPublic({
+      variables: { boardId: boardData.id, isPublic },
+    });
+    if (isPublic && boardData.shareToken) {
+      const shareUrl = `${window.location.origin}/share/${boardData.shareToken}`;
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Public link copied to clipboard!');
+    } else {
+      toast.info('Board is now private');
+    }
+  }, [boardData, toggleBoardPublic]);
+
+  const handleImport = useCallback(async () => {
+    if (!projectId) return;
+    setConfirmConfig({
+      isOpen: true,
+      title: 'Import from Personal Board',
+      description:
+        'This will add your personal thoughts to the current team board. Do you want to proceed?',
+      confirmText: 'Import Now',
+      onConfirm: async () => {
+        await importFromPersonal({ variables: { projectId } });
+      },
+    });
+  }, [projectId, importFromPersonal]);
+
   const onConfirmNaming = async (name: string) => {
-    if (!data?.thoughtsBoard?.id) return;
+    if (!boardData?.id) return;
 
     if (namingConfig.type === 'fokera') {
       const { data: result } = await createFokera({
         variables: {
-          thoughtsBoardId: data.thoughtsBoard.id,
+          thoughtsBoardId: boardData.id,
           positionX: Math.random() * 500,
           positionY: Math.random() * 500,
           name: name,
@@ -826,7 +993,7 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     } else {
       await createBubble({
         variables: {
-          thoughtsBoardId: data.thoughtsBoard.id,
+          thoughtsBoardId: boardData.id,
           positionX: Math.random() * 200,
           positionY: Math.random() * 200,
           label: name,
@@ -836,13 +1003,15 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
     setNamingConfig({ ...namingConfig, isOpen: false });
   };
 
-  if (loading && !data?.thoughtsBoard)
+  if (loading && !boardData)
     return <LogyxLoader isLoading={loading} fullScreen={false} />;
+
+  const isReadOnly = !!shareToken && !isPersonal;
 
   return (
     <div className="w-full h-full relative">
       <ContextMenu>
-        <ContextMenuTrigger className="w-full h-full">
+        <ContextMenuTrigger className="w-full h-full" disabled={isReadOnly}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -865,6 +1034,9 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
             }
             minZoom={0.05}
             maxZoom={4}
+            nodesDraggable={!isReadOnly}
+            nodesConnectable={!isReadOnly}
+            elementsSelectable={true}
             fitView
           >
             <Background
@@ -892,44 +1064,85 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
               className="backdrop-blur-xl"
             />
             <Panel position="top-center" className="flex gap-2 p-4">
-              <Button size="sm" variant="bordered" onClick={handleAddFokera}>
-                <Plus className="mr-2 h-4 w-4" /> Summon Fokera
-              </Button>
-              <Button size="sm" variant="bordered" onClick={handleAddBubble}>
-                <Plus className="mr-2 h-4 w-4" /> Add Bubble
-              </Button>
-              <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
-              <Button
-                size="sm"
-                variant={isSelectorMode ? 'solid' : 'bordered'}
-                onClick={() => setIsSelectorMode(!isSelectorMode)}
-                className={isSelectorMode ? 'bg-[#6155f5] text-white' : ''}
-              >
-                {isSelectorMode ? (
-                  <SquareDashedMousePointer className="mr-2 h-4 w-4" />
-                ) : (
-                  <MousePointer2 className="mr-2 h-4 w-4" />
-                )}
-                {isSelectorMode ? 'Selector Active' : 'Selector'}
-              </Button>
+              {!isReadOnly && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="bordered"
+                    onClick={handleAddFokera}
+                  >
+                    <Plus className="mr-2 h-4 w-4" /> Summon Fokera
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="bordered"
+                    onClick={handleAddBubble}
+                  >
+                    <Plus className="mr-2 h-4 w-4" /> Add Bubble
+                  </Button>
+                  <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
+                  <Button
+                    size="sm"
+                    variant={isSelectorMode ? 'solid' : 'bordered'}
+                    onClick={() => setIsSelectorMode(!isSelectorMode)}
+                    className={isSelectorMode ? 'bg-[#6155f5] text-white' : ''}
+                  >
+                    {isSelectorMode ? (
+                      <SquareDashedMousePointer className="mr-2 h-4 w-4" />
+                    ) : (
+                      <MousePointer2 className="mr-2 h-4 w-4" />
+                    )}
+                    {isSelectorMode ? 'Selector Active' : 'Selector'}
+                  </Button>
+                  <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
+                  {isPersonal && (
+                    <Button
+                      size="sm"
+                      variant={boardData?.isPublic ? 'solid' : 'bordered'}
+                      onClick={handleShare}
+                      className={
+                        boardData?.isPublic ? 'bg-primary text-white' : ''
+                      }
+                    >
+                      <Share2 className="mr-2 h-4 w-4" />
+                      {boardData?.isPublic ? 'Shared' : 'Share'}
+                    </Button>
+                  )}
+                  {!isPersonal && projectId && (
+                    <Button size="sm" variant="bordered" onClick={handleImport}>
+                      <Import className="mr-2 h-4 w-4" /> Import Personal
+                    </Button>
+                  )}
+                </>
+              )}
+              {isReadOnly && (
+                <div className="bg-background/80 backdrop-blur-md px-4 py-2 rounded-full border border-border shadow-xl text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                  <span className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse" />
+                  Read Only Mode
+                </div>
+              )}
             </Panel>
           </ReactFlow>
         </ContextMenuTrigger>
 
         <ContextMenuContent className="w-64 bg-background/80 backdrop-blur-xl border-[#6155f5]/20 shadow-2xl rounded-2xl p-2">
-          <ContextMenuItem
-            onClick={handleAddFokera}
-            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
-          >
-            <Zap className="w-4 h-4" /> Summon Fokera
-          </ContextMenuItem>
-          <ContextMenuItem
-            onClick={handleAddBubble}
-            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
-          >
-            <Plus className="w-4 h-4" /> Add Bubble
-          </ContextMenuItem>
-          <ContextMenuSeparator className="bg-[#6155f5]/10 my-1" />
+          {!isReadOnly && (
+            <>
+              <ContextMenuItem
+                onClick={handleAddFokera}
+                className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
+              >
+                <Zap className="w-4 h-4" /> Summon Fokera
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={handleAddBubble}
+                className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
+              >
+                <Plus className="w-4 h-4" /> Add Bubble
+              </ContextMenuItem>
+              <ContextMenuSeparator className="bg-[#6155f5]/10 my-1" />
+            </>
+          )}
           <ContextMenuItem
             onClick={() => setIsSelectorMode(!isSelectorMode)}
             className={`flex items-center gap-2 font-black uppercase text-[10px] tracking-widest rounded-xl cursor-pointer py-3 transition-all ${isSelectorMode ? 'bg-[#6155f5]/20 text-[#6155f5]' : 'hover:bg-[#6155f5]/10'}`}
@@ -941,21 +1154,25 @@ const ThoughtsBoardInner = ({ projectId }: { projectId: string }) => {
             )}
             {isSelectorMode ? 'Disable Selector' : 'Enable Selector'}
           </ContextMenuItem>
-          <ContextMenuSeparator className="bg-[#6155f5]/10 my-1" />
-          <ContextMenuItem
-            disabled={nodes.filter((n) => n.selected).length === 0}
-            onClick={handleDeleteSelected}
-            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-destructive hover:bg-destructive/10 rounded-xl cursor-pointer py-3 transition-all disabled:opacity-30"
-          >
-            <Trash2 className="w-4 h-4" /> Delete Selected (
-            {nodes.filter((n) => n.selected).length})
-          </ContextMenuItem>
-          <ContextMenuItem
-            onClick={handleClearAll}
-            className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-destructive hover:bg-destructive/10 rounded-xl cursor-pointer py-3 transition-all"
-          >
-            <Trash2 className="w-4 h-4" /> Clear All
-          </ContextMenuItem>
+          {!isReadOnly && (
+            <>
+              <ContextMenuSeparator className="bg-[#6155f5]/10 my-1" />
+              <ContextMenuItem
+                disabled={nodes.filter((n) => n.selected).length === 0}
+                onClick={handleDeleteSelected}
+                className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-destructive hover:bg-destructive/10 rounded-xl cursor-pointer py-3 transition-all disabled:opacity-30"
+              >
+                <Trash2 className="w-4 h-4" /> Delete Selected (
+                {nodes.filter((n) => n.selected).length})
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={handleClearAll}
+                className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-destructive hover:bg-destructive/10 rounded-xl cursor-pointer py-3 transition-all"
+              >
+                <Trash2 className="w-4 h-4" /> Clear All
+              </ContextMenuItem>
+            </>
+          )}
         </ContextMenuContent>
       </ContextMenu>
 

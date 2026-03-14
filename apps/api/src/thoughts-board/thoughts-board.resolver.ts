@@ -8,7 +8,12 @@ import {
   Parent,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard } from '@thallesp/nestjs-better-auth';
+import {
+  AllowAnonymous,
+  AuthGuard,
+  Session,
+} from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
 import { ThoughtsBoard } from './entities/thoughts-board.entity.js';
 import { RedStringInput } from './dto/red-string.input.js';
@@ -23,12 +28,29 @@ export class ThoughtsBoardResolver {
     private readonly prisma: PrismaService,
   ) {}
 
+  @Query(() => ThoughtsBoard)
+  @AllowAnonymous()
   @UseGuards(AuthGuard)
-  @Query(() => ThoughtsBoard, { name: 'thoughtsBoard' })
-  async getThoughtsBoard(
-    @Args('projectId', { type: () => ID }) projectId: string,
+  async thoughtsBoard(
+    @Args('projectId', { type: () => ID, nullable: true }) projectId?: string,
+    @Args('shareToken', { type: () => String, nullable: true }) shareToken?: string,
   ) {
-    return this.thoughtsBoardService.getOrCreateBoard(projectId);
+    if (shareToken) {
+      const board = await this.thoughtsBoardService.findByShareToken(shareToken);
+      if (board) return board;
+    }
+    
+    if (projectId) {
+      return this.thoughtsBoardService.getOrCreateBoard(projectId);
+    }
+
+    throw new Error('Either projectId or shareToken must be provided');
+  }
+
+  @Query(() => ThoughtsBoard)
+  @UseGuards(AuthGuard)
+  async personalThoughtsBoard(@Session() session: UserSession) {
+    return this.thoughtsBoardService.getOrCreatePersonalBoard(session.user.id);
   }
 
   @UseGuards(AuthGuard)
@@ -39,6 +61,25 @@ export class ThoughtsBoardResolver {
     strings: RedStringInput[],
   ) {
     return this.thoughtsBoardService.updateStrings(boardId, strings);
+  }
+
+  @Mutation(() => ThoughtsBoard)
+  @UseGuards(AuthGuard)
+  async toggleBoardPublic(
+    @Args('boardId', { type: () => ID }) boardId: string,
+    @Args('isPublic', { type: () => Boolean }) isPublic: boolean,
+    @Session() session: UserSession,
+  ) {
+    return this.thoughtsBoardService.toggleBoardPublic(boardId, session.user.id, isPublic);
+  }
+
+  @Mutation(() => ThoughtsBoard)
+  @UseGuards(AuthGuard)
+  async importFromPersonalBoard(
+    @Args('projectId', { type: () => ID }) projectId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.thoughtsBoardService.importFromPersonalBoard(session.user.id, projectId);
   }
 
   @UseGuards(AuthGuard)

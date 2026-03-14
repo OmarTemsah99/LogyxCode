@@ -2,6 +2,11 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+enum BoardType {
+  PERSONAL
+  TEAM
+}
+
 type Bookmark {
   createdAt: DateTime!
   document: Document!
@@ -91,6 +96,7 @@ type DocumentGraphNode {
 type DocumentPresenceResult {
   activeUsers: [PresenceState!]!
   lockedBy: String
+  locks: [LockState!]!
 }
 
 type DocumentUpdatedEvent {
@@ -132,6 +138,13 @@ The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://
 """
 scalar JSON
 
+type LockState {
+  blockId: String!
+  lastSeen: DateTime!
+  name: String!
+  userId: ID!
+}
+
 type MemberEntity {
   createdAt: DateTime!
   email: String
@@ -161,6 +174,7 @@ type Mutation {
   """Generate a short-lived one-time token for WebSocket authentication"""
   generateWsToken: String!
   getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!): PresignedUploadResult!
+  importFromPersonalBoard(projectId: ID!): ThoughtsBoard!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   purgeExpiredDocuments: Int!
@@ -183,6 +197,7 @@ type Mutation {
   revokeShareLink(id: String!): Boolean!
   syncDocumentBlocks(input: SyncDocumentBlocksInput!): Document!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
+  toggleBoardPublic(boardId: ID!, isPublic: Boolean!): ThoughtsBoard!
   toggleBookmark(documentId: String!): Boolean!
   updateBoardStrings(boardId: ID!, strings: [RedStringInput!]!): ThoughtsBoard!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
@@ -257,10 +272,11 @@ type Query {
   myOrganizations: [OrganizationEntity!]!
   myProjects(workspaceId: String!): [Project!]!
   organization(id: String!): OrganizationEntity
+  personalThoughtsBoard: ThoughtsBoard!
   project(id: String!): Project!
   projectAttachments(projectId: ID!): [Upload!]!
   publicDocument(shareToken: String!): Document
-  thoughtsBoard(projectId: ID!): ThoughtsBoard!
+  thoughtsBoard(projectId: ID, shareToken: String): ThoughtsBoard!
   user(id: ID!): User!
   users: [User!]!
   workspaceMembers(workspaceId: String!): [MemberEntity!]!
@@ -326,9 +342,13 @@ type ThoughtsBoard {
   bubbles: [ThoughtBubble!]!
   fokeras: [Fokera!]!
   id: ID!
-  projectId: String!
+  isPublic: Boolean!
+  projectId: String
+  shareToken: String
   strings: JSON!
+  type: BoardType!
   updatedAt: DateTime!
+  userId: String
 }
 
 input UpdateDocumentInput {

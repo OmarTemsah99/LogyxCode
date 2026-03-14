@@ -4,6 +4,7 @@ import {
   PresenceChangedDocument,
   UpdatePresenceDocument,
   RemovePresenceDocument,
+  LockState,
 } from '@/src/gql/graphql';
 import { useSession } from '@/lib/auth-client';
 import { PresenceState } from '@/src/gql/graphql';
@@ -27,6 +28,7 @@ export function usePresence(documentId: string) {
     Omit<PresenceState, '__typename'>[]
   >([]);
   const [lockedBy, setLockedBy] = useState<string | null>(null);
+  const [locks, setLocks] = useState<Omit<LockState, '__typename'>[]>([]);
 
   const [updatePresence] = useMutation(UpdatePresenceDocument);
   const [removePresence] = useMutation(RemovePresenceDocument);
@@ -38,31 +40,33 @@ export function usePresence(documentId: string) {
   );
 
   const presenceActiveRef = useRef<boolean>(false);
+  const currentBlockIdRef = useRef<string>('');
 
   // 1. Subscribe to incoming presence changes from other users
   useSubscription(PresenceChangedDocument, {
     variables: { docId: documentId },
     skip: !documentId || !session?.user?.id,
-    onData: ({ data }: { data: Record<string, unknown> }) => {
-      const payload = data.data as Record<string, unknown> | undefined;
-      const presencePayload = payload?.presenceChanged as
-        | Record<string, unknown>
-        | undefined;
-      const presenceData =
-        (presencePayload?.activeUsers as PresenceState[]) || [];
-      const currentLockedBy =
-        (presencePayload?.lockedBy as string | null) || null;
+    onData: ({ data }) => {
+      const presencePayload = data.data?.presenceChanged;
+      if (!presencePayload) return;
+      
+      const presenceData = (presencePayload.activeUsers as PresenceState[]) || [];
+      const currentLockedBy = presencePayload.lockedBy || null;
+      const currentLocks = (presencePayload.locks as LockState[]) || [];
+
       // Filter out our own presence from the display list
       const remoteUsers = presenceData.filter(
         (u: PresenceState) => u.userId !== session?.user?.id,
       );
+      
       setActiveUsers(remoteUsers);
       setLockedBy(currentLockedBy);
+      setLocks(currentLocks);
     },
   });
 
   // 2. Broadcast our own presence
-  const broadcastPresence = useCallback(() => {
+  const broadcastPresence = useCallback((blockId: string = '') => {
     // ONLY broadcast if this document is the globally active one
     // and the document is actually visible to the user
     if (
@@ -75,19 +79,24 @@ export function usePresence(documentId: string) {
     }
 
     presenceActiveRef.current = true;
+    currentBlockIdRef.current = blockId;
 
     updatePresence({
       variables: {
         input: {
           docId: documentId,
-          blockId: '', // cursor tracking removed
+          blockId: blockId,
           name: currentName,
         },
       },
     })
       .then((res) => {
-        if (res.data?.updatePresence?.lockedBy !== undefined) {
-          setLockedBy(res.data.updatePresence.lockedBy);
+        const updateRes = res.data?.updatePresence;
+        if (updateRes?.lockedBy !== undefined) {
+          setLockedBy(updateRes.lockedBy);
+        }
+        if (updateRes?.locks) {
+          setLocks(updateRes.locks);
         }
       })
       .catch((err) => console.error('Failed to broadcast presence:', err));
@@ -98,6 +107,11 @@ export function usePresence(documentId: string) {
     currentName,
     activeDocumentId,
   ]);
+
+  // Specific block presence update
+  const updatePresenceWithBlock = useCallback((blockId: string) => {
+    broadcastPresence(blockId);
+  }, [broadcastPresence]);
 
   // 3. Ensure we remove presence/lock when this document is no longer active globally (e.g. split view)
   useEffect(() => {
@@ -116,7 +130,7 @@ export function usePresence(documentId: string) {
       activeDocumentId === documentId &&
       !presenceActiveRef.current
     ) {
-      broadcastPresence();
+      broadcastPresence(currentBlockIdRef.current);
     }
   }, [
     documentId,
@@ -140,7 +154,7 @@ export function usePresence(documentId: string) {
         }
       } else if (document.visibilityState === 'visible') {
         if (activeDocumentId === documentId) {
-          broadcastPresence();
+          broadcastPresence(currentBlockIdRef.current);
         }
       }
     };
@@ -154,12 +168,12 @@ export function usePresence(documentId: string) {
   // 5. Set up a heartbeat to keep our lock alive (every 10s)
   useEffect(() => {
     if (activeDocumentId === documentId) {
-      broadcastPresence();
+      broadcastPresence(currentBlockIdRef.current);
     }
 
     const interval = setInterval(() => {
       if (presenceActiveRef.current) {
-        broadcastPresence();
+        broadcastPresence(currentBlockIdRef.current);
       }
     }, 10000); // 10s heartbeat matches backend 30s expiry
 
@@ -190,5 +204,7 @@ export function usePresence(documentId: string) {
     remoteUsers: activeUsers,
     lockedBy,
     lockedByName,
+    locks,
+    updatePresenceWithBlock,
   };
 }

@@ -156,3 +156,40 @@ mutation DeleteFokeras($ids: [ID!]!, $boardId: ID!, $strings: [RedStringInput!]!
 mutation DeleteThoughtBubbles($ids: [ID!]!, $deleteFokeras: Boolean!) {
   deleteThoughtBubbles(ids: $ids, deleteFokeras: $deleteFokeras)
 }
+
+mutation ToggleBoardPublic($boardId: ID!, $isPublic: Boolean!) {
+  toggleBoardPublic(boardId: $boardId, isPublic: $isPublic) {
+    id
+    isPublic
+    shareToken
+  }
+}
+
+mutation ImportFromPersonalBoard($projectId: ID!) {
+  importFromPersonalBoard(projectId: $projectId) {
+    id
+    projectId
+    strings
+    fokeras {
+      id
+      content
+      positionX
+      positionY
+      width
+      height
+      color
+      name
+      thoughtBubbleId
+    }
+    bubbles {
+      id
+      label
+      color
+      positionX
+      positionY
+      width
+      height
+      thoughtBubbleId
+    }
+  }
+}

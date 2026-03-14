@@ -1,14 +1,19 @@
 import { notFound } from 'next/navigation';
 import { ApolloClient, InMemoryCache, HttpLink } from '@apollo/client';
-import { PublicDocumentDocument } from '@/src/gql/graphql';
+import { PublicDocumentDocument, ThoughtsBoardDocument, PublicDocumentQuery, ThoughtsBoardQuery } from '@/src/gql/graphql';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ReadonlyEditorWrapper } from '@/components/mdEditor/readOnlyEditorWrapper';
+import { ThoughtsBoard } from '@/components/ThoughtsBoard/ThoughtsBoard';
 
 const GRAPHQL_URL =
   process.env.NEXT_PUBLIC_GRAPHQL_URL ?? 'http://localhost:5000/graphql';
 
-async function fetchPublicDocument(shareToken: string) {
+type PublicContent = 
+  | { type: 'document', data: NonNullable<PublicDocumentQuery['publicDocument']> }
+  | { type: 'board', data: NonNullable<ThoughtsBoardQuery['thoughtsBoard']> };
+
+async function fetchPublicContent(shareToken: string): Promise<PublicContent | null> {
   const client = new ApolloClient({
     link: new HttpLink({
       uri: GRAPHQL_URL,
@@ -17,13 +22,31 @@ async function fetchPublicDocument(shareToken: string) {
     cache: new InMemoryCache(),
   });
 
-  const { data } = await client.query({
+  // Try document first
+  const { data: docData } = await client.query<PublicDocumentQuery>({
     query: PublicDocumentDocument,
     variables: { shareToken },
     fetchPolicy: 'no-cache',
+    errorPolicy: 'ignore',
   });
 
-  return data?.publicDocument ?? null;
+  if (docData?.publicDocument) {
+    return { type: 'document', data: docData.publicDocument };
+  }
+
+  // Try thoughts board
+  const { data: boardData } = await client.query<ThoughtsBoardQuery>({
+    query: ThoughtsBoardDocument,
+    variables: { shareToken },
+    fetchPolicy: 'no-cache',
+    errorPolicy: 'ignore',
+  });
+
+  if (boardData?.thoughtsBoard) {
+    return { type: 'board', data: boardData.thoughtsBoard };
+  }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -36,11 +59,20 @@ export async function generateMetadata({
   params: Promise<{ token: string }>;
 }): Promise<Metadata> {
   const { token } = await params;
-  const doc = await fetchPublicDocument(token);
-  if (!doc) return { title: 'Document not found' };
+  const content = await fetchPublicContent(token);
+  if (!content) return { title: 'Content not found' };
+
+  let name = '';
+  if (content.type === 'document') {
+    name = content.data.name;
+  } else {
+    const board = content.data;
+    name = board.type === 'PERSONAL' ? 'Personal Thoughts' : 'Team Thoughts';
+  }
+
   return {
-    title: `${doc.name} — LogyxCode`,
-    description: 'Shared document from LogyxCode',
+    title: `${name} — LogyxCode`,
+    description: `Shared ${content.type} from LogyxCode`,
   };
 }
 
@@ -54,53 +86,63 @@ export default async function SharePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const doc = await fetchPublicDocument(token);
-  if (!doc) notFound();
+  const content = await fetchPublicContent(token);
+  if (!content) notFound();
 
-  // Parse content — it may come back as a JSON string or already as an array
-  const blocks = Array.isArray(doc.content)
-    ? doc.content
-    : JSON.parse(doc.content ?? '[]');
+  const isBoard = content.type === 'board';
 
   return (
-    <div className="min-h-screen bg-white dark:bg-gray-950">
+    <div className="min-h-screen bg-white dark:bg-gray-950 flex flex-col">
       {/* Top bar */}
-      <div className="border-b border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm sticky top-0 z-10">
+      <div className="border-b border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between">
-          <span className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest">
+          <span className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest flex items-center gap-2">
+            <span className="w-2 h-2 bg-primary rounded-full" />
             LogyxCode
           </span>
-          <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-full px-3 py-1">
-            Read-only · Shared
+          <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-full px-3 py-1 font-bold uppercase tracking-tighter">
+            Read-only · Shared {isBoard ? 'Board' : 'Document'}
           </span>
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto px-6 py-14">
-        <header className="mb-10 pb-8 border-b border-gray-100 dark:border-gray-800">
-          <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-gray-50 mb-2">
-            {doc.name}
-          </h1>
-          <p className="text-sm text-gray-400 dark:text-gray-500">
-            Read-only · Shared document
-          </p>
-        </header>
-
-        {/* Your actual editor, frozen. Renders everything identically —
-            code blocks, task lists, tables, mentions, all custom blocks */}
-        <ReadonlyEditorWrapper content={blocks} />
+      <div className={`flex-1 ${isBoard ? 'h-[calc(100vh-120px)] overflow-hidden' : 'max-w-5xl mx-auto w-full px-6 py-14'}`}>
+        {!isBoard ? (
+          <>
+            <header className="mb-10 pb-8 border-b border-gray-100 dark:border-gray-800">
+              <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-gray-50 mb-2">
+                {content.data.name}
+              </h1>
+              <p className="text-sm text-gray-400 dark:text-gray-500 uppercase tracking-widest font-bold">
+                Read-only · Shared document
+              </p>
+            </header>
+            <ReadonlyEditorWrapper
+              content={
+                content.type === 'document' 
+                  ? (Array.isArray(content.data.content) ? content.data.content : JSON.parse(content.data.content ?? '[]'))
+                  : []
+              }
+            />
+          </>
+        ) : (
+          <div className="w-full h-full relative">
+             <ThoughtsBoard shareToken={token} />
+          </div>
+        )}
       </div>
 
-      <footer className="border-t border-gray-100 dark:border-gray-800 mt-20">
-        <div className="max-w-5xl mx-auto px-6 py-6 flex items-center justify-between">
-          <span className="text-xs text-gray-400 dark:text-gray-600">
-            Shared with LogyxCode
+      <footer className="border-t border-gray-100 dark:border-gray-800 bg-background/50 backdrop-blur-sm">
+        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+          <span className="text-xs text-gray-400 dark:text-gray-600 font-medium">
+            Shared via LogyxCode
           </span>
           <Link
             href="/"
-            className="text-xs text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+            className="text-xs font-bold uppercase tracking-widest text-primary hover:text-primary/80 transition-colors flex items-center gap-2"
           >
-            Open in LogyxCode →
+            Create your own board
+            <span className="text-lg">→</span>
           </Link>
         </div>
       </footer>

@@ -154,14 +154,22 @@ const DocumentsEditorLayoutInner = ({
     );
   }
 
-  if (view === 'thoughts') {
+  if (view === 'thoughts' || view === 'personal-thoughts' || view === 'shared-thoughts') {
+    const isPersonal = view === 'personal-thoughts';
+    const isShared = view === 'shared-thoughts';
+    const shareToken = currentParams.get('token') || undefined;
+
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden animate-in fade-in duration-500">
         <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
           <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl flex items-center gap-2">
             <Brain size={16} className="text-primary" />
             <h2 className="text-sm font-semibold text-foreground tracking-tight">
-              Thoughts Board
+              {isPersonal
+                ? 'Personal Thoughts'
+                : isShared
+                  ? 'Shared Board'
+                  : 'Team Thoughts'}
             </h2>
           </div>
         </div>
@@ -178,7 +186,10 @@ const DocumentsEditorLayoutInner = ({
         </div>
 
         <div className="flex-1 min-h-0 relative">
-          {projectId && <ThoughtsBoard projectId={projectId} />}
+          <ThoughtsBoard
+            projectId={isPersonal ? undefined : (projectId || undefined)}
+            shareToken={shareToken}
+          />
         </div>
 
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-10">
