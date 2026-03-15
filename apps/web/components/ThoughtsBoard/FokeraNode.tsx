@@ -16,6 +16,7 @@ import {
 } from '@/src/gql/graphql';
 import { NamingDialog } from './NamingDialog';
 import { toast } from 'sonner';
+import { useFokeraStore } from '@/store/useFokeraStore';
 
 const FokeraNode = ({
   data,
@@ -31,6 +32,7 @@ const FokeraNode = ({
   lockedBy?: string | null;
   lockedByName?: string | null;
   updatePresenceWithBlock?: (blockId: string) => void;
+  presence?: { userId: string; name: string }[];
 }>) => {
   const [updateContent, { loading: isSaving }] = useMutation(
     UpdateFokeraContentDocument,
@@ -41,6 +43,7 @@ const FokeraNode = ({
     data.content,
   );
   const [isDirty, setIsDirty] = useState(false);
+  const setActiveFokeraId = useFokeraStore((s) => s.setActiveFokeraId);
 
   // Synchronize local content with data from parent if it changes remotely
   React.useEffect(() => {
@@ -83,8 +86,14 @@ const FokeraNode = ({
           onSave={handleSave}
           onDelete={data.onDelete}
           onRename={() => setIsRenameOpen(true)}
-          onFocus={() => data.updatePresenceWithBlock?.(data.id)}
-          onBlur={() => data.updatePresenceWithBlock?.('')}
+          onFocus={() => {
+            setActiveFokeraId(data.id);
+            data.updatePresenceWithBlock?.(data.id);
+          }}
+          onBlur={() => {
+            setActiveFokeraId(null);
+            data.updatePresenceWithBlock?.('');
+          }}
           lockedBy={
             data.lockedBy && data.lockedByName
               ? { userId: data.lockedBy, name: data.lockedByName }
@@ -137,6 +146,21 @@ const FokeraNode = ({
         className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform right-[-8px]!"
         title="Drag to connect"
       />
+
+      {/* Presence Badges */}
+      {data.presence && data.presence.length > 0 && (
+        <div className="absolute -top-6 right-0 flex -space-x-2 overflow-hidden px-1">
+          {data.presence.map((u) => (
+            <div
+              key={u.userId}
+              title={u.name}
+              className="inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-background bg-[#6155f5] text-white text-[8px] font-bold shadow-lg transform hover:scale-110 transition-transform cursor-help"
+            >
+              {u.name.charAt(0).toUpperCase()}
+            </div>
+          ))}
+        </div>
+      )}
 
       <NamingDialog
         isOpen={isRenameOpen}

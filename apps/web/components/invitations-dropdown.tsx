@@ -5,6 +5,7 @@ import { Bell, Check, X, Loader2, Building2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authClient } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
+import { useNotificationStore } from '@/store/useNotificationStore';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +25,7 @@ type InvitationResponse = {
 
 export function InvitationsDropdown() {
   const { refreshOrganizations, setWorkspaceId } = useWorkspace();
+  const { events, removeEvent } = useNotificationStore();
   const [invitations, setInvitations] = React.useState<InvitationResponse[]>(
     [],
   );
@@ -117,7 +119,7 @@ export function InvitationsDropdown() {
           className="relative h-8 w-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
         >
           <Bell className="h-4 w-4" />
-          {invitations.length > 0 && (
+          {(invitations.length > 0 || events.length > 0) && (
             <span className="absolute top-1 right-1 flex h-1.5 w-1.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-500" />
@@ -135,11 +137,11 @@ export function InvitationsDropdown() {
         <div className="flex items-center justify-between px-4 py-3 border-b border-border/60 bg-muted/30">
           <div className="flex items-center gap-2">
             <Bell className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="text-sm font-medium">Invitations</span>
+            <span className="text-sm font-medium">Notifications</span>
           </div>
-          {invitations.length > 0 && (
+          {(invitations.length > 0 || events.length > 0) && (
             <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full tabular-nums">
-              {invitations.length} pending
+              {invitations.length + events.length} active
             </span>
           )}
         </div>
@@ -149,17 +151,59 @@ export function InvitationsDropdown() {
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           </div>
-        ) : invitations.length === 0 ? (
+        ) : invitations.length === 0 && events.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
               <Bell className="h-4 w-4 text-muted-foreground" />
             </div>
             <p className="text-sm text-muted-foreground text-center">
-              No pending invitations
+              No pending notifications
             </p>
           </div>
         ) : (
-          <div className="max-h-72 overflow-y-auto divide-y divide-border/50">
+          <div className="max-h-96 overflow-y-auto divide-y divide-border/50">
+            {/* Board/Document Update events */}
+            {events.map((event) => (
+              <div
+                key={event.id}
+                className="p-3 flex flex-col gap-2 relative group/event"
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="absolute top-2 right-2 h-5 w-5 opacity-0 group-hover/event:opacity-100 transition-opacity"
+                  onClick={() => removeEvent(event.id)}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-[#6155f5]/10">
+                    <Building2 className="h-3.5 w-3.5 text-[#6155f5]" />
+                  </div>
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <span className="text-sm font-medium leading-none truncate">
+                      {event.message}
+                    </span>
+                    <span className="text-xs text-muted-foreground line-clamp-2">
+                      {event.docName && (
+                        <span className="font-semibold text-foreground/80 mr-1.5">
+                          {event.docName}:
+                        </span>
+                      )}
+                      {event.description}
+                    </span>
+                  </div>
+                </div>
+                <span className="text-[10px] text-muted-foreground/60 px-11">
+                  {new Date(event.timestamp).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              </div>
+            ))}
+
+            {/* Invitations */}
             {invitations.map((item) => {
               const inv = (item.invitation || item) as {
                 id: string;

@@ -8,7 +8,9 @@ import {
   Parent,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard } from '@thallesp/nestjs-better-auth';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { pubSub } from '../documents/document-events.resolver.js';
 import { FokeraService } from './fokera.service.js';
 import { Fokera } from './entities/fokera.entity.js';
 import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
@@ -30,14 +32,26 @@ export class FokeraResolver {
     @Args('thoughtsBoardId', { type: () => ID }) thoughtsBoardId: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Session() session: UserSession,
     @Args('name', { type: () => String, nullable: true }) name?: string,
   ) {
-    return this.fokeraService.createFokera(
+    const fokera = await this.fokeraService.createFokera(
       thoughtsBoardId,
       positionX,
       positionY,
       name,
     );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return fokera;
   }
 
   @UseGuards(AuthGuard)
@@ -45,8 +59,20 @@ export class FokeraResolver {
   async updateFokeraName(
     @Args('id', { type: () => ID }) id: string,
     @Args('name', { type: () => String }) name: string,
+    @Session() session: UserSession,
   ) {
-    return this.fokeraService.updateFokeraName(id, name);
+    const fokera = await this.fokeraService.updateFokeraName(id, name);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: fokera.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return fokera;
   }
 
   @UseGuards(AuthGuard)
@@ -54,8 +80,20 @@ export class FokeraResolver {
   async updateFokeraContent(
     @Args('id', { type: () => ID }) id: string,
     @Args('content', { type: () => GraphQLJSON }) content: any,
+    @Session() session: UserSession,
   ) {
-    return this.fokeraService.updateFokeraContent(id, content);
+    const fokera = await this.fokeraService.updateFokeraContent(id, content);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: fokera.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return fokera;
   }
 
   @UseGuards(AuthGuard)
@@ -64,15 +102,27 @@ export class FokeraResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Session() session: UserSession,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
   ) {
-    return this.fokeraService.updateFokeraPosition(
+    const fokera = await this.fokeraService.updateFokeraPosition(
       id,
       positionX,
       positionY,
       thoughtBubbleId,
     );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: fokera.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return fokera;
   }
 
   @UseGuards(AuthGuard)
@@ -81,26 +131,62 @@ export class FokeraResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('width', { type: () => Float }) width: number,
     @Args('height', { type: () => Float }) height: number,
+    @Session() session: UserSession,
   ) {
-    return this.fokeraService.updateFokeraSize(id, width, height);
+    const fokera = await this.fokeraService.updateFokeraSize(id, width, height);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: fokera.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return fokera;
   }
 
   @UseGuards(AuthGuard)
   @Mutation(() => Fokera)
   async updateFokeraColor(
     @Args('id', { type: () => ID }) id: string,
+    @Session() session: UserSession,
     @Args('color', { type: () => String, nullable: true }) color?: string,
   ) {
-    return this.fokeraService.updateFokeraColor(id, color);
+    const fokera = await this.fokeraService.updateFokeraColor(id, color);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: fokera.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return fokera;
   }
 
   @UseGuards(AuthGuard)
   @Mutation(() => Fokera)
   async assignFokeraToBubble(
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
+    @Session() session: UserSession,
     @Args('bubbleId', { type: () => ID, nullable: true }) bubbleId?: string,
   ) {
-    return this.fokeraService.assignFokeraToBubble(fokeraId, bubbleId);
+    const fokera = await this.fokeraService.assignFokeraToBubble(fokeraId, bubbleId);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: fokera.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return fokera;
   }
 
   @UseGuards(AuthGuard)
@@ -110,8 +196,20 @@ export class FokeraResolver {
     @Args('boardId', { type: () => ID }) boardId: string,
     @Args('strings', { type: () => [RedStringInput] })
     strings: RedStringInput[],
+    @Session() session: UserSession,
   ) {
-    return this.fokeraService.deleteFokera(id, boardId, strings);
+    const result = await this.fokeraService.deleteFokera(id, boardId, strings);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: boardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return result;
   }
 
   @UseGuards(AuthGuard)
@@ -121,8 +219,20 @@ export class FokeraResolver {
     @Args('boardId', { type: () => ID }) boardId: string,
     @Args('strings', { type: () => [RedStringInput] })
     strings: RedStringInput[],
+    @Session() session: UserSession,
   ) {
-    return this.fokeraService.deleteFokeras(ids, boardId, strings);
+    const result = await this.fokeraService.deleteFokeras(ids, boardId, strings);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: boardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return result;
   }
 
   @ResolveField(() => ThoughtsBoard)

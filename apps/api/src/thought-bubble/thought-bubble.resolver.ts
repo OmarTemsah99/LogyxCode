@@ -8,7 +8,9 @@ import {
   Parent,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard } from '@thallesp/nestjs-better-auth';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { pubSub } from '../documents/document-events.resolver.js';
 import { ThoughtBubbleService } from './thought-bubble.service.js';
 import { ThoughtBubble } from './entities/thought-bubble.entity.js';
 import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
@@ -28,34 +30,58 @@ export class ThoughtBubbleResolver {
     @Args('thoughtsBoardId', { type: () => ID }) thoughtsBoardId: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Session() session: UserSession,
     @Args('label', { type: () => String, nullable: true }) label?: string,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
   ) {
-    return this.thoughtBubbleService.createThoughtBubble(
+    const bubble = await this.thoughtBubbleService.createThoughtBubble(
       thoughtsBoardId,
       positionX,
       positionY,
       label,
       thoughtBubbleId,
     );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return bubble;
   }
 
   @UseGuards(AuthGuard)
   @Mutation(() => ThoughtBubble)
   async updateThoughtBubble(
     @Args('id', { type: () => ID }) id: string,
+    @Session() session: UserSession,
     @Args('label', { type: () => String, nullable: true }) label?: string,
     @Args('color', { type: () => String, nullable: true }) color?: string,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
   ) {
-    return this.thoughtBubbleService.updateThoughtBubble(
+    const bubble = await this.thoughtBubbleService.updateThoughtBubble(
       id,
       label,
       color,
       thoughtBubbleId,
     );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: bubble.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return bubble;
   }
 
   @UseGuards(AuthGuard)
@@ -64,15 +90,27 @@ export class ThoughtBubbleResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('positionX', { type: () => Float }) positionX: number,
     @Args('positionY', { type: () => Float }) positionY: number,
+    @Session() session: UserSession,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
   ) {
-    return this.thoughtBubbleService.updateThoughtBubblePosition(
+    const bubble = await this.thoughtBubbleService.updateThoughtBubblePosition(
       id,
       positionX,
       positionY,
       thoughtBubbleId,
     );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: bubble.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return bubble;
   }
 
   @UseGuards(AuthGuard)
@@ -81,8 +119,24 @@ export class ThoughtBubbleResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('width', { type: () => Float }) width: number,
     @Args('height', { type: () => Float }) height: number,
+    @Session() session: UserSession,
   ) {
-    return this.thoughtBubbleService.updateThoughtBubbleSize(id, width, height);
+    const bubble = await this.thoughtBubbleService.updateThoughtBubbleSize(
+      id,
+      width,
+      height,
+    );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: bubble.thoughtsBoardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return bubble;
   }
 
   @UseGuards(AuthGuard)
@@ -90,8 +144,25 @@ export class ThoughtBubbleResolver {
   async deleteThoughtBubble(
     @Args('id', { type: () => ID }) id: string,
     @Args('deleteFokeras', { type: () => Boolean }) deleteFokeras: boolean,
+    @Session() session: UserSession,
   ) {
-    return this.thoughtBubbleService.deleteThoughtBubble(id, deleteFokeras);
+    const bubble = await this.prisma.thoughtBubble.findUnique({ where: { id } });
+    const boardId = bubble?.thoughtsBoardId;
+
+    const result = await this.thoughtBubbleService.deleteThoughtBubble(id, deleteFokeras);
+
+    if (boardId) {
+      await pubSub.publish('documentUpdated', {
+        documentUpdated: {
+          documentId: boardId,
+          updatedBy: session.user.id,
+          documentName: 'Thoughts Board',
+          updatedByName: session.user.name || session.user.email,
+        },
+      });
+    }
+
+    return result;
   }
 
   @UseGuards(AuthGuard)

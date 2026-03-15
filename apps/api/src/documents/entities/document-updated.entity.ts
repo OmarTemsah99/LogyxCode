@@ -7,4 +7,10 @@ export class DocumentUpdatedEvent {
 
   @Field()
   updatedBy: string;
+
+  @Field({ nullable: true })
+  documentName?: string;
+
+  @Field({ nullable: true })
+  updatedByName?: string;
 }

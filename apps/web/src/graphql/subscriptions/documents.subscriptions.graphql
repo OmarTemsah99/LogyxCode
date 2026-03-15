@@ -2,5 +2,7 @@ subscription DocumentUpdated($documentId: String!) {
   documentUpdated(documentId: $documentId) {
     documentId
     updatedBy
+    documentName
+    updatedByName
   }
 }

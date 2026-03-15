@@ -20,6 +20,7 @@ import { RedStringInput } from './dto/red-string.input.js';
 import { Fokera } from '../fokera/entities/fokera.entity.js';
 import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
 import { PrismaService } from '../prisma.service.js';
+import { pubSub } from '../documents/document-events.resolver.js';
 
 @Resolver(() => ThoughtsBoard)
 export class ThoughtsBoardResolver {
@@ -59,8 +60,20 @@ export class ThoughtsBoardResolver {
     @Args('boardId', { type: () => ID }) boardId: string,
     @Args('strings', { type: () => [RedStringInput] })
     strings: RedStringInput[],
+    @Session() session: UserSession,
   ) {
-    return this.thoughtsBoardService.updateStrings(boardId, strings);
+    const board = await this.thoughtsBoardService.updateStrings(boardId, strings);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: boardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return board;
   }
 
   @Mutation(() => ThoughtsBoard)
@@ -70,7 +83,22 @@ export class ThoughtsBoardResolver {
     @Args('isPublic', { type: () => Boolean }) isPublic: boolean,
     @Session() session: UserSession,
   ) {
-    return this.thoughtsBoardService.toggleBoardPublic(boardId, session.user.id, isPublic);
+    const board = await this.thoughtsBoardService.toggleBoardPublic(
+      boardId,
+      session.user.id,
+      isPublic,
+    );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: boardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return board;
   }
 
   @Mutation(() => ThoughtsBoard)
@@ -81,18 +109,43 @@ export class ThoughtsBoardResolver {
     @Args('fokeraIds', { type: () => [String], nullable: true }) fokeraIds?: string[],
     @Args('bubbleIds', { type: () => [String], nullable: true }) bubbleIds?: string[],
   ) {
-    return this.thoughtsBoardService.importFromPersonalBoard(
+    const board = await this.thoughtsBoardService.importFromPersonalBoard(
       session.user.id,
       projectId,
       fokeraIds,
       bubbleIds,
     );
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: board.id,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return board;
   }
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  async clearBoard(@Args('boardId', { type: () => ID }) boardId: string) {
-    return this.thoughtsBoardService.clearBoard(boardId);
+  async clearBoard(
+    @Args('boardId', { type: () => ID }) boardId: string,
+    @Session() session: UserSession,
+  ) {
+    const result = await this.thoughtsBoardService.clearBoard(boardId);
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: boardId,
+        updatedBy: session.user.id,
+        documentName: 'Thoughts Board',
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return result;
   }
 
   @ResolveField(() => [Fokera])

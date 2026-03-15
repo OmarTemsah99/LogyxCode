@@ -212,7 +212,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
     <div
       className={`flex flex-col h-full w-full rounded-2xl overflow-hidden group/editor transition-all duration-500 bg-background/60 dark:bg-background/40 backdrop-blur-3xl border shadow-2xl relative ${selected ? 'border-[#6155f5]/60' : 'border-[#6155f5]/20 hover:border-[#6155f5]/30'} ${className}`}
       onClick={(e) => {
-        if (!isEditing) {
+        if (!isEditing && !lockedBy) {
           setIsEditing(true);
           e.stopPropagation();
         }
@@ -369,6 +369,15 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
           <div
             className="flex-1 w-full overflow-y-auto p-6 text-[14px] leading-relaxed cursor-text selection:bg-[#6155f5]/30 scrollbar-hide markdown-preview"
             dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }}
+          />
+        )}
+
+        {/* Interaction blocker for locked state */}
+        {lockedBy && (
+          <div
+            className="absolute inset-0 z-50 cursor-not-allowed"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
           />
         )}
       </div>

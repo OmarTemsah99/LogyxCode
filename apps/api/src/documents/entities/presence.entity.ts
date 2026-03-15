@@ -16,6 +16,21 @@ export class PresenceState {
 }
 
 @ObjectType()
+export class LockState {
+  @Field()
+  blockId: string;
+
+  @Field(() => ID)
+  userId: string;
+
+  @Field()
+  name: string;
+
+  @Field()
+  lastSeen: Date;
+}
+
+@ObjectType()
 export class DocumentPresenceResult {
   @Field(() => [PresenceState])
   activeUsers: PresenceState[];
@@ -25,6 +40,9 @@ export class DocumentPresenceResult {
 
   @Field(() => String, { nullable: true })
   lockedByName?: string | null;
+
+  @Field(() => [LockState])
+  locks: LockState[];
 }
 
 @InputType()

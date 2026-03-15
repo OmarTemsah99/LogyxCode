@@ -21,9 +21,11 @@ import {
   UpdateThoughtBubbleSizeDocument,
   ToggleBoardPublicDocument,
   ImportFromPersonalBoardDocument,
+  PresenceState,
   GetMyProjectsDocument,
+  DocumentUpdatedDocument,
 } from '@/src/gql/graphql';
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
 import {
   MousePointer2,
   Plus,
@@ -71,6 +73,9 @@ import RedStringEdge from './RedStringEdge';
 import ThoughtBubbleNode from './ThoughtBubbleNode';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
 import { useWorkspace } from '@/components/workspace-context';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { useNotificationStore } from '@/store/useNotificationStore';
+import { useSession } from '@/lib/auth-client';
 import {
   Dialog,
   DialogContent,
@@ -130,9 +135,26 @@ export const ThoughtsBoard = ({
     return (data as unknown as ThoughtsBoardQuery).thoughtsBoard;
   }, [data, isPersonal]);
 
-  const { lockedBy, lockedByName, updatePresenceWithBlock } = usePresence(
-    boardData?.id || '',
+  const setActiveDocumentId = useActiveDocumentStore(
+    (s) => s.setActiveDocumentId,
   );
+
+  useEffect(() => {
+    if (boardData?.id) {
+      setActiveDocumentId(boardData.id);
+    }
+    return () => {
+      setActiveDocumentId(null);
+    };
+  }, [boardData?.id, setActiveDocumentId]);
+
+  const {
+    lockedBy,
+    lockedByName,
+    updatePresenceWithBlock,
+    getBlockLock,
+    remoteUsers,
+  } = usePresence(boardData?.id || '');
 
   return (
     <ReactFlowProvider>
@@ -145,6 +167,8 @@ export const ThoughtsBoard = ({
         lockedBy={lockedBy}
         lockedByName={lockedByName}
         updatePresenceWithBlock={updatePresenceWithBlock}
+        getBlockLock={getBlockLock}
+        remoteUsers={remoteUsers}
       />
     </ReactFlowProvider>
   );
@@ -164,6 +188,11 @@ interface ThoughtsBoardInnerProps {
   lockedBy: string | null;
   lockedByName: string | null;
   updatePresenceWithBlock: (blockId: string) => void;
+  getBlockLock: (blockId: string) => {
+    lockedBy: string | null;
+    lockedByName: string | null;
+  };
+  remoteUsers: PresenceState[];
 }
 
 const ThoughtsBoardInner = ({
@@ -175,6 +204,8 @@ const ThoughtsBoardInner = ({
   lockedBy,
   lockedByName,
   updatePresenceWithBlock,
+  getBlockLock,
+  remoteUsers,
 }: ThoughtsBoardInnerProps) => {
   const query = isPersonal
     ? PersonalThoughtsBoardDocument
@@ -946,36 +977,41 @@ const ThoughtsBoardInner = ({
     if (boardData) {
       const board = boardData;
 
-      const fokeraNodes = (board.fokeras || []).map((f) => ({
-        id: `fokera-${f.id}`,
-        type: 'fokera',
-        position: { x: f.positionX, y: f.positionY },
-        parentNode: f.thoughtBubbleId
-          ? `bubble-${f.thoughtBubbleId}`
-          : undefined,
-        data: {
-          ...f,
-          lockedBy,
-          lockedByName,
-          updatePresenceWithBlock,
-          thoughtsBoard: board,
-          isNew: justCreatedNodeId === `fokera-${f.id}`,
-          onDelete: () => handleDeleteFokera(f.id),
-          onResizeEnd: ((_e: unknown, _p: unknown, _elem: unknown) => {
-            const el = _elem as HTMLElement;
-            updateFokeraSize({
-              variables: {
-                id: f.id,
-                width: el.clientWidth,
-                height: el.clientHeight,
-              },
-            });
-          }) as unknown as OnResizeEnd,
-        },
-        style: { width: f.width, height: f.height },
-        zIndex: f.id === justCreatedNodeId ? 1000 : 1,
-        dragHandle: `.fokera-handle-${f.id}`,
-      }));
+      const fokeraNodes = (board.fokeras || []).map((f) => {
+        const lock = getBlockLock(f.id);
+        const presence = remoteUsers.filter((u) => u.blockId === f.id);
+        return {
+          id: `fokera-${f.id}`,
+          type: 'fokera',
+          position: { x: f.positionX, y: f.positionY },
+          draggable: !lock.lockedBy,
+          parentNode: f.thoughtBubbleId
+            ? `bubble-${f.thoughtBubbleId}`
+            : undefined,
+          data: {
+            ...f,
+            ...lock,
+            presence,
+            updatePresenceWithBlock,
+            thoughtsBoard: board,
+            isNew: justCreatedNodeId === `fokera-${f.id}`,
+            onDelete: () => handleDeleteFokera(f.id),
+            onResizeEnd: ((_e: unknown, _p: unknown, _elem: unknown) => {
+              const el = _elem as HTMLElement;
+              updateFokeraSize({
+                variables: {
+                  id: f.id,
+                  width: el.clientWidth,
+                  height: el.clientHeight,
+                },
+              });
+            }) as unknown as OnResizeEnd,
+          },
+          style: { width: f.width, height: f.height },
+          zIndex: f.id === justCreatedNodeId ? 1000 : 1,
+          dragHandle: `.fokera-handle-${f.id}`,
+        };
+      });
 
       const bubbleNodes = board.bubbles.map((b) => ({
         id: `bubble-${b.id}`,
@@ -1048,7 +1084,32 @@ const ThoughtsBoardInner = ({
     lockedBy,
     lockedByName,
     updatePresenceWithBlock,
+    getBlockLock,
+    remoteUsers,
   ]);
+
+  const addEvent = useNotificationStore((s) => s.addEvent);
+  const { data: session } = useSession();
+
+  useSubscription(DocumentUpdatedDocument, {
+    variables: { documentId: boardData?.id ?? '' },
+    skip: !boardData?.id || !session?.user?.id,
+    onData: ({ data }) => {
+      const event = data.data?.documentUpdated;
+      if (event && event.updatedBy !== session?.user?.id) {
+        addEvent({
+          type: 'board_update',
+          message: 'Board Updated',
+          description: event.updatedByName
+            ? `${event.updatedByName} updated the board.`
+            : `A teammate updated this board.`,
+          docId: boardData?.id,
+          docName: event.documentName || 'Thoughts Board',
+          userId: event.updatedBy,
+        });
+      }
+    },
+  });
 
   const onNodeDragStop = useCallback(
     (_event: React.MouseEvent, node: Node) => {

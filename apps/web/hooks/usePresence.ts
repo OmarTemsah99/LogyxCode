@@ -4,6 +4,7 @@ import {
   PresenceChangedDocument,
   UpdatePresenceDocument,
   RemovePresenceDocument,
+  LockState,
 } from '@/src/gql/graphql';
 import { useSession } from '@/lib/auth-client';
 import { PresenceState } from '@/src/gql/graphql';
@@ -24,6 +25,7 @@ interface PresencePayload {
   activeUsers?: PresenceState[] | null;
   lockedBy?: string | null;
   lockedByName?: string | null;
+  locks?: LockState[] | null;
 }
 
 export function usePresence(documentId: string) {
@@ -33,6 +35,7 @@ export function usePresence(documentId: string) {
     Omit<PresenceState, '__typename'>[]
   >([]);
   const [lockedBy, setLockedBy] = useState<string | null>(null);
+  const [locks, setLocks] = useState<Omit<LockState, '__typename'>[]>([]);
 
   const [updatePresence] = useMutation(UpdatePresenceDocument);
   const [removePresence] = useMutation(RemovePresenceDocument);
@@ -56,18 +59,47 @@ export function usePresence(documentId: string) {
     (payload: PresencePayload | null | undefined) => {
       if (!payload) return;
 
-      const presenceData = (payload.activeUsers as PresenceState[]) || [];
       const currentLockedBy = payload.lockedBy ?? null;
       const currentLockedByName = payload.lockedByName ?? null;
+      const currentLocks = (payload.locks as LockState[]) || [];
+      const currentActiveUsers = (payload.activeUsers as PresenceState[]) || [];
 
       // Filter out our own presence from the display list
-      const remoteUsers = presenceData.filter(
+      const remoteUsers = currentActiveUsers.filter(
         (u: PresenceState) => u.userId !== session?.user?.id,
       );
 
-      setActiveUsers(remoteUsers);
-      setLockedBy(currentLockedBy);
-      setLockedByName(currentLockedByName);
+      // Only update if something meaningful changed
+      setLockedBy((prev) => (prev === currentLockedBy ? prev : currentLockedBy));
+      setLockedByName((prev) =>
+        prev === currentLockedByName ? prev : currentLockedByName,
+      );
+
+      // Deep compare locks to avoid re-renders if the list is deep-identical
+      setLocks((prev) => {
+        if (prev.length !== currentLocks.length) return currentLocks;
+        const isIdentical = prev.every((pl, i) => {
+          const cl = currentLocks[i];
+          if (!cl) return false;
+          return (
+            pl.blockId === cl.blockId &&
+            pl.userId === cl.userId &&
+            pl.name === cl.name
+          );
+        });
+        return isIdentical ? prev : currentLocks;
+      });
+
+      // Simple length check + id check for remote users
+      setActiveUsers((prev) => {
+        if (prev.length !== remoteUsers.length) return remoteUsers;
+        const isIdentical = prev.every((pu, i) => {
+          const ru = remoteUsers[i];
+          if (!ru) return false;
+          return pu.userId === ru.userId;
+        });
+        return isIdentical ? prev : remoteUsers;
+      });
     },
     [session?.user?.id],
   );
@@ -127,6 +159,21 @@ export function usePresence(documentId: string) {
       broadcastPresence(blockId);
     },
     [broadcastPresence],
+  );
+
+  /**
+   * getBlockLock returns the lock status for a specific block element.
+   * Only returns non-null if the block is locked by someone ELSE.
+   */
+  const getBlockLock = useCallback(
+    (blockId: string) => {
+      const lock = locks.find((l) => l.blockId === blockId);
+      if (!lock) return { lockedBy: null, lockedByName: null };
+      if (lock.userId === session?.user?.id)
+        return { lockedBy: null, lockedByName: null };
+      return { lockedBy: lock.userId, lockedByName: lock.name };
+    },
+    [locks, session?.user?.id],
   );
 
   // 3. Ensure we remove presence/lock when this document is no longer active globally (e.g. split view)
@@ -213,6 +260,8 @@ export function usePresence(documentId: string) {
     remoteUsers: activeUsers,
     lockedBy,
     lockedByName,
+    locks,
+    getBlockLock,
     updatePresenceWithBlock,
   };
 }

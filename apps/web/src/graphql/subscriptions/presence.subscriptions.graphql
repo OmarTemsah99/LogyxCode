@@ -8,5 +8,11 @@ subscription PresenceChanged($docId: String!) {
     }
     lockedBy
     lockedByName
+    locks {
+      blockId
+      userId
+      name
+      lastSeen
+    }
   }
 }

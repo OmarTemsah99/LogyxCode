@@ -119,6 +119,8 @@ export class DocumentsResolver {
       documentUpdated: {
         documentId: updatedDocument.id,
         updatedBy: session.user.id,
+        documentName: updatedDocument.name,
+        updatedByName: session.user.name || session.user.email,
       },
     });
 
@@ -155,6 +157,8 @@ export class DocumentsResolver {
       documentUpdated: {
         documentId: updatedDocument.id,
         updatedBy: session.user.id,
+        documentName: updatedDocument.name,
+        updatedByName: session.user.name || session.user.email,
       },
     });
 
@@ -169,10 +173,21 @@ export class DocumentsResolver {
   ) {
     await this.assertCanEditDocument(renameDocumentInput.id, session.user.id);
 
-    return this.documentsService.updateDocument({
+    const updatedDocument = await this.documentsService.updateDocument({
       where: { id: renameDocumentInput.id },
       data: { name: renameDocumentInput.name },
     });
+
+    await pubSub.publish('documentUpdated', {
+      documentUpdated: {
+        documentId: updatedDocument.id,
+        updatedBy: session.user.id,
+        documentName: updatedDocument.name,
+        updatedByName: session.user.name || session.user.email,
+      },
+    });
+
+    return updatedDocument;
   }
 
   @UseGuards(AuthGuard, WorkspaceGuard)

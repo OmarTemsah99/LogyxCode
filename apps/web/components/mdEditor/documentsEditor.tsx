@@ -29,12 +29,12 @@ import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
 import { Block, PartialBlock } from '@blocknote/core';
 import { FileText, Loader2, Save, Plus, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import DynamicEditor from './DynamicEditor';
 import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
-import { toast } from 'sonner';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
+import { useNotificationStore } from '@/store/useNotificationStore';
 import { usePresence } from '@/hooks/usePresence';
 
 /**
@@ -85,6 +85,7 @@ const DocumentsEditor = ({
   const setActiveDocumentName = useActiveDocumentStore(
     (s) => s.setActiveDocumentName,
   );
+  const addEvent = useNotificationStore((s) => s.addEvent);
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();
 
@@ -138,13 +139,16 @@ const DocumentsEditor = ({
     onData: ({ data }) => {
       const event = data.data?.documentUpdated;
       if (event && event.updatedBy !== session?.user?.id) {
-        toast.info('Document updated remotely', {
-          description: 'A teammate made changes. Click to refresh.',
-          action: {
-            label: 'Refresh',
-            onClick: () => window.location.reload(),
-          },
-          duration: 10000,
+        addEvent({
+          type: 'document_update',
+          message: `${event.updatedByName || 'A teammate'} updated a document`,
+          description: event.documentName
+            ? `Changes made to "${event.documentName}"`
+            : `A teammate updated this document.`,
+          docId: documentId,
+          docName: event.documentName ?? docName,
+          userId: event.updatedBy,
+          userName: event.updatedByName ?? undefined,
         });
       }
     },
@@ -286,7 +290,7 @@ const DocumentsEditor = ({
   /**
    * handleRename: Updates the document name in the database.
    */
-  const handleRename = async () => {
+  const handleRename = useCallback(async () => {
     if (!selectedDocument || !docName.trim()) return;
     if (docName === selectedDocument.name) return;
     try {
@@ -303,7 +307,7 @@ const DocumentsEditor = ({
     } catch (err) {
       console.error('Error renaming document:', err);
     }
-  };
+  }, [selectedDocument, docName, renameDocument, setActiveDocumentName]);
 
   /**
    * handleCreateNew: Creates a fresh document and selects it.
@@ -356,6 +360,87 @@ const DocumentsEditor = ({
   const initialContent = selectedDocument?.content as
     | PartialBlock[]
     | undefined;
+
+  // Memoize the editor section to prevent re-renders from presence heartbeats
+  const memoizedEditor = useMemo(() => {
+    if (!selectedDocument) return null;
+
+    return (
+      <div
+        className={`mx-auto transition-all duration-300 ${
+          isSplitView ? 'w-full px-8 pb-24 pt-12' : 'px-16 pb-24 pt-12 h-full'
+        }`}
+        style={
+          isSplitView
+            ? { maxWidth: '100%' }
+            : { maxWidth: `${editorWidth}px`, width: '100%' }
+        }
+      >
+        {/* Input fields disabled if readonly */}
+        <Input
+          type="text"
+          value={docName}
+          onChange={(e) => setDocName(e.target.value)}
+          onBlur={handleRename}
+          disabled={isDynamicReadOnly as boolean}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.currentTarget.blur();
+            }
+          }}
+          className={`w-full bg-transparent border-none block text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none ${isDynamicReadOnly ? 'opacity-80' : ''}`}
+          placeholder="Document Title"
+        />
+
+        <div
+          className={`flex-1 w-full mx-auto py-8 px-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
+        >
+          {isLockedByOther ? (
+            <div className="absolute top-0 right-4 p-2 z-10 transition-opacity">
+              <Badge
+                variant="destructive"
+                className="flex flex-row items-center gap-2 px-3 py-1 text-xs"
+              >
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                </span>
+                Locked by {lockedByName || 'Another User'}
+              </Badge>
+            </div>
+          ) : isReadOnly ? (
+            <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
+              View Only
+            </div>
+          ) : null}
+          <DynamicEditor
+            key={selectedDocument.id}
+            initialContent={initialContent}
+            onChange={handleEditorChange}
+            onLinksChange={(links) => {
+              if (!isDynamicReadOnly) latestLinksRef.current = links;
+            }}
+            editable={!isDynamicReadOnly}
+            projectId={projectId}
+            documentId={selectedDocument.id}
+          />
+        </div>
+      </div>
+    );
+  }, [
+    isSplitView,
+    editorWidth,
+    docName,
+    isDynamicReadOnly,
+    isLockedByOther,
+    lockedByName,
+    isReadOnly,
+    initialContent,
+    handleEditorChange,
+    projectId,
+    handleRename,
+    selectedDocument,
+  ]);
 
   return (
     <div
@@ -447,68 +532,7 @@ const DocumentsEditor = ({
 
           <div className="flex-1 flex min-h-0 min-w-0">
             <ScrollArea className="flex-1 min-h-0 min-w-0">
-              <div
-                className={`mx-auto transition-all duration-300 ${
-                  isSplitView
-                    ? 'w-full px-8 pb-24 pt-12'
-                    : 'px-16 pb-24 pt-12 h-full'
-                }`}
-                style={
-                  isSplitView
-                    ? { maxWidth: '100%' }
-                    : { maxWidth: `${editorWidth}px`, width: '100%' }
-                }
-              >
-                {/* Input fields disabled if readonly */}
-                <Input
-                  type="text"
-                  value={docName}
-                  onChange={(e) => setDocName(e.target.value)}
-                  onBlur={handleRename}
-                  disabled={isDynamicReadOnly as boolean}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className={`w-full bg-transparent border-none block text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none ${isDynamicReadOnly ? 'opacity-80' : ''}`}
-                  placeholder="Document Title"
-                />
-
-                <div
-                  className={`flex-1 w-full mx-auto py-8 px-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
-                >
-                  {isLockedByOther ? (
-                    <div className="absolute top-0 right-4 p-2 z-10 transition-opacity">
-                      <Badge
-                        variant="destructive"
-                        className="flex flex-row items-center gap-2 px-3 py-1 text-xs"
-                      >
-                        <span className="relative flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
-                        </span>
-                        Locked by {lockedByName || 'Another User'}
-                      </Badge>
-                    </div>
-                  ) : isReadOnly ? (
-                    <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
-                      View Only
-                    </div>
-                  ) : null}
-                  <DynamicEditor
-                    key={selectedDocument.id}
-                    initialContent={initialContent}
-                    onChange={handleEditorChange}
-                    onLinksChange={(links) => {
-                      if (!isDynamicReadOnly) latestLinksRef.current = links;
-                    }}
-                    editable={!isDynamicReadOnly}
-                    projectId={projectId}
-                    documentId={selectedDocument.id}
-                  />
-                </div>
-              </div>
+              {memoizedEditor}
             </ScrollArea>
           </div>
 

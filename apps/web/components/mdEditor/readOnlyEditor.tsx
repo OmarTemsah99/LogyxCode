@@ -48,10 +48,7 @@ const KNOWN_INLINE_TYPES = new Set(Object.keys(defaultInlineContentSpecs));
 
 // ─── Known block types in the READ-ONLY schema ────────────────────────────
 // Must be kept in sync with the schema used in useCreateBlockNote below
-const KNOWN_BLOCK_TYPES = new Set([
-  ...Object.keys(defaultBlockSpecs),
-  'info',
-]);
+const KNOWN_BLOCK_TYPES = new Set([...Object.keys(defaultBlockSpecs), 'info']);
 
 // Suppress unused-import warning — defaultStyleSpecs is imported to confirm
 // DefaultStyleSchema is available from this package version
