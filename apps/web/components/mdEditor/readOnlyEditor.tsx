@@ -32,6 +32,8 @@ import { useTheme } from 'next-themes';
 
 import '@blocknote/shadcn/style.css';
 
+import { InfoBlock } from './customBlocks/InfoBlock';
+
 // Fully-qualified InlineContent type using the two required generics
 type TypedInlineContent = InlineContent<
   DefaultInlineContentSchema,
@@ -43,6 +45,13 @@ type InlineNode = { type: string; props?: Record<string, string> };
 
 // ─── Known inline content types in the base schema ───────────────────────────
 const KNOWN_INLINE_TYPES = new Set(Object.keys(defaultInlineContentSpecs));
+
+// ─── Known block types in the READ-ONLY schema ────────────────────────────
+// Must be kept in sync with the schema used in useCreateBlockNote below
+const KNOWN_BLOCK_TYPES = new Set([
+  ...Object.keys(defaultBlockSpecs),
+  'info',
+]);
 
 // Suppress unused-import warning — defaultStyleSpecs is imported to confirm
 // DefaultStyleSchema is available from this package version
@@ -57,6 +66,13 @@ function sanitizeBlocks(blocks: PartialBlock[]): PartialBlock[] {
   return blocks.map((block) => {
     const sanitized: PartialBlock = { ...block };
 
+    // 1. Sanitize block type itself
+    if (sanitized.type && !KNOWN_BLOCK_TYPES.has(sanitized.type)) {
+      // Unknown block type -> convert to paragraph to avoid editor crash
+      sanitized.type = 'paragraph';
+    }
+
+    // 2. Sanitize inline content
     if (Array.isArray(sanitized.content)) {
       sanitized.content = (sanitized.content as TypedInlineContent[]).flatMap(
         (inline): TypedInlineContent[] => {
@@ -89,7 +105,7 @@ function sanitizeBlocks(blocks: PartialBlock[]): PartialBlock[] {
       );
     }
 
-    // Recurse into children
+    // 3. Recurse into children
     if (Array.isArray(sanitized.children) && sanitized.children.length > 0) {
       sanitized.children = sanitizeBlocks(sanitized.children as PartialBlock[]);
     }
@@ -113,6 +129,7 @@ export function ReadonlyEditor({ content }: ReadonlyEditorProps) {
         blockSpecs: {
           ...defaultBlockSpecs,
           codeBlock: createCodeBlockSpec(codeBlockOptions),
+          info: InfoBlock(),
         },
         // No inlineContentSpecs — documentMention is sanitized out above
       }),
