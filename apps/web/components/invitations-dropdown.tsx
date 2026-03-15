@@ -166,40 +166,44 @@ export function InvitationsDropdown() {
             {events.map((event) => (
               <div
                 key={event.id}
-                className="p-3 flex flex-col gap-2 relative group/event"
+                className="relative group/event p-4 transition-all hover:bg-white/3 border-b border-white/5 last:border-0"
               >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute top-2 right-2 h-5 w-5 opacity-0 group-hover/event:opacity-100 transition-opacity"
+                {/* Modernized Close Button */}
+                <button
                   onClick={() => removeEvent(event.id)}
+                  className="absolute top-4 right-4 p-1 rounded-md opacity-0 group-hover/event:opacity-100 hover:bg-white/10 transition-all text-muted-foreground hover:text-white"
                 >
-                  <X className="h-3 w-3" />
-                </Button>
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-[#6155f5]/10">
-                    <Building2 className="h-3.5 w-3.5 text-[#6155f5]" />
+                  <X className="h-3.5 w-3.5" />
+                </button>
+
+                <div className="flex flex-col gap-3">
+                  {/* User and Action */}
+                  <div className="space-y-0.5">
+                    <h4 className="text-[13px] font-semibold text-white tracking-tight leading-none">
+                      {event.userName || 'Teammate'}
+                    </h4>
+                    <p className="text-[12px] text-muted-foreground font-medium">
+                      updated a document
+                    </p>
                   </div>
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="text-sm font-medium leading-none truncate">
-                      {event.message}
+
+                  {/* The Document "Pill" - Modernized */}
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-bold text-indigo-400 border border-indigo-500/20 shadow-sm">
+                      {event.docName}
                     </span>
-                    <span className="text-xs text-muted-foreground line-clamp-2">
-                      {event.docName && (
-                        <span className="font-semibold text-foreground/80 mr-1.5">
-                          {event.docName}:
-                        </span>
-                      )}
-                      {event.description}
-                    </span>
+
+                    {/* Visual Separator & Time */}
+                    <span className="h-1 w-1 rounded-full bg-white/20" />
+                    <time className="text-[10px] font-medium text-muted-foreground/50 tabular-nums">
+                      {new Date(event.timestamp).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false,
+                      })}
+                    </time>
                   </div>
                 </div>
-                <span className="text-[10px] text-muted-foreground/60 px-11">
-                  {new Date(event.timestamp).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
               </div>
             ))}
 
