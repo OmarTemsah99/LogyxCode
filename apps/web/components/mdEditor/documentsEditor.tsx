@@ -362,11 +362,9 @@ const DocumentsEditor = ({
       className="flex-1 flex flex-col min-h-0 min-w-0 h-full bg-background text-foreground overflow-hidden"
       onClickCapture={() => {
         if (documentId) {
-          useActiveDocumentStore.getState().setActiveDocument(
-            documentId,
-            docName || 'Untitled',
-            slot
-          );
+          useActiveDocumentStore
+            .getState()
+            .setActiveDocument(documentId, docName || 'Untitled', slot);
         }
       }}
     >

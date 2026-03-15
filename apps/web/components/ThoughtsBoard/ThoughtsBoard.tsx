@@ -21,7 +21,6 @@ import {
   UpdateThoughtBubbleSizeDocument,
   ToggleBoardPublicDocument,
   ImportFromPersonalBoardDocument,
-  LockState,
   GetMyProjectsDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
@@ -131,7 +130,9 @@ export const ThoughtsBoard = ({
     return (data as unknown as ThoughtsBoardQuery).thoughtsBoard;
   }, [data, isPersonal]);
 
-  const { locks, updatePresenceWithBlock } = usePresence(boardData?.id || '');
+  const { lockedBy, lockedByName, updatePresenceWithBlock } = usePresence(
+    boardData?.id || '',
+  );
 
   return (
     <ReactFlowProvider>
@@ -141,7 +142,8 @@ export const ThoughtsBoard = ({
         isPersonal={isPersonal}
         data={data as ThoughtsBoardQuery | PersonalThoughtsBoardQuery}
         loading={loading}
-        locks={locks}
+        lockedBy={lockedBy}
+        lockedByName={lockedByName}
         updatePresenceWithBlock={updatePresenceWithBlock}
       />
     </ReactFlowProvider>
@@ -159,7 +161,8 @@ interface ThoughtsBoardInnerProps {
   isPersonal: boolean;
   data: ThoughtsBoardQuery | PersonalThoughtsBoardQuery | undefined;
   loading: boolean;
-  locks: Omit<LockState, '__typename'>[];
+  lockedBy: string | null;
+  lockedByName: string | null;
   updatePresenceWithBlock: (blockId: string) => void;
 }
 
@@ -169,7 +172,8 @@ const ThoughtsBoardInner = ({
   isPersonal,
   data,
   loading,
-  locks,
+  lockedBy,
+  lockedByName,
   updatePresenceWithBlock,
 }: ThoughtsBoardInnerProps) => {
   const query = isPersonal
@@ -951,7 +955,8 @@ const ThoughtsBoardInner = ({
           : undefined,
         data: {
           ...f,
-          locks,
+          lockedBy,
+          lockedByName,
           updatePresenceWithBlock,
           thoughtsBoard: board,
           isNew: justCreatedNodeId === `fokera-${f.id}`,
@@ -1040,7 +1045,8 @@ const ThoughtsBoardInner = ({
     handleDeleteString,
     handleDeleteBubble,
     justCreatedNodeId,
-    locks,
+    lockedBy,
+    lockedByName,
     updatePresenceWithBlock,
   ]);
 

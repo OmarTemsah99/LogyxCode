@@ -13,7 +13,6 @@ import { useMutation } from '@apollo/client/react';
 import {
   UpdateFokeraContentDocument,
   UpdateFokeraNameDocument,
-  LockState,
 } from '@/src/gql/graphql';
 import { NamingDialog } from './NamingDialog';
 import { toast } from 'sonner';
@@ -29,7 +28,8 @@ const FokeraNode = ({
   onDelete: () => void;
   onResizeEnd: OnResizeEnd;
   isNew?: boolean;
-  locks?: Omit<LockState, '__typename'>[];
+  lockedBy?: string | null;
+  lockedByName?: string | null;
   updatePresenceWithBlock?: (blockId: string) => void;
 }>) => {
   const [updateContent, { loading: isSaving }] = useMutation(
@@ -41,8 +41,6 @@ const FokeraNode = ({
     data.content,
   );
   const [isDirty, setIsDirty] = useState(false);
-
-  const nodeLock = data.locks?.find((l) => l.blockId === data.id);
 
   // Synchronize local content with data from parent if it changes remotely
   React.useEffect(() => {
@@ -87,7 +85,11 @@ const FokeraNode = ({
           onRename={() => setIsRenameOpen(true)}
           onFocus={() => data.updatePresenceWithBlock?.(data.id)}
           onBlur={() => data.updatePresenceWithBlock?.('')}
-          lockedBy={nodeLock as { userId: string; name: string } | null | undefined}
+          lockedBy={
+            data.lockedBy && data.lockedByName
+              ? { userId: data.lockedBy, name: data.lockedByName }
+              : null
+          }
           isSaving={isSaving}
           isDirty={isDirty}
           selected={selected}

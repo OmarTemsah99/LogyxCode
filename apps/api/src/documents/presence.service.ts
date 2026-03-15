@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PresenceState, LockState } from './entities/presence.entity.js';
+import { PresenceState } from './entities/presence.entity.js';
 import { PubSub } from 'graphql-subscriptions';
 
 export const presencePubSub = new PubSub();
@@ -20,12 +20,12 @@ export class PresenceService {
   private documentPresence = new Map<string, Map<string, PresenceState>>();
 
   /**
-   * Internal state mapping document IDs to the user who currently holds the edit lock for each block.
-   * Format: docId -> Map<blockId, { userId, lastSeen }>
+   * Internal state mapping document IDs to the user who currently holds the edit lock.
+   * Format: docId -> { userId, name, lastSeen }
    */
   private documentLocks = new Map<
     string,
-    Map<string, { userId: string; name: string; lastSeen: Date }>
+    { userId: string; name: string; lastSeen: Date }
   >();
 
   /**
@@ -39,18 +39,13 @@ export class PresenceService {
   ): Promise<{
     activeUsers: PresenceState[];
     lockedBy: string | null;
-    locks: LockState[];
+    lockedByName: string | null;
   }> {
     if (!this.documentPresence.has(docId)) {
       this.documentPresence.set(docId, new Map());
     }
 
-    if (!this.documentLocks.has(docId)) {
-      this.documentLocks.set(docId, new Map());
-    }
-
     const docPresence = this.documentPresence.get(docId)!;
-    const docLocks = this.documentLocks.get(docId)!;
 
     const newState: PresenceState = {
       userId,
@@ -63,51 +58,37 @@ export class PresenceService {
 
     const activeUsers = Array.from(docPresence.values());
 
-    // Lock logic: acquire if block is unlocked, or refresh if we already hold it
-    let currentBlockLock = docLocks.get(blockId);
-    if (!currentBlockLock || currentBlockLock.userId === userId) {
-      docLocks.set(blockId, { userId, name, lastSeen: new Date() });
-      currentBlockLock = docLocks.get(blockId);
+    // Document Lock logic: acquire if doc is unlocked, or refresh if we hold it
+    let lock = this.documentLocks.get(docId);
+    if (!lock || lock.userId === userId) {
+      this.documentLocks.set(docId, { userId, name, lastSeen: new Date() });
+      lock = this.documentLocks.get(docId);
     }
 
-    const currentLocks = Array.from(docLocks.entries()).map(
-      ([bid, lock]) => ({
-        blockId: bid,
-        userId: lock.userId,
-        name: lock.name,
-        lastSeen: lock.lastSeen,
-      }),
-    );
-
-    // Broadcast the updated state
-    await presencePubSub.publish('presenceChanged', {
+    const payload = {
       presenceChanged: {
         docId,
         activeUsers,
-        lockedBy: currentBlockLock?.userId || null,
-        locks: currentLocks,
+        lockedBy: lock?.userId ?? null,
+        lockedByName: lock?.name ?? null,
       },
-    });
+    };
+
+    // Broadcast the updated state
+    await presencePubSub.publish('presenceChanged', payload);
 
     return {
-      activeUsers,
-      lockedBy: currentBlockLock?.userId || null,
-      locks: currentLocks,
+      activeUsers: activeUsers,
+      lockedBy: lock?.userId ?? null,
+      lockedByName: lock?.name ?? null,
     };
   }
 
   /**
-   * Gets the lock for a specific block in a document.
+   * Gets the lock for a document.
    */
-  getLock(docId: string, blockId?: string): string | null {
-    const docLocks = this.documentLocks.get(docId);
-    if (!docLocks) return null;
-    if (blockId) {
-      return docLocks.get(blockId)?.userId || null;
-    }
-    // Return the first lock if no blockId provided (legacy support)
-    const firstLock = docLocks.values().next().value;
-    return firstLock ? firstLock.userId : null;
+  getLock(docId: string): string | null {
+    return this.documentLocks.get(docId)?.userId || null;
   }
 
   /**
@@ -119,7 +100,7 @@ export class PresenceService {
   ): Promise<{
     activeUsers: PresenceState[];
     lockedBy: string | null;
-    locks: LockState[];
+    lockedByName: string | null;
   }> {
     let activeUsers: PresenceState[] = [];
     let changed = false;
@@ -133,32 +114,32 @@ export class PresenceService {
       activeUsers = Array.from(docPresence.values());
     }
 
-    const docLocks = this.documentLocks.get(docId);
-    if (docLocks) {
-      for (const [blockId, lock] of docLocks.entries()) {
-        if (lock.userId === userId) {
-          docLocks.delete(blockId);
-          changed = true;
-        }
+    let lock = this.documentLocks.get(docId);
+    if (lock && lock.userId === userId) {
+      this.documentLocks.delete(docId);
+      changed = true;
+
+      // Transfer lock to the next active user if available
+      if (activeUsers.length > 0) {
+        const nextUser = activeUsers[0];
+        this.documentLocks.set(docId, {
+          userId: nextUser.userId,
+          name: nextUser.name,
+          lastSeen: new Date(),
+        });
+        lock = this.documentLocks.get(docId);
+      } else {
+        lock = undefined;
       }
     }
-
-    const currentLocks = docLocks
-      ? Array.from(docLocks.entries()).map(([bid, lock]) => ({
-          blockId: bid,
-          userId: lock.userId,
-          name: lock.name,
-          lastSeen: lock.lastSeen,
-        }))
-      : [];
 
     if (changed) {
       await presencePubSub.publish('presenceChanged', {
         presenceChanged: {
           docId,
           activeUsers,
-          lockedBy: null, // Legacy support field
-          locks: currentLocks,
+          lockedBy: lock?.userId ?? null,
+          lockedByName: lock?.name ?? null,
         },
       });
     }
@@ -167,11 +148,12 @@ export class PresenceService {
     if (this.documentPresence.get(docId)?.size === 0) {
       this.documentPresence.delete(docId);
     }
-    if (this.documentLocks.get(docId)?.size === 0) {
-      this.documentLocks.delete(docId);
-    }
 
-    return { activeUsers, lockedBy: null, locks: currentLocks };
+    return {
+      activeUsers,
+      lockedBy: lock?.userId ?? null,
+      lockedByName: lock?.name ?? null,
+    };
   }
 
   /**
@@ -204,37 +186,37 @@ export class PresenceService {
         }
       }
 
+      const activeUsers = Array.from(docPresence.values());
+
       // Check lock expiration
-      const docLocks = this.documentLocks.get(docId);
-      if (docLocks) {
-        for (const [blockId, lock] of docLocks.entries()) {
-          if (now - lock.lastSeen.getTime() > staleThresholdMs) {
-            docLocks.delete(blockId);
-            changed = true;
-            this.logger.debug(
-              `Pruned stale lock for block ${blockId} in doc ${docId}`,
-            );
-          }
+      let lock = this.documentLocks.get(docId);
+      if (lock && now - lock.lastSeen.getTime() > staleThresholdMs) {
+        this.documentLocks.delete(docId);
+        changed = true;
+        this.logger.debug(`Pruned stale lock for doc ${docId}`);
+
+        // Transfer lock to the next active user if available
+        if (activeUsers.length > 0) {
+          const nextUser = activeUsers[0];
+          this.documentLocks.set(docId, {
+            userId: nextUser.userId,
+            name: nextUser.name,
+            lastSeen: new Date(),
+          });
+          lock = this.documentLocks.get(docId);
+        } else {
+          lock = undefined;
         }
       }
 
       if (changed) {
-        const currentLocks = docLocks
-          ? Array.from(docLocks.entries()).map(([bid, lock]) => ({
-              blockId: bid,
-              userId: lock.userId,
-              name: lock.name,
-              lastSeen: lock.lastSeen,
-            }))
-          : [];
-
         // Broadcast the updated state after pruning
         await presencePubSub.publish('presenceChanged', {
           presenceChanged: {
             docId,
-            activeUsers: Array.from(docPresence.values()),
-            lockedBy: null,
-            locks: currentLocks,
+            activeUsers,
+            lockedBy: lock?.userId ?? null,
+            lockedByName: lock?.name ?? null,
           },
         });
       }
@@ -242,9 +224,6 @@ export class PresenceService {
       // Cleanup empty maps
       if (docPresence.size === 0) {
         this.documentPresence.delete(docId);
-      }
-      if (docLocks && docLocks.size === 0) {
-        this.documentLocks.delete(docId);
       }
     }
   }

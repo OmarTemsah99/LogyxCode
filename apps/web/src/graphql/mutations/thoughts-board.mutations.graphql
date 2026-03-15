@@ -149,7 +149,11 @@ mutation ClearBoard($boardId: ID!) {
   clearBoard(boardId: $boardId)
 }
 
-mutation DeleteFokeras($ids: [ID!]!, $boardId: ID!, $strings: [RedStringInput!]!) {
+mutation DeleteFokeras(
+  $ids: [ID!]!
+  $boardId: ID!
+  $strings: [RedStringInput!]!
+) {
   deleteFokeras(ids: $ids, boardId: $boardId, strings: $strings)
 }
 

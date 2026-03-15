@@ -44,10 +44,7 @@ export class PresenceResolver {
       return payload.presenceChanged.docId === variables.docId;
     },
     resolve: (payload) => {
-      return {
-        activeUsers: payload.presenceChanged.activeUsers,
-        lockedBy: payload.presenceChanged.lockedBy,
-      };
+      return payload.presenceChanged;
     },
   })
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

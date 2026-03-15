@@ -96,7 +96,7 @@ type DocumentGraphNode {
 type DocumentPresenceResult {
   activeUsers: [PresenceState!]!
   lockedBy: String
-  locks: [LockState!]!
+  lockedByName: String
 }
 
 type DocumentUpdatedEvent {
@@ -137,13 +137,6 @@ type Folder {
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
 """
 scalar JSON
-
-type LockState {
-  blockId: String!
-  lastSeen: DateTime!
-  name: String!
-  userId: ID!
-}
 
 type MemberEntity {
   createdAt: DateTime!

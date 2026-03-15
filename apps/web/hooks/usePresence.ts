@@ -4,7 +4,6 @@ import {
   PresenceChangedDocument,
   UpdatePresenceDocument,
   RemovePresenceDocument,
-  LockState,
 } from '@/src/gql/graphql';
 import { useSession } from '@/lib/auth-client';
 import { PresenceState } from '@/src/gql/graphql';
@@ -21,6 +20,12 @@ import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
  * - Heartbeat mechanism to maintain locks/presence.
  * - Visibility handling to release locks when the tab is hidden.
  */
+interface PresencePayload {
+  activeUsers?: PresenceState[] | null;
+  lockedBy?: string | null;
+  lockedByName?: string | null;
+}
+
 export function usePresence(documentId: string) {
   const { data: session } = useSession();
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
@@ -28,7 +33,6 @@ export function usePresence(documentId: string) {
     Omit<PresenceState, '__typename'>[]
   >([]);
   const [lockedBy, setLockedBy] = useState<string | null>(null);
-  const [locks, setLocks] = useState<Omit<LockState, '__typename'>[]>([]);
 
   const [updatePresence] = useMutation(UpdatePresenceDocument);
   const [removePresence] = useMutation(RemovePresenceDocument);
@@ -39,79 +43,91 @@ export function usePresence(documentId: string) {
     [session],
   );
 
+  const currentNameRef = useRef(currentName);
+  useEffect(() => {
+    currentNameRef.current = currentName;
+  });
+
   const presenceActiveRef = useRef<boolean>(false);
   const currentBlockIdRef = useRef<string>('');
+  const [lockedByName, setLockedByName] = useState<string | null>(null);
+
+  const applyPayload = useCallback(
+    (payload: PresencePayload | null | undefined) => {
+      if (!payload) return;
+
+      const presenceData = (payload.activeUsers as PresenceState[]) || [];
+      const currentLockedBy = payload.lockedBy ?? null;
+      const currentLockedByName = payload.lockedByName ?? null;
+
+      // Filter out our own presence from the display list
+      const remoteUsers = presenceData.filter(
+        (u: PresenceState) => u.userId !== session?.user?.id,
+      );
+
+      setActiveUsers(remoteUsers);
+      setLockedBy(currentLockedBy);
+      setLockedByName(currentLockedByName);
+    },
+    [session?.user?.id],
+  );
 
   // 1. Subscribe to incoming presence changes from other users
   useSubscription(PresenceChangedDocument, {
     variables: { docId: documentId },
     skip: !documentId || !session?.user?.id,
     onData: ({ data }) => {
-      const presencePayload = data.data?.presenceChanged;
-      if (!presencePayload) return;
-      
-      const presenceData = (presencePayload.activeUsers as PresenceState[]) || [];
-      const currentLockedBy = presencePayload.lockedBy || null;
-      const currentLocks = (presencePayload.locks as LockState[]) || [];
-
-      // Filter out our own presence from the display list
-      const remoteUsers = presenceData.filter(
-        (u: PresenceState) => u.userId !== session?.user?.id,
-      );
-      
-      setActiveUsers(remoteUsers);
-      setLockedBy(currentLockedBy);
-      setLocks(currentLocks);
+      applyPayload(data.data?.presenceChanged);
     },
   });
 
   // 2. Broadcast our own presence
-  const broadcastPresence = useCallback((blockId: string = '') => {
-    // ONLY broadcast if this document is the globally active one
-    // and the document is actually visible to the user
-    if (
-      !documentId ||
-      !session?.user?.id ||
-      documentId !== activeDocumentId ||
-      document.visibilityState === 'hidden'
-    ) {
-      return;
-    }
+  const broadcastPresence = useCallback(
+    (blockId: string = '') => {
+      // ONLY broadcast if this document is the globally active one
+      // and the document is actually visible to the user
+      if (
+        !documentId ||
+        !session?.user?.id ||
+        documentId !== activeDocumentId ||
+        document.visibilityState === 'hidden'
+      ) {
+        return;
+      }
 
-    presenceActiveRef.current = true;
-    currentBlockIdRef.current = blockId;
+      presenceActiveRef.current = true;
+      currentBlockIdRef.current = blockId;
 
-    updatePresence({
-      variables: {
-        input: {
-          docId: documentId,
-          blockId: blockId,
-          name: currentName,
+      updatePresence({
+        variables: {
+          input: {
+            docId: documentId,
+            blockId: blockId,
+            name: currentNameRef.current,
+          },
         },
-      },
-    })
-      .then((res) => {
-        const updateRes = res.data?.updatePresence;
-        if (updateRes?.lockedBy !== undefined) {
-          setLockedBy(updateRes.lockedBy);
-        }
-        if (updateRes?.locks) {
-          setLocks(updateRes.locks);
-        }
       })
-      .catch((err) => console.error('Failed to broadcast presence:', err));
-  }, [
-    documentId,
-    session?.user?.id,
-    updatePresence,
-    currentName,
-    activeDocumentId,
-  ]);
+        .then((res) => {
+          applyPayload(res.data?.updatePresence);
+        })
+        .catch((err) => console.error('Failed to broadcast presence:', err));
+    },
+    [
+      documentId,
+      session?.user?.id,
+      updatePresence,
+      activeDocumentId,
+      applyPayload,
+    ],
+  );
 
   // Specific block presence update
-  const updatePresenceWithBlock = useCallback((blockId: string) => {
-    broadcastPresence(blockId);
-  }, [broadcastPresence]);
+  const updatePresenceWithBlock = useCallback(
+    (blockId: string) => {
+      broadcastPresence(blockId);
+    },
+    [broadcastPresence],
+  );
 
   // 3. Ensure we remove presence/lock when this document is no longer active globally (e.g. split view)
   useEffect(() => {
@@ -193,18 +209,10 @@ export function usePresence(documentId: string) {
     };
   }, [documentId, session?.user?.id, removePresence]);
 
-  const lockedByName = useMemo(() => {
-    if (!lockedBy) return null;
-    if (lockedBy === session?.user?.id) return currentName;
-    const remoteUser = activeUsers.find((u) => u.userId === lockedBy);
-    return remoteUser?.name || 'Another User';
-  }, [lockedBy, activeUsers, session?.user?.id, currentName]);
-
   return {
     remoteUsers: activeUsers,
     lockedBy,
     lockedByName,
-    locks,
     updatePresenceWithBlock,
   };
 }

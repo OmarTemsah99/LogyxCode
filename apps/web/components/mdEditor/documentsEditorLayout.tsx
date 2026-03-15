@@ -154,7 +154,11 @@ const DocumentsEditorLayoutInner = ({
     );
   }
 
-  if (view === 'thoughts' || view === 'personal-thoughts' || view === 'shared-thoughts') {
+  if (
+    view === 'thoughts' ||
+    view === 'personal-thoughts' ||
+    view === 'shared-thoughts'
+  ) {
     const isPersonal = view === 'personal-thoughts';
     const isShared = view === 'shared-thoughts';
     const shareToken = currentParams.get('token') || undefined;
@@ -187,7 +191,7 @@ const DocumentsEditorLayoutInner = ({
 
         <div className="flex-1 min-h-0 relative">
           <ThoughtsBoard
-            projectId={isPersonal ? undefined : (projectId || undefined)}
+            projectId={isPersonal ? undefined : projectId || undefined}
             shareToken={shareToken}
           />
         </div>

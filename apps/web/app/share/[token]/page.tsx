@@ -1,6 +1,11 @@
 import { notFound } from 'next/navigation';
 import { ApolloClient, InMemoryCache, HttpLink } from '@apollo/client';
-import { PublicDocumentDocument, ThoughtsBoardDocument, PublicDocumentQuery, ThoughtsBoardQuery } from '@/src/gql/graphql';
+import {
+  PublicDocumentDocument,
+  ThoughtsBoardDocument,
+  PublicDocumentQuery,
+  ThoughtsBoardQuery,
+} from '@/src/gql/graphql';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ReadonlyEditorWrapper } from '@/components/mdEditor/readOnlyEditorWrapper';
@@ -9,11 +14,16 @@ import { ThoughtsBoard } from '@/components/ThoughtsBoard/ThoughtsBoard';
 const GRAPHQL_URL =
   process.env.NEXT_PUBLIC_GRAPHQL_URL ?? 'http://localhost:5000/graphql';
 
-type PublicContent = 
-  | { type: 'document', data: NonNullable<PublicDocumentQuery['publicDocument']> }
-  | { type: 'board', data: NonNullable<ThoughtsBoardQuery['thoughtsBoard']> };
+type PublicContent =
+  | {
+      type: 'document';
+      data: NonNullable<PublicDocumentQuery['publicDocument']>;
+    }
+  | { type: 'board'; data: NonNullable<ThoughtsBoardQuery['thoughtsBoard']> };
 
-async function fetchPublicContent(shareToken: string): Promise<PublicContent | null> {
+async function fetchPublicContent(
+  shareToken: string,
+): Promise<PublicContent | null> {
   const client = new ApolloClient({
     link: new HttpLink({
       uri: GRAPHQL_URL,
@@ -106,7 +116,9 @@ export default async function SharePage({
         </div>
       </div>
 
-      <div className={`flex-1 ${isBoard ? 'h-[calc(100vh-120px)] overflow-hidden' : 'max-w-5xl mx-auto w-full px-6 py-14'}`}>
+      <div
+        className={`flex-1 ${isBoard ? 'h-[calc(100vh-120px)] overflow-hidden' : 'max-w-5xl mx-auto w-full px-6 py-14'}`}
+      >
         {!isBoard ? (
           <>
             <header className="mb-10 pb-8 border-b border-gray-100 dark:border-gray-800">
@@ -119,15 +131,17 @@ export default async function SharePage({
             </header>
             <ReadonlyEditorWrapper
               content={
-                content.type === 'document' 
-                  ? (Array.isArray(content.data.content) ? content.data.content : JSON.parse(content.data.content ?? '[]'))
+                content.type === 'document'
+                  ? Array.isArray(content.data.content)
+                    ? content.data.content
+                    : JSON.parse(content.data.content ?? '[]')
                   : []
               }
             />
           </>
         ) : (
           <div className="w-full h-full relative">
-             <ThoughtsBoard shareToken={token} />
+            <ThoughtsBoard shareToken={token} />
           </div>
         )}
       </div>

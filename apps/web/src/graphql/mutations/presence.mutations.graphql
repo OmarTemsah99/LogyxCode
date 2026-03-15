@@ -7,12 +7,7 @@ mutation UpdatePresence($input: UpdatePresenceInput!) {
       lastSeen
     }
     lockedBy
-    locks {
-      blockId
-      userId
-      name
-      lastSeen
-    }
+    lockedByName
   }
 }
 
@@ -25,11 +20,6 @@ mutation RemovePresence($docId: String!) {
       lastSeen
     }
     lockedBy
-    locks {
-      blockId
-      userId
-      name
-      lastSeen
-    }
+    lockedByName
   }
 }
