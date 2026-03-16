@@ -40,6 +40,7 @@ interface FokeraEditorProps {
   className?: string;
   dragHandleClass?: string;
   lockedBy?: { userId: string; name: string } | null;
+  isReadOnly?: boolean;
 }
 
 const FokeraEditor: React.FC<FokeraEditorProps> = ({
@@ -59,6 +60,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
   className = '',
   dragHandleClass = '',
   lockedBy,
+  isReadOnly,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [content, setContent] = useState<string>('');
@@ -212,7 +214,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
     <div
       className={`flex flex-col h-full w-full rounded-2xl overflow-hidden group/editor transition-all duration-500 bg-background/60 dark:bg-background/40 backdrop-blur-3xl border shadow-2xl relative ${selected ? 'border-[#6155f5]/60' : 'border-[#6155f5]/20 hover:border-[#6155f5]/30'} ${className}`}
       onClick={(e) => {
-        if (!isEditing && !lockedBy) {
+        if (!isEditing && !lockedBy && !isReadOnly) {
           setIsEditing(true);
           e.stopPropagation();
         }
@@ -234,54 +236,58 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 opacity-0 group-hover/header:opacity-100 transition-all duration-300">
+          {!isReadOnly && (
+            <div className="flex items-center gap-1.5 opacity-0 group-hover/header:opacity-100 transition-all duration-300">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5] rounded-xl"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRename?.();
+                }}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-xl"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete?.();
+                }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </Button>
+              <div className="w-px h-4 bg-[#6155f5]/20 mx-1" />
+            </div>
+          )}
+          {!isReadOnly && (
             <Button
-              variant="ghost"
-              size="icon-sm"
-              className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5] rounded-xl"
+              variant={saveStatus === 'unsaved' ? 'solid' : 'secondary'}
+              size="sm"
               onClick={(e) => {
                 e.stopPropagation();
-                onRename?.();
+                onSave?.();
               }}
+              disabled={saveStatus === 'saving' || saveStatus === 'saved'}
+              className="flex items-center gap-2 h-8"
             >
-              <Pencil className="w-3.5 h-3.5" />
+              {saveStatus === 'saving' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span className="text-[10px] font-black tracking-tight uppercase whitespace-nowrap">
+                {saveStatus === 'saving'
+                  ? 'Saving...'
+                  : saveStatus === 'saved'
+                    ? 'Saved'
+                    : 'Save changes'}
+              </span>
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-xl"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete?.();
-              }}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </Button>
-            <div className="w-px h-4 bg-[#6155f5]/20 mx-1" />
-          </div>
-          <Button
-            variant={saveStatus === 'unsaved' ? 'solid' : 'secondary'}
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSave?.();
-            }}
-            disabled={saveStatus === 'saving' || saveStatus === 'saved'}
-            className="flex items-center gap-2 h-8"
-          >
-            {saveStatus === 'saving' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Save className="w-3.5 h-3.5" />
-            )}
-            <span className="text-[10px] font-black tracking-tight uppercase whitespace-nowrap">
-              {saveStatus === 'saving'
-                ? 'Saving...'
-                : saveStatus === 'saved'
-                  ? 'Saved'
-                  : 'Save changes'}
-            </span>
-          </Button>
+          )}
         </div>
       </div>
 

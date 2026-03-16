@@ -33,6 +33,7 @@ const FokeraNode = ({
   lockedByName?: string | null;
   updatePresenceWithBlock?: (blockId: string) => void;
   presence?: { userId: string; name: string }[];
+  isReadOnly?: boolean;
 }>) => {
   const [updateContent, { loading: isSaving }] = useMutation(
     UpdateFokeraContentDocument,
@@ -87,10 +88,12 @@ const FokeraNode = ({
           onDelete={data.onDelete}
           onRename={() => setIsRenameOpen(true)}
           onFocus={() => {
+            if (data.isReadOnly) return;
             setActiveFokeraId(data.id);
             data.updatePresenceWithBlock?.(data.id);
           }}
           onBlur={() => {
+            if (data.isReadOnly) return;
             setActiveFokeraId(null);
             data.updatePresenceWithBlock?.('');
           }}
@@ -104,18 +107,21 @@ const FokeraNode = ({
           selected={selected}
           isNew={data.isNew}
           dragHandleClass={`fokera-handle-${data.id}`}
+          isReadOnly={data.isReadOnly}
         />
       </div>
 
-      <NodeResizer
-        color="#6155f5"
-        isVisible={selected}
-        minWidth={300}
-        minHeight={200}
-        onResizeEnd={data.onResizeEnd}
-        lineStyle={{ border: 'none' }}
-        handleClassName="!w-3 !h-3 !bg-[#6155f5] !border-2 !border-white !rounded-full !shadow-[0_0_10px_#6155f5] !opacity-0 hover:!opacity-100 transition-opacity"
-      />
+      {!data.isReadOnly && (
+        <NodeResizer
+          color="#6155f5"
+          isVisible={selected}
+          minWidth={300}
+          minHeight={200}
+          onResizeEnd={data.onResizeEnd}
+          lineStyle={{ border: 'none' }}
+          handleClassName="!w-3 !h-3 !bg-[#6155f5] !border-2 !border-white !rounded-full !shadow-[0_0_10px_#6155f5] !opacity-0 hover:!opacity-100 transition-opacity"
+        />
+      )}
 
       {/* Connection Handles - Positioned outside the clipping zone */}
       <Handle

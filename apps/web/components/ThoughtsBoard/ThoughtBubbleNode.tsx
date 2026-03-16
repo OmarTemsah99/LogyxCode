@@ -9,7 +9,13 @@ import { Button } from '@/components/ui/button';
 import { Pencil, Trash2 } from 'lucide-react';
 import { NamingDialog } from './NamingDialog';
 
-const ThoughtBubbleNode = ({ data, selected }: NodeProps) => {
+const ThoughtBubbleNode = ({ data, selected }: NodeProps<{
+  id: string;
+  label?: string | null;
+  onDelete: () => void;
+  onResizeEnd: (event: any, params: any) => void;
+  isReadOnly?: boolean;
+}>) => {
   const [updateBubble] = useMutation(UpdateThoughtBubbleDocument);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
 
@@ -24,15 +30,17 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps) => {
         boxShadow: selected ? '0 0 20px rgba(97, 85, 245, 0.1)' : 'none',
       }}
     >
-      <div className="pointer-events-auto">
-        <NodeResizer
-          color="#6155f5"
-          isVisible={selected}
-          minWidth={200}
-          minHeight={200}
-          onResizeEnd={data.onResizeEnd}
-        />
-      </div>
+      {!data.isReadOnly && (
+        <div className="pointer-events-auto">
+          <NodeResizer
+            color="#6155f5"
+            isVisible={selected}
+            minWidth={200}
+            minHeight={200}
+            onResizeEnd={data.onResizeEnd}
+          />
+        </div>
+      )}
 
       <div
         className={`absolute -top-10 left-6 flex items-center gap-2 group/title bubble-header cursor-grab active:cursor-grabbing pointer-events-auto bubble-handle-${data.id} z-50`}
@@ -40,22 +48,26 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps) => {
         <span className="text-xl font-bold text-[#6155f5] px-0 py-1 uppercase tracking-wider">
           {data.label || 'New Thought Bubble'}
         </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="h-8 w-8 opacity-0 hover:text-primary group-hover/title:opacity-100 transition-opacity"
-          onClick={() => setIsRenameOpen(true)}
-        >
-          <Pencil className="w-4 h-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="h-8 w-8 opacity-0 hover:text-destructive group-hover/title:opacity-100 transition-opacity ml-auto"
-          onClick={data.onDelete}
-        >
-          <Trash2 className="w-4 h-4" />
-        </Button>
+        {!data.isReadOnly && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="h-8 w-8 opacity-0 hover:text-primary group-hover/title:opacity-100 transition-opacity"
+              onClick={() => setIsRenameOpen(true)}
+            >
+              <Pencil className="w-4 h-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="h-8 w-8 opacity-0 hover:text-destructive group-hover/title:opacity-100 transition-opacity ml-auto"
+              onClick={data.onDelete}
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </>
+        )}
       </div>
 
       <NamingDialog

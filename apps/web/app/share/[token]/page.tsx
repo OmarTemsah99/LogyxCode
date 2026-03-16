@@ -102,7 +102,9 @@ export default async function SharePage({
   const isBoard = content.type === 'board';
 
   return (
-    <div className="min-h-screen bg-white dark:bg-gray-950 flex flex-col">
+    <div
+      className={`bg-white dark:bg-gray-950 flex flex-col ${isBoard ? 'h-screen' : 'min-h-screen'}`}
+    >
       {/* Top bar */}
       <div className="border-b border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between">
@@ -117,7 +119,7 @@ export default async function SharePage({
       </div>
 
       <div
-        className={`flex-1 ${isBoard ? 'h-[calc(100vh-120px)] overflow-hidden' : 'max-w-5xl mx-auto w-full px-6 py-14'}`}
+        className={`flex-1 ${isBoard ? 'overflow-hidden' : 'max-w-5xl mx-auto w-full px-6 py-14'}`}
       >
         {!isBoard ? (
           <>
@@ -141,7 +143,10 @@ export default async function SharePage({
           </>
         ) : (
           <div className="w-full h-full relative">
-            <ThoughtsBoard shareToken={token} />
+            <ThoughtsBoard
+              shareToken={token}
+              initialData={content.type === 'board' ? content.data : undefined}
+            />
           </div>
         )}
       </div>

@@ -66,6 +66,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 
+import { useReactFlow } from 'reactflow';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import FokeraNode from './FokeraNode';
 import { NamingDialog } from './NamingDialog';
@@ -97,12 +98,19 @@ const edgeTypes = {
   smoothstep: SmoothStepEdge,
 };
 
+export type BoardData = NonNullable<
+  | ThoughtsBoardQuery['thoughtsBoard']
+  | PersonalThoughtsBoardQuery['personalThoughtsBoard']
+>;
+
 export const ThoughtsBoard = ({
   projectId,
   shareToken,
+  initialData,
 }: {
   projectId?: string;
   shareToken?: string;
+  initialData?: BoardData;
 }) => {
   const isPersonal = !projectId && !shareToken;
   const variables = { projectId, shareToken };
@@ -110,30 +118,37 @@ export const ThoughtsBoard = ({
   const { data: personalData, loading: personalLoading } = useQuery(
     PersonalThoughtsBoardDocument,
     {
-      skip: !isPersonal,
+      skip: !isPersonal || !!initialData,
     },
   );
   const { data: teamData, loading: teamLoading } = useQuery(
     ThoughtsBoardDocument,
     {
       variables: variables as { projectId?: string; shareToken?: string },
-      skip: isPersonal,
+      skip: isPersonal || !!initialData,
     },
   );
 
-  const data = isPersonal
-    ? (personalData as PersonalThoughtsBoardQuery | undefined)
-    : (teamData as ThoughtsBoardQuery | undefined);
-  const loading = isPersonal ? personalLoading : teamLoading;
+  const data = initialData
+    ? undefined
+    : isPersonal
+      ? (personalData as PersonalThoughtsBoardQuery | undefined)
+      : (teamData as ThoughtsBoardQuery | undefined);
+  const loading = initialData
+    ? false
+    : isPersonal
+      ? personalLoading
+      : teamLoading;
 
   const boardData = useMemo((): BoardData | undefined => {
+    if (initialData) return initialData;
     if (!data) return undefined;
     if (isPersonal) {
       return (data as unknown as PersonalThoughtsBoardQuery)
         .personalThoughtsBoard;
     }
     return (data as unknown as ThoughtsBoardQuery).thoughtsBoard;
-  }, [data, isPersonal]);
+  }, [data, isPersonal, initialData]);
 
   const setActiveDocumentId = useActiveDocumentStore(
     (s) => s.setActiveDocumentId,
@@ -161,6 +176,7 @@ export const ThoughtsBoard = ({
       <ThoughtsBoardInner
         projectId={projectId}
         shareToken={shareToken}
+        initialData={initialData}
         isPersonal={isPersonal}
         data={data as ThoughtsBoardQuery | PersonalThoughtsBoardQuery}
         loading={loading}
@@ -174,14 +190,10 @@ export const ThoughtsBoard = ({
   );
 };
 
-type BoardData = NonNullable<
-  | ThoughtsBoardQuery['thoughtsBoard']
-  | PersonalThoughtsBoardQuery['personalThoughtsBoard']
->;
-
 interface ThoughtsBoardInnerProps {
   projectId?: string;
   shareToken?: string;
+  initialData?: BoardData;
   isPersonal: boolean;
   data: ThoughtsBoardQuery | PersonalThoughtsBoardQuery | undefined;
   loading: boolean;
@@ -198,6 +210,7 @@ interface ThoughtsBoardInnerProps {
 const ThoughtsBoardInner = ({
   projectId,
   shareToken,
+  initialData,
   isPersonal,
   data,
   loading,
@@ -207,6 +220,7 @@ const ThoughtsBoardInner = ({
   getBlockLock,
   remoteUsers,
 }: ThoughtsBoardInnerProps) => {
+  const { fitView } = useReactFlow();
   const query = isPersonal
     ? PersonalThoughtsBoardDocument
     : ThoughtsBoardDocument;
@@ -218,9 +232,11 @@ const ThoughtsBoardInner = ({
     [projectId, shareToken],
   );
 
-  const boardData: BoardData | undefined = isPersonal
-    ? (data as PersonalThoughtsBoardQuery | undefined)?.personalThoughtsBoard
-    : (data as ThoughtsBoardQuery | undefined)?.thoughtsBoard;
+  const boardData: BoardData | undefined = initialData
+    ? initialData
+    : isPersonal
+      ? (data as PersonalThoughtsBoardQuery | undefined)?.personalThoughtsBoard
+      : (data as ThoughtsBoardQuery | undefined)?.thoughtsBoard;
 
   const refetchQueries = [{ query, variables: isPersonal ? {} : variables }];
 
@@ -1088,6 +1104,15 @@ const ThoughtsBoardInner = ({
     remoteUsers,
   ]);
 
+  useEffect(() => {
+    if (boardData && nodes.length > 0) {
+      const timer = setTimeout(() => {
+        fitView({ duration: 800, padding: 0.2 });
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [boardData, nodes.length, fitView]);
+
   const addEvent = useNotificationStore((s) => s.addEvent);
   const { data: session } = useSession();
 
@@ -1307,12 +1332,27 @@ const ThoughtsBoardInner = ({
       <ContextMenu>
         <ContextMenuTrigger className="w-full h-full" disabled={isReadOnly}>
           <ReactFlow
-            nodes={nodes}
+            nodes={nodes.map((n) => ({
+              ...n,
+              data: { ...n.data, isReadOnly },
+            }))}
             edges={edges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onNodeDragStop={onNodeDragStop}
-            onConnect={onConnect}
+            onNodesChange={(changes) => {
+              if (isReadOnly) return;
+              onNodesChange(changes);
+            }}
+            onEdgesChange={(changes) => {
+              if (isReadOnly) return;
+              onEdgesChange(changes);
+            }}
+            onNodeDragStop={(event, node) => {
+              if (isReadOnly) return;
+              onNodeDragStop(event, node);
+            }}
+            onConnect={(params) => {
+              if (isReadOnly) return;
+              onConnect(params);
+            }}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onPaneClick={() => {
