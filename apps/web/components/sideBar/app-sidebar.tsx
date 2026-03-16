@@ -26,6 +26,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -946,38 +952,51 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarGroup>
 
           {currentProjectId && (
-            <SidebarGroup className="gap-2">
-              <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Bookmarks
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-1">
-                  {bookmarksLoading ? (
-                    <SidebarSkeleton />
-                  ) : bookmarksData?.myBookmarks?.length === 0 ? (
-                    <p className="text-xs text-muted-foreground px-2 py-1">
-                      No bookmarks yet
-                    </p>
-                  ) : (
-                    bookmarksData?.myBookmarks?.map((bookmark) => (
-                      <SidebarMenuItem key={bookmark.id}>
-                        <SidebarMenuButton
-                          isActive={currentDocumentId === bookmark.document.id}
-                          className="rounded"
-                          onClick={() =>
-                            handleSelectDocument(bookmark.document.id)
-                          }
-                        >
-                          <Bookmark className="h-4 w-4 text-yellow-500" />
-                          <span className="truncate">
-                            {bookmark.document.name}
-                          </span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))
-                  )}
-                </SidebarMenu>
-              </SidebarGroupContent>
+            <SidebarGroup className="p-0">
+              <Accordion
+                type="single"
+                collapsible
+                defaultValue="bookmarks"
+                className="w-full"
+              >
+                <AccordionItem value="bookmarks" className="border-none">
+                  <AccordionTrigger className="px-4 py-2 hover:no-underline hover:bg-muted/50 transition-colors group/trigger">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground group-data-[state=open]/trigger:text-foreground transition-colors">
+                      Bookmarks
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="pb-2">
+                    <SidebarMenu className="gap-1 px-2">
+                      {bookmarksLoading ? (
+                        <SidebarSkeleton />
+                      ) : bookmarksData?.myBookmarks?.length === 0 ? (
+                        <p className="text-xs text-muted-foreground px-2 py-1">
+                          No bookmarks yet
+                        </p>
+                      ) : (
+                        bookmarksData?.myBookmarks?.map((bookmark) => (
+                          <SidebarMenuItem key={bookmark.id}>
+                            <SidebarMenuButton
+                              isActive={
+                                activeDocumentId === bookmark.document.id
+                              }
+                              className="rounded"
+                              onClick={() =>
+                                handleSelectDocument(bookmark.document.id)
+                              }
+                            >
+                              <Bookmark className="h-4 w-4 text-yellow-500" />
+                              <span className="truncate">
+                                {bookmark.document.name}
+                              </span>
+                            </SidebarMenuButton>
+                          </SidebarMenuItem>
+                        ))
+                      )}
+                    </SidebarMenu>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </SidebarGroup>
           )}
 
