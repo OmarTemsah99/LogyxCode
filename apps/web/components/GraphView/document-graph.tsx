@@ -50,6 +50,7 @@ export default function DocumentGraphView({
   const { data, loading } = useQuery(DocumentGraphDocument, {
     variables: { workspaceId: workspaceId ?? '', projectId: projectId || '' },
     skip: !projectId || !workspaceId,
+    fetchPolicy: 'cache-and-network',
   });
 
   const { theme, resolvedTheme } = useTheme();
