@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useState } from 'react';
-import { NodeProps, NodeResizer } from 'reactflow';
+import { NodeProps, NodeResizer, OnResizeEnd } from 'reactflow';
 import { useMutation } from '@apollo/client/react';
 import { UpdateThoughtBubbleDocument } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps<{
   id: string;
   label?: string | null;
   onDelete: () => void;
-  onResizeEnd: (event: any, params: any) => void;
+  onResizeEnd: OnResizeEnd;
   isReadOnly?: boolean;
 }>) => {
   const [updateBubble] = useMutation(UpdateThoughtBubbleDocument);
