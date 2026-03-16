@@ -369,11 +369,11 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
             onBlur={onBlur}
             placeholder={placeholder}
             autoFocus
-            className="flex-1 w-full bg-transparent p-6 resize-none focus:outline-none focus:ring-0 text-[14px] leading-relaxed font-mono selection:bg-[#6155f5]/30 scrollbar-hide text-foreground/90 fokera-editor-textarea"
+            className="flex-1 w-full bg-transparent p-6 resize-none focus:outline-none focus:ring-0 text-[14px] leading-relaxed font-mono selection:bg-[#6155f5]/30 scrollbar-hide text-foreground/90 fokera-editor-textarea nowheel nodrag"
           />
         ) : (
           <div
-            className="flex-1 w-full overflow-y-auto p-6 text-[14px] leading-relaxed cursor-text selection:bg-[#6155f5]/30 scrollbar-hide markdown-preview"
+            className="flex-1 w-full overflow-y-auto p-6 text-[14px] leading-relaxed cursor-text selection:bg-[#6155f5]/30 scrollbar-hide markdown-preview nowheel nodrag"
             dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }}
           />
         )}
