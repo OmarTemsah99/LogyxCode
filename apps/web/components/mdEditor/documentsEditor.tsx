@@ -128,6 +128,24 @@ const DocumentsEditor = ({
   >('saved');
   const [editorWidth, setEditorWidth] = useState(1450);
 
+  /**
+   * `editorKey` is used as the `key` prop on <DynamicEditor>.
+   * Bumping it forces BlockNote to fully re-mount and re-initialize with
+   * fresh `initialContent`, which is required when we need to update the
+   * editor's internal state after a background refetch from another user's save.
+   *
+   * Format: "<documentId>-<updatedAt>" — changes only when the server confirms
+   * new content AND we have no pending local edits (syncStatus === 'saved').
+   */
+  const [editorKey, setEditorKey] = useState<string>('');
+
+  /**
+   * Tracks the `updatedAt` timestamp of the content that the currently-mounted
+   * editor was initialized with.  Used to detect when a background refetch
+   * delivers genuinely newer server content.
+   */
+  const mountedUpdatedAtRef = useRef<string>('');
+
   const latestBlocksRef = useRef<Block[]>([]);
   const latestLinksRef = useRef<string[]>([]);
 
@@ -179,11 +197,33 @@ const DocumentsEditor = ({
 
   /**
    * Effect: Synchronize local state with fetched GraphQL data.
+   *
+   * We distinguish two cases:
+   *
+   * A) First load / document switch — `mountedUpdatedAtRef` is empty or the
+   *    document ID changed.  We unconditionally mount the editor with server
+   *    content and record the `updatedAt` timestamp as the "mounted" baseline.
+   *
+   * B) Background refetch (cache-and-network delivering a newer snapshot while
+   *    the editor is already open) — only re-mount the editor if:
+   *      1. The server `updatedAt` is newer than what we mounted with, AND
+   *      2. The user has no unsaved local edits (saveStatus === 'saved').
+   *    Condition 2 prevents clobbering in-progress typing; the stale-content
+   *    problem for that case is left to the existing conflict/reload flow.
    */
   useEffect(() => {
     if (docData?.document) {
       const doc = docData.document;
       const content = doc.content as Block[] | null;
+      const newUpdatedAt = doc.updatedAt.toString();
+      const isFirstLoad =
+        !mountedUpdatedAtRef.current ||
+        mountedUpdatedAtRef.current === '' ||
+        // Different document entirely — always remount.
+        (selectedDocument && selectedDocument.id !== doc.id);
+
+      const isBackgroundUpdate =
+        !isFirstLoad && mountedUpdatedAtRef.current !== newUpdatedAt;
 
       setSelectedDocument({
         id: doc.id,
@@ -194,27 +234,44 @@ const DocumentsEditor = ({
         authorId: doc.authorId,
         projectId: doc.projectId,
         createdAt: doc.createdAt.toString(),
-        updatedAt: doc.updatedAt.toString(),
-        // Pass version along to avoid TS errors when casting later
+        updatedAt: newUpdatedAt,
         ...(doc as Record<string, unknown>),
       });
       setDocName(doc.name || 'Untitled');
 
-      // Initialize latestLinksRef from existing content to prevent overwriting with empty list
       if (content) {
         latestLinksRef.current = extractDocumentLinks(content);
       }
 
-      // Also sync globally active document ID and name
       setActiveDocumentId(doc.id);
       setActiveDocumentName(doc.name || 'Untitled');
+
+      if (isFirstLoad) {
+        // Seed the editor key so DynamicEditor mounts with server content.
+        mountedUpdatedAtRef.current = newUpdatedAt;
+        setEditorKey(`${doc.id}-${newUpdatedAt}`);
+      } else if (isBackgroundUpdate && syncStatusRef.current === 'saved') {
+        // Another user saved while we have no local changes: safely refresh
+        // the editor to show their content and reset the sync baseline.
+        mountedUpdatedAtRef.current = newUpdatedAt;
+        setEditorKey(`${doc.id}-${newUpdatedAt}`);
+        // resetBaseline is called below (after useSyncEngine is declared).
+        // We signal this via a ref so the effect below can act on it.
+        pendingBaselineResetRef.current = true;
+      }
     } else if (!documentId) {
       setSelectedDocument(null);
       setDocName('');
       setActiveDocumentId(null);
       setActiveDocumentName(null);
+      mountedUpdatedAtRef.current = '';
+      setEditorKey('');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docData, documentId, setActiveDocumentId, setActiveDocumentName]);
+  // NOTE: `saveStatus` and `selectedDocument` are intentionally omitted from
+  // the dep array to avoid re-running on every keystroke.  We read saveStatus
+  // via a ref (syncStatusRef) in the background-update branch below.
 
   // Real-time Presence / Focus Tracking
   const { lockedBy, lockedByName } = usePresence(selectedDocument?.id ?? '');
@@ -222,8 +279,30 @@ const DocumentsEditor = ({
   const isLockedByOther = !!lockedBy && lockedBy !== session?.user?.id;
   const isDynamicReadOnly = isReadOnly || isLockedByOther;
 
+  /**
+   * Carries the blocks that should become the new baseline after a background
+   * refetch triggers an editor re-mount.  Consumed once by the effect below.
+   */
+  const pendingBaselineResetRef = useRef(false);
+
+  /**
+   * Mirror of `syncStatus` kept in a ref so the docData effect closure can
+   * read the current value without becoming stale (effects capture the value
+   * at the time they were created, but we want the *current* status).
+   */
+  const syncStatusRef = useRef(saveStatus);
+  useEffect(() => {
+    syncStatusRef.current = saveStatus;
+  }, [saveStatus]);
+
   // Sync Engine for Real-Time diffs
-  const { syncStatus, handleEditorChangeDebounced, flushSync } = useSyncEngine({
+  const {
+    syncStatus,
+    handleEditorChangeDebounced,
+    flushSync,
+    resetBaseline,
+    seedBaseline,
+  } = useSyncEngine({
     documentId: selectedDocument?.id ?? '',
     initialVersion:
       ((selectedDocument as Record<string, unknown> | null)
@@ -241,6 +320,19 @@ const DocumentsEditor = ({
         }).catch((err) => console.error(err));
       }
     },
+  });
+
+  /**
+   * Effect: Apply a pending baseline reset after a background refetch caused
+   * the editor to re-mount.  We do this in a separate effect (not inline in
+   * the docData effect) because `resetBaseline` isn't available until after
+   * `useSyncEngine` is called.
+   */
+  useEffect(() => {
+    if (pendingBaselineResetRef.current === true) {
+      resetBaseline();
+      pendingBaselineResetRef.current = false;
+    }
   });
 
   /**
@@ -267,6 +359,28 @@ const DocumentsEditor = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [syncStatus, isDynamicReadOnly, flushSync]);
+
+  /**
+   * handleEditorReady: Called by BlockNote once the editor instance is created
+   * and its blocks have been normalized from initialContent.
+   *
+   * This is the correct moment to seed the sync baseline because:
+   *  - The editor has parsed and normalized the server blocks (added default
+   *    props, generated stable IDs, etc.)
+   *  - No user interaction has occurred yet
+   *
+   * Seeding here means undo-to-clean works even on the very first session
+   * before any save, and after a page refresh.
+   */
+  const handleEditorReady = useCallback(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (editor: any) => {
+      if (!isDynamicReadOnly) {
+        seedBaseline(editor.document as Block[]);
+      }
+    },
+    [isDynamicReadOnly, seedBaseline],
+  );
 
   /**
    * handleEditorChange: Called on every keystroke by BlockNote.
@@ -419,9 +533,10 @@ const DocumentsEditor = ({
             </div>
           ) : null}
           <DynamicEditor
-            key={selectedDocument.id}
+            key={editorKey || selectedDocument.id}
             initialContent={initialContent}
             onChange={handleEditorChange}
+            onEditorReady={handleEditorReady}
             onLinksChange={(links) => {
               if (!isDynamicReadOnly) latestLinksRef.current = links;
             }}
@@ -435,6 +550,7 @@ const DocumentsEditor = ({
   }, [
     isSplitView,
     editorWidth,
+    editorKey,
     docName,
     isDynamicReadOnly,
     isLockedByOther,
@@ -442,6 +558,7 @@ const DocumentsEditor = ({
     isReadOnly,
     initialContent,
     handleEditorChange,
+    handleEditorReady,
     projectId,
     handleRename,
     selectedDocument,

@@ -16,9 +16,6 @@ interface SyncEngineProps {
  * Produces a stable, cheap hash of the editor's content so we can detect
  * whether blocks actually changed vs. BlockNote firing onChange for internal
  * reasons (focus, normalization, editability toggle, etc.).
- *
- * We deliberately exclude ephemeral fields that BlockNote may mutate without
- * user intent (e.g. nothing right now, but the pattern is future-proof).
  */
 function hashBlocks(blocks: Block[]): string {
   try {
@@ -30,19 +27,32 @@ function hashBlocks(blocks: Block[]): string {
 
 /**
  * useSyncEngine manages the auto-saving and manual-saving of document content.
- * It uses a hashing mechanism to detect real changes and prevent phantom saves
- * caused by BlockNote normalization or focus events.
  *
- * Features:
- * - Debounced auto-save.
- * - Manual save via `flushSync` (mapped to Ctrl+S).
- * - Conflict detection (optimistic locking).
- * - Dirty state tracking with beforeunload protection.
+ * Key design decisions:
+ *
+ * 1. DEFERRED BASELINE: The baseline hash is NOT set from raw server blocks on
+ *    init.  Instead it starts as `null` (sentinel) and is only committed once
+ *    the editor reports its first post-normalization onChange.  This eliminates
+ *    the false-dirty state caused by BlockNote normalizing server content on
+ *    mount (adding default props, filling missing IDs, etc.).
+ *
+ * 2. EXPLICIT RESET: `resetBaseline(blocks)` lets the parent force-sync the
+ *    baseline when the server sends fresh content (background refetch by
+ *    another user's save).  The parent is responsible for also re-mounting the
+ *    editor (via key change) so the editor's internal state matches; otherwise
+ *    the next onChange would immediately mark dirty again.
+ *
+ * 3. DOCUMENT SWITCH: When `documentId` changes all pending state is cleared
+ *    and the baseline sentinel is reset so the new document's first onChange
+ *    establishes a fresh baseline.
  */
 export function useSyncEngine({
   documentId,
   isReadOnly = false,
-  initialBlocks,
+  // initialBlocks is accepted for API compatibility but baseline is now seeded
+  // lazily from the editor's first post-normalization onChange (see below).
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  initialBlocks: _initialBlocks,
   onSave,
 }: SyncEngineProps) {
   const [syncStatus, setSyncStatus] = useState<
@@ -55,26 +65,30 @@ export function useSyncEngine({
   const pendingBlocksRef = useRef<Block[] | null>(null);
   const pendingMarkdownRef = useRef<string | null>(null);
 
-  // ── NEW: track the last-synced content hash so we can skip no-op saves ──
-  // Initialised from the server-provided blocks so the very first onChange
-  // fired by BlockNote (focus / normalise on mount) doesn't trigger a save.
-  const lastSyncedHashRef = useRef<string>(hashBlocks(initialBlocks ?? []));
+  /**
+   * `null`  → baseline not yet established; first onChange will set it.
+   * string  → JSON snapshot of the last successfully synced (or seeded) state.
+   *
+   * Using null as sentinel prevents treating the BlockNote normalization pass
+   * as a dirty change: the very first onChange fires with normalized blocks
+   * which we immediately adopt as the baseline (status stays 'saved').
+   */
+  const lastSyncedHashRef = useRef<string | null>(null);
 
   const prevDocumentIdRef = useRef(documentId);
 
-  // Synchronously resets state if documentId changes
+  // ── Document switch: hard-reset all state ──────────────────────────────
   if (prevDocumentIdRef.current !== documentId) {
     pendingBlocksRef.current = null;
     pendingMarkdownRef.current = null;
-    // Reset the hash baseline to the new document's initial content so the
-    // first onChange on the new doc is also not treated as a dirty change.
-    lastSyncedHashRef.current = hashBlocks(initialBlocks ?? []);
+    // Sentinel reset: the new document's first onChange will seed the baseline.
+    lastSyncedHashRef.current = null;
     prevDocumentIdRef.current = documentId;
   }
 
+  // ── flushSync ──────────────────────────────────────────────────────────
+
   const flushSync = useCallback(async () => {
-    // If the component suddenly became read-only, ensure we don't try to flush
-    // and clear any pending blocks so they don't get saved if it becomes editable again.
     if (isReadOnly) {
       pendingBlocksRef.current = null;
       return;
@@ -83,11 +97,9 @@ export function useSyncEngine({
     if (!documentId) return;
 
     const blocksToSave = pendingBlocksRef.current;
-    if (!blocksToSave) return; // Nothing to save
+    if (!blocksToSave) return;
 
     setSyncStatus('saving');
-
-    // Clear queue so new typing during the network request gets queued for the next save
     pendingBlocksRef.current = null;
 
     try {
@@ -101,11 +113,8 @@ export function useSyncEngine({
         errorPolicy: 'none',
       });
 
-      // Record the hash of what we just persisted so future identical
-      // onChange events are correctly identified as no-ops.
       lastSyncedHashRef.current = hashBlocks(blocksToSave);
 
-      // If no new changes came in during the save, mark as saved
       if (!pendingBlocksRef.current) {
         setSyncStatus('saved');
         onSave?.();
@@ -114,7 +123,6 @@ export function useSyncEngine({
       }
     } catch (err) {
       console.error('Sync failed:', err);
-      // Put blocks back if no newer changes are queued
       if (!pendingBlocksRef.current) {
         pendingBlocksRef.current = blocksToSave;
       }
@@ -150,19 +158,33 @@ export function useSyncEngine({
     flushSyncRef.current = flushSync;
   }, [flushSync]);
 
+  // ── handleEditorChangeDebounced ────────────────────────────────────────
+
   const handleEditorChangeDebounced = useCallback(
     (blocks: Block[], markdown: string) => {
       if (isReadOnly) return;
 
-      // ── GUARD: skip if the content is identical to what's already saved ──
-      // This is the primary fix. BlockNote fires onChange on focus, on
-      // editability toggles, and on internal normalisation passes — none of
-      // which represent a user change.  By comparing the serialised content
-      // against the last successfully synced snapshot we avoid queuing a save
-      // for those phantom events.
       const incomingHash = hashBlocks(blocks);
+
+      // DEFERRED BASELINE: if no baseline yet, adopt the first normalized
+      // snapshot as the clean baseline and stay 'saved'.
+      if (lastSyncedHashRef.current === null) {
+        lastSyncedHashRef.current = incomingHash;
+        return;
+      }
+
       if (incomingHash === lastSyncedHashRef.current) {
-        return; // content hasn't actually changed — bail out
+        // Content matches the last saved state — this covers two cases:
+        //   1. BlockNote internal re-fires (focus, normalization) — no-op.
+        //   2. User fully undid their changes back to the saved state.
+        // In both cases we should NOT be dirty. Cancel any pending save and
+        // revert the status indicator to 'saved'.
+        if (pendingBlocksRef.current !== null) {
+          pendingBlocksRef.current = null;
+          pendingMarkdownRef.current = null;
+          setSyncStatus('saved');
+        }
+        return;
       }
 
       pendingBlocksRef.current = [...blocks] as Block[];
@@ -172,7 +194,40 @@ export function useSyncEngine({
     [isReadOnly],
   );
 
-  // ── NEW: 20-second reminder toaster for unsaved changes ──
+  // ── resetBaseline ──────────────────────────────────────────────────────
+  /**
+   * Clears pending changes and resets the baseline to the null sentinel.
+   *
+   * Call this after bumping the editor `key` (re-mount with new server content).
+   * The sentinel ensures the re-mounted editor's first post-normalization
+   * onChange seeds the real baseline — identical to what happens on initial mount.
+   */
+  const resetBaseline = useCallback(() => {
+    pendingBlocksRef.current = null;
+    pendingMarkdownRef.current = null;
+    // Reset to sentinel: the re-mounted editor's first post-normalization
+    // onChange will seed the real baseline, same as initial mount.
+    // Hashing raw server blocks here would cause a mismatch because BlockNote
+    // normalizes them before firing onChange.
+    lastSyncedHashRef.current = null;
+    setSyncStatus('saved');
+  }, []);
+
+  /**
+   * Seeds the baseline directly from already-normalized blocks.
+   * Call this from onEditorReady with editor.document — at that point BlockNote
+   * has finished normalizing initialContent so the hash is stable and correct.
+   * This replaces the null-sentinel path for initial mount and re-mounts alike.
+   */
+  const seedBaseline = useCallback((normalizedBlocks: Block[]) => {
+    // Only seed if baseline is still unset (null sentinel). If it's already
+    // been set (e.g. from a prior save in this session), leave it alone.
+    if (lastSyncedHashRef.current === null) {
+      lastSyncedHashRef.current = hashBlocks(normalizedBlocks);
+    }
+  }, []);
+
+  // ── 20-second reminder for unsaved changes ────────────────────────────
   useEffect(() => {
     let reminderTimeout: NodeJS.Timeout | null = null;
 
@@ -190,6 +245,7 @@ export function useSyncEngine({
     };
   }, [syncStatus]);
 
+  // ── beforeunload / unmount guard ──────────────────────────────────────
   useEffect(() => {
     const handleBeforeUnload = () => {
       flushSyncRef.current();
@@ -198,7 +254,6 @@ export function useSyncEngine({
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      // Only flush on unmount if we have actual un-saved blocks
       if (pendingBlocksRef.current) {
         flushSyncRef.current();
       }
@@ -209,6 +264,8 @@ export function useSyncEngine({
     syncStatus,
     handleEditorChangeDebounced,
     flushSync,
+    resetBaseline,
+    seedBaseline,
     blockStatus: new Map<string, string>(),
   };
 }
