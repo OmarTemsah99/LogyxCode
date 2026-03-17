@@ -101,6 +101,7 @@ export interface FileTreeProps {
   onDeleteAttachment?: (id: string, name: string) => void;
   onRenameAttachment?: (id: string, name: string) => void;
   onDropFiles?: (files: File[], parentId?: string) => void;
+  onImportMarkdown?: (parentId?: string) => void;
 }
 
 interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
@@ -774,6 +775,12 @@ function FolderTreeNode({
                 >
                   <FolderIcon className="h-4 w-4 mr-2" />
                   New Folder
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => sharedProps.onImportMarkdown?.(node.id)}
+                >
+                  <File className="h-4 w-4 mr-2" />
+                  Import Markdown
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={handleDelete}>
                   <Trash2 className="h-4 w-4 mr-2" />

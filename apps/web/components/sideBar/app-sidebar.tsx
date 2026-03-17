@@ -5,6 +5,7 @@ import {
   Bookmark,
   Brain,
   File,
+  FileUp,
   FolderIcon,
   LayoutGrid,
   MoreVertical,
@@ -66,6 +67,7 @@ import {
   DeleteUploadDocument,
   UpdateUploadDocument,
 } from '@/src/gql/graphql';
+import { BlockNoteEditor } from '@blocknote/core';
 import { uploadFile } from '@/lib/upload';
 import { DeleteModal } from '../delete-modal';
 import { RenameModal } from '../rename-modal';
@@ -75,7 +77,7 @@ import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
 import { WorkspaceSwitcher } from './workspace-switcher';
 import { FileSearchDialog } from '../file-search-dialog';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useWorkspace } from '@/components/workspace-context';
 import { useNavigationStore } from '@/store/useNavigationStore';
 
@@ -341,6 +343,51 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       setActiveProject(workspaceId, currentProjectId);
     }
   }, [projectsData, currentProjectId, searchParams, router, workspaceId]);
+
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const [importParentId, setImportParentId] = useState<string | undefined>(
+    undefined,
+  );
+
+  const handleImportMarkdown = (parentId?: string) => {
+    setImportParentId(parentId);
+    importInputRef.current?.click();
+  };
+
+  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !currentProjectId) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const markdown = event.target?.result as string;
+      if (markdown) {
+        try {
+          const tempEditor = BlockNoteEditor.create();
+          const blocks = await tempEditor.tryParseMarkdownToBlocks(markdown);
+          const name = file.name.replace(/\.md$/, '');
+
+          await createDocument({
+            variables: {
+              createDocumentInput: {
+                projectId: currentProjectId,
+                folderId: importParentId,
+                name,
+                rawContent: markdown,
+                content: blocks,
+              },
+            },
+          });
+          toast.success(`Imported ${file.name}`);
+        } catch (err) {
+          console.error('Failed to import markdown:', err);
+          toast.error('Failed to import markdown');
+        }
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = ''; // Reset input
+  };
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -869,6 +916,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               Add New Folder
                             </DropdownMenuItem>
                             <DropdownMenuItem
+                              onClick={() => handleImportMarkdown()}
+                            >
+                              <File className="h-4 w-4 mr-2" />
+                              Import Markdown
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
                               variant="destructive"
                               onClick={() =>
                                 openDeleteModal(
@@ -1020,6 +1073,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   <Button
                     size="icon-sm"
                     variant="light"
+                    title="Import Markdown"
+                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                    onClick={() => handleImportMarkdown()}
+                  >
+                    <FileUp className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="light"
                     title="New Document"
                     className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                     onClick={() => openCreateModal('document')}
@@ -1057,6 +1119,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     bookmarkedIds={bookmarkedIds}
                     onToggleBookmark={handleToggleBookmark}
                     onDropFiles={handleDropFiles}
+                    onImportMarkdown={handleImportMarkdown}
                     onDeleteAttachment={(id, name) =>
                       openDeleteModal(id, name, 'attachment')
                     }
@@ -1127,6 +1190,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           editorElementId="blocknote-editor"
         />
       )}
+
+      <input
+        type="file"
+        ref={importInputRef}
+        style={{ display: 'none' }}
+        accept=".md"
+        onChange={handleFileImport}
+      />
     </>
   );
 }

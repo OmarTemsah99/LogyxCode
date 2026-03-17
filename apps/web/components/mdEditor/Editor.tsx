@@ -110,6 +110,46 @@ const Editor = ({
       );
       return url;
     },
+    // Custom paste handler to support Markdown
+    onPaste: (event: ClipboardEvent) => {
+      const markdown = event.clipboardData?.getData('text/plain');
+      if (
+        markdown &&
+        (markdown.startsWith('#') ||
+          markdown.includes('\n#') ||
+          markdown.includes('**') ||
+          markdown.includes('_') ||
+          markdown.includes('```') ||
+          markdown.includes('- ') ||
+          markdown.includes('1. '))
+      ) {
+        // If it looks like Markdown, try to parse it
+        const parseMarkdown = async () => {
+          try {
+            const blocks = await editor.tryParseMarkdownToBlocks(markdown);
+            if (blocks.length > 0) {
+              const currentBlock = editor.getTextCursorPosition().block;
+              // If the current block is empty, replace it. Otherwise insert after.
+              if (
+                currentBlock.type === 'paragraph' &&
+                Array.isArray(currentBlock.content) &&
+                currentBlock.content.length === 0
+              ) {
+                editor.replaceBlocks([currentBlock], blocks);
+              } else {
+                editor.insertBlocks(blocks, currentBlock, 'after');
+              }
+            }
+          } catch (e) {
+            console.error('Failed to parse pasted markdown:', e);
+          }
+        };
+
+        parseMarkdown();
+        return false; // Prevent default paste if we handled it
+      }
+      return true; // Fallback to default behavior
+    },
   });
 
   useEffect(() => {
