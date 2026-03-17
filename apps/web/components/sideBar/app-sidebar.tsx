@@ -36,16 +36,16 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
   SidebarHeader,
+  SidebarMenuSkeleton,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
 } from '@/components/ui/sidebar';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/lib/auth-client';
 import {
   CreateDocumentDocument,
@@ -169,7 +169,7 @@ function capitalizeFirst(str: string) {
  */
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { data: session } = useSession();
-  const { workspaceId } = useWorkspace();
+  const { workspaceId, loading: workspaceLoading } = useWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -842,7 +842,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarHeader>
           <WorkspaceSwitcher />
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="no-scrollbar">
           {/* Projects section */}
           <SidebarGroup className="gap-2">
             <div className="flex items-center justify-between">
@@ -865,7 +865,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
             <SidebarGroupContent>
               <SidebarMenu className="gap-2">
-                {projectsLoading ? (
+                {projectsLoading || workspaceLoading ? (
                   <SidebarSkeleton />
                 ) : (
                   projects.map((project) => (
@@ -1092,7 +1092,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               </div>
 
               <SidebarGroupContent>
-                {documentsLoading || foldersLoading ? (
+                {documentsLoading || foldersLoading || workspaceLoading ? (
                   <SidebarSkeleton />
                 ) : (
                   <FileTree
@@ -1202,15 +1202,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   );
 }
 
+const skeletonWidths = ['75%', '60%', '85%', '70%', '80%'];
+
 function SidebarSkeleton() {
   return (
-    <div className="flex flex-col gap-2 px-2 py-2">
-      <Skeleton className="h-7 w-full" />
-      <Skeleton className="h-7 w-[92%]" />
-      <Skeleton className="h-7 w-[85%]" />
-      <Skeleton className="h-7 w-[96%]" />
-      <Skeleton className="h-7 w-[75%]" />
-      <Skeleton className="h-7 w-[88%]" />
-    </div>
+    <SidebarMenu className="px-2 py-2">
+      {Array.from({ length: 5 }).map((_, index) => (
+        <SidebarMenuItem key={index}>
+          <SidebarMenuSkeleton
+            style={
+              {
+                '--skeleton-width':
+                  skeletonWidths[index % skeletonWidths.length],
+              } as React.CSSProperties
+            }
+          />
+        </SidebarMenuItem>
+      ))}
+    </SidebarMenu>
   );
 }

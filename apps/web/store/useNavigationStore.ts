@@ -15,7 +15,7 @@ interface WorkspaceContext {
 /**
  * useNavigationStore manages the global navigation state, including the active
  * workspace, project, and document-specific contexts.
- * 
+ *
  * It uses Zustand's persist middleware to keep the navigation state synchronized
  * with localStorage across page reloads.
  */
