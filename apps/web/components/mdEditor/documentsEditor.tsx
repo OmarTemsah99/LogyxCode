@@ -512,7 +512,7 @@ const DocumentsEditor = ({
         />
 
         <div
-          className={`flex-1 w-full mx-auto py-8 px-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
+          className={`flex-1 w-full mx-auto py-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
         >
           {isLockedByOther ? (
             <div className="absolute top-0 right-4 p-2 z-10 transition-opacity">
