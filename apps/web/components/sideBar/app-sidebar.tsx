@@ -940,7 +940,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     </SidebarMenuItem>
                   ))
                 )}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
 
+          <SidebarGroup>
+            <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Views
+            </SidebarGroupLabel>
+
+            <SidebarGroupContent>
+              <SidebarMenu>
                 {/* Graph View Toggle */}
                 <SidebarMenuItem>
                   <SidebarMenuButton
