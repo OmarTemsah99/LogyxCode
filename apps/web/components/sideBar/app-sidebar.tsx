@@ -70,7 +70,7 @@ import {
 import { BlockNoteEditor } from '@blocknote/core';
 import { uploadFile } from '@/lib/upload';
 import { DeleteModal } from '../delete-modal';
-import { RenameModal } from '../rename-modal';
+import { Input } from '../ui/input';
 import { ExportShareDialog } from '../export-share-dialog';
 import { Button } from '../ui/button';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
@@ -85,10 +85,8 @@ import { useNavigationStore } from '@/store/useNavigationStore';
 // Types
 // ---------------------------------------------------------------------------
 
-interface RenameState {
-  isOpen: boolean;
+interface EditingState {
   id: string;
-  currentName: string;
   type: RenameTargetType;
 }
 
@@ -99,8 +97,7 @@ interface DeleteState {
   type: 'project' | 'folder' | 'document' | 'attachment';
 }
 
-interface CreateState {
-  isOpen: boolean;
+interface CreatingState {
   type: 'project' | 'folder' | 'document';
   parentId?: string;
 }
@@ -122,22 +119,10 @@ interface ExportState {
 
 const DEFAULT_DOCUMENT_CONTENT = '# New Document';
 
-const DEFAULT_RENAME_STATE: RenameState = {
-  isOpen: false,
-  id: '',
-  currentName: '',
-  type: 'project',
-};
-
 const DEFAULT_DELETE_STATE: DeleteState = {
   isOpen: false,
   id: '',
   name: '',
-  type: 'project',
-};
-
-const DEFAULT_CREATE_STATE: CreateState = {
-  isOpen: false,
   type: 'project',
 };
 
@@ -313,12 +298,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   // ── State ─────────────────────────────────────────────────────────────────
 
-  const [renameState, setRenameState] =
-    useState<RenameState>(DEFAULT_RENAME_STATE);
+  const [editingState, setEditingState] = useState<EditingState | null>(null);
   const [deleteState, setDeleteState] =
     useState<DeleteState>(DEFAULT_DELETE_STATE);
-  const [createState, setCreateState] =
-    useState<CreateState>(DEFAULT_CREATE_STATE);
+  const [creatingState, setCreatingState] = useState<CreatingState | null>(
+    null,
+  );
   const [isModalLoading, setIsModalLoading] = useState(false);
   const [exportState, setExportState] = useState<ExportState>({
     open: false,
@@ -345,6 +330,25 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   }, [projectsData, currentProjectId, searchParams, router, workspaceId]);
 
   const importInputRef = useRef<HTMLInputElement>(null);
+  const projectCreateInputRef = useRef<HTMLInputElement>(null);
+  const projectRenameInputRef = useRef<HTMLInputElement>(null);
+  const mountTimeRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (creatingState?.type === 'project' && !creatingState.parentId) {
+      mountTimeRef.current = Date.now();
+      projectCreateInputRef.current?.focus();
+    }
+  }, [creatingState]);
+
+  useEffect(() => {
+    if (editingState?.type === 'project') {
+      mountTimeRef.current = Date.now();
+      projectRenameInputRef.current?.focus();
+      projectRenameInputRef.current?.select();
+    }
+  }, [editingState]);
+
   const [importParentId, setImportParentId] = useState<string | undefined>(
     undefined,
   );
@@ -599,28 +603,36 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   // ── Side Effects ──────────────────────────────────────────────────────────
 
   const closeModals = () => {
-    setRenameState((prev) => ({ ...prev, isOpen: false }));
-    setDeleteState((prev) => ({ ...prev, isOpen: false }));
-    setCreateState((prev) => ({ ...prev, isOpen: false }));
+    setEditingState(null);
+    setDeleteState((prev: DeleteState) => ({ ...prev, isOpen: false }));
+    setCreatingState(null);
     setIsModalLoading(false);
   };
 
   // ── Mutation handlers ─────────────────────────────────────────────────────
 
   const handleCreate = async (name: string) => {
-    const { type, parentId } = createState;
+    if (!creatingState) return;
+    const { type, parentId } = creatingState;
     setIsModalLoading(true);
     try {
       if (type === 'project') {
-        await createProject({
+        const { data } = await createProject({
           variables: {
             createProjectInput: { name, workspaceId: workspaceId ?? '' },
           },
         });
+        if (data?.createProject) {
+          router.push(`?projectId=${data.createProject.id}`);
+        }
       } else if (type === 'folder' && currentProjectId) {
         await createFolder({
           variables: {
-            createFolderInput: { name, projectId: currentProjectId, parentId },
+            createFolderInput: {
+              name,
+              projectId: currentProjectId,
+              parentId: parentId || null,
+            },
           },
         });
       } else if (type === 'document' && currentProjectId) {
@@ -628,7 +640,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           variables: {
             createDocumentInput: {
               projectId: currentProjectId,
-              folderId: parentId,
+              folderId: parentId || null,
               name,
               rawContent: DEFAULT_DOCUMENT_CONTENT,
               content: { rawContent: DEFAULT_DOCUMENT_CONTENT },
@@ -636,9 +648,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           },
         });
       }
+      toast.success(`${capitalizeFirst(type)} created successfully`);
       closeModals();
     } catch (err) {
       console.error('Error creating item:', err);
+      toast.error(`Failed to create ${type}`);
       setIsModalLoading(false);
     }
   };
@@ -733,7 +747,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   };
 
   const handleRename = async (newName: string) => {
-    const { type, id } = renameState;
+    if (!editingState) return;
+    const { type, id } = editingState;
     setIsModalLoading(true);
     try {
       if (type === 'project')
@@ -752,9 +767,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         await updateUpload({
           variables: { input: { id, filename: newName } },
         });
+      toast.success(`${capitalizeFirst(type)} renamed successfully`);
       closeModals();
     } catch (err) {
       console.error('Error renaming item:', err);
+      toast.error(`Failed to rename ${type}`);
       setIsModalLoading(false);
     }
   };
@@ -764,7 +781,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     currentName: string,
     type: RenameTargetType,
   ) => {
-    setRenameState({ isOpen: true, id, currentName, type });
+    setEditingState({ id, type });
   };
 
   const openDeleteModal = (
@@ -779,7 +796,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     type: 'project' | 'folder' | 'document',
     parentId?: string,
   ) => {
-    setCreateState({ isOpen: true, type, parentId });
+    setCreatingState({ type, parentId });
   };
 
   const openExportDialog = (id: string, name: string) => {
@@ -865,77 +882,142 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
             <SidebarGroupContent>
               <SidebarMenu className="gap-2">
+                {creatingState?.type === 'project' &&
+                  !creatingState.parentId && (
+                    <SidebarMenuItem>
+                      <div className="flex items-center gap-2 px-2 py-1.5">
+                        <LayoutGrid className="h-4 w-4 text-muted-foreground" />
+                        <Input
+                          ref={projectCreateInputRef}
+                          placeholder="Project name..."
+                          className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter')
+                              handleCreate(e.currentTarget.value);
+                            if (e.key === 'Escape') setCreatingState(null);
+                          }}
+                          onBlur={(e) => {
+                            const isPremature =
+                              Date.now() - mountTimeRef.current < 500;
+                            if (e.target.value.trim()) {
+                              handleCreate(e.target.value);
+                            } else if (!isPremature) {
+                              setTimeout(() => {
+                                if (document.activeElement !== e.target) {
+                                  setCreatingState(null);
+                                }
+                              }, 100);
+                            }
+                          }}
+                        />
+                      </div>
+                    </SidebarMenuItem>
+                  )}
                 {projectsLoading || workspaceLoading ? (
                   <SidebarSkeleton />
                 ) : (
                   projects.map((project) => (
                     <SidebarMenuItem key={project.id}>
                       <div className="flex items-center group/item w-full gap-2">
-                        <SidebarMenuButton
-                          isActive={currentProjectId === project.id}
-                          className="flex-1 rounded"
-                          onClick={() => handleSelectProject(project.id)}
-                        >
-                          <LayoutGrid className="h-4 w-4" />
-                          <span className="truncate">{project.name}</span>
-                        </SidebarMenuButton>
+                        {editingState?.id === project.id ? (
+                          <div className="flex items-center flex-1 gap-2 px-2 py-1.5">
+                            <LayoutGrid className="h-4 w-4 text-primary" />
+                            <Input
+                              ref={projectRenameInputRef}
+                              defaultValue={project.name}
+                              className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter')
+                                  handleRename(e.currentTarget.value);
+                                if (e.key === 'Escape') setEditingState(null);
+                              }}
+                              onBlur={(e) => {
+                                const isPremature =
+                                  Date.now() - mountTimeRef.current < 500;
+                                if (
+                                  e.target.value.trim() &&
+                                  e.target.value !== project.name
+                                ) {
+                                  handleRename(e.target.value);
+                                } else if (!isPremature) {
+                                  setTimeout(() => {
+                                    if (document.activeElement !== e.target) {
+                                      setEditingState(null);
+                                    }
+                                  }, 100);
+                                }
+                              }}
+                            />
+                          </div>
+                        ) : (
+                          <SidebarMenuButton
+                            isActive={currentProjectId === project.id}
+                            className="flex-1 rounded"
+                            onClick={() => handleSelectProject(project.id)}
+                          >
+                            <LayoutGrid className="h-4 w-4" />
+                            <span className="truncate">{project.name}</span>
+                          </SidebarMenuButton>
+                        )}
 
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              size="icon-sm"
-                              variant="ghost"
-                              className="opacity-0 group-hover/item:opacity-100 rounded"
-                            >
-                              <MoreVertical className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() =>
-                                openRenameModal(
-                                  project.id,
-                                  project.name,
-                                  'project',
-                                )
-                              }
-                            >
-                              <Pencil className="h-4 w-4 mr-2" />
-                              Rename
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => openCreateModal('document')}
-                            >
-                              <File className="h-4 w-4 mr-2" />
-                              Add New Doc
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => openCreateModal('folder')}
-                            >
-                              <FolderIcon className="h-4 w-4 mr-2" />
-                              Add New Folder
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => handleImportMarkdown()}
-                            >
-                              <File className="h-4 w-4 mr-2" />
-                              Import Markdown
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() =>
-                                openDeleteModal(
-                                  project.id,
-                                  project.name,
-                                  'project',
-                                )
-                              }
-                            >
-                              <Trash2 className="h-4 w-4 mr-2" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        {!editingState || editingState.id !== project.id ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                size="icon-sm"
+                                variant="ghost"
+                                className="opacity-0 group-hover/item:opacity-100 rounded"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  openRenameModal(
+                                    project.id,
+                                    project.name,
+                                    'project',
+                                  )
+                                }
+                              >
+                                <Pencil className="h-4 w-4 mr-2" />
+                                Rename
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => openCreateModal('document')}
+                              >
+                                <File className="h-4 w-4 mr-2" />
+                                Add New Doc
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => openCreateModal('folder')}
+                              >
+                                <FolderIcon className="h-4 w-4 mr-2" />
+                                Add New Folder
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleImportMarkdown()}
+                              >
+                                <File className="h-4 w-4 mr-2" />
+                                Import Markdown
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() =>
+                                  openDeleteModal(
+                                    project.id,
+                                    project.name,
+                                    'project',
+                                  )
+                                }
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : null}
                       </div>
                     </SidebarMenuItem>
                   ))
@@ -1108,6 +1190,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   <FileTree
                     treeData={treeData}
                     currentDocumentId={activeDocumentId || currentDocumentId}
+                    editingId={editingState?.id ?? null}
+                    creatingType={creatingState?.type ?? null}
+                    creatingParentId={creatingState?.parentId}
                     onSelectDocument={handleSelectDocument}
                     onSelectAttachment={handleSelectAttachment}
                     onOpenSplitAttachment={handleOpenSplitAttachment}
@@ -1125,6 +1210,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       openDeleteModal(id, name, 'document')
                     }
                     onRename={openRenameModal}
+                    onConfirmCreate={handleCreate}
+                    onConfirmRename={handleRename}
+                    onCancelEdit={closeModals}
                     onExportShare={openExportDialog}
                     bookmarkedIds={bookmarkedIds}
                     onToggleBookmark={handleToggleBookmark}
@@ -1144,25 +1232,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarContent>
 
         <SidebarRail />
-
-        <RenameModal
-          isOpen={renameState.isOpen}
-          currentName={renameState.currentName}
-          title={`Rename ${capitalizeFirst(renameState.type)}`}
-          onClose={closeModals}
-          onConfirm={handleRename}
-          isLoading={isModalLoading}
-        />
-
-        <RenameModal
-          isOpen={createState.isOpen}
-          currentName=""
-          title={`Create New ${capitalizeFirst(createState.type)}`}
-          onClose={closeModals}
-          onConfirm={handleCreate}
-          isLoading={isModalLoading}
-          submitLabel="Create"
-        />
 
         <DeleteModal
           isOpen={deleteState.isOpen}

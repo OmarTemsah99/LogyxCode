@@ -102,6 +102,12 @@ export interface FileTreeProps {
   onRenameAttachment?: (id: string, name: string) => void;
   onDropFiles?: (files: File[], parentId?: string) => void;
   onImportMarkdown?: (parentId?: string) => void;
+  editingId: string | null;
+  creatingType: 'project' | 'folder' | 'document' | null;
+  creatingParentId?: string;
+  onConfirmCreate: (name: string) => void;
+  onConfirmRename: (newName: string) => void;
+  onCancelEdit: () => void;
 }
 
 interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
@@ -247,11 +253,65 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
     return new Set(path || []);
   }, [treeData, props.currentDocumentId]);
 
+  const rootCreateInputRef = React.useRef<HTMLInputElement>(null);
+  const mountTimeRef = React.useRef<number>(0);
+
+  React.useEffect(() => {
+    if (
+      !props.creatingParentId &&
+      (props.creatingType === 'folder' || props.creatingType === 'document')
+    ) {
+      mountTimeRef.current = Date.now();
+      rootCreateInputRef.current?.focus();
+    }
+  }, [props.creatingParentId, props.creatingType]);
+
   return (
     <>
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <RootDropZone onDropFiles={props.onDropFiles}>
           <SidebarMenu>
+            {!props.creatingParentId &&
+              (props.creatingType === 'folder' ||
+                props.creatingType === 'document') && (
+                <SidebarMenuItem>
+                  <div className="flex items-center gap-2 px-2 py-1.5 w-full">
+                    {props.creatingType === 'folder' ? (
+                      <FolderIcon className="h-4 w-4 text-primary shrink-0" />
+                    ) : (
+                      <File className="h-4 w-4 text-primary shrink-0" />
+                    )}
+                    <Input
+                      ref={rootCreateInputRef}
+                      placeholder={
+                        props.creatingType === 'folder'
+                          ? 'Folder name...'
+                          : 'Document name...'
+                      }
+                      className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
+                      onFocus={(e) => e.target.select()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter')
+                          props.onConfirmCreate(e.currentTarget.value);
+                        if (e.key === 'Escape') props.onCancelEdit();
+                      }}
+                      onBlur={(e) => {
+                        const isPremature =
+                          Date.now() - mountTimeRef.current < 500;
+                        if (e.target.value.trim()) {
+                          props.onConfirmCreate(e.target.value);
+                        } else if (!isPremature) {
+                          setTimeout(() => {
+                            if (document.activeElement !== e.target) {
+                              props.onCancelEdit();
+                            }
+                          }, 100);
+                        }
+                      }}
+                    />
+                  </div>
+                </SidebarMenuItem>
+              )}
             {treeData.map((node, i) => (
               <TreeNode
                 key={`${node.id}-${i}`}
@@ -318,6 +378,7 @@ function DragPreview() {
 }
 
 import { Plus } from 'lucide-react';
+import { Input } from '../ui/input';
 
 function RootDropZone({
   children,
@@ -550,6 +611,9 @@ function DocumentTreeNode({
   parentName,
   onToggleBookmark,
   bookmarkedIds,
+  editingId,
+  onConfirmRename,
+  onCancelEdit,
 }: Omit<
   TreeNodeProps,
   'node' | 'onCreateFolder' | 'onCreateDocument' | 'onDeleteFolder'
@@ -572,6 +636,8 @@ function DocumentTreeNode({
 
   const isActive = node.id === currentDocumentId;
   const itemRef = React.useRef<HTMLLIElement>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const mountTimeRef = React.useRef<number>(0);
 
   React.useEffect(() => {
     if (isActive) {
@@ -582,9 +648,50 @@ function DocumentTreeNode({
     }
   }, [isActive]);
 
+  React.useEffect(() => {
+    if (editingId === node.id) {
+      mountTimeRef.current = Date.now();
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editingId, node.id]);
+
   const handleDelete = () => {
     onDeleteDocument(node.id, displayName);
   };
+
+  const isEditing = node.id === editingId;
+
+  if (isEditing) {
+    return (
+      <SidebarMenuItem ref={itemRef}>
+        <div className="flex items-center gap-2 px-2 py-1.5 w-full">
+          <File className="h-4 w-4 text-primary shrink-0" />
+          <Input
+            ref={inputRef}
+            defaultValue={displayName === 'Untitled' ? '' : displayName}
+            className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onConfirmRename(e.currentTarget.value);
+              if (e.key === 'Escape') onCancelEdit();
+            }}
+            onBlur={(e) => {
+              const isPremature = Date.now() - mountTimeRef.current < 500;
+              if (e.target.value.trim() && e.target.value !== displayName) {
+                onConfirmRename(e.target.value);
+              } else if (!isPremature) {
+                setTimeout(() => {
+                  if (document.activeElement !== e.target) {
+                    onCancelEdit();
+                  }
+                }, 100);
+              }
+            }}
+          />
+        </div>
+      </SidebarMenuItem>
+    );
+  }
 
   return (
     <SidebarMenuItem
@@ -707,10 +814,74 @@ function FolderTreeNode({
   const [isOpen, setIsOpen] = React.useState(isExpanded);
 
   React.useEffect(() => {
-    if (isExpanded) {
+    if (isExpanded || sharedProps.creatingParentId === node.id) {
       setIsOpen(true);
     }
-  }, [isExpanded, sharedProps.currentDocumentId]);
+  }, [
+    isExpanded,
+    sharedProps.currentDocumentId,
+    sharedProps.creatingParentId,
+    node.id,
+  ]);
+
+  const renameInputRef = React.useRef<HTMLInputElement>(null);
+  const createInputRef = React.useRef<HTMLInputElement>(null);
+  const mountTimeRef = React.useRef<number>(0);
+
+  React.useEffect(() => {
+    if (sharedProps.editingId === node.id) {
+      mountTimeRef.current = Date.now();
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [sharedProps.editingId, node.id]);
+
+  const isCreating = sharedProps.creatingParentId === node.id;
+  const isEditing = node.id === sharedProps.editingId;
+
+  React.useEffect(() => {
+    if (isCreating && isOpen) {
+      mountTimeRef.current = Date.now();
+      // Wait for the collapsible animation to finish before focusing.
+      // The folder may have just been opened, so we need to wait for the
+      // CollapsibleContent to finish animating and mount the input.
+      const timer = setTimeout(() => {
+        createInputRef.current?.focus();
+      }, 200);
+      return () => clearTimeout(timer);
+    }
+  }, [isCreating, isOpen, node.id]);
+
+  if (isEditing) {
+    return (
+      <SidebarMenuItem ref={setRef}>
+        <div className="flex items-center gap-2 px-2 py-1.5 w-full">
+          <FolderIcon className="h-4 w-4 text-primary shrink-0" />
+          <Input
+            ref={renameInputRef}
+            defaultValue={node.name}
+            className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter')
+                sharedProps.onConfirmRename(e.currentTarget.value);
+              if (e.key === 'Escape') sharedProps.onCancelEdit();
+            }}
+            onBlur={(e) => {
+              if (e.target.value.trim() && e.target.value !== node.name) {
+                sharedProps.onConfirmRename(e.target.value);
+              } else {
+                setTimeout(() => {
+                  if (document.activeElement !== e.target) {
+                    sharedProps.onCancelEdit();
+                  }
+                }, 100);
+              }
+            }}
+          />
+        </div>
+      </SidebarMenuItem>
+    );
+  }
 
   return (
     <SidebarMenuItem
@@ -794,6 +965,51 @@ function FolderTreeNode({
         <CollapsibleContent>
           <div className="mt-1 ml-3 pl-2 border-l border-border">
             <SidebarMenu>
+              {sharedProps.creatingParentId === node.id &&
+                (sharedProps.creatingType === 'folder' ||
+                  sharedProps.creatingType === 'document') && (
+                  <SidebarMenuItem>
+                    <div className="flex items-center gap-2 px-2 py-1.5 w-full">
+                      {sharedProps.creatingType === 'folder' ? (
+                        <FolderIcon className="h-4 w-4 text-primary shrink-0" />
+                      ) : (
+                        <File className="h-4 w-4 text-primary shrink-0" />
+                      )}
+                      <Input
+                        ref={createInputRef}
+                        autoFocus
+                        placeholder={
+                          sharedProps.creatingType === 'folder'
+                            ? 'Folder name...'
+                            : 'Document name...'
+                        }
+                        className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter')
+                            sharedProps.onConfirmCreate(e.currentTarget.value);
+                          if (e.key === 'Escape') sharedProps.onCancelEdit();
+                        }}
+                        onBlur={(e) => {
+                          const isPremature =
+                            Date.now() - mountTimeRef.current < 500;
+                          // Only cancel if there's no text. If there is text, we confirm.
+                          // We also add a small check to ensure we don't blur immediately on mount
+                          if (e.target.value.trim()) {
+                            sharedProps.onConfirmCreate(e.target.value);
+                          } else if (!isPremature) {
+                            // Delay the cancellation slightly to avoid race conditions with focus-stealing
+                            setTimeout(() => {
+                              if (document.activeElement !== e.target) {
+                                sharedProps.onCancelEdit();
+                              }
+                            }, 100);
+                          }
+                        }}
+                      />
+                    </div>
+                  </SidebarMenuItem>
+                )}
               {node.children.map((child) => (
                 <TreeNode
                   key={child.id}
