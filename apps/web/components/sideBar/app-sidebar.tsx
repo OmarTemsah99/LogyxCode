@@ -84,7 +84,7 @@ import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
 import { WorkspaceSwitcher } from './workspace-switcher';
 import { FileSearchDialog } from '../file-search-dialog';
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useWorkspace } from '@/components/workspace-context';
 import { useNavigationStore } from '@/store/useNavigationStore';
 import { useUIStore } from '@/store/useUIStore';
@@ -305,6 +305,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     refetchQueries: attachmentRefetch,
   });
 
+  const openCreateModal = useCallback(
+    (type: 'project' | 'folder' | 'document', parentId?: string) => {
+      setCreatingState({ type, parentId });
+    },
+    [],
+  );
+
   // ── State ─────────────────────────────────────────────────────────────────
 
   const [editingState, setEditingState] = useState<EditingState | null>(null);
@@ -313,6 +320,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [creatingState, setCreatingState] = useState<CreatingState | null>(
     null,
   );
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [isModalLoading, setIsModalLoading] = useState(false);
   const [exportState, setExportState] = useState<ExportState>({
     open: false,
@@ -410,6 +418,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         setIsSearchOpen(true);
       }
 
+      // Alt + N for New Document
+      if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        openCreateModal('document', selectedFolderId ?? undefined);
+      }
+
+      // Ctrl + Alt + N for New Folder
+      if (e.altKey && e.ctrlKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        openCreateModal('folder', selectedFolderId ?? undefined);
+      }
+
       // Ctrl + Shift + G for Backlinks (Graph view references)
       if (
         (e.ctrlKey || e.metaKey) &&
@@ -431,7 +451,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [router, searchParams, setIsSearchOpen]);
+  }, [router, searchParams, setIsSearchOpen, openCreateModal, selectedFolderId]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
 
@@ -508,6 +528,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       params.delete('splitAttachmentId');
     }
     router.push(`?${params.toString()}`);
+
+    // Selection changes: clear selected folder context
+    setSelectedFolderId(null);
 
     if (currentProjectId) {
       setProjectContext(currentProjectId, {
@@ -799,13 +822,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     type: 'project' | 'folder' | 'document' | 'attachment',
   ) => {
     setDeleteState({ isOpen: true, id, name, type });
-  };
-
-  const openCreateModal = (
-    type: 'project' | 'folder' | 'document',
-    parentId?: string,
-  ) => {
-    setCreatingState({ type, parentId });
   };
 
   const openExportDialog = (id: string, name: string) => {
@@ -1265,8 +1281,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     editingId={editingState?.id ?? null}
                     creatingType={creatingState?.type ?? null}
                     creatingParentId={creatingState?.parentId}
+                    activeAttachmentId={searchParams.get('attachmentId')}
+                    splitDocumentId={searchParams.get('splitDocumentId')}
+                    splitAttachmentId={searchParams.get('splitAttachmentId')}
                     onSelectDocument={handleSelectDocument}
                     onSelectAttachment={handleSelectAttachment}
+                    onSelectFolder={setSelectedFolderId}
+                    selectedFolderId={selectedFolderId}
                     onOpenSplitAttachment={handleOpenSplitAttachment}
                     onOpenSplitDocument={handleOpenSplitDocument}
                     onCreateFolder={(parentId) =>

@@ -110,6 +110,11 @@ export interface FileTreeProps {
   onRenameAttachment?: (id: string, name: string) => void;
   onDropFiles?: (files: File[], parentId?: string) => void;
   onImportMarkdown?: (parentId?: string) => void;
+  activeAttachmentId?: string | null;
+  splitDocumentId?: string | null;
+  splitAttachmentId?: string | null;
+  onSelectFolder?: (id: string | null) => void;
+  selectedFolderId?: string | null;
   editingId: string | null;
   creatingType: 'project' | 'folder' | 'document' | null;
   creatingParentId?: string;
@@ -326,6 +331,11 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
                 node={node}
                 parentName="Root"
                 expandedFolderIds={expandedFolderIds}
+                onSelectFolder={props.onSelectFolder}
+                selectedFolderId={props.selectedFolderId}
+                activeAttachmentId={props.activeAttachmentId}
+                splitDocumentId={props.splitDocumentId}
+                splitAttachmentId={props.splitAttachmentId}
                 {...props}
               />
             ))}
@@ -474,6 +484,11 @@ function TreeNode({
   node,
   parentName,
   expandedFolderIds,
+  onSelectFolder,
+  selectedFolderId,
+  activeAttachmentId,
+  splitDocumentId,
+  splitAttachmentId,
   ...props
 }: TreeNodeProps & { expandedFolderIds: Set<string> }) {
   if (node.type === 'document') {
@@ -482,6 +497,7 @@ function TreeNode({
         node={node}
         parentName={parentName}
         expandedFolderIds={expandedFolderIds}
+        isActive={node.id === props.currentDocumentId || node.id === splitDocumentId}
         {...props}
       />
     );
@@ -495,6 +511,9 @@ function TreeNode({
         onOpenSplitAttachment={props.onOpenSplitAttachment}
         onDeleteAttachment={props.onDeleteAttachment}
         onRenameAttachment={props.onRenameAttachment}
+        isActive={
+          node.id === activeAttachmentId || node.id === splitAttachmentId
+        }
       />
     );
   }
@@ -503,6 +522,11 @@ function TreeNode({
       node={node}
       parentName={parentName}
       expandedFolderIds={expandedFolderIds}
+      onSelectFolder={onSelectFolder}
+      selectedFolderId={selectedFolderId}
+      activeAttachmentId={activeAttachmentId}
+      splitDocumentId={splitDocumentId}
+      splitAttachmentId={splitAttachmentId}
       {...props}
     />
   );
@@ -519,6 +543,7 @@ function AttachmentTreeNode({
   onOpenSplitAttachment,
   onDeleteAttachment,
   onRenameAttachment,
+  isActive,
 }: {
   node: AttachmentNode;
   parentName: string;
@@ -526,6 +551,7 @@ function AttachmentTreeNode({
   onOpenSplitAttachment?: (id: string) => void;
   onDeleteAttachment?: (id: string, name: string) => void;
   onRenameAttachment?: (id: string, name: string) => void;
+  isActive?: boolean;
 }) {
   const displayName = node.name || 'Attachment';
 
@@ -548,13 +574,17 @@ function AttachmentTreeNode({
     >
       <div className="flex items-center group/item w-full gap-1">
         <SidebarMenuButton
-          className="flex-1 min-w-0 rounded"
+          className="flex-1 min-w-0 rounded relative group/btn"
+          isActive={isActive}
           onClick={() => {
             if (onSelectAttachment) onSelectAttachment(node.id);
           }}
         >
           <Paperclip className="h-4 w-4" />
           <span className="truncate">{displayName}</span>
+          {isActive && (
+            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+          )}
         </SidebarMenuButton>
         <DropdownMenu>
           <Tooltip>
@@ -626,6 +656,7 @@ function DocumentTreeNode({
   editingId,
   onConfirmRename,
   onCancelEdit,
+  isActive: propIsActive,
 }: Omit<
   TreeNodeProps,
   'node' | 'onCreateFolder' | 'onCreateDocument' | 'onDeleteFolder'
@@ -633,6 +664,7 @@ function DocumentTreeNode({
   node: DocumentNode;
   parentName: string;
   expandedFolderIds: Set<string>;
+  isActive?: boolean;
 }) {
   const displayName = node.name || 'Untitled';
 
@@ -646,7 +678,7 @@ function DocumentTreeNode({
     },
   });
 
-  const isActive = node.id === currentDocumentId;
+  const isActive = propIsActive ?? node.id === currentDocumentId;
   const itemRef = React.useRef<HTMLLIElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const mountTimeRef = React.useRef<number>(0);
@@ -791,11 +823,21 @@ function FolderTreeNode({
   node,
   parentName,
   expandedFolderIds,
+  onSelectFolder,
+  selectedFolderId,
+  activeAttachmentId,
+  splitDocumentId,
+  splitAttachmentId,
   ...sharedProps
 }: Omit<TreeNodeProps, 'node'> & {
   node: FolderNode;
   parentName: string;
   expandedFolderIds: Set<string>;
+  onSelectFolder?: (id: string | null) => void;
+  selectedFolderId?: string | null;
+  activeAttachmentId?: string | null;
+  splitDocumentId?: string | null;
+  splitAttachmentId?: string | null;
 }) {
   const {
     attributes,
@@ -926,10 +968,21 @@ function FolderTreeNode({
       >
         <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>
-            <SidebarMenuButton className="flex-1 min-w-0 rounded">
+            <SidebarMenuButton
+              className="flex-1 min-w-0 rounded relative group/btn"
+              isActive={node.id === selectedFolderId}
+              onClick={() => {
+                // If clicking the folder text/icon, select it.
+                // CollapsibleTrigger will handle the expand/collapse.
+                if (onSelectFolder) onSelectFolder(node.id);
+              }}
+            >
               <ChevronRight className="transition-transform h-4 w-4" />
               <FolderIcon className="h-4 w-4" />
               <span className="truncate">{node.name}</span>
+              {node.id === selectedFolderId && (
+                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+              )}
             </SidebarMenuButton>
           </CollapsibleTrigger>
 
@@ -1039,6 +1092,11 @@ function FolderTreeNode({
                   node={child}
                   parentName={node.name}
                   expandedFolderIds={expandedFolderIds}
+                  onSelectFolder={onSelectFolder}
+                  selectedFolderId={selectedFolderId}
+                  activeAttachmentId={activeAttachmentId}
+                  splitDocumentId={splitDocumentId}
+                  splitAttachmentId={splitAttachmentId}
                   {...sharedProps}
                 />
               ))}
@@ -1048,6 +1106,11 @@ function FolderTreeNode({
                   node={doc}
                   parentName={node.name}
                   expandedFolderIds={expandedFolderIds}
+                  onSelectFolder={onSelectFolder}
+                  selectedFolderId={selectedFolderId}
+                  activeAttachmentId={activeAttachmentId}
+                  splitDocumentId={splitDocumentId}
+                  splitAttachmentId={splitAttachmentId}
                   {...sharedProps}
                 />
               ))}
@@ -1057,6 +1120,11 @@ function FolderTreeNode({
                   node={att}
                   parentName={node.name}
                   expandedFolderIds={expandedFolderIds}
+                  onSelectFolder={onSelectFolder}
+                  selectedFolderId={selectedFolderId}
+                  activeAttachmentId={activeAttachmentId}
+                  splitDocumentId={splitDocumentId}
+                  splitAttachmentId={splitAttachmentId}
                   {...sharedProps}
                 />
               ))}
