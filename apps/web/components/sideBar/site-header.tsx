@@ -1,6 +1,6 @@
 'use client';
 
-import { SidebarIcon } from 'lucide-react';
+import { SidebarIcon, Search } from 'lucide-react';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -11,6 +11,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useSidebar } from '@/components/ui/sidebar';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { Kbd } from '@/components/ui/kbd';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@apollo/client/react';
 import {
@@ -19,6 +25,7 @@ import {
   GetMyDocumentsDocument,
 } from '@/src/gql/graphql';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { useUIStore } from '@/store/useUIStore';
 import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
 import { InvitationsDropdown } from '@/components/invitations-dropdown';
@@ -102,14 +109,19 @@ export function SiteHeader() {
   return (
     <header className="bg-background sticky top-0 z-50 flex w-full items-center border-b">
       <div className="flex h-(--header-height) w-full items-center gap-2 px-4">
-        <Button
-          className="h-8 w-8"
-          variant="ghost"
-          size="icon"
-          onClick={toggleSidebar}
-        >
-          <SidebarIcon />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              className="h-8 w-8"
+              variant="ghost"
+              size="icon"
+              onClick={toggleSidebar}
+            >
+              <SidebarIcon />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Toggle Sidebar</TooltipContent>
+        </Tooltip>
         <Separator orientation="vertical" className="mr-2 h-4" />
         <div className="flex items-center justify-between w-full">
           <Breadcrumb className="hidden sm:block">
@@ -135,6 +147,25 @@ export function SiteHeader() {
             </BreadcrumbList>
           </Breadcrumb>
           <div className="flex items-center gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-muted-foreground"
+                  onClick={() => useUIStore.getState().setIsSearchOpen(true)}
+                >
+                  <Search className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                Search
+                <div className="flex items-center gap-1">
+                  <Kbd>⌘</Kbd>
+                  <Kbd>P</Kbd>
+                </div>
+              </TooltipContent>
+            </Tooltip>
             <InvitationsDropdown />
             <ModeToggle />
           </div>

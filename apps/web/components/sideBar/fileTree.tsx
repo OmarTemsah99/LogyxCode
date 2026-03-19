@@ -13,6 +13,9 @@ import {
   SquareSplitHorizontal,
   Trash2,
   Paperclip,
+  FilePlus,
+  FolderPlus,
+  FileDown,
 } from 'lucide-react';
 import * as React from 'react';
 
@@ -33,6 +36,11 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 import { useDragAndDrop } from '@/hooks/useDragAndDrop';
 import {
@@ -549,16 +557,20 @@ function AttachmentTreeNode({
           <span className="truncate">{displayName}</span>
         </SidebarMenuButton>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="Actions"
-              className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
-            >
-              <MoreVertical className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Actions</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
               onClick={() => {
@@ -714,16 +726,20 @@ function DocumentTreeNode({
         </SidebarMenuButton>
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="Actions"
-              className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
-            >
-              <MoreVertical className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Actions</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
               onClick={() => onRename(node.id, displayName, 'document')}
@@ -916,16 +932,20 @@ function FolderTreeNode({
 
           <div className="opacity-0 group-hover/item:opacity-100 flex items-center transition-opacity">
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Actions"
-                  className="p-1 hover:bg-muted rounded text-muted-foreground"
-                >
-                  <MoreVertical className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="p-1 hover:bg-muted rounded text-muted-foreground"
+                    >
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Actions</TooltipContent>
+              </Tooltip>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
                   onClick={() =>
@@ -938,19 +958,19 @@ function FolderTreeNode({
                 <DropdownMenuItem
                   onClick={() => sharedProps.onCreateDocument(node.id)}
                 >
-                  <File className="h-4 w-4 mr-2" />
+                  <FilePlus className="h-4 w-4 mr-2" />
                   New Document
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => sharedProps.onCreateFolder(node.id)}
                 >
-                  <FolderIcon className="h-4 w-4 mr-2" />
+                  <FolderPlus className="h-4 w-4 mr-2" />
                   New Folder
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => sharedProps.onImportMarkdown?.(node.id)}
                 >
-                  <File className="h-4 w-4 mr-2" />
+                  <FileDown className="h-4 w-4 mr-2" />
                   Import Markdown
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={handleDelete}>

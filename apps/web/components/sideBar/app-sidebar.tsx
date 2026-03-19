@@ -5,15 +5,16 @@ import {
   Bookmark,
   Brain,
   File,
-  FileUp,
-  FolderIcon,
   LayoutGrid,
   MoreVertical,
   Network,
   Pencil,
-  Plus,
   Trash2,
   Zap,
+  Grid2X2Plus,
+  FilePlus,
+  FolderPlus,
+  FileDown,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -48,6 +49,11 @@ import {
 } from '@/components/ui/sidebar';
 import { useSession } from '@/lib/auth-client';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   CreateDocumentDocument,
   CreateFolderDocument,
   CreateProjectDocument,
@@ -80,6 +86,7 @@ import { FileSearchDialog } from '../file-search-dialog';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useWorkspace } from '@/components/workspace-context';
 import { useNavigationStore } from '@/store/useNavigationStore';
+import { useUIStore } from '@/store/useUIStore';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -161,7 +168,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const apolloClient = useApolloClient();
 
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const isSearchOpen = useUIStore((s) => s.isSearchOpen);
+  const setIsSearchOpen = useUIStore((s) => s.setIsSearchOpen);
 
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
@@ -422,7 +430,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [router, searchParams]);
+  }, [router, searchParams, setIsSearchOpen]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
 
@@ -866,18 +874,22 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Projects
               </SidebarGroupLabel>
-              <Button
-                size="icon-sm"
-                variant="light"
-                title="New Project"
-                className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openCreateModal('project');
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="light"
+                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openCreateModal('project');
+                    }}
+                  >
+                    <Grid2X2Plus className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>New Project</TooltipContent>
+              </Tooltip>
             </div>
 
             <SidebarGroupContent>
@@ -962,15 +974,20 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
                         {!editingState || editingState.id !== project.id ? (
                           <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                size="icon-sm"
-                                variant="ghost"
-                                className="opacity-0 group-hover/item:opacity-100 rounded"
-                              >
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    size="icon-sm"
+                                    variant="ghost"
+                                    className="opacity-0 group-hover/item:opacity-100 rounded"
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                              </TooltipTrigger>
+                              <TooltipContent>Actions</TooltipContent>
+                            </Tooltip>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem
                                 onClick={() =>
@@ -987,19 +1004,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               <DropdownMenuItem
                                 onClick={() => openCreateModal('document')}
                               >
-                                <File className="h-4 w-4 mr-2" />
+                                <FilePlus className="h-4 w-4 mr-2" />
                                 Add New Doc
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => openCreateModal('folder')}
                               >
-                                <FolderIcon className="h-4 w-4 mr-2" />
+                                <FolderPlus className="h-4 w-4 mr-2" />
                                 Add New Folder
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => handleImportMarkdown()}
                               >
-                                <File className="h-4 w-4 mr-2" />
+                                <FileDown className="h-4 w-4 mr-2" />
                                 Import Markdown
                               </DropdownMenuItem>
                               <DropdownMenuItem
@@ -1153,33 +1170,49 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   Files
                 </SidebarGroupLabel>
                 <div className="flex gap-1">
-                  <Button
-                    size="icon-sm"
-                    variant="light"
-                    title="New Folder"
-                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                    onClick={() => openCreateModal('folder')}
-                  >
-                    <FolderIcon className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="light"
-                    title="Import Markdown"
-                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                    onClick={() => handleImportMarkdown()}
-                  >
-                    <FileUp className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="light"
-                    title="New Document"
-                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                    onClick={() => openCreateModal('document')}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="light"
+                        title="New Folder"
+                        className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                        onClick={() => openCreateModal('folder')}
+                      >
+                        <FolderPlus className="h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>New Folder</TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="light"
+                        title="Import Markdown"
+                        className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                        onClick={() => handleImportMarkdown()}
+                      >
+                        <FileDown className="h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Import Markdown</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="light"
+                        title="New Document"
+                        className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                        onClick={() => openCreateModal('document')}
+                      >
+                        <FilePlus className="h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>New Document</TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
 
