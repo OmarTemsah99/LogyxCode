@@ -7,9 +7,15 @@ import {
   CreditCard,
   LogOut,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,6 +52,7 @@ export function NavUser({
   const apolloClient = useApolloClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [optimisticAvatar, setOptimisticAvatar] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
 
   const handleAvatarClick = () => {
     fileInputRef.current?.click();
@@ -74,6 +81,7 @@ export function NavUser({
     };
     reader.readAsDataURL(file);
 
+    setIsUploading(true);
     try {
       await uploadFile(
         apolloClient as ApolloClient,
@@ -84,6 +92,8 @@ export function NavUser({
     } catch {
       toast.error('Failed to upload avatar');
       setOptimisticAvatar(null); // Revert on failure
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -98,15 +108,21 @@ export function NavUser({
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar
-                className="h-8 w-8 rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
-                onClick={handleAvatarClick}
-              >
-                <AvatarImage src={currentAvatar} alt={user.name} />
-                <AvatarFallback className="rounded-lg">
-                  {user.name.substring(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
+              <div className="relative">
+                <Avatar className="h-8 w-8 rounded-lg">
+                  <AvatarImage src={currentAvatar} alt={user.name} />
+                  <AvatarFallback className="rounded-lg">
+                    {user.name.substring(0, 2).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                {isUploading && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-lg">
+                    <Loader2 className="h-4 w-4 animate-spin text-white" />
+                  </div>
+                )}
+              </div>
+
+
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{user.name}</span>
                 <span className="truncate text-xs">{user.email}</span>
@@ -122,15 +138,29 @@ export function NavUser({
           >
             <DropdownMenuLabel className="p-0 font-normal">
               <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                <Avatar
-                  className="h-8 w-8 rounded-lg cursor-pointer"
-                  onClick={handleAvatarClick}
-                >
-                  <AvatarImage src={currentAvatar} alt={user.name} />
-                  <AvatarFallback className="rounded-lg">
-                    {user.name.substring(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div className="relative">
+                      <Avatar
+                        className="h-8 w-8 rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
+                        onClick={handleAvatarClick}
+                      >
+                        <AvatarImage src={currentAvatar} alt={user.name} />
+                        <AvatarFallback className="rounded-lg">
+                          {user.name.substring(0, 2).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      {isUploading && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-lg">
+                          <Loader2 className="h-4 w-4 animate-spin text-white" />
+                        </div>
+                      )}
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    Click to change avatar
+                  </TooltipContent>
+                </Tooltip>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">{user.name}</span>
                   <span className="truncate text-xs">{user.email}</span>
@@ -139,10 +169,7 @@ export function NavUser({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem onClick={handleAvatarClick}>
-                <BadgeCheck className="mr-2 h-4 w-4" />
-                Change Avatar
-              </DropdownMenuItem>
+
               <DropdownMenuItem>
                 <Sparkles />
                 Upgrade to Pro
