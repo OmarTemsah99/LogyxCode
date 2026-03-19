@@ -6,7 +6,7 @@ interface UIState {
 }
 
 /**
- * useUIStore manages global UI-related state that needs to be shared across 
+ * useUIStore manages global UI-related state that needs to be shared across
  * various components but doesn't necessarily need to be persisted.
  */
 export const useUIStore = create<UIState>((set) => ({

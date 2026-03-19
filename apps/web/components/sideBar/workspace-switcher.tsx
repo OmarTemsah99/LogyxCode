@@ -26,7 +26,7 @@ import { useNavigationStore } from '@/store/useNavigationStore';
 
 /**
  * WorkspaceSwitcher allows users to toggle between different organizations.
- * It integrates with `useNavigationStore` to remember and restore the 
+ * It integrates with `useNavigationStore` to remember and restore the
  * last active project/document for each workspace upon switching.
  */
 export function WorkspaceSwitcher() {

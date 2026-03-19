@@ -969,7 +969,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             onClick={() => handleSelectProject(project.id)}
                           >
                             <LayoutGrid className="h-4 w-4" />
-                            <span className="truncate flex-1">{project.name}</span>
+                            <span className="truncate flex-1">
+                              {project.name}
+                            </span>
                             {project.documentCount > 0 && (
                               <Badge
                                 variant="secondary"

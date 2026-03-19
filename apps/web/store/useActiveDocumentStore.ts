@@ -10,7 +10,11 @@ interface ActiveDocumentState {
   setActiveAttachmentId: (id: string | null) => void;
   setActiveSlot: (slot: 'main' | 'split') => void;
   /** Sets the active document and its slot in one call */
-  setActiveDocument: (id: string | null, name: string | null, slot: 'main' | 'split') => void;
+  setActiveDocument: (
+    id: string | null,
+    name: string | null,
+    slot: 'main' | 'split',
+  ) => void;
 }
 
 export const useActiveDocumentStore = create<ActiveDocumentState>((set) => ({
@@ -23,10 +27,11 @@ export const useActiveDocumentStore = create<ActiveDocumentState>((set) => ({
   setActiveDocumentName: (name) => set({ activeDocumentName: name }),
   setActiveAttachmentId: (id) => set({ activeAttachmentId: id }),
   setActiveSlot: (slot) => set({ activeSlot: slot }),
-  
-  setActiveDocument: (id, name, slot) => set({
-    activeDocumentId: id,
-    activeDocumentName: name,
-    activeSlot: slot,
-  }),
+
+  setActiveDocument: (id, name, slot) =>
+    set({
+      activeDocumentId: id,
+      activeDocumentName: name,
+      activeSlot: slot,
+    }),
 }));
