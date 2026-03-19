@@ -717,12 +717,15 @@ function DocumentTreeNode({
     >
       <div className="flex items-center group/item w-full gap-1">
         <SidebarMenuButton
-          className="flex-1 min-w-0 rounded"
+          className="flex-1 min-w-0 rounded relative group/btn"
           isActive={node.id === currentDocumentId}
           onClick={() => onSelectDocument(node.id)}
         >
           <File className="h-4 w-4" />
-          <span className="truncate">{displayName}</span>
+          <span className="truncate flex-1">{displayName}</span>
+          {isActive && (
+            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+          )}
         </SidebarMenuButton>
 
         <DropdownMenu>

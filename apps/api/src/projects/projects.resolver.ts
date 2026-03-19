@@ -1,4 +1,4 @@
-import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args, Int, ResolveField, Parent } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
@@ -135,5 +135,10 @@ export class ProjectsResolver {
   @Mutation(() => Int)
   async purgeExpiredProjects() {
     return this.projectsService.purgeExpiredProjects();
+  }
+
+  @ResolveField(() => Int)
+  async documentCount(@Parent() project: Project) {
+    return this.projectsService.countDocuments(project.id);
   }
 }

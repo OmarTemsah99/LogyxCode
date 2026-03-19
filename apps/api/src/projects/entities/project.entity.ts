@@ -1,4 +1,4 @@
-import { ObjectType, Field, ID } from '@nestjs/graphql';
+import { ObjectType, Field, ID, Int } from '@nestjs/graphql';
 import { User } from '../../users/entities/user.entity.js';
 
 @ObjectType()
@@ -26,4 +26,7 @@ export class Project {
 
   @Field(() => User)
   author: User;
+
+  @Field(() => Int)
+  documentCount: number;
 }

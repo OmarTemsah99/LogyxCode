@@ -129,4 +129,13 @@ export class ProjectsService {
 
     return count;
   }
+
+  async countDocuments(projectId: string): Promise<number> {
+    return this.prisma.document.count({
+      where: {
+        projectId,
+        deletedAt: null,
+      },
+    });
+  }
 }

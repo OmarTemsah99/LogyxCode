@@ -6,6 +6,7 @@ query GetMyProjects($workspaceId: String!) {
     organizationId
     createdAt
     updatedAt
+    documentCount
   }
 }
 
@@ -17,5 +18,6 @@ query GetProject($id: String!) {
     organizationId
     createdAt
     updatedAt
+    documentCount
   }
 }

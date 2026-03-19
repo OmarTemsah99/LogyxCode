@@ -79,6 +79,7 @@ import { DeleteModal } from '../delete-modal';
 import { Input } from '../ui/input';
 import { ExportShareDialog } from '../export-share-dialog';
 import { Button } from '../ui/button';
+import { Badge } from '../ui/badge';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
 import { WorkspaceSwitcher } from './workspace-switcher';
@@ -964,11 +965,22 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         ) : (
                           <SidebarMenuButton
                             isActive={currentProjectId === project.id}
-                            className="flex-1 rounded"
+                            className="flex-1 rounded relative group/btn"
                             onClick={() => handleSelectProject(project.id)}
                           >
                             <LayoutGrid className="h-4 w-4" />
-                            <span className="truncate">{project.name}</span>
+                            <span className="truncate flex-1">{project.name}</span>
+                            {project.documentCount > 0 && (
+                              <Badge
+                                variant="secondary"
+                                className="h-5 px-1.5 text-[10px] font-bold bg-muted/60 text-muted-foreground group-hover/btn:bg-primary group-hover/btn:text-primary-foreground transition-colors"
+                              >
+                                {project.documentCount}
+                              </Badge>
+                            )}
+                            {currentProjectId === project.id && (
+                              <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                            )}
                           </SidebarMenuButton>
                         )}
 
@@ -1054,7 +1066,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={searchParams.get('view') === 'graph'}
-                    className="rounded"
+                    className="rounded relative"
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
                       params.set('view', 'graph');
@@ -1063,6 +1075,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   >
                     <Network className="h-4 w-4 text-primary" />
                     <span className="truncate">Knowledge Graph</span>
+                    {searchParams.get('view') === 'graph' && (
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
 
@@ -1070,7 +1085,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={searchParams.get('view') === 'thoughts'}
-                    className="rounded"
+                    className="rounded relative"
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
                       params.set('view', 'thoughts');
@@ -1079,6 +1094,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   >
                     <Brain className="h-4 w-4 text-[#6155f5]" />
                     <span className="truncate">Team Thoughts</span>
+                    {searchParams.get('view') === 'thoughts' && (
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
 
@@ -1086,7 +1104,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={searchParams.get('view') === 'personal-thoughts'}
-                    className="rounded"
+                    className="rounded relative"
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
                       params.set('view', 'personal-thoughts');
@@ -1095,6 +1113,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   >
                     <Zap className="h-4 w-4 text-[#6155f5]" />
                     <span className="truncate">Personal Thoughts</span>
+                    {searchParams.get('view') === 'personal-thoughts' && (
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
 
@@ -1102,11 +1123,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={pathname === '/admin/trash'}
-                    className="rounded"
+                    className="rounded relative"
                     onClick={() => router.push('/admin/trash')}
                   >
                     <Trash2 className="h-4 w-4 text-destructive" />
                     <span className="truncate">Trash</span>
+                    {pathname === '/admin/trash' && (
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>
@@ -1132,9 +1156,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       {bookmarksLoading ? (
                         <SidebarSkeleton />
                       ) : bookmarksData?.myBookmarks?.length === 0 ? (
-                        <p className="text-xs text-muted-foreground px-2 py-1">
-                          No bookmarks yet
-                        </p>
+                        <div className="flex flex-col items-center justify-center py-8 px-4 text-center space-y-2">
+                          <div className="p-3 bg-muted/30 rounded-full">
+                            <Bookmark className="h-6 w-6 text-muted-foreground/40" />
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium text-muted-foreground">
+                              No bookmarks yet
+                            </p>
+                            <p className="text-xs text-muted-foreground/60 max-w-[160px]">
+                              Pin important documents here for quick access
+                            </p>
+                          </div>
+                        </div>
                       ) : (
                         bookmarksData?.myBookmarks?.map((bookmark) => (
                           <SidebarMenuItem key={bookmark.id}>
@@ -1142,15 +1176,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               isActive={
                                 activeDocumentId === bookmark.document.id
                               }
-                              className="rounded"
+                              className="rounded relative"
                               onClick={() =>
                                 handleSelectDocument(bookmark.document.id)
                               }
                             >
                               <Bookmark className="h-4 w-4 text-yellow-500" />
-                              <span className="truncate">
+                              <span className="truncate flex-1">
                                 {bookmark.document.name}
                               </span>
+                              {activeDocumentId === bookmark.document.id && (
+                                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                              )}
                             </SidebarMenuButton>
                           </SidebarMenuItem>
                         ))

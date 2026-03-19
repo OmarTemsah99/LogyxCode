@@ -246,6 +246,7 @@ type Project {
   authorId: String!
   createdAt: DateTime!
   deletedAt: DateTime
+  documentCount: Int!
   id: ID!
   name: String!
   organizationId: String!
