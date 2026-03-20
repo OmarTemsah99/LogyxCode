@@ -1,0 +1,137 @@
+mutation CreateKanbanTicket($input: CreateTicketInput!) {
+  createKanbanTicket(input: $input) {
+    id
+    title
+    description
+    status
+    priority
+    position
+    projectId
+    authorId
+    assigneeId
+    dueDate
+    createdAt
+    updatedAt
+    commentCount
+    attachmentCount
+    author {
+      id
+      name
+      email
+      image
+    }
+    assignee {
+      id
+      name
+      email
+      image
+    }
+  }
+}
+
+mutation UpdateKanbanTicket($input: UpdateTicketInput!) {
+  updateKanbanTicket(input: $input) {
+    id
+    title
+    description
+    status
+    priority
+    position
+    projectId
+    authorId
+    assigneeId
+    dueDate
+    createdAt
+    updatedAt
+    commentCount
+    attachmentCount
+    author {
+      id
+      name
+      email
+      image
+    }
+    assignee {
+      id
+      name
+      email
+      image
+    }
+  }
+}
+
+mutation MoveKanbanTicket($input: MoveTicketInput!) {
+  moveKanbanTicket(input: $input) {
+    id
+    title
+    status
+    priority
+    position
+    assigneeId
+    commentCount
+    attachmentCount
+    author {
+      id
+      name
+      image
+    }
+    assignee {
+      id
+      name
+      image
+    }
+  }
+}
+
+mutation DeleteKanbanTicket($id: ID!) {
+  deleteKanbanTicket(id: $id)
+}
+
+mutation AddTicketComment($input: CreateCommentInput!) {
+  addTicketComment(input: $input) {
+    id
+    content
+    ticketId
+    authorId
+    createdAt
+    updatedAt
+    author {
+      id
+      name
+      email
+      image
+    }
+  }
+}
+
+mutation DeleteTicketComment($id: ID!) {
+  deleteTicketComment(id: $id)
+}
+
+mutation LinkDocumentToTicket($ticketId: ID!, $documentId: ID!) {
+  linkDocumentToTicket(ticketId: $ticketId, documentId: $documentId)
+}
+
+mutation UnlinkDocumentFromTicket($ticketId: ID!, $documentId: ID!) {
+  unlinkDocumentFromTicket(ticketId: $ticketId, documentId: $documentId)
+}
+
+mutation LinkFokeraToTicket($ticketId: ID!, $fokeraId: ID!) {
+  linkFokeraToTicket(ticketId: $ticketId, fokeraId: $fokeraId)
+}
+
+mutation UnlinkFokeraFromTicket($ticketId: ID!, $fokeraId: ID!) {
+  unlinkFokeraFromTicket(ticketId: $ticketId, fokeraId: $fokeraId)
+}
+
+mutation AddTicketAttachment($ticketId: ID!, $uploadId: ID!) {
+  addTicketAttachment(ticketId: $ticketId, uploadId: $uploadId)
+}
+
+mutation RemoveTicketAttachment($ticketId: ID!, $uploadId: ID!) {
+  removeTicketAttachment(ticketId: $ticketId, uploadId: $uploadId)
+}
+
+mutation ToggleTicketWatcher($ticketId: ID!, $userId: ID!) {
+  toggleTicketWatcher(ticketId: $ticketId, userId: $userId)
+}

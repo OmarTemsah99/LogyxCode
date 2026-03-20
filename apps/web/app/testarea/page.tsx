@@ -11,6 +11,7 @@ interface PageProps {
     splitDocumentId?: string;
     attachmentId?: string;
     splitAttachmentId?: string;
+    view?: string;
   }>;
 }
 

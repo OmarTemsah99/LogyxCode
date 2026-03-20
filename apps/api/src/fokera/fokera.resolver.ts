@@ -1,5 +1,6 @@
 import {
   Resolver,
+  Query,
   Mutation,
   Args,
   ID,
@@ -25,6 +26,26 @@ export class FokeraResolver {
     private readonly fokeraService: FokeraService,
     private readonly prisma: PrismaService,
   ) {}
+
+  @UseGuards(AuthGuard)
+  @Query(() => [Fokera], { name: 'myFokeras' })
+  findMyFokeras(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+    @Args('projectId', { type: () => String, nullable: true })
+    projectId: string,
+  ) {
+    return this.fokeraService.fokeras({
+      where: {
+        thoughtsBoard: {
+          project: {
+            organizationId: workspaceId,
+          },
+          projectId: projectId || undefined,
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
 
   @UseGuards(AuthGuard)
   @Mutation(() => Fokera)
@@ -175,7 +196,10 @@ export class FokeraResolver {
     @Session() session: UserSession,
     @Args('bubbleId', { type: () => ID, nullable: true }) bubbleId?: string,
   ) {
-    const fokera = await this.fokeraService.assignFokeraToBubble(fokeraId, bubbleId);
+    const fokera = await this.fokeraService.assignFokeraToBubble(
+      fokeraId,
+      bubbleId,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {
@@ -221,7 +245,11 @@ export class FokeraResolver {
     strings: RedStringInput[],
     @Session() session: UserSession,
   ) {
-    const result = await this.fokeraService.deleteFokeras(ids, boardId, strings);
+    const result = await this.fokeraService.deleteFokeras(
+      ids,
+      boardId,
+      strings,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {

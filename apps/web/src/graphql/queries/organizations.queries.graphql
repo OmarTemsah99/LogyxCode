@@ -26,5 +26,10 @@ query GetWorkspaceMembers($workspaceId: String!) {
     email
     role
     createdAt
+    user {
+      id
+      name
+      image
+    }
   }
 }

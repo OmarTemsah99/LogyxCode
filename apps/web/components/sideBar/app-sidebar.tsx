@@ -11,6 +11,7 @@ import {
   Bookmark,
   Network,
   Zap,
+  KanbanSquare,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -998,6 +999,25 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <Zap className="h-4 w-4 text-[#6155f5]" />
                     <span className="truncate">Personal Thoughts</span>
                     {searchParams.get('view') === 'personal-thoughts' && (
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                    )}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                {/* Kanban Board Link */}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={searchParams.get('view') === 'kanban'}
+                    className="rounded relative"
+                    onClick={() => {
+                      const params = buildCurrentSearchParams(searchParams);
+                      params.set('view', 'kanban');
+                      router.push(`?${params.toString()}`);
+                    }}
+                  >
+                    <KanbanSquare className="h-4 w-4 text-[#6155f5]" />
+                    <span className="truncate">Kanban Board</span>
+                    {searchParams.get('view') === 'kanban' && (
                       <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
                     )}
                   </SidebarMenuButton>

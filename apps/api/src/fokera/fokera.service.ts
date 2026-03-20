@@ -11,6 +11,17 @@ export class FokeraService {
     private thoughtsBoardService: ThoughtsBoardService,
   ) {}
 
+  async fokeras(params: {
+    where?: import('@prisma/client').Prisma.FokeraWhereInput;
+    orderBy?: import('@prisma/client').Prisma.FokeraOrderByWithRelationInput;
+  }): Promise<Fokera[]> {
+    const { where, orderBy } = params;
+    return this.prisma.fokera.findMany({
+      where,
+      orderBy,
+    });
+  }
+
   async createFokera(
     thoughtsBoardId: string,
     positionX: number,

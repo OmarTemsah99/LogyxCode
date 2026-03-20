@@ -1,0 +1,9 @@
+subscription OnTicketUpdated($ticketId: ID!) {
+  ticketUpdated(ticketId: $ticketId) {
+    ticketId
+    updatedBy
+    updatedByName
+    ticketTitle
+    changeType
+  }
+}

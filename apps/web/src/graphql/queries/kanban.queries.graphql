@@ -1,0 +1,114 @@
+query GetKanbanTickets($projectId: String!) {
+  kanbanTickets(projectId: $projectId) {
+    id
+    title
+    description
+    status
+    priority
+    position
+    projectId
+    authorId
+    assigneeId
+    dueDate
+    createdAt
+    updatedAt
+    commentCount
+    attachmentCount
+    author {
+      id
+      name
+      email
+      image
+    }
+    assignee {
+      id
+      name
+      email
+      image
+    }
+  }
+}
+
+query GetKanbanTicket($id: String!) {
+  kanbanTicket(id: $id) {
+    id
+    title
+    description
+    status
+    priority
+    position
+    projectId
+    authorId
+    assigneeId
+    dueDate
+    createdAt
+    updatedAt
+    commentCount
+    attachmentCount
+    author {
+      id
+      name
+      email
+      image
+    }
+    assignee {
+      id
+      name
+      email
+      image
+    }
+    comments {
+      id
+      content
+      createdAt
+      author {
+        id
+        name
+        image
+      }
+    }
+    attachments {
+      id
+      upload {
+        id
+        url
+        filename
+        mimeType
+        size
+      }
+    }
+    documentLinks {
+      id
+      document {
+        id
+        name
+        sid
+      }
+    }
+    fokeraLinks {
+      id
+      fokera {
+        id
+        name
+      }
+    }
+    watchers {
+      id
+      user {
+        id
+        name
+        image
+      }
+    }
+  }
+}
+
+query GetMyFokeras($workspaceId: String!, $projectId: String) {
+  myFokeras(workspaceId: $workspaceId, projectId: $projectId) {
+    id
+    name
+    content
+    createdAt
+    updatedAt
+  }
+}

@@ -16,6 +16,11 @@ type Bookmark {
   userId: String!
 }
 
+input CreateCommentInput {
+  content: String!
+  ticketId: ID!
+}
+
 input CreateDocumentInput {
   content: JSON
   folderId: String
@@ -33,6 +38,15 @@ input CreateFolderInput {
 input CreateProjectInput {
   name: String!
   workspaceId: String!
+}
+
+input CreateTicketInput {
+  assigneeId: String
+  description: String
+  dueDate: DateTime
+  priority: TicketPriority
+  projectId: String!
+  title: String!
 }
 
 input CreateUserInput {
@@ -141,6 +155,30 @@ The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://
 """
 scalar JSON
 
+type KanbanTicket {
+  assignee: User
+  assigneeId: String
+  attachmentCount: Int!
+  attachments: [TicketAttachment!]
+  author: User!
+  authorId: String!
+  commentCount: Int!
+  comments: [TicketComment!]
+  createdAt: DateTime!
+  description: JSON
+  documentLinks: [TicketDocumentLink!]
+  dueDate: DateTime
+  fokeraLinks: [TicketFokeraLink!]
+  id: ID!
+  position: Int!
+  priority: TicketPriority!
+  projectId: String!
+  status: TicketStatus!
+  title: String!
+  updatedAt: DateTime!
+  watchers: [TicketWatcher!]
+}
+
 type LockState {
   blockId: String!
   lastSeen: DateTime!
@@ -154,23 +192,35 @@ type MemberEntity {
   id: ID!
   organizationId: String!
   role: String!
+  user: User
   userId: String!
 }
 
+input MoveTicketInput {
+  id: ID!
+  position: Int!
+  status: TicketStatus!
+}
+
 type Mutation {
+  addTicketAttachment(ticketId: ID!, uploadId: ID!): Boolean!
+  addTicketComment(input: CreateCommentInput!): TicketComment!
   assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
   clearBoard(boardId: ID!): Boolean!
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFokera(name: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
+  createKanbanTicket(input: CreateTicketInput!): KanbanTicket!
   createProject(createProjectInput: CreateProjectInput!): Project!
   createThoughtBubble(label: String, positionX: Float!, positionY: Float!, thoughtBubbleId: ID, thoughtsBoardId: ID!): ThoughtBubble!
   createUser(createUserInput: CreateUserInput!): User!
   deleteFokera(boardId: ID!, id: ID!, strings: [RedStringInput!]!): Boolean!
   deleteFokeras(boardId: ID!, ids: [ID!]!, strings: [RedStringInput!]!): Boolean!
+  deleteKanbanTicket(id: ID!): Boolean!
   deleteThoughtBubble(deleteFokeras: Boolean!, id: ID!): Boolean!
   deleteThoughtBubbles(deleteFokeras: Boolean!, ids: [ID!]!): Boolean!
+  deleteTicketComment(id: ID!): Boolean!
   deleteUpload(id: ID!): Boolean!
   generateShareLink(id: String!): String!
 
@@ -178,8 +228,11 @@ type Mutation {
   generateWsToken: String!
   getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!): PresignedUploadResult!
   importFromPersonalBoard(bubbleIds: [String!], fokeraIds: [String!], projectId: String!): ThoughtsBoard!
+  linkDocumentToTicket(documentId: ID!, ticketId: ID!): Boolean!
+  linkFokeraToTicket(fokeraId: ID!, ticketId: ID!): Boolean!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
+  moveKanbanTicket(input: MoveTicketInput!): KanbanTicket!
   purgeExpiredDocuments: Int!
   purgeExpiredFolders: Int!
   purgeExpiredUploads: Int!
@@ -187,6 +240,7 @@ type Mutation {
   removeFolder(id: String!): Folder!
   removePresence(docId: String!): DocumentPresenceResult!
   removeProject(id: String!): Project!
+  removeTicketAttachment(ticketId: ID!, uploadId: ID!): Boolean!
   removeUser(id: ID!): User!
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
@@ -202,6 +256,9 @@ type Mutation {
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   toggleBoardPublic(boardId: ID!, isPublic: Boolean!): ThoughtsBoard!
   toggleBookmark(documentId: String!): Boolean!
+  toggleTicketWatcher(ticketId: ID!, userId: ID!): Boolean!
+  unlinkDocumentFromTicket(documentId: ID!, ticketId: ID!): Boolean!
+  unlinkFokeraFromTicket(fokeraId: ID!, ticketId: ID!): Boolean!
   updateBoardStrings(boardId: ID!, strings: [RedStringInput!]!): ThoughtsBoard!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFokeraColor(color: String, id: ID!): Fokera!
@@ -210,6 +267,7 @@ type Mutation {
   updateFokeraPosition(id: ID!, positionX: Float!, positionY: Float!, thoughtBubbleId: ID): Fokera!
   updateFokeraSize(height: Float!, id: ID!, width: Float!): Fokera!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
+  updateKanbanTicket(input: UpdateTicketInput!): KanbanTicket!
   updatePresence(input: UpdatePresenceInput!): DocumentPresenceResult!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
   updateThoughtBubble(color: String, id: ID!, label: String, thoughtBubbleId: ID): ThoughtBubble!
@@ -268,11 +326,14 @@ type Query {
   folder(id: String!): Folder!
   hello: String!
   helloUser(name: String!): String!
+  kanbanTicket(id: String!): KanbanTicket!
+  kanbanTickets(projectId: String!): [KanbanTicket!]!
 
   """Get the current authenticated user"""
   me: CurrentUser!
   myBookmarks(projectId: String): [Bookmark!]!
   myDocuments(projectId: String, workspaceId: String!): [Document!]!
+  myFokeras(projectId: String, workspaceId: String!): [Fokera!]!
   myFolders(projectId: String!): [Folder!]!
   myOrganizations: [OrganizationEntity!]!
   myProjects(workspaceId: String!): [Project!]!
@@ -327,6 +388,7 @@ input ReorderProjectsInput {
 type Subscription {
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
   presenceChanged(docId: String!): DocumentPresenceResult!
+  ticketUpdated(ticketId: ID!): TicketUpdatedEvent!
 }
 
 input SyncDocumentBlocksInput {
@@ -365,6 +427,66 @@ type ThoughtsBoard {
   userId: String
 }
 
+type TicketAttachment {
+  id: ID!
+  ticketId: String!
+  upload: Upload!
+  uploadId: String!
+}
+
+type TicketComment {
+  author: User!
+  authorId: String!
+  content: String!
+  createdAt: DateTime!
+  id: ID!
+  ticketId: String!
+  updatedAt: DateTime!
+}
+
+type TicketDocumentLink {
+  document: Document!
+  documentId: String!
+  id: ID!
+  ticketId: String!
+}
+
+type TicketFokeraLink {
+  fokera: Fokera!
+  fokeraId: String!
+  id: ID!
+  ticketId: String!
+}
+
+enum TicketPriority {
+  HIGH
+  LOW
+  MEDIUM
+  URGENT
+}
+
+enum TicketStatus {
+  COMPLETED
+  IN_PROGRESS
+  IN_REVIEW
+  TODO
+}
+
+type TicketUpdatedEvent {
+  changeType: String!
+  ticketId: ID!
+  ticketTitle: String!
+  updatedBy: String!
+  updatedByName: String!
+}
+
+type TicketWatcher {
+  id: ID!
+  ticketId: String!
+  user: User!
+  userId: String!
+}
+
 input UpdateDocumentInput {
   content: JSON
   folderId: String
@@ -391,6 +513,16 @@ input UpdateProjectInput {
   id: String!
   name: String
   workspaceId: String
+}
+
+input UpdateTicketInput {
+  assigneeId: String
+  description: String
+  dueDate: DateTime
+  id: ID!
+  priority: TicketPriority
+  status: TicketStatus
+  title: String
 }
 
 input UpdateUploadInput {

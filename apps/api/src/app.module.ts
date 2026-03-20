@@ -24,6 +24,7 @@ import { WsAuthService } from './auth/ws-auth.service.js';
 import { ThoughtsBoardModule } from './thoughts-board/thoughts-board.module.js';
 import { FokeraModule } from './fokera/fokera.module.js';
 import { ThoughtBubbleModule } from './thought-bubble/thought-bubble.module.js';
+import { KanbanModule } from './kanban/kanban.module.js';
 
 @Module({
   imports: [
@@ -84,6 +85,7 @@ import { ThoughtBubbleModule } from './thought-bubble/thought-bubble.module.js';
     ThoughtsBoardModule,
     FokeraModule,
     ThoughtBubbleModule,
+    KanbanModule,
   ],
   providers: [AppService, AppResolver],
 })
