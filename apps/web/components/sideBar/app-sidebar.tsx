@@ -2,31 +2,21 @@
 
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
-  Bookmark,
   Brain,
   File,
-  LayoutGrid,
-  MoreVertical,
-  Network,
-  Pencil,
+  FileDown,
   Trash2,
-  Zap,
-  Grid2X2Plus,
   FilePlus,
   FolderPlus,
-  FileDown,
+  Bookmark,
+  Network,
+  Zap,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import {
   Accordion,
   AccordionContent,
@@ -72,14 +62,14 @@ import {
   UploadContext,
   DeleteUploadDocument,
   UpdateUploadDocument,
+  ReorderProjectsDocument,
 } from '@/src/gql/graphql';
+import { ProjectsSection } from './ProjectsSection';
 import { BlockNoteEditor } from '@blocknote/core';
 import { uploadFile } from '@/lib/upload';
 import { DeleteModal } from '../delete-modal';
-import { Input } from '../ui/input';
 import { ExportShareDialog } from '../export-share-dialog';
 import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
 import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
 import { NavUser } from './nav-user';
 import { WorkspaceSwitcher } from './workspace-switcher';
@@ -305,6 +295,42 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     refetchQueries: attachmentRefetch,
   });
 
+  const [reorderProjects] = useMutation(ReorderProjectsDocument);
+
+  const handleReorder = async (projectIds: string[]) => {
+    try {
+      // Optimistic update
+      apolloClient.writeQuery({
+        query: GetMyProjectsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+        data: {
+          myProjects: projectIds.map((id, index) => {
+            const existing = projects.find((p) => p.id === id)!;
+            return {
+              ...existing,
+              position: index,
+              __typename: 'Project' as const,
+            };
+          }),
+        },
+      });
+
+      await reorderProjects({
+        variables: {
+          reorderProjectsInput: {
+            projects: projectIds.map((id, index) => ({ id, position: index })),
+          },
+        },
+      });
+      toast.success('Projects reordered');
+    } catch (err) {
+      console.error('Failed to reorder projects:', err);
+      toast.error('Failed to reorder projects');
+      // Refetch to revert optimistic update
+      apolloClient.refetchQueries({ include: [GetMyProjectsDocument] });
+    }
+  };
+
   const openCreateModal = useCallback(
     (type: 'project' | 'folder' | 'document', parentId?: string) => {
       setCreatingState({ type, parentId });
@@ -451,7 +477,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [router, searchParams, setIsSearchOpen, openCreateModal, selectedFolderId]);
+  }, [
+    router,
+    searchParams,
+    setIsSearchOpen,
+    openCreateModal,
+    selectedFolderId,
+  ]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
 
@@ -885,193 +917,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <WorkspaceSwitcher />
         </SidebarHeader>
         <SidebarContent className="no-scrollbar">
-          {/* Projects section */}
-          <SidebarGroup className="gap-2">
-            <div className="flex items-center justify-between">
-              <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Projects
-              </SidebarGroupLabel>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    variant="light"
-                    className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openCreateModal('project');
-                    }}
-                  >
-                    <Grid2X2Plus className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>New Project</TooltipContent>
-              </Tooltip>
-            </div>
-
-            <SidebarGroupContent>
-              <SidebarMenu className="gap-2">
-                {creatingState?.type === 'project' &&
-                  !creatingState.parentId && (
-                    <SidebarMenuItem>
-                      <div className="flex items-center gap-2 px-2 py-1.5">
-                        <LayoutGrid className="h-4 w-4 text-muted-foreground" />
-                        <Input
-                          ref={projectCreateInputRef}
-                          placeholder="Project name..."
-                          className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter')
-                              handleCreate(e.currentTarget.value);
-                            if (e.key === 'Escape') setCreatingState(null);
-                          }}
-                          onBlur={(e) => {
-                            const isPremature =
-                              Date.now() - mountTimeRef.current < 500;
-                            if (e.target.value.trim()) {
-                              handleCreate(e.target.value);
-                            } else if (!isPremature) {
-                              setTimeout(() => {
-                                if (document.activeElement !== e.target) {
-                                  setCreatingState(null);
-                                }
-                              }, 100);
-                            }
-                          }}
-                        />
-                      </div>
-                    </SidebarMenuItem>
-                  )}
-                {projectsLoading || workspaceLoading ? (
-                  <SidebarSkeleton />
-                ) : (
-                  projects.map((project) => (
-                    <SidebarMenuItem key={project.id}>
-                      <div className="flex items-center group/item w-full gap-2">
-                        {editingState?.id === project.id ? (
-                          <div className="flex items-center flex-1 gap-2 px-2 py-1.5">
-                            <LayoutGrid className="h-4 w-4 text-primary" />
-                            <Input
-                              ref={projectRenameInputRef}
-                              defaultValue={project.name}
-                              className="h-7 text-sm py-0 bg-transparent border-none focus-visible:ring-1 focus-visible:ring-primary px-1"
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter')
-                                  handleRename(e.currentTarget.value);
-                                if (e.key === 'Escape') setEditingState(null);
-                              }}
-                              onBlur={(e) => {
-                                const isPremature =
-                                  Date.now() - mountTimeRef.current < 500;
-                                if (
-                                  e.target.value.trim() &&
-                                  e.target.value !== project.name
-                                ) {
-                                  handleRename(e.target.value);
-                                } else if (!isPremature) {
-                                  setTimeout(() => {
-                                    if (document.activeElement !== e.target) {
-                                      setEditingState(null);
-                                    }
-                                  }, 100);
-                                }
-                              }}
-                            />
-                          </div>
-                        ) : (
-                          <SidebarMenuButton
-                            isActive={currentProjectId === project.id}
-                            className="flex-1 rounded relative group/btn"
-                            onClick={() => handleSelectProject(project.id)}
-                          >
-                            <LayoutGrid className="h-4 w-4" />
-                            <span className="truncate flex-1">
-                              {project.name}
-                            </span>
-                            {project.documentCount > 0 && (
-                              <Badge
-                                variant="secondary"
-                                className="h-5 px-1.5 text-[10px] font-bold bg-muted/60 text-muted-foreground group-hover/btn:bg-primary group-hover/btn:text-primary-foreground transition-colors"
-                              >
-                                {project.documentCount}
-                              </Badge>
-                            )}
-                            {currentProjectId === project.id && (
-                              <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
-                            )}
-                          </SidebarMenuButton>
-                        )}
-
-                        {!editingState || editingState.id !== project.id ? (
-                          <DropdownMenu>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    size="icon-sm"
-                                    variant="ghost"
-                                    className="opacity-0 group-hover/item:opacity-100 rounded"
-                                  >
-                                    <MoreVertical className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                              </TooltipTrigger>
-                              <TooltipContent>Actions</TooltipContent>
-                            </Tooltip>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  openRenameModal(
-                                    project.id,
-                                    project.name,
-                                    'project',
-                                  )
-                                }
-                              >
-                                <Pencil className="h-4 w-4 mr-2" />
-                                Rename
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => openCreateModal('document')}
-                              >
-                                <FilePlus className="h-4 w-4 mr-2" />
-                                Add New Doc
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => openCreateModal('folder')}
-                              >
-                                <FolderPlus className="h-4 w-4 mr-2" />
-                                Add New Folder
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleImportMarkdown()}
-                              >
-                                <FileDown className="h-4 w-4 mr-2" />
-                                Import Markdown
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() =>
-                                  openDeleteModal(
-                                    project.id,
-                                    project.name,
-                                    'project',
-                                  )
-                                }
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        ) : null}
-                      </div>
-                    </SidebarMenuItem>
-                  ))
-                )}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          <ProjectsSection
+            projects={projects}
+            currentProjectId={currentProjectId}
+            projectsLoading={projectsLoading}
+            workspaceLoading={workspaceLoading}
+            creatingState={creatingState}
+            editingState={editingState}
+            mountTime={mountTimeRef.current}
+            projectCreateInputRef={projectCreateInputRef}
+            projectRenameInputRef={projectRenameInputRef}
+            onSelectProject={handleSelectProject}
+            onOpenCreateModal={openCreateModal}
+            onOpenRenameModal={openRenameModal}
+            onOpenDeleteModal={openDeleteModal}
+            onRename={handleRename}
+            onCreate={handleCreate}
+            onCancelEdit={closeModals}
+            onImportMarkdown={handleImportMarkdown}
+            onReorder={handleReorder}
+            SidebarSkeleton={SidebarSkeleton}
+          />
 
           <SidebarGroup>
             <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

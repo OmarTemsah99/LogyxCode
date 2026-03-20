@@ -7,6 +7,7 @@ import { Project } from './entities/project.entity.js';
 import { CreateProjectInput } from './dto/create-project.input.js';
 import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
+import { ReorderProjectsInput } from './dto/reorder-projects.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
 /**
@@ -37,7 +38,7 @@ export class ProjectsResolver {
   ) {
     return this.projectsService.projects({
       where: { organizationId: workspaceId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
     });
   }
 
@@ -132,9 +133,11 @@ export class ProjectsResolver {
   }
 
   @UseGuards(AuthGuard)
-  @Mutation(() => Int)
-  async purgeExpiredProjects() {
-    return this.projectsService.purgeExpiredProjects();
+  @Mutation(() => Boolean)
+  async reorderProjects(
+    @Args('reorderProjectsInput') reorderProjectsInput: ReorderProjectsInput,
+  ) {
+    return this.projectsService.reorderProjects(reorderProjectsInput.projects);
   }
 
   @ResolveField(() => Int)

@@ -182,7 +182,6 @@ type Mutation {
   moveFolder(id: String!, parentId: String): Folder!
   purgeExpiredDocuments: Int!
   purgeExpiredFolders: Int!
-  purgeExpiredProjects: Int!
   purgeExpiredUploads: Int!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
@@ -193,6 +192,7 @@ type Mutation {
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
   renameProject(renameProjectInput: RenameProjectInput!): Project!
   reorderDocuments(input: [ReorderDocumentInput!]!): [Document!]!
+  reorderProjects(reorderProjectsInput: ReorderProjectsInput!): Boolean!
   restoreDocument(id: String!): Document!
   restoreFolder(id: String!): Folder!
   restoreProject(id: String!): Project!
@@ -250,6 +250,7 @@ type Project {
   id: ID!
   name: String!
   organizationId: String!
+  position: Int!
   updatedAt: DateTime!
 }
 
@@ -312,6 +313,15 @@ input RenameProjectInput {
 input ReorderDocumentInput {
   id: String!
   order: Int!
+}
+
+input ReorderProjectItem {
+  id: String!
+  position: Float!
+}
+
+input ReorderProjectsInput {
+  projects: [ReorderProjectItem!]!
 }
 
 type Subscription {

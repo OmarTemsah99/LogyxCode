@@ -28,5 +28,8 @@ export class Project {
   author: User;
 
   @Field(() => Int)
+  position: number;
+
+  @Field(() => Int)
   documentCount: number;
 }

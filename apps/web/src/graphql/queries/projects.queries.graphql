@@ -7,6 +7,7 @@ query GetMyProjects($workspaceId: String!) {
     createdAt
     updatedAt
     documentCount
+    position
   }
 }
 
@@ -19,5 +20,6 @@ query GetProject($id: String!) {
     createdAt
     updatedAt
     documentCount
+    position
   }
 }

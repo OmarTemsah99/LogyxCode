@@ -31,7 +31,7 @@ export class ProjectsService {
     take?: number;
     cursor?: Prisma.ProjectWhereUniqueInput;
     where?: Prisma.ProjectWhereInput;
-    orderBy?: Prisma.ProjectOrderByWithRelationInput;
+    orderBy?: Prisma.ProjectOrderByWithRelationInput | Prisma.ProjectOrderByWithRelationInput[];
     includeDeleted?: boolean;
   }): Promise<Project[]> {
     const {
@@ -137,5 +137,17 @@ export class ProjectsService {
         deletedAt: null,
       },
     });
+  }
+
+  async reorderProjects(projects: { id: string; position: number }[]): Promise<boolean> {
+    await this.prisma.$transaction(
+      projects.map((p) =>
+        this.prisma.project.update({
+          where: { id: p.id },
+          data: { position: p.position },
+        }),
+      ),
+    );
+    return true;
   }
 }

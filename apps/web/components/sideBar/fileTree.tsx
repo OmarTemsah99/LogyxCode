@@ -497,7 +497,9 @@ function TreeNode({
         node={node}
         parentName={parentName}
         expandedFolderIds={expandedFolderIds}
-        isActive={node.id === props.currentDocumentId || node.id === splitDocumentId}
+        isActive={
+          node.id === props.currentDocumentId || node.id === splitDocumentId
+        }
         {...props}
       />
     );

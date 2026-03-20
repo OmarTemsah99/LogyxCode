@@ -80,6 +80,7 @@ model Project {
   name           String
   authorId       String
   organizationId String
+  position       Int       @default(0)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime? // Soft-delete pattern: null = active, set = deleted
