@@ -26,15 +26,13 @@ import {
   TicketStatus,
   TicketPriority,
 } from '@/src/gql/graphql';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import './KanbanBoard.css';
 import { KanbanColumn } from './KanbanColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
-import { TicketFormDialog } from './TicketFormDialog';
-import { TicketDetailDialog } from './TicketDetailDialog';
+import { TicketDialog } from './TicketDialog';
+import LogyxLoader from '@/components/Loaders/LogyxLoader';
 
-// ── Types ─────────────────────────────────────────────────────────────────
+// ── Types ──────────────────────────────────────────────────────────────────
 
 interface ColumnConfig {
   id: TicketStatus;
@@ -64,17 +62,17 @@ const COLUMNS: ColumnConfig[] = [
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ticket = any;
 
-interface FormState {
+interface DialogState {
   open: boolean;
-  mode: 'create' | 'edit';
+  /** undefined = create mode */
+  ticketId?: string;
   defaultStatus: TicketStatus;
-  ticket?: Ticket;
 }
 
-// ── Component ─────────────────────────────────────────────────────────────
+// ── Component ──────────────────────────────────────────────────────────────
 
 export const KanbanBoard = ({ projectId }: { projectId: string }) => {
-  const { data, loading } = useQuery(GetKanbanTicketsDocument, {
+  const { data, loading, refetch } = useQuery(GetKanbanTicketsDocument, {
     variables: { projectId },
     skip: !projectId,
   });
@@ -112,17 +110,15 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
     onCompleted: () => toast.success('Ticket deleted'),
   });
 
-  // ── State ─────────────────────────────────────────────────────────────
+  // ── State ──────────────────────────────────────────────────────────────
 
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [formState, setFormState] = useState<FormState>({
+  const [dialogState, setDialogState] = useState<DialogState>({
     open: false,
-    mode: 'create',
     defaultStatus: TicketStatus.Todo,
   });
-  const [detailTicketId, setDetailTicketId] = useState<string | null>(null);
 
-  // ── Derived data ──────────────────────────────────────────────────────
+  // ── Derived data ────────────────────────────────────────────────────────
 
   const tickets: Ticket[] = useMemo(
     () => data?.kanbanTickets ?? [],
@@ -136,19 +132,13 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
       [TicketStatus.InReview]: [],
       [TicketStatus.Completed]: [],
     };
-
     for (const ticket of tickets) {
-      const status = ticket.status as TicketStatus;
-      if (grouped[status]) {
-        grouped[status].push(ticket);
-      }
+      const s = ticket.status as TicketStatus;
+      if (grouped[s]) grouped[s].push(ticket);
     }
-
-    // Sort by position within each column
-    for (const status of Object.keys(grouped) as TicketStatus[]) {
-      grouped[status].sort((a: Ticket, b: Ticket) => a.position - b.position);
+    for (const s of Object.keys(grouped) as TicketStatus[]) {
+      grouped[s].sort((a: Ticket, b: Ticket) => a.position - b.position);
     }
-
     return grouped;
   }, [tickets]);
 
@@ -157,58 +147,44 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
     [tickets, activeId],
   );
 
-  // ── DnD Sensors ───────────────────────────────────────────────────────
+  // ── DnD ─────────────────────────────────────────────────────────────────
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 5 },
-    }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
-
-  // ── DnD Handlers ──────────────────────────────────────────────────────
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     setActiveId(event.active.id as string);
   }, []);
 
-  const handleDragOver = useCallback(() => {
-    // Visual feedback is handled by CSS via is-over class on droppable
-  }, []);
-
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
       setActiveId(null);
-
       const { active, over } = event;
       if (!over) return;
 
       const ticketId = active.id as string;
       const overId = over.id as string;
 
-      // Determine target column: overId is either a column status or a ticket id
       let targetStatus: TicketStatus;
       let targetPosition: number;
 
       if (Object.values(TicketStatus).includes(overId as TicketStatus)) {
-        // Dropped on column directly => place at end
         targetStatus = overId as TicketStatus;
         targetPosition = ticketsByStatus[targetStatus].length;
       } else {
-        // Dropped on another ticket => find its status and position
         const overTicket = tickets.find((t: Ticket) => t.id === overId);
         if (!overTicket) return;
         targetStatus = overTicket.status as TicketStatus;
         targetPosition = overTicket.position;
       }
 
-      // Don't move if nothing changed
       const activeTicketData = tickets.find((t: Ticket) => t.id === ticketId);
       if (
         activeTicketData?.status === targetStatus &&
         activeTicketData?.position === targetPosition
-      ) {
+      )
         return;
-      }
 
       try {
         await moveTicket({
@@ -228,27 +204,47 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
     [tickets, ticketsByStatus, moveTicket],
   );
 
-  // ── Form handlers ────────────────────────────────────────────────────
+  // ── Dialog handlers ──────────────────────────────────────────────────────
 
-  const openCreateForm = useCallback((status: TicketStatus) => {
-    setFormState({
-      open: true,
-      mode: 'create',
-      defaultStatus: status,
-    });
+  const openCreate = useCallback((status: TicketStatus) => {
+    setDialogState({ open: true, ticketId: undefined, defaultStatus: status });
   }, []);
 
-  const openEditForm = useCallback((ticket: Ticket) => {
-    setFormState({
-      open: true,
-      mode: 'edit',
-      defaultStatus: ticket.status,
-      ticket,
-    });
+  const openView = useCallback((ticketId: string) => {
+    setDialogState({ open: true, ticketId, defaultStatus: TicketStatus.Todo });
   }, []);
 
-  const handleFormSubmit = useCallback(
+  const closeDialog = useCallback(() => {
+    setDialogState((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  const handleCreate = useCallback(
     async (formData: {
+      title: string;
+      description?: string;
+      priority?: TicketPriority;
+      assigneeId?: string;
+      dueDate?: Date;
+    }) => {
+      await createTicket({
+        variables: {
+          input: {
+            title: formData.title,
+            projectId,
+            description: formData.description,
+            priority: formData.priority,
+            assigneeId: formData.assigneeId,
+            dueDate: formData.dueDate,
+          },
+        },
+      });
+    },
+    [createTicket, projectId],
+  );
+
+  const handleUpdate = useCallback(
+    async (formData: {
+      id: string;
       title: string;
       description?: string;
       priority?: TicketPriority;
@@ -256,42 +252,21 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
       dueDate?: Date;
       status?: TicketStatus;
     }) => {
-      try {
-        if (formState.mode === 'create') {
-          await createTicket({
-            variables: {
-              input: {
-                title: formData.title,
-                projectId,
-                description: formData.description,
-                priority: formData.priority,
-                assigneeId: formData.assigneeId,
-                dueDate: formData.dueDate,
-              },
-            },
-          });
-        } else if (formState.ticket) {
-          await updateTicket({
-            variables: {
-              input: {
-                id: formState.ticket.id,
-                title: formData.title,
-                description: formData.description,
-                priority: formData.priority,
-                assigneeId: formData.assigneeId,
-                dueDate: formData.dueDate,
-                status: formData.status,
-              },
-            },
-          });
-        }
-        setFormState((prev) => ({ ...prev, open: false }));
-      } catch (err) {
-        console.error('Failed to save ticket:', err);
-        toast.error('Failed to save ticket');
-      }
+      await updateTicket({
+        variables: {
+          input: {
+            id: formData.id,
+            title: formData.title,
+            description: formData.description,
+            priority: formData.priority,
+            assigneeId: formData.assigneeId,
+            dueDate: formData.dueDate,
+            status: formData.status,
+          },
+        },
+      });
     },
-    [formState, createTicket, updateTicket, projectId],
+    [updateTicket],
   );
 
   const handleDeleteTicket = useCallback(
@@ -306,41 +281,17 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
     [deleteTicket],
   );
 
-  // ── Loading state ─────────────────────────────────────────────────────
+  // ── Loading ──────────────────────────────────────────────────────────────
 
   if (loading) {
     return (
-      <div className="kanban-board">
-        <div className="kanban-dots-bg" />
-        {COLUMNS.map((col) => (
-          <div key={col.id} className="kanban-column">
-            <div className="kanban-column-header">
-              <h3>
-                <span className={`kanban-status-dot ${col.statusClass}`} />
-                {col.label}
-              </h3>
-            </div>
-            <div className="kanban-column-body">
-              {[1, 2, 3].map((i) => (
-                <Card key={i} className="py-3 px-3.5 gap-2 border-border/30">
-                  <Skeleton className="h-4 w-3/4" />
-                  <div className="flex items-center justify-between">
-                    <div className="flex gap-1.5">
-                      <Skeleton className="h-4 w-10 rounded-full" />
-                      <Skeleton className="h-4 w-14 rounded-full" />
-                    </div>
-                    <Skeleton className="size-6 rounded-full" />
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </div>
-        ))}
+      <div className="kanban-loading-wrapper">
+        <LogyxLoader isLoading={loading} fullScreen={false} />
       </div>
     );
   }
 
-  // ── Render ────────────────────────────────────────────────────────────
+  // ── Render ───────────────────────────────────────────────────────────────
 
   return (
     <>
@@ -348,7 +299,7 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
         sensors={sensors}
         collisionDetection={closestCorners}
         onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
+        onDragOver={() => {}}
         onDragEnd={handleDragEnd}
       >
         <div className="kanban-board">
@@ -356,7 +307,6 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
 
           {COLUMNS.map((col) => {
             const columnTickets = ticketsByStatus[col.id] || [];
-
             return (
               <KanbanColumn
                 key={col.id}
@@ -364,7 +314,8 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
                 label={col.label}
                 statusClass={col.statusClass}
                 count={columnTickets.length}
-                onAddTicket={() => openCreateForm(col.id)}
+                ticketIds={columnTickets.map((t: Ticket) => t.id)}
+                onAddTicket={() => openCreate(col.id)}
               >
                 <SortableContext
                   items={columnTickets.map((t: Ticket) => t.id)}
@@ -381,8 +332,8 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
                     <KanbanTicketCard
                       key={ticket.id}
                       ticket={ticket}
-                      onClick={() => setDetailTicketId(ticket.id)}
-                      onEdit={() => openEditForm(ticket)}
+                      onClick={() => openView(ticket.id)}
+                      onEdit={() => openView(ticket.id)}
                       onDelete={() => handleDeleteTicket(ticket.id)}
                     />
                   ))}
@@ -401,20 +352,15 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
         </DragOverlay>
       </DndContext>
 
-      <TicketFormDialog
-        open={formState.open}
-        mode={formState.mode}
-        defaultStatus={formState.defaultStatus}
-        ticket={formState.ticket}
+      <TicketDialog
+        open={dialogState.open}
+        ticketId={dialogState.ticketId}
         projectId={projectId}
-        onClose={() => setFormState((prev) => ({ ...prev, open: false }))}
-        onSubmit={handleFormSubmit}
-      />
-
-      <TicketDetailDialog
-        open={!!detailTicketId}
-        ticketId={detailTicketId ?? undefined}
-        onClose={() => setDetailTicketId(null)}
+        defaultStatus={dialogState.defaultStatus}
+        onClose={closeDialog}
+        onSaved={() => refetch()}
+        onCreate={handleCreate}
+        onUpdate={handleUpdate}
       />
     </>
   );

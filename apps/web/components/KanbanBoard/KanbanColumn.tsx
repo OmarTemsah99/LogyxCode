@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { useDroppable } from '@dnd-kit/core';
+import React, { useState } from 'react';
+import { useDroppable, useDndMonitor } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import { TicketStatus } from '@/src/gql/graphql';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,7 @@ interface KanbanColumnProps {
   label: string;
   statusClass: string;
   count: number;
+  ticketIds: string[];
   onAddTicket: () => void;
   children: React.ReactNode;
 }
@@ -22,19 +23,52 @@ export const KanbanColumn = ({
   label,
   statusClass,
   count,
+  ticketIds,
   onAddTicket,
   children,
 }: KanbanColumnProps) => {
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
+  /**
+   * isOver from useDroppable is only true when the pointer is directly over
+   * the droppable node — NOT when it's over a sortable child card, because the
+   * card's own droppable consumes the event first.
+   *
+   * Fix: useDndMonitor watches every onDragMove event globally and checks
+   * whether the current "over" id is either this column or any of its child
+   * ticket ids, giving us accurate hover detection regardless of what the
+   * pointer is physically over inside the column.
+   */
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  useDndMonitor({
+    onDragMove({ over }) {
+      if (!over) {
+        setIsDragOver(false);
+        return;
+      }
+      const overId = over.id as string;
+      setIsDragOver(
+        overId === (status as string) || ticketIds.includes(overId),
+      );
+    },
+    onDragEnd() {
+      setIsDragOver(false);
+    },
+    onDragCancel() {
+      setIsDragOver(false);
+    },
+  });
+
+  const active = isOver || isDragOver;
+
   return (
     <div
       className={cn(
         'kanban-column flex flex-col',
-        isOver && 'column-has-drag-over shadow-xl',
+        active && 'column-has-drag-over shadow-xl',
       )}
     >
-      {/* Decorative background blob */}
       <div className="kanban-column-blob" />
 
       <div className="kanban-column-header flex items-center justify-between p-4 border-b border-border/10">
@@ -59,11 +93,12 @@ export const KanbanColumn = ({
           <Plus className="size-3.5" />
         </Button>
       </div>
+
       <div
         ref={setNodeRef}
         className={cn(
-          'kanban-column-body kanban-droppable flex-1 overflow-y-auto p-3 flex flex-col gap-2 transition-all duration-300',
-          isOver && 'is-over bg-primary/5',
+          'kanban-column-body kanban-droppable flex-1 overflow-y-auto p-3 flex flex-col gap-2 transition-all duration-200',
+          active && 'is-over',
         )}
       >
         {children}

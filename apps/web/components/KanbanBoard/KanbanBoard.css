@@ -6,7 +6,7 @@
   gap: 20px;
   width: 100%;
   height: 100%;
-  padding: 24px; /* Vertically adjusted via DocumentsEditorLayout pt-20 */
+  padding: 24px;
   overflow-x: auto;
   position: relative;
 }
@@ -34,15 +34,10 @@
   display: flex;
   flex-direction: column;
   border-radius: 12px;
-  background: rgba(
-    255,
-    255,
-    255,
-    0.05
-  ); /* Matching PricingSection: bg-white/5 */
+  background: rgba(255, 255, 255, 0.05);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid hsl(var(--primary) / 0.1); /* Matching PricingSection: border-primary/10 */
+  border: 1px solid hsl(var(--primary) / 0.1);
   z-index: 1;
   position: relative;
   overflow: hidden;
@@ -117,22 +112,79 @@
 /* ── Droppable area ───────────────────────────────────────────────────────── */
 
 .kanban-droppable {
+  /* Ensure the droppable area always fills available space so it's
+     reachable even when cards are present */
   min-height: 100px;
   flex: 1;
   border-radius: 8px;
   transition: all 0.2s ease;
-  border: 2px dashed transparent;
+  /* Use box-shadow inset instead of border to avoid layout shifts */
+  box-shadow: inset 0 0 0 2px transparent;
   padding: 4px;
+  position: relative;
+}
+
+/* Drop indicator bar — shown between items when dragging over a populated column */
+.kanban-droppable::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 6px;
+  background: hsl(var(--primary) / 0);
+  transition: background 0.15s ease;
+  pointer-events: none;
+  z-index: 0;
 }
 
 .kanban-droppable.is-over {
-  background-color: hsl(var(--primary) / 0.08);
-  border-color: hsl(var(--primary) / 0.3);
+  box-shadow: inset 0 0 0 2px hsl(var(--primary) / 0.4);
 }
 
+.kanban-droppable.is-over::before {
+  background: hsl(var(--primary) / 0.06);
+}
+
+/* Column-level drag-over state — more prominent ring + background */
 .kanban-column.column-has-drag-over {
-  background: rgba(255, 255, 255, 0.15); /* More visible when dragging over */
+  background: rgba(255, 255, 255, 0.1);
   border-color: hsl(var(--primary) / 0.5);
+  box-shadow:
+    0 0 0 1px hsl(var(--primary) / 0.3),
+    0 0 30px -5px hsl(var(--primary) / 0.15);
+}
+
+.kanban-column.column-has-drag-over .kanban-column-blob {
+  background: hsl(var(--primary) / 0.2);
+}
+
+/* ── Between-card drop indicator ─────────────────────────────────────────── */
+
+/* A thin accent line rendered above a sortable item when it's the drop target */
+.kanban-ticket-drop-indicator {
+  position: relative;
+}
+
+.kanban-ticket-drop-indicator::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 999px;
+  background: hsl(var(--primary) / 0.8);
+  box-shadow: 0 0 6px hsl(var(--primary) / 0.5);
+  animation: drop-indicator-pulse 0.8s ease-in-out infinite alternate;
+  z-index: 10;
+}
+
+@keyframes drop-indicator-pulse {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* ── Column Status Colors ─────────────────────────────────────────────────── */
@@ -168,36 +220,13 @@
   z-index: 1000;
 }
 
-/* ── Loading Skeleton ─────────────────────────────────────────────────────── */
+/* ── Loading State ────────────────────────────────────────────────────────── */
 
-.kanban-skeleton {
+.kanban-loading-wrapper {
   position: relative;
-  overflow: hidden;
-  opacity: 0.4;
-  background: hsl(var(--muted) / 0.3);
-  border: 1px solid hsl(var(--border) / 0.2);
-}
-
-.kanban-skeleton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    hsl(var(--primary) / 0.06) 40%,
-    hsl(var(--primary) / 0.12) 50%,
-    hsl(var(--primary) / 0.06) 60%,
-    transparent 100%
-  );
-  animation: skeleton-shimmer 1.8s ease-in-out infinite;
-}
-
-@keyframes skeleton-shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }

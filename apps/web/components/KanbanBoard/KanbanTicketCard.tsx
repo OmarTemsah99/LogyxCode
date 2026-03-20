@@ -4,7 +4,13 @@ import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import Image from 'next/image';
-import { MessageSquare, Paperclip, Calendar, Trash2, Plus } from 'lucide-react';
+import {
+  MessageSquare,
+  Paperclip,
+  Calendar,
+  Trash2,
+  Pencil,
+} from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
@@ -87,7 +93,7 @@ export const KanbanTicketCard = ({
       className={`group relative cursor-grab overflow-hidden border-border/50 py-3 px-3.5 gap-2 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${isDragging ? 'opacity-50 rotate-3 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
       onClick={(e) => {
         if (isDragging) return;
-        if ((e.target as HTMLElement).closest('[data-delete-btn]')) return;
+        if ((e.target as HTMLElement).closest('[data-action-btn]')) return;
         onClick?.();
       }}
     >
@@ -139,19 +145,19 @@ export const KanbanTicketCard = ({
             <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
               {onEdit && (
                 <button
+                  data-action-btn
                   className="hover:text-primary transition-colors p-1 rounded"
                   onClick={(e) => {
                     e.stopPropagation();
                     onEdit();
                   }}
                 >
-                  <Plus className="size-3 rotate-45" />{' '}
-                  {/* Using Plus as a placeholder for edit or a PEN icon if available */}
+                  <Pencil className="size-3" />
                 </button>
               )}
               {onDelete && (
                 <button
-                  data-delete-btn
+                  data-action-btn
                   className="hover:text-destructive transition-colors p-1 rounded"
                   onClick={(e) => {
                     e.stopPropagation();
