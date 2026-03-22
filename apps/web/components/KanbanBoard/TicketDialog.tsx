@@ -1,49 +1,20 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  useQuery,
-  useMutation,
-  useSubscription,
-  useApolloClient,
-} from '@apollo/client/react';
-import { format } from 'date-fns';
-import {
-  MessageSquare,
-  Eye,
-  Calendar,
-  User as UserIcon,
-  Plus,
-  ArrowRight,
-  FileText,
-  Zap,
-  Paperclip,
-  X,
-  Search,
-  Loader2,
-  ExternalLink,
-  Pencil,
-  Check,
-  Flag,
-  CalendarDays,
-  AlignLeft,
-  Users,
-  CheckSquare,
-  Image as ImageIcon,
-} from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Select,
@@ -52,48 +23,75 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  GetKanbanTicketDocument,
-  AddTicketCommentDocument,
-  ToggleTicketWatcherDocument,
-  TicketPriority,
-  TicketStatus,
-  OnTicketUpdatedDocument,
-  GetMyDocumentsDocument,
-  GetMyFokerasDocument,
-  LinkDocumentToTicketDocument,
-  UnlinkDocumentFromTicketDocument,
-  LinkFokeraToTicketDocument,
-  UnlinkFokeraFromTicketDocument,
-  AddTicketAttachmentDocument,
-  RemoveTicketAttachmentDocument,
-  UploadContext,
-  DeleteTicketCommentDocument,
-  GetWorkspaceMembersDocument,
-  GetProjectDocument,
-} from '@/src/gql/graphql';
-import { toast } from 'sonner';
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
 import { useSession } from '@/lib/auth-client';
 import { uploadFile } from '@/lib/upload';
-import Link from 'next/link';
-import Image from 'next/image';
 import { cn } from '@/lib/utils';
-import LogyxLoader from '@/components/Loaders/LogyxLoader';
+import {
+  AddTicketAttachmentDocument,
+  AddTicketCommentDocument,
+  DeleteTicketCommentDocument,
+  GetKanbanTicketDocument,
+  GetMyDocumentsDocument,
+  GetMyFokerasDocument,
+  GetProjectDocument,
+  GetWorkspaceMembersDocument,
+  LinkDocumentToTicketDocument,
+  LinkFokeraToTicketDocument,
+  OnTicketUpdatedDocument,
+  RemoveTicketAttachmentDocument,
+  TicketPriority,
+  TicketStatus,
+  ToggleTicketWatcherDocument,
+  UnlinkDocumentFromTicketDocument,
+  UnlinkFokeraFromTicketDocument,
+  UploadContext,
+} from '@/src/gql/graphql';
+import {
+  useApolloClient,
+  useMutation,
+  useQuery,
+  useSubscription,
+} from '@apollo/client/react';
+import { format } from 'date-fns';
+import {
+  AlignLeft,
+  Calendar,
+  CalendarDays,
+  Check,
+  CheckSquare,
+  ExternalLink,
+  Eye,
+  FileText,
+  Flag,
+  Image as ImageIcon,
+  Loader2,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  User as UserIcon,
+  Users,
+  X,
+  Zap,
+  ArrowRight,
+} from 'lucide-react';
+import Image from 'next/image';
+import { useRouter, useSearchParams } from 'next/navigation';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 // ── Constants ─────────────────────────────────────────────────────────────
-
-const PRIORITY_BADGE: Record<TicketPriority, string> = {
-  [TicketPriority.Low]: 'bg-green-500/10 text-green-500 border-green-500/20',
-  [TicketPriority.Medium]: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
-  [TicketPriority.High]: 'bg-red-500/10 text-red-500 border-red-500/20',
-  [TicketPriority.Urgent]: 'bg-red-600 text-white border-red-600',
-};
 
 const PRIORITY_OPTIONS = [
   { value: TicketPriority.Low, label: 'Low', color: '#22c55e' },
@@ -174,12 +172,12 @@ export const TicketDialog = ({
 
   const { data: session } = useSession();
   const client = useApolloClient();
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
   // ── UI state ───────────────────────────────────────────────────────────
-  const [isEditing, setIsEditing] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [isLinkingOpen, setIsLinkingOpen] = useState(false);
-  const [linkSearchQuery, setLinkSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'docs' | 'fokeras'>('docs');
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -213,15 +211,21 @@ export const TicketDialog = ({
     { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
   );
 
-  const { data: docsData } = useQuery(GetMyDocumentsDocument, {
-    variables: { workspaceId: session?.user?.id || '' },
-    skip: !isLinkingOpen || activeTab !== 'docs' || !session?.user?.id,
-  });
+  const { data: docsData, loading: docsLoading } = useQuery(
+    GetMyDocumentsDocument,
+    {
+      variables: { workspaceId: workspaceId ?? '', projectId },
+      skip: !isLinkingOpen || activeTab !== 'docs' || !workspaceId,
+    },
+  );
 
-  const { data: fokerasData } = useQuery(GetMyFokerasDocument, {
-    variables: { workspaceId: session?.user?.id || '' },
-    skip: !isLinkingOpen || activeTab !== 'fokeras' || !session?.user?.id,
-  });
+  const { data: fokerasData, loading: fokerasLoading } = useQuery(
+    GetMyFokerasDocument,
+    {
+      variables: { workspaceId: workspaceId ?? '', projectId },
+      skip: !isLinkingOpen || activeTab !== 'fokeras' || !workspaceId,
+    },
+  );
 
   // ── Subscription ───────────────────────────────────────────────────────
 
@@ -305,22 +309,23 @@ export const TicketDialog = ({
     (w) => w.user.id === session?.user?.id,
   );
 
-  const filteredDocs = (docsData?.myDocuments || []).filter(
-    (d) =>
-      d.name.toLowerCase().includes(linkSearchQuery.toLowerCase()) &&
-      !ticket?.documentLinks?.some((l) => l.document.id === d.id),
-  );
-  const filteredFokeras = (fokerasData?.myFokeras || []).filter(
-    (f) =>
-      (f.name || '').toLowerCase().includes(linkSearchQuery.toLowerCase()) &&
-      !ticket?.fokeraLinks?.some((l) => l.fokera.id === f.id),
-  );
-
   const activePriorityColor =
     PRIORITY_OPTIONS.find((p) => p.value === priority)?.color ?? '#f59e0b';
-  const viewPriorityColor =
-    PRIORITY_OPTIONS.find((p) => p.value === ticket?.priority)?.color ??
-    '#f59e0b';
+
+  // Dirty tracking — only relevant in edit mode
+  const isDirty =
+    !isCreateMode &&
+    !!ticket &&
+    (title.trim() !== (ticket.title || '') ||
+      description.trim() !==
+        (typeof ticket.description === 'string' ? ticket.description : '') ||
+      priority !== (ticket.priority || TicketPriority.Medium) ||
+      status !== (ticket.status || TicketStatus.Todo) ||
+      (assigneeId || null) !== (ticket.assigneeId || null) ||
+      dueDate !==
+        (ticket.dueDate
+          ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
+          : ''));
 
   // ── Effects ────────────────────────────────────────────────────────────
 
@@ -346,10 +351,8 @@ export const TicketDialog = ({
       setStatus(defaultStatus);
       setAssigneeId(null);
       setDueDate('');
-      setIsEditing(true);
     } else if (ticket) {
       populateFromTicket(ticket);
-      setIsEditing(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, ticket, isCreateMode, defaultStatus]);
@@ -381,7 +384,6 @@ export const TicketDialog = ({
           status,
         });
         onSaved?.();
-        setIsEditing(false);
         refetch();
       }
     } catch (err) {
@@ -398,7 +400,6 @@ export const TicketDialog = ({
       return;
     }
     if (ticket) populateFromTicket(ticket);
-    setIsEditing(false);
   };
 
   const handleAddComment = async () => {
@@ -452,8 +453,7 @@ export const TicketDialog = ({
 
   // ── Render ─────────────────────────────────────────────────────────────
 
-  const showEditForm = isEditing || isCreateMode;
-  const accentColor = showEditForm ? activePriorityColor : viewPriorityColor;
+  const accentColor = activePriorityColor;
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -472,8 +472,28 @@ export const TicketDialog = ({
 
         {/* Loading */}
         {!isCreateMode && loading && (
-          <div className="flex-1 flex items-center justify-center">
-            <LogyxLoader isLoading={loading} fullScreen={false} />
+          <div className="flex-1 flex flex-col p-8 space-y-8">
+            <div className="space-y-3">
+              <Skeleton className="h-8 w-1/3" />
+              <div className="flex gap-2">
+                <Skeleton className="h-5 w-20" />
+                <Skeleton className="h-5 w-24" />
+              </div>
+            </div>
+            <div className="space-y-3">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+            <div className="grid grid-cols-2 gap-8">
+              <div className="space-y-3">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+              <div className="space-y-3">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            </div>
           </div>
         )}
 
@@ -494,80 +514,40 @@ export const TicketDialog = ({
               {/* Title bar */}
               <div className="px-8 py-5 border-b border-border/20 flex items-start gap-4 shrink-0">
                 <div className="flex-1 min-w-0">
-                  {showEditForm ? (
-                    <Input
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="Ticket title…"
-                      className="text-xl font-bold bg-transparent border-none shadow-none px-0 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/40"
-                      autoFocus
-                    />
-                  ) : (
-                    <h2 className="text-xl font-bold tracking-tight text-foreground/90 leading-tight">
-                      {ticket?.title}
-                    </h2>
-                  )}
-
-                  {/* Badges in view mode */}
-                  {!showEditForm && ticket && (
-                    <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <Badge
-                        variant="outline"
-                        className={
-                          PRIORITY_BADGE[ticket.priority as TicketPriority]
-                        }
-                      >
-                        {ticket.priority}
-                      </Badge>
-                      <Badge
-                        variant="secondary"
-                        className="bg-primary/5 text-primary border-primary/10"
-                      >
-                        {ticket.status.replace('_', ' ')}
-                      </Badge>
-                    </div>
-                  )}
+                  <Input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Ticket title…"
+                    className="text-xl font-bold bg-transparent border-none shadow-none px-0 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/40"
+                    autoFocus
+                  />
                 </div>
 
-                {/* Edit / Save / Cancel */}
+                {/* Save / Cancel */}
                 {!isCreateMode && (
                   <div className="flex items-center gap-2 shrink-0">
-                    {isEditing ? (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleCancelEdit}
-                          disabled={isSaving}
-                          className="h-8 text-xs"
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={handleSave}
-                          disabled={!title.trim() || isSaving}
-                          className="h-8 text-xs bg-[#6155f5] hover:bg-[#5048d9] text-white gap-1.5"
-                        >
-                          {isSaving ? (
-                            <Loader2 className="size-3 animate-spin" />
-                          ) : (
-                            <Check className="size-3" />
-                          )}
-                          Save
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setIsEditing(true)}
-                        className="h-8 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
-                      >
-                        <Pencil className="size-3" />
-                        Edit
-                      </Button>
-                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleCancelEdit}
+                      disabled={isSaving}
+                      className="h-8 text-xs"
+                    >
+                      Reset
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleSave}
+                      disabled={!title.trim() || isSaving || !isDirty}
+                      className="h-8 text-xs bg-[#6155f5] hover:bg-[#5048d9] text-white gap-1.5"
+                    >
+                      {isSaving ? (
+                        <Loader2 className="size-3 animate-spin" />
+                      ) : (
+                        <Check className="size-3" />
+                      )}
+                      Update
+                    </Button>
                   </div>
                 )}
               </div>
@@ -578,41 +558,54 @@ export const TicketDialog = ({
                   {/* Description */}
                   <div>
                     <SectionLabel icon={AlignLeft} label="Description" />
-                    {showEditForm ? (
-                      <Textarea
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        placeholder="Add details, acceptance criteria, steps to reproduce…"
-                        rows={5}
-                        className="bg-background/50 border-primary/10 focus:border-primary/30 resize-none text-sm leading-relaxed"
-                      />
-                    ) : (
-                      <div className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap min-h-[60px] p-4 rounded-xl bg-muted/30 border border-border/40">
-                        {ticket?.description || (
-                          <span className="italic text-muted-foreground/50">
-                            No description provided.
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    <Textarea
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Add details, acceptance criteria, steps to reproduce…"
+                      rows={5}
+                      className="bg-background/50 border-primary/10 focus:border-primary/30 resize-none text-sm leading-relaxed"
+                    />
                   </div>
 
-                  {/* Priority + Status (edit / create only) */}
-                  {showEditForm && (
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <SectionLabel icon={Flag} label="Priority" />
+                  {/* Priority + Status */}
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <SectionLabel icon={Flag} label="Priority" />
+                      <Select
+                        value={priority}
+                        onValueChange={(v) => setPriority(v as TicketPriority)}
+                      >
+                        <SelectTrigger className="bg-background/50 border-primary/10 h-10">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PRIORITY_OPTIONS.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              <span className="flex items-center gap-2">
+                                <span
+                                  className="size-2 rounded-full shrink-0"
+                                  style={{ background: opt.color }}
+                                />
+                                {opt.label}
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <SectionLabel icon={CheckSquare} label="Status" />
+                      {!isCreateMode ? (
                         <Select
-                          value={priority}
-                          onValueChange={(v) =>
-                            setPriority(v as TicketPriority)
-                          }
+                          value={status}
+                          onValueChange={(v) => setStatus(v as TicketStatus)}
                         >
                           <SelectTrigger className="bg-background/50 border-primary/10 h-10">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {PRIORITY_OPTIONS.map((opt) => (
+                            {STATUS_OPTIONS.map((opt) => (
                               <SelectItem key={opt.value} value={opt.value}>
                                 <span className="flex items-center gap-2">
                                   <span
@@ -625,145 +618,113 @@ export const TicketDialog = ({
                             ))}
                           </SelectContent>
                         </Select>
-                      </div>
-
-                      <div>
-                        <SectionLabel icon={CheckSquare} label="Status" />
-                        {!isCreateMode ? (
-                          <Select
-                            value={status}
-                            onValueChange={(v) => setStatus(v as TicketStatus)}
-                          >
-                            <SelectTrigger className="bg-background/50 border-primary/10 h-10">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {STATUS_OPTIONS.map((opt) => (
-                                <SelectItem key={opt.value} value={opt.value}>
-                                  <span className="flex items-center gap-2">
-                                    <span
-                                      className="size-2 rounded-full shrink-0"
-                                      style={{ background: opt.color }}
-                                    />
-                                    {opt.label}
-                                  </span>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          /* Create mode: read-only status chip */
-                          <div className="flex items-center gap-2 h-10 px-3 rounded-md border border-primary/10 bg-background/30 text-sm text-muted-foreground">
-                            <span
-                              className="size-2 rounded-full shrink-0"
-                              style={{
-                                background:
-                                  STATUS_OPTIONS.find(
-                                    (s) => s.value === defaultStatus,
-                                  )?.color ?? '#94a3b8',
-                              }}
-                            />
-                            {STATUS_OPTIONS.find(
-                              (s) => s.value === defaultStatus,
-                            )?.label ?? defaultStatus}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Assignee (edit / create only) */}
-                  {showEditForm && (
-                    <div>
-                      <SectionLabel icon={Users} label="Assignee" />
-                      {selectedMember?.user?.image && (
-                        <div className="mb-3 flex items-center gap-3 p-2.5 rounded-lg bg-background/50 border border-primary/10">
-                          <div className="relative size-10 rounded-full overflow-hidden shrink-0 ring-2 ring-primary/20">
-                            <Image
-                              src={selectedMember.user.image}
-                              alt={selectedMember.user?.name || 'Assignee'}
-                              fill
-                              className="object-cover"
-                              sizes="40px"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold truncate">
-                              {selectedMember.user?.name}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground truncate">
-                              {selectedMember.email}
-                            </p>
-                          </div>
+                      ) : (
+                        /* Create mode: read-only status chip */
+                        <div className="flex items-center gap-2 h-10 px-3 rounded-md border border-primary/10 bg-background/30 text-sm text-muted-foreground">
+                          <span
+                            className="size-2 rounded-full shrink-0"
+                            style={{
+                              background:
+                                STATUS_OPTIONS.find(
+                                  (s) => s.value === defaultStatus,
+                                )?.color ?? '#94a3b8',
+                            }}
+                          />
+                          {STATUS_OPTIONS.find((s) => s.value === defaultStatus)
+                            ?.label ?? defaultStatus}
                         </div>
                       )}
-                      <Select
-                        value={assigneeId || 'unassigned'}
-                        onValueChange={(v) =>
-                          setAssigneeId(v === 'unassigned' ? null : v)
-                        }
-                        disabled={membersLoading}
-                      >
-                        <SelectTrigger className="bg-background/50 border-primary/10 h-10">
-                          {membersLoading ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <SelectValue placeholder="Unassigned" />
-                          )}
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="unassigned">
-                            <span className="flex items-center gap-2 italic text-muted-foreground">
-                              <div className="size-6 rounded-full bg-muted flex items-center justify-center">
-                                <UserIcon className="size-3" />
-                              </div>
-                              Unassigned
+                    </div>
+                  </div>
+
+                  {/* Assignee */}
+                  <div>
+                    <SectionLabel icon={Users} label="Assignee" />
+                    {selectedMember?.user?.image && (
+                      <div className="mb-3 flex items-center gap-3 p-2.5 rounded-lg bg-background/50 border border-primary/10">
+                        <div className="relative size-10 rounded-full overflow-hidden shrink-0 ring-2 ring-primary/20">
+                          <Image
+                            src={selectedMember.user.image}
+                            alt={selectedMember.user?.name || 'Assignee'}
+                            fill
+                            className="object-cover"
+                            sizes="40px"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold truncate">
+                            {selectedMember.user?.name}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            {selectedMember.email}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                    <Select
+                      value={assigneeId || 'unassigned'}
+                      onValueChange={(v) =>
+                        setAssigneeId(v === 'unassigned' ? null : v)
+                      }
+                      disabled={membersLoading}
+                    >
+                      <SelectTrigger className="bg-background/50 border-primary/10 h-10">
+                        {membersLoading ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <SelectValue placeholder="Unassigned" />
+                        )}
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">
+                          <span className="flex items-center gap-2 italic text-muted-foreground">
+                            <div className="size-6 rounded-full bg-muted flex items-center justify-center">
+                              <UserIcon className="size-3" />
+                            </div>
+                            Unassigned
+                          </span>
+                        </SelectItem>
+                        {members.map((m) => (
+                          <SelectItem key={m.userId} value={m.userId}>
+                            <span className="flex items-center gap-2">
+                              <Avatar className="size-6 shrink-0">
+                                {m.user?.image ? (
+                                  <AvatarImage asChild src={m.user.image}>
+                                    <Image
+                                      src={m.user.image}
+                                      alt={m.user?.name || ''}
+                                      width={24}
+                                      height={24}
+                                      className="rounded-full object-cover"
+                                    />
+                                  </AvatarImage>
+                                ) : null}
+                                <AvatarFallback className="text-[10px]">
+                                  {m.user?.name
+                                    ?.substring(0, 2)
+                                    .toUpperCase() || '?'}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span className="truncate max-w-[220px]">
+                                {m.user?.name || m.email}
+                              </span>
                             </span>
                           </SelectItem>
-                          {members.map((m) => (
-                            <SelectItem key={m.userId} value={m.userId}>
-                              <span className="flex items-center gap-2">
-                                <Avatar className="size-6 shrink-0">
-                                  {m.user?.image ? (
-                                    <AvatarImage asChild src={m.user.image}>
-                                      <Image
-                                        src={m.user.image}
-                                        alt={m.user?.name || ''}
-                                        width={24}
-                                        height={24}
-                                        className="rounded-full object-cover"
-                                      />
-                                    </AvatarImage>
-                                  ) : null}
-                                  <AvatarFallback className="text-[10px]">
-                                    {m.user?.name
-                                      ?.substring(0, 2)
-                                      .toUpperCase() || '?'}
-                                  </AvatarFallback>
-                                </Avatar>
-                                <span className="truncate max-w-[220px]">
-                                  {m.user?.name || m.email}
-                                </span>
-                              </span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-                  {/* Due Date (edit / create only) */}
-                  {showEditForm && (
-                    <div>
-                      <SectionLabel icon={CalendarDays} label="Due Date" />
-                      <Input
-                        type="date"
-                        value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
-                        className="bg-background/50 border-primary/10 focus:border-primary/30 h-10 text-sm"
-                      />
-                    </div>
-                  )}
+                  {/* Due Date */}
+                  <div>
+                    <SectionLabel icon={CalendarDays} label="Due Date" />
+                    <Input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className="bg-background/50 border-primary/10 focus:border-primary/30 h-10 text-sm"
+                    />
+                  </div>
 
                   {/* Create mode save button */}
                   {isCreateMode && (
@@ -878,9 +839,9 @@ export const TicketDialog = ({
             </div>
 
             {/* ════════════════════════════════════════════════════════════
-                RIGHT SIDEBAR — only shown in view / edit mode
+                RIGHT SIDEBAR — shown in both create and edit mode
             ════════════════════════════════════════════════════════════ */}
-            {!isCreateMode && ticket && (
+            {(isCreateMode || ticket) && (
               <div className="w-[600px] shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
                 <ScrollArea className="flex-1">
                   <div className="p-6 space-y-7">
@@ -894,7 +855,7 @@ export const TicketDialog = ({
                           <span className="text-xs text-muted-foreground flex items-center gap-2">
                             <UserIcon className="size-3" /> Assignee
                           </span>
-                          {ticket.assignee ? (
+                          {ticket?.assignee ? (
                             <div className="flex items-center gap-2">
                               <span className="text-xs font-medium">
                                 {ticket.assignee.name || 'Unknown'}
@@ -930,7 +891,7 @@ export const TicketDialog = ({
                             <Eye className="size-3" /> Watchers
                           </span>
                           <span className="text-xs font-medium">
-                            {(ticket.watchers || []).length}
+                            {(ticket?.watchers || []).length}
                           </span>
                         </div>
                       </div>
@@ -949,12 +910,12 @@ export const TicketDialog = ({
                         </span>
                         <span
                           className={
-                            ticket.dueDate
+                            ticket?.dueDate
                               ? 'font-medium'
                               : 'italic text-muted-foreground'
                           }
                         >
-                          {ticket.dueDate
+                          {ticket?.dueDate
                             ? format(new Date(ticket.dueDate), 'MMM d, yyyy')
                             : 'No due date'}
                         </span>
@@ -980,7 +941,10 @@ export const TicketDialog = ({
                           size="icon"
                           className="size-6 text-muted-foreground hover:text-primary"
                           onClick={() => fileInputRef.current?.click()}
-                          disabled={isUploading}
+                          disabled={isUploading || isCreateMode}
+                          title={
+                            isCreateMode ? 'Save the ticket first' : undefined
+                          }
                         >
                           {isUploading ? (
                             <Loader2 className="size-3 animate-spin" />
@@ -992,10 +956,10 @@ export const TicketDialog = ({
 
                       {/* Image grid */}
                       {(() => {
-                        const imageAtts = (ticket.attachments || []).filter(
+                        const imageAtts = (ticket?.attachments || []).filter(
                           (a) => isImageMime(a.upload?.mimeType || ''),
                         );
-                        const fileAtts = (ticket.attachments || []).filter(
+                        const fileAtts = (ticket?.attachments || []).filter(
                           (a) => !isImageMime(a.upload?.mimeType || ''),
                         );
                         return (
@@ -1094,15 +1058,24 @@ export const TicketDialog = ({
                               </div>
                             ))}
 
-                            {(!ticket.attachments ||
-                              ticket.attachments.length === 0) && (
+                            {(!ticket?.attachments ||
+                              ticket?.attachments.length === 0) && (
                               <button
-                                onClick={() => fileInputRef.current?.click()}
-                                className="w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg hover:border-primary/30 hover:text-muted-foreground/60 transition-colors"
+                                onClick={() =>
+                                  !isCreateMode && fileInputRef.current?.click()
+                                }
+                                className={cn(
+                                  'w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg transition-colors',
+                                  isCreateMode
+                                    ? 'cursor-not-allowed opacity-50'
+                                    : 'hover:border-primary/30 hover:text-muted-foreground/60',
+                                )}
                               >
                                 <ImageIcon className="size-7" />
                                 <p className="text-[11px]">
-                                  Click to upload an attachment
+                                  {isCreateMode
+                                    ? 'Save the ticket first to upload'
+                                    : 'Click to upload an attachment'}
                                 </p>
                               </button>
                             )}
@@ -1128,6 +1101,12 @@ export const TicketDialog = ({
                               variant="ghost"
                               size="icon"
                               className="size-6 text-muted-foreground hover:text-primary"
+                              disabled={isCreateMode}
+                              title={
+                                isCreateMode
+                                  ? 'Save the ticket first'
+                                  : undefined
+                              }
                             >
                               <Plus className="size-3" />
                             </Button>
@@ -1141,7 +1120,7 @@ export const TicketDialog = ({
                               }
                               className="w-full"
                             >
-                              <div className="p-3 border-b border-border/50">
+                              <div className="p-2 border-b">
                                 <TabsList className="grid grid-cols-2 w-full">
                                   <TabsTrigger value="docs" className="text-xs">
                                     Docs
@@ -1153,96 +1132,125 @@ export const TicketDialog = ({
                                     Fokeras
                                   </TabsTrigger>
                                 </TabsList>
-                                <div className="relative mt-3">
-                                  <Search className="absolute left-2 top-2.5 size-3.5 text-muted-foreground" />
-                                  <Input
-                                    placeholder="Search…"
-                                    value={linkSearchQuery}
-                                    onChange={(e) =>
-                                      setLinkSearchQuery(e.target.value)
-                                    }
-                                    className="pl-8 text-xs h-9"
-                                  />
-                                </div>
                               </div>
-                              <ScrollArea className="h-64">
-                                <TabsContent
-                                  value="docs"
-                                  className="m-0 p-2 space-y-1"
+
+                              <Command className="border-none">
+                                <CommandInput
+                                  placeholder={`Search ${activeTab === 'docs' ? 'Documents' : 'Fokeras'}...`}
+                                  autoFocus
+                                />
+                                <CommandList
+                                  onWheel={(e) => e.stopPropagation()}
+                                  className="max-h-[320px] no-scrollbar"
                                 >
-                                  {filteredDocs.map((doc) => (
-                                    <button
-                                      key={doc.id}
-                                      onClick={() => {
-                                        linkDoc({
-                                          variables: {
-                                            ticketId: ticketId!,
-                                            documentId: doc.id,
-                                          },
-                                        });
-                                        setIsLinkingOpen(false);
-                                      }}
-                                      className="w-full flex items-center gap-2 p-2 rounded hover:bg-muted text-left"
-                                    >
-                                      <FileText className="size-3.5 text-primary" />
-                                      <span className="text-xs truncate flex-1">
-                                        {doc.name}
-                                      </span>
-                                      <Plus className="size-3 text-muted-foreground" />
-                                    </button>
-                                  ))}
-                                  {filteredDocs.length === 0 && (
-                                    <p className="text-[10px] text-muted-foreground text-center py-4">
-                                      No documents found
-                                    </p>
-                                  )}
-                                </TabsContent>
-                                <TabsContent
-                                  value="fokeras"
-                                  className="m-0 p-2 space-y-1"
-                                >
-                                  {filteredFokeras.map((f) => (
-                                    <button
-                                      key={f.id}
-                                      onClick={() => {
-                                        linkFokera({
-                                          variables: {
-                                            ticketId: ticketId!,
-                                            fokeraId: f.id,
-                                          },
-                                        });
-                                        setIsLinkingOpen(false);
-                                      }}
-                                      className="w-full flex items-center gap-2 p-2 rounded hover:bg-muted text-left"
-                                    >
-                                      <Zap className="size-3.5 text-purple-500" />
-                                      <span className="text-xs truncate flex-1">
-                                        {f.name}
-                                      </span>
-                                      <Plus className="size-3 text-muted-foreground" />
-                                    </button>
-                                  ))}
-                                  {filteredFokeras.length === 0 && (
-                                    <p className="text-[10px] text-muted-foreground text-center py-4">
-                                      No fokeras found
-                                    </p>
-                                  )}
-                                </TabsContent>
-                              </ScrollArea>
+                                  <CommandEmpty>
+                                    {docsLoading || fokerasLoading ? (
+                                      <div className="p-4 flex justify-center">
+                                        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                                      </div>
+                                    ) : (
+                                      'No results found.'
+                                    )}
+                                  </CommandEmpty>
+                                  <CommandGroup>
+                                    {activeTab === 'docs' &&
+                                      docsData?.myDocuments
+                                        .filter(
+                                          (doc) =>
+                                            !ticket?.documentLinks?.some(
+                                              (l) => l.document.id === doc.id,
+                                            ),
+                                        )
+                                        .map((doc) => (
+                                          <CommandItem
+                                            key={doc.id}
+                                            value={
+                                              doc.name
+                                                ? `${doc.name} ${doc.id}`
+                                                : `untitled ${doc.id}`
+                                            }
+                                            onSelect={() => {
+                                              linkDoc({
+                                                variables: {
+                                                  ticketId: ticketId!,
+                                                  documentId: doc.id,
+                                                },
+                                              });
+                                              setIsLinkingOpen(false);
+                                            }}
+                                            className="flex items-center gap-3 px-3 py-2 cursor-pointer"
+                                          >
+                                            <FileText className="size-4 shrink-0 text-primary" />
+                                            <div className="flex-1 min-w-0">
+                                              <p className="text-sm font-medium truncate">
+                                                {doc.name ||
+                                                  'Untitled Document'}
+                                              </p>
+                                            </div>
+                                            <Plus className="size-3 shrink-0 text-muted-foreground" />
+                                          </CommandItem>
+                                        ))}
+                                    {activeTab === 'fokeras' &&
+                                      fokerasData?.myFokeras
+                                        .filter(
+                                          (f) =>
+                                            !ticket?.fokeraLinks?.some(
+                                              (l) => l.fokera.id === f.id,
+                                            ),
+                                        )
+                                        .map((f) => (
+                                          <CommandItem
+                                            key={f.id}
+                                            value={
+                                              f.name
+                                                ? `${f.name} ${f.id}`
+                                                : `untitled ${f.id}`
+                                            }
+                                            onSelect={() => {
+                                              linkFokera({
+                                                variables: {
+                                                  ticketId: ticketId!,
+                                                  fokeraId: f.id,
+                                                },
+                                              });
+                                              setIsLinkingOpen(false);
+                                            }}
+                                            className="flex items-center gap-3 px-3 py-2 cursor-pointer"
+                                          >
+                                            <Zap className="size-4 shrink-0 text-purple-500" />
+                                            <div className="flex-1 min-w-0">
+                                              <p className="text-sm font-medium truncate">
+                                                {f.name || 'Untitled Fokera'}
+                                              </p>
+                                            </div>
+                                            <Plus className="size-3 shrink-0 text-muted-foreground" />
+                                          </CommandItem>
+                                        ))}
+                                  </CommandGroup>
+                                </CommandList>
+                              </Command>
                             </Tabs>
                           </PopoverContent>
                         </Popover>
                       </div>
 
-                      <div className="space-y-2">
-                        {(ticket.documentLinks || []).map((link) => (
+                      <div className="space-y-3">
+                        {(ticket?.documentLinks || []).map((link) => (
                           <div
                             key={link.id}
                             className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
                           >
-                            <Link
-                              href={`/editor/${link.document?.sid}`}
-                              className="flex items-center gap-2 flex-1 min-w-0"
+                            <button
+                              onClick={() => {
+                                const params = new URLSearchParams(
+                                  searchParams.toString(),
+                                );
+                                params.delete('view');
+                                params.set('documentId', link.document.id);
+                                router.push(`?${params.toString()}`);
+                                onClose();
+                              }}
+                              className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left"
                             >
                               <div className="size-6 rounded bg-primary/10 flex items-center justify-center shrink-0">
                                 <FileText className="size-3 text-primary" />
@@ -1250,7 +1258,7 @@ export const TicketDialog = ({
                               <span className="text-[11px] font-medium truncate">
                                 {link.document?.name}
                               </span>
-                            </Link>
+                            </button>
                             <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                               <button
                                 onClick={() =>
@@ -1265,24 +1273,47 @@ export const TicketDialog = ({
                               >
                                 <X className="size-3" />
                               </button>
-                              <ArrowRight className="size-3 text-muted-foreground" />
+                              <button
+                                onClick={() => {
+                                  const params = new URLSearchParams(
+                                    searchParams.toString(),
+                                  );
+                                  params.delete('view');
+                                  params.set('documentId', link.document.id);
+                                  router.push(`?${params.toString()}`);
+                                  onClose();
+                                }}
+                                className="p-1 hover:text-primary transition-colors"
+                              >
+                                <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                              </button>
                             </div>
                           </div>
                         ))}
 
-                        {(ticket.fokeraLinks || []).map((link) => (
+                        {(ticket?.fokeraLinks || []).map((link) => (
                           <div
                             key={link.id}
                             className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
                           >
-                            <div className="flex items-center gap-2 flex-1 min-w-0">
+                            <button
+                              onClick={() => {
+                                const params = new URLSearchParams(
+                                  searchParams.toString(),
+                                );
+                                params.set('view', 'thoughts');
+                                router.push(`?${params.toString()}`);
+                                onClose();
+                              }}
+                              className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left"
+                            >
                               <div className="size-6 rounded bg-purple-500/10 flex items-center justify-center shrink-0">
                                 <Zap className="size-3 text-purple-500" />
                               </div>
                               <span className="text-[11px] font-medium truncate">
                                 {link.fokera.name}
                               </span>
-                            </div>
+                            </button>
                             <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                               <button
                                 onClick={() =>
@@ -1297,13 +1328,25 @@ export const TicketDialog = ({
                               >
                                 <X className="size-3" />
                               </button>
-                              <ArrowRight className="size-3 text-muted-foreground" />
+                              <button
+                                onClick={() => {
+                                  const params = new URLSearchParams(
+                                    searchParams.toString(),
+                                  );
+                                  params.set('view', 'thoughts');
+                                  router.push(`?${params.toString()}`);
+                                  onClose();
+                                }}
+                                className="p-1 hover:text-primary transition-colors"
+                              >
+                                <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                              </button>
                             </div>
                           </div>
                         ))}
 
-                        {!ticket.documentLinks?.length &&
-                          !ticket.fokeraLinks?.length && (
+                        {!ticket?.documentLinks?.length &&
+                          !ticket?.fokeraLinks?.length && (
                             <p className="text-[11px] text-muted-foreground italic text-center py-2">
                               No linked assets
                             </p>

@@ -26,6 +26,8 @@ import {
   TicketStatus,
   TicketPriority,
 } from '@/src/gql/graphql';
+import { Kanban, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import './KanbanBoard.css';
 import { KanbanColumn } from './KanbanColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
@@ -71,7 +73,13 @@ interface DialogState {
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-export const KanbanBoard = ({ projectId }: { projectId: string }) => {
+export const KanbanBoard = ({
+  projectId,
+  onClose,
+}: {
+  projectId: string;
+  onClose?: () => void;
+}) => {
   const { data, loading, refetch } = useQuery(GetKanbanTicketsDocument, {
     variables: { projectId },
     skip: !projectId,
@@ -285,8 +293,11 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
 
   if (loading) {
     return (
-      <div className="kanban-loading-wrapper">
-        <LogyxLoader isLoading={loading} fullScreen={false} />
+      <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
+        <div className="kanban-dots-bg" />
+        <div className="flex-1 min-h-0 relative flex items-center justify-center">
+          <LogyxLoader isLoading={loading} fullScreen={false} />
+        </div>
       </div>
     );
   }
@@ -294,63 +305,94 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCorners}
-        onDragStart={handleDragStart}
-        onDragOver={() => {}}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="kanban-board">
-          <div className="kanban-dots-bg" />
-
-          {COLUMNS.map((col) => {
-            const columnTickets = ticketsByStatus[col.id] || [];
-            return (
-              <KanbanColumn
-                key={col.id}
-                status={col.id}
-                label={col.label}
-                statusClass={col.statusClass}
-                count={columnTickets.length}
-                ticketIds={columnTickets.map((t: Ticket) => t.id)}
-                onAddTicket={() => openCreate(col.id)}
-              >
-                <SortableContext
-                  items={columnTickets.map((t: Ticket) => t.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  {columnTickets.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground/50">
-                      <p className="text-[11px] font-medium italic">
-                        No tickets yet
-                      </p>
-                    </div>
-                  )}
-                  {columnTickets.map((ticket: Ticket) => (
-                    <KanbanTicketCard
-                      key={ticket.id}
-                      ticket={ticket}
-                      onClick={() => openView(ticket.id)}
-                      onEdit={() => openView(ticket.id)}
-                      onDelete={() => handleDeleteTicket(ticket.id)}
-                    />
-                  ))}
-                </SortableContext>
-              </KanbanColumn>
-            );
-          })}
+    <div className="w-full h-full relative flex flex-col overflow-hidden">
+      {/* Floating Controls */}
+      <div className="absolute top-6 left-6 flex items-center gap-3 z-20">
+        <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl">
+          <h2 className="text-sm font-semibold text-foreground tracking-tight flex items-center gap-2">
+            <Kanban size={16} className="text-primary" />
+            Project Kanban Board
+          </h2>
         </div>
+      </div>
 
-        <DragOverlay>
-          {activeTicket ? (
-            <div className="kanban-drag-overlay">
-              <KanbanTicketCard ticket={activeTicket} isOverlay />
-            </div>
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+      {onClose && (
+        <div className="absolute top-6 right-6 z-20">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 w-9 p-0 rounded-full border border-border bg-background/80 backdrop-blur-md hover:bg-accent text-muted-foreground hover:text-foreground shadow-xl transition-all"
+            onClick={onClose}
+          >
+            <X size={18} />
+          </Button>
+        </div>
+      )}
+
+      <div className="flex-1 min-h-0 relative pt-20 pb-16">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={handleDragStart}
+          onDragOver={() => {}}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="kanban-board h-full">
+            <div className="kanban-dots-bg" />
+
+            {COLUMNS.map((col) => {
+              const columnTickets = ticketsByStatus[col.id] || [];
+              return (
+                <KanbanColumn
+                  key={col.id}
+                  status={col.id}
+                  label={col.label}
+                  statusClass={col.statusClass}
+                  count={columnTickets.length}
+                  ticketIds={columnTickets.map((t: Ticket) => t.id)}
+                  onAddTicket={() => openCreate(col.id)}
+                >
+                  <SortableContext
+                    items={columnTickets.map((t: Ticket) => t.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    {columnTickets.length === 0 && (
+                      <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground/50">
+                        <p className="text-[11px] font-medium italic">
+                          No tickets yet
+                        </p>
+                      </div>
+                    )}
+                    {columnTickets.map((ticket: Ticket) => (
+                      <KanbanTicketCard
+                        key={ticket.id}
+                        ticket={ticket}
+                        onClick={() => openView(ticket.id)}
+                        onEdit={() => openView(ticket.id)}
+                        onDelete={() => handleDeleteTicket(ticket.id)}
+                      />
+                    ))}
+                  </SortableContext>
+                </KanbanColumn>
+              );
+            })}
+          </div>
+
+          <DragOverlay>
+            {activeTicket ? (
+              <div className="kanban-drag-overlay">
+                <KanbanTicketCard ticket={activeTicket} isOverlay />
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      </div>
+
+      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-20">
+        <div className="glass-card px-4 py-1.5 rounded-full border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
+          Drag tickets to change status • Click + to add • Double click to edit
+        </div>
+      </div>
 
       <TicketDialog
         open={dialogState.open}
@@ -362,6 +404,6 @@ export const KanbanBoard = ({ projectId }: { projectId: string }) => {
         onCreate={handleCreate}
         onUpdate={handleUpdate}
       />
-    </>
+    </div>
   );
 };
