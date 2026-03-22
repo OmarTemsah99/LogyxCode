@@ -41,7 +41,7 @@ input CreateProjectInput {
 }
 
 input CreateTicketInput {
-  assigneeId: String
+  assigneeIds: [String!]
   description: String
   dueDate: DateTime
   priority: TicketPriority
@@ -156,8 +156,8 @@ The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://
 scalar JSON
 
 type KanbanTicket {
-  assignee: User
-  assigneeId: String
+  assigneeIds: [String!]
+  assignees: [User!]
   attachmentCount: Int!
   attachments: [TicketAttachment!]
   author: User!
@@ -516,7 +516,7 @@ input UpdateProjectInput {
 }
 
 input UpdateTicketInput {
-  assigneeId: String
+  assigneeIds: [String!]
   description: String
   dueDate: DateTime
   id: ID!
@@ -575,7 +575,7 @@ type User {
   createdAt: DateTime!
 
   """The email address of the user"""
-  email: String!
+  email: String
 
   """Whether the email is verified"""
   emailVerified: Boolean!

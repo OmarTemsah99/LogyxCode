@@ -15,8 +15,8 @@ export class CreateTicketInput {
   @Field(() => TicketPriority, { nullable: true })
   priority?: TicketPriority;
 
-  @Field(() => String, { nullable: true })
-  assigneeId?: string;
+  @Field(() => [String], { nullable: true })
+  assigneeIds?: string[];
 
   @Field(() => Date, { nullable: true })
   dueDate?: Date;

@@ -5,8 +5,8 @@ export class User {
   @Field(() => ID, { description: 'The unique identifier of the user' })
   id: string;
 
-  @Field(() => String, { description: 'The email address of the user' })
-  email: string;
+  @Field(() => String, { nullable: true, description: 'The email address of the user' })
+  email?: string;
 
   @Field(() => String, { nullable: true, description: 'The name of the user' })
   name?: string;

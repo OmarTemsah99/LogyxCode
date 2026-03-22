@@ -14,6 +14,7 @@ import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { KanbanService } from './kanban.service.js';
 import { KanbanTicket } from './entities/kanban-ticket.entity.js';
 import { TicketComment } from './entities/ticket-comment.entity.js';
+import { User } from '../users/entities/user.entity.js';
 import { CreateTicketInput } from './dto/create-ticket.input.js';
 import { UpdateTicketInput } from './dto/update-ticket.input.js';
 import { MoveTicketInput } from './dto/move-ticket.input.js';
@@ -55,7 +56,7 @@ export class KanbanResolver {
       authorId: session.user.id,
       description: input.description,
       priority: input.priority,
-      assigneeId: input.assigneeId,
+      assigneeIds: input.assigneeIds,
       dueDate: input.dueDate,
     });
   }
@@ -214,5 +215,25 @@ export class KanbanResolver {
     @Parent() ticket: KanbanTicket & { _count?: { attachments: number } },
   ) {
     return ticket._count?.attachments ?? 0;
+  }
+
+  @ResolveField(() => [String])
+  assigneeIds(
+    @Parent()
+    ticket: Omit<KanbanTicket, 'assignees'> & {
+      assignees?: { userId: string }[];
+    },
+  ) {
+    return ticket.assignees?.map((a) => a.userId) ?? [];
+  }
+
+  @ResolveField(() => [User])
+  assignees(
+    @Parent()
+    ticket: Omit<KanbanTicket, 'assignees'> & {
+      assignees?: { user: User }[];
+    },
+  ) {
+    return ticket.assignees?.map((a) => a.user) ?? [];
   }
 }

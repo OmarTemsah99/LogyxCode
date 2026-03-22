@@ -56,12 +56,12 @@ interface TrashItem {
   author?: {
     id: string;
     name?: string | null;
-    email: string;
+    email?: string | null;
   } | null;
   user?: {
     id: string;
     name?: string | null;
-    email: string;
+    email?: string | null;
   } | null;
   type?: string;
 }

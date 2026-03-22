@@ -8,7 +8,7 @@ query GetKanbanTickets($projectId: String!) {
     position
     projectId
     authorId
-    assigneeId
+    assigneeIds
     dueDate
     createdAt
     updatedAt
@@ -20,7 +20,7 @@ query GetKanbanTickets($projectId: String!) {
       email
       image
     }
-    assignee {
+    assignees {
       id
       name
       email
@@ -39,7 +39,7 @@ query GetKanbanTicket($id: String!) {
     position
     projectId
     authorId
-    assigneeId
+    assigneeIds
     dueDate
     createdAt
     updatedAt
@@ -51,7 +51,7 @@ query GetKanbanTicket($id: String!) {
       email
       image
     }
-    assignee {
+    assignees {
       id
       name
       email

@@ -3,7 +3,6 @@
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import Image from 'next/image';
 import {
   MessageSquare,
   Paperclip,
@@ -169,26 +168,26 @@ export const KanbanTicketCard = ({
               )}
             </div>
           )}
-          {ticket.assignee && (
-            <Avatar className="size-6">
-              {ticket.assignee.image ? (
-                <AvatarImage
-                  src={ticket.assignee.image}
-                  alt={ticket.assignee.name || ''}
-                  asChild
-                >
-                  <Image
-                    src={ticket.assignee.image}
-                    alt={ticket.assignee.name || ''}
-                    width={24}
-                    height={24}
-                  />
-                </AvatarImage>
-              ) : null}
-              <AvatarFallback className="text-[10px] font-bold bg-linear-to-br from-[#6155f5] to-[#8b5cf6] text-white">
-                {getInitials(ticket.assignee.name)}
-              </AvatarFallback>
-            </Avatar>
+          {ticket.assignees && ticket.assignees.length > 0 && (
+            <div className="flex -space-x-1.5 items-center">
+              {ticket.assignees.slice(0, 3).map((assignee: { id: string; name?: string | null; image?: string | null }) => (
+                <div key={assignee.id} className="relative z-10 hover:z-20 transition-all shrink-0">
+                  <Avatar className="size-[22px] border-2 border-background shadow-xs ring-1 ring-black/5 dark:ring-white/10">
+                    <AvatarImage src={assignee.image || undefined} />
+                    <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
+                      {getInitials(assignee.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                </div>
+              ))}
+              {ticket.assignees.length > 3 && (
+                <div className="relative z-10 shrink-0">
+                  <div className="size-[22px] rounded-full border-2 border-background shadow-xs ring-1 ring-black/5 dark:ring-white/10 bg-muted flex items-center justify-center text-[9px] font-medium text-muted-foreground">
+                    +{ticket.assignees.length - 3}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>

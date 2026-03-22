@@ -42,7 +42,7 @@ export class KanbanService {
       where: { projectId },
       include: {
         author: true,
-        assignee: true,
+        assignees: { include: { user: true } },
         _count: { select: { comments: true, attachments: true } },
       },
       orderBy: [{ status: 'asc' }, { position: 'asc' }],
@@ -54,7 +54,7 @@ export class KanbanService {
       where: { id },
       include: {
         author: true,
-        assignee: true,
+        assignees: { include: { user: true } },
         comments: {
           include: { author: true },
           orderBy: { createdAt: 'asc' },
@@ -74,7 +74,7 @@ export class KanbanService {
     authorId: string;
     description?: string;
     priority?: TicketPriority;
-    assigneeId?: string;
+    assigneeIds?: string[];
     dueDate?: Date;
   }) {
     // Calculate next position in TODO column
@@ -91,13 +91,15 @@ export class KanbanService {
         priority: data.priority ?? 'MEDIUM',
         projectId: data.projectId,
         authorId: data.authorId,
-        assigneeId: data.assigneeId ?? undefined,
+        assignees: data.assigneeIds?.length ? {
+          create: data.assigneeIds.map(userId => ({ userId }))
+        } : undefined,
         dueDate: data.dueDate ?? undefined,
         position,
       },
       include: {
         author: true,
-        assignee: true,
+        assignees: { include: { user: true } },
         _count: { select: { comments: true, attachments: true } },
       },
     });
@@ -117,17 +119,30 @@ export class KanbanService {
       description?: string;
       status?: TicketStatus;
       priority?: TicketPriority;
-      assigneeId?: string | null;
+      assigneeIds?: string[] | null;
       dueDate?: Date | null;
     },
     userId: string,
   ) {
+    const { assigneeIds, ...restData } = data;
+    
+    // To update assignees, we wipe the current ones and recreate if needed
+    // In Prisma, modifying a M-N with explicit join table `TicketAssignee` usually means deleting existing and creating new.
+    if (assigneeIds !== undefined) {
+       await this.prisma.ticketAssignee.deleteMany({ where: { ticketId: id } });
+    }
+
     const ticket = await this.prisma.kanbanTicket.update({
       where: { id },
-      data,
+      data: {
+        ...restData,
+        assignees: assigneeIds && assigneeIds.length > 0 ? {
+          create: assigneeIds.map(userId => ({ userId }))
+        } : undefined,
+      },
       include: {
         author: true,
-        assignee: true,
+        assignees: { include: { user: true } },
         _count: { select: { comments: true, attachments: true } },
       },
     });
@@ -147,7 +162,7 @@ export class KanbanService {
       data: { status, position },
       include: {
         author: true,
-        assignee: true,
+        assignees: { include: { user: true } },
         _count: { select: { comments: true, attachments: true } },
       },
     });
@@ -263,8 +278,8 @@ export class KanbanService {
   // ── Watchers ──────────────────────────────────────────────────────────
 
   async toggleWatcher(ticketId: string, userId: string) {
-    const existing = await this.prisma.ticketWatcher.findUnique({
-      where: { ticketId_userId: { ticketId, userId } },
+    const existing = await this.prisma.ticketWatcher.findFirst({
+      where: { ticketId, userId },
     });
 
     if (existing) {

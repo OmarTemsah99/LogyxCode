@@ -231,7 +231,7 @@ export const KanbanBoard = ({
       title: string;
       description?: string;
       priority?: TicketPriority;
-      assigneeId?: string;
+      assigneeIds?: string[];
       dueDate?: Date;
     }) => {
       await createTicket({
@@ -241,7 +241,7 @@ export const KanbanBoard = ({
             projectId,
             description: formData.description,
             priority: formData.priority,
-            assigneeId: formData.assigneeId,
+            assigneeIds: formData.assigneeIds,
             dueDate: formData.dueDate,
           },
         },
@@ -256,7 +256,7 @@ export const KanbanBoard = ({
       title: string;
       description?: string;
       priority?: TicketPriority;
-      assigneeId?: string;
+      assigneeIds?: string[];
       dueDate?: Date;
       status?: TicketStatus;
     }) => {
@@ -267,7 +267,7 @@ export const KanbanBoard = ({
             title: formData.title,
             description: formData.description,
             priority: formData.priority,
-            assigneeId: formData.assigneeId,
+            assigneeIds: formData.assigneeIds,
             dueDate: formData.dueDate,
             status: formData.status,
           },

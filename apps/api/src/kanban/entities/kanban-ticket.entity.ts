@@ -55,8 +55,8 @@ export class KanbanTicket {
   @Field(() => String)
   authorId: string;
 
-  @Field(() => String, { nullable: true })
-  assigneeId?: string;
+  @Field(() => [String], { nullable: true })
+  assigneeIds?: string[];
 
   @Field(() => Date, { nullable: true })
   dueDate?: Date;
@@ -71,8 +71,8 @@ export class KanbanTicket {
   @Field(() => User)
   author: User;
 
-  @Field(() => User, { nullable: true })
-  assignee?: User;
+  @Field(() => [User], { nullable: true })
+  assignees?: User[];
 
   @Field(() => Int)
   commentCount: number;

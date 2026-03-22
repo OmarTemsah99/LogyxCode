@@ -73,6 +73,7 @@ import {
   CheckSquare,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   Flag,
   Image as ImageIcon,
@@ -121,7 +122,7 @@ interface TicketDialogProps {
     title: string;
     description?: string;
     priority?: TicketPriority;
-    assigneeId?: string;
+    assigneeIds?: string[];
     dueDate?: Date;
   }) => Promise<void>;
   onUpdate: (data: {
@@ -129,7 +130,7 @@ interface TicketDialogProps {
     title: string;
     description?: string;
     priority?: TicketPriority;
-    assigneeId?: string;
+    assigneeIds?: string[];
     dueDate?: Date;
     status?: TicketStatus;
   }) => Promise<void>;
@@ -190,7 +191,7 @@ export const TicketDialog = ({
     TicketPriority.Medium,
   );
   const [status, setStatus] = useState<TicketStatus>(defaultStatus);
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState('');
 
   // ── Queries ────────────────────────────────────────────────────────────
@@ -304,7 +305,7 @@ export const TicketDialog = ({
 
   const ticket = data?.kanbanTicket;
   const members = membersData?.workspaceMembers ?? [];
-  const selectedMember = members.find((m) => m.userId === assigneeId);
+  const selectedMembers = members.filter((m) => assigneeIds.includes(m.userId));
   const isWatching = ticket?.watchers?.some(
     (w) => w.user.id === session?.user?.id,
   );
@@ -321,7 +322,7 @@ export const TicketDialog = ({
         (typeof ticket.description === 'string' ? ticket.description : '') ||
       priority !== (ticket.priority || TicketPriority.Medium) ||
       status !== (ticket.status || TicketStatus.Todo) ||
-      (assigneeId || null) !== (ticket.assigneeId || null) ||
+      JSON.stringify(assigneeIds.sort()) !== JSON.stringify((ticket.assignees?.map(a => a.id) || []).sort()) ||
       dueDate !==
         (ticket.dueDate
           ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
@@ -334,7 +335,7 @@ export const TicketDialog = ({
     setDescription(typeof t.description === 'string' ? t.description : '');
     setPriority(t.priority || TicketPriority.Medium);
     setStatus(t.status || TicketStatus.Todo);
-    setAssigneeId(t.assigneeId || null);
+    setAssigneeIds(t.assignees?.map((a) => a.id) || []);
     setDueDate(
       t.dueDate
         ? new Date(String(t.dueDate)).toISOString().split('T')[0] || ''
@@ -349,7 +350,7 @@ export const TicketDialog = ({
       setDescription('');
       setPriority(TicketPriority.Medium);
       setStatus(defaultStatus);
-      setAssigneeId(null);
+      setAssigneeIds([]);
       setDueDate('');
     } else if (ticket) {
       populateFromTicket(ticket);
@@ -368,7 +369,7 @@ export const TicketDialog = ({
           title: title.trim(),
           description: description.trim() || undefined,
           priority,
-          assigneeId: assigneeId || undefined,
+          assigneeIds,
           dueDate: dueDate ? new Date(dueDate) : undefined,
         });
         onSaved?.();
@@ -379,7 +380,7 @@ export const TicketDialog = ({
           title: title.trim(),
           description: description.trim() || undefined,
           priority,
-          assigneeId: assigneeId || undefined,
+          assigneeIds,
           dueDate: dueDate ? new Date(dueDate) : undefined,
           status,
         });
@@ -640,79 +641,117 @@ export const TicketDialog = ({
                   {/* Assignee */}
                   <div>
                     <SectionLabel icon={Users} label="Assignee" />
-                    {selectedMember?.user?.image && (
-                      <div className="mb-3 flex items-center gap-3 p-2.5 rounded-lg bg-background/50 border border-primary/10">
-                        <div className="relative size-10 rounded-full overflow-hidden shrink-0 ring-2 ring-primary/20">
-                          <Image
-                            src={selectedMember.user.image}
-                            alt={selectedMember.user?.name || 'Assignee'}
-                            fill
-                            className="object-cover"
-                            sizes="40px"
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold truncate">
-                            {selectedMember.user?.name}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground truncate">
-                            {selectedMember.email}
-                          </p>
-                        </div>
+                    {selectedMembers.length > 0 && (
+                      <div className="mb-3 flex flex-col gap-2 p-2.5 rounded-lg bg-background/50 border border-primary/10">
+                        {selectedMembers.map((m) => (
+                          <div key={m.userId} className="flex items-center gap-3">
+                            <div className="relative size-8 rounded-full overflow-hidden shrink-0 ring-2 ring-primary/20">
+                              <Image
+                                src={m.user?.image || ''}
+                                alt={m.user?.name || 'Assignee'}
+                                fill
+                                className="object-cover"
+                                sizes="32px"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold truncate">
+                                {m.user?.name}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground truncate">
+                                {m.email}
+                              </p>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-6 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
+                              onClick={() => {
+                                setAssigneeIds((prev) => prev.filter((id) => id !== m.userId));
+                              }}
+                            >
+                              <X className="size-3" />
+                            </Button>
+                          </div>
+                        ))}
                       </div>
                     )}
-                    <Select
-                      value={assigneeId || 'unassigned'}
-                      onValueChange={(v) =>
-                        setAssigneeId(v === 'unassigned' ? null : v)
-                      }
-                      disabled={membersLoading}
-                    >
-                      <SelectTrigger className="bg-background/50 border-primary/10 h-10">
-                        {membersLoading ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <SelectValue placeholder="Unassigned" />
-                        )}
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="unassigned">
-                          <span className="flex items-center gap-2 italic text-muted-foreground">
-                            <div className="size-6 rounded-full bg-muted flex items-center justify-center">
-                              <UserIcon className="size-3" />
-                            </div>
-                            Unassigned
-                          </span>
-                        </SelectItem>
-                        {members.map((m) => (
-                          <SelectItem key={m.userId} value={m.userId}>
-                            <span className="flex items-center gap-2">
-                              <Avatar className="size-6 shrink-0">
-                                {m.user?.image ? (
-                                  <AvatarImage asChild src={m.user.image}>
-                                    <Image
-                                      src={m.user.image}
-                                      alt={m.user?.name || ''}
-                                      width={24}
-                                      height={24}
-                                      className="rounded-full object-cover"
-                                    />
-                                  </AvatarImage>
-                                ) : null}
-                                <AvatarFallback className="text-[10px]">
-                                  {m.user?.name
-                                    ?.substring(0, 2)
-                                    .toUpperCase() || '?'}
-                                </AvatarFallback>
-                              </Avatar>
-                              <span className="truncate max-w-[220px]">
-                                {m.user?.name || m.email}
-                              </span>
-                            </span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          className="w-full justify-between bg-background/50 border-primary/10 h-10 font-normal"
+                          disabled={membersLoading}
+                        >
+                          {membersLoading ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : assigneeIds.length > 0 ? (
+                            <span className="truncate">{assigneeIds.length} Assignee(s)</span>
+                          ) : (
+                            <span className="text-muted-foreground">Select assignees...</span>
+                          )}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-full p-0" align="start">
+                        <Command>
+                          <CommandInput placeholder="Search members..." />
+                          <CommandList>
+                            <CommandEmpty>No member found.</CommandEmpty>
+                            <CommandGroup>
+                              {members.map((m) => {
+                                const isSelected = assigneeIds.includes(m.userId);
+                                return (
+                                  <CommandItem
+                                    key={m.userId}
+                                    value={m.user?.name || m.email || m.userId}
+                                    onSelect={() => {
+                                      if (isSelected) {
+                                        setAssigneeIds((prev) => prev.filter((id) => id !== m.userId));
+                                      } else {
+                                        setAssigneeIds((prev) => [...prev, m.userId]);
+                                      }
+                                    }}
+                                  >
+                                    <div className="flex items-center gap-2 w-full">
+                                      <div
+                                        className={cn(
+                                          "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                          isSelected
+                                            ? "bg-primary text-primary-foreground"
+                                            : "opacity-50 [&_svg]:invisible"
+                                        )}
+                                      >
+                                        <Check className={cn("h-4 w-4")} />
+                                      </div>
+                                      <Avatar className="size-6 shrink-0">
+                                        {m.user?.image ? (
+                                          <AvatarImage asChild src={m.user.image}>
+                                            <Image
+                                              src={m.user.image}
+                                              alt={m.user?.name || ''}
+                                              width={24}
+                                              height={24}
+                                              className="rounded-full object-cover"
+                                            />
+                                          </AvatarImage>
+                                        ) : null}
+                                        <AvatarFallback className="text-[10px]">
+                                          {m.user?.name?.substring(0, 2).toUpperCase() || '?'}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                      <span className="truncate flex-1">
+                                        {m.user?.name || m.email}
+                                      </span>
+                                    </div>
+                                  </CommandItem>
+                                );
+                              })}
+                            </CommandGroup>
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
                   </div>
 
                   {/* Due Date */}
@@ -855,30 +894,29 @@ export const TicketDialog = ({
                           <span className="text-xs text-muted-foreground flex items-center gap-2">
                             <UserIcon className="size-3" /> Assignee
                           </span>
-                          {ticket?.assignee ? (
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-medium">
-                                {ticket.assignee.name || 'Unknown'}
-                              </span>
-                              <Avatar className="size-6">
-                                {ticket.assignee.image ? (
-                                  <AvatarImage
-                                    asChild
-                                    src={ticket.assignee.image}
-                                  >
-                                    <Image
-                                      src={ticket.assignee.image}
-                                      alt={ticket.assignee.name || ''}
-                                      width={24}
-                                      height={24}
-                                      className="rounded-full object-cover"
-                                    />
-                                  </AvatarImage>
-                                ) : null}
-                                <AvatarFallback>
-                                  {(ticket.assignee.name || 'U')[0]}
-                                </AvatarFallback>
-                              </Avatar>
+                          {ticket?.assignees && ticket.assignees.length > 0 ? (
+                            <div className="flex -space-x-2">
+                              {ticket.assignees.map((user: { id: string; name?: string | null; image?: string | null }) => (
+                                <Avatar key={user.id} className="size-6 border-2 border-background">
+                                  {user.image ? (
+                                    <AvatarImage
+                                      asChild
+                                      src={user.image}
+                                    >
+                                      <Image
+                                        src={user.image}
+                                        alt={user.name || ''}
+                                        width={24}
+                                        height={24}
+                                        className="rounded-full object-cover"
+                                      />
+                                    </AvatarImage>
+                                  ) : null}
+                                  <AvatarFallback>
+                                    {(user.name || 'U')[0]}
+                                  </AvatarFallback>
+                                </Avatar>
+                              ))}
                             </div>
                           ) : (
                             <span className="text-xs text-muted-foreground italic">
@@ -1358,18 +1396,66 @@ export const TicketDialog = ({
 
                 {/* Watch footer */}
                 <div className="p-4 border-t border-border/30 bg-background/20 shrink-0">
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      'w-full text-xs gap-2 border-primary/10 bg-background/50 transition-colors',
-                      isWatching &&
-                        'text-primary border-primary/30 bg-primary/5',
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground flex items-center gap-2">
+                        <Eye className="size-3" /> Watchers ({ticket?.watchers?.length || 0})
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className={cn(
+                          'h-7 px-2 text-[10px] gap-1.5 transition-colors',
+                          isWatching
+                            ? 'text-primary bg-primary/10 hover:bg-primary/20 hover:text-primary'
+                            : 'text-muted-foreground hover:bg-muted',
+                        )}
+                        onClick={handleToggleWatcher}
+                      >
+                        {isWatching ? (
+                          <>
+                            <EyeOff className="size-3" /> Stop watching
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="size-3" /> Watch ticket
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    
+                    {ticket?.watchers && ticket.watchers.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {ticket.watchers.map((w: { id: string; user: { name?: string | null; email?: string | null; image?: string | null } }) => (
+                          <div
+                            key={w.id}
+                            className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-background border border-border/50 text-[10px]"
+                            title={w.user.name || w.user.email || undefined}
+                          >
+                            <Avatar className="size-4 shrink-0">
+                              {w.user.image ? (
+                                <AvatarImage asChild src={w.user.image || undefined}>
+                                  <Image
+                                    src={w.user.image || ''}
+                                    alt={w.user.name || ''}
+                                    width={16}
+                                    height={16}
+                                    className="rounded-full object-cover"
+                                  />
+                                </AvatarImage>
+                              ) : null}
+                              <AvatarFallback className="text-[8px]">
+                                {(w.user.name || 'U')[0]}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="max-w-[100px] truncate">
+                              {w.user.name || w.user.email?.split('@')[0] || 'Unknown'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     )}
-                    onClick={handleToggleWatcher}
-                  >
-                    <Eye className="size-3" />
-                    {isWatching ? 'Watching' : 'Watch Ticket'}
-                  </Button>
+                  </div>
                 </div>
               </div>
             )}
