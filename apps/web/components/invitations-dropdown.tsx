@@ -188,22 +188,32 @@ export function InvitationsDropdown() {
 
                 <div className="flex flex-col gap-3">
                   {/* User and Action */}
-                  <div className="space-y-0.5">
-                    <h4 className="text-[13px] font-semibold text-white tracking-tight leading-none">
-                      {event.userName || 'Teammate'}
+                  <div className="flex flex-col gap-1">
+                    <h4 className="text-[13px] font-semibold text-white tracking-tight leading-tight truncate">
+                      {event.ticketTitle || event.docName || 'Untitled Item'}
                     </h4>
                     <p className="text-[12px] text-muted-foreground font-medium">
-                      updated a document
+                      {event.action ||
+                        (event.type === 'ticket_created'
+                          ? 'created a ticket'
+                          : event.type === 'ticket_update'
+                            ? 'updated a ticket'
+                            : 'updated a document')}{' '}
+                      by {event.userName || 'Teammate'}
                     </p>
                   </div>
 
-                  {/* The Document "Pill" - Modernized */}
+                  {/* Visual Separator & Time */}
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-bold text-indigo-400 border border-indigo-500/20 shadow-sm">
-                      {event.docName}
+                    <span
+                      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold border shadow-sm ${
+                        event.type.startsWith('ticket')
+                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                      }`}
+                    >
+                      {event.type.startsWith('ticket') ? 'Ticket' : 'Document'}
                     </span>
-
-                    {/* Visual Separator & Time */}
                     <span className="h-1 w-1 rounded-full bg-white/20" />
                     <time className="text-[10px] font-medium text-muted-foreground/50 tabular-nums">
                       {new Date(event.timestamp).toLocaleTimeString([], {

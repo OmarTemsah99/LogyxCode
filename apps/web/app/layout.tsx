@@ -31,6 +31,7 @@ export const metadata: Metadata = {
 };
 
 import { Toaster } from '@/components/ui/sonner';
+import { NotificationListener } from '@/components/NotificationListener';
 
 export default function RootLayout({
   children,
@@ -49,6 +50,7 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               <TooltipProvider>
+                <NotificationListener />
                 {children}
                 <Toaster />
               </TooltipProvider>

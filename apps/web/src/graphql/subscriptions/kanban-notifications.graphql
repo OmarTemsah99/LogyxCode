@@ -1,0 +1,14 @@
+subscription OnKanbanNotification($userId: ID!) {
+  kanbanNotification(userId: $userId) {
+    id
+    type
+    message
+    action
+    ticketId
+
+    ticketTitle
+    actorName
+    userId
+    timestamp
+  }
+}

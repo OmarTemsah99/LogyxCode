@@ -15,14 +15,20 @@ export class KanbanService {
     ticketId: string,
     authorId: string,
     changeType: string,
+    metadata?: any,
   ) {
     const ticket = await this.prisma.kanbanTicket.findUnique({
       where: { id: ticketId },
-      include: { author: true },
+      include: {
+        author: true,
+        assignees: true,
+        watchers: true,
+      },
     });
     const user = await this.prisma.user.findUnique({ where: { id: authorId } });
 
     if (ticket && user) {
+      // 1. Existing ticketUpdated subscription
       await kanbanPubSub.publish('ticketUpdated', {
         ticketUpdated: {
           ticketId,
@@ -32,7 +38,69 @@ export class KanbanService {
           changeType,
         },
       });
+
+      // 2. Persistent-style Kanban notifications
+      const recipientIds = new Set<string>();
+      ticket.assignees.forEach((a: { userId: string }) =>
+        recipientIds.add(a.userId),
+      );
+      ticket.watchers.forEach((w: { userId: string }) =>
+        recipientIds.add(w.userId),
+      );
+      recipientIds.delete(authorId);
+
+      let message = `Ticket updated: ${ticket.title}`;
+
+      let action = 'updated a ticket';
+
+      if (changeType === 'COMMENT_ADDED') {
+        action = 'added a comment';
+        message = `"${ticket.title}": ${user.name || user.email} added a comment`;
+      } else if (changeType === 'STATUS_CHANGED') {
+        const status = metadata?.status || ticket.status;
+        action = `moved to ${status}`;
+        message = `"${ticket.title}" moved to ${status}`;
+      } else if (changeType === 'ATTACHMENT_ADDED') {
+        action = 'added an attachment';
+        message = `"${ticket.title}": new attachment added`;
+      } else if (changeType === 'DOCUMENT_LINKED') {
+        action = 'linked a document';
+        message = `"${ticket.title}": document linked`;
+      } else if (changeType === 'FOKERA_LINKED') {
+        action = 'linked a fokera';
+        message = `"${ticket.title}": fokera linked`;
+      }
+
+      for (const userId of recipientIds) {
+        await this.publishKanbanNotification({
+          userId,
+          type: changeType,
+          ticketId,
+          ticketTitle: ticket.title,
+          actorName: user.name || user.email,
+          action,
+          message,
+        });
+      }
     }
+  }
+
+  private async publishKanbanNotification(data: {
+    userId: string;
+    type: string;
+    ticketId: string;
+    ticketTitle: string;
+    actorName: string;
+    action?: string;
+    message?: string;
+  }) {
+    await kanbanPubSub.publish('kanbanNotification', {
+      kanbanNotification: {
+        id: Math.random().toString(36).substring(7),
+        ...data,
+        timestamp: new Date(),
+      },
+    });
   }
 
   // ── Tickets ─────────────────────────────────────────────────────────────
@@ -91,9 +159,11 @@ export class KanbanService {
         priority: data.priority ?? 'MEDIUM',
         projectId: data.projectId,
         authorId: data.authorId,
-        assignees: data.assigneeIds?.length ? {
-          create: data.assigneeIds.map(userId => ({ userId }))
-        } : undefined,
+        assignees: data.assigneeIds?.length
+          ? {
+              create: data.assigneeIds.map((userId) => ({ userId })),
+            }
+          : undefined,
         dueDate: data.dueDate ?? undefined,
         position,
       },
@@ -103,6 +173,35 @@ export class KanbanService {
         _count: { select: { comments: true, attachments: true } },
       },
     });
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: data.authorId },
+    });
+    const project = await this.prisma.project.findUnique({
+      where: { id: data.projectId },
+      select: { organizationId: true },
+    });
+
+    if (user && project) {
+      // Notify all workspace members
+      const members = await this.prisma.member.findMany({
+        where: { organizationId: project.organizationId },
+        select: { userId: true },
+      });
+
+      for (const member of members) {
+        if (member.userId === data.authorId) continue;
+        await this.publishKanbanNotification({
+          userId: member.userId,
+          type: 'TICKET_CREATED',
+          action: 'created a ticket',
+          ticketId: ticket.id,
+          ticketTitle: ticket.title,
+          actorName: user.name || user.email,
+          message: `New ticket: ${ticket.title}`,
+        });
+      }
+    }
 
     await this.publishUpdate(
       ticket.id as string,
@@ -125,20 +224,23 @@ export class KanbanService {
     userId: string,
   ) {
     const { assigneeIds, ...restData } = data;
-    
+
     // To update assignees, we wipe the current ones and recreate if needed
     // In Prisma, modifying a M-N with explicit join table `TicketAssignee` usually means deleting existing and creating new.
     if (assigneeIds !== undefined) {
-       await this.prisma.ticketAssignee.deleteMany({ where: { ticketId: id } });
+      await this.prisma.ticketAssignee.deleteMany({ where: { ticketId: id } });
     }
 
     const ticket = await this.prisma.kanbanTicket.update({
       where: { id },
       data: {
         ...restData,
-        assignees: assigneeIds && assigneeIds.length > 0 ? {
-          create: assigneeIds.map(userId => ({ userId }))
-        } : undefined,
+        assignees:
+          assigneeIds && assigneeIds.length > 0
+            ? {
+                create: assigneeIds.map((userId) => ({ userId })),
+              }
+            : undefined,
       },
       include: {
         author: true,
@@ -167,7 +269,10 @@ export class KanbanService {
       },
     });
 
-    await this.publishUpdate(id as string, userId as string, 'STATUS_CHANGED');
+    await this.publishUpdate(id as string, userId as string, 'STATUS_CHANGED', {
+      status,
+    });
+
     return ticket;
   }
 

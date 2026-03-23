@@ -234,10 +234,14 @@ export const TicketDialog = ({
     variables: { ticketId: ticketId ?? '' },
     skip: !ticketId || !open,
     onData: ({ data: subData }) => {
-      if (subData.data?.ticketUpdated) {
+      const event = subData.data?.ticketUpdated;
+      if (event && event.updatedBy !== session?.user?.id) {
         toast.info(
-          `Ticket updated: ${subData.data.ticketUpdated.changeType.replace('_', ' ').toLowerCase()}`,
+          `Ticket updated: ${event.changeType.replace('_', ' ').toLowerCase()}`,
         );
+        refetch();
+      } else if (event) {
+        // Still refetch for the author to get the latest state (e.g. after background processes)
         refetch();
       }
     },
@@ -322,7 +326,8 @@ export const TicketDialog = ({
         (typeof ticket.description === 'string' ? ticket.description : '') ||
       priority !== (ticket.priority || TicketPriority.Medium) ||
       status !== (ticket.status || TicketStatus.Todo) ||
-      JSON.stringify(assigneeIds.sort()) !== JSON.stringify((ticket.assignees?.map(a => a.id) || []).sort()) ||
+      JSON.stringify(assigneeIds.sort()) !==
+        JSON.stringify((ticket.assignees?.map((a) => a.id) || []).sort()) ||
       dueDate !==
         (ticket.dueDate
           ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
@@ -644,7 +649,10 @@ export const TicketDialog = ({
                     {selectedMembers.length > 0 && (
                       <div className="mb-3 flex flex-col gap-2 p-2.5 rounded-lg bg-background/50 border border-primary/10">
                         {selectedMembers.map((m) => (
-                          <div key={m.userId} className="flex items-center gap-3">
+                          <div
+                            key={m.userId}
+                            className="flex items-center gap-3"
+                          >
                             <div className="relative size-8 rounded-full overflow-hidden shrink-0 ring-2 ring-primary/20">
                               <Image
                                 src={m.user?.image || ''}
@@ -667,7 +675,9 @@ export const TicketDialog = ({
                               size="icon"
                               className="size-6 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
                               onClick={() => {
-                                setAssigneeIds((prev) => prev.filter((id) => id !== m.userId));
+                                setAssigneeIds((prev) =>
+                                  prev.filter((id) => id !== m.userId),
+                                );
                               }}
                             >
                               <X className="size-3" />
@@ -687,9 +697,13 @@ export const TicketDialog = ({
                           {membersLoading ? (
                             <Loader2 className="size-4 animate-spin" />
                           ) : assigneeIds.length > 0 ? (
-                            <span className="truncate">{assigneeIds.length} Assignee(s)</span>
+                            <span className="truncate">
+                              {assigneeIds.length} Assignee(s)
+                            </span>
                           ) : (
-                            <span className="text-muted-foreground">Select assignees...</span>
+                            <span className="text-muted-foreground">
+                              Select assignees...
+                            </span>
                           )}
                         </Button>
                       </PopoverTrigger>
@@ -700,33 +714,43 @@ export const TicketDialog = ({
                             <CommandEmpty>No member found.</CommandEmpty>
                             <CommandGroup>
                               {members.map((m) => {
-                                const isSelected = assigneeIds.includes(m.userId);
+                                const isSelected = assigneeIds.includes(
+                                  m.userId,
+                                );
                                 return (
                                   <CommandItem
                                     key={m.userId}
                                     value={m.user?.name || m.email || m.userId}
                                     onSelect={() => {
                                       if (isSelected) {
-                                        setAssigneeIds((prev) => prev.filter((id) => id !== m.userId));
+                                        setAssigneeIds((prev) =>
+                                          prev.filter((id) => id !== m.userId),
+                                        );
                                       } else {
-                                        setAssigneeIds((prev) => [...prev, m.userId]);
+                                        setAssigneeIds((prev) => [
+                                          ...prev,
+                                          m.userId,
+                                        ]);
                                       }
                                     }}
                                   >
                                     <div className="flex items-center gap-2 w-full">
                                       <div
                                         className={cn(
-                                          "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
+                                          'mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary',
                                           isSelected
-                                            ? "bg-primary text-primary-foreground"
-                                            : "opacity-50 [&_svg]:invisible"
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'opacity-50 [&_svg]:invisible',
                                         )}
                                       >
-                                        <Check className={cn("h-4 w-4")} />
+                                        <Check className={cn('h-4 w-4')} />
                                       </div>
                                       <Avatar className="size-6 shrink-0">
                                         {m.user?.image ? (
-                                          <AvatarImage asChild src={m.user.image}>
+                                          <AvatarImage
+                                            asChild
+                                            src={m.user.image}
+                                          >
                                             <Image
                                               src={m.user.image}
                                               alt={m.user?.name || ''}
@@ -737,7 +761,9 @@ export const TicketDialog = ({
                                           </AvatarImage>
                                         ) : null}
                                         <AvatarFallback className="text-[10px]">
-                                          {m.user?.name?.substring(0, 2).toUpperCase() || '?'}
+                                          {m.user?.name
+                                            ?.substring(0, 2)
+                                            .toUpperCase() || '?'}
                                         </AvatarFallback>
                                       </Avatar>
                                       <span className="truncate flex-1">
@@ -896,27 +922,33 @@ export const TicketDialog = ({
                           </span>
                           {ticket?.assignees && ticket.assignees.length > 0 ? (
                             <div className="flex -space-x-2">
-                              {ticket.assignees.map((user: { id: string; name?: string | null; image?: string | null }) => (
-                                <Avatar key={user.id} className="size-6 border-2 border-background">
-                                  {user.image ? (
-                                    <AvatarImage
-                                      asChild
-                                      src={user.image}
-                                    >
-                                      <Image
-                                        src={user.image}
-                                        alt={user.name || ''}
-                                        width={24}
-                                        height={24}
-                                        className="rounded-full object-cover"
-                                      />
-                                    </AvatarImage>
-                                  ) : null}
-                                  <AvatarFallback>
-                                    {(user.name || 'U')[0]}
-                                  </AvatarFallback>
-                                </Avatar>
-                              ))}
+                              {ticket.assignees.map(
+                                (user: {
+                                  id: string;
+                                  name?: string | null;
+                                  image?: string | null;
+                                }) => (
+                                  <Avatar
+                                    key={user.id}
+                                    className="size-6 border-2 border-background"
+                                  >
+                                    {user.image ? (
+                                      <AvatarImage asChild src={user.image}>
+                                        <Image
+                                          src={user.image}
+                                          alt={user.name || ''}
+                                          width={24}
+                                          height={24}
+                                          className="rounded-full object-cover"
+                                        />
+                                      </AvatarImage>
+                                    ) : null}
+                                    <AvatarFallback>
+                                      {(user.name || 'U')[0]}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                ),
+                              )}
                             </div>
                           ) : (
                             <span className="text-xs text-muted-foreground italic">
@@ -1399,7 +1431,8 @@ export const TicketDialog = ({
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-muted-foreground flex items-center gap-2">
-                        <Eye className="size-3" /> Watchers ({ticket?.watchers?.length || 0})
+                        <Eye className="size-3" /> Watchers (
+                        {ticket?.watchers?.length || 0})
                       </span>
                       <Button
                         variant="ghost"
@@ -1423,36 +1456,50 @@ export const TicketDialog = ({
                         )}
                       </Button>
                     </div>
-                    
+
                     {ticket?.watchers && ticket.watchers.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
-                        {ticket.watchers.map((w: { id: string; user: { name?: string | null; email?: string | null; image?: string | null } }) => (
-                          <div
-                            key={w.id}
-                            className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-background border border-border/50 text-[10px]"
-                            title={w.user.name || w.user.email || undefined}
-                          >
-                            <Avatar className="size-4 shrink-0">
-                              {w.user.image ? (
-                                <AvatarImage asChild src={w.user.image || undefined}>
-                                  <Image
-                                    src={w.user.image || ''}
-                                    alt={w.user.name || ''}
-                                    width={16}
-                                    height={16}
-                                    className="rounded-full object-cover"
-                                  />
-                                </AvatarImage>
-                              ) : null}
-                              <AvatarFallback className="text-[8px]">
-                                {(w.user.name || 'U')[0]}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="max-w-[100px] truncate">
-                              {w.user.name || w.user.email?.split('@')[0] || 'Unknown'}
-                            </span>
-                          </div>
-                        ))}
+                        {ticket.watchers.map(
+                          (w: {
+                            id: string;
+                            user: {
+                              name?: string | null;
+                              email?: string | null;
+                              image?: string | null;
+                            };
+                          }) => (
+                            <div
+                              key={w.id}
+                              className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-background border border-border/50 text-[10px]"
+                              title={w.user.name || w.user.email || undefined}
+                            >
+                              <Avatar className="size-4 shrink-0">
+                                {w.user.image ? (
+                                  <AvatarImage
+                                    asChild
+                                    src={w.user.image || undefined}
+                                  >
+                                    <Image
+                                      src={w.user.image || ''}
+                                      alt={w.user.name || ''}
+                                      width={16}
+                                      height={16}
+                                      className="rounded-full object-cover"
+                                    />
+                                  </AvatarImage>
+                                ) : null}
+                                <AvatarFallback className="text-[8px]">
+                                  {(w.user.name || 'U')[0]}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span className="max-w-[100px] truncate">
+                                {w.user.name ||
+                                  w.user.email?.split('@')[0] ||
+                                  'Unknown'}
+                              </span>
+                            </div>
+                          ),
+                        )}
                       </div>
                     )}
                   </div>

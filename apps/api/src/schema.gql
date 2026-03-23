@@ -155,6 +155,18 @@ The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://
 """
 scalar JSON
 
+type KanbanNotification {
+  action: String
+  actorName: String!
+  id: ID!
+  message: String
+  ticketId: ID!
+  ticketTitle: String!
+  timestamp: DateTime!
+  type: String!
+  userId: ID!
+}
+
 type KanbanTicket {
   assigneeIds: [String!]
   assignees: [User!]
@@ -387,6 +399,7 @@ input ReorderProjectsInput {
 
 type Subscription {
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
+  kanbanNotification(userId: ID!): KanbanNotification!
   presenceChanged(docId: String!): DocumentPresenceResult!
   ticketUpdated(ticketId: ID!): TicketUpdatedEvent!
 }
