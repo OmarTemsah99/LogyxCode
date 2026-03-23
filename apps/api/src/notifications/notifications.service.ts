@@ -65,16 +65,14 @@ export class NotificationService {
   }
 
   async markAsRead(id: string) {
-    return this.prisma.notification.update({
+    return this.prisma.notification.delete({
       where: { id },
-      data: { read: true },
     });
   }
 
   async markAllAsRead(userId: string) {
-    await this.prisma.notification.updateMany({
-      where: { userId, read: false },
-      data: { read: true },
+    await this.prisma.notification.deleteMany({
+      where: { userId },
     });
     return true;
   }
