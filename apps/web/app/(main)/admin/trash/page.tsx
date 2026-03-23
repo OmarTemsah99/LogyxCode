@@ -30,6 +30,11 @@ import {
   GetMyProjectsDocument,
   GetMyFoldersDocument,
   GetMyDocumentsDocument,
+  HardDeleteUploadDocument,
+  HardDeleteDocumentDocument,
+  HardDeleteFolderDocument,
+  HardDeleteProjectDocument,
+  EmptyAllTrashDocument,
 } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -129,6 +134,31 @@ export default function TrashPage() {
     refetchQueries: [GetDeletedUploadsDocument],
   });
 
+  const [hardDeleteUpload] = useMutation(HardDeleteUploadDocument, {
+    refetchQueries: [GetDeletedUploadsDocument],
+  });
+
+  const [hardDeleteDocument] = useMutation(HardDeleteDocumentDocument, {
+    refetchQueries: [GetDeletedDocumentsDocument],
+  });
+
+  const [hardDeleteFolder] = useMutation(HardDeleteFolderDocument, {
+    refetchQueries: [GetDeletedFoldersDocument],
+  });
+
+  const [hardDeleteProject] = useMutation(HardDeleteProjectDocument, {
+    refetchQueries: [GetDeletedProjectsDocument],
+  });
+
+  const [emptyAllTrash] = useMutation(EmptyAllTrashDocument, {
+    refetchQueries: [
+      GetDeletedDocumentsDocument,
+      GetDeletedFoldersDocument,
+      GetDeletedProjectsDocument,
+      GetDeletedUploadsDocument,
+    ],
+  });
+
   const handleRestore = async (
     id: string,
     name: string,
@@ -144,6 +174,53 @@ export default function TrashPage() {
     } catch (err) {
       console.error('Error restoring item:', err);
       toast.error(`Failed to restore ${type}`);
+    }
+  };
+
+  const handleHardDelete = async (
+    id: string,
+    name: string,
+    type: 'document' | 'folder' | 'project' | 'upload',
+  ) => {
+    if (
+      !confirm(
+        `Are you sure you want to permanently delete "${name}"? This cannot be undone.`,
+      )
+    )
+      return;
+    try {
+      if (type === 'document') await hardDeleteDocument({ variables: { id } });
+      else if (type === 'folder') await hardDeleteFolder({ variables: { id } });
+      else if (type === 'project')
+        await hardDeleteProject({ variables: { id } });
+      else if (type === 'upload') await hardDeleteUpload({ variables: { id } });
+
+      toast.success(`"${name}" deleted permanently`);
+    } catch (err) {
+      console.error('Error hard deleting item:', err);
+      toast.error('Failed to delete item permanently');
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    if (
+      !confirm(
+        'Are you sure you want to empty the entire trash bin? This will permanently delete all items and cannot be undone.',
+      )
+    )
+      return;
+    const toastId = toast.loading('Emptying trash...');
+    try {
+      const { data } = await emptyAllTrash({
+        variables: { workspaceId: workspaceId || '' },
+      });
+      toast.success(
+        `Trash emptied successfully. Removed ${data?.emptyAllTrash || 0} items.`,
+        { id: toastId },
+      );
+    } catch (err) {
+      console.error('Error emptying trash:', err);
+      toast.error('Failed to empty trash', { id: toastId });
     }
   };
 
@@ -250,21 +327,37 @@ export default function TrashPage() {
                   </div>
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="hover:bg-primary/10 hover:text-primary transition-colors gap-2"
-                    onClick={() =>
-                      handleRestore(
-                        item.id,
-                        item.name || item.filename || 'Item',
-                        type,
-                      )
-                    }
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    <span className="hidden sm:inline">Restore</span>
-                  </Button>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors"
+                      onClick={() =>
+                        handleHardDelete(
+                          item.id,
+                          item.name || item.filename || 'Item',
+                          type,
+                        )
+                      }
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="hover:bg-primary/10 hover:text-primary transition-colors gap-2"
+                      onClick={() =>
+                        handleRestore(
+                          item.id,
+                          item.name || item.filename || 'Item',
+                          type,
+                        )
+                      }
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span className="hidden sm:inline">Restore</span>
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -291,6 +384,21 @@ export default function TrashPage() {
           >
             Retention: {activeTab === 'uploads' ? '3 Days' : '7 Days'}
           </Badge>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={handleEmptyTrash}
+            disabled={
+              docs.length === 0 &&
+              folders.length === 0 &&
+              projects.length === 0 &&
+              uploadsItems.length === 0
+            }
+            className="gap-2"
+          >
+            <Trash2 className="h-4 w-4" />
+            Empty Trash
+          </Button>
         </div>
       </div>
 

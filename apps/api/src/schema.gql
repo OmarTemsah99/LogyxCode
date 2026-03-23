@@ -234,11 +234,16 @@ type Mutation {
   deleteThoughtBubbles(deleteFokeras: Boolean!, ids: [ID!]!): Boolean!
   deleteTicketComment(id: ID!): Boolean!
   deleteUpload(id: ID!): Boolean!
+  emptyAllTrash(workspaceId: ID): Int!
   generateShareLink(id: String!): String!
 
   """Generate a short-lived one-time token for WebSocket authentication"""
   generateWsToken: String!
   getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!): PresignedUploadResult!
+  hardDeleteDocument(id: ID!): Boolean!
+  hardDeleteFolder(id: ID!): Boolean!
+  hardDeleteProject(id: ID!): Boolean!
+  hardDeleteUpload(id: ID!): Boolean!
   importFromPersonalBoard(bubbleIds: [String!], fokeraIds: [String!], projectId: String!): ThoughtsBoard!
   linkDocumentToTicket(documentId: ID!, ticketId: ID!): Boolean!
   linkFokeraToTicket(fokeraId: ID!, ticketId: ID!): Boolean!

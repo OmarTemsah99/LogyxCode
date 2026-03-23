@@ -64,3 +64,23 @@ mutation UpdateUpload($input: UpdateUploadInput!) {
 mutation RestoreUpload($id: ID!) {
   restoreUpload(id: $id)
 }
+
+mutation HardDeleteUpload($id: ID!) {
+  hardDeleteUpload(id: $id)
+}
+
+mutation HardDeleteDocument($id: ID!) {
+  hardDeleteDocument(id: $id)
+}
+
+mutation HardDeleteFolder($id: ID!) {
+  hardDeleteFolder(id: $id)
+}
+
+mutation HardDeleteProject($id: ID!) {
+  hardDeleteProject(id: $id)
+}
+
+mutation EmptyAllTrash($workspaceId: ID) {
+  emptyAllTrash(workspaceId: $workspaceId)
+}

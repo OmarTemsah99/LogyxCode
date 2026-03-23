@@ -78,6 +78,52 @@ export class UploadsResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
+  hardDeleteUpload(
+    @Session() session: UserSession,
+    @Args('id', { type: () => ID }) id: string,
+  ) {
+    return this.uploadsService.hardDeleteUpload(session.user.id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  hardDeleteDocument(
+    @Session() session: UserSession,
+    @Args('id', { type: () => ID }) id: string,
+  ) {
+    return this.uploadsService.hardDeleteDocument(session.user.id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  hardDeleteFolder(
+    @Session() session: UserSession,
+    @Args('id', { type: () => ID }) id: string,
+  ) {
+    return this.uploadsService.hardDeleteFolder(session.user.id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  hardDeleteProject(
+    @Session() session: UserSession,
+    @Args('id', { type: () => ID }) id: string,
+  ) {
+    return this.uploadsService.hardDeleteProject(session.user.id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Int)
+  emptyAllTrash(
+    @Session() session: UserSession,
+    @Args('workspaceId', { type: () => ID, nullable: true })
+    workspaceId: string,
+  ) {
+    return this.uploadsService.emptyAllTrash(session.user.id, workspaceId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
   restoreUpload(
     @Session() session: UserSession,
     @Args('id', { type: () => ID }) id: string,

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { TicketStatus, TicketPriority } from '@prisma/client';
 import { kanbanPubSub } from './kanban-events.resolver.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 
 /**
  * KanbanService handles domain logic for Kanban tickets,
@@ -9,7 +10,10 @@ import { kanbanPubSub } from './kanban-events.resolver.js';
  */
 @Injectable()
 export class KanbanService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private uploadsService: UploadsService,
+  ) {}
 
   private async publishUpdate(
     ticketId: string,
@@ -369,9 +373,14 @@ export class KanbanService {
   }
 
   async removeAttachment(ticketId: string, uploadId: string, userId: string) {
+    // Delete the ticket attachment link
     await this.prisma.ticketAttachment.delete({
       where: { ticketId_uploadId: { ticketId, uploadId } },
     });
+
+    // Permanently delete the upload from DB and Storage (since it's a ticket attachment)
+    await this.uploadsService.hardDeleteUpload(userId, uploadId);
+
     await this.publishUpdate(
       ticketId as string,
       userId as string,

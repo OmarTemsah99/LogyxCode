@@ -76,6 +76,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Film,
   Flag,
   Image as ImageIcon,
   Loader2,
@@ -141,6 +142,10 @@ interface TicketDialogProps {
 
 function isImageMime(mime: string) {
   return mime?.startsWith('image/');
+}
+
+function isVideoMime(mime: string) {
+  return mime?.startsWith('video/');
 }
 
 function SectionLabel({
@@ -425,6 +430,14 @@ export const TicketDialog = ({
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const isImage = isImageMime(file.type);
+    const isVideo = isVideoMime(file.type);
+
+    if (!isImage && !isVideo) {
+      toast.error('Only images and videos are allowed as ticket attachments');
+      return;
+    }
+
     setIsUploading(true);
     try {
       const { id: uploadId } = await uploadFile(
@@ -1029,6 +1042,7 @@ export const TicketDialog = ({
                           type="file"
                           ref={fileInputRef}
                           className="hidden"
+                          accept="image/*,video/*"
                           onChange={handleFileUpload}
                         />
                         <Button
@@ -1149,7 +1163,11 @@ export const TicketDialog = ({
                                 className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
                               >
                                 <div className="size-6 rounded bg-primary/5 flex items-center justify-center shrink-0">
-                                  <Paperclip className="size-3 text-primary/60" />
+                                  {isVideoMime(att.upload?.mimeType) ? (
+                                    <Film className="size-3 text-primary/60" />
+                                  ) : (
+                                    <Paperclip className="size-3 text-primary/60" />
+                                  )}
                                 </div>
                                 <div className="flex-1 min-w-0 overflow-hidden">
                                   <p className="text-[11px] font-medium truncate">

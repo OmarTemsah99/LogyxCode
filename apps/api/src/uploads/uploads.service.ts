@@ -51,20 +51,31 @@ export class UploadsService {
   async getPresignedUploadUrl(userId: string, input: GetUploadUrlInput) {
     const { filename, mimeType, size, context } = input;
 
-    // Validate mime type and size
-    if (ALLOWED_IMAGE.includes(mimeType)) {
-      if (size > MAX_IMAGE)
-        throw new BadRequestException('Image size exceeds 5MB limit');
-    } else if (ALLOWED_VIDEO.includes(mimeType)) {
-      if (size > MAX_VIDEO)
-        throw new BadRequestException('Video size exceeds 5MB limit');
-    } else {
-      if (
-        context === UploadContext.USER_AVATAR ||
-        context === UploadContext.EDITOR_INLINE
-      ) {
-        throw new BadRequestException('Unsupported file type for this context');
+    // Validate MIME type and size based on context
+    const isImage = ALLOWED_IMAGE.includes(mimeType);
+    const isVideo = ALLOWED_VIDEO.includes(mimeType);
+
+    // 1. Context-specific strictness
+    if (context === UploadContext.USER_AVATAR || context === UploadContext.EDITOR_INLINE) {
+      if (!isImage) {
+        throw new BadRequestException('Only images are allowed in this context');
       }
+    }
+
+    if (context === UploadContext.TICKET_ATTACHMENT) {
+      if (!isImage && !isVideo) {
+        throw new BadRequestException('Only images and videos are allowed as ticket attachments');
+      }
+    }
+
+    // 2. Size limits
+    if (isImage) {
+      if (size > MAX_IMAGE) throw new BadRequestException('Image size exceeds 5MB limit');
+    } else if (isVideo) {
+      if (size > MAX_VIDEO) throw new BadRequestException('Video size exceeds 5MB limit');
+    } else {
+      // For any other file types allowed (e.g. DOCUMENT_ATTACHMENT)
+      // We can apply a general limit if needed, or just let it pass
     }
 
     const bucket = BUCKET_MAP[context];
@@ -174,7 +185,6 @@ export class UploadsService {
 
     return upload;
   }
-
   async deleteUpload(userId: string, id: string) {
     const upload = await this.prisma.upload.findUnique({
       where: { id },
@@ -191,6 +201,108 @@ export class UploadsService {
     });
 
     return true;
+  }
+
+  async hardDeleteUpload(userId: string, id: string) {
+    const upload = await this.prisma.upload.findUnique({
+      where: { id },
+    });
+
+    if (!upload) throw new NotFoundException('Upload not found');
+    if (upload.uploadedBy !== userId)
+      throw new ForbiddenException('Unauthorized');
+
+    // 1. Remove from Supabase Storage
+    const bucket = BUCKET_MAP[upload.context];
+    const { error } = await this.supabase.storage
+      .from(bucket)
+      .remove([upload.key]);
+
+    if (error) {
+      console.error('Failed to remove file from storage:', error);
+      // We continue to delete the DB record anyway to stay in sync
+    }
+
+    // 2. Remove from DB
+    await this.prisma.upload.delete({
+      where: { id },
+    });
+
+    return true;
+  }
+
+  async emptyAllTrash(userId: string, workspaceId: string) {
+    // 1. Clean up Uploads (Storage + DB)
+    const uploads = await this.prisma.upload.findMany({
+      where: {
+        uploadedBy: userId,
+        deletedAt: { not: null },
+      },
+    });
+
+    if (uploads.length > 0) {
+      const bucketGroups: Record<string, string[]> = {};
+      for (const u of uploads) {
+        const bucket = BUCKET_MAP[u.context];
+        if (!bucketGroups[bucket]) bucketGroups[bucket] = [];
+        bucketGroups[bucket].push(u.key);
+      }
+      for (const [bucket, keys] of Object.entries(bucketGroups)) {
+        await this.supabase.storage.from(bucket).remove(keys);
+      }
+      await this.prisma.upload.deleteMany({
+        where: { id: { in: uploads.map((u) => u.id) } },
+      });
+    }
+
+    // 2. Clean up Documents
+    const { count: docCount } = await this.prisma.document.deleteMany({
+      where: {
+        authorId: userId,
+        projectId: workspaceId ? { in: [workspaceId] } : undefined, // Scoped to workspace or all for user
+        deletedAt: { not: null },
+      },
+    });
+
+    // 3. Clean up Folders
+    const { count: folderCount } = await this.prisma.folder.deleteMany({
+      where: {
+        authorId: userId,
+        deletedAt: { not: null },
+      },
+    });
+
+    // 4. Clean up Projects
+    const { count: projectCount } = await this.prisma.project.deleteMany({
+      where: {
+        authorId: userId,
+        organizationId: workspaceId || undefined,
+        deletedAt: { not: null },
+      },
+    });
+
+    return uploads.length + docCount + folderCount + projectCount;
+  }
+
+  async hardDeleteDocument(userId: string, id: string) {
+    const doc = await this.prisma.document.findUnique({ where: { id } });
+    if (!doc) throw new NotFoundException('Document not found');
+    if (doc.authorId !== userId) throw new ForbiddenException('Unauthorized');
+    return this.prisma.document.delete({ where: { id } });
+  }
+
+  async hardDeleteFolder(userId: string, id: string) {
+    const folder = await this.prisma.folder.findUnique({ where: { id } });
+    if (!folder) throw new NotFoundException('Folder not found');
+    if (folder.authorId !== userId) throw new ForbiddenException('Unauthorized');
+    return this.prisma.folder.delete({ where: { id } });
+  }
+
+  async hardDeleteProject(userId: string, id: string) {
+    const project = await this.prisma.project.findUnique({ where: { id } });
+    if (!project) throw new NotFoundException('Project not found');
+    if (project.authorId !== userId) throw new ForbiddenException('Unauthorized');
+    return this.prisma.project.delete({ where: { id } });
   }
 
   async restoreUpload(userId: string, id: string) {

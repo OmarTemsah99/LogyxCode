@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "std/": "https://deno.land/std@0.168.0/",
+    "supabase": "https://esm.sh/@supabase/supabase-js@2.7.1",
+    "imagemagick": "https://esm.sh/@imagemagick/magick-wasm@0.0.30"
+  }
+}
