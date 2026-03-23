@@ -1,0 +1,54 @@
+query GetNotifications($userId: ID!) {
+  getNotifications(userId: $userId) {
+    id
+    type
+    message
+    action
+    priority
+    projectId
+    ticketId
+    ticketTitle
+    docId
+    docName
+    boardId
+    actorId
+    actorName
+    userId
+    metadata
+    read
+    createdAt
+  }
+}
+
+mutation MarkNotificationAsRead($id: ID!) {
+  markNotificationAsRead(id: $id) {
+    id
+    read
+  }
+}
+
+mutation MarkAllNotificationsAsRead($userId: ID!) {
+  markAllNotificationsAsRead(userId: $userId)
+}
+
+subscription OnNotification($userId: ID!) {
+  onNotification(userId: $userId) {
+    id
+    type
+    message
+    action
+    priority
+    projectId
+    ticketId
+    ticketTitle
+    docId
+    docName
+    boardId
+    actorId
+    actorName
+    userId
+    metadata
+    read
+    createdAt
+  }
+}

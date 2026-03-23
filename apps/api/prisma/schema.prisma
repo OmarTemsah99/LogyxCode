@@ -32,6 +32,8 @@ model User {
   assignedTickets    TicketAssignee[]
   ticketComments     TicketComment[]     @relation("TicketCommentAuthor")
   watchedTickets     TicketWatcher[]
+  notifications      Notification[]      @relation("NotificationRecipient")
+  triggeredEvents    Notification[]      @relation("NotificationActor")
 }
 
 model Session {
@@ -498,4 +500,29 @@ model TicketAssignee {
   @@unique([ticketId, userId])
   @@index([ticketId])
   @@index([userId])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String // Recipient
+  actorId     String // Who triggered it
+  type        String // e.g., 'TICKET_CREATED', 'COMMENT_ADDED', 'DOC_UPDATED'
+  projectId   String?
+  ticketId    String?
+  ticketTitle String?
+  docId       String?
+  docName     String?
+  boardId     String?
+  message     String
+  action      String
+  priority    String? // LOW, MEDIUM, HIGH, URGENT
+  metadata    Json?
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user  User @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
 }

@@ -8,9 +8,10 @@ import { UploadsModule } from '../uploads/uploads.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { PresenceService } from './presence.service.js';
 import { PresenceResolver } from './presence.resolver.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 
 @Module({
-  imports: [PrismaModule, UploadsModule, OrganizationsModule],
+  imports: [PrismaModule, UploadsModule, OrganizationsModule, NotificationsModule],
   providers: [
     DocumentsResolver,
     DocumentsService,

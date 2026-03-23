@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
+import { NotificationService } from '../notifications/notifications.service.js';
 import {
   ThoughtsBoard,
   BoardType,
@@ -14,7 +15,10 @@ import { RedStringInput } from './dto/red-string.input.js';
 
 @Injectable()
 export class ThoughtsBoardService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationService: NotificationService,
+  ) {}
 
   async getOrCreateBoard(projectId: string): Promise<ThoughtsBoard> {
     const existing = await this.prisma.thoughtsBoard.findUnique({
@@ -101,21 +105,27 @@ export class ThoughtsBoardService {
 
         // Recursively find all child bubbles and fokeras for selected bubbles
         const getDescendants = (bId: string) => {
-          personalBoard.bubbles.filter(b => b.thoughtBubbleId === bId).forEach(child => {
-            selectedBubbleIds.add(child.id);
-            getDescendants(child.id);
-          });
+          personalBoard.bubbles
+            .filter((b) => b.thoughtBubbleId === bId)
+            .forEach((child) => {
+              selectedBubbleIds.add(child.id);
+              getDescendants(child.id);
+            });
         };
-        bubbleIds?.forEach(id => getDescendants(id));
+        bubbleIds?.forEach((id) => getDescendants(id));
 
-        bubblesToClone = personalBoard.bubbles.filter(b => selectedBubbleIds.has(b.id));
-        fokerasToClone = personalBoard.fokeras.filter(f => 
-          selectedFokeraIds.has(f.id) || (f.thoughtBubbleId && selectedBubbleIds.has(f.thoughtBubbleId))
+        bubblesToClone = personalBoard.bubbles.filter((b) =>
+          selectedBubbleIds.has(b.id),
+        );
+        fokerasToClone = personalBoard.fokeras.filter(
+          (f) =>
+            selectedFokeraIds.has(f.id) ||
+            (f.thoughtBubbleId && selectedBubbleIds.has(f.thoughtBubbleId)),
         );
       }
 
-      const clonedBubbleIds = bubblesToClone.map(b => b.id);
-      const clonedFokeraIds = fokerasToClone.map(f => f.id);
+      const clonedBubbleIds = bubblesToClone.map((b) => b.id);
+      const clonedFokeraIds = fokerasToClone.map((f) => f.id);
 
       // 3. Fetch current strings from target board to merge
       const currentTargetBoard = await tx.thoughtsBoard.findUnique({
@@ -126,9 +136,7 @@ export class ThoughtsBoardService {
         (currentTargetBoard?.strings as unknown as RedStringInput[]) || [];
 
       // 4. Clone Bubbles (handle hierarchy)
-      const sortedBubbles = this.sortBubblesByHierarchy(
-        bubblesToClone,
-      );
+      const sortedBubbles = this.sortBubblesByHierarchy(bubblesToClone);
       for (const bubble of sortedBubbles) {
         const newBubble = await tx.thoughtBubble.create({
           data: {
@@ -174,7 +182,7 @@ export class ThoughtsBoardService {
         .map((s) => {
           const fromId = s.fromFokeraId ? fokeraMap.get(s.fromFokeraId) : null;
           const toId = s.toFokeraId ? fokeraMap.get(s.toFokeraId) : null;
-          
+
           if (!fromId || !toId) return null;
 
           return {
@@ -196,24 +204,27 @@ export class ThoughtsBoardService {
       // 7. Cleanup source: Delete successfully cloned items from Personal Board
       if (clonedFokeraIds.length > 0) {
         await tx.fokera.deleteMany({
-          where: { id: { in: clonedFokeraIds } }
+          where: { id: { in: clonedFokeraIds } },
         });
       }
       if (clonedBubbleIds.length > 0) {
         await tx.thoughtBubble.deleteMany({
-          where: { id: { in: clonedBubbleIds } }
+          where: { id: { in: clonedBubbleIds } },
         });
       }
 
       // 8. Prune stale strings on Personal Board
-      const updatedPersonalStrings = personalStrings.filter(s => 
-        !clonedFokeraIds.includes(s.fromFokeraId) && 
-        !clonedFokeraIds.includes(s.toFokeraId)
+      const updatedPersonalStrings = personalStrings.filter(
+        (s) =>
+          !clonedFokeraIds.includes(s.fromFokeraId) &&
+          !clonedFokeraIds.includes(s.toFokeraId),
       );
 
       await tx.thoughtsBoard.update({
         where: { id: personalBoard.id },
-        data: { strings: updatedPersonalStrings as unknown as Prisma.InputJsonValue }
+        data: {
+          strings: updatedPersonalStrings as unknown as Prisma.InputJsonValue,
+        },
       });
     });
 
@@ -251,15 +262,50 @@ export class ThoughtsBoardService {
   async updateStrings(
     boardId: string,
     strings: RedStringInput[],
+    actorId?: string,
   ): Promise<ThoughtsBoard> {
-    return this.prisma.thoughtsBoard.update({
+    const updatedBoard = await this.prisma.thoughtsBoard.update({
       where: { id: boardId },
       data: { strings: strings as unknown as Prisma.InputJsonValue },
-      include: { fokeras: true, bubbles: true },
+      include: {
+        fokeras: true,
+        bubbles: true,
+        project: { select: { organizationId: true } },
+      },
     });
+
+    if (actorId && updatedBoard.projectId && updatedBoard.project) {
+      const members = await this.prisma.member.findMany({
+        where: { organizationId: updatedBoard.project.organizationId },
+        select: { userId: true },
+      });
+
+      for (const member of members) {
+        if (member.userId === actorId) continue;
+        await this.notificationService.createNotification({
+          userId: member.userId,
+          actorId,
+          type: 'BOARD_UPDATED',
+          projectId: updatedBoard.projectId,
+          boardId: updatedBoard.id,
+          action: 'updated',
+          message: `Thoughts board updated in project`,
+        });
+      }
+    }
+
+    return updatedBoard;
   }
 
-  async clearBoard(boardId: string): Promise<boolean> {
+  async clearBoard(boardId: string, actorId?: string): Promise<boolean> {
+    const board = await this.prisma.thoughtsBoard.findUnique({
+      where: { id: boardId },
+      select: {
+        projectId: true,
+        project: { select: { organizationId: true } },
+      },
+    });
+
     await this.prisma.$transaction([
       this.prisma.fokera.deleteMany({ where: { thoughtsBoardId: boardId } }),
       this.prisma.thoughtBubble.deleteMany({
@@ -270,6 +316,27 @@ export class ThoughtsBoardService {
         data: { strings: [] },
       }),
     ]);
+
+    if (actorId && board?.projectId && board.project) {
+      const members = await this.prisma.member.findMany({
+        where: { organizationId: board.project.organizationId },
+        select: { userId: true },
+      });
+
+      for (const member of members) {
+        if (member.userId === actorId) continue;
+        await this.notificationService.createNotification({
+          userId: member.userId,
+          actorId,
+          type: 'BOARD_UPDATED',
+          projectId: board.projectId,
+          boardId,
+          action: 'cleared',
+          message: `Thoughts board cleared in project`,
+        });
+      }
+    }
+
     return true;
   }
 }

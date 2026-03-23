@@ -1,9 +1,15 @@
 'use client';
 
-import { useSubscription } from '@apollo/client/react';
-
-import { OnKanbanNotificationDocument } from '@/src/gql/graphql';
-import { useNotificationStore } from '@/store/useNotificationStore';
+import { useSubscription, useQuery } from '@apollo/client/react';
+import { useEffect } from 'react';
+import {
+  OnNotificationDocument,
+  GetNotificationsDocument,
+} from '@/src/gql/graphql';
+import {
+  useNotificationStore,
+  NotificationEvent,
+} from '@/store/useNotificationStore';
 import { useSession } from '@/lib/auth-client';
 import { toast } from 'sonner';
 
@@ -13,33 +19,40 @@ import { toast } from 'sonner';
  */
 export function NotificationListener() {
   const { data: session } = useSession();
-  const addEvent = useNotificationStore((s) => s.addEvent);
+  const { addEvent, setEvents } = useNotificationStore();
 
   const userId = session?.user?.id;
 
-  useSubscription(OnKanbanNotificationDocument, {
+  // 1. Fetch historical notifications
+  const { data: initialData } = useQuery(GetNotificationsDocument, {
+    variables: { userId: userId ?? '' },
+    skip: !userId,
+  });
+
+  useEffect(() => {
+    if (initialData?.getNotifications) {
+      setEvents(initialData.getNotifications as NotificationEvent[]);
+    }
+  }, [initialData, setEvents]);
+
+  // 2. Real-time subscription
+  useSubscription(OnNotificationDocument, {
     variables: { userId: userId ?? '' },
     skip: !userId,
     onData: ({ data: subData }) => {
-      const notification = subData.data?.kanbanNotification;
+      const notification = subData.data?.onNotification;
       if (notification) {
-        const isCreation = notification.type === 'TICKET_CREATED';
-
         addEvent({
-          type: isCreation ? 'ticket_created' : 'ticket_update',
-          message:
-            notification.message ||
-            (isCreation ? 'New ticket created' : 'Ticket updated'),
-          description: `Ticket: ${notification.ticketTitle} by ${notification.actorName}`,
-          ticketId: notification.ticketId,
-          ticketTitle: notification.ticketTitle,
-          userName: notification.actorName,
-          action: notification.action || undefined,
-        });
+          ...notification,
+          message: notification.message ?? '',
+          createdAt: new Date(notification.createdAt),
+          metadata: notification.metadata as
+            | Record<string, unknown>
+            | undefined,
+        } as NotificationEvent);
 
-        // Also show a toast for immediate feedback
         toast.info(
-          notification.message || `Kanban: ${notification.ticketTitle}`,
+          `${notification.action} ${notification.ticketTitle || notification.docName || ''}`,
           {
             description: `By ${notification.actorName}`,
           },

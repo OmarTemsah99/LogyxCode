@@ -12,6 +12,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
+import { useMutation } from '@apollo/client/react';
+import {
+  MarkNotificationAsReadDocument,
+  MarkAllNotificationsAsReadDocument,
+} from '@/src/gql/graphql';
+import { useSession } from '@/lib/auth-client';
 import {
   Tooltip,
   TooltipContent,
@@ -29,8 +35,12 @@ type InvitationResponse = {
 };
 
 export function InvitationsDropdown() {
+  const { data: session } = useSession();
   const { refreshOrganizations, setWorkspaceId } = useWorkspace();
-  const { events, removeEvent } = useNotificationStore();
+  const { events, markAsRead, markAllAsRead } = useNotificationStore();
+
+  const [markRead] = useMutation(MarkNotificationAsReadDocument);
+  const [markAllRead] = useMutation(MarkAllNotificationsAsReadDocument);
   const [invitations, setInvitations] = React.useState<InvitationResponse[]>(
     [],
   );
@@ -38,6 +48,8 @@ export function InvitationsDropdown() {
   const [actionLoadingId, setActionLoadingId] = React.useState<string | null>(
     null,
   );
+
+  const unreadEvents = events.filter((e) => !e.read);
 
   const fetchInvitations = React.useCallback(async () => {
     try {
@@ -126,7 +138,7 @@ export function InvitationsDropdown() {
               className="relative rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
             >
               <Bell className="h-4 w-4" />
-              {(invitations.length > 0 || events.length > 0) && (
+              {(invitations.length > 0 || unreadEvents.length > 0) && (
                 <span className="absolute top-1 right-1 flex h-1.5 w-1.5">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-500" />
@@ -149,11 +161,30 @@ export function InvitationsDropdown() {
             <Bell className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-sm font-medium">Notifications</span>
           </div>
-          {(invitations.length > 0 || events.length > 0) && (
-            <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full tabular-nums">
-              {invitations.length + events.length} active
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {unreadEvents.length > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-[10px] hover:bg-white/5"
+                onClick={async () => {
+                  if (session?.user?.id) {
+                    await markAllRead({
+                      variables: { userId: session.user.id },
+                    });
+                    markAllAsRead();
+                  }
+                }}
+              >
+                Mark all as read
+              </Button>
+            )}
+            {(invitations.length > 0 || unreadEvents.length > 0) && (
+              <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full tabular-nums">
+                {invitations.length + unreadEvents.length} active
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Body */}
@@ -161,7 +192,7 @@ export function InvitationsDropdown() {
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           </div>
-        ) : invitations.length === 0 && events.length === 0 ? (
+        ) : invitations.length === 0 && unreadEvents.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
               <Bell className="h-4 w-4 text-muted-foreground" />
@@ -172,57 +203,95 @@ export function InvitationsDropdown() {
           </div>
         ) : (
           <div className="max-h-96 overflow-y-auto divide-y divide-border/50">
-            {/* Board/Document Update events */}
-            {events.map((event) => (
+            {unreadEvents.map((event) => (
               <div
                 key={event.id}
-                className="relative group/event p-4 transition-all hover:bg-white/3 border-b border-white/5 last:border-0"
+                className="relative group/event p-4 transition-all hover:bg-white/3 border-b border-white/5 last:border-0 bg-white/5"
+                onClick={async () => {
+                  await markRead({ variables: { id: event.id } });
+                  markAsRead(event.id);
+                }}
               >
-                {/* Modernized Close Button */}
-                <button
-                  onClick={() => removeEvent(event.id)}
-                  className="absolute top-4 right-4 p-1 rounded-md opacity-0 group-hover/event:opacity-100 hover:bg-white/10 transition-all text-muted-foreground hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-
-                <div className="flex flex-col gap-3">
-                  {/* User and Action */}
-                  <div className="flex flex-col gap-1">
-                    <h4 className="text-[13px] font-semibold text-white tracking-tight leading-tight truncate">
-                      {event.ticketTitle || event.docName || 'Untitled Item'}
-                    </h4>
-                    <p className="text-[12px] text-muted-foreground font-medium">
-                      {event.action ||
-                        (event.type === 'ticket_created'
-                          ? 'created a ticket'
-                          : event.type === 'ticket_update'
-                            ? 'updated a ticket'
-                            : 'updated a document')}{' '}
-                      by {event.userName || 'Teammate'}
+                <div className="flex items-start gap-3">
+                  <div className="flex-1 flex flex-col gap-1.5">
+                    {/* Format: User A {action} {Title} */}
+                    <p className="text-[13px] leading-snug text-white/90">
+                      <span className="font-semibold text-white">
+                        {event.actorName}
+                      </span>{' '}
+                      <span className="text-muted-foreground">
+                        {event.action || 'performed an action'}
+                      </span>{' '}
+                      <span className="font-semibold text-white truncate inline-block max-w-[140px] align-bottom">
+                        {event.ticketTitle || event.docName || 'Untitled Item'}
+                      </span>
                     </p>
+
+                    <div className="flex items-center gap-2">
+                      {/* Badge + Priority */}
+                      <span
+                        className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[9px] font-bold border shadow-sm ${
+                          event.type.includes('TICKET')
+                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                            : event.type.includes('DOC')
+                              ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        }`}
+                      >
+                        {event.type.includes('TICKET')
+                          ? 'Ticket'
+                          : event.type.includes('DOC')
+                            ? 'Doc'
+                            : 'Board'}
+                        {event.priority && (
+                          <>
+                            <span className="mx-1 h-2 w-px bg-white/20" />
+                            <span
+                              className={
+                                event.priority === 'URGENT'
+                                  ? 'text-red-400'
+                                  : event.priority === 'HIGH'
+                                    ? 'text-orange-400'
+                                    : 'text-muted-foreground'
+                              }
+                            >
+                              {event.priority}
+                            </span>
+                          </>
+                        )}
+                      </span>
+
+                      <span className="h-1 w-1 rounded-full bg-white/10" />
+
+                      <time className="text-[10px] font-medium text-muted-foreground/40 tabular-nums">
+                        {new Date(event.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: false,
+                        })}
+                      </time>
+                    </div>
                   </div>
 
-                  {/* Visual Separator & Time */}
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold border shadow-sm ${
-                        event.type.startsWith('ticket')
-                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                          : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                      }`}
+                  {!event.read && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 rounded-full opacity-0 group-hover/event:opacity-100 hover:bg-white/10 transition-all text-blue-400 shrink-0"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        await markRead({ variables: { id: event.id } });
+                        markAsRead(event.id);
+                      }}
                     >
-                      {event.type.startsWith('ticket') ? 'Ticket' : 'Document'}
-                    </span>
-                    <span className="h-1 w-1 rounded-full bg-white/20" />
-                    <time className="text-[10px] font-medium text-muted-foreground/50 tabular-nums">
-                      {new Date(event.timestamp).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hour12: false,
-                      })}
-                    </time>
-                  </div>
+                      <Check className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  {event.read && (
+                    <div className="h-7 w-7 flex items-center justify-center shrink-0">
+                      <div className="h-1.5 w-1.5 rounded-full bg-white/10" />
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

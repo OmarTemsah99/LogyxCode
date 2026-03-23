@@ -25,6 +25,7 @@ import { ThoughtsBoardModule } from './thoughts-board/thoughts-board.module.js';
 import { FokeraModule } from './fokera/fokera.module.js';
 import { ThoughtBubbleModule } from './thought-bubble/thought-bubble.module.js';
 import { KanbanModule } from './kanban/kanban.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 @Module({
   imports: [
@@ -85,7 +86,9 @@ import { KanbanModule } from './kanban/kanban.module.js';
     ThoughtsBoardModule,
     FokeraModule,
     ThoughtBubbleModule,
+    ThoughtBubbleModule,
     KanbanModule,
+    NotificationsModule,
   ],
   providers: [AppService, AppResolver],
 })

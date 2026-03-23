@@ -247,6 +247,8 @@ type Mutation {
   importFromPersonalBoard(bubbleIds: [String!], fokeraIds: [String!], projectId: String!): ThoughtsBoard!
   linkDocumentToTicket(documentId: ID!, ticketId: ID!): Boolean!
   linkFokeraToTicket(fokeraId: ID!, ticketId: ID!): Boolean!
+  markAllNotificationsAsRead(userId: ID!): Boolean!
+  markNotificationAsRead(id: ID!): Notification!
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   moveKanbanTicket(input: MoveTicketInput!): KanbanTicket!
@@ -292,6 +294,26 @@ type Mutation {
   updateThoughtBubbleSize(height: Float!, id: ID!, width: Float!): ThoughtBubble!
   updateUpload(input: UpdateUploadInput!): Upload!
   updateUser(updateUserInput: UpdateUserInput!): User!
+}
+
+type Notification {
+  action: String
+  actorId: ID!
+  actorName: String!
+  boardId: ID
+  createdAt: DateTime!
+  docId: ID
+  docName: String
+  id: ID!
+  message: String
+  metadata: JSON
+  priority: String
+  projectId: ID
+  read: Boolean!
+  ticketId: ID
+  ticketTitle: String
+  type: String!
+  userId: ID!
 }
 
 type OrganizationEntity {
@@ -341,6 +363,7 @@ type Query {
   documentGraph(projectId: String!, workspaceId: String!): DocumentGraph!
   documentOutgoingLinks(documentId: String!): [Document!]!
   folder(id: String!): Folder!
+  getNotifications(userId: ID!): [Notification!]!
   hello: String!
   helloUser(name: String!): String!
   kanbanTicket(id: String!): KanbanTicket!
@@ -405,6 +428,7 @@ input ReorderProjectsInput {
 type Subscription {
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
   kanbanNotification(userId: ID!): KanbanNotification!
+  onNotification(userId: ID!): Notification!
   presenceChanged(docId: String!): DocumentPresenceResult!
   ticketUpdated(ticketId: ID!): TicketUpdatedEvent!
 }

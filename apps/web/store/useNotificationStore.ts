@@ -2,42 +2,51 @@ import { create } from 'zustand';
 
 export interface NotificationEvent {
   id: string;
-  type: 'board_update' | 'document_update' | 'ticket_update' | 'ticket_created';
+  type: string;
   message: string;
-  description?: string;
-  timestamp: Date;
-  docId?: string;
-  docName?: string;
+  action?: string;
+  priority?: string;
+  projectId?: string;
   ticketId?: string;
   ticketTitle?: string;
-  userId?: string;
-  userName?: string;
-  action?: string; // e.g. 'added a comment', 'moved to DONE'
+  docId?: string;
+  docName?: string;
+  boardId?: string;
+  actorId: string;
+  actorName: string;
+  userId: string;
+  metadata?: Record<string, unknown>;
+  read: boolean;
+  createdAt: string | Date;
 }
 
 interface NotificationState {
   events: NotificationEvent[];
-  addEvent: (event: Omit<NotificationEvent, 'id' | 'timestamp'>) => void;
+  setEvents: (events: NotificationEvent[]) => void;
+  addEvent: (event: NotificationEvent) => void;
+  markAsRead: (id: string) => void;
+  markAllAsRead: () => void;
   clearEvents: () => void;
-  removeEvent: (id: string) => void;
 }
 
 export const useNotificationStore = create<NotificationState>((set) => ({
   events: [],
+  setEvents: (events) => set({ events }),
   addEvent: (event) =>
     set((state) => ({
-      events: [
-        {
-          ...event,
-          id: Math.random().toString(36).substring(7),
-          timestamp: new Date(),
-        },
-        ...state.events,
-      ].slice(0, 50), // Keep last 50
+      // Avoid duplicates from real-time vs load
+      events: [event, ...state.events.filter((e) => e.id !== event.id)].slice(
+        0,
+        50,
+      ),
+    })),
+  markAsRead: (id) =>
+    set((state) => ({
+      events: state.events.map((e) => (e.id === id ? { ...e, read: true } : e)),
+    })),
+  markAllAsRead: () =>
+    set((state) => ({
+      events: state.events.map((e) => ({ ...e, read: true })),
     })),
   clearEvents: () => set({ events: [] }),
-  removeEvent: (id) =>
-    set((state) => ({
-      events: state.events.filter((e) => e.id !== id),
-    })),
 }));

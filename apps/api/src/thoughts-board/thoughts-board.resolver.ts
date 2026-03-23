@@ -34,13 +34,15 @@ export class ThoughtsBoardResolver {
   @UseGuards(AuthGuard)
   async thoughtsBoard(
     @Args('projectId', { type: () => ID, nullable: true }) projectId?: string,
-    @Args('shareToken', { type: () => String, nullable: true }) shareToken?: string,
+    @Args('shareToken', { type: () => String, nullable: true })
+    shareToken?: string,
   ) {
     if (shareToken) {
-      const board = await this.thoughtsBoardService.findByShareToken(shareToken);
+      const board =
+        await this.thoughtsBoardService.findByShareToken(shareToken);
       if (board) return board;
     }
-    
+
     if (projectId) {
       return this.thoughtsBoardService.getOrCreateBoard(projectId);
     }
@@ -62,7 +64,11 @@ export class ThoughtsBoardResolver {
     strings: RedStringInput[],
     @Session() session: UserSession,
   ) {
-    const board = await this.thoughtsBoardService.updateStrings(boardId, strings);
+    const board = await this.thoughtsBoardService.updateStrings(
+      boardId,
+      strings,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {
@@ -106,8 +112,10 @@ export class ThoughtsBoardResolver {
   async importFromPersonalBoard(
     @Session() session: UserSession,
     @Args('projectId', { type: () => String }) projectId: string,
-    @Args('fokeraIds', { type: () => [String], nullable: true }) fokeraIds?: string[],
-    @Args('bubbleIds', { type: () => [String], nullable: true }) bubbleIds?: string[],
+    @Args('fokeraIds', { type: () => [String], nullable: true })
+    fokeraIds?: string[],
+    @Args('bubbleIds', { type: () => [String], nullable: true })
+    bubbleIds?: string[],
   ) {
     const board = await this.thoughtsBoardService.importFromPersonalBoard(
       session.user.id,
@@ -134,7 +142,10 @@ export class ThoughtsBoardResolver {
     @Args('boardId', { type: () => ID }) boardId: string,
     @Session() session: UserSession,
   ) {
-    const result = await this.thoughtsBoardService.clearBoard(boardId);
+    const result = await this.thoughtsBoardService.clearBoard(
+      boardId,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {

@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma.service.js';
 import { TicketStatus, TicketPriority } from '@prisma/client';
 import { kanbanPubSub } from './kanban-events.resolver.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+import { NotificationService } from '../notifications/notifications.service.js';
 
 /**
  * KanbanService handles domain logic for Kanban tickets,
@@ -13,6 +14,7 @@ export class KanbanService {
   constructor(
     private prisma: PrismaService,
     private uploadsService: UploadsService,
+    private notificationService: NotificationService,
   ) {}
 
   private async publishUpdate(
@@ -55,17 +57,17 @@ export class KanbanService {
 
       let message = `Ticket updated: ${ticket.title}`;
 
-      let action = 'updated a ticket';
+      let action = 'updated';
 
       if (changeType === 'COMMENT_ADDED') {
-        action = 'added a comment';
+        action = 'commented on';
         message = `"${ticket.title}": ${user.name || user.email} added a comment`;
       } else if (changeType === 'STATUS_CHANGED') {
         const status = metadata?.status || ticket.status;
         action = `moved to ${status}`;
         message = `"${ticket.title}" moved to ${status}`;
       } else if (changeType === 'ATTACHMENT_ADDED') {
-        action = 'added an attachment';
+        action = 'attached';
         message = `"${ticket.title}": new attachment added`;
       } else if (changeType === 'DOCUMENT_LINKED') {
         action = 'linked a document';
@@ -76,35 +78,23 @@ export class KanbanService {
       }
 
       for (const userId of recipientIds) {
-        await this.publishKanbanNotification({
+        await this.notificationService.createNotification({
           userId,
+          actorId: authorId,
           type: changeType,
+          projectId: ticket.projectId,
           ticketId,
           ticketTitle: ticket.title,
-          actorName: user.name || user.email,
+          priority: ticket.priority,
           action,
           message,
+          metadata: {
+            ...metadata,
+            priority: ticket.priority,
+          },
         });
       }
     }
-  }
-
-  private async publishKanbanNotification(data: {
-    userId: string;
-    type: string;
-    ticketId: string;
-    ticketTitle: string;
-    actorName: string;
-    action?: string;
-    message?: string;
-  }) {
-    await kanbanPubSub.publish('kanbanNotification', {
-      kanbanNotification: {
-        id: Math.random().toString(36).substring(7),
-        ...data,
-        timestamp: new Date(),
-      },
-    });
   }
 
   // ── Tickets ─────────────────────────────────────────────────────────────
@@ -195,13 +185,15 @@ export class KanbanService {
 
       for (const member of members) {
         if (member.userId === data.authorId) continue;
-        await this.publishKanbanNotification({
+        await this.notificationService.createNotification({
           userId: member.userId,
+          actorId: data.authorId,
           type: 'TICKET_CREATED',
-          action: 'created a ticket',
+          projectId: data.projectId,
           ticketId: ticket.id,
           ticketTitle: ticket.title,
-          actorName: user.name || user.email,
+          priority: ticket.priority,
+          action: 'created',
           message: `New ticket: ${ticket.title}`,
         });
       }

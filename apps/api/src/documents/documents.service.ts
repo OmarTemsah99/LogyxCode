@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { PrismaService } from '../prisma.service.js';
+import { NotificationService } from '../notifications/notifications.service.js';
 import { Document, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 
@@ -12,7 +13,10 @@ const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
  */
 @Injectable()
 export class DocumentsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationService: NotificationService,
+  ) {}
 
   async document(
     documentWhereUniqueInput: Prisma.DocumentWhereUniqueInput,
@@ -79,7 +83,7 @@ export class DocumentsService {
       name = `Doc_${maxNum + 1}`;
     }
 
-    return this.prisma.document.create({
+    const doc = await this.prisma.document.create({
       data: {
         ...data,
         name,
@@ -88,6 +92,35 @@ export class DocumentsService {
         author: true,
       },
     });
+
+    // Notify workspace members
+    const project = await this.prisma.project.findUnique({
+      where: { id: doc.projectId },
+      select: { organizationId: true },
+    });
+
+    if (project) {
+      const members = await this.prisma.member.findMany({
+        where: { organizationId: project.organizationId },
+        select: { userId: true },
+      });
+
+      for (const member of members) {
+        if (member.userId === doc.authorId) continue;
+        await this.notificationService.createNotification({
+          userId: member.userId,
+          actorId: doc.authorId,
+          type: 'DOC_CREATED',
+          projectId: doc.projectId,
+          docId: doc.id,
+          docName: doc.name,
+          action: 'created',
+          message: `New document: ${doc.name}`,
+        });
+      }
+    }
+
+    return doc;
   }
 
   /**
@@ -128,13 +161,45 @@ export class DocumentsService {
       }
     }
 
-    return this.prisma.document.update({
+    const updatedDoc = await this.prisma.document.update({
       data,
       where,
       include: {
         author: true,
       },
     });
+
+    // Notify on metadata update (rename, etc.)
+    const actorId = (data.updatedBy as string) || (data.authorId as string);
+    if (actorId && updatedDoc) {
+      const project = await this.prisma.project.findUnique({
+        where: { id: updatedDoc.projectId },
+        select: { organizationId: true },
+      });
+
+      if (project) {
+        const members = await this.prisma.member.findMany({
+          where: { organizationId: project.organizationId },
+          select: { userId: true },
+        });
+
+        for (const member of members) {
+          if (member.userId === actorId) continue;
+          await this.notificationService.createNotification({
+            userId: member.userId,
+            actorId,
+            type: 'DOC_UPDATED',
+            projectId: updatedDoc.projectId,
+            docId: updatedDoc.id,
+            docName: updatedDoc.name,
+            action: 'updated',
+            message: `Document updated: ${updatedDoc.name}`,
+          });
+        }
+      }
+    }
+
+    return updatedDoc;
   }
 
   /**
