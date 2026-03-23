@@ -1012,13 +1012,15 @@ const ThoughtsBoardInner = ({
             thoughtsBoard: board,
             isNew: justCreatedNodeId === `fokera-${f.id}`,
             onDelete: () => handleDeleteFokera(f.id),
-            onResizeEnd: ((_e: unknown, _p: unknown, _elem: unknown) => {
-              const el = _elem as HTMLElement;
+            onResizeEnd: ((
+              _e: unknown,
+              params: { width: number; height: number },
+            ) => {
               updateFokeraSize({
                 variables: {
                   id: f.id,
-                  width: el.clientWidth,
-                  height: el.clientHeight,
+                  width: params.width,
+                  height: params.height,
                 },
               });
             }) as unknown as OnResizeEnd,
