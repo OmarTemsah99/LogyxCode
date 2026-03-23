@@ -227,6 +227,7 @@ enum UploadContext {
   EDITOR_INLINE
   DOCUMENT_ATTACHMENT
   USER_AVATAR
+  TICKET_ATTACHMENT
 }
 
 model Upload {

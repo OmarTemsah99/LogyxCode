@@ -574,6 +574,7 @@ type Upload {
 enum UploadContext {
   DOCUMENT_ATTACHMENT
   EDITOR_INLINE
+  TICKET_ATTACHMENT
   USER_AVATAR
 }
 

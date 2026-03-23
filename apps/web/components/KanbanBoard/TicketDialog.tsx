@@ -16,6 +16,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Calendar } from '@/components/ui/calendar';
 import {
   Select,
   SelectContent,
@@ -67,7 +68,7 @@ import {
 import { format } from 'date-fns';
 import {
   AlignLeft,
-  Calendar,
+  Calendar as CalendarIcon,
   CalendarDays,
   Check,
   CheckSquare,
@@ -429,7 +430,7 @@ export const TicketDialog = ({
       const { id: uploadId } = await uploadFile(
         client,
         file,
-        UploadContext.DocumentAttachment,
+        UploadContext.TicketAttachment,
         { projectId: ticket?.projectId },
       );
       await addAttachment({ variables: { ticketId: ticketId!, uploadId } });
@@ -524,7 +525,7 @@ export const TicketDialog = ({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Ticket title…"
-                    className="text-xl font-bold bg-transparent border-none shadow-none px-0 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/40"
+                    className="text-xl font-bold bg-transparent border-none shadow-none px-2 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/40"
                     autoFocus
                   />
                 </div>
@@ -783,12 +784,33 @@ export const TicketDialog = ({
                   {/* Due Date */}
                   <div>
                     <SectionLabel icon={CalendarDays} label="Due Date" />
-                    <Input
-                      type="date"
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                      className="bg-background/50 border-primary/10 focus:border-primary/30 h-10 text-sm"
-                    />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            'w-full justify-start text-left font-normal bg-background/50 border-primary/10 h-10 text-sm',
+                            !dueDate && 'text-muted-foreground',
+                          )}
+                        >
+                          <CalendarDays className="mr-2 h-4 w-4" />
+                          {dueDate ? (
+                            format(new Date(dueDate), 'PPP')
+                          ) : (
+                            <span>Pick a date</span>
+                          )}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={dueDate ? new Date(dueDate) : undefined}
+                          onSelect={(date) => {
+                            setDueDate(date ? format(date, 'yyyy-MM-dd') : '');
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
                   </div>
 
                   {/* Create mode save button */}
@@ -830,50 +852,53 @@ export const TicketDialog = ({
                         </h4>
                       </div>
 
-                      <div className="space-y-4">
-                        {(ticket.comments || []).map((comment) => (
-                          <div key={comment.id} className="flex gap-3 group">
-                            <Avatar className="size-7 shrink-0 mt-0.5">
-                              <AvatarImage
-                                src={comment.author.image || undefined}
-                              />
-                              <AvatarFallback>
-                                {comment.author?.name?.[0]}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className="flex-1 space-y-1 min-w-0">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-semibold">
-                                  {comment.author?.name}
-                                </span>
-                                <div className="flex items-center gap-3">
-                                  <span className="text-[10px] text-muted-foreground">
-                                    {format(
-                                      new Date(comment.createdAt),
-                                      'MMM d, h:mm a',
-                                    )}
+                      <ScrollArea className="h-[250px] pr-4">
+                        <div className="space-y-4">
+                          {(ticket.comments || []).map((comment) => (
+                            <div key={comment.id} className="flex gap-3 group">
+                              <Avatar className="size-7 shrink-0 mt-0.5">
+                                <AvatarImage
+                                  src={comment.author.image || undefined}
+                                />
+                                <AvatarFallback>
+                                  {comment.author?.name?.[0]}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="flex-1 space-y-1 min-w-0">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold">
+                                    {comment.author?.name}
                                   </span>
-                                  {session?.user?.id === comment.author.id && (
-                                    <button
-                                      onClick={() =>
-                                        deleteComment({
-                                          variables: { id: comment.id },
-                                        })
-                                      }
-                                      className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                                    >
-                                      Delete
-                                    </button>
-                                  )}
+                                  <div className="flex items-center gap-3">
+                                    <span className="text-[10px] text-muted-foreground">
+                                      {format(
+                                        new Date(comment.createdAt),
+                                        'MMM d, h:mm a',
+                                      )}
+                                    </span>
+                                    {session?.user?.id ===
+                                      comment.author.id && (
+                                      <button
+                                        onClick={() =>
+                                          deleteComment({
+                                            variables: { id: comment.id },
+                                          })
+                                        }
+                                        className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                                      >
+                                        Delete
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="text-sm text-foreground/70 p-3 rounded-lg bg-muted/50 border border-border/20 group-hover:border-primary/20 transition-colors">
+                                  {comment.content}
                                 </div>
                               </div>
-                              <div className="text-sm text-foreground/70 p-3 rounded-lg bg-muted/50 border border-border/20 group-hover:border-primary/20 transition-colors">
-                                {comment.content}
-                              </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      </ScrollArea>
 
                       <div className="space-y-2">
                         <Textarea
@@ -976,7 +1001,7 @@ export const TicketDialog = ({
                       </h4>
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground flex items-center gap-2">
-                          <Calendar className="size-3" /> Due Date
+                          <CalendarIcon className="size-3" /> Due Date
                         </span>
                         <span
                           className={
@@ -1035,7 +1060,14 @@ export const TicketDialog = ({
                         return (
                           <>
                             {imageAtts.length > 0 && (
-                              <div className="grid grid-cols-2 gap-2">
+                              <div
+                                className={cn(
+                                  'grid gap-2',
+                                  imageAtts.length === 1
+                                    ? 'grid-cols-1'
+                                    : 'grid-cols-2',
+                                )}
+                              >
                                 {imageAtts.map((att) => (
                                   <div
                                     key={att.id}
@@ -1065,6 +1097,34 @@ export const TicketDialog = ({
                                               variables: {
                                                 ticketId: ticketId!,
                                                 uploadId: att.upload.id,
+                                              },
+                                              optimisticResponse: {
+                                                __typename: 'Mutation',
+                                                removeTicketAttachment: true,
+                                              },
+                                              update: (cache) => {
+                                                cache.modify({
+                                                  id: cache.identify(ticket!),
+                                                  fields: {
+                                                    attachments(
+                                                      existingRefs,
+                                                      { readField },
+                                                    ) {
+                                                      return existingRefs.filter(
+                                                        (ref: {
+                                                          __ref: string;
+                                                        }) =>
+                                                          readField(
+                                                            'id',
+                                                            readField(
+                                                              'upload',
+                                                              ref,
+                                                            ),
+                                                          ) !== att.upload.id,
+                                                      );
+                                                    },
+                                                  },
+                                                });
                                               },
                                             })
                                           }
@@ -1117,6 +1177,28 @@ export const TicketDialog = ({
                                         variables: {
                                           ticketId: ticketId!,
                                           uploadId: att.upload.id,
+                                        },
+                                        optimisticResponse: {
+                                          removeTicketAttachment: true,
+                                        },
+                                        update: (cache) => {
+                                          cache.modify({
+                                            id: cache.identify(ticket!),
+                                            fields: {
+                                              attachments(
+                                                existingRefs,
+                                                { readField },
+                                              ) {
+                                                return existingRefs.filter(
+                                                  (ref: { __ref: string }) =>
+                                                    readField(
+                                                      'id',
+                                                      readField('upload', ref),
+                                                    ) !== att.upload.id,
+                                                );
+                                              },
+                                            },
+                                          });
                                         },
                                       })
                                     }

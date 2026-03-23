@@ -1140,6 +1140,7 @@ export type Upload = {
 export enum UploadContext {
   DocumentAttachment = 'DOCUMENT_ATTACHMENT',
   EditorInline = 'EDITOR_INLINE',
+  TicketAttachment = 'TICKET_ATTACHMENT',
   UserAvatar = 'USER_AVATAR'
 }
 
