@@ -86,7 +86,6 @@ import { NotificationsModule } from './notifications/notifications.module.js';
     ThoughtsBoardModule,
     FokeraModule,
     ThoughtBubbleModule,
-    ThoughtBubbleModule,
     KanbanModule,
     NotificationsModule,
   ],
