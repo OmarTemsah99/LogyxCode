@@ -65,9 +65,17 @@ export class NotificationService {
   }
 
   async markAsRead(id: string) {
-    return this.prisma.notification.delete({
-      where: { id },
-    });
+    try {
+      return await this.prisma.notification.delete({
+        where: { id },
+      });
+    } catch (error) {
+      // Prisma error for "Record to delete not found"
+      if ((error as any).code === 'P2025') {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async markAllAsRead(userId: string) {

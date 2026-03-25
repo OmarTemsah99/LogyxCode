@@ -248,7 +248,7 @@ type Mutation {
   linkDocumentToTicket(documentId: ID!, ticketId: ID!): Boolean!
   linkFokeraToTicket(fokeraId: ID!, ticketId: ID!): Boolean!
   markAllNotificationsAsRead(userId: ID!): Boolean!
-  markNotificationAsRead(id: ID!): Notification!
+  markNotificationAsRead(id: ID!): Notification
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   moveKanbanTicket(input: MoveTicketInput!): KanbanTicket!

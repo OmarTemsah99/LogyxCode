@@ -166,10 +166,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
 
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const user = {
-    name: session?.user?.name ?? 'John Doe',
-    email: session?.user?.email ?? 'john.doe@example.com',
-    avatar: session?.user?.image ?? 'https://github.com/shadcn.png',
+    name: mounted ? (session?.user?.name ?? 'John Doe') : 'John Doe',
+    email: mounted
+      ? (session?.user?.email ?? 'john.doe@example.com')
+      : 'john.doe@example.com',
+    avatar: mounted
+      ? (session?.user?.image ?? 'https://github.com/shadcn.png')
+      : 'https://github.com/shadcn.png',
   };
 
   // ── Queries ──────────────────────────────────────────────────────────────

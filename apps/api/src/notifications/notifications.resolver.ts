@@ -25,7 +25,7 @@ export class NotificationsResolver {
     }));
   }
 
-  @Mutation(() => Notification)
+  @Mutation(() => Notification, { nullable: true })
   async markNotificationAsRead(@Args('id', { type: () => ID }) id: string) {
     return this.notificationService.markAsRead(id);
   }
