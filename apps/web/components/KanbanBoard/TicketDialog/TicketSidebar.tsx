@@ -1,0 +1,714 @@
+'use client';
+
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarImage,
+} from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
+import {
+  ArrowRight,
+  Calendar as CalendarIcon,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileText,
+  Film,
+  Image as ImageIcon,
+  Loader2,
+  Paperclip,
+  Plus,
+  User as UserIcon,
+  X,
+  Zap,
+} from 'lucide-react';
+import Image from 'next/image';
+import React from 'react';
+import { isImageMime, isVideoMime } from './ticket-dialog.types';
+
+// ── Internal types ────────────────────────────────────────────────────────
+
+interface AttachmentItem {
+  id: string;
+  upload: {
+    id: string;
+    url: string;
+    filename: string;
+    mimeType: string;
+    size: number;
+  };
+}
+
+interface DocumentLink {
+  id: string;
+  document: { id: string; name?: string | null };
+}
+
+interface FokeraLink {
+  id: string;
+  fokera: { id: string; name?: string | null };
+}
+
+interface Watcher {
+  id: string;
+  user: {
+    id: string;
+    name?: string | null;
+    email?: string | null;
+    image?: string | null;
+  };
+}
+
+interface AssigneeUser {
+  id: string;
+  name?: string | null;
+  image?: string | null;
+}
+
+interface LinkableDoc {
+  id: string;
+  name?: string | null;
+}
+interface LinkableFokera {
+  id: string;
+  name?: string | null;
+}
+
+export interface TicketSidebarProps {
+  // ticket data
+  ticket:
+    | {
+        assignees?: AssigneeUser[] | null;
+        dueDate?: string | Date | null;
+        attachments?: AttachmentItem[] | null;
+        documentLinks?: DocumentLink[] | null;
+        fokeraLinks?: FokeraLink[] | null;
+        watchers?: Watcher[] | null;
+        projectId?: string;
+      }
+    | null
+    | undefined;
+  ticketId?: string;
+  isCreateMode: boolean;
+  isUploading: boolean;
+  currentUserId?: string;
+  // link picker state
+  isLinkingOpen: boolean;
+  setIsLinkingOpen: (v: boolean) => void;
+  activeTab: 'docs' | 'fokeras';
+  setActiveTab: (v: 'docs' | 'fokeras') => void;
+  docsData?: { myDocuments: LinkableDoc[] } | null;
+  fokerasData?: { myFokeras: LinkableFokera[] } | null;
+  docsLoading: boolean;
+  fokerasLoading: boolean;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+  // handlers
+  onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onRemoveAttachment: (params: {
+    ticketId: string;
+    uploadId: string;
+    ticket: NonNullable<TicketSidebarProps['ticket']>;
+  }) => void;
+  onLinkDoc: (documentId: string) => void;
+  onUnlinkDoc: (documentId: string) => void;
+  onLinkFokera: (fokeraId: string) => void;
+  onUnlinkFokera: (fokeraId: string) => void;
+  onToggleWatcher: () => void;
+  onNavigateToDoc: (documentId: string) => void;
+  onNavigateToFokera: () => void;
+}
+
+// ── Sub-components ────────────────────────────────────────────────────────
+
+function SidebarSection({
+  label,
+  action,
+  children,
+}: {
+  label: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h4 className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          {label}
+        </h4>
+        {action}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// ── Main Component ────────────────────────────────────────────────────────
+
+export function TicketSidebar({
+  ticket,
+  ticketId,
+  isCreateMode,
+  isUploading,
+  currentUserId,
+  isLinkingOpen,
+  setIsLinkingOpen,
+  activeTab,
+  setActiveTab,
+  docsData,
+  fokerasData,
+  docsLoading,
+  fokerasLoading,
+  fileInputRef,
+  onFileChange,
+  onRemoveAttachment,
+  onLinkDoc,
+  onUnlinkDoc,
+  onLinkFokera,
+  onUnlinkFokera,
+  onToggleWatcher,
+  onNavigateToDoc,
+  onNavigateToFokera,
+}: TicketSidebarProps) {
+  const isWatching = ticket?.watchers?.some((w) => w.user.id === currentUserId);
+  const imageAtts = (ticket?.attachments || []).filter((a) =>
+    isImageMime(a.upload?.mimeType || ''),
+  );
+  const fileAtts = (ticket?.attachments || []).filter(
+    (a) => !isImageMime(a.upload?.mimeType || ''),
+  );
+
+  return (
+    <div className="sm:w-[400px] xl:w-[600px] shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
+      <ScrollArea className="flex-1">
+        <div className="p-6 space-y-7">
+          {/* ── People ─────────────────────────────────────────────── */}
+          <SidebarSection label="People">
+            <div className="space-y-2.5">
+              {/* Assignees */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground flex items-center gap-2">
+                  <UserIcon className="size-3" /> Assignee
+                </span>
+                {ticket?.assignees && ticket.assignees.length > 0 ? (
+                  <AvatarGroup>
+                    {ticket.assignees.map((user) => (
+                      <Tooltip key={user.id}>
+                        <TooltipTrigger asChild>
+                          <Avatar size="sm" className="cursor-default">
+                            {user.image ? (
+                              <AvatarImage asChild src={user.image}>
+                                <Image
+                                  src={user.image}
+                                  alt={user.name || ''}
+                                  width={24}
+                                  height={24}
+                                  className="rounded-full object-cover"
+                                />
+                              </AvatarImage>
+                            ) : null}
+                            <AvatarFallback>
+                              {(user.name || 'U')[0]}
+                            </AvatarFallback>
+                          </Avatar>
+                        </TooltipTrigger>
+                        <TooltipContent>{user.name}</TooltipContent>
+                      </Tooltip>
+                    ))}
+                  </AvatarGroup>
+                ) : (
+                  <span className="text-xs text-muted-foreground italic">
+                    Unassigned
+                  </span>
+                )}
+              </div>
+              {/* Watcher count */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-muted-foreground flex items-center gap-2">
+                  <Eye className="size-3" /> Watchers
+                </span>
+                <Badge
+                  variant="secondary"
+                  className="h-4 px-1.5 text-[10px] font-semibold rounded-full"
+                >
+                  {(ticket?.watchers || []).length}
+                </Badge>
+              </div>
+            </div>
+          </SidebarSection>
+
+          <Separator className="bg-border/30" />
+
+          {/* ── Dates ──────────────────────────────────────────────── */}
+          <SidebarSection label="Dates">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground flex items-center gap-2">
+                <CalendarIcon className="size-3" /> Due Date
+              </span>
+              <span
+                className={
+                  ticket?.dueDate
+                    ? 'font-medium'
+                    : 'italic text-muted-foreground'
+                }
+              >
+                {ticket?.dueDate
+                  ? format(new Date(ticket.dueDate), 'MMM d, yyyy')
+                  : 'No due date'}
+              </span>
+            </div>
+          </SidebarSection>
+
+          <Separator className="bg-border/30" />
+
+          {/* ── Attachments ────────────────────────────────────────── */}
+          <SidebarSection
+            label="Attachments"
+            action={
+              <>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  className="hidden"
+                  accept="image/*,video/*"
+                  onChange={onFileChange}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 text-muted-foreground hover:text-primary"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploading || isCreateMode}
+                  title={isCreateMode ? 'Save the ticket first' : undefined}
+                >
+                  {isUploading ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Paperclip className="size-3" />
+                  )}
+                </Button>
+              </>
+            }
+          >
+            {/* Image grid */}
+            {imageAtts.length > 0 && (
+              <div
+                className={cn(
+                  'grid gap-2',
+                  imageAtts.length === 1 ? 'grid-cols-1' : 'grid-cols-2',
+                )}
+              >
+                {imageAtts.map((att) => (
+                  <div
+                    key={att.id}
+                    className="group relative rounded-lg overflow-hidden border border-border/30 bg-muted/20 aspect-square"
+                  >
+                    <Image
+                      src={att.upload?.url}
+                      alt={att.upload?.filename || 'Attachment'}
+                      fill
+                      className="object-cover transition-transform duration-200 group-hover:scale-105"
+                      sizes="130px"
+                    />
+                    {/* Hover overlay */}
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                      <div className="flex gap-1.5">
+                        <a
+                          href={att.upload?.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors"
+                        >
+                          <ExternalLink className="size-3" />
+                        </a>
+                        <button
+                          onClick={() =>
+                            ticketId &&
+                            ticket &&
+                            onRemoveAttachment({
+                              ticketId,
+                              uploadId: att.upload.id,
+                              ticket,
+                            })
+                          }
+                          className="p-1.5 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
+                    </div>
+                    {/* Filename strip */}
+                    <div className="absolute bottom-0 left-0 right-0 px-2 py-1 bg-black/60 text-[9px] text-white/80 truncate opacity-0 group-hover:opacity-100 transition-opacity">
+                      {att.upload?.filename}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Non-image / video file attachments */}
+            {fileAtts.map((att) => (
+              <div
+                key={att.id}
+                className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
+              >
+                <div className="size-6 rounded bg-primary/5 flex items-center justify-center shrink-0">
+                  {isVideoMime(att.upload?.mimeType) ? (
+                    <Film className="size-3 text-primary/60" />
+                  ) : (
+                    <Paperclip className="size-3 text-primary/60" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0 overflow-hidden">
+                  <p className="text-[11px] font-medium truncate">
+                    {att.upload?.filename}
+                  </p>
+                  <p className="text-[9px] text-muted-foreground uppercase">
+                    {(att.upload?.size / 1024 / 1024).toFixed(2)} MB ·{' '}
+                    {att.upload?.mimeType.split('/')[1]}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <a
+                    href={att.upload?.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-1 hover:text-primary"
+                  >
+                    <ExternalLink className="size-3" />
+                  </a>
+                  <button
+                    onClick={() =>
+                      ticketId &&
+                      ticket &&
+                      onRemoveAttachment({
+                        ticketId,
+                        uploadId: att.upload.id,
+                        ticket,
+                      })
+                    }
+                    className="p-1 hover:text-red-500"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {/* Empty state */}
+            {(!ticket?.attachments || ticket.attachments.length === 0) && (
+              <button
+                onClick={() => !isCreateMode && fileInputRef.current?.click()}
+                className={cn(
+                  'w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg transition-colors',
+                  isCreateMode
+                    ? 'cursor-not-allowed opacity-50'
+                    : 'hover:border-primary/30 hover:text-muted-foreground/60',
+                )}
+              >
+                <ImageIcon className="size-7" />
+                <p className="text-[11px]">
+                  {isCreateMode
+                    ? 'Save the ticket first to upload'
+                    : 'Click to upload an attachment'}
+                </p>
+              </button>
+            )}
+          </SidebarSection>
+
+          <Separator className="bg-border/30" />
+
+          {/* ── Linked Assets ──────────────────────────────────────── */}
+          <SidebarSection
+            label="Linked Assets"
+            action={
+              <Popover open={isLinkingOpen} onOpenChange={setIsLinkingOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-6 text-muted-foreground hover:text-primary"
+                    disabled={isCreateMode}
+                    title={isCreateMode ? 'Save the ticket first' : undefined}
+                  >
+                    <Plus className="size-3" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-80 p-0" align="end">
+                  <Tabs
+                    defaultValue="docs"
+                    value={activeTab}
+                    onValueChange={(v) => setActiveTab(v as 'docs' | 'fokeras')}
+                    className="w-full"
+                  >
+                    <div className="p-2 border-b">
+                      <TabsList className="grid grid-cols-2 w-full">
+                        <TabsTrigger value="docs" className="text-xs">
+                          Docs
+                        </TabsTrigger>
+                        <TabsTrigger value="fokeras" className="text-xs">
+                          Fokeras
+                        </TabsTrigger>
+                      </TabsList>
+                    </div>
+
+                    <Command className="border-none">
+                      <CommandInput
+                        placeholder={`Search ${activeTab === 'docs' ? 'Documents' : 'Fokeras'}...`}
+                        autoFocus
+                      />
+                      <CommandList
+                        onWheel={(e) => e.stopPropagation()}
+                        className="max-h-[320px] no-scrollbar"
+                      >
+                        <CommandEmpty>
+                          {docsLoading || fokerasLoading ? (
+                            <div className="p-4 flex justify-center">
+                              <Loader2 className="size-4 animate-spin text-muted-foreground" />
+                            </div>
+                          ) : (
+                            'No results found.'
+                          )}
+                        </CommandEmpty>
+                        <CommandGroup>
+                          {activeTab === 'docs' &&
+                            docsData?.myDocuments
+                              .filter(
+                                (doc) =>
+                                  !ticket?.documentLinks?.some(
+                                    (l) => l.document.id === doc.id,
+                                  ),
+                              )
+                              .map((doc) => (
+                                <CommandItem
+                                  key={doc.id}
+                                  value={
+                                    doc.name
+                                      ? `${doc.name} ${doc.id}`
+                                      : `untitled ${doc.id}`
+                                  }
+                                  onSelect={() => {
+                                    onLinkDoc(doc.id);
+                                    setIsLinkingOpen(false);
+                                  }}
+                                  className="flex items-center gap-3 px-3 py-2 cursor-pointer"
+                                >
+                                  <FileText className="size-4 shrink-0 text-primary" />
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium truncate">
+                                      {doc.name || 'Untitled Document'}
+                                    </p>
+                                  </div>
+                                  <Plus className="size-3 shrink-0 text-muted-foreground" />
+                                </CommandItem>
+                              ))}
+                          {activeTab === 'fokeras' &&
+                            fokerasData?.myFokeras
+                              .filter(
+                                (f) =>
+                                  !ticket?.fokeraLinks?.some(
+                                    (l) => l.fokera.id === f.id,
+                                  ),
+                              )
+                              .map((f) => (
+                                <CommandItem
+                                  key={f.id}
+                                  value={
+                                    f.name
+                                      ? `${f.name} ${f.id}`
+                                      : `untitled ${f.id}`
+                                  }
+                                  onSelect={() => {
+                                    onLinkFokera(f.id);
+                                    setIsLinkingOpen(false);
+                                  }}
+                                  className="flex items-center gap-3 px-3 py-2 cursor-pointer"
+                                >
+                                  <Zap className="size-4 shrink-0 text-purple-500" />
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium truncate">
+                                      {f.name || 'Untitled Fokera'}
+                                    </p>
+                                  </div>
+                                  <Plus className="size-3 shrink-0 text-muted-foreground" />
+                                </CommandItem>
+                              ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </Tabs>
+                </PopoverContent>
+              </Popover>
+            }
+          >
+            <div className="space-y-2">
+              {/* Document links */}
+              {(ticket?.documentLinks || []).map((link) => (
+                <div
+                  key={link.id}
+                  className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
+                >
+                  <button
+                    onClick={() => onNavigateToDoc(link.document.id)}
+                    className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left"
+                  >
+                    <div className="size-6 rounded bg-primary/10 flex items-center justify-center shrink-0">
+                      <FileText className="size-3 text-primary" />
+                    </div>
+                    <span className="text-[11px] font-medium truncate">
+                      {link.document?.name}
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={() => onUnlinkDoc(link.document.id)}
+                      className="p-1 hover:text-red-500"
+                    >
+                      <X className="size-3" />
+                    </button>
+                    <button
+                      onClick={() => onNavigateToDoc(link.document.id)}
+                      className="p-1 hover:text-primary transition-colors"
+                    >
+                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {/* Fokera links */}
+              {(ticket?.fokeraLinks || []).map((link) => (
+                <div
+                  key={link.id}
+                  className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
+                >
+                  <button
+                    onClick={onNavigateToFokera}
+                    className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left"
+                  >
+                    <div className="size-6 rounded bg-purple-500/10 flex items-center justify-center shrink-0">
+                      <Zap className="size-3 text-purple-500" />
+                    </div>
+                    <span className="text-[11px] font-medium truncate">
+                      {link.fokera.name}
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={() => onUnlinkFokera(link.fokera.id)}
+                      className="p-1 hover:text-red-500"
+                    >
+                      <X className="size-3" />
+                    </button>
+                    <button
+                      onClick={onNavigateToFokera}
+                      className="p-1 hover:text-primary transition-colors"
+                    >
+                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {!ticket?.documentLinks?.length &&
+                !ticket?.fokeraLinks?.length && (
+                  <p className="text-[11px] text-muted-foreground italic text-center py-2">
+                    No linked assets
+                  </p>
+                )}
+            </div>
+          </SidebarSection>
+        </div>
+      </ScrollArea>
+
+      {/* ── Watchers footer ──────────────────────────────────────────── */}
+      <div className="p-4 border-t border-border/30 bg-background/20 shrink-0">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground flex items-center gap-2">
+              <Eye className="size-3" /> Watchers (
+              {ticket?.watchers?.length || 0})
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn(
+                'h-7 px-2 text-[10px] gap-1.5 transition-colors',
+                isWatching
+                  ? 'text-primary bg-primary/10 hover:bg-primary/20 hover:text-primary'
+                  : 'text-muted-foreground hover:bg-muted',
+              )}
+              onClick={onToggleWatcher}
+            >
+              {isWatching ? (
+                <>
+                  <EyeOff className="size-3" /> Stop watching
+                </>
+              ) : (
+                <>
+                  <Eye className="size-3" /> Watch ticket
+                </>
+              )}
+            </Button>
+          </div>
+
+          {ticket?.watchers && ticket.watchers.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {ticket.watchers.map((w) => (
+                <div
+                  key={w.id}
+                  className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-background border border-border/50 text-[10px]"
+                  title={w.user.name || w.user.email || undefined}
+                >
+                  <Avatar className="size-4 shrink-0">
+                    {w.user.image ? (
+                      <AvatarImage asChild src={w.user.image || undefined}>
+                        <Image
+                          src={w.user.image || ''}
+                          alt={w.user.name || ''}
+                          width={16}
+                          height={16}
+                          className="rounded-full object-cover"
+                        />
+                      </AvatarImage>
+                    ) : null}
+                    <AvatarFallback className="text-[8px]">
+                      {(w.user.name || 'U')[0]}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="max-w-[100px] truncate">
+                    {w.user.name || w.user.email?.split('@')[0] || 'Unknown'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,123 @@
+'use client';
+
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Textarea } from '@/components/ui/textarea';
+import { format } from 'date-fns';
+import { MessageSquare } from 'lucide-react';
+
+// ── Types ─────────────────────────────────────────────────────────────────
+
+interface Comment {
+  id: string;
+  content: string;
+  createdAt: string | Date;
+  author: {
+    id: string;
+    name?: string | null;
+    image?: string | null;
+  };
+}
+
+interface TicketCommentsProps {
+  comments: Comment[];
+  commentText: string;
+  setCommentText: (v: string) => void;
+  currentUserId?: string;
+  onAddComment: () => void;
+  onDeleteComment: (id: string) => void;
+}
+
+// ── Component ─────────────────────────────────────────────────────────────
+
+export function TicketComments({
+  comments,
+  commentText,
+  setCommentText,
+  currentUserId,
+  onAddComment,
+  onDeleteComment,
+}: TicketCommentsProps) {
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center gap-2">
+        <MessageSquare className="size-4 text-primary" />
+        <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          Comments
+        </h4>
+        {comments.length > 0 && (
+          <Badge
+            variant="secondary"
+            className="h-4 px-1.5 text-[10px] font-semibold rounded-full"
+          >
+            {comments.length}
+          </Badge>
+        )}
+      </div>
+
+      {/* Comment list */}
+      <ScrollArea className="h-[250px] pr-4">
+        <div className="space-y-4">
+          {comments.map((comment) => (
+            <div key={comment.id} className="flex gap-3 group">
+              <Avatar className="size-7 shrink-0 mt-0.5">
+                <AvatarImage src={comment.author.image || undefined} />
+                <AvatarFallback>{comment.author?.name?.[0]}</AvatarFallback>
+              </Avatar>
+
+              <div className="flex-1 space-y-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">
+                    {comment.author?.name}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-[10px] text-muted-foreground">
+                      {format(new Date(comment.createdAt), 'MMM d, h:mm a')}
+                    </span>
+                    {currentUserId === comment.author.id && (
+                      <button
+                        onClick={() => onDeleteComment(comment.id)}
+                        className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="text-sm text-foreground/70 p-3 rounded-lg bg-muted/50 border border-border/20 group-hover:border-primary/20 transition-colors">
+                  {comment.content}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </ScrollArea>
+
+      {/* Add comment */}
+      <div className="space-y-2">
+        <Textarea
+          placeholder="Add a comment… (⌘↵ to post)"
+          value={commentText}
+          onChange={(e) => setCommentText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onAddComment();
+          }}
+          className="bg-background/50 border-primary/10 min-h-[80px] focus:border-primary/30 resize-none text-sm"
+        />
+        <div className="flex justify-end">
+          <Button
+            onClick={onAddComment}
+            disabled={!commentText.trim()}
+            size="sm"
+            className="bg-primary hover:bg-primary/90 text-white text-xs h-8"
+          >
+            Post Comment
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

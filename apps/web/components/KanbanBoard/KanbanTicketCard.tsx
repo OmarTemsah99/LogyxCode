@@ -12,7 +12,13 @@ import {
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import {
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+} from '@/components/ui/avatar';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ticket = any;
@@ -169,7 +175,7 @@ export const KanbanTicketCard = ({
             </div>
           )}
           {ticket.assignees && ticket.assignees.length > 0 && (
-            <div className="flex -space-x-1.5 items-center">
+            <AvatarGroup className="-space-x-1.5 items-center" data-size="sm">
               {ticket.assignees
                 .slice(0, 3)
                 .map(
@@ -178,27 +184,24 @@ export const KanbanTicketCard = ({
                     name?: string | null;
                     image?: string | null;
                   }) => (
-                    <div
+                    <Avatar
                       key={assignee.id}
-                      className="relative z-10 hover:z-20 transition-all shrink-0"
+                      size="sm"
+                      className="ring-1 ring-black/5 dark:ring-white/10 z-10 hover:z-20 transition-all shrink-0"
                     >
-                      <Avatar className="size-[22px] border-2 border-background shadow-xs ring-1 ring-black/5 dark:ring-white/10">
-                        <AvatarImage src={assignee.image || undefined} />
-                        <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
-                          {getInitials(assignee.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                    </div>
+                      <AvatarImage src={assignee.image || undefined} />
+                      <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
+                        {getInitials(assignee.name)}
+                      </AvatarFallback>
+                    </Avatar>
                   ),
                 )}
               {ticket.assignees.length > 3 && (
-                <div className="relative z-10 shrink-0">
-                  <div className="size-[22px] rounded-full border-2 border-background shadow-xs ring-1 ring-black/5 dark:ring-white/10 bg-muted flex items-center justify-center text-[9px] font-medium text-muted-foreground">
-                    +{ticket.assignees.length - 3}
-                  </div>
-                </div>
+                <AvatarGroupCount className="size-[22px] text-[9px] ring-1 ring-black/5 dark:ring-white/10 z-10 shrink-0">
+                  +{ticket.assignees.length - 3}
+                </AvatarGroupCount>
               )}
-            </div>
+            </AvatarGroup>
           )}
         </div>
       </div>

@@ -17,6 +17,7 @@ import {
 import { NamingDialog } from './NamingDialog';
 import { toast } from 'sonner';
 import { useFokeraStore } from '@/store/useFokeraStore';
+import { Avatar, AvatarFallback, AvatarGroup } from '@/components/ui/avatar';
 
 const FokeraNode = ({
   data,
@@ -155,17 +156,20 @@ const FokeraNode = ({
 
       {/* Presence Badges */}
       {data.presence && data.presence.length > 0 && (
-        <div className="absolute -top-6 right-0 flex -space-x-2 overflow-hidden px-1">
+        <AvatarGroup className="absolute -top-6 right-0 overflow-hidden px-1" data-size="sm">
           {data.presence.map((u) => (
-            <div
+            <Avatar
               key={u.userId}
+              size="sm"
               title={u.name}
-              className="inline-flex items-center justify-center w-6 h-6 rounded-full border-2 border-background bg-[#6155f5] text-white text-[8px] font-bold shadow-lg transform hover:scale-110 transition-transform cursor-help"
+              className="bg-[#6155f5] text-white text-[8px] font-bold shadow-lg transform hover:scale-110 transition-transform cursor-help"
             >
-              {u.name.charAt(0).toUpperCase()}
-            </div>
+              <AvatarFallback className="bg-inherit text-inherit">
+                {u.name.charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
           ))}
-        </div>
+        </AvatarGroup>
       )}
 
       <NamingDialog
