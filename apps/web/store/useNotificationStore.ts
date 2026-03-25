@@ -11,6 +11,7 @@ export interface NotificationEvent {
   ticketTitle?: string;
   docId?: string;
   docName?: string;
+  description?: string;
   boardId?: string;
   actorId: string;
   actorName: string;

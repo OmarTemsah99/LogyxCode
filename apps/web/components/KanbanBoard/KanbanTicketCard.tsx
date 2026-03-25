@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { GetKanbanTicketsQuery } from '@/src/gql/graphql';
 import {
   Avatar,
   AvatarImage,
@@ -20,8 +21,7 @@ import {
   AvatarGroupCount,
 } from '@/components/ui/avatar';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Ticket = any;
+type Ticket = GetKanbanTicketsQuery['kanbanTickets'][number];
 
 interface KanbanTicketCardProps {
   ticket: Ticket;
@@ -176,26 +176,18 @@ export const KanbanTicketCard = ({
           )}
           {ticket.assignees && ticket.assignees.length > 0 && (
             <AvatarGroup className="-space-x-1.5 items-center" data-size="sm">
-              {ticket.assignees
-                .slice(0, 3)
-                .map(
-                  (assignee: {
-                    id: string;
-                    name?: string | null;
-                    image?: string | null;
-                  }) => (
-                    <Avatar
-                      key={assignee.id}
-                      size="sm"
-                      className="ring-1 ring-black/5 dark:ring-white/10 z-10 hover:z-20 transition-all shrink-0"
-                    >
-                      <AvatarImage src={assignee.image || undefined} />
-                      <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
-                        {getInitials(assignee.name)}
-                      </AvatarFallback>
-                    </Avatar>
-                  ),
-                )}
+              {ticket.assignees.slice(0, 3).map((assignee) => (
+                <Avatar
+                  key={assignee.id}
+                  size="sm"
+                  className="ring-1 ring-black/5 dark:ring-white/10 z-10 hover:z-20 transition-all shrink-0"
+                >
+                  <AvatarImage src={assignee.image || undefined} />
+                  <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
+                    {getInitials(assignee.name)}
+                  </AvatarFallback>
+                </Avatar>
+              ))}
               {ticket.assignees.length > 3 && (
                 <AvatarGroupCount className="size-[22px] text-[9px] ring-1 ring-black/5 dark:ring-white/10 z-10 shrink-0">
                   +{ticket.assignees.length - 3}

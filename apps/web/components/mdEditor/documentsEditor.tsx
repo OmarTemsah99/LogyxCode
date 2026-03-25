@@ -27,7 +27,14 @@ import {
   DocumentGraphDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
-import { Block, PartialBlock } from '@blocknote/core';
+import {
+  Block,
+  PartialBlock,
+  BlockNoteEditor,
+  DefaultBlockSchema,
+  DefaultInlineContentSchema,
+  DefaultStyleSchema,
+} from '@blocknote/core';
 import { FileText, Loader2, Save, Plus, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
@@ -163,6 +170,7 @@ const DocumentsEditor = ({
       const event = data.data?.documentUpdated;
       if (event && event.updatedBy !== session?.user?.id) {
         addEvent({
+          id: crypto.randomUUID(),
           type: 'document_update',
           message: `${event.updatedByName || 'A teammate'} updated a document`,
           description: event.documentName
@@ -171,7 +179,10 @@ const DocumentsEditor = ({
           docId: documentId,
           docName: event.documentName ?? docName,
           userId: event.updatedBy,
-          userName: event.updatedByName ?? undefined,
+          actorId: event.updatedBy,
+          actorName: event.updatedByName ?? 'A teammate',
+          read: false,
+          createdAt: new Date().toISOString(),
         });
       }
     },
@@ -373,8 +384,13 @@ const DocumentsEditor = ({
    * before any save, and after a page refresh.
    */
   const handleEditorReady = useCallback(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (editor: any) => {
+    (
+      editor: BlockNoteEditor<
+        DefaultBlockSchema,
+        DefaultInlineContentSchema,
+        DefaultStyleSchema
+      >,
+    ) => {
       if (!isDynamicReadOnly) {
         seedBaseline(editor.document as Block[]);
       }

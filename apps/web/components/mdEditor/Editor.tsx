@@ -9,11 +9,15 @@
 import { useEffect, useMemo } from 'react';
 import {
   Block,
+  DefaultBlockSchema,
+  DefaultInlineContentSchema,
+  DefaultStyleSchema,
   BlockNoteSchema,
   createCodeBlockSpec,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
   PartialBlock,
+  BlockNoteEditor,
 } from '@blocknote/core';
 import {
   SuggestionMenuController,
@@ -50,8 +54,13 @@ export interface EditorProps {
   editable?: boolean;
   projectId?: string;
   documentId?: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  onEditorReady?: (editor: any) => void;
+  onEditorReady?: (
+    editor: BlockNoteEditor<
+      DefaultBlockSchema,
+      DefaultInlineContentSchema,
+      DefaultStyleSchema
+    >,
+  ) => void;
 }
 
 /**
@@ -162,7 +171,13 @@ const Editor = ({
 
   useEffect(() => {
     if (editor && onEditorReady) {
-      onEditorReady(editor);
+      onEditorReady(
+        editor as unknown as BlockNoteEditor<
+          DefaultBlockSchema,
+          DefaultInlineContentSchema,
+          DefaultStyleSchema
+        >,
+      );
     }
   }, [editor, onEditorReady]);
 

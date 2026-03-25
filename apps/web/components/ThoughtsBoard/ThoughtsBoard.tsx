@@ -1125,6 +1125,7 @@ const ThoughtsBoardInner = ({
       const event = data.data?.documentUpdated;
       if (event && event.updatedBy !== session?.user?.id) {
         addEvent({
+          id: `board-upd-${Date.now()}`,
           type: 'board_update',
           message: 'Board Updated',
           description: event.updatedByName
@@ -1133,6 +1134,10 @@ const ThoughtsBoardInner = ({
           docId: boardData?.id,
           docName: event.documentName || 'Thoughts Board',
           userId: event.updatedBy,
+          actorId: event.updatedBy,
+          actorName: event.updatedByName || 'Unknown',
+          read: false,
+          createdAt: new Date().toISOString(),
         });
       }
     },

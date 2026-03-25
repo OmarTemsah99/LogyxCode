@@ -25,6 +25,8 @@ import {
   UpdateKanbanTicketDocument,
   TicketStatus,
   TicketPriority,
+  GetKanbanTicketsQuery,
+  MoveKanbanTicketMutation,
 } from '@/src/gql/graphql';
 import { Kanban, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -61,8 +63,7 @@ const COLUMNS: ColumnConfig[] = [
   },
 ];
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Ticket = any;
+type Ticket = GetKanbanTicketsQuery['kanbanTickets'][number];
 
 interface DialogState {
   open: boolean;
@@ -97,15 +98,44 @@ export const KanbanBoard = ({
   const [moveTicket] = useMutation(MoveKanbanTicketDocument, {
     refetchQueries,
     onCompleted: () => toast.success('Ticket moved'),
-    optimisticResponse: (vars) => ({
-      __typename: 'Mutation' as const,
-      moveKanbanTicket: {
-        __typename: 'KanbanTicket' as const,
-        ...tickets.find((t: Ticket) => t.id === vars.input.id),
-        status: vars.input.status as TicketStatus,
-        position: vars.input.position,
-      },
-    }),
+    optimisticResponse: (vars) => {
+      const ticket = tickets.find((t) => t.id === vars.input.id);
+      if (!ticket) {
+        throw new Error('Ticket not found for optimistic response');
+      }
+      return {
+        __typename: 'Mutation' as const,
+        moveKanbanTicket: {
+          __typename: 'KanbanTicket' as const,
+          id: ticket.id,
+          title: ticket.title,
+          status: vars.input.status as TicketStatus,
+          priority: ticket.priority,
+          position: vars.input.position,
+          assigneeIds: ticket.assigneeIds,
+          commentCount: ticket.commentCount,
+          attachmentCount: ticket.attachmentCount,
+          author: {
+            __typename: 'User' as const,
+            id: ticket.author.id,
+            name: ticket.author.name,
+            image: ticket.author.image,
+          },
+          assignees: (ticket.assignees || []).map(
+            (a: {
+              id: string;
+              name?: string | null;
+              image?: string | null;
+            }) => ({
+              __typename: 'User' as const,
+              id: a.id,
+              name: a.name,
+              image: a.image,
+            }),
+          ),
+        },
+      } as MoveKanbanTicketMutation;
+    },
   });
 
   const [updateTicket] = useMutation(UpdateKanbanTicketDocument, {
