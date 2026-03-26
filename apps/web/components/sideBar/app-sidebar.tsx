@@ -305,10 +305,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     refetchQueries: attachmentRefetch,
   });
 
-  const [reorderProjects] = useMutation(ReorderProjectsDocument);
+  const [reorderProjects] = useMutation(ReorderProjectsDocument, {
+    refetchQueries: [
+      {
+        query: GetMyProjectsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
+  });
 
   const handleReorder = async (projectIds: string[]) => {
     try {
+      if (!workspaceId) {
+        return;
+      }
+
       // Optimistic update
       apolloClient.writeQuery({
         query: GetMyProjectsDocument,
@@ -332,6 +343,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           },
         },
       });
+
+      // Update localStorage (Sync with ProjectsSection)
+      if (session?.user?.id && workspaceId) {
+        localStorage.setItem(
+          `projects-order-${session.user.id}-${workspaceId}`,
+          JSON.stringify(projectIds),
+        );
+      }
+
       toast.success('Projects reordered');
     } catch (err) {
       console.error('Failed to reorder projects:', err);
@@ -947,6 +967,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             onImportMarkdown={handleImportMarkdown}
             onReorder={handleReorder}
             SidebarSkeleton={SidebarSkeleton}
+            workspaceId={workspaceId ?? null}
+            userId={session?.user?.id ?? null}
           />
 
           <SidebarGroup>

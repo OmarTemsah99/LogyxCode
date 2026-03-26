@@ -1,6 +1,6 @@
 'use client';
 
-import * as React from 'react';
+import { useState, useEffect, RefObject, ComponentType } from 'react';
 import {
   LayoutGrid,
   MoreVertical,
@@ -18,7 +18,7 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  DragEndEvent,
+  DragOverEvent,
 } from '@dnd-kit/core';
 import {
   arrayMove,
@@ -69,21 +69,37 @@ interface ProjectsSectionProps {
   currentProjectId: string | null;
   projectsLoading: boolean;
   workspaceLoading: boolean;
-  creatingState: { type: 'project' | 'folder' | 'document'; parentId?: string } | null;
+  creatingState: {
+    type: 'project' | 'folder' | 'document';
+    parentId?: string;
+  } | null;
   editingState: { id: string; type: string } | null;
   mountTime: number;
-  projectCreateInputRef: React.RefObject<HTMLInputElement | null>;
-  projectRenameInputRef: React.RefObject<HTMLInputElement | null>;
+  workspaceId: string | null;
+  userId: string | null;
+  projectCreateInputRef: RefObject<HTMLInputElement | null>;
+  projectRenameInputRef: RefObject<HTMLInputElement | null>;
   onSelectProject: (id: string) => void;
-  onOpenCreateModal: (type: 'project' | 'folder' | 'document', parentId?: string) => void;
-  onOpenRenameModal: (id: string, name: string, type: 'project' | 'folder' | 'document' | 'attachment') => void;
-  onOpenDeleteModal: (id: string, name: string, type: 'project' | 'folder' | 'document' | 'attachment') => void;
+  onOpenCreateModal: (
+    type: 'project' | 'folder' | 'document',
+    parentId?: string,
+  ) => void;
+  onOpenRenameModal: (
+    id: string,
+    name: string,
+    type: 'project' | 'folder' | 'document' | 'attachment',
+  ) => void;
+  onOpenDeleteModal: (
+    id: string,
+    name: string,
+    type: 'project' | 'folder' | 'document' | 'attachment',
+  ) => void;
   onRename: (newName: string) => void;
   onCreate: (name: string) => void;
   onCancelEdit: () => void;
   onImportMarkdown: (parentId?: string) => void;
   onReorder: (projectIds: string[]) => void;
-  SidebarSkeleton: React.ComponentType;
+  SidebarSkeleton: ComponentType;
 }
 
 // ---------------------------------------------------------------------------
@@ -107,11 +123,22 @@ function SortableProjectItem({
   project: Project;
   currentProjectId: string | null;
   editingState: { id: string; type: string } | null;
-  projectRenameInputRef: React.RefObject<HTMLInputElement | null>;
+  projectRenameInputRef: RefObject<HTMLInputElement | null>;
   onSelectProject: (id: string) => void;
-  onOpenRenameModal: (id: string, name: string, type: 'project' | 'folder' | 'document' | 'attachment') => void;
-  onOpenCreateModal: (type: 'project' | 'folder' | 'document', parentId?: string) => void;
-  onOpenDeleteModal: (id: string, name: string, type: 'project' | 'folder' | 'document' | 'attachment') => void;
+  onOpenRenameModal: (
+    id: string,
+    name: string,
+    type: 'project' | 'folder' | 'document' | 'attachment',
+  ) => void;
+  onOpenCreateModal: (
+    type: 'project' | 'folder' | 'document',
+    parentId?: string,
+  ) => void;
+  onOpenDeleteModal: (
+    id: string,
+    name: string,
+    type: 'project' | 'folder' | 'document' | 'attachment',
+  ) => void;
   onRename: (newName: string) => void;
   onCancelEdit: () => void;
   onImportMarkdown: (parentId?: string) => void;
@@ -203,7 +230,9 @@ function SortableProjectItem({
             </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuItem
-                onClick={() => onOpenRenameModal(project.id, project.name, 'project')}
+                onClick={() =>
+                  onOpenRenameModal(project.id, project.name, 'project')
+                }
               >
                 <Pencil className="h-4 w-4 mr-2" />
                 Rename
@@ -222,7 +251,9 @@ function SortableProjectItem({
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
-                onClick={() => onOpenDeleteModal(project.id, project.name, 'project')}
+                onClick={() =>
+                  onOpenDeleteModal(project.id, project.name, 'project')
+                }
               >
                 <Trash2 className="h-4 w-4 mr-2" />
                 Delete
@@ -259,7 +290,39 @@ export function ProjectsSection({
   onImportMarkdown,
   onReorder,
   SidebarSkeleton,
+  workspaceId,
+  userId,
 }: ProjectsSectionProps) {
+  const [localProjects, setLocalProjects] = useState<Project[]>(projects);
+
+  // localStorage key format: projects-order-{userId}-{workspaceId}
+  const storageKey =
+    userId && workspaceId ? `projects-order-${userId}-${workspaceId}` : null;
+
+  useEffect(() => {
+    if (storageKey) {
+      const savedOrder = localStorage.getItem(storageKey);
+      if (savedOrder) {
+        try {
+          const orderIds = JSON.parse(savedOrder) as string[];
+          const sorted = [...projects].sort((a, b) => {
+            const indexA = orderIds.indexOf(a.id);
+            const indexB = orderIds.indexOf(b.id);
+            if (indexA === -1 && indexB === -1) return 0;
+            if (indexA === -1) return 1;
+            if (indexB === -1) return -1;
+            return indexA - indexB;
+          });
+          setLocalProjects(sorted);
+          return;
+        } catch (e) {
+          console.error('Failed to parse saved order', e);
+        }
+      }
+    }
+    setLocalProjects(projects);
+  }, [projects, storageKey]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -268,16 +331,35 @@ export function ProjectsSection({
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
-    })
+    }),
   );
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event;
     if (over && active.id !== over.id) {
-      const oldIndex = projects.findIndex((p) => p.id === active.id);
-      const newIndex = projects.findIndex((p) => p.id === over.id);
-      const newOrder = arrayMove(projects, oldIndex, newIndex).map((p) => p.id);
-      onReorder(newOrder);
+      const oldIndex = localProjects.findIndex((p) => p.id === active.id);
+      const newIndex = localProjects.findIndex((p) => p.id === over.id);
+
+      if (oldIndex !== -1 && newIndex !== -1) {
+        setLocalProjects((prev) => arrayMove(prev, oldIndex, newIndex));
+      }
+    }
+  };
+
+  const handleDragEnd = () => {
+    const currentOrderIds = projects.map((p) => p.id);
+    const localOrderIds = localProjects.map((p) => p.id);
+
+    const hasOrderChanged =
+      JSON.stringify(currentOrderIds) !== JSON.stringify(localOrderIds);
+
+    if (hasOrderChanged) {
+      // Update localStorage
+      if (storageKey) {
+        localStorage.setItem(storageKey, JSON.stringify(localOrderIds));
+      }
+
+      onReorder(localOrderIds);
     }
   };
 
@@ -342,13 +424,14 @@ export function ProjectsSection({
             <DndContext
               sensors={sensors}
               collisionDetection={closestCenter}
+              onDragOver={handleDragOver}
               onDragEnd={handleDragEnd}
             >
               <SortableContext
-                items={projects.map((p) => p.id)}
+                items={localProjects.map((p) => p.id)}
                 strategy={verticalListSortingStrategy}
               >
-                {projects.map((project) => (
+                {localProjects.map((project) => (
                   <SortableProjectItem
                     key={project.id}
                     project={project}

@@ -270,9 +270,9 @@ export function InvitationsDropdown() {
 
                   {!event.read && (
                     <Button
-                      variant="ghost"
+                      variant={'light'}
                       size="icon"
-                      className="h-7 w-7 rounded-full opacity-0 group-hover/event:opacity-100 hover:bg-green-500/20 transition-all text-green-400 shrink-0"
+                      className="h-7 w-7 rounded-full text-green-400 bg-green-500/10 hover:bg-green-500/20!"
                       onClick={async (e) => {
                         e.stopPropagation();
                         await markRead({ variables: { id: event.id } });

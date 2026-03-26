@@ -1,4 +1,12 @@
-import { Resolver, Query, Mutation, Args, Int, ResolveField, Parent } from '@nestjs/graphql';
+import {
+  Resolver,
+  Query,
+  Mutation,
+  Args,
+  Int,
+  ResolveField,
+  Parent,
+} from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
@@ -35,10 +43,11 @@ export class ProjectsResolver {
   @Query(() => [Project], { name: 'myProjects' })
   findMyProjects(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
+    @Session() session: UserSession,
   ) {
     return this.projectsService.projects({
       where: { organizationId: workspaceId },
-      orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
+      userId: session.user.id,
     });
   }
 
@@ -136,8 +145,23 @@ export class ProjectsResolver {
   @Mutation(() => Boolean)
   async reorderProjects(
     @Args('reorderProjectsInput') reorderProjectsInput: ReorderProjectsInput,
+    @Session() session: UserSession,
   ) {
-    return this.projectsService.reorderProjects(reorderProjectsInput.projects);
+    // We need the workspaceId/organizationId for the UserProjectOrder
+    // Usually it's in the input or we can derive it from one of the projects
+    // For now, let's assume the first project gives us the workspaceId if not provided
+    if (reorderProjectsInput.projects.length === 0) return true;
+
+    const firstProject = await this.projectsService.project({
+      id: reorderProjectsInput.projects[0].id,
+    });
+    if (!firstProject) return false;
+
+    return this.projectsService.reorderProjects(
+      reorderProjectsInput.projects,
+      session.user.id,
+      firstProject.organizationId,
+    );
   }
 
   @ResolveField(() => Int)

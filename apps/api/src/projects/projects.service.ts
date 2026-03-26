@@ -31,26 +31,59 @@ export class ProjectsService {
     take?: number;
     cursor?: Prisma.ProjectWhereUniqueInput;
     where?: Prisma.ProjectWhereInput;
-    orderBy?: Prisma.ProjectOrderByWithRelationInput | Prisma.ProjectOrderByWithRelationInput[];
+    orderBy?:
+      | Prisma.ProjectOrderByWithRelationInput
+      | Prisma.ProjectOrderByWithRelationInput[];
     includeDeleted?: boolean;
+    userId?: string;
   }): Promise<Project[]> {
     const {
       skip,
       take,
       cursor,
       where,
-      orderBy,
       includeDeleted = false,
+      userId,
     } = params;
+
+    const baseWhere = {
+      ...where,
+      ...(includeDeleted ? {} : { deletedAt: null }),
+    };
+
+    if (userId && where?.organizationId) {
+      // Fetch projects with user-specific order
+      return this.prisma.project
+        .findMany({
+          skip,
+          take,
+          cursor,
+          where: baseWhere,
+          include: {
+            userOrder: {
+              where: { userId },
+            },
+          },
+        })
+        .then((projects) => {
+          return (projects as any)
+            .map((p: any) => ({
+              ...p,
+              position: p.userOrder?.[0]?.position ?? p.position ?? 0,
+            }))
+            .sort((a: any, b: any) => {
+              if (a.position !== b.position) return a.position - b.position;
+              return (b.createdAt as any) - (a.createdAt as any);
+            });
+        });
+    }
+
     return this.prisma.project.findMany({
       skip,
       take,
       cursor,
-      where: {
-        ...where,
-        ...(includeDeleted ? {} : { deletedAt: null }),
-      },
-      orderBy,
+      where: baseWhere,
+      orderBy: params.orderBy || { createdAt: 'desc' },
     });
   }
 
@@ -139,12 +172,27 @@ export class ProjectsService {
     });
   }
 
-  async reorderProjects(projects: { id: string; position: number }[]): Promise<boolean> {
+  async reorderProjects(
+    projects: { id: string; position: number }[],
+    userId: string,
+    organizationId: string,
+  ): Promise<boolean> {
     await this.prisma.$transaction(
       projects.map((p) =>
-        this.prisma.project.update({
-          where: { id: p.id },
-          data: { position: p.position },
+        this.prisma.userProjectOrder.upsert({
+          where: {
+            userId_projectId: {
+              userId,
+              projectId: p.id,
+            },
+          },
+          update: { position: p.position },
+          create: {
+            userId,
+            projectId: p.id,
+            position: p.position,
+            organizationId,
+          },
         }),
       ),
     );

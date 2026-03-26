@@ -268,7 +268,7 @@ export type Mutation = {
   linkDocumentToTicket: Scalars['Boolean']['output'];
   linkFokeraToTicket: Scalars['Boolean']['output'];
   markAllNotificationsAsRead: Scalars['Boolean']['output'];
-  markNotificationAsRead: Notification;
+  markNotificationAsRead: Maybe<Notification>;
   moveDocument: Document;
   moveFolder: Folder;
   moveKanbanTicket: KanbanTicket;
@@ -1769,7 +1769,7 @@ export type MarkNotificationAsReadMutationVariables = Exact<{
 }>;
 
 
-export type MarkNotificationAsReadMutation = { __typename?: 'Mutation', markNotificationAsRead: { __typename?: 'Notification', id: string, read: boolean } };
+export type MarkNotificationAsReadMutation = { __typename?: 'Mutation', markNotificationAsRead: { __typename?: 'Notification', id: string, read: boolean } | null };
 
 export type MarkAllNotificationsAsReadMutationVariables = Exact<{
   userId: Scalars['ID']['input'];
