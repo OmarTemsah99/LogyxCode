@@ -212,10 +212,8 @@ export function InvitationsDropdown() {
                 <div className="flex items-start gap-3">
                   <div className="flex-1 flex flex-col gap-1.5">
                     {/* Format: User A {action} {Title} */}
-                    <p className="text-[13px] leading-snug text-white/90">
-                      <span className="font-semibold text-white">
-                        {event.actorName}
-                      </span>{' '}
+                    <p className="text-[13px] leading-snug">
+                      <span className="font-semibold ">{event.actorName}</span>{' '}
                       <span className="text-muted-foreground">
                         {event.message ||
                           `${event.action || 'performed an action'} ${event.ticketTitle || event.docName || 'Untitled Item'}`}
@@ -274,7 +272,7 @@ export function InvitationsDropdown() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 rounded-full opacity-0 group-hover/event:opacity-100 hover:bg-white/10 transition-all text-blue-400 shrink-0"
+                      className="h-7 w-7 rounded-full opacity-0 group-hover/event:opacity-100 hover:bg-green-500/20 transition-all text-green-400 shrink-0"
                       onClick={async (e) => {
                         e.stopPropagation();
                         await markRead({ variables: { id: event.id } });

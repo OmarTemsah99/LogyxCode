@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useEffect } from 'react';
 import {
   DndContext,
   DragEndEvent,
+  DragOverEvent,
   DragOverlay,
   DragStartEvent,
   PointerSensor,
@@ -14,6 +15,7 @@ import {
 import {
   SortableContext,
   verticalListSortingStrategy,
+  arrayMove,
 } from '@dnd-kit/sortable';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { toast } from 'sonner';
@@ -99,7 +101,7 @@ export const KanbanBoard = ({
     refetchQueries,
     onCompleted: () => toast.success('Ticket moved'),
     optimisticResponse: (vars) => {
-      const ticket = tickets.find((t) => t.id === vars.input.id);
+      const ticket = localTickets.find((t) => t.id === vars.input.id);
       if (!ticket) {
         throw new Error('Ticket not found for optimistic response');
       }
@@ -151,17 +153,25 @@ export const KanbanBoard = ({
   // ── State ──────────────────────────────────────────────────────────────
 
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [localTickets, setLocalTickets] = useState<Ticket[]>([]);
   const [dialogState, setDialogState] = useState<DialogState>({
     open: false,
     defaultStatus: TicketStatus.Todo,
   });
 
-  // ── Derived data ────────────────────────────────────────────────────────
+  // ── Sync local state ───────────────────────────────────────────────────
 
-  const tickets: Ticket[] = useMemo(
-    () => data?.kanbanTickets ?? [],
-    [data?.kanbanTickets],
-  );
+  useEffect(() => {
+    if (data?.kanbanTickets) {
+      // Sort initially by position
+      const sorted = [...data.kanbanTickets].sort(
+        (a, b) => a.position - b.position,
+      );
+      setLocalTickets(sorted);
+    }
+  }, [data?.kanbanTickets]);
+
+  // ── Derived data ────────────────────────────────────────────────────────
 
   const ticketsByStatus = useMemo(() => {
     const grouped: Record<TicketStatus, Ticket[]> = {
@@ -170,19 +180,18 @@ export const KanbanBoard = ({
       [TicketStatus.InReview]: [],
       [TicketStatus.Completed]: [],
     };
-    for (const ticket of tickets) {
+
+    for (const ticket of localTickets) {
       const s = ticket.status as TicketStatus;
       if (grouped[s]) grouped[s].push(ticket);
     }
-    for (const s of Object.keys(grouped) as TicketStatus[]) {
-      grouped[s].sort((a: Ticket, b: Ticket) => a.position - b.position);
-    }
+
     return grouped;
-  }, [tickets]);
+  }, [localTickets]);
 
   const activeTicket = useMemo(
-    () => tickets.find((t: Ticket) => t.id === activeId),
-    [tickets, activeId],
+    () => localTickets.find((t: Ticket) => t.id === activeId),
+    [localTickets, activeId],
   );
 
   // ── DnD ─────────────────────────────────────────────────────────────────
@@ -195,6 +204,60 @@ export const KanbanBoard = ({
     setActiveId(event.active.id as string);
   }, []);
 
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const { active, over } = event;
+      if (!over) return;
+
+      const activeId = active.id;
+      const overId = over.id;
+
+      if (activeId === overId) return;
+
+      const activeTicket = localTickets.find((t) => t.id === activeId);
+      const overTicket = localTickets.find((t) => t.id === overId);
+
+      if (!activeTicket) return;
+
+      const isOverAStatus = Object.values(TicketStatus).includes(
+        overId as TicketStatus,
+      );
+
+      setLocalTickets((prev) => {
+        const activeIndex = prev.findIndex((t) => t.id === activeId);
+
+        if (overTicket) {
+          if (activeTicket.status !== overTicket.status) {
+            const newTickets = [...prev];
+            newTickets[activeIndex] = {
+              ...activeTicket,
+              status: overTicket.status,
+            };
+            const overIndex = newTickets.findIndex((t) => t.id === overId);
+            return arrayMove(newTickets, activeIndex, overIndex);
+          } else {
+            const overIndex = prev.findIndex((t) => t.id === overId);
+            return arrayMove(prev, activeIndex, overIndex);
+          }
+        }
+
+        if (isOverAStatus) {
+          const overStatus = overId as TicketStatus;
+          if (activeTicket.status !== overStatus) {
+            const newTickets = [...prev];
+            newTickets[activeIndex] = { ...activeTicket, status: overStatus };
+            // When moving to an empty column, it just stays at the end of the list
+            // but changing status is enough for ticketsByStatus to catch it.
+            return newTickets;
+          }
+        }
+
+        return prev;
+      });
+    },
+    [localTickets],
+  );
+
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
       setActiveId(null);
@@ -202,27 +265,26 @@ export const KanbanBoard = ({
       if (!over) return;
 
       const ticketId = active.id as string;
-      const overId = over.id as string;
 
-      let targetStatus: TicketStatus;
-      let targetPosition: number;
+      const finalTicket = localTickets.find((t) => t.id === ticketId);
+      if (!finalTicket) return;
 
-      if (Object.values(TicketStatus).includes(overId as TicketStatus)) {
-        targetStatus = overId as TicketStatus;
-        targetPosition = ticketsByStatus[targetStatus].length;
-      } else {
-        const overTicket = tickets.find((t: Ticket) => t.id === overId);
-        if (!overTicket) return;
-        targetStatus = overTicket.status as TicketStatus;
-        targetPosition = overTicket.position;
-      }
+      const targetStatus = finalTicket.status as TicketStatus;
+      const statusTickets = localTickets.filter(
+        (t) => t.status === targetStatus,
+      );
+      const targetPosition = statusTickets.findIndex((t) => t.id === ticketId);
 
-      const activeTicketData = tickets.find((t: Ticket) => t.id === ticketId);
+      // Check if it actually moved relative to initial data
+      const initialTicket = data?.kanbanTickets.find(
+        (t: Ticket) => t.id === ticketId,
+      );
       if (
-        activeTicketData?.status === targetStatus &&
-        activeTicketData?.position === targetPosition
-      )
+        initialTicket?.status === targetStatus &&
+        initialTicket?.position === targetPosition
+      ) {
         return;
+      }
 
       try {
         await moveTicket({
@@ -237,9 +299,10 @@ export const KanbanBoard = ({
       } catch (err) {
         console.error('Failed to move ticket:', err);
         toast.error('Failed to move ticket');
+        if (data?.kanbanTickets) setLocalTickets(data.kanbanTickets);
       }
     },
-    [tickets, ticketsByStatus, moveTicket],
+    [localTickets, data?.kanbanTickets, moveTicket],
   );
 
   // ── Dialog handlers ──────────────────────────────────────────────────────
@@ -364,7 +427,7 @@ export const KanbanBoard = ({
           sensors={sensors}
           collisionDetection={closestCorners}
           onDragStart={handleDragStart}
-          onDragOver={() => {}}
+          onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
           <div className="kanban-board h-full">
@@ -410,7 +473,7 @@ export const KanbanBoard = ({
 
           <DragOverlay>
             {activeTicket ? (
-              <div className="kanban-drag-overlay">
+              <div className="kanban-drag-overlay shadow-2xl">
                 <KanbanTicketCard ticket={activeTicket} isOverlay />
               </div>
             ) : null}

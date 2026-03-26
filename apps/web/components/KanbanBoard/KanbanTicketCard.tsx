@@ -95,7 +95,7 @@ export const KanbanTicketCard = ({
       style={style}
       {...attributes}
       {...listeners}
-      className={`group relative cursor-grab overflow-hidden border-border/50 py-3 px-3.5 gap-2 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${isDragging ? 'opacity-50 rotate-3 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
+      className={`group relative cursor-grab overflow-hidden border-border/50 py-3 px-3.5 gap-2 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
       onClick={(e) => {
         if (isDragging) return;
         if ((e.target as HTMLElement).closest('[data-action-btn]')) return;
@@ -116,6 +116,15 @@ export const KanbanTicketCard = ({
       {/* Meta row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 flex-wrap">
+          {ticket.dueDate && (
+            <Badge
+              variant={isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'}
+              className="text-[11px] px-1.5 py-0 gap-1"
+            >
+              <Calendar className="size-2.5" />
+              {formatDueDate(ticket.dueDate)}
+            </Badge>
+          )}
           {ticket.commentCount > 0 && (
             <Badge
               variant="ghost"
@@ -132,15 +141,6 @@ export const KanbanTicketCard = ({
             >
               <Paperclip className="size-3" />
               {ticket.attachmentCount}
-            </Badge>
-          )}
-          {ticket.dueDate && (
-            <Badge
-              variant={isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'}
-              className="text-[11px] px-1.5 py-0 gap-1"
-            >
-              <Calendar className="size-2.5" />
-              {formatDueDate(ticket.dueDate)}
             </Badge>
           )}
         </div>
