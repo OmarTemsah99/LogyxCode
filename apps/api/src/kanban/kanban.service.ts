@@ -61,7 +61,7 @@ export class KanbanService {
 
       if (changeType === 'COMMENT_ADDED') {
         action = 'commented on';
-        message = `"${ticket.title}": ${user.name || user.email} added a comment`;
+        message = `"${ticket.title}": added a comment`;
       } else if (changeType === 'STATUS_CHANGED') {
         const status = metadata?.status || ticket.status;
         action = `moved to ${status}`;
@@ -168,37 +168,7 @@ export class KanbanService {
       },
     });
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: data.authorId },
-    });
-    const project = await this.prisma.project.findUnique({
-      where: { id: data.projectId },
-      select: { organizationId: true },
-    });
-
-    if (user && project) {
-      // Notify all workspace members
-      const members = await this.prisma.member.findMany({
-        where: { organizationId: project.organizationId },
-        select: { userId: true },
-      });
-
-      for (const member of members) {
-        if (member.userId === data.authorId) continue;
-        await this.notificationService.createNotification({
-          userId: member.userId,
-          actorId: data.authorId,
-          type: 'TICKET_CREATED',
-          projectId: data.projectId,
-          ticketId: ticket.id,
-          ticketTitle: ticket.title,
-          priority: ticket.priority,
-          action: 'created',
-          message: `New ticket: ${ticket.title}`,
-        });
-      }
-    }
-
+    // Real-time update and notifications for assignees/watchers
     await this.publishUpdate(
       ticket.id as string,
       data.authorId as string,

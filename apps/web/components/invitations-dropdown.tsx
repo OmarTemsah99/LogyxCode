@@ -153,38 +153,35 @@ export function InvitationsDropdown() {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="w-72 p-0 overflow-hidden rounded-xl border border-border/60 shadow-lg"
+        className="w-96 p-0 overflow-hidden rounded-xl border border-border/60 shadow-lg"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border/60 bg-muted/30">
-          <div className="flex items-center gap-2">
-            <Bell className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="text-sm font-medium">Notifications</span>
-          </div>
-          <div className="flex items-center gap-2">
-            {unreadEvents.length > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-[10px] hover:bg-white/5"
-                onClick={async () => {
-                  if (session?.user?.id) {
-                    await markAllRead({
-                      variables: { userId: session.user.id },
-                    });
-                    markAllAsRead();
-                  }
-                }}
-              >
-                Mark all as read
-              </Button>
-            )}
-            {(invitations.length > 0 || unreadEvents.length > 0) && (
-              <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full tabular-nums">
+        <div className="flex items-center justify-between px-3.5 py-3 border-b border-border/60">
+          <div className="flex items-center gap-2 min-w-0">
+            <Bell className="h-[15px] w-[15px] text-foreground shrink-0" />
+            <span className="text-[13px] font-medium">Notifications</span>
+            {invitations.length + unreadEvents.length > 0 && (
+              <span className="text-[11px] font-medium bg-primary/10 text-primary px-1.5 py-0.5 rounded-full leading-none">
                 {invitations.length + unreadEvents.length} active
               </span>
             )}
           </div>
+
+          {unreadEvents.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-[11px] font-medium text-primary hover:bg-primary/10 shrink-0"
+              onClick={async () => {
+                if (session?.user?.id) {
+                  await markAllRead({ variables: { userId: session.user.id } });
+                  markAllAsRead();
+                }
+              }}
+            >
+              Mark all read
+            </Button>
+          )}
         </div>
 
         {/* Body */}
@@ -220,10 +217,8 @@ export function InvitationsDropdown() {
                         {event.actorName}
                       </span>{' '}
                       <span className="text-muted-foreground">
-                        {event.action || 'performed an action'}
-                      </span>{' '}
-                      <span className="font-semibold text-white truncate inline-block max-w-[140px] align-bottom">
-                        {event.ticketTitle || event.docName || 'Untitled Item'}
+                        {event.message ||
+                          `${event.action || 'performed an action'} ${event.ticketTitle || event.docName || 'Untitled Item'}`}
                       </span>
                     </p>
 
@@ -231,18 +226,20 @@ export function InvitationsDropdown() {
                       {/* Badge + Priority */}
                       <span
                         className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[9px] font-bold border shadow-sm ${
-                          event.type.includes('TICKET')
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : event.type.includes('DOC')
-                              ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          event.type.includes('DOC')
+                            ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                            : event.type.includes('BOARD') ||
+                                event.type.includes('FOKERA')
+                              ? 'bg-primary/10 text-primary border-primary/20'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                         }`}
                       >
-                        {event.type.includes('TICKET')
-                          ? 'Ticket'
-                          : event.type.includes('DOC')
-                            ? 'Doc'
-                            : 'Board'}
+                        {event.type.includes('DOC')
+                          ? 'document'
+                          : event.type.includes('BOARD') ||
+                              event.type.includes('FOKERA')
+                            ? 'thoughtsBoard'
+                            : 'kanban'}
                         {event.priority && (
                           <>
                             <span className="mx-1 h-2 w-px bg-white/20" />

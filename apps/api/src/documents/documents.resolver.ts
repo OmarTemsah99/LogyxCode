@@ -103,7 +103,7 @@ export class DocumentsResolver {
 
     const updatedDocument = await this.documentsService.updateDocument({
       where: { id: updateDocumentInput.id },
-      data: updateDocumentInput,
+      data: { ...updateDocumentInput, updatedBy: session.user.id },
     });
 
     if (updateDocumentInput.content) {
@@ -234,7 +234,7 @@ export class DocumentsResolver {
   ) {
     await this.assertCanEditDocument(id, session.user.id);
 
-    return this.documentsService.deleteDocument({ id });
+    return this.documentsService.deleteDocument({ id }, session.user.id);
   }
 
   @UseGuards(AuthGuard)
@@ -245,7 +245,7 @@ export class DocumentsResolver {
   ) {
     await this.assertCanEditDocument(id, session.user.id);
 
-    return this.documentsService.restoreDocument({ id });
+    return this.documentsService.restoreDocument({ id }, session.user.id);
   }
 
   @UseGuards(AuthGuard, WorkspaceGuard)

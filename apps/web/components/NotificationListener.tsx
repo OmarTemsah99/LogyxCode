@@ -51,12 +51,9 @@ export function NotificationListener() {
             | undefined,
         } as NotificationEvent);
 
-        toast.info(
-          `${notification.action} ${notification.ticketTitle || notification.docName || ''}`,
-          {
-            description: `By ${notification.actorName}`,
-          },
-        );
+        toast.info(notification.message || 'Notification received', {
+          description: `By ${notification.actorName}`,
+        });
       }
     },
   });

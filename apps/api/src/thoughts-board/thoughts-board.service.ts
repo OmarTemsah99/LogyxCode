@@ -289,7 +289,7 @@ export class ThoughtsBoardService {
           projectId: updatedBoard.projectId,
           boardId: updatedBoard.id,
           action: 'updated',
-          message: `Thoughts board updated in project`,
+          message: `updated thoughts board`,
         });
       }
     }

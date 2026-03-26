@@ -82,7 +82,11 @@ export class FokeraResolver {
     @Args('name', { type: () => String }) name: string,
     @Session() session: UserSession,
   ) {
-    const fokera = await this.fokeraService.updateFokeraName(id, name);
+    const fokera = await this.fokeraService.updateFokeraName(
+      id,
+      name,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {
@@ -103,7 +107,11 @@ export class FokeraResolver {
     @Args('content', { type: () => GraphQLJSON }) content: any,
     @Session() session: UserSession,
   ) {
-    const fokera = await this.fokeraService.updateFokeraContent(id, content);
+    const fokera = await this.fokeraService.updateFokeraContent(
+      id,
+      content,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {

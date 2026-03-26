@@ -93,33 +93,12 @@ export class DocumentsService {
       },
     });
 
-    // Notify workspace members
-    const project = await this.prisma.project.findUnique({
-      where: { id: doc.projectId },
-      select: { organizationId: true },
-    });
-
-    if (project) {
-      const members = await this.prisma.member.findMany({
-        where: { organizationId: project.organizationId },
-        select: { userId: true },
-      });
-
-      for (const member of members) {
-        if (member.userId === doc.authorId) continue;
-        await this.notificationService.createNotification({
-          userId: member.userId,
-          actorId: doc.authorId,
-          type: 'DOC_CREATED',
-          projectId: doc.projectId,
-          docId: doc.id,
-          docName: doc.name,
-          action: 'created',
-          message: `New document: ${doc.name}`,
-        });
-      }
-    }
-
+    await this.notifyDocumentMembers(
+      doc,
+      doc.authorId,
+      'DOC_CREATED',
+      `created ${doc.name}`,
+    );
     return doc;
   }
 
@@ -169,34 +148,14 @@ export class DocumentsService {
       },
     });
 
-    // Notify on metadata update (rename, etc.)
     const actorId = (data.updatedBy as string) || (data.authorId as string);
     if (actorId && updatedDoc) {
-      const project = await this.prisma.project.findUnique({
-        where: { id: updatedDoc.projectId },
-        select: { organizationId: true },
-      });
-
-      if (project) {
-        const members = await this.prisma.member.findMany({
-          where: { organizationId: project.organizationId },
-          select: { userId: true },
-        });
-
-        for (const member of members) {
-          if (member.userId === actorId) continue;
-          await this.notificationService.createNotification({
-            userId: member.userId,
-            actorId,
-            type: 'DOC_UPDATED',
-            projectId: updatedDoc.projectId,
-            docId: updatedDoc.id,
-            docName: updatedDoc.name,
-            action: 'updated',
-            message: `Document updated: ${updatedDoc.name}`,
-          });
-        }
-      }
+      await this.notifyDocumentMembers(
+        updatedDoc,
+        actorId,
+        'DOC_UPDATED',
+        `updated ${updatedDoc.name}`,
+      );
     }
 
     return updatedDoc;
@@ -214,7 +173,7 @@ export class DocumentsService {
     changes: any[],
     userId: string,
   ): Promise<Document> {
-    return this.prisma.$transaction(async (tx) => {
+    const updatedDoc = await this.prisma.$transaction(async (tx) => {
       // 1. Lock document
       const docs = await tx.$queryRaw<
         Document[]
@@ -238,36 +197,25 @@ export class DocumentsService {
         });
       }
 
-      const currentBlocks: any[] = Array.isArray(dbDoc.content)
-        ? [...dbDoc.content]
-        : [];
-
-      const orphans: string[] = [];
-      const operationsToCreate: Prisma.DocumentOperationCreateManyInput[] = [];
+      // 3. Collect operation logs
+      const operationsToCreate: any[] = [];
+      const currentBlocks = [...(dbDoc.content as any[])];
 
       for (const change of changes) {
-        const id = change.id as string;
-        const idx = currentBlocks.findIndex((b: any) => b.id === id);
+        const id = change.id;
+        const idx = currentBlocks.findIndex((b) => b.id === id);
 
         if (idx === -1) {
-          const pastOp = await tx.documentOperation.findFirst({
-            where: { docId, blockId: id },
-          });
-
-          if (pastOp) {
-            orphans.push(id);
-          } else {
-            if (!change._deleted) {
-              currentBlocks.push(change);
-              operationsToCreate.push({
-                docId,
-                blockId: id,
-                userId,
-                opType: 'insert',
-                beforeData: Prisma.DbNull,
-                afterData: change,
-              });
-            }
+          if (!change._deleted) {
+            currentBlocks.push(change);
+            operationsToCreate.push({
+              docId,
+              blockId: id,
+              userId,
+              opType: 'create',
+              beforeData: Prisma.DbNull,
+              afterData: change,
+            });
           }
         } else {
           const beforeData = currentBlocks[idx];
@@ -295,18 +243,6 @@ export class DocumentsService {
         }
       }
 
-      if (orphans.length > 0) {
-        throw new GraphQLError('Orphan blocks detected', {
-          extensions: {
-            code: 'UNPROCESSABLE_ENTITY',
-            response: {
-              error: 'BLOCK_DELETED',
-              orphans,
-            },
-          },
-        });
-      }
-
       // No changes, just return doc
       if (operationsToCreate.length === 0) return dbDoc;
 
@@ -323,7 +259,7 @@ export class DocumentsService {
       });
 
       // Update document
-      const updatedDoc = await tx.document.update({
+      return tx.document.update({
         where: { id: docId },
         data: {
           content: currentBlocks,
@@ -332,32 +268,78 @@ export class DocumentsService {
         },
         include: { author: true },
       });
-
-      return updatedDoc;
     });
+
+    // Notify workspace members (throttled conceptually by checking recent notifications)
+    // For now, we'll create a notification if one doesn't exist for this user/doc within the last 1 minute.
+    const oneMinuteAgo = new Date(Date.now() - 60 * 1000);
+    const existingNotification = await this.prisma.notification.findFirst({
+      where: {
+        userId: { not: userId },
+        actorId: userId,
+        docId: docId,
+        type: 'DOC_UPDATED',
+        createdAt: { gte: oneMinuteAgo },
+      },
+    });
+
+    if (!existingNotification) {
+      await this.notifyDocumentMembers(
+        updatedDoc,
+        userId,
+        'DOC_UPDATED',
+        `updated ${updatedDoc.name}`,
+      );
+    }
+
+    return updatedDoc;
   }
 
   async deleteDocument(
     where: Prisma.DocumentWhereUniqueInput,
+    userId?: string,
   ): Promise<Document> {
-    return this.prisma.document.update({
+    const doc = await this.prisma.document.update({
       where,
       data: {
         deletedAt: new Date(),
       },
     });
+
+    if (userId) {
+      await this.notifyDocumentMembers(
+        doc,
+        userId,
+        'DOC_UPDATED',
+        `deleted ${doc.name}`,
+      );
+    }
+
+    return doc;
   }
 
   // TODO: make it for admins only (before release)
   async restoreDocument(
     where: Prisma.DocumentWhereUniqueInput,
+    userId?: string,
   ): Promise<Document> {
-    return this.prisma.document.update({
+    const doc = await this.prisma.document.update({
       where,
       data: {
         deletedAt: null,
       },
     });
+
+    if (userId) {
+      await this.notifyDocumentMembers(
+        doc,
+        userId,
+        'DOC_UPDATED',
+        `restored ${doc.name}`,
+      );
+    }
+
+    return doc;
   }
 
   // Fetch soft-deleted docs scoped to a workspace
@@ -545,5 +527,38 @@ export class DocumentsService {
       where: { shareToken, isPublic: true, deletedAt: null },
       include: { author: true },
     });
+  }
+
+  private async notifyDocumentMembers(
+    doc: Document,
+    actorId: string,
+    type: string,
+    message: string,
+  ) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: doc.projectId },
+      select: { organizationId: true },
+    });
+
+    if (project) {
+      const members = await this.prisma.member.findMany({
+        where: { organizationId: project.organizationId },
+        select: { userId: true },
+      });
+
+      for (const member of members) {
+        if (member.userId === actorId) continue;
+        await this.notificationService.createNotification({
+          userId: member.userId,
+          actorId,
+          type,
+          projectId: doc.projectId,
+          docId: doc.id,
+          docName: doc.name,
+          action: 'updated',
+          message,
+        });
+      }
+    }
   }
 }

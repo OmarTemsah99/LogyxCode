@@ -3,12 +3,14 @@ import { PrismaService } from '../prisma.service.js';
 import { Fokera } from '@prisma/client';
 import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
 import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
+import { NotificationService } from '../notifications/notifications.service.js';
 
 @Injectable()
 export class FokeraService {
   constructor(
     private prisma: PrismaService,
     private thoughtsBoardService: ThoughtsBoardService,
+    private notificationService: NotificationService,
   ) {}
 
   async fokeras(params: {
@@ -40,18 +42,38 @@ export class FokeraService {
     });
   }
 
-  async updateFokeraContent(id: string, content: any): Promise<Fokera> {
-    return this.prisma.fokera.update({
+  async updateFokeraContent(
+    id: string,
+    content: any,
+    actorId?: string,
+  ): Promise<Fokera> {
+    const fokera = await this.prisma.fokera.update({
       where: { id },
       data: { content },
     });
+
+    if (actorId) {
+      await this.notifyBoardChange(fokera, actorId);
+    }
+
+    return fokera;
   }
 
-  async updateFokeraName(id: string, name: string): Promise<Fokera> {
-    return this.prisma.fokera.update({
+  async updateFokeraName(
+    id: string,
+    name: string,
+    actorId?: string,
+  ): Promise<Fokera> {
+    const fokera = await this.prisma.fokera.update({
       where: { id },
       data: { name },
     });
+
+    if (actorId) {
+      await this.notifyBoardChange(fokera, actorId);
+    }
+
+    return fokera;
   }
 
   async updateFokeraPosition(
@@ -136,5 +158,36 @@ export class FokeraService {
 
       return true;
     });
+  }
+
+  private async notifyBoardChange(fokera: Fokera, actorId: string) {
+    const board = await this.prisma.thoughtsBoard.findUnique({
+      where: { id: fokera.thoughtsBoardId },
+      select: {
+        projectId: true,
+        project: { select: { organizationId: true } },
+      },
+    });
+
+    if (board?.projectId && board.project) {
+      const members = await this.prisma.member.findMany({
+        where: { organizationId: board.project.organizationId },
+        select: { userId: true },
+      });
+
+      for (const member of members) {
+        if (member.userId === actorId) continue;
+        await this.notificationService.createNotification({
+          userId: member.userId,
+          actorId,
+          type: 'FOKERA_UPDATED',
+          projectId: board.projectId,
+          boardId: fokera.thoughtsBoardId,
+          action: 'updated',
+          message: `updated ${fokera.name || 'a node'} in team thoughts`,
+          metadata: { fokeraName: fokera.name },
+        });
+      }
+    }
   }
 }

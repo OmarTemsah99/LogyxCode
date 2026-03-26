@@ -18,15 +18,14 @@ import { extractDocumentLinks } from '@/lib/extract-document-links';
 import {
   CreateDocumentDocument,
   GetDocumentDocument,
-  RenameDocumentDocument,
   SyncDocumentLinksDocument,
-  DocumentUpdatedDocument,
+  RenameDocumentDocument,
   GetWorkspaceMembersDocument,
   DocumentBacklinksDocument,
   DocumentOutgoingLinksDocument,
   DocumentGraphDocument,
 } from '@/src/gql/graphql';
-import { useMutation, useQuery, useSubscription } from '@apollo/client/react';
+import { useMutation, useQuery } from '@apollo/client/react';
 import {
   Block,
   PartialBlock,
@@ -42,7 +41,6 @@ import DynamicEditor from './DynamicEditor';
 import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
-import { useNotificationStore } from '@/store/useNotificationStore';
 import { usePresence } from '@/hooks/usePresence';
 
 /**
@@ -93,7 +91,6 @@ const DocumentsEditor = ({
   const setActiveDocumentName = useActiveDocumentStore(
     (s) => s.setActiveDocumentName,
   );
-  const addEvent = useNotificationStore((s) => s.addEvent);
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();
 
@@ -161,32 +158,6 @@ const DocumentsEditor = ({
     currentMember?.role === 'member' &&
     selectedDocument &&
     selectedDocument.authorId !== session?.user?.id;
-
-  // Live Collaboration Subscription
-  useSubscription(DocumentUpdatedDocument, {
-    variables: { documentId: documentId ?? '' },
-    skip: !documentId || !session?.user?.id,
-    onData: ({ data }) => {
-      const event = data.data?.documentUpdated;
-      if (event && event.updatedBy !== session?.user?.id) {
-        addEvent({
-          id: crypto.randomUUID(),
-          type: 'document_update',
-          message: `${event.updatedByName || 'A teammate'} updated a document`,
-          description: event.documentName
-            ? `Changes made to "${event.documentName}"`
-            : `A teammate updated this document.`,
-          docId: documentId,
-          docName: event.documentName ?? docName,
-          userId: event.updatedBy,
-          actorId: event.updatedBy,
-          actorName: event.updatedByName ?? 'A teammate',
-          read: false,
-          createdAt: new Date().toISOString(),
-        });
-      }
-    },
-  });
 
   /**
    * Effect: Load editor width from localStorage on mount.
