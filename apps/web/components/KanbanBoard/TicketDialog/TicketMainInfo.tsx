@@ -439,6 +439,11 @@ export function TicketMainInfo({
                     onSelect={(date) =>
                       field.onChange(date ? format(date, 'yyyy-MM-dd') : '')
                     }
+                    disabled={(date) => {
+                      const today = new Date();
+                      today.setHours(0, 0, 0, 0);
+                      return date < today;
+                    }}
                   />
                 </PopoverContent>
               </Popover>

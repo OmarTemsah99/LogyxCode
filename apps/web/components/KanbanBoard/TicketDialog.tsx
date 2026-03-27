@@ -283,6 +283,7 @@ export const TicketDialog = ({
           id: ticket.id,
           dueDate: values.dueDate ? new Date(values.dueDate) : undefined,
         });
+        reset(values);
         onSaved?.();
         refetch();
       }

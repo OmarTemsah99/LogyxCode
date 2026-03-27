@@ -23,7 +23,16 @@ export const ticketDialogSchema = z.object({
   /** IDs of users assigned to the ticket */
   assigneeIds: z.array(z.string()).optional(),
   /** The due date of the ticket in YYYY-MM-DD format */
-  dueDate: z.string().optional(),
+  dueDate: z
+    .string()
+    .optional()
+    .refine((val) => {
+      if (!val) return true;
+      const date = new Date(val + 'T00:00:00');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return date >= today;
+    }, 'Due date cannot be in the past.'),
 });
 
 /**

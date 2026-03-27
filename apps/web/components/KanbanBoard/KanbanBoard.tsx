@@ -89,7 +89,7 @@ export const KanbanBoard = ({
   projectId: string;
   onClose?: () => void;
 }) => {
-  const { data, loading, refetch } = useQuery(GetKanbanTicketsDocument, {
+  const { data, loading } = useQuery(GetKanbanTicketsDocument, {
     variables: { projectId },
     skip: !projectId,
   });
@@ -193,6 +193,31 @@ export const KanbanBoard = ({
 
   const [updateTicket] = useMutation(UpdateKanbanTicketDocument, {
     onCompleted: () => toast.success('Ticket updated'),
+    optimisticResponse: (vars) => {
+      const ticket = localTickets.find((t) => t.id === vars.input.id);
+      if (!ticket) {
+        throw new Error('Ticket not found for optimistic response');
+      }
+      return {
+        __typename: 'Mutation' as const,
+        updateKanbanTicket: {
+          __typename: 'KanbanTicket' as const,
+          ...ticket,
+          title: vars.input.title ?? ticket.title,
+          description:
+            vars.input.description !== undefined
+              ? vars.input.description
+              : ticket.description,
+          status: (vars.input.status as TicketStatus) ?? ticket.status,
+          priority: (vars.input.priority as TicketPriority) ?? ticket.priority,
+          dueDate: vars.input.dueDate
+            ? new Date(vars.input.dueDate)
+            : ticket.dueDate,
+          assigneeIds: vars.input.assigneeIds ?? ticket.assigneeIds,
+          updatedAt: new Date(),
+        },
+      };
+    },
   });
 
   const [deleteTicket] = useMutation(DeleteKanbanTicketDocument, {
@@ -571,7 +596,7 @@ export const KanbanBoard = ({
         projectId={projectId}
         defaultStatus={dialogState.defaultStatus}
         onClose={closeDialog}
-        onSaved={() => refetch()}
+        onSaved={() => {}}
         onCreate={handleCreate}
         onUpdate={handleUpdate}
       />
