@@ -36,7 +36,9 @@ import './KanbanBoard.css';
 import { KanbanColumn } from './KanbanColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
 import { TicketDialog } from './TicketDialog';
+import { getStatusColor } from './TicketDialog/ticket-dialog.types';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
+import { useSession } from '@/lib/auth-client';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -47,7 +49,11 @@ interface ColumnConfig {
 }
 
 const COLUMNS: ColumnConfig[] = [
-  { id: TicketStatus.Todo, label: 'Todo', statusClass: 'status-todo' },
+  {
+    id: TicketStatus.Todo,
+    label: 'Todo',
+    statusClass: 'status-todo',
+  },
   {
     id: TicketStatus.InProgress,
     label: 'In Progress',
@@ -88,17 +94,62 @@ export const KanbanBoard = ({
     skip: !projectId,
   });
 
-  const refetchQueries = [
-    { query: GetKanbanTicketsDocument, variables: { projectId } },
-  ];
+  const { data: sessionData } = useSession();
 
   const [createTicket] = useMutation(CreateKanbanTicketDocument, {
-    refetchQueries,
+    // refetchQueries,
+    update: (cache, { data: mutationData }) => {
+      const newTicket = mutationData?.createKanbanTicket;
+      if (!newTicket) return;
+
+      const existingData = cache.readQuery<GetKanbanTicketsQuery>({
+        query: GetKanbanTicketsDocument,
+        variables: { projectId },
+      });
+
+      if (existingData) {
+        cache.writeQuery({
+          query: GetKanbanTicketsDocument,
+          variables: { projectId },
+          data: {
+            ...existingData,
+            kanbanTickets: [...existingData.kanbanTickets, newTicket],
+          },
+        });
+      }
+    },
+    optimisticResponse: (vars) => ({
+      __typename: 'Mutation' as const,
+      createKanbanTicket: {
+        __typename: 'KanbanTicket' as const,
+        id: `temp-${Date.now()}`,
+        title: vars.input.title,
+        description: vars.input.description || null,
+        status: TicketStatus.Todo,
+        priority: vars.input.priority || TicketPriority.Medium,
+        position: 0,
+        projectId: vars.input.projectId,
+        dueDate: vars.input.dueDate ? new Date(vars.input.dueDate) : null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        authorId: sessionData?.user?.id || '',
+        assigneeIds: vars.input.assigneeIds || [],
+        commentCount: 0,
+        attachmentCount: 0,
+        author: {
+          __typename: 'User' as const,
+          id: sessionData?.user?.id || '',
+          name: sessionData?.user?.name || 'You',
+          email: sessionData?.user?.email || '',
+          image: sessionData?.user?.image || null,
+        },
+        assignees: [],
+      },
+    }),
     onCompleted: () => toast.success('Ticket created'),
   });
 
   const [moveTicket] = useMutation(MoveKanbanTicketDocument, {
-    refetchQueries,
     onCompleted: () => toast.success('Ticket moved'),
     optimisticResponse: (vars) => {
       const ticket = localTickets.find((t) => t.id === vars.input.id);
@@ -141,13 +192,39 @@ export const KanbanBoard = ({
   });
 
   const [updateTicket] = useMutation(UpdateKanbanTicketDocument, {
-    refetchQueries,
     onCompleted: () => toast.success('Ticket updated'),
   });
 
   const [deleteTicket] = useMutation(DeleteKanbanTicketDocument, {
-    refetchQueries,
-    onCompleted: () => toast.success('Ticket deleted'),
+    update: (cache, { data: mutationData }, { variables }) => {
+      const success = mutationData?.deleteKanbanTicket;
+      if (!success) return;
+
+      const deletedId = variables?.id;
+      if (!deletedId) return;
+
+      const existingData = cache.readQuery<GetKanbanTicketsQuery>({
+        query: GetKanbanTicketsDocument,
+        variables: { projectId },
+      });
+
+      if (existingData) {
+        cache.writeQuery({
+          query: GetKanbanTicketsDocument,
+          variables: { projectId },
+          data: {
+            ...existingData,
+            kanbanTickets: existingData.kanbanTickets.filter(
+              (t) => t.id !== deletedId,
+            ),
+          },
+        });
+      }
+    },
+    onCompleted: () => {
+      toast.success('Ticket deleted');
+      setDialogState((prev) => ({ ...prev, open: false }));
+    },
   });
 
   // ── State ──────────────────────────────────────────────────────────────
@@ -441,6 +518,7 @@ export const KanbanBoard = ({
                   status={col.id}
                   label={col.label}
                   statusClass={col.statusClass}
+                  color={getStatusColor(col.id)}
                   count={columnTickets.length}
                   ticketIds={columnTickets.map((t: Ticket) => t.id)}
                   onAddTicket={() => openCreate(col.id)}

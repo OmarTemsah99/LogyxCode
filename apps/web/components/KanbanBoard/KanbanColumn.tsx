@@ -12,6 +12,7 @@ interface KanbanColumnProps {
   status: TicketStatus;
   label: string;
   statusClass: string;
+  color?: string;
   count: number;
   ticketIds: string[];
   onAddTicket: () => void;
@@ -22,6 +23,7 @@ export const KanbanColumn = ({
   status,
   label,
   statusClass,
+  color,
   count,
   ticketIds,
   onAddTicket,
@@ -75,6 +77,7 @@ export const KanbanColumn = ({
         <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
           <span
             className={cn('kanban-status-dot size-2 rounded-full', statusClass)}
+            style={{ backgroundColor: color }}
           />
           {label}
           <Badge

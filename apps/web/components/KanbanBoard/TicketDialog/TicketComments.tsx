@@ -21,17 +21,29 @@ interface Comment {
   };
 }
 
+/**
+ * Props for the TicketComments component.
+ */
 interface TicketCommentsProps {
+  /** List of comments to display */
   comments: Comment[];
+  /** Current text in the comment input field */
   commentText: string;
+  /** Callback to update the comment input field text */
   setCommentText: (v: string) => void;
+  /** ID of the currently logged-in user (for delete permission) */
   currentUserId?: string;
+  /** Callback to submit a new comment */
   onAddComment: () => void;
+  /** Callback to delete a comment by ID */
   onDeleteComment: (id: string) => void;
 }
 
-// ── Component ─────────────────────────────────────────────────────────────
-
+/**
+ * TicketComments renders a list of comments and an input field for adding new ones.
+ *
+ * @param props - See {@link TicketCommentsProps}
+ */
 export function TicketComments({
   comments,
   commentText,

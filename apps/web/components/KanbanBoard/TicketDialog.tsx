@@ -37,19 +37,30 @@ import {
   useSubscription,
 } from '@apollo/client/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { FormProvider, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 
 import {
   PRIORITY_OPTIONS,
   TicketDialogProps,
 } from './TicketDialog/ticket-dialog.types';
+import {
+  ticketDialogSchema,
+  type TicketDialogValues,
+} from './TicketDialog/ticket-dialog.schema';
 import { TicketMainInfo } from './TicketDialog/TicketMainInfo';
 import { TicketComments } from './TicketDialog/TicketComments';
 import { TicketSidebar } from './TicketDialog/TicketSidebar';
 
-// ── Component ─────────────────────────────────────────────────────────────
-
+/**
+ * TicketDialog handles both ticket creation and editing within the Kanban board.
+ * It manages full-stack validation using Zod and react-hook-form, and coordinates
+ * interactions with the Apollo cache for real-time updates.
+ *
+ * @param props - See {@link TicketDialogProps}
+ */
 export const TicketDialog = ({
   open,
   ticketId,
@@ -67,6 +78,26 @@ export const TicketDialog = ({
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  // ── Form configuration ───────────────────────────────────────────────
+  const form = useForm<TicketDialogValues>({
+    resolver: zodResolver(ticketDialogSchema),
+    mode: 'onBlur',
+    defaultValues: {
+      title: '',
+      description: '',
+      status: defaultStatus,
+      priority: TicketPriority.Medium,
+      assigneeIds: [],
+      dueDate: '',
+    },
+  });
+
+  const {
+    reset,
+    handleSubmit,
+    formState: { isDirty },
+  } = form;
+
   // ── UI state ─────────────────────────────────────────────────────────
   const [commentText, setCommentText] = useState('');
   const [isLinkingOpen, setIsLinkingOpen] = useState(false);
@@ -74,16 +105,6 @@ export const TicketDialog = ({
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // ── Form fields ───────────────────────────────────────────────────────
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState<TicketPriority>(
-    TicketPriority.Medium,
-  );
-  const [status, setStatus] = useState<TicketStatus>(defaultStatus);
-  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
-  const [dueDate, setDueDate] = useState('');
 
   // ── Queries ───────────────────────────────────────────────────────────
 
@@ -202,79 +223,65 @@ export const TicketDialog = ({
   const ticket = data?.kanbanTicket;
   const members = membersData?.workspaceMembers ?? [];
 
+  const priorityValue = form.watch('priority');
   const activePriorityColor =
-    PRIORITY_OPTIONS.find((p) => p.value === priority)?.color ?? '#f59e0b';
-
-  const isDirty =
-    !isCreateMode &&
-    !!ticket &&
-    (title.trim() !== (ticket.title || '') ||
-      description.trim() !==
-        (typeof ticket.description === 'string' ? ticket.description : '') ||
-      priority !== (ticket.priority || TicketPriority.Medium) ||
-      status !== (ticket.status || TicketStatus.Todo) ||
-      JSON.stringify(assigneeIds.sort()) !==
-        JSON.stringify((ticket.assignees?.map((a) => a.id) || []).sort()) ||
-      dueDate !==
-        (ticket.dueDate
-          ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
-          : ''));
+    PRIORITY_OPTIONS.find((p) => p.value === priorityValue)?.color ?? '#f59e0b';
 
   // ── Effects ───────────────────────────────────────────────────────────
 
-  const populateFromTicket = useCallback((t: NonNullable<typeof ticket>) => {
-    setTitle(t.title || '');
-    setDescription(typeof t.description === 'string' ? t.description : '');
-    setPriority(t.priority || TicketPriority.Medium);
-    setStatus(t.status || TicketStatus.Todo);
-    setAssigneeIds(t.assignees?.map((a) => a.id) || []);
-    setDueDate(
-      t.dueDate
-        ? new Date(String(t.dueDate)).toISOString().split('T')[0] || ''
-        : '',
-    );
-  }, []);
+  const lastResetTicketId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    if (isCreateMode) {
-      setTitle('');
-      setDescription('');
-      setPriority(TicketPriority.Medium);
-      setStatus(defaultStatus);
-      setAssigneeIds([]);
-      setDueDate('');
-    } else if (ticket) {
-      populateFromTicket(ticket);
+    if (!open) {
+      lastResetTicketId.current = null;
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, ticket, isCreateMode, defaultStatus]);
+
+    if (isCreateMode) {
+      if (lastResetTicketId.current !== 'new') {
+        reset({
+          title: '',
+          description: '',
+          status: defaultStatus,
+          priority: TicketPriority.Medium,
+          assigneeIds: [],
+          dueDate: '',
+        });
+        lastResetTicketId.current = 'new';
+      }
+    } else if (ticket && lastResetTicketId.current !== ticket.id) {
+      reset({
+        title: ticket.title || '',
+        description:
+          typeof ticket.description === 'string' ? ticket.description : '',
+        priority: (ticket.priority as TicketPriority) || TicketPriority.Medium,
+        status: (ticket.status as TicketStatus) || TicketStatus.Todo,
+        assigneeIds: ticket.assignees?.map((a) => a.id) || [],
+        dueDate: ticket.dueDate
+          ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
+          : '',
+      });
+      lastResetTicketId.current = ticket.id;
+    }
+  }, [open, ticket, isCreateMode, defaultStatus, reset]);
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
-  const handleSave = async () => {
-    if (!title.trim()) return;
+  const onFormSubmit = async (values: TicketDialogValues) => {
     setIsSaving(true);
     try {
       if (isCreateMode) {
         await onCreate({
-          title: title.trim(),
-          description: description.trim() || undefined,
-          priority,
-          assigneeIds,
-          dueDate: dueDate ? new Date(dueDate) : undefined,
+          ...values,
+          dueDate: values.dueDate ? new Date(values.dueDate) : undefined,
         });
         onSaved?.();
         onClose();
       } else if (ticket) {
         await onUpdate({
+          ...values,
           id: ticket.id,
-          title: title.trim(),
-          description: description.trim() || undefined,
-          priority,
-          assigneeIds,
-          status,
-          dueDate: dueDate ? new Date(dueDate) : undefined,
+          dueDate: values.dueDate ? new Date(values.dueDate) : undefined,
         });
         onSaved?.();
         refetch();
@@ -292,7 +299,19 @@ export const TicketDialog = ({
       onClose();
       return;
     }
-    if (ticket) populateFromTicket(ticket);
+    if (ticket) {
+      reset({
+        title: ticket.title || '',
+        description:
+          typeof ticket.description === 'string' ? ticket.description : '',
+        priority: ticket.priority || TicketPriority.Medium,
+        status: ticket.status || TicketStatus.Todo,
+        assigneeIds: ticket.assignees?.map((a) => a.id) || [],
+        dueDate: ticket.dueDate
+          ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
+          : '',
+      });
+    }
   };
 
   const handleAddComment = async () => {
@@ -370,160 +389,163 @@ export const TicketDialog = ({
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="sm:max-w-[1000px] xl:max-w-[1400px] p-0 flex flex-col bg-background/95 backdrop-blur-2xl border-primary/20 overflow-hidden gap-0">
-        {/* Priority accent stripe */}
-        <div
-          className="h-[3px] w-full shrink-0 transition-colors duration-300"
-          style={{ background: activePriorityColor }}
-        />
+        <FormProvider {...form}>
+          {/* Priority accent stripe */}
+          <div
+            className="h-[3px] w-full shrink-0 transition-colors duration-300"
+            style={{ background: activePriorityColor }}
+          />
 
-        <DialogHeader className="sr-only">
-          <DialogTitle>
-            {isCreateMode ? 'Create Ticket' : ticket?.title || 'Ticket Details'}
-          </DialogTitle>
-        </DialogHeader>
+          <DialogHeader className="sr-only">
+            <DialogTitle>
+              {isCreateMode
+                ? 'Create Ticket'
+                : ticket?.title || 'Ticket Details'}
+            </DialogTitle>
+          </DialogHeader>
 
-        {/* ── Loading skeleton ─────────────────────────────────────── */}
-        {!isCreateMode && loading && (
-          <div className="flex-1 flex flex-col p-8 space-y-8">
-            <div className="space-y-3">
-              <Skeleton className="h-8 w-1/3" />
-              <div className="flex gap-2">
-                <Skeleton className="h-5 w-20" />
-                <Skeleton className="h-5 w-24" />
-              </div>
-            </div>
-            <div className="space-y-3">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-40 w-full" />
-            </div>
-            <div className="grid grid-cols-2 gap-8">
+          {/* ── Loading skeleton ─────────────────────────────────────── */}
+          {!isCreateMode && loading && !ticket && (
+            <div className="flex-1 flex flex-col p-8 space-y-8">
               <div className="space-y-3">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-10 w-full" />
-              </div>
-              <div className="space-y-3">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-10 w-full" />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── Not found ────────────────────────────────────────────── */}
-        {!isCreateMode && !loading && !ticket && (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-            Ticket not found
-          </div>
-        )}
-
-        {/* ── Main layout ──────────────────────────────────────────── */}
-        {(isCreateMode || (!loading && ticket)) && (
-          <div className="flex-1 flex overflow-hidden min-h-0">
-            {/* LEFT — main content */}
-            <div className="flex-1 flex flex-col border-r border-border/30 min-w-0">
-              <ScrollArea className="flex-1">
-                <div className="px-8 py-6 space-y-7">
-                  <TicketMainInfo
-                    title={title}
-                    setTitle={setTitle}
-                    description={description}
-                    setDescription={setDescription}
-                    priority={priority}
-                    setPriority={setPriority}
-                    status={status}
-                    setStatus={setStatus}
-                    assigneeIds={assigneeIds}
-                    setAssigneeIds={setAssigneeIds}
-                    dueDate={dueDate}
-                    setDueDate={setDueDate}
-                    isCreateMode={isCreateMode}
-                    defaultStatus={defaultStatus}
-                    isDirty={isDirty}
-                    isSaving={isSaving}
-                    members={members}
-                    membersLoading={membersLoading}
-                    onSave={handleSave}
-                    onCancel={handleCancelEdit}
-                    onClose={onClose}
-                  />
-
-                  {/* Comments — edit mode only */}
-                  {!isCreateMode && ticket && (
-                    <TicketComments
-                      comments={ticket.comments || []}
-                      commentText={commentText}
-                      setCommentText={setCommentText}
-                      currentUserId={session?.user?.id}
-                      onAddComment={handleAddComment}
-                      onDeleteComment={(id) =>
-                        deleteComment({ variables: { id } })
-                      }
-                    />
-                  )}
+                <Skeleton className="h-8 w-1/3" />
+                <div className="flex gap-2">
+                  <Skeleton className="h-5 w-20" />
+                  <Skeleton className="h-5 w-24" />
                 </div>
-              </ScrollArea>
+              </div>
+              <div className="space-y-3">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-40 w-full" />
+              </div>
+              <div className="grid grid-cols-2 gap-8">
+                <div className="space-y-3">
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+                <div className="space-y-3">
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              </div>
             </div>
+          )}
 
-            {/* RIGHT — sidebar */}
-            {(isCreateMode || ticket) && (
-              <TicketSidebar
-                ticket={ticket}
-                ticketId={ticketId}
-                isCreateMode={isCreateMode}
-                isUploading={isUploading}
-                currentUserId={session?.user?.id}
-                isLinkingOpen={isLinkingOpen}
-                setIsLinkingOpen={setIsLinkingOpen}
-                activeTab={activeTab}
-                setActiveTab={setActiveTab}
-                docsData={docsData}
-                fokerasData={fokerasData}
-                docsLoading={docsLoading}
-                fokerasLoading={fokerasLoading}
-                fileInputRef={fileInputRef}
-                onFileChange={handleFileUpload}
-                onRemoveAttachment={({ ticketId: tid, uploadId, ticket: t }) =>
-                  removeAttachment({
-                    variables: { ticketId: tid, uploadId },
-                    optimisticResponse: {
-                      __typename: 'Mutation',
-                      removeTicketAttachment: true,
-                    },
-                    update: (cache) => {
-                      cache.modify({
-                        id: cache.identify(t!),
-                        fields: {
-                          attachments(existingRefs, { readField }) {
-                            return existingRefs.filter(
-                              (ref: { __ref: string }) =>
-                                readField('id', readField('upload', ref)) !==
-                                uploadId,
-                            );
+          {/* ── Not found ────────────────────────────────────────────── */}
+          {!isCreateMode && !loading && !ticket && (
+            <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
+              Ticket not found
+            </div>
+          )}
+
+          {/* ── Main layout ──────────────────────────────────────────── */}
+          {(isCreateMode || ticket) && (
+            <div className="flex-1 flex overflow-hidden min-h-0">
+              {/* LEFT — main content */}
+              <div className="flex-1 flex flex-col border-r border-border/30 min-w-0">
+                <ScrollArea className="flex-1">
+                  <form
+                    onSubmit={handleSubmit(onFormSubmit)}
+                    className="px-8 py-6 space-y-7"
+                  >
+                    <TicketMainInfo
+                      isCreateMode={isCreateMode}
+                      defaultStatus={defaultStatus}
+                      isDirty={isDirty}
+                      isSaving={isSaving}
+                      members={members}
+                      membersLoading={membersLoading}
+                      onCancel={handleCancelEdit}
+                      onClose={onClose}
+                    />
+
+                    {/* Comments — edit mode only */}
+                    {!isCreateMode && ticket && (
+                      <TicketComments
+                        comments={ticket.comments || []}
+                        commentText={commentText}
+                        setCommentText={setCommentText}
+                        currentUserId={session?.user?.id}
+                        onAddComment={handleAddComment}
+                        onDeleteComment={(id) =>
+                          deleteComment({ variables: { id } })
+                        }
+                      />
+                    )}
+                  </form>
+                </ScrollArea>
+              </div>
+
+              {/* RIGHT — sidebar */}
+              {(isCreateMode || ticket) && (
+                <TicketSidebar
+                  ticket={ticket}
+                  ticketId={ticketId}
+                  isCreateMode={isCreateMode}
+                  isUploading={isUploading}
+                  currentUserId={session?.user?.id}
+                  isLinkingOpen={isLinkingOpen}
+                  setIsLinkingOpen={setIsLinkingOpen}
+                  activeTab={activeTab}
+                  setActiveTab={setActiveTab}
+                  docsData={docsData}
+                  fokerasData={fokerasData}
+                  docsLoading={docsLoading}
+                  fokerasLoading={fokerasLoading}
+                  fileInputRef={fileInputRef}
+                  members={members}
+                  onFileChange={handleFileUpload}
+                  onRemoveAttachment={({
+                    ticketId: tid,
+                    uploadId,
+                    ticket: t,
+                  }) =>
+                    removeAttachment({
+                      variables: { ticketId: tid, uploadId },
+                      optimisticResponse: {
+                        __typename: 'Mutation',
+                        removeTicketAttachment: true,
+                      },
+                      update: (cache) => {
+                        cache.modify({
+                          id: cache.identify(t!),
+                          fields: {
+                            attachments(existingRefs, { readField }) {
+                              return existingRefs.filter(
+                                (ref: { __ref: string }) =>
+                                  readField('id', readField('upload', ref)) !==
+                                  uploadId,
+                              );
+                            },
                           },
-                        },
-                      });
-                    },
-                  })
-                }
-                onLinkDoc={(documentId) =>
-                  linkDoc({ variables: { ticketId: ticketId!, documentId } })
-                }
-                onUnlinkDoc={(documentId) =>
-                  unlinkDoc({ variables: { ticketId: ticketId!, documentId } })
-                }
-                onLinkFokera={(fokeraId) =>
-                  linkFokera({ variables: { ticketId: ticketId!, fokeraId } })
-                }
-                onUnlinkFokera={(fokeraId) =>
-                  unlinkFokera({ variables: { ticketId: ticketId!, fokeraId } })
-                }
-                onToggleWatcher={handleToggleWatcher}
-                onNavigateToDoc={handleNavigateToDoc}
-                onNavigateToFokera={handleNavigateToFokera}
-              />
-            )}
-          </div>
-        )}
+                        });
+                      },
+                    })
+                  }
+                  onLinkDoc={(documentId) =>
+                    linkDoc({ variables: { ticketId: ticketId!, documentId } })
+                  }
+                  onUnlinkDoc={(documentId) =>
+                    unlinkDoc({
+                      variables: { ticketId: ticketId!, documentId },
+                    })
+                  }
+                  onLinkFokera={(fokeraId) =>
+                    linkFokera({ variables: { ticketId: ticketId!, fokeraId } })
+                  }
+                  onUnlinkFokera={(fokeraId) =>
+                    unlinkFokera({
+                      variables: { ticketId: ticketId!, fokeraId },
+                    })
+                  }
+                  onToggleWatcher={handleToggleWatcher}
+                  onNavigateToDoc={handleNavigateToDoc}
+                  onNavigateToFokera={handleNavigateToFokera}
+                />
+              )}
+            </div>
+          )}
+        </FormProvider>
       </DialogContent>
     </Dialog>
   );

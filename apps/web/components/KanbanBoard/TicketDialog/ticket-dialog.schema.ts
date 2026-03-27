@@ -1,0 +1,32 @@
+import { z } from 'zod';
+import { TicketPriority, TicketStatus } from '@/src/gql/graphql';
+
+/**
+ * Zod schema for validating the TicketDialog form data.
+ * Used by react-hook-form to enforce data integrity on the client side.
+ */
+export const ticketDialogSchema = z.object({
+  /** The title of the ticket (3-100 characters) */
+  title: z
+    .string()
+    .min(3, 'Title must be at least 3 characters.')
+    .max(100, 'Title must be at most 100 characters.'),
+  /** Optional detailed description (max 2000 characters) */
+  description: z
+    .string()
+    .max(2000, 'Description must be at most 2000 characters.')
+    .optional(),
+  /** The current status of the ticket */
+  status: z.nativeEnum(TicketStatus),
+  /** The priority level of the ticket */
+  priority: z.nativeEnum(TicketPriority),
+  /** IDs of users assigned to the ticket */
+  assigneeIds: z.array(z.string()).optional(),
+  /** The due date of the ticket in YYYY-MM-DD format */
+  dueDate: z.string().optional(),
+});
+
+/**
+ * Type inferred from the ticketDialogSchema.
+ */
+export type TicketDialogValues = z.infer<typeof ticketDialogSchema>;

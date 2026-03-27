@@ -1,5 +1,3 @@
-'use client';
-
 import {
   Avatar,
   AvatarFallback,
@@ -49,7 +47,9 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import React from 'react';
+import { useFormContext } from 'react-hook-form';
 import { isImageMime, isVideoMime } from './ticket-dialog.types';
+import type { TicketDialogValues } from './ticket-dialog.schema';
 
 // ── Internal types ────────────────────────────────────────────────────────
 
@@ -99,8 +99,17 @@ interface LinkableFokera {
   name?: string | null;
 }
 
+interface Member {
+  userId: string;
+  email?: string | null;
+  user?: { name?: string | null; image?: string | null } | null;
+}
+
+/**
+ * Props for TicketSidebar component.
+ */
 export interface TicketSidebarProps {
-  // ticket data
+  /** The current ticket data from the server */
   ticket:
     | {
         assignees?: AssigneeUser[] | null;
@@ -113,38 +122,61 @@ export interface TicketSidebarProps {
       }
     | null
     | undefined;
+  /** Unique identifier for the ticket */
   ticketId?: string;
+  /** Whether the dialog is in creation mode */
   isCreateMode: boolean;
+  /** Whether an attachment is currently being uploaded */
   isUploading: boolean;
+  /** ID of the currently logged-in user */
   currentUserId?: string;
-  // link picker state
+  /** Whether the linking popover is open */
   isLinkingOpen: boolean;
+  /** Function to toggle linking popover */
   setIsLinkingOpen: (v: boolean) => void;
+  /** Currently active tab in the linking popover */
   activeTab: 'docs' | 'fokeras';
+  /** Function to switch active tab in linking popover */
   setActiveTab: (v: 'docs' | 'fokeras') => void;
+  /** List of available documents for linking */
   docsData?: { myDocuments: LinkableDoc[] } | null;
+  /** List of available fokeras for linking */
   fokerasData?: { myFokeras: LinkableFokera[] } | null;
+  /** Loading state for documents query */
   docsLoading: boolean;
+  /** Loading state for fokeras query */
   fokerasLoading: boolean;
+  /** Ref for the hidden file upload input */
   fileInputRef: React.RefObject<HTMLInputElement | null>;
-  // handlers
+  /** List of workspace members for resolution of live assignee IDs */
+  members: Member[];
+  /** Handler for file input change */
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  /** Handler for removing an attachment */
   onRemoveAttachment: (params: {
     ticketId: string;
     uploadId: string;
     ticket: NonNullable<TicketSidebarProps['ticket']>;
   }) => void;
+  /** Handler for linking a document */
   onLinkDoc: (documentId: string) => void;
+  /** Handler for unlinking a document */
   onUnlinkDoc: (documentId: string) => void;
+  /** Handler for linking a fokera */
   onLinkFokera: (fokeraId: string) => void;
+  /** Handler for unlinking a fokera */
   onUnlinkFokera: (fokeraId: string) => void;
+  /** Handler for toggling watcher status */
   onToggleWatcher: () => void;
+  /** Handler for navigating to a linked document */
   onNavigateToDoc: (documentId: string) => void;
+  /** Handler for navigating to fokera view */
   onNavigateToFokera: () => void;
 }
 
-// ── Sub-components ────────────────────────────────────────────────────────
-
+/**
+ * SidebarSection provides a consistent wrapper for sidebar modules.
+ */
 function SidebarSection({
   label,
   action,
@@ -167,8 +199,12 @@ function SidebarSection({
   );
 }
 
-// ── Main Component ────────────────────────────────────────────────────────
-
+/**
+ * TicketSidebar renders utility sections like assignees, attachments, and linked assets.
+ * It uses form context to ensure it stays in sync with unsaved changes in the main form.
+ *
+ * @param props - See {@link TicketSidebarProps}
+ */
 export function TicketSidebar({
   ticket,
   ticketId,
@@ -184,6 +220,7 @@ export function TicketSidebar({
   docsLoading,
   fokerasLoading,
   fileInputRef,
+  members,
   onFileChange,
   onRemoveAttachment,
   onLinkDoc,
@@ -194,13 +231,27 @@ export function TicketSidebar({
   onNavigateToDoc,
   onNavigateToFokera,
 }: TicketSidebarProps) {
+  const { watch } = useFormContext<TicketDialogValues>();
+
+  const formAssigneeIds = watch('assigneeIds') || [];
+  const formDueDate = watch('dueDate');
+
   const isWatching = ticket?.watchers?.some((w) => w.user.id === currentUserId);
-  const imageAtts = (ticket?.attachments || []).filter((a) =>
-    isImageMime(a.upload?.mimeType || ''),
+  const imageAtts = (ticket?.attachments || []).filter((att) =>
+    isImageMime(att.upload?.mimeType || ''),
   );
   const fileAtts = (ticket?.attachments || []).filter(
-    (a) => !isImageMime(a.upload?.mimeType || ''),
+    (att) => !isImageMime(att.upload?.mimeType || ''),
   );
+
+  // Resolve current assignees from form state and member list
+  const currentAssignees = members
+    .filter((m) => formAssigneeIds.includes(m.userId))
+    .map((m) => ({
+      id: m.userId,
+      name: m.user?.name,
+      image: m.user?.image,
+    }));
 
   return (
     <div className="sm:w-[400px] xl:w-[600px] shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
@@ -214,9 +265,9 @@ export function TicketSidebar({
                 <span className="text-xs text-muted-foreground flex items-center gap-2">
                   <UserIcon className="size-3" /> Assignee
                 </span>
-                {ticket?.assignees && ticket.assignees.length > 0 ? (
+                {currentAssignees.length > 0 ? (
                   <AvatarGroup>
-                    {ticket.assignees.map((user) => (
+                    {currentAssignees.map((user) => (
                       <Tooltip key={user.id}>
                         <TooltipTrigger asChild>
                           <Avatar size="sm" className="cursor-default">
@@ -271,13 +322,11 @@ export function TicketSidebar({
               </span>
               <span
                 className={
-                  ticket?.dueDate
-                    ? 'font-medium'
-                    : 'italic text-muted-foreground'
+                  formDueDate ? 'font-medium' : 'italic text-muted-foreground'
                 }
               >
-                {ticket?.dueDate
-                  ? format(new Date(ticket.dueDate), 'MMM d, yyyy')
+                {formDueDate
+                  ? format(new Date(formDueDate), 'MMM d, yyyy')
                   : 'No due date'}
               </span>
             </div>

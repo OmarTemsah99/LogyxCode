@@ -20,6 +20,7 @@ import {
   AvatarGroup,
   AvatarGroupCount,
 } from '@/components/ui/avatar';
+import { getPriorityColor } from './TicketDialog/ticket-dialog.types';
 
 type Ticket = GetKanbanTicketsQuery['kanbanTickets'][number];
 
@@ -58,13 +59,6 @@ function getInitials(name?: string | null): string {
     .slice(0, 2);
 }
 
-const PRIORITY_COLORS: Record<string, string> = {
-  low: '#22c55e',
-  medium: '#f59e0b',
-  high: '#ef4444',
-  urgent: '#b91c1c',
-};
-
 export const KanbanTicketCard = ({
   ticket,
   onClick,
@@ -87,7 +81,7 @@ export const KanbanTicketCard = ({
   };
 
   const priority = ticket.priority?.toLowerCase() ?? 'medium';
-  const priorityColor = PRIORITY_COLORS[priority] ?? PRIORITY_COLORS.medium;
+  const priorityColor = getPriorityColor(priority);
 
   return (
     <Card
