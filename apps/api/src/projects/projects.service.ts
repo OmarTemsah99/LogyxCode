@@ -37,46 +37,12 @@ export class ProjectsService {
     includeDeleted?: boolean;
     userId?: string;
   }): Promise<Project[]> {
-    const {
-      skip,
-      take,
-      cursor,
-      where,
-      includeDeleted = false,
-      userId,
-    } = params;
+    const { skip, take, cursor, where, includeDeleted = false } = params;
 
     const baseWhere = {
       ...where,
       ...(includeDeleted ? {} : { deletedAt: null }),
     };
-
-    if (userId && where?.organizationId) {
-      // Fetch projects with user-specific order
-      return this.prisma.project
-        .findMany({
-          skip,
-          take,
-          cursor,
-          where: baseWhere,
-          include: {
-            userOrder: {
-              where: { userId },
-            },
-          },
-        })
-        .then((projects) => {
-          return (projects as any)
-            .map((p: any) => ({
-              ...p,
-              position: p.userOrder?.[0]?.position ?? p.position ?? 0,
-            }))
-            .sort((a: any, b: any) => {
-              if (a.position !== b.position) return a.position - b.position;
-              return (b.createdAt as any) - (a.createdAt as any);
-            });
-        });
-    }
 
     return this.prisma.project.findMany({
       skip,
@@ -170,32 +136,5 @@ export class ProjectsService {
         deletedAt: null,
       },
     });
-  }
-
-  async reorderProjects(
-    projects: { id: string; position: number }[],
-    userId: string,
-    organizationId: string,
-  ): Promise<boolean> {
-    await this.prisma.$transaction(
-      projects.map((p) =>
-        this.prisma.userProjectOrder.upsert({
-          where: {
-            userId_projectId: {
-              userId,
-              projectId: p.id,
-            },
-          },
-          update: { position: p.position },
-          create: {
-            userId,
-            projectId: p.id,
-            position: p.position,
-            organizationId,
-          },
-        }),
-      ),
-    );
-    return true;
   }
 }

@@ -63,7 +63,6 @@ import {
   UploadContext,
   DeleteUploadDocument,
   UpdateUploadDocument,
-  ReorderProjectsDocument,
 } from '@/src/gql/graphql';
 import { ProjectsSection } from './ProjectsSection';
 import { BlockNoteEditor } from '@blocknote/core';
@@ -79,6 +78,7 @@ import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useWorkspace } from '@/components/workspace-context';
 import { useNavigationStore } from '@/store/useNavigationStore';
 import { useUIStore } from '@/store/useUIStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -305,14 +305,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     refetchQueries: attachmentRefetch,
   });
 
-  const [reorderProjects] = useMutation(ReorderProjectsDocument, {
-    refetchQueries: [
-      {
-        query: GetMyProjectsDocument,
-        variables: { workspaceId: workspaceId ?? '' },
-      },
-    ],
-  });
+  const { settings, updateSetting } = useSettingsStore();
 
   const handleReorder = async (projectIds: string[]) => {
     try {
@@ -320,7 +313,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         return;
       }
 
-      // Optimistic update
+      // Optimistic update for UI
       apolloClient.writeQuery({
         query: GetMyProjectsDocument,
         variables: { workspaceId: workspaceId ?? '' },
@@ -336,21 +329,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         },
       });
 
-      await reorderProjects({
-        variables: {
-          reorderProjectsInput: {
-            projects: projectIds.map((id, index) => ({ id, position: index })),
-          },
-        },
+      // Update universal settings instead of calling DB mutation
+      const currentOrder = settings.projectOrder || {};
+      await updateSetting('projectOrder', {
+        ...currentOrder,
+        [workspaceId]: projectIds,
       });
-
-      // Update localStorage (Sync with ProjectsSection)
-      if (session?.user?.id && workspaceId) {
-        localStorage.setItem(
-          `projects-order-${session.user.id}-${workspaceId}`,
-          JSON.stringify(projectIds),
-        );
-      }
 
       toast.success('Projects reordered');
     } catch (err) {

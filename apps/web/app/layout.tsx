@@ -32,6 +32,7 @@ export const metadata: Metadata = {
 
 import { Toaster } from '@/components/ui/sonner';
 import { NotificationListener } from '@/components/NotificationListener';
+import { SettingsProvider } from '@/components/providers/settings-provider';
 
 export default function RootLayout({
   children,
@@ -42,20 +43,22 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={`${spaceGrotesk.variable} ${firaCode.variable}`}>
         <ApolloWrapper>
-          <WorkspaceProvider>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="system"
-              enableSystem
-              disableTransitionOnChange
-            >
-              <TooltipProvider>
-                <NotificationListener />
-                {children}
-                <Toaster />
-              </TooltipProvider>
-            </ThemeProvider>
-          </WorkspaceProvider>
+          <SettingsProvider>
+            <WorkspaceProvider>
+              <ThemeProvider
+                attribute="class"
+                defaultTheme="system"
+                enableSystem
+                disableTransitionOnChange
+              >
+                <TooltipProvider>
+                  <NotificationListener />
+                  {children}
+                  <Toaster />
+                </TooltipProvider>
+              </ThemeProvider>
+            </WorkspaceProvider>
+          </SettingsProvider>
         </ApolloWrapper>
       </body>
     </html>

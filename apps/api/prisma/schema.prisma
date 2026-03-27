@@ -34,7 +34,7 @@ model User {
   watchedTickets     TicketWatcher[]
   notifications      Notification[]      @relation("NotificationRecipient")
   triggeredEvents    Notification[]      @relation("NotificationActor")
-  userProjectOrders  UserProjectOrder[]
+  settings           String?             @default("{}")
 }
 
 model Session {
@@ -92,8 +92,8 @@ model Project {
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime? // Soft-delete pattern: null = active, set = deleted
 
-  author        User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   folders       Folder[]
   documents     Document[]
   documentLinks DocumentLink[]
@@ -101,25 +101,9 @@ model Project {
   uploads       Upload[]
   thoughtsBoard ThoughtsBoard?
   kanbanTickets KanbanTicket[]
-  userOrder     UserProjectOrder[]
 
   @@index([authorId])
   @@index([organizationId])
-}
-
-model UserProjectOrder {
-  id             String @id @default(cuid())
-  userId         String
-  projectId      String
-  position       Int    @default(0)
-  organizationId String
-
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, projectId])
-  @@index([userId, organizationId])
 }
 
 model Folder {
@@ -292,10 +276,9 @@ model Organization {
   metadata  String? // JSON string for arbitrary key-value data
   createdAt DateTime @default(now())
 
-  members           Member[]
-  invitations       Invitation[]
-  projects          Project[]
-  userProjectOrders UserProjectOrder[]
+  members     Member[]
+  invitations Invitation[]
+  projects    Project[]
 }
 
 model Member {

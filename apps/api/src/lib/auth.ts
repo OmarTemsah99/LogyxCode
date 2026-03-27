@@ -78,6 +78,14 @@ export const auth = betterAuth({
     },
   },
   plugins: [organization()],
+  user: {
+    additionalFields: {
+      settings: {
+        type: 'string', // stored as JSON string in Better Auth
+        required: false,
+        defaultValue: '{}',
+        input: true, // allows client-side updates
+      },
+    },
+  },
 });
-
-export type AuthInstance = typeof auth;

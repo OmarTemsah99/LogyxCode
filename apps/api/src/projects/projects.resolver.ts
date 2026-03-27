@@ -15,7 +15,6 @@ import { Project } from './entities/project.entity.js';
 import { CreateProjectInput } from './dto/create-project.input.js';
 import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
-import { ReorderProjectsInput } from './dto/reorder-projects.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
 /**
@@ -139,29 +138,6 @@ export class ProjectsResolver {
     @Args('workspaceId', { type: () => String }) workspaceId: string,
   ) {
     return this.projectsService.deletedProjects(workspaceId);
-  }
-
-  @UseGuards(AuthGuard)
-  @Mutation(() => Boolean)
-  async reorderProjects(
-    @Args('reorderProjectsInput') reorderProjectsInput: ReorderProjectsInput,
-    @Session() session: UserSession,
-  ) {
-    // We need the workspaceId/organizationId for the UserProjectOrder
-    // Usually it's in the input or we can derive it from one of the projects
-    // For now, let's assume the first project gives us the workspaceId if not provided
-    if (reorderProjectsInput.projects.length === 0) return true;
-
-    const firstProject = await this.projectsService.project({
-      id: reorderProjectsInput.projects[0].id,
-    });
-    if (!firstProject) return false;
-
-    return this.projectsService.reorderProjects(
-      reorderProjectsInput.projects,
-      session.user.id,
-      firstProject.organizationId,
-    );
   }
 
   @ResolveField(() => Int)

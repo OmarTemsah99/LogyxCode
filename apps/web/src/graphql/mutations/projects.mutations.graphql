@@ -36,7 +36,3 @@ mutation RestoreProject($id: String!) {
     name
   }
 }
-
-mutation ReorderProjects($reorderProjectsInput: ReorderProjectsInput!) {
-  reorderProjects(reorderProjectsInput: $reorderProjectsInput)
-}

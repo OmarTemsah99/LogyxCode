@@ -265,7 +265,6 @@ type Mutation {
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
   renameProject(renameProjectInput: RenameProjectInput!): Project!
   reorderDocuments(input: [ReorderDocumentInput!]!): [Document!]!
-  reorderProjects(reorderProjectsInput: ReorderProjectsInput!): Boolean!
   restoreDocument(id: String!): Document!
   restoreFolder(id: String!): Folder!
   restoreProject(id: String!): Project!
@@ -414,15 +413,6 @@ input RenameProjectInput {
 input ReorderDocumentInput {
   id: String!
   order: Int!
-}
-
-input ReorderProjectItem {
-  id: String!
-  position: Float!
-}
-
-input ReorderProjectsInput {
-  projects: [ReorderProjectItem!]!
 }
 
 type Subscription {

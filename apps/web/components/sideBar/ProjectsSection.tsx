@@ -28,6 +28,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { useSettingsStore } from '@/store/useSettingsStore';
 
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -269,7 +270,6 @@ function SortableProjectItem({
 // ---------------------------------------------------------------------------
 // Main Component
 // ---------------------------------------------------------------------------
-
 export function ProjectsSection({
   projects,
   currentProjectId,
@@ -290,38 +290,30 @@ export function ProjectsSection({
   onImportMarkdown,
   onReorder,
   SidebarSkeleton,
-  workspaceId,
-  userId,
 }: ProjectsSectionProps) {
+  const { settings } = useSettingsStore();
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
-  // localStorage key format: projects-order-{userId}-{workspaceId}
-  const storageKey =
-    userId && workspaceId ? `projects-order-${userId}-${workspaceId}` : null;
+  const workspaceId = projects[0]?.organizationId as string | undefined;
 
   useEffect(() => {
-    if (storageKey) {
-      const savedOrder = localStorage.getItem(storageKey);
-      if (savedOrder) {
-        try {
-          const orderIds = JSON.parse(savedOrder) as string[];
-          const sorted = [...projects].sort((a, b) => {
-            const indexA = orderIds.indexOf(a.id);
-            const indexB = orderIds.indexOf(b.id);
-            if (indexA === -1 && indexB === -1) return 0;
-            if (indexA === -1) return 1;
-            if (indexB === -1) return -1;
-            return indexA - indexB;
-          });
-          setLocalProjects(sorted);
-          return;
-        } catch (e) {
-          console.error('Failed to parse saved order', e);
-        }
+    if (workspaceId) {
+      const orderIds = settings.projectOrder?.[workspaceId];
+      if (orderIds) {
+        const sorted = [...projects].sort((a, b) => {
+          const indexA = orderIds.indexOf(a.id);
+          const indexB = orderIds.indexOf(b.id);
+          if (indexA === -1 && indexB === -1) return 0;
+          if (indexA === -1) return 1;
+          if (indexB === -1) return -1;
+          return indexA - indexB;
+        });
+        setLocalProjects(sorted);
+        return;
       }
     }
     setLocalProjects(projects);
-  }, [projects, storageKey]);
+  }, [projects, workspaceId, settings.projectOrder]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -354,11 +346,6 @@ export function ProjectsSection({
       JSON.stringify(currentOrderIds) !== JSON.stringify(localOrderIds);
 
     if (hasOrderChanged) {
-      // Update localStorage
-      if (storageKey) {
-        localStorage.setItem(storageKey, JSON.stringify(localOrderIds));
-      }
-
       onReorder(localOrderIds);
     }
   };
