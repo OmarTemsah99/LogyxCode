@@ -399,6 +399,8 @@ export const KanbanBoard = ({
 
   return (
     <div className="w-full h-full relative flex flex-col overflow-hidden">
+      <div className="kanban-dots-bg" />
+
       {/* Floating Controls */}
       <div className="absolute top-6 left-6 flex items-center gap-3 z-20">
         <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl">
@@ -431,8 +433,6 @@ export const KanbanBoard = ({
           onDragEnd={handleDragEnd}
         >
           <div className="kanban-board h-full">
-            <div className="kanban-dots-bg" />
-
             {COLUMNS.map((col) => {
               const columnTickets = ticketsByStatus[col.id] || [];
               return (
