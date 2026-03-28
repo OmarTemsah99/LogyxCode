@@ -1,3 +1,4 @@
+import React, { useState } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -108,6 +109,7 @@ export function TicketMainInfo({
   onCancel,
   onClose,
 }: TicketMainInfoProps) {
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const {
     register,
     control,
@@ -196,7 +198,11 @@ export function TicketMainInfo({
               name="priority"
               control={control}
               render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
+                <Select
+                  key={field.value}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                >
                   <SelectTrigger className="bg-background/50 border-primary/10 h-10">
                     <div className="flex items-center gap-2 overflow-hidden">
                       <SelectValue placeholder="Select priority" />
@@ -233,7 +239,11 @@ export function TicketMainInfo({
                 name="status"
                 control={control}
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select
+                    key={field.value}
+                    value={field.value}
+                    onValueChange={field.onChange}
+                  >
                     <SelectTrigger className="bg-background/50 border-primary/10 h-10">
                       <div className="flex items-center gap-2 overflow-hidden">
                         <SelectValue placeholder="Select status" />
@@ -414,7 +424,7 @@ export function TicketMainInfo({
             name="dueDate"
             control={control}
             render={({ field }) => (
-              <Popover>
+              <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
@@ -436,9 +446,10 @@ export function TicketMainInfo({
                   <Calendar
                     mode="single"
                     selected={field.value ? new Date(field.value) : undefined}
-                    onSelect={(date) =>
-                      field.onChange(date ? format(date, 'yyyy-MM-dd') : '')
-                    }
+                    onSelect={(date) => {
+                      field.onChange(date ? format(date, 'yyyy-MM-dd') : '');
+                      setIsCalendarOpen(false);
+                    }}
                     disabled={(date) => {
                       const today = new Date();
                       today.setHours(0, 0, 0, 0);

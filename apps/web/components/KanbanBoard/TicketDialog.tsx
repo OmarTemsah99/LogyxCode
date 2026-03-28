@@ -231,11 +231,19 @@ export const TicketDialog = ({
 
   const lastResetTicketId = useRef<string | null>(null);
 
+  // Clear the sentinel whenever the dialog closes so the next open
+  // always re-populates the form, even for the same ticketId.
   useEffect(() => {
     if (!open) {
       lastResetTicketId.current = null;
-      return;
     }
+  }, [open]);
+
+  // Populate form with ticket data as soon as it arrives (edit mode).
+  // Kept separate from the open/close effect so it fires whenever `ticket`
+  // resolves — whether that's immediately from cache or after a network round-trip.
+  useEffect(() => {
+    if (!open) return;
 
     if (isCreateMode) {
       if (lastResetTicketId.current !== 'new') {

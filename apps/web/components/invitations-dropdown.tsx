@@ -1,28 +1,28 @@
 'use client';
 
-import * as React from 'react';
-import { Bell, Check, X, Loader2, Building2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { authClient } from '@/lib/auth-client';
-import { useWorkspace } from '@/components/workspace-context';
-import { useNotificationStore } from '@/store/useNotificationStore';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
-import { useMutation } from '@apollo/client/react';
-import {
-  MarkNotificationAsReadDocument,
-  MarkAllNotificationsAsReadDocument,
-} from '@/src/gql/graphql';
-import { useSession } from '@/lib/auth-client';
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useWorkspace } from '@/components/workspace-context';
+import { authClient, useSession } from '@/lib/auth-client';
+import {
+  MarkAllNotificationsAsReadDocument,
+  MarkNotificationAsReadDocument,
+} from '@/src/gql/graphql';
+import { useNotificationStore } from '@/store/useNotificationStore';
+import { useMutation } from '@apollo/client/react';
+import { Bell, Building2, Check, Loader2, X } from 'lucide-react';
+import * as React from 'react';
+import { toast } from 'sonner';
+import { Badge } from './ui/badge';
 
 type InvitationResponse = {
   invitation?: { id: string; role: string; status: string };
@@ -161,9 +161,9 @@ export function InvitationsDropdown() {
             <Bell className="h-[15px] w-[15px] text-foreground shrink-0" />
             <span className="text-[13px] font-medium">Notifications</span>
             {invitations.length + unreadEvents.length > 0 && (
-              <span className="text-[11px] font-medium bg-primary/10 text-primary px-1.5 py-0.5 rounded-full leading-none">
+              <Badge variant="outline">
                 {invitations.length + unreadEvents.length} active
-              </span>
+              </Badge>
             )}
           </div>
 
@@ -171,7 +171,7 @@ export function InvitationsDropdown() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 px-2 text-[11px] font-medium text-primary hover:bg-primary/10 shrink-0"
+              className="h-7 px-2 text-[11px] font-medium shrink-0"
               onClick={async () => {
                 if (session?.user?.id) {
                   await markAllRead({ variables: { userId: session.user.id } });
