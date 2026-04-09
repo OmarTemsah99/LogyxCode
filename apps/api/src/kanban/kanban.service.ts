@@ -77,9 +77,8 @@ export class KanbanService {
         message = `"${ticket.title}": fokera linked`;
       }
 
-      for (const userId of recipientIds) {
-        await this.notificationService.createNotification({
-          userId,
+      await this.notificationService.createNotifications(
+        {
           actorId: authorId,
           type: changeType,
           projectId: ticket.projectId,
@@ -92,8 +91,9 @@ export class KanbanService {
             ...metadata,
             priority: ticket.priority,
           },
-        });
-      }
+        },
+        Array.from(recipientIds),
+      );
     }
   }
 

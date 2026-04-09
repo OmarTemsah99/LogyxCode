@@ -546,10 +546,12 @@ export class DocumentsService {
         select: { userId: true },
       });
 
-      for (const member of members) {
-        if (member.userId === actorId) continue;
-        await this.notificationService.createNotification({
-          userId: member.userId,
+      const recipientIds = members
+        .map((m) => m.userId)
+        .filter((userId) => userId !== actorId);
+
+      await this.notificationService.createNotifications(
+        {
           actorId,
           type,
           projectId: doc.projectId,
@@ -557,8 +559,9 @@ export class DocumentsService {
           docName: doc.name,
           action: 'updated',
           message,
-        });
-      }
+        },
+        recipientIds,
+      );
     }
   }
 }
