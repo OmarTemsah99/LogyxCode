@@ -133,9 +133,8 @@ export class UploadsResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => [Upload], { name: 'deletedUploads' })
-  async deletedUploads() {
-    // Admin-only in production
-    return this.uploadsService.deletedUploads();
+  async deletedUploads(@Session() session: UserSession) {
+    return this.uploadsService.deletedUploads(session.user.id);
   }
 
   @UseGuards(AuthGuard)
