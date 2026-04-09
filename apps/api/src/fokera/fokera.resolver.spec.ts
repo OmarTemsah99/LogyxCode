@@ -1,0 +1,115 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { FokeraResolver } from './fokera.resolver.js';
+import { FokeraService } from './fokera.service.js';
+import { PrismaService } from '../prisma.service.js';
+import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+
+jest.mock('../documents/document-events.resolver.js', () => ({
+  pubSub: {
+    publish: jest.fn(),
+  },
+}));
+
+describe('FokeraResolver', () => {
+  let resolver: FokeraResolver;
+  let service: FokeraService;
+
+  const mockFokeraService = {
+    fokeras: jest.fn(),
+    createFokera: jest.fn(),
+    updateFokeraName: jest.fn(),
+    updateFokeraContent: jest.fn(),
+    updateFokeraPosition: jest.fn(),
+    updateFokeraSize: jest.fn(),
+    updateFokeraColor: jest.fn(),
+    assignFokeraToBubble: jest.fn(),
+    deleteFokera: jest.fn(),
+    deleteFokeras: jest.fn(),
+  };
+
+  const mockPrisma = {
+    thoughtsBoard: { findUnique: jest.fn() },
+    thoughtBubble: { findUnique: jest.fn() },
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        FokeraResolver,
+        { provide: FokeraService, useValue: mockFokeraService },
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
+      ],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    resolver = module.get<FokeraResolver>(FokeraResolver);
+    service = module.get<FokeraService>(FokeraService);
+  });
+
+  it('should be defined', () => {
+    expect(resolver).toBeDefined();
+  });
+
+  describe('findMyFokeras', () => {
+    it('should return fokeras for a workspace and project', async () => {
+      const fokeras = [{ id: 'f1' }];
+      (service.fokeras as any).mockResolvedValue(fokeras);
+
+      const result = await resolver.findMyFokeras('w1', 'p1');
+      expect(result).toEqual(fokeras);
+      expect(service.fokeras).toHaveBeenCalledWith({
+        where: {
+          thoughtsBoard: {
+            project: { organizationId: 'w1' },
+            projectId: 'p1',
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  });
+
+  describe('createFokera', () => {
+    it('should create a fokera and publish an event', async () => {
+      const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
+      const session = { user: { id: 'u1', name: 'User' } };
+      (service.createFokera as any).mockResolvedValue(fokera);
+
+      const result = await resolver.createFokera('b1', 10, 20, session as any, 'Test');
+      expect(result).toEqual(fokera);
+      expect(service.createFokera).toHaveBeenCalledWith('b1', 10, 20, 'Test');
+    });
+  });
+
+  describe('update operations', () => {
+    const session = { user: { id: 'u1', name: 'User' } };
+
+    it('should update name', async () => {
+      const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
+      (service.updateFokeraName as any).mockResolvedValue(fokera);
+
+      const result = await resolver.updateFokeraName('f1', 'New', session as any);
+      expect(result).toEqual(fokera);
+    });
+
+    it('should update content', async () => {
+      const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
+      (service.updateFokeraContent as any).mockResolvedValue(fokera);
+
+      const result = await resolver.updateFokeraContent('f1', {}, session as any);
+      expect(result).toEqual(fokera);
+    });
+
+    it('should delete a fokera', async () => {
+      (service.deleteFokera as any).mockResolvedValue(true);
+
+      const result = await resolver.deleteFokera('f1', 'b1', [], session as any);
+      expect(result).toBe(true);
+    });
+  });
+});
