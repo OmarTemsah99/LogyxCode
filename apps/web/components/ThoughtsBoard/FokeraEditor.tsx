@@ -15,7 +15,7 @@ import {
   Type,
   Trash2,
 } from 'lucide-react';
-import DOMPurify from 'isomorphic-dompurify';
+import { sanitize } from 'isomorphic-dompurify';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -376,7 +376,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
           <div
             className="flex-1 w-full overflow-y-auto p-6 text-[14px] leading-relaxed cursor-text selection:bg-[#6155f5]/30 scrollbar-hide markdown-preview nowheel nodrag"
             dangerouslySetInnerHTML={{
-              __html: DOMPurify.sanitize(renderMarkdown(content, placeholder)),
+              __html: sanitize(renderMarkdown(content, placeholder)),
             }}
           />
         )}
