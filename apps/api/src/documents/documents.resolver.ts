@@ -198,7 +198,6 @@ export class DocumentsResolver {
   ) {
     // Admin checks or simple scope checks should happen here depending on requirements
     // For now we assume they have the right to reorder if it's in their workspace
-    console.log('Reordering documents', input);
     return [];
   }
 
