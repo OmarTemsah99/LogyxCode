@@ -2,7 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ThoughtBubbleResolver } from './thought-bubble.resolver.js';
 import { ThoughtBubbleService } from './thought-bubble.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+  UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
@@ -27,6 +31,11 @@ describe('ThoughtBubbleResolver', () => {
   const mockPrisma = {
     thoughtBubble: { findUnique: jest.fn() },
   };
+
+  const mockSession = {
+    user: { id: 'u1', name: 'User' },
+    session: { id: 's1' },
+  } as UserSession;
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -53,56 +62,121 @@ describe('ThoughtBubbleResolver', () => {
   describe('createThoughtBubble', () => {
     it('should create a thought bubble and publish update', async () => {
       const bubble = { id: 'tb1', thoughtsBoardId: 'b1' };
-      const session = { user: { id: 'u1', name: 'User' } };
       (service.createThoughtBubble as any).mockResolvedValue(bubble);
 
-      const result = await resolver.createThoughtBubble('b1', 10, 20, session as any, 'Test', 'tb_parent');
+      const result = await resolver.createThoughtBubble(
+        'b1',
+        10,
+        20,
+        mockSession,
+        'Test',
+        'tb_parent',
+      );
       expect(result).toEqual(bubble);
-      expect(service.createThoughtBubble).toHaveBeenCalledWith('b1', 10, 20, 'Test', 'tb_parent');
+      expect(service.createThoughtBubble).toHaveBeenCalledWith(
+        'b1',
+        10,
+        20,
+        'u1',
+        'Test',
+        'tb_parent',
+      );
     });
   });
 
   describe('update operations', () => {
-    const session = { user: { id: 'u1', name: 'User' } };
     const bubble = { id: 'tb1', thoughtsBoardId: 'b1' };
 
     it('should update thought bubble', async () => {
       (service.updateThoughtBubble as any).mockResolvedValue(bubble);
-      const result = await resolver.updateThoughtBubble('tb1', session as any, 'NewLabel', '#fff', 'parent1');
+      const result = await resolver.updateThoughtBubble(
+        'tb1',
+        mockSession,
+        'NewLabel',
+        '#fff',
+        'parent1',
+      );
       expect(result).toEqual(bubble);
-      expect(service.updateThoughtBubble).toHaveBeenCalledWith('tb1', 'NewLabel', '#fff', 'parent1');
+      expect(service.updateThoughtBubble).toHaveBeenCalledWith(
+        'tb1',
+        'u1',
+        'NewLabel',
+        '#fff',
+        'parent1',
+      );
     });
 
     it('should update position', async () => {
       (service.updateThoughtBubblePosition as any).mockResolvedValue(bubble);
-      const result = await resolver.updateThoughtBubblePosition('tb1', 10, 20, session as any, 'parent1');
+      const result = await resolver.updateThoughtBubblePosition(
+        'tb1',
+        10,
+        20,
+        mockSession,
+        'parent1',
+      );
       expect(result).toEqual(bubble);
+      expect(service.updateThoughtBubblePosition).toHaveBeenCalledWith(
+        'tb1',
+        10,
+        20,
+        'u1',
+        'parent1',
+      );
     });
 
     it('should update size', async () => {
       (service.updateThoughtBubbleSize as any).mockResolvedValue(bubble);
-      const result = await resolver.updateThoughtBubbleSize('tb1', 800, 600, session as any);
+      const result = await resolver.updateThoughtBubbleSize(
+        'tb1',
+        800,
+        600,
+        mockSession,
+      );
       expect(result).toEqual(bubble);
+      expect(service.updateThoughtBubbleSize).toHaveBeenCalledWith(
+        'tb1',
+        800,
+        600,
+        'u1',
+      );
     });
   });
 
   describe('delete operations', () => {
     it('should delete a bubble and publish event', async () => {
-      const session = { user: { id: 'u1', name: 'User' } };
-      (mockPrisma.thoughtBubble.findUnique as any).mockResolvedValue({ thoughtsBoardId: 'b1' });
+      (mockPrisma.thoughtBubble.findUnique as any).mockResolvedValue({
+        thoughtsBoardId: 'b1',
+      });
       (service.deleteThoughtBubble as any).mockResolvedValue(true);
 
-      const result = await resolver.deleteThoughtBubble('tb1', true, session as any);
+      const result = await resolver.deleteThoughtBubble(
+        'tb1',
+        true,
+        mockSession,
+      );
       expect(result).toBe(true);
-      expect(service.deleteThoughtBubble).toHaveBeenCalledWith('tb1', true);
+      expect(service.deleteThoughtBubble).toHaveBeenCalledWith(
+        'tb1',
+        true,
+        'u1',
+      );
     });
 
     it('should delete multiple bubbles', async () => {
       (service.deleteThoughtBubbles as any).mockResolvedValue(true);
 
-      const result = await resolver.deleteThoughtBubbles(['tb1', 'tb2'], true);
+      const result = await resolver.deleteThoughtBubbles(
+        ['tb1', 'tb2'],
+        true,
+        mockSession,
+      );
       expect(result).toBe(true);
-      expect(service.deleteThoughtBubbles).toHaveBeenCalledWith(['tb1', 'tb2'], true);
+      expect(service.deleteThoughtBubbles).toHaveBeenCalledWith(
+        ['tb1', 'tb2'],
+        true,
+        'u1',
+      );
     });
   });
 });

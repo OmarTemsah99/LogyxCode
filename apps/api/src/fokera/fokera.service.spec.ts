@@ -13,14 +13,20 @@ describe('FokeraService', () => {
 
   const mockPrisma = createPrismaMock();
 
-  const mockThoughtsBoardService = {};
+  const mockThoughtsBoardService: any = {
+    checkEditPermission: jest.fn(() => Promise.resolve(true)),
+  };
   const mockNotificationService = {
     createNotification: jest.fn(),
     createNotifications: jest.fn(),
   };
 
+  const mockFokera = { id: 'f1', thoughtsBoardId: 'b1' };
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    (mockPrisma.fokera.findUnique as any).mockResolvedValue(mockFokera);
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FokeraService,
@@ -55,7 +61,7 @@ describe('FokeraService', () => {
       const resultData = { id: 'f1', width: 400, height: 300 };
       (prisma.fokera.create as any).mockResolvedValue(resultData);
 
-      const result = await service.createFokera('b1', 10, 20, 'Test');
+      const result = await service.createFokera('b1', 10, 20, 'u1', 'Test');
       expect(result).toEqual(resultData);
       expect(prisma.fokera.create).toHaveBeenCalledWith({
         data: {
@@ -91,14 +97,22 @@ describe('FokeraService', () => {
 
       const result = await service.updateFokeraName('f1', 'NewName');
       expect(result).toEqual(fokera);
-      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
+      expect(
+        mockNotificationService.createNotifications,
+      ).not.toHaveBeenCalled();
     });
 
     it('should update position', async () => {
       const fokera = { id: 'f1' };
       (prisma.fokera.update as any).mockResolvedValue(fokera);
 
-      const result = await service.updateFokeraPosition('f1', 10, 10, 'tb1');
+      const result = await service.updateFokeraPosition(
+        'f1',
+        10,
+        10,
+        'u1',
+        'tb1',
+      );
       expect(result).toEqual(fokera);
       expect(prisma.fokera.update).toHaveBeenCalledWith({
         where: { id: 'f1' },
@@ -110,7 +124,7 @@ describe('FokeraService', () => {
       const fokera = { id: 'f1' };
       (prisma.fokera.update as any).mockResolvedValue(fokera);
 
-      const result = await service.updateFokeraSize('f1', 500, 400);
+      const result = await service.updateFokeraSize('f1', 500, 400, 'u1');
       expect(result).toEqual(fokera);
     });
 
@@ -118,7 +132,7 @@ describe('FokeraService', () => {
       const fokera = { id: 'f1' };
       (prisma.fokera.update as any).mockResolvedValue(fokera);
 
-      const result = await service.updateFokeraColor('f1', '#ff0000');
+      const result = await service.updateFokeraColor('f1', '#ff0000', 'u1');
       expect(result).toEqual(fokera);
     });
 
@@ -126,14 +140,14 @@ describe('FokeraService', () => {
       const fokera = { id: 'f1' };
       (prisma.fokera.update as any).mockResolvedValue(fokera);
 
-      const result = await service.assignFokeraToBubble('f1', 'tb1');
+      const result = await service.assignFokeraToBubble('f1', 'u1', 'tb1');
       expect(result).toEqual(fokera);
     });
   });
 
   describe('deleteFokera', () => {
     it('should delete a fokera and update board strings in a transaction', async () => {
-      const result = await service.deleteFokera('f1', 'b1', []);
+      const result = await service.deleteFokera('f1', 'b1', [], 'u1');
       expect(result).toBe(true);
       expect(prisma.fokera.delete).toHaveBeenCalledWith({
         where: { id: 'f1' },
@@ -147,7 +161,7 @@ describe('FokeraService', () => {
 
   describe('deleteFokeras', () => {
     it('should delete multiple fokeras and update board strings in a transaction', async () => {
-      const result = await service.deleteFokeras(['f1', 'f2'], 'b1', []);
+      const result = await service.deleteFokeras(['f1', 'f2'], 'b1', [], 'u1');
       expect(result).toBe(true);
       expect(prisma.fokera.deleteMany).toHaveBeenCalledWith({
         where: { id: { in: ['f1', 'f2'] } },

@@ -1,11 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThoughtBubbleService } from './thought-bubble.service.js';
 import { PrismaService } from '../prisma.service.js';
+import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('ThoughtBubbleService', () => {
   let service: ThoughtBubbleService;
   let prisma: PrismaService;
+
+  const mockThoughtsBoardService: any = {
+    checkEditPermission: jest.fn(() => Promise.resolve(true)),
+  };
 
   const mockPrisma = {
     thoughtBubble: {
@@ -14,6 +19,7 @@ describe('ThoughtBubbleService', () => {
       updateMany: jest.fn(),
       delete: jest.fn(),
       deleteMany: jest.fn(),
+      findUnique: jest.fn(),
     },
     fokera: {
       updateMany: jest.fn(),
@@ -24,10 +30,16 @@ describe('ThoughtBubbleService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    (mockPrisma.thoughtBubble.findUnique as any).mockResolvedValue({
+      id: 'tb1',
+      thoughtsBoardId: 'b1',
+    });
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ThoughtBubbleService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: ThoughtsBoardService, useValue: mockThoughtsBoardService },
       ],
     }).compile();
 
@@ -41,10 +53,22 @@ describe('ThoughtBubbleService', () => {
 
   describe('createThoughtBubble', () => {
     it('should create a thought bubble', async () => {
-      const bubble = { id: 'tb1', thoughtsBoardId: 'b1', width: 600, height: 500 };
+      const bubble = {
+        id: 'tb1',
+        thoughtsBoardId: 'b1',
+        width: 600,
+        height: 500,
+      };
       (prisma.thoughtBubble.create as any).mockResolvedValue(bubble);
 
-      const result = await service.createThoughtBubble('b1', 10, 20, 'Label', 'tb_parent');
+      const result = await service.createThoughtBubble(
+        'b1',
+        10,
+        20,
+        'u1',
+        'Label',
+        'tb_parent',
+      );
       expect(result).toEqual(bubble);
       expect(prisma.thoughtBubble.create).toHaveBeenCalledWith({
         data: {
@@ -65,7 +89,13 @@ describe('ThoughtBubbleService', () => {
       const bubble = { id: 'tb1' };
       (prisma.thoughtBubble.update as any).mockResolvedValue(bubble);
 
-      const result = await service.updateThoughtBubble('tb1', 'NewLabel', '#fff', 'parent1');
+      const result = await service.updateThoughtBubble(
+        'tb1',
+        'u1',
+        'NewLabel',
+        '#fff',
+        'parent1',
+      );
       expect(result).toEqual(bubble);
       expect(prisma.thoughtBubble.update).toHaveBeenCalledWith({
         where: { id: 'tb1' },
@@ -77,7 +107,13 @@ describe('ThoughtBubbleService', () => {
       const bubble = { id: 'tb1' };
       (prisma.thoughtBubble.update as any).mockResolvedValue(bubble);
 
-      const result = await service.updateThoughtBubblePosition('tb1', 10, 20, 'parent1');
+      const result = await service.updateThoughtBubblePosition(
+        'tb1',
+        10,
+        20,
+        'u1',
+        'parent1',
+      );
       expect(result).toEqual(bubble);
       expect(prisma.thoughtBubble.update).toHaveBeenCalledWith({
         where: { id: 'tb1' },
@@ -89,7 +125,12 @@ describe('ThoughtBubbleService', () => {
       const bubble = { id: 'tb1' };
       (prisma.thoughtBubble.update as any).mockResolvedValue(bubble);
 
-      const result = await service.updateThoughtBubbleSize('tb1', 800, 600);
+      const result = await service.updateThoughtBubbleSize(
+        'tb1',
+        800,
+        600,
+        'u1',
+      );
       expect(result).toEqual(bubble);
       expect(prisma.thoughtBubble.update).toHaveBeenCalledWith({
         where: { id: 'tb1' },
@@ -100,7 +141,7 @@ describe('ThoughtBubbleService', () => {
 
   describe('deleteThoughtBubble', () => {
     it('should delete a bubble and unlink fokeras if deleteFokeras is false', async () => {
-      await service.deleteThoughtBubble('tb1', false);
+      await service.deleteThoughtBubble('tb1', false, 'u1');
       expect(prisma.fokera.updateMany).toHaveBeenCalledWith({
         where: { thoughtBubbleId: 'tb1' },
         data: { thoughtBubbleId: null },
@@ -109,21 +150,32 @@ describe('ThoughtBubbleService', () => {
         where: { thoughtBubbleId: 'tb1' },
         data: { thoughtBubbleId: null },
       });
-      expect(prisma.thoughtBubble.delete).toHaveBeenCalledWith({ where: { id: 'tb1' } });
+      expect(prisma.thoughtBubble.delete).toHaveBeenCalledWith({
+        where: { id: 'tb1' },
+      });
     });
 
     it('should delete a bubble and delete fokeras if deleteFokeras is true', async () => {
-      await service.deleteThoughtBubble('tb1', true);
+      await service.deleteThoughtBubble('tb1', true, 'u1');
       expect(prisma.fokera.deleteMany).toHaveBeenCalledWith({
         where: { thoughtBubbleId: 'tb1' },
       });
-      expect(prisma.thoughtBubble.delete).toHaveBeenCalledWith({ where: { id: 'tb1' } });
+      expect(prisma.thoughtBubble.delete).toHaveBeenCalledWith({
+        where: { id: 'tb1' },
+      });
     });
   });
 
   describe('deleteThoughtBubbles', () => {
     it('should delete multiple bubbles in a transaction and handle child fokeras', async () => {
-      const result = await service.deleteThoughtBubbles(['tb1', 'tb2'], true);
+      (prisma.thoughtBubble.findUnique as any).mockResolvedValue({
+        thoughtsBoardId: 'b1',
+      });
+      const result = await service.deleteThoughtBubbles(
+        ['tb1', 'tb2'],
+        true,
+        'u1',
+      );
       expect(result).toBe(true);
       expect(prisma.fokera.deleteMany).toHaveBeenCalledWith({
         where: { thoughtBubbleId: { in: ['tb1', 'tb2'] } },
@@ -138,7 +190,10 @@ describe('ThoughtBubbleService', () => {
     });
 
     it('should unlink fokeras if deleteFokeras is false in bulk delete', async () => {
-      await service.deleteThoughtBubbles(['tb1'], false);
+      (prisma.thoughtBubble.findUnique as any).mockResolvedValue({
+        thoughtsBoardId: 'b1',
+      });
+      await service.deleteThoughtBubbles(['tb1'], false, 'u1');
       expect(prisma.fokera.updateMany).toHaveBeenCalledWith({
         where: { thoughtBubbleId: { in: ['tb1'] } },
         data: { thoughtBubbleId: null },

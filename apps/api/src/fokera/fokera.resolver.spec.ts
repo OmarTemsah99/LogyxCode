@@ -2,7 +2,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { FokeraResolver } from './fokera.resolver.js';
 import { FokeraService } from './fokera.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+  UserSession,
+} from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
@@ -32,6 +36,11 @@ describe('FokeraResolver', () => {
     thoughtsBoard: { findUnique: jest.fn() },
     thoughtBubble: { findUnique: jest.fn() },
   };
+
+  const mockSession = {
+    user: { id: 'u1', name: 'User' },
+    session: { id: 's1' },
+  } as UserSession;
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -77,39 +86,51 @@ describe('FokeraResolver', () => {
   describe('createFokera', () => {
     it('should create a fokera and publish an event', async () => {
       const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
-      const session = { user: { id: 'u1', name: 'User' } };
       (service.createFokera as any).mockResolvedValue(fokera);
 
-      const result = await resolver.createFokera('b1', 10, 20, session as any, 'Test');
+      const result = await resolver.createFokera(
+        'b1',
+        10,
+        20,
+        mockSession,
+        'Test',
+      );
       expect(result).toEqual(fokera);
-      expect(service.createFokera).toHaveBeenCalledWith('b1', 10, 20, 'Test');
+      expect(service.createFokera).toHaveBeenCalledWith(
+        'b1',
+        10,
+        20,
+        'u1',
+        'Test',
+      );
     });
   });
 
   describe('update operations', () => {
-    const session = { user: { id: 'u1', name: 'User' } };
-
     it('should update name', async () => {
       const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
       (service.updateFokeraName as any).mockResolvedValue(fokera);
 
-      const result = await resolver.updateFokeraName('f1', 'New', session as any);
+      const result = await resolver.updateFokeraName('f1', 'New', mockSession);
       expect(result).toEqual(fokera);
+      expect(service.updateFokeraName).toHaveBeenCalledWith('f1', 'New', 'u1');
     });
 
     it('should update content', async () => {
       const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
       (service.updateFokeraContent as any).mockResolvedValue(fokera);
 
-      const result = await resolver.updateFokeraContent('f1', {}, session as any);
+      const result = await resolver.updateFokeraContent('f1', {}, mockSession);
       expect(result).toEqual(fokera);
+      expect(service.updateFokeraContent).toHaveBeenCalledWith('f1', {}, 'u1');
     });
 
     it('should delete a fokera', async () => {
       (service.deleteFokera as any).mockResolvedValue(true);
 
-      const result = await resolver.deleteFokera('f1', 'b1', [], session as any);
+      const result = await resolver.deleteFokera('f1', 'b1', [], mockSession);
       expect(result).toBe(true);
+      expect(service.deleteFokera).toHaveBeenCalledWith('f1', 'b1', [], 'u1');
     });
   });
 });
