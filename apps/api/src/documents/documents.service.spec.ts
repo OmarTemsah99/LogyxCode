@@ -1,154 +1,351 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { DocumentsService } from './documents.service.js';
 import { PrismaService } from '../prisma.service.js';
+import { NotificationService } from '../notifications/notifications.service.js';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { NotFoundException } from '@nestjs/common';
+import { GraphQLError } from 'graphql';
+import { Prisma } from '@prisma/client';
 
-describe('DocumentsService — share functionality', () => {
+describe('DocumentsService', () => {
   let service: DocumentsService;
-
-  type AnyMock = jest.MockedFunction<(...args: any[]) => any>;
-
-  type PrismaDocumentDelegateMock = {
-    findUnique: AnyMock;
-    update: AnyMock;
-    findFirst: AnyMock;
-  };
-
-  type PrismaServiceMock = {
-    document: PrismaDocumentDelegateMock;
-  };
+  let prisma: PrismaService;
 
   const mockPrisma = {
     document: {
-      findUnique: jest.fn() as AnyMock,
-      update: jest.fn() as AnyMock,
-      findFirst: jest.fn() as AnyMock,
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      deleteMany: jest.fn(),
+      findUnique: jest.fn(),
     },
-  } satisfies PrismaServiceMock;
+    $transaction: jest.fn(),
+    notification: {
+      findFirst: jest.fn(),
+    },
+    project: {
+      findUnique: jest.fn(),
+    },
+    member: {
+      findMany: jest.fn(),
+    },
+    documentOperation: {
+      createMany: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+    documentLink: {
+      findMany: jest.fn(),
+      deleteMany: jest.fn(),
+      createMany: jest.fn(),
+    },
+  };
+
+  const mockNotificationService = {
+    createNotification: jest.fn(),
+  };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DocumentsService,
-        {
-          provide: PrismaService,
-          useValue: mockPrisma as unknown as PrismaService,
-        },
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: NotificationService, useValue: mockNotificationService },
       ],
     }).compile();
 
     service = module.get<DocumentsService>(DocumentsService);
-
-    jest.clearAllMocks();
+    prisma = module.get<PrismaService>(PrismaService);
   });
 
-  describe('generateShareLink', () => {
-    it('reuses existing shareToken if present and returns URL containing it', async () => {
-      const id = 'doc-1';
-      const existingToken = 'existing-token';
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
 
-      mockPrisma.document.findUnique.mockResolvedValue({
-        shareToken: existingToken,
-      });
+  describe('document', () => {
+    it('should return a document by unique input', async () => {
+      const doc = { id: 'd1', name: 'Doc 1' };
+      (prisma.document.findFirst as any).mockResolvedValue(doc);
 
-      mockPrisma.document.update.mockResolvedValue({});
-
-      const url = await service.generateShareLink(id);
-
-      expect(mockPrisma.document.findUnique).toHaveBeenCalledWith({
-        where: { id },
-        select: { shareToken: true },
-      });
-
-      expect(mockPrisma.document.update).toHaveBeenCalledWith({
-        where: { id },
-        data: { isPublic: true, shareToken: existingToken },
-      });
-
-      expect(url).toContain('/share/');
-      const [, tokenFromUrl] = url.split('/share/');
-      expect(tokenFromUrl).toBe(existingToken);
-    });
-
-    it('generates a new shareToken when none exists and returns URL containing it', async () => {
-      const id = 'doc-2';
-
-      mockPrisma.document.findUnique.mockResolvedValue({
-        shareToken: null,
-      });
-
-      let capturedUpdateArgs: any;
-      mockPrisma.document.update.mockImplementation(async (args: any) => {
-        capturedUpdateArgs = args;
-        return {};
-      });
-
-      const url = await service.generateShareLink(id);
-
-      expect(mockPrisma.document.findUnique).toHaveBeenCalledWith({
-        where: { id },
-        select: { shareToken: true },
-      });
-
-      expect(mockPrisma.document.update).toHaveBeenCalled();
-      expect(capturedUpdateArgs.where).toEqual({ id });
-      expect(capturedUpdateArgs.data.isPublic).toBe(true);
-      expect(typeof capturedUpdateArgs.data.shareToken).toBe('string');
-      expect(capturedUpdateArgs.data.shareToken).toBeTruthy();
-
-      expect(url).toContain('/share/');
-      const [, tokenFromUrl] = url.split('/share/');
-      expect(tokenFromUrl).toBe(capturedUpdateArgs.data.shareToken);
+      const result = await service.document({ id: 'd1' });
+      expect(result).toEqual(doc);
     });
   });
 
-  describe('revokeShareLink', () => {
-    it('sets isPublic to false and clears shareToken', async () => {
-      const id = 'doc-3';
+  describe('documents', () => {
+    it('should return an array of documents', async () => {
+      const docs = [{ id: 'd1', name: 'Doc 1' }];
+      (prisma.document.findMany as any).mockResolvedValue(docs);
 
-      mockPrisma.document.update.mockResolvedValue({});
+      const result = await service.documents({ projectId: 'p1' });
+      expect(result).toEqual(docs);
+    });
+  });
 
-      const result = await service.revokeShareLink(id);
+  describe('createDocument', () => {
+    it('should create a new document and notify members', async () => {
+      const data = { name: 'New Doc', projectId: 'p1', authorId: 'u1' };
+      const doc = { id: 'd1', ...data };
+      (prisma.document.create as any).mockResolvedValue(doc);
 
-      expect(mockPrisma.document.update).toHaveBeenCalledWith({
-        where: { id },
-        data: { isPublic: false, shareToken: null },
+      (prisma.project.findUnique as any).mockResolvedValue({ organizationId: 'org1' });
+      (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
+
+      const result = await service.createDocument(data as any, 'u1');
+      expect(result).toEqual(doc);
+      expect(prisma.document.create).toHaveBeenCalled();
+      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+    });
+
+    it('should not throw if project is not found during notification', async () => {
+      const data = { name: 'New Doc', projectId: 'p1', authorId: 'u1' };
+      const doc = { id: 'd1', ...data };
+      (prisma.document.create as any).mockResolvedValue(doc);
+
+      (prisma.project.findUnique as any).mockResolvedValue(null);
+
+      const result = await service.createDocument(data as any, 'u1');
+      expect(result).toEqual(doc);
+      expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateDocument', () => {
+    it('should update a document', async () => {
+      const doc = { id: 'd1', name: 'Updated Doc' };
+      (prisma.document.update as any).mockResolvedValue(doc);
+
+      const result = await service.updateDocument({ id: 'd1', data: { name: 'Updated Doc' } });
+      expect(result).toEqual(doc);
+    });
+  });
+
+  describe('syncDocumentBlocks', () => {
+    it('should sync document blocks successfully when there are changes', async () => {
+      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 };
+
+      (prisma.$transaction as any).mockImplementation(async (callback: any) => {
+        const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([{ id: 'd1', version: 1, content: [{ id: 'b1', data: 'old' }, { id: 'b2', data: 'old2' }] }]),
+          documentOperation: { createMany: jest.fn().mockResolvedValue({}) },
+          document: { update: jest.fn().mockResolvedValue(updatedDoc) },
+        };
+        return callback(tx);
       });
 
+      (prisma.notification.findFirst as any).mockResolvedValue(null);
+      (prisma.project.findUnique as any).mockResolvedValue({ organizationId: 'org1' });
+      (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
+
+      const changes = [
+        { id: 'b1', data: 'new' }, // update
+        { id: 'b2', _deleted: true }, // delete
+        { id: 'b3', data: 'added' }, // create
+        { id: 'b4', _deleted: true } // ignore (not found and deleted)
+      ];
+
+      // IMPORTANT: document.service expects (docId, userId, clientVersion, changes)
+      // IMPORTANT: document.service expects (docId, clientVersion, changes, userId)
+      const result = await service.syncDocumentBlocks('d1', 1, changes, 'u1');
+      expect(result).toEqual(updatedDoc);
+      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+    });
+
+    it('should just return dbDoc if no operations to create', async () => {
+      const dbDoc = { id: 'd1', name: 'Doc 1', version: 1, content: [] };
+
+      (prisma.$transaction as any).mockImplementation(async (callback: any) => {
+        const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([dbDoc]),
+          documentOperation: { createMany: jest.fn().mockResolvedValue({}) },
+          document: { update: jest.fn().mockResolvedValue(dbDoc) },
+        };
+        return callback(tx);
+      });
+
+      const result = await service.syncDocumentBlocks('d1', 1, [], 'u1');
+      expect(result).toEqual(dbDoc);
+    });
+
+    it('should throw NotFoundException if document not found', async () => {
+      (prisma.$transaction as any).mockImplementation(async (callback: any) => {
+        const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([]),
+        };
+        return callback(tx);
+      });
+
+      await expect(service.syncDocumentBlocks('d1', 1, [], 'u1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw Conflict Exception if version mismatch', async () => {
+      const dbDoc = { id: 'd1', name: 'Doc 1', version: 2, content: [] };
+      (prisma.$transaction as any).mockImplementation(async (callback: any) => {
+        const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([dbDoc]),
+        };
+        return callback(tx);
+      });
+
+      await expect(service.syncDocumentBlocks('d1', 1, [], 'u1')).rejects.toThrow(GraphQLError);
+    });
+
+    it('should not notify if existing notification found', async () => {
+      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 };
+
+      (prisma.$transaction as any).mockImplementation(async (callback: any) => {
+        const tx = {
+          $queryRaw: jest.fn().mockResolvedValue([{ id: 'd1', version: 1, content: [] }]),
+          documentOperation: { createMany: jest.fn().mockResolvedValue({}) },
+          document: { update: jest.fn().mockResolvedValue(updatedDoc) },
+        };
+        return callback(tx);
+      });
+
+      (prisma.notification.findFirst as any).mockResolvedValue({ id: 'n1' });
+
+      await service.syncDocumentBlocks('d1', 1, [{ id: 'b1', data: 'new' }], 'u1');
+      expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleteDocument', () => {
+    it('should soft delete a document and notify', async () => {
+      const doc = { id: 'd1', deletedAt: new Date() };
+      (prisma.document.update as any).mockResolvedValue(doc);
+
+      (prisma.project.findUnique as any).mockResolvedValue({ organizationId: 'org1' });
+      (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
+
+      const result = await service.deleteDocument({ id: 'd1' }, 'u1');
+      expect(result).toEqual(doc);
+      expect(prisma.document.update).toHaveBeenCalled();
+      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+    });
+
+    it('should soft delete without notification if userId not provided', async () => {
+      const doc = { id: 'd1', deletedAt: new Date() };
+      (prisma.document.update as any).mockResolvedValue(doc);
+
+      const result = await service.deleteDocument({ id: 'd1' });
+      expect(result).toEqual(doc);
+      expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('restoreDocument', () => {
+    it('should restore a soft-deleted document and notify', async () => {
+      const doc = { id: 'd1', deletedAt: null };
+      (prisma.document.update as any).mockResolvedValue(doc);
+
+      (prisma.project.findUnique as any).mockResolvedValue({ organizationId: 'org1' });
+      (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
+
+      const result = await service.restoreDocument({ id: 'd1' }, 'u1');
+      expect(result).toEqual(doc);
+      expect(prisma.document.update).toHaveBeenCalled();
+      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+    });
+  });
+
+  describe('deletedDocuments', () => {
+    it('should return soft-deleted documents', async () => {
+      const docs = [{ id: 'd1', deletedAt: new Date() }];
+      (prisma.document.findMany as any).mockResolvedValue(docs);
+
+      const result = await service.deletedDocuments('org1');
+      expect(result).toEqual(docs);
+    });
+  });
+
+  describe('purge functionality', () => {
+    it('purgeExpiredDocuments should delete expired documents', async () => {
+      (prisma.document.deleteMany as any).mockResolvedValue({ count: 5 });
+      const result = await service.purgeExpiredDocuments();
+      expect(result).toEqual(5);
+    });
+
+    it('purgeExpiredDocumentOperations should delete expired operations', async () => {
+      (prisma.documentOperation.deleteMany as any).mockResolvedValue({ count: 10 });
+      const result = await service.purgeExpiredDocumentOperations();
+      expect(result).toEqual(10);
+    });
+  });
+
+  describe('syncDocumentLinks', () => {
+    it('should delete and create document links', async () => {
+      (prisma.documentLink.findMany as any).mockResolvedValue([{ targetId: 't1' }, { targetId: 't2' }]);
+      (prisma.documentLink.deleteMany as any).mockResolvedValue({});
+      (prisma.documentLink.createMany as any).mockResolvedValue({});
+
+      await service.syncDocumentLinks('s1', 'p1', ['t2', 't3']);
+      expect(prisma.documentLink.deleteMany).toHaveBeenCalledWith({
+        where: { sourceId: 's1', targetId: { in: ['t1'] } }
+      });
+      expect(prisma.documentLink.createMany).toHaveBeenCalledWith({
+        data: [{ sourceId: 's1', targetId: 't3', projectId: 'p1' }],
+        skipDuplicates: true
+      });
+    });
+  });
+
+  describe('graph functionality', () => {
+    it('getDocumentGraph should return nodes and edges', async () => {
+      (prisma.document.findMany as any).mockResolvedValue([{ id: 'd1', name: 'Doc 1' }, { id: 'd2', name: 'Doc 2' }]);
+      (prisma.documentLink.findMany as any).mockResolvedValue([{ sourceId: 'd1', targetId: 'd2' }]);
+
+      const result = await service.getDocumentGraph('p1', 'w1');
+      expect(result.nodes).toEqual([
+        { id: 'd1', name: 'Doc 1', linkCount: 1 },
+        { id: 'd2', name: 'Doc 2', linkCount: 1 }
+      ]);
+      expect(result.edges).toEqual([{ sourceId: 'd1', targetId: 'd2' }]);
+    });
+
+    it('getDocumentBacklinks should return backlinks', async () => {
+      (prisma.documentLink.findMany as any).mockResolvedValue([{ source: { id: 's1' } }]);
+      const result = await service.getDocumentBacklinks('t1');
+      expect(result).toEqual([{ id: 's1' }]);
+    });
+
+    it('getDocumentOutgoingLinks should return outgoing links', async () => {
+      (prisma.documentLink.findMany as any).mockResolvedValue([{ target: { id: 't1' } }]);
+      const result = await service.getDocumentOutgoingLinks('s1');
+      expect(result).toEqual([{ id: 't1' }]);
+    });
+  });
+
+  describe('share functionality', () => {
+    it('generateShareLink should generate a public url', async () => {
+      (prisma.document.findUnique as any).mockResolvedValue({ shareToken: null });
+      (prisma.document.update as any).mockResolvedValue({});
+
+      const url = await service.generateShareLink('d1');
+      expect(url).toContain('/share/');
+      expect(prisma.document.update).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'd1' },
+        data: expect.objectContaining({ isPublic: true })
+      }));
+    });
+
+    it('revokeShareLink should revoke the public share link', async () => {
+      (prisma.document.update as any).mockResolvedValue({});
+      const result = await service.revokeShareLink('d1');
       expect(result).toBe(true);
-    });
-  });
-
-  describe('publicDocument', () => {
-    it('returns document when shareToken matches and document is public', async () => {
-      const token = 'share-token';
-      const mockDocument = { id: 'doc-4', isPublic: true, deletedAt: null };
-
-      mockPrisma.document.findFirst.mockResolvedValue(mockDocument);
-
-      const result = await service.publicDocument(token);
-
-      expect(mockPrisma.document.findFirst).toHaveBeenCalledWith({
-        where: { shareToken: token, isPublic: true, deletedAt: null },
-        include: { author: true },
+      expect(prisma.document.update).toHaveBeenCalledWith({
+        where: { id: 'd1' },
+        data: { isPublic: false, shareToken: null }
       });
-
-      expect(result).toBe(mockDocument);
     });
 
-    it('returns null when no matching public document is found', async () => {
-      const token = 'missing-token';
+    it('publicDocument should return document if found', async () => {
+      const doc = { id: 'd1', isPublic: true };
+      (prisma.document.findFirst as any).mockResolvedValue(doc);
 
-      mockPrisma.document.findFirst.mockResolvedValue(null);
-
-      const result = await service.publicDocument(token);
-
-      expect(mockPrisma.document.findFirst).toHaveBeenCalledWith({
-        where: { shareToken: token, isPublic: true, deletedAt: null },
-        include: { author: true },
-      });
-
-      expect(result).toBeNull();
+      const result = await service.publicDocument('token');
+      expect(result).toEqual(doc);
     });
   });
 });

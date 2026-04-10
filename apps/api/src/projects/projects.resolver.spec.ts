@@ -1,0 +1,137 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { ProjectsResolver } from './projects.resolver.js';
+import { ProjectsService } from './projects.service.js';
+import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { PrismaService } from '../prisma.service.js';
+
+describe('ProjectsResolver', () => {
+  let resolver: ProjectsResolver;
+  let service: ProjectsService;
+
+  const mockProjectsService = {
+    createProject: jest.fn(),
+    projects: jest.fn(),
+    project: jest.fn(),
+    updateProject: jest.fn(),
+    deleteProject: jest.fn(),
+    restoreProject: jest.fn(),
+    deletedProjects: jest.fn(),
+    countDocuments: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ProjectsResolver,
+        { provide: ProjectsService, useValue: mockProjectsService },
+        { provide: PrismaService, useValue: {} },
+        { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
+      ],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    resolver = module.get<ProjectsResolver>(ProjectsResolver);
+    service = module.get<ProjectsService>(ProjectsService);
+  });
+
+  it('should be defined', () => {
+    expect(resolver).toBeDefined();
+  });
+
+  describe('createProject', () => {
+    it('should create a project', async () => {
+      const input = { name: 'Proj 1', workspaceId: 'w1' };
+      const session = { user: { id: 'u1' } };
+      const created = { id: 'p1', name: 'Proj 1', authorId: 'u1', organizationId: 'w1' };
+      (service.createProject as any).mockResolvedValue(created);
+
+      const result = await resolver.createProject(input, session as any);
+      expect(result).toEqual(created);
+      expect(service.createProject).toHaveBeenCalledWith({
+        name: 'Proj 1',
+        authorId: 'u1',
+        organizationId: 'w1',
+      });
+    });
+  });
+
+  describe('findMyProjects', () => {
+    it('should return projects for the user in the workspace', async () => {
+      const session = { user: { id: 'u1' } };
+      const projects = [{ id: 'p1' }];
+      (service.projects as any).mockResolvedValue(projects);
+
+      const result = await resolver.findMyProjects('w1', session as any);
+      expect(result).toEqual(projects);
+      expect(service.projects).toHaveBeenCalledWith({
+        where: { organizationId: 'w1' },
+        userId: 'u1',
+      });
+    });
+  });
+
+  describe('findOne', () => {
+    it('should return a project by id', async () => {
+      const project = { id: 'p1' };
+      (service.project as any).mockResolvedValue(project);
+
+      const result = await resolver.findOne('p1');
+      expect(result).toEqual(project);
+      expect(service.project).toHaveBeenCalledWith({ id: 'p1' });
+    });
+  });
+
+  describe('updateProject / renameProject', () => {
+    it('should update the project if user is author', async () => {
+      const session = { user: { id: 'u1' } };
+      const project = { id: 'p1', authorId: 'u1' };
+      (service.project as any).mockResolvedValue(project);
+      const updated = { id: 'p1', name: 'New Name' };
+      (service.updateProject as any).mockResolvedValue(updated);
+
+      const result = await resolver.updateProject({ id: 'p1', name: 'New Name' }, session as any);
+      expect(result).toEqual(updated);
+      expect(service.updateProject).toHaveBeenCalledWith({
+        where: { id: 'p1' },
+        data: { name: 'New Name' },
+      });
+    });
+
+    it('should throw an error if user is not author', async () => {
+      const session = { user: { id: 'u2' } };
+      const project = { id: 'p1', authorId: 'u1' };
+      (service.project as any).mockResolvedValue(project);
+
+      await expect(resolver.updateProject({ id: 'p1', name: 'New' }, session as any)).rejects.toThrow('Unauthorized');
+    });
+  });
+
+  describe('removeProject', () => {
+    it('should soft delete the project if user is author', async () => {
+      const session = { user: { id: 'u1' } };
+      const project = { id: 'p1', authorId: 'u1' };
+      (service.project as any).mockResolvedValue(project);
+      const deleted = { id: 'p1', deletedAt: new Date() };
+      (service.deleteProject as any).mockResolvedValue(deleted);
+
+      const result = await resolver.removeProject('p1', session as any);
+      expect(result).toEqual(deleted);
+      expect(service.deleteProject).toHaveBeenCalledWith({ id: 'p1' });
+    });
+  });
+
+  describe('documentCount', () => {
+    it('should return the number of documents in the project', async () => {
+      (service.countDocuments as any).mockResolvedValue(5);
+      const result = await resolver.documentCount({ id: 'p1' } as any);
+      expect(result).toBe(5);
+      expect(service.countDocuments).toHaveBeenCalledWith('p1');
+    });
+  });
+});

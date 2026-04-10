@@ -1,25 +1,50 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
-import { describe, it, beforeEach } from '@jest/globals';
+import {
+  describe,
+  it,
+  beforeEach,
+  afterEach,
+  expect,
+  jest,
+} from '@jest/globals';
 import request from 'supertest';
-import { AppModule } from './../src/app.module';
+import { AppModule } from './../src/app.module.js';
+import { PrismaService } from './../src/prisma.service.js';
 
-describe('AppController (e2e)', () => {
+describe('AppResolver (e2e)', () => {
   let app: INestApplication;
 
   beforeEach(async () => {
+    process.env.PROJECT_URL = 'http://localhost';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'secret';
+    process.env.BETTER_AUTH_SECRET = 'secret';
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        onModuleInit: jest.fn(),
+        onModuleDestroy: jest.fn(),
+      })
+      .compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
   });
 
-  it('/ (GET)', () => {
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('/graphql (POST) hello', () => {
     return request(app.getHttpServer())
-      .get('/')
+      .post('/graphql')
+      .send({ query: '{ hello }' })
       .expect(200)
-      .expect('Hello World!');
+      .expect((res) => {
+        expect(res.body.data.hello).toBe('Hello World!');
+      });
   });
 });
