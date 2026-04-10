@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProjectsService } from './projects.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
@@ -86,10 +86,7 @@ describe('ProjectsService', () => {
       const project = { id: '1', name: 'Updated Proj' };
       (prisma.project.update as any).mockResolvedValue(project);
 
-      const result = await service.updateProject({
-        where: { id: '1' },
-        data: updateData,
-      });
+      const result = await service.updateProject({ where: { id: '1' }, data: updateData });
       expect(result).toEqual(project);
       expect(prisma.project.update).toHaveBeenCalledWith({
         where: { id: '1' },
@@ -105,12 +102,10 @@ describe('ProjectsService', () => {
 
       const result = await service.deleteProject({ id: '1' });
       expect(result).toEqual(project);
-      expect(prisma.project.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: '1' },
-          data: { deletedAt: expect.any(Date) },
-        }),
-      );
+      expect(prisma.project.update).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: '1' },
+        data: { deletedAt: expect.any(Date) },
+      }));
     });
   });
 

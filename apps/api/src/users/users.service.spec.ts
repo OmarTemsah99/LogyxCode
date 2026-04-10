@@ -1,15 +1,21 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { beforeEach, describe, expect, it } from '@jest/globals';
-
-import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: PrismaService;
 
-  const mockPrisma = createPrismaMock();
+  const mockPrisma = {
+    user: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+  };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -68,7 +74,7 @@ describe('UsersService', () => {
 
   describe('createUser', () => {
     it('should create a user', async () => {
-      const userData = { id: '2', email: 'new@example.com', name: 'New User' };
+      const userData = { email: 'new@example.com', name: 'New User' };
       const createdUser = { id: '2', ...userData };
       (prisma.user.create as any).mockResolvedValue(createdUser);
 

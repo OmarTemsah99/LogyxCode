@@ -91,7 +91,7 @@ describe('FokeraService', () => {
 
       const result = await service.updateFokeraName('f1', 'NewName');
       expect(result).toEqual(fokera);
-      expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
     });
 
     it('should update position', async () => {
