@@ -43,7 +43,7 @@ function createWorkspaceLink() {
 
 /**
  * Creates and configures the Apollo Client instance.
- * 
+ *
  * It handles:
  * 1. HTTP Link for Queries/Mutations.
  * 2. WebSocket Link for Subscriptions (with one-time token auth).
@@ -109,7 +109,7 @@ function makeClient() {
       : null;
 
   /**
-   * Split operations based on type: 
+   * Split operations based on type:
    * Subscriptions -> wsLink
    * Everything else -> httpLink
    */
