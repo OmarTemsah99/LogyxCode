@@ -89,7 +89,7 @@ export const KanbanTicketCard = ({
       style={style}
       {...attributes}
       {...listeners}
-      className={`group relative cursor-grab overflow-hidden border-border/50 py-3 px-3.5 gap-2 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
+      className={`group relative cursor-grab overflow-hidden border-border/50 py-3 px-3.5 gap-2 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
       onClick={(e) => {
         if (isDragging) return;
         if ((e.target as HTMLElement).closest('[data-action-btn]')) return;
@@ -108,96 +108,106 @@ export const KanbanTicketCard = ({
       </p>
 
       {/* Meta row */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {ticket.status === 'COMPLETED' ? (
-            <Badge
-              variant="secondary"
-              className="text-[11px] px-1.5 py-0 gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-            >
-              DONE
-            </Badge>
-          ) : (
-            ticket.dueDate && (
+      <div className="flex flex-col gap-2.5 mt-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {ticket.status === 'COMPLETED' ? (
               <Badge
-                variant={isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'}
-                className="text-[11px] px-1.5 py-0 gap-1"
+                variant="secondary"
+                className="text-[11px] px-1.5 py-0 gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
               >
-                <Calendar className="size-2.5" />
-                {formatDueDate(ticket.dueDate)}
+                DONE
               </Badge>
-            )
-          )}
-          {ticket.commentCount > 0 && (
-            <Badge
-              variant="ghost"
-              className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
-            >
-              <MessageSquare className="size-3" />
-              {ticket.commentCount}
-            </Badge>
-          )}
-          {ticket.attachmentCount > 0 && (
-            <Badge
-              variant="ghost"
-              className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
-            >
-              <Paperclip className="size-3" />
-              {ticket.attachmentCount}
-            </Badge>
-          )}
-        </div>
+            ) : (
+              ticket.dueDate && (
+                <Badge
+                  variant={
+                    isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'
+                  }
+                  className="text-[11px] px-1.5 py-0 gap-1"
+                >
+                  <Calendar className="size-2.5" />
+                  {formatDueDate(ticket.dueDate)}
+                </Badge>
+              )
+            )}
 
-        <div className="flex items-center gap-1.5">
-          {!isOverlay && (
-            <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
-              {onEdit && (
-                <button
-                  data-action-btn
-                  className="hover:text-primary transition-colors p-1 rounded"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEdit();
-                  }}
-                >
-                  <Pencil className="size-3" />
-                </button>
-              )}
-              {onDelete && (
-                <button
-                  data-action-btn
-                  className="hover:text-destructive transition-colors p-1 rounded"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete();
-                  }}
-                >
-                  <Trash2 className="size-3" />
-                </button>
-              )}
-            </div>
-          )}
-          {ticket.assignees && ticket.assignees.length > 0 && (
-            <AvatarGroup className="-space-x-1.5 items-center" data-size="sm">
-              {ticket.assignees.slice(0, 3).map((assignee) => (
-                <Avatar
-                  key={assignee.id}
-                  size="sm"
-                  className="ring-1 ring-black/5 dark:ring-white/10 z-10 hover:z-20 transition-all shrink-0"
-                >
-                  <AvatarImage src={assignee.image || undefined} />
-                  <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
-                    {getInitials(assignee.name)}
-                  </AvatarFallback>
-                </Avatar>
-              ))}
-              {ticket.assignees.length > 3 && (
-                <AvatarGroupCount className="size-[22px] text-[9px] ring-1 ring-black/5 dark:ring-white/10 z-10 shrink-0">
-                  +{ticket.assignees.length - 3}
-                </AvatarGroupCount>
-              )}
-            </AvatarGroup>
-          )}
+            {/* Grouped meta badges */}
+            {(ticket.commentCount > 0 || ticket.attachmentCount > 0) && (
+              <div className="flex items-center gap-1.5">
+                {ticket.commentCount > 0 && (
+                  <Badge
+                    variant="ghost"
+                    className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
+                  >
+                    <MessageSquare className="size-3" />
+                    {ticket.commentCount}
+                  </Badge>
+                )}
+                {ticket.attachmentCount > 0 && (
+                  <Badge
+                    variant="ghost"
+                    className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
+                  >
+                    <Paperclip className="size-3" />
+                    {ticket.attachmentCount}
+                  </Badge>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isOverlay && (
+              <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
+                {onEdit && (
+                  <button
+                    data-action-btn
+                    className="hover:text-primary transition-colors p-1 rounded"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEdit();
+                    }}
+                  >
+                    <Pencil className="size-3" />
+                  </button>
+                )}
+                {onDelete && (
+                  <button
+                    data-action-btn
+                    className="hover:text-destructive transition-colors p-1 rounded"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete();
+                    }}
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                )}
+              </div>
+            )}
+            {ticket.assignees && ticket.assignees.length > 0 && (
+              <AvatarGroup className="-space-x-1.5 items-center" data-size="sm">
+                {ticket.assignees.slice(0, 3).map((assignee) => (
+                  <Avatar
+                    key={assignee.id}
+                    size="sm"
+                    className="ring-1 ring-black/5 dark:ring-white/10 z-10 hover:z-20 transition-all shrink-0"
+                  >
+                    <AvatarImage src={assignee.image || undefined} />
+                    <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
+                      {getInitials(assignee.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                ))}
+                {ticket.assignees.length > 3 && (
+                  <AvatarGroupCount className="size-[22px] text-[9px] ring-1 ring-black/5 dark:ring-white/10 z-10 shrink-0">
+                    +{ticket.assignees.length - 3}
+                  </AvatarGroupCount>
+                )}
+              </AvatarGroup>
+            )}
+          </div>
         </div>
       </div>
     </Card>

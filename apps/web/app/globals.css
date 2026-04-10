@@ -329,6 +329,18 @@
     sans-serif !important;
 }
 
+/* Fix for long words/headers not wrapping in BlockNote */
+.bn-editor h1,
+.bn-editor h2,
+.bn-editor h3,
+.bn-editor p,
+.bn-editor span,
+.bn-editor [data-content-type] {
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+
 /* ------------------------------------------------------------------ */
 /* Additional utility classes for your custom colors                   */
 /* ------------------------------------------------------------------ */
