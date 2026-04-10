@@ -5,31 +5,18 @@ import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.j
 import { NotificationService } from '../notifications/notifications.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
+
 describe('FokeraService', () => {
   let service: FokeraService;
   let prisma: PrismaService;
 
-  const mockPrisma = {
-    fokera: {
-      findMany: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-    thoughtsBoard: {
-      findUnique: jest.fn(),
-      update: jest.fn(),
-    },
-    member: {
-      findMany: jest.fn(),
-    },
-    $transaction: jest.fn((callback: any) => callback(mockPrisma)),
-  };
+  const mockPrisma = createPrismaMock();
 
   const mockThoughtsBoardService = {};
   const mockNotificationService = {
     createNotification: jest.fn(),
+    createNotifications: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -56,7 +43,9 @@ describe('FokeraService', () => {
       const resultData = [{ id: 'f1' }];
       (prisma.fokera.findMany as any).mockResolvedValue(resultData);
 
-      const result = await service.fokeras({ where: { thoughtsBoardId: 'b1' } });
+      const result = await service.fokeras({
+        where: { thoughtsBoardId: 'b1' },
+      });
       expect(result).toEqual(resultData);
     });
   });
@@ -93,7 +82,7 @@ describe('FokeraService', () => {
 
       const result = await service.updateFokeraContent('f1', {}, 'u1');
       expect(result).toEqual(fokera);
-      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
 
     it('should update name without notifying if actorId is absent', async () => {
@@ -146,7 +135,9 @@ describe('FokeraService', () => {
     it('should delete a fokera and update board strings in a transaction', async () => {
       const result = await service.deleteFokera('f1', 'b1', []);
       expect(result).toBe(true);
-      expect(prisma.fokera.delete).toHaveBeenCalledWith({ where: { id: 'f1' } });
+      expect(prisma.fokera.delete).toHaveBeenCalledWith({
+        where: { id: 'f1' },
+      });
       expect(prisma.thoughtsBoard.update).toHaveBeenCalledWith({
         where: { id: 'b1' },
         data: { strings: [] },

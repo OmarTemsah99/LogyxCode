@@ -6,33 +6,22 @@ import { NotificationService } from '../notifications/notifications.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 jest.mock('./kanban-events.resolver.js', () => ({
-  kanbanPubSub: { publish: jest.fn() }
+  kanbanPubSub: { publish: jest.fn() },
 }));
+
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
 describe('KanbanService', () => {
   let service: KanbanService;
   let prisma: PrismaService;
 
-  const mockPrisma = {
-    kanbanTicket: {
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-      aggregate: jest.fn(),
-    },
-    ticketAssignee: { deleteMany: jest.fn(), create: jest.fn() },
-    ticketComment: { create: jest.fn(), delete: jest.fn() },
-    ticketDocumentLink: { create: jest.fn(), delete: jest.fn() },
-    ticketFokeraLink: { create: jest.fn(), delete: jest.fn() },
-    ticketAttachment: { create: jest.fn(), delete: jest.fn() },
-    ticketWatcher: { findFirst: jest.fn(), create: jest.fn(), delete: jest.fn() },
-    user: { findUnique: jest.fn() },
-  };
+  const mockPrisma = createPrismaMock();
 
   const mockUploadsService = { hardDeleteUpload: jest.fn() };
-  const mockNotificationService = { createNotification: jest.fn() };
+  const mockNotificationService = {
+    createNotification: jest.fn(),
+    createNotifications: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -65,54 +54,91 @@ describe('KanbanService', () => {
 
   describe('createTicket', () => {
     it('should calculate position and create a ticket', async () => {
-      (prisma.kanbanTicket.aggregate as any).mockResolvedValue({ _max: { position: 5 } });
-      const ticket = { id: 't1', title: 'New', projectId: 'p1', authorId: 'u1', assignees: [], watchers: [] };
+      (prisma.kanbanTicket.aggregate as any).mockResolvedValue({
+        _max: { position: 5 },
+      });
+      const ticket = {
+        id: 't1',
+        title: 'New',
+        projectId: 'p1',
+        authorId: 'u1',
+        assignees: [],
+        watchers: [],
+      };
       (prisma.kanbanTicket.create as any).mockResolvedValue(ticket);
       (prisma.user.findUnique as any).mockResolvedValue({ name: 'User' });
       (prisma.kanbanTicket.findUnique as any).mockResolvedValue(ticket);
 
-      const result = await service.createTicket({ title: 'New', projectId: 'p1', authorId: 'u1' });
+      const result = await service.createTicket({
+        title: 'New',
+        projectId: 'p1',
+        authorId: 'u1',
+      });
       expect(result).toEqual(ticket);
       expect(prisma.kanbanTicket.aggregate).toHaveBeenCalled();
-      expect(prisma.kanbanTicket.create).toHaveBeenCalledWith(expect.objectContaining({
-        data: expect.objectContaining({ position: 6 })
-      }));
+      expect(prisma.kanbanTicket.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ position: 6 }),
+        }),
+      );
     });
   });
 
   describe('updateTicket', () => {
     it('should wipe assignees if provided, and update ticket', async () => {
-      const ticket = { id: 't1', title: 'Updated', assignees: [], watchers: [] };
+      const ticket = {
+        id: 't1',
+        title: 'Updated',
+        assignees: [],
+        watchers: [],
+      };
       (prisma.kanbanTicket.update as any).mockResolvedValue(ticket);
       (prisma.kanbanTicket.findUnique as any).mockResolvedValue(ticket);
 
-      const result = await service.updateTicket('t1', { title: 'Updated', assigneeIds: ['u2'] }, 'u1');
+      const result = await service.updateTicket(
+        't1',
+        { title: 'Updated', assigneeIds: ['u2'] },
+        'u1',
+      );
       expect(result).toEqual(ticket);
-      expect(prisma.ticketAssignee.deleteMany).toHaveBeenCalledWith({ where: { ticketId: 't1' } });
-      expect(prisma.kanbanTicket.update).toHaveBeenCalledWith(expect.objectContaining({
-        where: { id: 't1' }
-      }));
+      expect(prisma.ticketAssignee.deleteMany).toHaveBeenCalledWith({
+        where: { ticketId: 't1' },
+      });
+      expect(prisma.kanbanTicket.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 't1' },
+        }),
+      );
     });
   });
 
   describe('moveTicket', () => {
     it('should update position and status', async () => {
-      const ticket = { id: 't1', status: 'IN_PROGRESS', assignees: [], watchers: [] };
+      const ticket = {
+        id: 't1',
+        status: 'IN_PROGRESS',
+        assignees: [],
+        watchers: [],
+      };
       (prisma.kanbanTicket.update as any).mockResolvedValue(ticket);
       (prisma.kanbanTicket.findUnique as any).mockResolvedValue(ticket);
 
       const result = await service.moveTicket('t1', 'IN_PROGRESS', 2, 'u1');
       expect(result).toEqual(ticket);
-      expect(prisma.kanbanTicket.update).toHaveBeenCalledWith(expect.objectContaining({
-        data: { status: 'IN_PROGRESS', position: 2 }
-      }));
+      expect(prisma.kanbanTicket.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { status: 'IN_PROGRESS', position: 2 },
+        }),
+      );
     });
   });
 
   describe('deleteTicket', () => {
     it('should delete ticket', async () => {
       await service.deleteTicket('t1');
-      expect(prisma.kanbanTicket.delete).toHaveBeenCalledWith({ where: { id: 't1' } });
+      expect(prisma.kanbanTicket.delete).toHaveBeenCalledWith({
+        where: { id: 't1' },
+      });
     });
   });
 
@@ -120,7 +146,11 @@ describe('KanbanService', () => {
     it('should add comment', async () => {
       const comment = { id: 'c1' };
       (prisma.ticketComment.create as any).mockResolvedValue(comment);
-      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', assignees: [], watchers: [] });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({
+        id: 't1',
+        assignees: [],
+        watchers: [],
+      });
 
       const result = await service.addComment('t1', 'u1', 'Hello');
       expect(result).toEqual(comment);
@@ -128,13 +158,19 @@ describe('KanbanService', () => {
 
     it('should delete comment', async () => {
       await service.deleteComment('c1');
-      expect(prisma.ticketComment.delete).toHaveBeenCalledWith({ where: { id: 'c1' } });
+      expect(prisma.ticketComment.delete).toHaveBeenCalledWith({
+        where: { id: 'c1' },
+      });
     });
   });
 
   describe('links and attachments', () => {
     it('should add and remove attachment', async () => {
-      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', assignees: [], watchers: [] });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({
+        id: 't1',
+        assignees: [],
+        watchers: [],
+      });
       await service.addAttachment('t1', 'u1', 'u1');
       expect(prisma.ticketAttachment.create).toHaveBeenCalled();
 
@@ -147,7 +183,11 @@ describe('KanbanService', () => {
   describe('toggleWatcher', () => {
     it('should add watcher if not exists', async () => {
       (prisma.ticketWatcher.findFirst as any).mockResolvedValue(null);
-      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', assignees: [], watchers: [] });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({
+        id: 't1',
+        assignees: [],
+        watchers: [],
+      });
       const res = await service.toggleWatcher('t1', 'u1');
       expect(res).toBe(true);
       expect(prisma.ticketWatcher.create).toHaveBeenCalled();
@@ -157,7 +197,9 @@ describe('KanbanService', () => {
       (prisma.ticketWatcher.findFirst as any).mockResolvedValue({ id: 'w1' });
       const res = await service.toggleWatcher('t1', 'u1');
       expect(res).toBe(false);
-      expect(prisma.ticketWatcher.delete).toHaveBeenCalledWith({ where: { id: 'w1' } });
+      expect(prisma.ticketWatcher.delete).toHaveBeenCalledWith({
+        where: { id: 'w1' },
+      });
     });
   });
 });

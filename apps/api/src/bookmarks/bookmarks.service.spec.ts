@@ -1,23 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BookmarksService } from './bookmarks.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it } from '@jest/globals';
+
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
 describe('BookmarksService', () => {
   let service: BookmarksService;
   let prisma: PrismaService;
 
-  const mockPrisma = {
-    bookmark: {
-      findUnique: jest.fn(),
-      delete: jest.fn(),
-      create: jest.fn(),
-      findMany: jest.fn(),
-    },
-    document: {
-      findUnique: jest.fn(),
-    },
-  };
+  const mockPrisma = createPrismaMock();
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -49,7 +41,9 @@ describe('BookmarksService', () => {
 
     it('should create bookmark if it does not exist', async () => {
       (prisma.bookmark.findUnique as any).mockResolvedValue(null);
-      (prisma.document.findUnique as any).mockResolvedValue({ projectId: 'p1' });
+      (prisma.document.findUnique as any).mockResolvedValue({
+        projectId: 'p1',
+      });
       (prisma.bookmark.create as any).mockResolvedValue({});
 
       const result = await service.toggleBookmark('u1', 'd1');
@@ -63,7 +57,9 @@ describe('BookmarksService', () => {
       (prisma.bookmark.findUnique as any).mockResolvedValue(null);
       (prisma.document.findUnique as any).mockResolvedValue(null);
 
-      await expect(service.toggleBookmark('u1', 'd1')).rejects.toThrow('Document not found');
+      await expect(service.toggleBookmark('u1', 'd1')).rejects.toThrow(
+        'Document not found',
+      );
     });
   });
 

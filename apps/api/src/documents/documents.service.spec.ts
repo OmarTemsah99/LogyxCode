@@ -2,29 +2,24 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { DocumentsService } from './documents.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
+import { Document, Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
 describe('DocumentsService', () => {
   let service: DocumentsService;
   let prisma: PrismaService;
 
-  const mockPrisma = {
-    document: {
-      findFirst: jest.fn(),
-      findMany: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      deleteMany: jest.fn(),
-      findUnique: jest.fn(),
-    },
-    $transaction: jest.fn(),
-  };
+  const mockPrisma = createPrismaMock();
 
   const mockNotificationService = {
     createNotification: jest.fn(),
+    createNotifications: jest.fn(),
   };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DocumentsService,
@@ -56,7 +51,7 @@ describe('DocumentsService', () => {
       const docs = [{ id: 'd1', name: 'Doc 1' }];
       (prisma.document.findMany as any).mockResolvedValue(docs);
 
-      const result = await service.documents({ projectId: 'p1' });
+      const result = await service.documents({ where: { projectId: 'p1' } });
       expect(result).toEqual(docs);
     });
   });
@@ -68,21 +63,27 @@ describe('DocumentsService', () => {
       (prisma.document.create as any).mockResolvedValue(doc);
 
       // For notifyDocumentMembers
-      (prisma.project as any) = { findUnique: jest.fn().mockResolvedValue({ organizationId: 'org1' }) };
-      (prisma.member as any) = { findMany: jest.fn().mockResolvedValue([{ userId: 'u2' }]) };
+      (prisma.project.findUnique as any).mockResolvedValue({
+        organizationId: 'org1',
+      });
+      (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
 
-      const result = await service.createDocument(data as any, 'u1');
+      const result = await service.createDocument(data as Prisma.DocumentUncheckedCreateInput);
       expect(result).toEqual(doc);
       expect(prisma.document.create).toHaveBeenCalled();
-      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
   });
 
   describe('syncDocumentBlocks', () => {
     it('should throw an error if the transaction fails', async () => {
-      (prisma.$transaction as any).mockRejectedValue(new Error('Transaction failed'));
+      (prisma.$transaction as any).mockRejectedValue(
+        new Error('Transaction failed'),
+      );
 
-      await expect(service.syncDocumentBlocks('d1', 'u1', 1, [])).rejects.toThrow('Transaction failed');
+      await expect(
+        service.syncDocumentBlocks('d1', 1, [], 'u1'),
+      ).rejects.toThrow('Transaction failed');
     });
   });
 
@@ -92,7 +93,7 @@ describe('DocumentsService', () => {
       (prisma.document.update as any).mockResolvedValue(doc);
 
       // Avoid notify mocking crash
-      (prisma.project as any) = { findUnique: jest.fn().mockResolvedValue(null) };
+      (prisma.project.findUnique as any).mockResolvedValue(null);
 
       const result = await service.deleteDocument({ id: 'd1' });
       expect(result).toEqual(doc);
@@ -102,15 +103,19 @@ describe('DocumentsService', () => {
 
   describe('share functionality', () => {
     it('generateShareLink should generate a public url', async () => {
-      (prisma.document.findUnique as any).mockResolvedValue({ shareToken: null });
+      (prisma.document.findUnique as any).mockResolvedValue({
+        shareToken: null,
+      });
       (prisma.document.update as any).mockResolvedValue({});
 
       const url = await service.generateShareLink('d1');
       expect(url).toContain('/share/');
-      expect(prisma.document.update).toHaveBeenCalledWith(expect.objectContaining({
-        where: { id: 'd1' },
-        data: expect.objectContaining({ isPublic: true })
-      }));
+      expect(prisma.document.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'd1' },
+          data: expect.objectContaining({ isPublic: true }),
+        }),
+      );
     });
 
     it('publicDocument should return document if found', async () => {

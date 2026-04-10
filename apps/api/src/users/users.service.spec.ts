@@ -1,21 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it } from '@jest/globals';
+
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: PrismaService;
 
-  const mockPrisma = {
-    user: {
-      findUnique: jest.fn(),
-      findMany: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-    },
-  };
+  const mockPrisma = createPrismaMock();
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -40,7 +34,9 @@ describe('UsersService', () => {
 
       const result = await service.user({ id: '1' });
       expect(result).toEqual(user);
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: '1' } });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: '1' },
+      });
     });
 
     it('should return null if user not found', async () => {
@@ -52,18 +48,27 @@ describe('UsersService', () => {
 
   describe('users', () => {
     it('should return an array of users', async () => {
-      const users = [{ id: '1', name: 'John Doe' }, { id: '2', name: 'Jane Doe' }];
+      const users = [
+        { id: '1', name: 'John Doe' },
+        { id: '2', name: 'Jane Doe' },
+      ];
       (prisma.user.findMany as any).mockResolvedValue(users);
 
       const result = await service.users({ skip: 0, take: 10 });
       expect(result).toEqual(users);
-      expect(prisma.user.findMany).toHaveBeenCalledWith({ skip: 0, take: 10, cursor: undefined, where: undefined, orderBy: undefined });
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        skip: 0,
+        take: 10,
+        cursor: undefined,
+        where: undefined,
+        orderBy: undefined,
+      });
     });
   });
 
   describe('createUser', () => {
     it('should create a user', async () => {
-      const userData = { email: 'new@example.com', name: 'New User' };
+      const userData = { id: '2', email: 'new@example.com', name: 'New User' };
       const createdUser = { id: '2', ...userData };
       (prisma.user.create as any).mockResolvedValue(createdUser);
 
@@ -79,7 +84,10 @@ describe('UsersService', () => {
       const updateData = { name: 'Jane Doe' };
       (prisma.user.update as any).mockResolvedValue(user);
 
-      const result = await service.updateUser({ where: { id: '1' }, data: updateData });
+      const result = await service.updateUser({
+        where: { id: '1' },
+        data: updateData,
+      });
       expect(result).toEqual(user);
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },
