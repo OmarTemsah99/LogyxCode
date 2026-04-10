@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { createId } from '@paralleldrive/cuid2';
 import { PrismaService } from '../prisma.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import {
@@ -156,23 +157,30 @@ export class ThoughtsBoardService {
       }
 
       // 5. Clone Fokeras
-      for (const fokera of fokerasToClone) {
-        const newFokera = await tx.fokera.create({
-          data: {
-            thoughtsBoardId: targetBoard.id,
-            name: fokera.name,
-            content: fokera.content as Prisma.InputJsonValue,
-            positionX: fokera.positionX,
-            positionY: fokera.positionY,
-            width: fokera.width,
-            height: fokera.height,
-            color: fokera.color,
-            thoughtBubbleId: fokera.thoughtBubbleId
-              ? (bubbleMap.get(fokera.thoughtBubbleId as string) ?? null)
-              : null,
-          },
+      const newFokerasData = fokerasToClone.map((fokera) => {
+        const newId = createId();
+        fokeraMap.set(fokera.id as string, newId);
+
+        return {
+          id: newId,
+          thoughtsBoardId: targetBoard.id,
+          name: fokera.name,
+          content: fokera.content as Prisma.InputJsonValue,
+          positionX: fokera.positionX,
+          positionY: fokera.positionY,
+          width: fokera.width,
+          height: fokera.height,
+          color: fokera.color,
+          thoughtBubbleId: fokera.thoughtBubbleId
+            ? (bubbleMap.get(fokera.thoughtBubbleId as string) ?? null)
+            : null,
+        };
+      });
+
+      if (newFokerasData.length > 0) {
+        await tx.fokera.createMany({
+          data: newFokerasData,
         });
-        fokeraMap.set(fokera.id as string, newFokera.id);
       }
 
       // 6. Update strings (edges) with new Fokera IDs and merge with existing
