@@ -18,20 +18,17 @@ jest.mock('@supabase/supabase-js', () => ({
   })),
 }));
 
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
+
 describe('UploadsService', () => {
   let service: UploadsService;
   let prisma: PrismaService;
 
-  const mockPrisma = {
-    upload: {
-      create: jest.fn(),
-      findUnique: jest.fn(),
-      delete: jest.fn(),
-      findMany: jest.fn(),
-    },
-  };
+  const mockPrisma = createPrismaMock();
 
   beforeEach(async () => {
+    process.env.PROJECT_URL = 'http://localhost:54321';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock_key';
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UploadsService,
@@ -69,6 +66,7 @@ describe('UploadsService', () => {
         where: {
           documentId,
           context: UploadContext.DOCUMENT_ATTACHMENT,
+          deletedAt: null,
         },
         orderBy: {
           createdAt: 'desc',

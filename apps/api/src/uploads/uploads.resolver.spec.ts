@@ -2,8 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UploadsResolver } from './uploads.resolver.js';
 import { UploadsService } from './uploads.service.js';
 import { UploadContext } from '@prisma/client';
-import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { PrismaService } from '../prisma.service.js';
 
 describe('UploadsResolver', () => {
   let resolver: UploadsResolver;
@@ -17,10 +17,14 @@ describe('UploadsResolver', () => {
   };
 
   beforeEach(async () => {
+    process.env.PROJECT_URL = 'http://localhost:54321';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock_key';
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UploadsResolver,
         { provide: UploadsService, useValue: mockUploadsService },
+        { provide: PrismaService, useValue: {} },
+        { provide: Symbol.for('AUTH_MODULE_OPTIONS'), useValue: {} },
       ],
     }).compile();
 
@@ -33,9 +37,9 @@ describe('UploadsResolver', () => {
   });
 
   it('should call service.getPresignedUploadUrl', async () => {
-    const session = { user: { id: 'user1' } } as unknown as UserSession;
+    const session = { user: { id: 'user1' } };
     await resolver.getUploadUrl(
-      session,
+      session as any,
       'file.jpg',
       'image/jpeg',
       1024,

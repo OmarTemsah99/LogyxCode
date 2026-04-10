@@ -1,9 +1,17 @@
 {
-  "moduleFileExtensions": ["js", "json", "ts"],
+  "moduleFileExtensions": ["js", "json", "ts", "mjs"],
   "rootDir": ".",
   "testEnvironment": "node",
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
+    "^.+\\.(t|j)s$": ["ts-jest", { "useESM": true }],
+    "^.+\\.mjs$": ["ts-jest", { "useESM": true }]
+  },
+  "extensionsToTreatAsEsm": [".ts", ".mts"],
+  "moduleNameMapper": {
+    "^@thallesp/nestjs-better-auth$": "<rootDir>/mocks/nestjs-better-auth.mjs",
+    "^better-auth$": "<rootDir>/mocks/better-auth.mjs",
+    "^better-auth/(.*)$": "<rootDir>/mocks/better-auth.mjs",
+    "^(\\.{1,2}/.*)\\.js$": "$1"
   }
 }
