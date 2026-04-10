@@ -34,6 +34,7 @@
     "@prisma/adapter-pg": "^7.2.0",
     "@prisma/client": "^7.2.0",
     "@repo/api": "workspace:*",
+    "@repo/types": "workspace:*",
     "@supabase/supabase-js": "^2.98.0",
     "@thallesp/nestjs-better-auth": "^2.2.0",
     "bcrypt": "^6.0.0",
@@ -51,7 +52,7 @@
     "pg": "^8.16.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "@repo/types": "workspace:*"
+    "ws": "^8.20.0"
   },
   "devDependencies": {
     "@jest/globals": "^29.7.0",

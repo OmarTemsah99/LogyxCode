@@ -43,7 +43,7 @@ function createWorkspaceLink() {
 
 /**
  * Creates and configures the Apollo Client instance.
- * 
+ *
  * It handles:
  * 1. HTTP Link for Queries/Mutations.
  * 2. WebSocket Link for Subscriptions (with one-time token auth).
@@ -77,8 +77,14 @@ function makeClient() {
           createClient({
             url: wsUrl,
             connectionParams: async () => {
-              // Wait for session to be initialized to avoid race conditions on page refresh
-              await authClient.getSession();
+              // We loop a few times if session is still loading
+              let session = await authClient.getSession();
+              for (let i = 0; i < 5; i++) {
+                if (session?.data?.session) break;
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                session = await authClient.getSession();
+              }
+
               try {
                 // Exchange logyxcode session for a one-time WebSocket token
                 const res = await fetch(graphqlUrl, {
@@ -96,12 +102,14 @@ function makeClient() {
                 return {};
               }
             },
+            retryAttempts: 10,
+            shouldRetry: () => true,
           }),
         )
       : null;
 
   /**
-   * Split operations based on type: 
+   * Split operations based on type:
    * Subscriptions -> wsLink
    * Everything else -> httpLink
    */

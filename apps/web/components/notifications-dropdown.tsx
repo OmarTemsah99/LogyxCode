@@ -34,7 +34,7 @@ type InvitationResponse = {
   organizationId?: string;
 };
 
-export function InvitationsDropdown() {
+export function NotificationsDropdown() {
   const { data: session } = useSession();
   const { refreshOrganizations, setWorkspaceId } = useWorkspace();
   const { events, markAsRead, markAllAsRead } = useNotificationStore();

@@ -5,6 +5,7 @@ import { betterAuth } from 'better-auth';
 import { organization } from 'better-auth/plugins';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import * as dotenv from 'dotenv';
+import { pubSub } from '../pubsub.js';
 
 dotenv.config();
 
@@ -73,8 +74,8 @@ export const auth = betterAuth({
   },
   socialProviders: {
     github: {
-      clientId: process.env.GITHUB_CLIENT_ID,
-      clientSecret: process.env.GITHUB_CLIENT_SECRET,
+      clientId: process.env.GITHUB_CLIENT_ID!,
+      clientSecret: process.env.GITHUB_CLIENT_SECRET!,
     },
   },
   plugins: [organization()],
@@ -85,6 +86,50 @@ export const auth = betterAuth({
         required: false,
         defaultValue: '{}',
         input: true, // allows client-side updates
+      },
+    },
+  },
+  databaseHooks: {
+    // @ts-expect-error Better Auth plugin databaseHooks are not strongly typed for organizations yet
+    invitation: {
+      create: {
+        after: async (invitation: any) => {
+          // Send live notification upon invitation creation
+          // We query the inviter to get a nice name if possible
+          let actorName = 'Someone';
+          if (invitation.inviterId) {
+            const user = await effectivePrisma.user.findUnique({
+              where: { id: invitation.inviterId },
+              select: { name: true, email: true },
+            });
+            actorName = user?.name || user?.email || 'Someone';
+          }
+
+          let userId = '';
+          const invitedUser = await effectivePrisma.user.findUnique({
+            where: { email: invitation.email },
+            select: { id: true },
+          });
+          if (invitedUser) {
+            userId = invitedUser.id;
+          }
+
+          if (userId) {
+            await pubSub.publish('onNotification', {
+              onNotification: {
+                id: invitation.id,
+                userId,
+                actorId: invitation.inviterId,
+                actorName,
+                type: 'INVITATION',
+                message: `invited you to ${invitation.organizationId}`,
+                action: 'invited you',
+                createdAt: new Date(),
+                read: false,
+              },
+            });
+          }
+        },
       },
     },
   },

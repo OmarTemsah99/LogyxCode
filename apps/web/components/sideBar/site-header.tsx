@@ -28,7 +28,7 @@ import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useUIStore } from '@/store/useUIStore';
 import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
-import { InvitationsDropdown } from '@/components/invitations-dropdown';
+import { NotificationsDropdown } from '@/components/notifications-dropdown';
 
 export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
@@ -166,7 +166,7 @@ export function SiteHeader() {
                 </div>
               </TooltipContent>
             </Tooltip>
-            <InvitationsDropdown />
+            <NotificationsDropdown />
             <ModeToggle />
           </div>
         </div>

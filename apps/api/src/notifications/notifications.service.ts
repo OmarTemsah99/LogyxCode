@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
-import { kanbanPubSub } from '../kanban/kanban-events.resolver.js';
+import { pubSub } from '../pubsub.js';
+import { createId } from '@paralleldrive/cuid2';
 
 @Injectable()
 export class NotificationService {
@@ -36,14 +37,70 @@ export class NotificationService {
     });
 
     // Publish real-time event
-    await kanbanPubSub.publish('kanbanNotification', {
-      kanbanNotification: {
+    await pubSub.publish('onNotification', {
+      onNotification: {
         ...notification,
         actorName: actor?.name || actor?.email || 'Unknown',
       },
     });
 
     return notification;
+  }
+
+  async createNotifications(
+    commonData: {
+      actorId: string;
+      type: string;
+      message: string;
+      action: string;
+      priority?: string;
+      projectId?: string;
+      ticketId?: string;
+      ticketTitle?: string;
+      docId?: string;
+      docName?: string;
+      boardId?: string;
+      metadata?: any;
+    },
+    userIds: string[],
+  ) {
+    if (userIds.length === 0) return [];
+
+    const actor = await this.prisma.user.findUnique({
+      where: { id: commonData.actorId },
+      select: { name: true, email: true },
+    });
+
+    const actorName = actor?.name || actor?.email || 'Unknown';
+
+    // Generate notifications with IDs manually
+    const notifications = userIds.map((userId) => ({
+      id: createId(),
+      ...commonData,
+      userId,
+      metadata: commonData.metadata || {},
+      createdAt: new Date(),
+      read: false,
+    }));
+
+    // Use createMany to insert all
+    await this.prisma.notification.createMany({
+      data: notifications,
+    });
+
+    // Publish real-time events in parallel without re-fetching from DB
+    await Promise.all(
+      notifications.map((notification) =>
+        pubSub.publish('onNotification', {
+          onNotification: {
+            ...notification,
+            actorName,
+          },
+        }),
+      ),
+    );
+
+    return notifications;
   }
 
   async getNotifications(userId: string) {

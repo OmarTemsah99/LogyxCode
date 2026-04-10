@@ -8,7 +8,7 @@ import {
 } from '@nestjs/graphql';
 import { Notification } from './entities/notification.entity.js';
 import { NotificationService } from './notifications.service.js';
-import { kanbanPubSub } from '../kanban/kanban-events.resolver.js';
+import { pubSub } from '../pubsub.js';
 
 @Resolver(() => Notification)
 export class NotificationsResolver {
@@ -40,12 +40,13 @@ export class NotificationsResolver {
   @Subscription(() => Notification, {
     name: 'onNotification',
     filter: (payload, variables) => {
-      return payload.kanbanNotification.userId === variables.userId;
+      // payload corresponds to { onNotification: { userId: '...', ... } }
+      return payload.onNotification?.userId === variables.userId;
     },
-    resolve: (payload) => payload.kanbanNotification,
+    resolve: (payload) => payload.onNotification,
   })
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   onNotification(@Args('userId', { type: () => ID }) _userId: string) {
-    return kanbanPubSub.asyncIterableIterator('kanbanNotification');
+    return pubSub.asyncIterableIterator('onNotification');
   }
 }

@@ -58,10 +58,14 @@ import { NotificationsModule } from './notifications/notifications.module.js';
           'graphql-ws': {
             onConnect: (context: any) => {
               const token = context.connectionParams?.token;
-              if (!token || typeof token !== 'string') return false; // reject WS connection
+              if (!token || typeof token !== 'string') {
+                return false;
+              }
 
               const session = wsAuthService.acknowledgeToken(token);
-              if (!session) return false; // reject if token is invalid or expired
+              if (!session) {
+                return false;
+              }
 
               // Map the session tightly into the HTTP upgrade request mock
               // This empowers standard AuthGuard and @Session() decorator seamlessly

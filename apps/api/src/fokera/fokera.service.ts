@@ -175,10 +175,12 @@ export class FokeraService {
         select: { userId: true },
       });
 
-      for (const member of members) {
-        if (member.userId === actorId) continue;
-        await this.notificationService.createNotification({
-          userId: member.userId,
+      const recipientIds = members
+        .map((m) => m.userId)
+        .filter((userId) => userId !== actorId);
+
+      await this.notificationService.createNotifications(
+        {
           actorId,
           type: 'FOKERA_UPDATED',
           projectId: board.projectId,
@@ -186,8 +188,9 @@ export class FokeraService {
           action: 'updated',
           message: `updated ${fokera.name || 'a node'} in team thoughts`,
           metadata: { fokeraName: fokera.name },
-        });
-      }
+        },
+        recipientIds,
+      );
     }
   }
 }

@@ -15,6 +15,7 @@ import {
   Type,
   Trash2,
 } from 'lucide-react';
+import { sanitize } from 'isomorphic-dompurify';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -22,6 +23,55 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+
+// Simple Markdown to HTML Parser
+export const renderMarkdown = (text: string, placeholder: string = 'Write your thoughts...') => {
+  if (!text)
+    return `<p class="text-muted-foreground/30 italic">${placeholder}</p>`;
+
+  const html = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    // Bold
+    .replace(
+      /\*\*(.*?)\*\*/g,
+      '<strong class="text-[#6155f5] font-bold">$1</strong>',
+    )
+    // Italic
+    .replace(/_(.*?)_/g, '<em class="italic opacity-80">$1</em>')
+    // Strike
+    .replace(/~~(.*?)~~/g, '<del class="line-through opacity-50">$1</del>')
+    // Underline (custom <u>)
+    .replace(
+      /&lt;u&gt;(.*?)&lt;\/u&gt;/g,
+      '<u class="underline decoration-[#6155f5]/50">$1</u>',
+    )
+    // Divider
+    .replace(
+      /^---$/gm,
+      '<hr class="my-6 border-[#6155f5]/20 shadow-[0_0_10px_rgba(97,85,245,0.1)]" />',
+    )
+    // Code Block
+    .replace(
+      /```([\s\S]*?)```/g,
+      '<pre class="bg-[#1a1a2e]/90 dark:bg-black/60 p-4 rounded-xl border border-[#6155f5]/20 my-4 font-mono text-[11px] overflow-x-auto text-[#6155f5] dark:text-[#6155f5]/90 shadow-2xl backdrop-blur-md"><code>$1</code></pre>',
+    )
+    // Inline Code
+    .replace(
+      /`(.*?)`/g,
+      '<code class="bg-[#6155f5]/10 dark:bg-[#6155f5]/15 px-1.5 py-0.5 rounded-md text-[#6155f5] font-mono text-[11px] border border-[#6155f5]/10">$1</code>',
+    )
+    // Paragraphs
+    .split('\n\n')
+    .map(
+      (p) =>
+        `<p class="mb-3 leading-relaxed">${p.replace(/\n/g, '<br />')}</p>`,
+    )
+    .join('');
+
+  return html;
+};
 
 interface FokeraEditorProps {
   name?: string | null;
@@ -83,55 +133,6 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
   }, [isNew]);
 
   const saveStatus = isSaving ? 'saving' : isDirty ? 'unsaved' : 'saved';
-
-  // Simple Markdown to HTML Parser
-  const renderMarkdown = (text: string) => {
-    if (!text)
-      return `<p class="text-muted-foreground/30 italic">${placeholder}</p>`;
-
-    const html = text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      // Bold
-      .replace(
-        /\*\*(.*?)\*\*/g,
-        '<strong class="text-[#6155f5] font-bold">$1</strong>',
-      )
-      // Italic
-      .replace(/_(.*?)_/g, '<em class="italic opacity-80">$1</em>')
-      // Strike
-      .replace(/~~(.*?)~~/g, '<del class="line-through opacity-50">$1</del>')
-      // Underline (custom <u>)
-      .replace(
-        /&lt;u&gt;(.*?)&lt;\/u&gt;/g,
-        '<u class="underline decoration-[#6155f5]/50">$1</u>',
-      )
-      // Divider
-      .replace(
-        /^---$/gm,
-        '<hr class="my-6 border-[#6155f5]/20 shadow-[0_0_10px_rgba(97,85,245,0.1)]" />',
-      )
-      // Code Block
-      .replace(
-        /```([\s\S]*?)```/g,
-        '<pre class="bg-[#1a1a2e]/90 dark:bg-black/60 p-4 rounded-xl border border-[#6155f5]/20 my-4 font-mono text-[11px] overflow-x-auto text-[#6155f5] dark:text-[#6155f5]/90 shadow-2xl backdrop-blur-md"><code>$1</code></pre>',
-      )
-      // Inline Code
-      .replace(
-        /`(.*?)`/g,
-        '<code class="bg-[#6155f5]/10 dark:bg-[#6155f5]/15 px-1.5 py-0.5 rounded-md text-[#6155f5] font-mono text-[11px] border border-[#6155f5]/10">$1</code>',
-      )
-      // Paragraphs
-      .split('\n\n')
-      .map(
-        (p) =>
-          `<p class="mb-3 leading-relaxed">${p.replace(/\n/g, '<br />')}</p>`,
-      )
-      .join('');
-
-    return html;
-  };
 
   useEffect(() => {
     if (initialContent) {
@@ -374,7 +375,9 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
         ) : (
           <div
             className="flex-1 w-full overflow-y-auto p-6 text-[14px] leading-relaxed cursor-text selection:bg-[#6155f5]/30 scrollbar-hide markdown-preview nowheel nodrag"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }}
+            dangerouslySetInnerHTML={{
+              __html: sanitize(renderMarkdown(content, placeholder)),
+            }}
           />
         )}
 

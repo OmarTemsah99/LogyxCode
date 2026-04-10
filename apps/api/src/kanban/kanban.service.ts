@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { TicketStatus, TicketPriority } from '@prisma/client';
-import { kanbanPubSub } from './kanban-events.resolver.js';
+import { pubSub } from '../pubsub.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 
@@ -35,7 +35,7 @@ export class KanbanService {
 
     if (ticket && user) {
       // 1. Existing ticketUpdated subscription
-      await kanbanPubSub.publish('ticketUpdated', {
+      await pubSub.publish('ticketUpdated', {
         ticketUpdated: {
           ticketId,
           updatedBy: authorId,
@@ -59,6 +59,11 @@ export class KanbanService {
 
       let action = 'updated';
 
+      // Skip persistent notification for minor UI reorders
+      if (changeType === 'POSITION_CHANGED') {
+        return;
+      }
+
       if (changeType === 'COMMENT_ADDED') {
         action = 'commented on';
         message = `"${ticket.title}": added a comment`;
@@ -77,9 +82,8 @@ export class KanbanService {
         message = `"${ticket.title}": fokera linked`;
       }
 
-      for (const userId of recipientIds) {
-        await this.notificationService.createNotification({
-          userId,
+      await this.notificationService.createNotifications(
+        {
           actorId: authorId,
           type: changeType,
           projectId: ticket.projectId,
@@ -92,8 +96,9 @@ export class KanbanService {
             ...metadata,
             priority: ticket.priority,
           },
-        });
-      }
+        },
+        Array.from(recipientIds),
+      );
     }
   }
 
@@ -225,6 +230,11 @@ export class KanbanService {
     position: number,
     userId: string,
   ) {
+    const existingTicket = await this.prisma.kanbanTicket.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+
     const ticket = await this.prisma.kanbanTicket.update({
       where: { id },
       data: { status, position },
@@ -235,7 +245,10 @@ export class KanbanService {
       },
     });
 
-    await this.publishUpdate(id as string, userId as string, 'STATUS_CHANGED', {
+    const changeType =
+      existingTicket?.status !== status ? 'STATUS_CHANGED' : 'POSITION_CHANGED';
+
+    await this.publishUpdate(id as string, userId as string, changeType, {
       status,
     });
 
