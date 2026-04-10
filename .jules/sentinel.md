@@ -1,4 +1,0 @@
-## 2025-04-10 - [CRITICAL] Fix IDOR in user mutations
-**Vulnerability:** IDOR (Insecure Direct Object Reference) found in `updateUser` and `removeUser` mutations in `UsersResolver`. The endpoints were lacking `@UseGuards(AuthGuard)` and authorization checks, allowing any user to potentially update or delete any other user's profile by simply passing the target user's `id`.
-**Learning:** General API endpoints not protected by `WorkspaceGuard` are not securely scoped by default in this application. Role authorization is strictly scoped to organizations, making general queries/mutations completely open if basic ID-matching authorization is missing.
-**Prevention:** For endpoints dealing with global models like `User` that do not fall under `WorkspaceGuard` logic, always implement explicit `@UseGuards(AuthGuard)` and strictly check that the requested/modified record ID matches `session.user.id` to prevent IDOR attacks.
