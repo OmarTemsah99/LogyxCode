@@ -201,13 +201,19 @@ export class DocumentsService {
       const operationsToCreate: any[] = [];
       const currentBlocks = [...(dbDoc.content as any[])];
 
+      const blockIndexMap = new Map<string, number>();
+      for (let i = 0; i < currentBlocks.length; i++) {
+        blockIndexMap.set(currentBlocks[i].id, i);
+      }
+
       for (const change of changes) {
         const id = change.id;
-        const idx = currentBlocks.findIndex((b) => b.id === id);
+        const idx = blockIndexMap.get(id);
 
-        if (idx === -1) {
+        if (idx === undefined) {
           if (!change._deleted) {
             currentBlocks.push(change);
+            blockIndexMap.set(id, currentBlocks.length - 1);
             operationsToCreate.push({
               docId,
               blockId: id,
@@ -220,7 +226,8 @@ export class DocumentsService {
         } else {
           const beforeData = currentBlocks[idx];
           if (change._deleted) {
-            currentBlocks.splice(idx, 1);
+            currentBlocks[idx] = null;
+            blockIndexMap.delete(id);
             operationsToCreate.push({
               docId,
               blockId: id,
@@ -246,6 +253,8 @@ export class DocumentsService {
       // No changes, just return doc
       if (operationsToCreate.length === 0) return dbDoc;
 
+      const finalBlocks = currentBlocks.filter(b => b !== null);
+
       // Create operations
       await tx.documentOperation.createMany({
         data: operationsToCreate.map((op) => ({
@@ -262,7 +271,7 @@ export class DocumentsService {
       return tx.document.update({
         where: { id: docId },
         data: {
-          content: currentBlocks,
+          content: finalBlocks,
           version: dbDoc.version + 1,
           updatedBy: userId,
         },
