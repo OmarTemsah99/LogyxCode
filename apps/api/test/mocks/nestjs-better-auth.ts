@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 export const AuthModule = { forRoot: jest.fn(() => ({ module: class MockAuthModule {} })) };
 export class AuthGuard { canActivate() { return true; } }
 export const Session = () => () => {};

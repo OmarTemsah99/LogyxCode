@@ -4,11 +4,17 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-jest.mock('@nestjs/graphql', () => ({
+jest.unstable_mockModule('@nestjs/graphql', () => ({
   GqlExecutionContext: {
     create: jest.fn(),
   },
 }));
+
+// Important: when using unstable_mockModule with top-level await,
+// we need to dynamically import the module after mocking it.
+// However, since we are directly importing GqlExecutionContext above,
+// we might need to rely on the actual method mocking below instead of a full module mock,
+// or we can mock the create method directly if possible. Let's fix the mock.
 
 describe('WorkspaceGuard', () => {
   let guard: WorkspaceGuard;
@@ -31,7 +37,7 @@ describe('WorkspaceGuard', () => {
       getContext: () => ({ req }),
     } as any;
 
-    (GqlExecutionContext.create as jest.Mock).mockReturnValue(ctx);
+    jest.spyOn(GqlExecutionContext, 'create').mockReturnValue(ctx as any);
     return {} as ExecutionContext;
   };
 

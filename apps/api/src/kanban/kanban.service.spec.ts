@@ -127,7 +127,7 @@ describe('KanbanService', () => {
       expect(result).toEqual(ticket);
       expect(prisma.kanbanTicket.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { status: 'IN_PROGRESS', position: 2 },
+          data: { status: 'IN_PROGRESS', position: 2, completedAt: null },
         }),
       );
     });
