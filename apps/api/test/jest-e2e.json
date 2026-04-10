@@ -9,9 +9,9 @@
   },
   "extensionsToTreatAsEsm": [".ts", ".mts"],
   "moduleNameMapper": {
-    "^@thallesp/nestjs-better-auth$": "<rootDir>/mocks/nestjs-better-auth.mjs",
-    "^better-auth$": "<rootDir>/mocks/better-auth.mjs",
-    "^better-auth/(.*)$": "<rootDir>/mocks/better-auth.mjs",
+    "^@thallesp/nestjs-better-auth$": "<rootDir>/mocks/nestjs-better-auth.ts",
+    "^better-auth$": "<rootDir>/mocks/better-auth.ts",
+    "^better-auth/(.*)$": "<rootDir>/mocks/better-auth.ts",
     "^(\\.{1,2}/.*)\\.js$": "$1"
   }
 }

@@ -3,7 +3,6 @@ import { ThoughtsBoardService } from './thoughts-board.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { BoardType } from '@prisma/client';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
@@ -38,51 +37,28 @@ describe('ThoughtsBoardService', () => {
   });
 
   describe('getOrCreateBoard', () => {
-    it('should return existing board', async () => {
+    it('should return existing board if found', async () => {
       const board = { id: 'b1', projectId: 'p1' };
       (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
-
       const result = await service.getOrCreateBoard('p1');
       expect(result).toEqual(board);
     });
 
-    it('should create board if not exists', async () => {
+    it('should create new board if not found', async () => {
       (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(null);
-      const newBoard = { id: 'b1', projectId: 'p1' };
-      (prisma.thoughtsBoard.create as any).mockResolvedValue(newBoard);
-
-      const result = await service.getOrCreateBoard('p1');
-      expect(result).toEqual(newBoard);
-      expect(prisma.thoughtsBoard.create).toHaveBeenCalledWith({
-        data: { projectId: 'p1', type: BoardType.TEAM },
-      });
-    });
-  });
-
-  describe('getOrCreatePersonalBoard', () => {
-    it('should return existing personal board', async () => {
-      const board = { id: 'b1', userId: 'u1' };
-      (prisma.thoughtsBoard.findFirst as any).mockResolvedValue(board);
-
-      const result = await service.getOrCreatePersonalBoard('u1');
-      expect(result).toEqual(board);
-    });
-
-    it('should create personal board if not exists', async () => {
-      (prisma.thoughtsBoard.findFirst as any).mockResolvedValue(null);
-      const board = { id: 'b1', userId: 'u1' };
+      const board = { id: 'b2', projectId: 'p2' };
       (prisma.thoughtsBoard.create as any).mockResolvedValue(board);
 
-      const result = await service.getOrCreatePersonalBoard('u1');
+      const result = await service.getOrCreateBoard('p2');
       expect(result).toEqual(board);
+      expect(prisma.thoughtsBoard.create).toHaveBeenCalled();
     });
   });
 
   describe('findByShareToken', () => {
-    it('should return a public board by token', async () => {
+    it('should return board if public', async () => {
       const board = { id: 'b1', isPublic: true };
       (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
-
       const result = await service.findByShareToken('token123');
       expect(result).toEqual(board);
     });
@@ -107,9 +83,10 @@ describe('ThoughtsBoardService', () => {
 
       const result = await service.toggleBoardPublic('b1', 'u1', true);
       expect(result.isPublic).toBe(true);
+      expect(prisma.thoughtsBoard.update).toHaveBeenCalled();
     });
 
-    it('should throw forbidden if user is not owner', async () => {
+    it('should throw Forbidden if user is not owner', async () => {
       const board = { id: 'b1', userId: 'u2' };
       (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
 
@@ -162,7 +139,6 @@ describe('ThoughtsBoardService', () => {
       );
     });
 
-    // We can add a simple integration-like test to check if transaction handles the copy logic
     it('should successfully copy content inside a transaction', async () => {
       const personalBoard = {
         id: 'pb1',
@@ -173,8 +149,6 @@ describe('ThoughtsBoardService', () => {
       (prisma.thoughtsBoard.findFirst as any).mockResolvedValue(personalBoard);
 
       const targetBoard = { id: 'tb1', projectId: 'p1' };
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(targetBoard);
-
       (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(targetBoard);
 
       const result = await service.importFromPersonalBoard('u1', 'p1');

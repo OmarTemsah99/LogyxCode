@@ -33,8 +33,8 @@ describe('UsersResolver', () => {
 
   describe('createUser', () => {
     it('should call usersService.createUser with correct data', async () => {
-      const createUserInput = { email: 'test@example.com', name: 'Test User', password: 'password' };
-      const createdUser = { id: '1', ...createUserInput };
+      const createUserInput = { id: 'user-1', email: 'test@example.com', name: 'Test User' };
+      const createdUser = { ...createUserInput };
       (service.createUser as any).mockResolvedValue(createdUser);
 
       const result = await resolver.createUser(createUserInput);

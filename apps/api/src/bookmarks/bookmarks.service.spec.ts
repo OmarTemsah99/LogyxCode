@@ -1,15 +1,23 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BookmarksService } from './bookmarks.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { beforeEach, describe, expect, it } from '@jest/globals';
-
-import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('BookmarksService', () => {
   let service: BookmarksService;
   let prisma: PrismaService;
 
-  const mockPrisma = createPrismaMock();
+  const mockPrisma = {
+    bookmark: {
+      findUnique: jest.fn(),
+      delete: jest.fn(),
+      create: jest.fn(),
+      findMany: jest.fn(),
+    },
+    document: {
+      findUnique: jest.fn(),
+    },
+  };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({

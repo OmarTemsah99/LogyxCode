@@ -52,6 +52,16 @@ describe('KanbanService', () => {
     });
   });
 
+  describe('findTicketById', () => {
+    it('should return a ticket by id', async () => {
+      const ticket = { id: 't1', title: 'Test Ticket' };
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue(ticket);
+
+      const result = await service.findTicketById('t1');
+      expect(result).toEqual(ticket);
+    });
+  });
+
   describe('createTicket', () => {
     it('should calculate position and create a ticket', async () => {
       (prisma.kanbanTicket.aggregate as any).mockResolvedValue({
@@ -177,6 +187,46 @@ describe('KanbanService', () => {
       await service.removeAttachment('t1', 'u1', 'u1');
       expect(prisma.ticketAttachment.delete).toHaveBeenCalled();
       expect(mockUploadsService.hardDeleteUpload).toHaveBeenCalled();
+    });
+  });
+
+  describe('linkDocument', () => {
+    it('should link a document', async () => {
+      (prisma.ticketDocumentLink.create as any).mockResolvedValue({ ticketId: 't1', documentId: 'd1' });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', projectId: 'p1', assignees: [], watchers: [] });
+
+      await service.linkDocument('t1', 'd1', 'u1');
+      expect(prisma.ticketDocumentLink.create).toHaveBeenCalled();
+    });
+  });
+
+  describe('unlinkDocument', () => {
+    it('should unlink a document', async () => {
+      (prisma.ticketDocumentLink.delete as any).mockResolvedValue({ ticketId: 't1', documentId: 'd1' });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', projectId: 'p1', assignees: [], watchers: [] });
+
+      await service.unlinkDocument('t1', 'd1', 'u1');
+      expect(prisma.ticketDocumentLink.delete).toHaveBeenCalled();
+    });
+  });
+
+  describe('linkFokera', () => {
+    it('should link a fokera', async () => {
+      (prisma.ticketFokeraLink.create as any).mockResolvedValue({ ticketId: 't1', fokeraId: 'f1' });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', projectId: 'p1', assignees: [], watchers: [] });
+
+      await service.linkFokera('t1', 'f1', 'u1');
+      expect(prisma.ticketFokeraLink.create).toHaveBeenCalled();
+    });
+  });
+
+  describe('unlinkFokera', () => {
+    it('should unlink a fokera', async () => {
+      (prisma.ticketFokeraLink.delete as any).mockResolvedValue({ ticketId: 't1', fokeraId: 'f1' });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', projectId: 'p1', assignees: [], watchers: [] });
+
+      await service.unlinkFokera('t1', 'f1', 'u1');
+      expect(prisma.ticketFokeraLink.delete).toHaveBeenCalled();
     });
   });
 

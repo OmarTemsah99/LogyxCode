@@ -58,7 +58,7 @@ describe('WorkspaceGuard', () => {
       { input: { workspaceId: 'w1' } },
       { session: { user: { id: 'u1' } } }
     );
-    (prisma.member.findFirst as jest.Mock).mockResolvedValue({ id: 'm1' });
+    (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
 
     const result = await guard.canActivate(ctx);
     expect(result).toBe(true);
@@ -69,7 +69,7 @@ describe('WorkspaceGuard', () => {
 
   it('should throw ForbiddenException if user is not a member of the workspace', async () => {
     const ctx = createMockContext({ workspaceId: 'w1' }, { session: { user: { id: 'u1' } } });
-    (prisma.member.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.member.findFirst as any).mockResolvedValue(null);
 
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     await expect(guard.canActivate(ctx)).rejects.toThrow('not a member of this workspace');
@@ -79,7 +79,7 @@ describe('WorkspaceGuard', () => {
     const req: any = { session: { user: { id: 'u1' } } };
     const ctx = createMockContext({ workspaceId: 'w1' }, req);
     const member = { id: 'm1', organizationId: 'w1', userId: 'u1' };
-    (prisma.member.findFirst as jest.Mock).mockResolvedValue(member);
+    (prisma.member.findFirst as any).mockResolvedValue(member);
 
     const result = await guard.canActivate(ctx);
     expect(result).toBe(true);
