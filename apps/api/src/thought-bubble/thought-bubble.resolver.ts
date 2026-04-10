@@ -39,6 +39,7 @@ export class ThoughtBubbleResolver {
       thoughtsBoardId,
       positionX,
       positionY,
+      session.user.id,
       label,
       thoughtBubbleId,
     );
@@ -67,6 +68,7 @@ export class ThoughtBubbleResolver {
   ) {
     const bubble = await this.thoughtBubbleService.updateThoughtBubble(
       id,
+      session.user.id,
       label,
       color,
       thoughtBubbleId,
@@ -98,6 +100,7 @@ export class ThoughtBubbleResolver {
       id,
       positionX,
       positionY,
+      session.user.id,
       thoughtBubbleId,
     );
 
@@ -125,6 +128,7 @@ export class ThoughtBubbleResolver {
       id,
       width,
       height,
+      session.user.id,
     );
 
     await pubSub.publish('documentUpdated', {
@@ -149,7 +153,11 @@ export class ThoughtBubbleResolver {
     const bubble = await this.prisma.thoughtBubble.findUnique({ where: { id } });
     const boardId = bubble?.thoughtsBoardId;
 
-    const result = await this.thoughtBubbleService.deleteThoughtBubble(id, deleteFokeras);
+    const result = await this.thoughtBubbleService.deleteThoughtBubble(
+      id,
+      deleteFokeras,
+      session.user.id,
+    );
 
     if (boardId) {
       await pubSub.publish('documentUpdated', {
@@ -170,8 +178,13 @@ export class ThoughtBubbleResolver {
   async deleteThoughtBubbles(
     @Args('ids', { type: () => [ID] }) ids: string[],
     @Args('deleteFokeras', { type: () => Boolean }) deleteFokeras: boolean,
+    @Session() session: UserSession,
   ) {
-    return this.thoughtBubbleService.deleteThoughtBubbles(ids, deleteFokeras);
+    return this.thoughtBubbleService.deleteThoughtBubbles(
+      ids,
+      deleteFokeras,
+      session.user.id,
+    );
   }
 
   @ResolveField(() => ThoughtsBoard)

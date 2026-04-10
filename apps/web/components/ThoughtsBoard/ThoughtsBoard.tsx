@@ -221,6 +221,7 @@ const ThoughtsBoardInner = ({
   remoteUsers,
 }: ThoughtsBoardInnerProps) => {
   const { fitView } = useReactFlow();
+  const isReadOnly = !!shareToken && !isPersonal;
   const query = isPersonal
     ? PersonalThoughtsBoardDocument
     : ThoughtsBoardDocument;
@@ -1084,6 +1085,7 @@ const ThoughtsBoardInner = ({
           type: 'redstring',
           data: {
             onDelete: () => handleDeleteString(s.id),
+            isReadOnly,
           },
         }),
       );
@@ -1104,6 +1106,7 @@ const ThoughtsBoardInner = ({
     updatePresenceWithBlock,
     getBlockLock,
     remoteUsers,
+    isReadOnly,
   ]);
 
   useEffect(() => {
@@ -1331,8 +1334,6 @@ const ThoughtsBoardInner = ({
 
   if (loading && !boardData)
     return <LogyxLoader isLoading={loading} fullScreen={false} />;
-
-  const isReadOnly = !!shareToken && !isPersonal;
 
   return (
     <div className="w-full h-full relative">

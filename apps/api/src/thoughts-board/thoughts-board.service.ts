@@ -57,6 +57,38 @@ export class ThoughtsBoardService {
     return board;
   }
 
+  public async checkEditPermission(boardId: string, userId: string) {
+    const board = await this.prisma.thoughtsBoard.findUnique({
+      where: { id: boardId },
+      include: { project: { select: { organizationId: true } } },
+    });
+
+    if (!board) throw new NotFoundException('Board not found');
+
+    if (board.type === BoardType.PERSONAL) {
+      if (board.userId !== userId) {
+        throw new ForbiddenException('Only the owner can modify this board');
+      }
+    } else if (board.type === BoardType.TEAM) {
+      if (!board.projectId || !board.project) {
+        throw new ForbiddenException('Internal error: Team board missing project');
+      }
+
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId: board.project.organizationId,
+          userId: userId,
+        },
+      });
+
+      if (!member) {
+        throw new ForbiddenException(
+          'You must be a member of the workspace to modify this board',
+        );
+      }
+    }
+  }
+
   async toggleBoardPublic(
     boardId: string,
     userId: string,
@@ -65,9 +97,16 @@ export class ThoughtsBoardService {
     const board = await this.prisma.thoughtsBoard.findUnique({
       where: { id: boardId },
     });
+
     if (!board) throw new NotFoundException('Board not found');
-    if (board.userId !== userId)
+
+    if (board.type === BoardType.TEAM) {
+      throw new ForbiddenException('Team boards cannot be shared publicly');
+    }
+
+    if (board.userId !== userId) {
       throw new ForbiddenException('Only the owner can share this board');
+    }
 
     return this.prisma.thoughtsBoard.update({
       where: { id: boardId },
@@ -272,6 +311,9 @@ export class ThoughtsBoardService {
     strings: RedStringInput[],
     actorId?: string,
   ): Promise<ThoughtsBoard> {
+    if (!actorId) throw new ForbiddenException('Authentication required');
+    await this.checkEditPermission(boardId, actorId);
+
     const updatedBoard = await this.prisma.thoughtsBoard.update({
       where: { id: boardId },
       data: { strings: strings as unknown as Prisma.InputJsonValue },
@@ -309,6 +351,9 @@ export class ThoughtsBoardService {
   }
 
   async clearBoard(boardId: string, actorId?: string): Promise<boolean> {
+    if (!actorId) throw new ForbiddenException('Authentication required');
+    await this.checkEditPermission(boardId, actorId);
+
     const board = await this.prisma.thoughtsBoard.findUnique({
       where: { id: boardId },
       select: {

@@ -129,29 +129,33 @@ const FokeraNode = ({
         id="top"
         type="target"
         position={Position.Top}
-        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform top-[-8px]!"
-        title="Drag to connect"
+        isConnectable={!data.isReadOnly}
+        className={`w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] top-[-8px]! ${!data.isReadOnly ? 'hover:scale-125 transition-transform' : 'opacity-0 pointer-events-none'}`}
+        title={!data.isReadOnly ? 'Drag to connect' : undefined}
       />
       <Handle
         id="bottom"
         type="source"
         position={Position.Bottom}
-        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform bottom-[-8px]!"
-        title="Drag to connect"
+        isConnectable={!data.isReadOnly}
+        className={`w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] bottom-[-8px]! ${!data.isReadOnly ? 'hover:scale-125 transition-transform' : 'opacity-0 pointer-events-none'}`}
+        title={!data.isReadOnly ? 'Drag to connect' : undefined}
       />
       <Handle
         id="left"
         type="target"
         position={Position.Left}
-        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform left-[-8px]!"
-        title="Drag to connect"
+        isConnectable={!data.isReadOnly}
+        className={`w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] left-[-8px]! ${!data.isReadOnly ? 'hover:scale-125 transition-transform' : 'opacity-0 pointer-events-none'}`}
+        title={!data.isReadOnly ? 'Drag to connect' : undefined}
       />
       <Handle
         id="right"
         type="source"
         position={Position.Right}
-        className="w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] hover:scale-125 transition-transform right-[-8px]!"
-        title="Drag to connect"
+        isConnectable={!data.isReadOnly}
+        className={`w-4 h-4 bg-[#6155f5]! border-2! border-white! cursor-crosshair shadow-[0_0_15px_rgba(97,85,245,1)] right-[-8px]! ${!data.isReadOnly ? 'hover:scale-125 transition-transform' : 'opacity-0 pointer-events-none'}`}
+        title={!data.isReadOnly ? 'Drag to connect' : undefined}
       />
 
       {/* Presence Badges */}

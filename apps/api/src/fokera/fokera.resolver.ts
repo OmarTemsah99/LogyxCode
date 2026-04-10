@@ -60,6 +60,7 @@ export class FokeraResolver {
       thoughtsBoardId,
       positionX,
       positionY,
+      session.user.id,
       name,
     );
 
@@ -139,6 +140,7 @@ export class FokeraResolver {
       id,
       positionX,
       positionY,
+      session.user.id,
       thoughtBubbleId,
     );
 
@@ -162,7 +164,12 @@ export class FokeraResolver {
     @Args('height', { type: () => Float }) height: number,
     @Session() session: UserSession,
   ) {
-    const fokera = await this.fokeraService.updateFokeraSize(id, width, height);
+    const fokera = await this.fokeraService.updateFokeraSize(
+      id,
+      width,
+      height,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {
@@ -183,7 +190,11 @@ export class FokeraResolver {
     @Session() session: UserSession,
     @Args('color', { type: () => String, nullable: true }) color?: string,
   ) {
-    const fokera = await this.fokeraService.updateFokeraColor(id, color);
+    const fokera = await this.fokeraService.updateFokeraColor(
+      id,
+      color,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {
@@ -206,6 +217,7 @@ export class FokeraResolver {
   ) {
     const fokera = await this.fokeraService.assignFokeraToBubble(
       fokeraId,
+      session.user.id,
       bubbleId,
     );
 
@@ -230,7 +242,12 @@ export class FokeraResolver {
     strings: RedStringInput[],
     @Session() session: UserSession,
   ) {
-    const result = await this.fokeraService.deleteFokera(id, boardId, strings);
+    const result = await this.fokeraService.deleteFokera(
+      id,
+      boardId,
+      strings,
+      session.user.id,
+    );
 
     await pubSub.publish('documentUpdated', {
       documentUpdated: {
@@ -257,6 +274,7 @@ export class FokeraResolver {
       ids,
       boardId,
       strings,
+      session.user.id,
     );
 
     await pubSub.publish('documentUpdated', {

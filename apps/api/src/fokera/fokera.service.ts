@@ -28,8 +28,16 @@ export class FokeraService {
     thoughtsBoardId: string,
     positionX: number,
     positionY: number,
+    actorId?: string,
     name?: string,
   ): Promise<Fokera> {
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(
+        thoughtsBoardId,
+        actorId,
+      );
+    }
+
     return this.prisma.fokera.create({
       data: {
         thoughtsBoardId,
@@ -47,6 +55,15 @@ export class FokeraService {
     content: any,
     actorId?: string,
   ): Promise<Fokera> {
+    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+    if (!focus) throw new Error('Fokera not found');
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(
+        focus.thoughtsBoardId,
+        actorId,
+      );
+    }
+
     const fokera = await this.prisma.fokera.update({
       where: { id },
       data: { content },
@@ -64,6 +81,15 @@ export class FokeraService {
     name: string,
     actorId?: string,
   ): Promise<Fokera> {
+    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+    if (!focus) throw new Error('Fokera not found');
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(
+        focus.thoughtsBoardId,
+        actorId,
+      );
+    }
+
     const fokera = await this.prisma.fokera.update({
       where: { id },
       data: { name },
@@ -80,8 +106,18 @@ export class FokeraService {
     id: string,
     positionX: number,
     positionY: number,
+    actorId?: string,
     thoughtBubbleId?: string | null,
   ): Promise<Fokera> {
+    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+    if (!focus) throw new Error('Fokera not found');
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(
+        focus.thoughtsBoardId,
+        actorId,
+      );
+    }
+
     return this.prisma.fokera.update({
       where: { id },
       data: {
@@ -96,14 +132,37 @@ export class FokeraService {
     id: string,
     width: number,
     height: number,
+    actorId?: string,
   ): Promise<Fokera> {
+    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+    if (!focus) throw new Error('Fokera not found');
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(
+        focus.thoughtsBoardId,
+        actorId,
+      );
+    }
+
     return this.prisma.fokera.update({
       where: { id },
       data: { width, height },
     });
   }
 
-  async updateFokeraColor(id: string, color?: string): Promise<Fokera> {
+  async updateFokeraColor(
+    id: string,
+    color?: string,
+    actorId?: string,
+  ): Promise<Fokera> {
+    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+    if (!focus) throw new Error('Fokera not found');
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(
+        focus.thoughtsBoardId,
+        actorId,
+      );
+    }
+
     return this.prisma.fokera.update({
       where: { id },
       data: { color: color ?? null },
@@ -112,8 +171,18 @@ export class FokeraService {
 
   async assignFokeraToBubble(
     id: string,
+    actorId?: string,
     thoughtBubbleId?: string,
   ): Promise<Fokera> {
+    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+    if (!focus) throw new Error('Fokera not found');
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(
+        focus.thoughtsBoardId,
+        actorId,
+      );
+    }
+
     return this.prisma.fokera.update({
       where: { id },
       data: { thoughtBubbleId: thoughtBubbleId ?? null },
@@ -124,7 +193,12 @@ export class FokeraService {
     id: string,
     boardId: string,
     strings: RedStringInput[],
+    actorId?: string,
   ): Promise<boolean> {
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
+    }
+
     return this.prisma.$transaction(async (tx) => {
       // 1. Delete the fokera
       await tx.fokera.delete({ where: { id } });
@@ -143,7 +217,12 @@ export class FokeraService {
     ids: string[],
     boardId: string,
     strings: RedStringInput[],
+    actorId?: string,
   ): Promise<boolean> {
+    if (actorId) {
+      await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
+    }
+
     return this.prisma.$transaction(async (tx) => {
       // 1. Delete multiple fokeras
       await tx.fokera.deleteMany({
