@@ -90,7 +90,7 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
-    // @ts-ignore Better Auth plugin databaseHooks are not strongly typed for organizations yet
+    // @ts-expect-error Better Auth plugin databaseHooks are not strongly typed for organizations yet
     invitation: {
       create: {
         after: async (invitation: any) => {
@@ -115,7 +115,7 @@ export const auth = betterAuth({
           }
 
           if (userId) {
-            pubSub.publish('onNotification', {
+            await pubSub.publish('onNotification', {
               onNotification: {
                 id: invitation.id,
                 userId,

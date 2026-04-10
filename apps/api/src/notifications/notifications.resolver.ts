@@ -40,19 +40,13 @@ export class NotificationsResolver {
   @Subscription(() => Notification, {
     name: 'onNotification',
     filter: (payload, variables) => {
-      console.log('--- pubSub ON_NOTIFICATION triggered! ---');
-      console.log('Payload:', JSON.stringify(payload));
-      console.log('Variables:', JSON.stringify(variables));
       // payload corresponds to { onNotification: { userId: '...', ... } }
-      const isMatch = payload.onNotification?.userId === variables.userId;
-      console.log('Match result:', isMatch);
-      return isMatch;
+      return payload.onNotification?.userId === variables.userId;
     },
     resolve: (payload) => payload.onNotification,
   })
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   onNotification(@Args('userId', { type: () => ID }) _userId: string) {
-    console.log(`Subscribing to notifications for user: ${_userId}`);
     return pubSub.asyncIterableIterator('onNotification');
   }
 }
