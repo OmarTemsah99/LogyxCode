@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
-import { kanbanPubSub } from '../kanban/kanban-events.resolver.js';
+import { pubSub } from '../pubsub.js';
+import { createId } from '@paralleldrive/cuid2';
 
 @Injectable()
 export class NotificationService {
@@ -36,8 +37,8 @@ export class NotificationService {
     });
 
     // Publish real-time event
-    await kanbanPubSub.publish('kanbanNotification', {
-      kanbanNotification: {
+    await pubSub.publish('onNotification', {
+      onNotification: {
         ...notification,
         actorName: actor?.name || actor?.email || 'Unknown',
       },
@@ -72,34 +73,26 @@ export class NotificationService {
 
     const actorName = actor?.name || actor?.email || 'Unknown';
 
-    const notificationsData = userIds.map((userId) => ({
+    // Generate notifications with IDs manually
+    const notifications = userIds.map((userId) => ({
+      id: createId(),
       ...commonData,
       userId,
       metadata: commonData.metadata || {},
+      createdAt: new Date(),
+      read: false,
     }));
 
     // Use createMany to insert all
     await this.prisma.notification.createMany({
-      data: notificationsData,
+      data: notifications,
     });
 
-    // Fetch the created notifications to publish events (since createMany doesn't return them in all Prisma versions)
-    const notifications = await this.prisma.notification.findMany({
-      where: {
-        userId: { in: userIds },
-        actorId: commonData.actorId,
-        type: commonData.type,
-        createdAt: { gte: new Date(Date.now() - 10000) }, // within last 10 seconds to be safe
-      },
-      orderBy: { createdAt: 'desc' },
-      take: userIds.length,
-    });
-
-    // Publish real-time events in parallel
+    // Publish real-time events in parallel without re-fetching from DB
     await Promise.all(
       notifications.map((notification) =>
-        kanbanPubSub.publish('kanbanNotification', {
-          kanbanNotification: {
+        pubSub.publish('onNotification', {
+          onNotification: {
             ...notification,
             actorName,
           },

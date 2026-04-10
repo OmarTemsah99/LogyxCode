@@ -8,7 +8,7 @@ import {
 } from '@nestjs/graphql';
 import { Notification } from './entities/notification.entity.js';
 import { NotificationService } from './notifications.service.js';
-import { kanbanPubSub } from '../kanban/kanban-events.resolver.js';
+import { pubSub } from '../pubsub.js';
 
 @Resolver(() => Notification)
 export class NotificationsResolver {
@@ -40,12 +40,19 @@ export class NotificationsResolver {
   @Subscription(() => Notification, {
     name: 'onNotification',
     filter: (payload, variables) => {
-      return payload.kanbanNotification.userId === variables.userId;
+      console.log('--- pubSub ON_NOTIFICATION triggered! ---');
+      console.log('Payload:', JSON.stringify(payload));
+      console.log('Variables:', JSON.stringify(variables));
+      // payload corresponds to { onNotification: { userId: '...', ... } }
+      const isMatch = payload.onNotification?.userId === variables.userId;
+      console.log('Match result:', isMatch);
+      return isMatch;
     },
-    resolve: (payload) => payload.kanbanNotification,
+    resolve: (payload) => payload.onNotification,
   })
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   onNotification(@Args('userId', { type: () => ID }) _userId: string) {
-    return kanbanPubSub.asyncIterableIterator('kanbanNotification');
+    console.log(`Subscribing to notifications for user: ${_userId}`);
+    return pubSub.asyncIterableIterator('onNotification');
   }
 }
