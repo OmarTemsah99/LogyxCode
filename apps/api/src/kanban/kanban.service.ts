@@ -206,6 +206,12 @@ export class KanbanService {
       where: { id },
       data: {
         ...restData,
+        completedAt:
+          restData.status === 'COMPLETED'
+            ? new Date()
+            : restData.status
+              ? null
+              : undefined,
         assignees:
           assigneeIds && assigneeIds.length > 0
             ? {
@@ -237,7 +243,11 @@ export class KanbanService {
 
     const ticket = await this.prisma.kanbanTicket.update({
       where: { id },
-      data: { status, position },
+      data: {
+        status,
+        position,
+        completedAt: status === 'COMPLETED' ? new Date() : null,
+      },
       include: {
         author: true,
         assignees: { include: { user: true } },
@@ -258,6 +268,16 @@ export class KanbanService {
   async deleteTicket(id: string) {
     // We can't publish update for a deleted ticket easily as watchers might need the ID
     await this.prisma.kanbanTicket.delete({ where: { id } });
+    return true;
+  }
+
+  async clearCompletedTickets(projectId: string) {
+    await this.prisma.kanbanTicket.deleteMany({
+      where: {
+        projectId,
+        status: 'COMPLETED',
+      },
+    });
     return true;
   }
 

@@ -69,25 +69,44 @@ describe('UsersResolver', () => {
     it('should call usersService.updateUser with correct parameters', async () => {
       const updateUserInput = { id: '1', name: 'Updated Name' };
       const updatedUser = { id: '1', name: 'Updated Name', email: 'test@example.com' };
+      const mockSession: any = { user: { id: '1' } };
       (service.updateUser as any).mockResolvedValue(updatedUser);
 
-      const result = await resolver.updateUser(updateUserInput);
+      const result = await resolver.updateUser(updateUserInput, mockSession);
       expect(result).toEqual(updatedUser);
       expect(service.updateUser).toHaveBeenCalledWith({
         where: { id: updateUserInput.id },
         data: updateUserInput,
       });
     });
+
+    it('should throw Unauthorized if updating another users profile', async () => {
+      const updateUserInput = { id: '2', name: 'Updated Name' };
+      const mockSession: any = { user: { id: '1' } };
+
+      expect(() => resolver.updateUser(updateUserInput, mockSession)).toThrow(
+        'Unauthorized: You can only update your own user profile',
+      );
+    });
   });
 
   describe('removeUser', () => {
     it('should call usersService.deleteUser with the correct id', async () => {
       const deletedUser = { id: '1', name: 'Deleted User' };
+      const mockSession: any = { user: { id: '1' } };
       (service.deleteUser as any).mockResolvedValue(deletedUser);
 
-      const result = await resolver.removeUser('1');
+      const result = await resolver.removeUser('1', mockSession);
       expect(result).toEqual(deletedUser);
       expect(service.deleteUser).toHaveBeenCalledWith({ id: '1' });
+    });
+
+    it('should throw Unauthorized if removing another users profile', async () => {
+      const mockSession: any = { user: { id: '1' } };
+
+      expect(() => resolver.removeUser('2', mockSession)).toThrow(
+        'Unauthorized: You can only delete your own user profile',
+      );
     });
   });
 });

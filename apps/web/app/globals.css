@@ -329,6 +329,17 @@
     sans-serif !important;
 }
 
+/* Fix for long words/headers not wrapping in BlockNote */
+.bn-editor h1,
+.bn-editor h2,
+.bn-editor h3,
+.bn-editor p,
+.bn-editor span,
+.bn-editor [data-content-type] {
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
 /* ------------------------------------------------------------------ */
 /* Additional utility classes for your custom colors                   */
 /* ------------------------------------------------------------------ */
@@ -379,4 +390,40 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* BlockNote Suggestion Menu & Scrollbar Overrides                     */
+/* ------------------------------------------------------------------ */
+
+/* Fix for the suggestion menu glitching/shrinking in small spaces (like split view) */
+.bn-suggestion-menu {
+  /* Prevent radix from shrinking the menu to a tiny size */
+  max-height: 700px !important;
+  min-height: 180px !important;
+  overflow-y: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.1),
+    0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Ensure the popper content is correctly layered and visible */
+[data-radix-popper-content-wrapper] {
+  z-index: 99999 !important;
+}
+
+/* Custom scrollbar for the document editor */
+.bn-editor-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.bn-editor-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bn-editor-scroll::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 4px;
 }

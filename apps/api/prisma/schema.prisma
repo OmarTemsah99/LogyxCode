@@ -407,6 +407,7 @@ model KanbanTicket {
   projectId   String
   authorId    String
   dueDate     DateTime?
+  completedAt DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 

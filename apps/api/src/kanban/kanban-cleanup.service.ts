@@ -1,0 +1,64 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from '../prisma.service.js';
+import { KanbanService } from './kanban.service.js';
+
+/**
+ * KanbanCleanupService handles automated deletion of completed tickets.
+ */
+@Injectable()
+export class KanbanCleanupService {
+  private readonly logger = new Logger(KanbanCleanupService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private kanbanService: KanbanService,
+  ) {}
+
+  /**
+   * Daily cleanup task running at midnight.
+   * Logic:
+   * 1. If completed late (completedAt > dueDate) -> Delete.
+   * 2. If completed on time -> Delete 3 days after completion.
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  async handleCleanup() {
+    this.logger.log('Starting Kanban cleanup job...');
+
+    const completedTickets = await this.prisma.kanbanTicket.findMany({
+      where: {
+        status: 'COMPLETED',
+        completedAt: { not: null },
+      },
+    });
+
+    const now = new Date();
+    let deletedCount = 0;
+
+    for (const ticket of completedTickets) {
+      const { id, completedAt, dueDate } = ticket;
+      if (!completedAt) continue;
+
+      let shouldDelete = false;
+
+      if (dueDate && completedAt > dueDate) {
+        // Rule: If completed past its dueDate, delete at the end of the day (next cron)
+        shouldDelete = true;
+      } else {
+        // Rule: Delete 3 days after completion if on time
+        const deletionDate = new Date(completedAt as Date);
+        deletionDate.setDate(deletionDate.getDate() + 3);
+        if (now >= deletionDate) {
+          shouldDelete = true;
+        }
+      }
+
+      if (shouldDelete) {
+        await this.kanbanService.deleteTicket(id);
+        deletedCount++;
+      }
+    }
+
+    this.logger.log(`Kanban cleanup job finished. Deleted ${deletedCount} tickets.`);
+  }
+}

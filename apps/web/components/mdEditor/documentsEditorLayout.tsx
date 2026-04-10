@@ -17,6 +17,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ThoughtsBoard } from '../ThoughtsBoard/ThoughtsBoard';
 import { KanbanBoard } from '../KanbanBoard/KanbanBoard';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 interface DocumentsEditorLayoutProps {
   projectId?: string;
@@ -60,6 +61,7 @@ const DocumentsEditorLayoutInner = ({
   const router = useRouter();
   const currentParams = useSearchParams();
   const view = currentParams.get('view');
+  const isMobile = useIsMobile();
 
   // Prioritize URL parameters for reactivity
   const documentId = currentParams.get('documentId') || propDocumentId;
@@ -228,7 +230,8 @@ const DocumentsEditorLayoutInner = ({
       ? 'attachment'
       : null;
 
-  const hasSplit = leftType !== null && rightType !== null;
+
+  const hasSplit = leftType !== null && rightType !== null && !isMobile;
 
   // Helper to render a panel's content
   const renderPanel = (

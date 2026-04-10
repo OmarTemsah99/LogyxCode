@@ -207,6 +207,7 @@ type Mutation {
   addTicketComment(input: CreateCommentInput!): TicketComment!
   assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
   clearBoard(boardId: ID!): Boolean!
+  clearCompletedTickets(projectId: String!): Boolean!
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFokera(name: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!

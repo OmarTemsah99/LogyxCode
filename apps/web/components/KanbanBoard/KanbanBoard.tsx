@@ -25,6 +25,7 @@ import {
   MoveKanbanTicketDocument,
   DeleteKanbanTicketDocument,
   UpdateKanbanTicketDocument,
+  ClearCompletedTicketsDocument,
   TicketStatus,
   TicketPriority,
   GetKanbanTicketsQuery,
@@ -39,6 +40,16 @@ import { TicketDialog } from './TicketDialog';
 import { getStatusColor } from './TicketDialog/ticket-dialog.types';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
 import { useSession } from '@/lib/auth-client';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -252,6 +263,32 @@ export const KanbanBoard = ({
     },
   });
 
+  const [clearCompletedTickets] = useMutation(ClearCompletedTicketsDocument, {
+    update: (cache, { data: mutationData }) => {
+      const success = mutationData?.clearCompletedTickets;
+      if (!success) return;
+
+      const existingData = cache.readQuery<GetKanbanTicketsQuery>({
+        query: GetKanbanTicketsDocument,
+        variables: { projectId },
+      });
+
+      if (existingData) {
+        cache.writeQuery({
+          query: GetKanbanTicketsDocument,
+          variables: { projectId },
+          data: {
+            ...existingData,
+            kanbanTickets: existingData.kanbanTickets.filter(
+              (t) => t.status !== TicketStatus.Completed,
+            ),
+          },
+        });
+      }
+    },
+    onCompleted: () => toast.success('Cleared all completed tickets'),
+  });
+
   // ── State ──────────────────────────────────────────────────────────────
 
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -260,6 +297,7 @@ export const KanbanBoard = ({
     open: false,
     defaultStatus: TicketStatus.Todo,
   });
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
 
   // ── Sync local state ───────────────────────────────────────────────────
 
@@ -484,6 +522,21 @@ export const KanbanBoard = ({
     [deleteTicket],
   );
 
+  const handleClearCompleted = useCallback(() => {
+    setIsClearConfirmOpen(true);
+  }, []);
+
+  const confirmClearCompleted = useCallback(async () => {
+    try {
+      await clearCompletedTickets({ variables: { projectId } });
+    } catch (err) {
+      console.error('Failed to clear tickets:', err);
+      toast.error('Failed to clear tickets');
+    } finally {
+      setIsClearConfirmOpen(false);
+    }
+  }, [clearCompletedTickets, projectId]);
+
   // ── Loading ──────────────────────────────────────────────────────────────
 
   if (loading) {
@@ -526,7 +579,7 @@ export const KanbanBoard = ({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 relative pt-20 pb-16">
+      <div className="flex-1 min-h-0 relative pt-20 pb-16 kanban-container">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -547,6 +600,11 @@ export const KanbanBoard = ({
                   count={columnTickets.length}
                   ticketIds={columnTickets.map((t: Ticket) => t.id)}
                   onAddTicket={() => openCreate(col.id)}
+                  onClearAll={
+                    col.id === TicketStatus.Completed
+                      ? handleClearCompleted
+                      : undefined
+                  }
                 >
                   <SortableContext
                     items={columnTickets.map((t: Ticket) => t.id)}
@@ -600,6 +658,27 @@ export const KanbanBoard = ({
         onCreate={handleCreate}
         onUpdate={handleUpdate}
       />
+
+      <AlertDialog open={isClearConfirmOpen} onOpenChange={setIsClearConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action will permanently delete all tickets in the Completed
+              column. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmClearCompleted}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Clear All
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
