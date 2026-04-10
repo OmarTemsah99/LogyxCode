@@ -42,6 +42,7 @@ import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
 import { usePresence } from '@/hooks/usePresence';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 /**
  * @interface Document
@@ -630,14 +631,16 @@ const DocumentsEditor = ({
 
             <div className="flex items-center gap-1">
               {isSplitView && onClose && (
-                <Button
-                  onClick={onClose}
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Close Document"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button onClick={onClose} variant="ghost" size="icon-sm">
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Close Document</p>
+                  </TooltipContent>
+                </Tooltip>
               )}
             </div>
           </div>
