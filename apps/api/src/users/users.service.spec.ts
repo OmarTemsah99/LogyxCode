@@ -3,19 +3,13 @@ import { UsersService } from './users.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
+
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: PrismaService;
 
-  const mockPrisma = {
-    user: {
-      findUnique: jest.fn(),
-      findMany: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-    },
-  };
+  const mockPrisma = createPrismaMock();
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -34,41 +28,31 @@ describe('UsersService', () => {
   });
 
   describe('user', () => {
-    it('should return a user by unique input', async () => {
-      const user = { id: '1', name: 'John Doe', email: 'john@example.com' };
+    it('should return a user by unique identifier', async () => {
+      const user = { id: '1', name: 'John Doe' };
       (prisma.user.findUnique as any).mockResolvedValue(user);
 
       const result = await service.user({ id: '1' });
       expect(result).toEqual(user);
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: '1' },
-      });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: '1' } });
     });
 
     it('should return null if user not found', async () => {
       (prisma.user.findUnique as any).mockResolvedValue(null);
-      const result = await service.user({ id: 'non-existent' });
+
+      const result = await service.user({ id: '1' });
       expect(result).toBeNull();
     });
   });
 
   describe('users', () => {
     it('should return an array of users', async () => {
-      const users = [
-        { id: '1', name: 'John Doe' },
-        { id: '2', name: 'Jane Doe' },
-      ];
+      const users = [{ id: '1', name: 'John Doe' }, { id: '2', name: 'Jane Doe' }];
       (prisma.user.findMany as any).mockResolvedValue(users);
 
       const result = await service.users({ skip: 0, take: 10 });
       expect(result).toEqual(users);
-      expect(prisma.user.findMany).toHaveBeenCalledWith({
-        skip: 0,
-        take: 10,
-        cursor: undefined,
-        where: undefined,
-        orderBy: undefined,
-      });
+      expect(prisma.user.findMany).toHaveBeenCalledWith({ skip: 0, take: 10, cursor: undefined, where: undefined, orderBy: undefined });
     });
   });
 
@@ -86,14 +70,11 @@ describe('UsersService', () => {
 
   describe('updateUser', () => {
     it('should update a user', async () => {
-      const user = { id: '1', name: 'Jane Doe', email: 'john@example.com' };
+      const user = { id: '1', name: 'Jane Doe' };
       const updateData = { name: 'Jane Doe' };
       (prisma.user.update as any).mockResolvedValue(user);
 
-      const result = await service.updateUser({
-        where: { id: '1' },
-        data: updateData,
-      });
+      const result = await service.updateUser({ where: { id: '1' }, data: updateData });
       expect(result).toEqual(user);
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },
@@ -103,8 +84,8 @@ describe('UsersService', () => {
   });
 
   describe('deleteUser', () => {
-    it('should remove a user', async () => {
-      const user = { id: '1', name: 'John Doe', email: 'john@example.com' };
+    it('should delete a user', async () => {
+      const user = { id: '1', name: 'John Doe' };
       (prisma.user.delete as any).mockResolvedValue(user);
 
       const result = await service.deleteUser({ id: '1' });

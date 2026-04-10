@@ -43,6 +43,7 @@ describe('DocumentsService', () => {
 
   const mockNotificationService = {
     createNotification: jest.fn(),
+    createNotifications: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -66,7 +67,7 @@ describe('DocumentsService', () => {
 
   describe('document', () => {
     it('should return a document by unique input', async () => {
-      const doc = { id: 'd1', name: 'Doc 1' };
+      const doc = { id: 'd1', name: 'Doc 1' } as any;
       (prisma.document.findFirst as any).mockResolvedValue(doc);
 
       const result = await service.document({ id: 'd1' });
@@ -76,10 +77,10 @@ describe('DocumentsService', () => {
 
   describe('documents', () => {
     it('should return an array of documents', async () => {
-      const docs = [{ id: 'd1', name: 'Doc 1' }];
+      const docs = [{ id: 'd1', name: 'Doc 1' }] as any[];
       (prisma.document.findMany as any).mockResolvedValue(docs);
 
-      const result = await service.documents({ projectId: 'p1' });
+      const result = await service.documents({ where: { projectId: 'p1' } });
       expect(result).toEqual(docs);
     });
   });
@@ -87,7 +88,7 @@ describe('DocumentsService', () => {
   describe('createDocument', () => {
     it('should create a new document and notify members', async () => {
       const data = { name: 'New Doc', projectId: 'p1', authorId: 'u1' };
-      const doc = { id: 'd1', ...data };
+      const doc = { id: 'd1', ...data } as any;
       (prisma.document.create as any).mockResolvedValue(doc);
 
       (prisma.project.findUnique as any).mockResolvedValue({
@@ -95,32 +96,32 @@ describe('DocumentsService', () => {
       });
       (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
 
-      const result = await service.createDocument(data as any, 'u1');
+      const result = await service.createDocument(data as any);
       expect(result).toEqual(doc);
       expect(prisma.document.create).toHaveBeenCalled();
-      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
 
     it('should not throw if project is not found during notification', async () => {
       const data = { name: 'New Doc', projectId: 'p1', authorId: 'u1' };
-      const doc = { id: 'd1', ...data };
+      const doc = { id: 'd1', ...data } as any;
       (prisma.document.create as any).mockResolvedValue(doc);
 
       (prisma.project.findUnique as any).mockResolvedValue(null);
 
-      const result = await service.createDocument(data as any, 'u1');
+      const result = await service.createDocument(data as any);
       expect(result).toEqual(doc);
-      expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
     });
   });
 
   describe('updateDocument', () => {
     it('should update a document', async () => {
-      const doc = { id: 'd1', name: 'Updated Doc' };
+      const doc = { id: 'd1', name: 'Updated Doc' } as any;
       (prisma.document.update as any).mockResolvedValue(doc);
 
       const result = await service.updateDocument({
-        id: 'd1',
+        where: { id: 'd1' },
         data: { name: 'Updated Doc' },
       });
       expect(result).toEqual(doc);
@@ -129,7 +130,7 @@ describe('DocumentsService', () => {
 
   describe('syncDocumentBlocks', () => {
     it('should sync document blocks successfully when there are changes', async () => {
-      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 };
+      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 } as any;
 
       (prisma.$transaction as any).mockImplementation(async (callback: any) => {
         const tx = {
@@ -162,15 +163,13 @@ describe('DocumentsService', () => {
         { id: 'b4', _deleted: true }, // ignore (not found and deleted)
       ];
 
-      // IMPORTANT: document.service expects (docId, userId, clientVersion, changes)
-      // IMPORTANT: document.service expects (docId, clientVersion, changes, userId)
       const result = await service.syncDocumentBlocks('d1', 1, changes, 'u1');
       expect(result).toEqual(updatedDoc);
-      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
 
     it('should just return dbDoc if no operations to create', async () => {
-      const dbDoc = { id: 'd1', name: 'Doc 1', version: 1, content: [] };
+      const dbDoc = { id: 'd1', name: 'Doc 1', version: 1, content: [] } as any;
 
       (prisma.$transaction as any).mockImplementation(async (callback: any) => {
         const tx = {
@@ -199,7 +198,7 @@ describe('DocumentsService', () => {
     });
 
     it('should throw Conflict Exception if version mismatch', async () => {
-      const dbDoc = { id: 'd1', name: 'Doc 1', version: 2, content: [] };
+      const dbDoc = { id: 'd1', name: 'Doc 1', version: 2, content: [] } as any;
       (prisma.$transaction as any).mockImplementation(async (callback: any) => {
         const tx = {
           $queryRaw: jest.fn().mockResolvedValue([dbDoc]),
@@ -213,7 +212,7 @@ describe('DocumentsService', () => {
     });
 
     it('should not notify if existing notification found', async () => {
-      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 };
+      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 } as any;
 
       (prisma.$transaction as any).mockImplementation(async (callback: any) => {
         const tx = {
@@ -234,13 +233,13 @@ describe('DocumentsService', () => {
         [{ id: 'b1', data: 'new' }],
         'u1',
       );
-      expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
     });
   });
 
   describe('deleteDocument', () => {
     it('should soft delete a document and notify', async () => {
-      const doc = { id: 'd1', deletedAt: new Date() };
+      const doc = { id: 'd1', name: 'Doc 1', projectId: 'p1' } as any;
       (prisma.document.update as any).mockResolvedValue(doc);
 
       (prisma.project.findUnique as any).mockResolvedValue({
@@ -251,22 +250,22 @@ describe('DocumentsService', () => {
       const result = await service.deleteDocument({ id: 'd1' }, 'u1');
       expect(result).toEqual(doc);
       expect(prisma.document.update).toHaveBeenCalled();
-      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
 
     it('should soft delete without notification if userId not provided', async () => {
-      const doc = { id: 'd1', deletedAt: new Date() };
+      const doc = { id: 'd1', name: 'Doc 1', projectId: 'p1' } as any;
       (prisma.document.update as any).mockResolvedValue(doc);
 
       const result = await service.deleteDocument({ id: 'd1' });
       expect(result).toEqual(doc);
-      expect(mockNotificationService.createNotification).not.toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
     });
   });
 
   describe('restoreDocument', () => {
     it('should restore a soft-deleted document and notify', async () => {
-      const doc = { id: 'd1', deletedAt: null };
+      const doc = { id: 'd1', name: 'Doc 1', projectId: 'p1', deletedAt: null } as any;
       (prisma.document.update as any).mockResolvedValue(doc);
 
       (prisma.project.findUnique as any).mockResolvedValue({
@@ -277,13 +276,13 @@ describe('DocumentsService', () => {
       const result = await service.restoreDocument({ id: 'd1' }, 'u1');
       expect(result).toEqual(doc);
       expect(prisma.document.update).toHaveBeenCalled();
-      expect(mockNotificationService.createNotification).toHaveBeenCalled();
+      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
   });
 
   describe('deletedDocuments', () => {
     it('should return soft-deleted documents', async () => {
-      const docs = [{ id: 'd1', deletedAt: new Date() }];
+      const docs = [{ id: 'd1', deletedAt: new Date() }] as any[];
       (prisma.document.findMany as any).mockResolvedValue(docs);
 
       const result = await service.deletedDocuments('org1');
@@ -390,7 +389,7 @@ describe('DocumentsService', () => {
     });
 
     it('publicDocument should return document if found', async () => {
-      const doc = { id: 'd1', isPublic: true };
+      const doc = { id: 'd1', isPublic: true } as any;
       (prisma.document.findFirst as any).mockResolvedValue(doc);
 
       const result = await service.publicDocument('token');

@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationService } from './notifications.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { kanbanPubSub } from '../kanban/kanban-events.resolver.js';
+import { pubSub } from '../pubsub.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-jest.mock('../kanban/kanban-events.resolver.js', () => ({
-  kanbanPubSub: {
+jest.mock('../pubsub.js', () => ({
+  pubSub: {
     publish: jest.fn(),
   },
 }));
@@ -18,6 +18,7 @@ describe('NotificationService', () => {
     notification: {
       delete: jest.fn(),
       create: jest.fn(),
+      createMany: jest.fn(),
       findMany: jest.fn(),
       deleteMany: jest.fn(),
     },
@@ -54,12 +55,12 @@ describe('NotificationService', () => {
 
       mockPrisma.user.findUnique.mockResolvedValue(actor);
       mockPrisma.notification.create.mockResolvedValue(notification);
-      (kanbanPubSub.publish as any).mockResolvedValue();
+      (pubSub.publish as any).mockResolvedValue(undefined);
 
       const result = await service.createNotification(data);
       expect(result).toEqual(notification);
       expect(mockPrisma.notification.create).toHaveBeenCalled();
-      expect(kanbanPubSub.publish).toHaveBeenCalledWith('kanbanNotification', expect.any(Object));
+      expect(pubSub.publish).toHaveBeenCalledWith('onNotification', expect.any(Object));
     });
 
     it('should handle actor without name', async () => {
@@ -77,9 +78,31 @@ describe('NotificationService', () => {
       mockPrisma.notification.create.mockResolvedValue(notification);
 
       await service.createNotification(data);
-      expect(kanbanPubSub.publish).toHaveBeenCalledWith('kanbanNotification', expect.objectContaining({
-        kanbanNotification: expect.objectContaining({ actorName: 'actor1@test.com' })
+      expect(pubSub.publish).toHaveBeenCalledWith('onNotification', expect.objectContaining({
+        onNotification: expect.objectContaining({ actorName: 'actor1@test.com' })
       }));
+    });
+  });
+
+  describe('createNotifications', () => {
+    it('should create multiple notifications and publish events', async () => {
+      const commonData = {
+        actorId: 'a1',
+        type: 'TEST',
+        message: 'Hello',
+        action: 'CREATED',
+      };
+      const userIds = ['u1', 'u2'];
+      const actor = { name: 'Actor 1', email: 'actor1@test.com' };
+
+      mockPrisma.user.findUnique.mockResolvedValue(actor);
+      mockPrisma.notification.createMany.mockResolvedValue({ count: 2 });
+
+      const result = await service.createNotifications(commonData, userIds);
+      expect(result).toHaveLength(2);
+      expect(mockPrisma.notification.createMany).toHaveBeenCalled();
+      expect(pubSub.publish).toHaveBeenCalledTimes(2);
+      expect(pubSub.publish).toHaveBeenCalledWith('onNotification', expect.any(Object));
     });
   });
 
