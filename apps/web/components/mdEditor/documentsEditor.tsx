@@ -11,7 +11,7 @@ import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
+
 import { Skeleton } from '@/components/ui/skeleton';
 import { Slider } from '@/components/ui/slider';
 import { extractDocumentLinks } from '@/lib/extract-document-links';
@@ -474,7 +474,9 @@ const DocumentsEditor = ({
     return (
       <div
         className={`mx-auto transition-all duration-300 ${
-          isSplitView ? 'w-full px-8 pb-24 pt-12' : 'px-16 pb-24 pt-12 h-full'
+          isSplitView
+            ? 'w-full px-8 pb-24 pt-12 min-h-full'
+            : 'px-16 pb-24 pt-12 h-full'
         }`}
         style={
           isSplitView
@@ -500,6 +502,7 @@ const DocumentsEditor = ({
 
         <div
           className={`flex-1 w-full mx-auto py-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
+          style={{ minHeight: '700px' }}
         >
           {isLockedByOther ? (
             <div className="absolute top-0 right-4 p-2 z-10 transition-opacity">
@@ -640,9 +643,9 @@ const DocumentsEditor = ({
           </div>
 
           <div className="flex-1 flex min-h-0 min-w-0">
-            <ScrollArea className="flex-1 min-h-0 min-w-0">
+            <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bn-editor-scroll">
               {memoizedEditor}
-            </ScrollArea>
+            </div>
           </div>
 
           {/* Bottom status bar */}
