@@ -4,11 +4,10 @@ import {
   organizationClient,
   inferAdditionalFields,
 } from 'better-auth/client/plugins';
+import { getApiUrl } from './env';
 
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_API_URL
-    ? `${process.env.NEXT_PUBLIC_API_URL}/api/auth`
-    : 'http://localhost:5000/api/auth',
+  baseURL: `${getApiUrl()}/api/auth`,
   plugins: [organizationClient(), inferAdditionalFields<typeof auth>()],
 });
 
