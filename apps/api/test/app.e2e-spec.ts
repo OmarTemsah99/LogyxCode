@@ -40,6 +40,7 @@ describe('AppResolver (e2e)', () => {
   });
 
   it('/graphql (POST) hello', () => {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     return request(app.getHttpServer())
       .post('/graphql')
       .send({ query: '{ hello }' })

@@ -38,6 +38,12 @@ export const createPrismaMock = () => {
     ticketFokeraLink: createModelMock(),
     ticketAttachment: createModelMock(),
     ticketWatcher: createModelMock(),
+    documentOperation: createModelMock(),
+    documentLink: createModelMock(),
+    invitation: createModelMock(),
+    verification: createModelMock(),
+    account: createModelMock(),
+    session: createModelMock(),
 
     $transaction: jest.fn(async (callback) => {
       if (typeof callback === 'function') {

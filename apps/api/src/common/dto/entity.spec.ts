@@ -1,4 +1,4 @@
-import { Test } from '@nestjs/testing';
+import { describe, it, expect } from '@jest/globals';
 import { Upload } from '../../uploads/entities/upload.entity.js';
 import { Project } from '../../projects/entities/project.entity.js';
 import { Folder } from '../../folders/entities/folder.entity.js';

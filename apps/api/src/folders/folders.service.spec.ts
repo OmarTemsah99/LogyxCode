@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FoldersService } from './folders.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { beforeEach, describe, expect, it } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 

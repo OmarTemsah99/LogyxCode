@@ -1,6 +1,9 @@
-import { Test } from '@nestjs/testing';
+import { describe, it, expect } from '@jest/globals';
 // A central file to test DTOs simply to initialize them and get coverage
-import { CreateUploadInput, GetUploadUrlInput } from '../../uploads/dto/create-upload.input.js';
+import {
+  CreateUploadInput,
+  GetUploadUrlInput,
+} from '../../uploads/dto/create-upload.input.js';
 import { UpdateUploadInput } from '../../uploads/dto/update-upload.input.js';
 import { CreateProjectInput } from '../../projects/dto/create-project.input.js';
 import { RenameProjectInput } from '../../projects/dto/rename-project.input.js';

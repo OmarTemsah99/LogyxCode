@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma.service.js';
 import { pubSub } from '../pubsub.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
+
 jest.mock('../pubsub.js', () => ({
   pubSub: {
     publish: jest.fn(),
@@ -12,20 +14,8 @@ jest.mock('../pubsub.js', () => ({
 
 describe('NotificationService', () => {
   let service: NotificationService;
-  let prisma: PrismaService;
 
-  const mockPrisma = {
-    notification: {
-      delete: jest.fn(),
-      create: jest.fn(),
-      createMany: jest.fn(),
-      findMany: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-    user: {
-      findUnique: jest.fn(),
-    },
-  };
+  const mockPrisma = createPrismaMock();
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -38,7 +28,6 @@ describe('NotificationService', () => {
     }).compile();
 
     service = module.get<NotificationService>(NotificationService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   describe('createNotification', () => {
@@ -53,8 +42,8 @@ describe('NotificationService', () => {
       const actor = { name: 'Actor 1', email: 'actor1@test.com' };
       const notification = { id: 'n1', ...data };
 
-      mockPrisma.user.findUnique.mockResolvedValue(actor);
-      mockPrisma.notification.create.mockResolvedValue(notification);
+      (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
+      (mockPrisma.notification.create as any).mockResolvedValue(notification);
       (pubSub.publish as any).mockResolvedValue(undefined);
 
       const result = await service.createNotification(data);
@@ -74,8 +63,8 @@ describe('NotificationService', () => {
       const actor = { name: null, email: 'actor1@test.com' };
       const notification = { id: 'n1', ...data };
 
-      mockPrisma.user.findUnique.mockResolvedValue(actor);
-      mockPrisma.notification.create.mockResolvedValue(notification);
+      (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
+      (mockPrisma.notification.create as any).mockResolvedValue(notification);
 
       await service.createNotification(data);
       expect(pubSub.publish).toHaveBeenCalledWith('onNotification', expect.objectContaining({
@@ -95,8 +84,8 @@ describe('NotificationService', () => {
       const userIds = ['u1', 'u2'];
       const actor = { name: 'Actor 1', email: 'actor1@test.com' };
 
-      mockPrisma.user.findUnique.mockResolvedValue(actor);
-      mockPrisma.notification.createMany.mockResolvedValue({ count: 2 });
+      (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
+      (mockPrisma.notification.createMany as any).mockResolvedValue({ count: 2 });
 
       const result = await service.createNotifications(commonData, userIds);
       expect(result).toHaveLength(2);
@@ -113,7 +102,7 @@ describe('NotificationService', () => {
         { id: 'n2', message: 'World', actor: { name: null, email: 'actor2@test.com' } },
         { id: 'n3', message: 'No actor', actor: null },
       ];
-      mockPrisma.notification.findMany.mockResolvedValue(notifications);
+      (mockPrisma.notification.findMany as any).mockResolvedValue(notifications);
 
       const result = await service.getNotifications('u1');
       expect(result).toHaveLength(3);
@@ -126,7 +115,7 @@ describe('NotificationService', () => {
   describe('markAsRead', () => {
     it('should return the deleted notification when found', async () => {
       const n = { id: '1' };
-      mockPrisma.notification.delete.mockResolvedValue(n);
+      (mockPrisma.notification.delete as any).mockResolvedValue(n);
 
       const res = await service.markAsRead('1');
       expect(res).toBe(n);
@@ -135,7 +124,7 @@ describe('NotificationService', () => {
     it('should return null when notification to delete is not found (P2025)', async () => {
       const error = new Error() as any;
       error.code = 'P2025';
-      mockPrisma.notification.delete.mockRejectedValue(error);
+      (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
       const res = await service.markAsRead('1');
       expect(res).toBeNull();
@@ -143,7 +132,7 @@ describe('NotificationService', () => {
 
     it('should rethrow other errors', async () => {
       const error = new Error('Random error');
-      mockPrisma.notification.delete.mockRejectedValue(error);
+      (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
       await expect(service.markAsRead('1')).rejects.toThrow('Random error');
     });
@@ -151,7 +140,7 @@ describe('NotificationService', () => {
 
   describe('markAllAsRead', () => {
     it('should mark all as read and return true', async () => {
-      mockPrisma.notification.deleteMany.mockResolvedValue({ count: 5 });
+      (mockPrisma.notification.deleteMany as any).mockResolvedValue({ count: 5 });
 
       const result = await service.markAllAsRead('u1');
       expect(result).toBe(true);

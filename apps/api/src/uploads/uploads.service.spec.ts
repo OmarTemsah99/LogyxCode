@@ -4,10 +4,11 @@ import { PrismaService } from '../prisma.service.js';
 import {
   BadRequestException,
   ForbiddenException,
-  NotFoundException,
 } from '@nestjs/common';
-import { UploadContext, UploadType } from '@prisma/client';
+import { UploadContext } from '@prisma/client';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+
+import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
 jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn().mockReturnValue({
@@ -27,31 +28,7 @@ describe('UploadsService', () => {
   let prisma: PrismaService;
   let supabaseMock: any;
 
-  const mockPrisma = {
-    upload: {
-      create: jest.fn(),
-      findUnique: jest.fn(),
-      update: jest.fn(),
-      findMany: jest.fn(),
-      deleteMany: jest.fn(),
-    },
-    member: {
-      findUnique: jest.fn(),
-    },
-    document: {
-      findUnique: jest.fn(),
-    },
-    kanbanTicket: {
-      findUnique: jest.fn(),
-    },
-    project: {
-      findUnique: jest.fn(),
-    },
-    ticketAttachment: {
-      create: jest.fn(),
-      delete: jest.fn(),
-    },
-  };
+  const mockPrisma = createPrismaMock();
 
   beforeEach(async () => {
     process.env.PROJECT_URL = 'http://localhost';
@@ -98,7 +75,7 @@ describe('UploadsService', () => {
         organizationId: 'org1',
       };
 
-      mockPrisma.member.findUnique.mockResolvedValue({ id: 'member1' });
+      (mockPrisma.member.findUnique as any).mockResolvedValue({ id: 'member1' });
       supabaseMock.storage.from().createSignedUploadUrl.mockResolvedValue({
         data: {
           signedUrl: 'http://upload-url',
@@ -107,7 +84,7 @@ describe('UploadsService', () => {
         },
         error: null,
       });
-      mockPrisma.upload.create.mockResolvedValue({ id: 'u1' });
+      (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
 
       const result = await service.getPresignedUploadUrl('user1', input);
       expect(result.uploadUrl).toBe('http://upload-url');
@@ -116,7 +93,7 @@ describe('UploadsService', () => {
 
   describe('confirmUpload', () => {
     it('should confirm an upload by setting status to COMPLETED', async () => {
-      mockPrisma.upload.findUnique.mockResolvedValue({
+      (mockPrisma.upload.findUnique as any).mockResolvedValue({
         id: 'u1',
         uploaderId: 'user1',
         uploadedBy: 'user1',
@@ -126,7 +103,7 @@ describe('UploadsService', () => {
       supabaseMock.storage.from().getPublicUrl.mockReturnValue({
         data: { publicUrl: 'http://public-url' },
       });
-      mockPrisma.upload.update.mockResolvedValue({
+      (mockPrisma.upload.update as any).mockResolvedValue({
         id: 'u1',
         status: 'COMPLETED',
       });
@@ -142,7 +119,7 @@ describe('UploadsService', () => {
     });
 
     it('should throw ForbiddenException if uploaderId does not match', async () => {
-      mockPrisma.upload.findUnique.mockResolvedValue({
+      (mockPrisma.upload.findUnique as any).mockResolvedValue({
         id: 'u1',
         uploaderId: 'user1',
         uploadedBy: 'user1',
@@ -163,7 +140,7 @@ describe('UploadsService', () => {
 
   describe('deleteUpload', () => {
     it('should delete upload from storage and database', async () => {
-      mockPrisma.upload.findUnique.mockResolvedValue({
+      (mockPrisma.upload.findUnique as any).mockResolvedValue({
         id: 'u1',
         uploaderId: 'user1',
         uploadedBy: 'user1',
@@ -171,14 +148,14 @@ describe('UploadsService', () => {
         path: 'test.jpg',
       });
       supabaseMock.storage.from().remove.mockResolvedValue({ error: null });
-      mockPrisma.upload.update.mockResolvedValue({
+      (mockPrisma.upload.update as any).mockResolvedValue({
         id: 'u1',
         deletedAt: new Date(),
       });
 
       const result = await service.deleteUpload('user1', 'u1');
       expect(result).toBe(true);
-      expect(mockPrisma.upload.update).toHaveBeenCalled();
+      expect(prisma.upload.update).toHaveBeenCalled();
     });
   });
 
@@ -191,9 +168,9 @@ describe('UploadsService', () => {
           context: UploadContext.EDITOR_INLINE,
         },
       ];
-      mockPrisma.upload.findMany.mockResolvedValue(expiredUploads);
+      (mockPrisma.upload.findMany as any).mockResolvedValue(expiredUploads);
       supabaseMock.storage.from().remove.mockResolvedValue({ error: null });
-      mockPrisma.upload.deleteMany.mockResolvedValue({ count: 1 });
+      (mockPrisma.upload.deleteMany as any).mockResolvedValue({ count: 1 });
 
       const result = await service.purgeExpiredUploads();
       expect(result).toBe(1);
