@@ -46,7 +46,7 @@ export class KanbanCleanupService {
         shouldDelete = true;
       } else {
         // Rule: Delete 3 days after completion if on time
-        const deletionDate = new Date(completedAt);
+        const deletionDate = new Date(completedAt as Date);
         deletionDate.setDate(deletionDate.getDate() + 3);
         if (now >= deletionDate) {
           shouldDelete = true;

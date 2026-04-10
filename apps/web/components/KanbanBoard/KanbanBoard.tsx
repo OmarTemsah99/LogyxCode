@@ -40,6 +40,16 @@ import { TicketDialog } from './TicketDialog';
 import { getStatusColor } from './TicketDialog/ticket-dialog.types';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
 import { useSession } from '@/lib/auth-client';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -287,6 +297,7 @@ export const KanbanBoard = ({
     open: false,
     defaultStatus: TicketStatus.Todo,
   });
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
 
   // ── Sync local state ───────────────────────────────────────────────────
 
@@ -511,14 +522,18 @@ export const KanbanBoard = ({
     [deleteTicket],
   );
 
-  const handleClearCompleted = useCallback(async () => {
-    if (!window.confirm('Clear all completed tickets? This cannot be undone.'))
-      return;
+  const handleClearCompleted = useCallback(() => {
+    setIsClearConfirmOpen(true);
+  }, []);
+
+  const confirmClearCompleted = useCallback(async () => {
     try {
       await clearCompletedTickets({ variables: { projectId } });
     } catch (err) {
       console.error('Failed to clear tickets:', err);
       toast.error('Failed to clear tickets');
+    } finally {
+      setIsClearConfirmOpen(false);
     }
   }, [clearCompletedTickets, projectId]);
 
@@ -643,6 +658,27 @@ export const KanbanBoard = ({
         onCreate={handleCreate}
         onUpdate={handleUpdate}
       />
+
+      <AlertDialog open={isClearConfirmOpen} onOpenChange={setIsClearConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action will permanently delete all tickets in the Completed
+              column. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmClearCompleted}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Clear All
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
