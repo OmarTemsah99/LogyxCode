@@ -25,6 +25,7 @@ import {
   MoveKanbanTicketDocument,
   DeleteKanbanTicketDocument,
   UpdateKanbanTicketDocument,
+  ClearCompletedTicketsDocument,
   TicketStatus,
   TicketPriority,
   GetKanbanTicketsQuery,
@@ -250,6 +251,32 @@ export const KanbanBoard = ({
       toast.success('Ticket deleted');
       setDialogState((prev) => ({ ...prev, open: false }));
     },
+  });
+
+  const [clearCompletedTickets] = useMutation(ClearCompletedTicketsDocument, {
+    update: (cache, { data: mutationData }) => {
+      const success = mutationData?.clearCompletedTickets;
+      if (!success) return;
+
+      const existingData = cache.readQuery<GetKanbanTicketsQuery>({
+        query: GetKanbanTicketsDocument,
+        variables: { projectId },
+      });
+
+      if (existingData) {
+        cache.writeQuery({
+          query: GetKanbanTicketsDocument,
+          variables: { projectId },
+          data: {
+            ...existingData,
+            kanbanTickets: existingData.kanbanTickets.filter(
+              (t) => t.status !== TicketStatus.Completed,
+            ),
+          },
+        });
+      }
+    },
+    onCompleted: () => toast.success('Cleared all completed tickets'),
   });
 
   // ── State ──────────────────────────────────────────────────────────────
@@ -484,6 +511,17 @@ export const KanbanBoard = ({
     [deleteTicket],
   );
 
+  const handleClearCompleted = useCallback(async () => {
+    if (!window.confirm('Clear all completed tickets? This cannot be undone.'))
+      return;
+    try {
+      await clearCompletedTickets({ variables: { projectId } });
+    } catch (err) {
+      console.error('Failed to clear tickets:', err);
+      toast.error('Failed to clear tickets');
+    }
+  }, [clearCompletedTickets, projectId]);
+
   // ── Loading ──────────────────────────────────────────────────────────────
 
   if (loading) {
@@ -547,6 +585,11 @@ export const KanbanBoard = ({
                   count={columnTickets.length}
                   ticketIds={columnTickets.map((t: Ticket) => t.id)}
                   onAddTicket={() => openCreate(col.id)}
+                  onClearAll={
+                    col.id === TicketStatus.Completed
+                      ? handleClearCompleted
+                      : undefined
+                  }
                 >
                   <SortableContext
                     items={columnTickets.map((t: Ticket) => t.id)}

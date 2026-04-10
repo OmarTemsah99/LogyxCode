@@ -110,14 +110,23 @@ export const KanbanTicketCard = ({
       {/* Meta row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 flex-wrap">
-          {ticket.dueDate && (
+          {ticket.status === 'COMPLETED' ? (
             <Badge
-              variant={isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'}
-              className="text-[11px] px-1.5 py-0 gap-1"
+              variant="secondary"
+              className="text-[11px] px-1.5 py-0 gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
             >
-              <Calendar className="size-2.5" />
-              {formatDueDate(ticket.dueDate)}
+              DONE
             </Badge>
+          ) : (
+            ticket.dueDate && (
+              <Badge
+                variant={isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'}
+                className="text-[11px] px-1.5 py-0 gap-1"
+              >
+                <Calendar className="size-2.5" />
+                {formatDueDate(ticket.dueDate)}
+              </Badge>
+            )
           )}
           {ticket.commentCount > 0 && (
             <Badge

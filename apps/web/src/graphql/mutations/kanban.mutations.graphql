@@ -135,3 +135,7 @@ mutation RemoveTicketAttachment($ticketId: ID!, $uploadId: ID!) {
 mutation ToggleTicketWatcher($ticketId: ID!, $userId: ID!) {
   toggleTicketWatcher(ticketId: $ticketId, userId: $userId)
 }
+
+mutation ClearCompletedTickets($projectId: String!) {
+  clearCompletedTickets(projectId: $projectId)
+}

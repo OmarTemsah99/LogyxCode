@@ -2,11 +2,17 @@
 
 import React, { useState } from 'react';
 import { useDroppable, useDndMonitor } from '@dnd-kit/core';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { TicketStatus } from '@/src/gql/graphql';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 interface KanbanColumnProps {
   status: TicketStatus;
@@ -16,6 +22,7 @@ interface KanbanColumnProps {
   count: number;
   ticketIds: string[];
   onAddTicket: () => void;
+  onClearAll?: () => void;
   children: React.ReactNode;
 }
 
@@ -27,6 +34,7 @@ export const KanbanColumn = ({
   count,
   ticketIds,
   onAddTicket,
+  onClearAll,
   children,
 }: KanbanColumnProps) => {
   const { setNodeRef, isOver } = useDroppable({ id: status });
@@ -87,14 +95,38 @@ export const KanbanColumn = ({
             {count}
           </Badge>
         </h3>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
-          onClick={onAddTicket}
-        >
-          <Plus className="size-3.5" />
-        </Button>
+        <div className="flex items-center gap-1">
+          {status === TicketStatus.Completed && count > 0 && onClearAll && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 p-0 rounded-md text-muted-foreground hover:text-destructive transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onClearAll();
+                    }}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-[10px]">Clear all completed</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
+            onClick={onAddTicket}
+          >
+            <Plus className="size-3.5" />
+          </Button>
+        </div>
       </div>
 
       <div

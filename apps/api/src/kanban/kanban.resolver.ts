@@ -91,6 +91,12 @@ export class KanbanResolver {
     return this.kanbanService.deleteTicket(id);
   }
 
+  @UseGuards(AuthGuard)
+  @Mutation(() => Boolean)
+  clearCompletedTickets(@Args('projectId', { type: () => String }) projectId: string) {
+    return this.kanbanService.clearCompletedTickets(projectId);
+  }
+
   // ── Comment Mutations ─────────────────────────────────────────────────
 
   @UseGuards(AuthGuard)
