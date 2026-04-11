@@ -4,3 +4,53 @@
   border-radius: 4px;
   box-shadow: 0 0 15px rgba(97, 85, 245, 0.2);
 }
+
+.thoughts-board-container {
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+}
+
+@container (max-width: 1150px) {
+  .thoughts-controls-panel {
+    /* ReactFlow Panel uses absolute positioning with top/left/transform */
+    /* We override it via props in TSX, but we refine look here */
+    background: color-mix(in srgb, var(--background), transparent 20%);
+    backdrop-filter: blur(12px);
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.2);
+    padding: 6px !important;
+    gap: 6px !important;
+  }
+
+  /* Compact button styling */
+  .thoughts-controls-panel button {
+    border-radius: 999px !important;
+  }
+
+  .thoughts-minimap {
+    display: none !important;
+  }
+
+  .thoughts-view-controls {
+    bottom: 20px !important;
+    right: 20px !important;
+    left: auto !important;
+    top: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+  }
+}
+
+/* Glass card styling for the dropdown menu */
+.glass-card {
+  background: color-mix(in srgb, var(--background), transparent 10%) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.3) !important;
+}
+
+

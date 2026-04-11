@@ -59,6 +59,15 @@ import 'reactflow/dist/style.css';
 import './ThoughtsBoard.css';
 
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
+import { Menu } from 'lucide-react';
+
+import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
@@ -220,6 +229,26 @@ const ThoughtsBoardInner = ({
   getBlockLock,
   remoteUsers,
 }: ThoughtsBoardInnerProps) => {
+  const [containerRef, setContainerRef] = React.useState<HTMLDivElement | null>(
+    null,
+  );
+  const [containerWidth, setContainerWidth] = React.useState(0);
+
+  React.useEffect(() => {
+    if (!containerRef) return;
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setContainerWidth(entry.contentRect.width);
+      }
+    });
+
+    observer.observe(containerRef);
+    return () => observer.disconnect();
+  }, [containerRef]);
+
+  const isNarrow = containerWidth > 0 && containerWidth < 1150;
+
   const { fitView } = useReactFlow();
   const isReadOnly = !!shareToken && !isPersonal;
   const query = isPersonal
@@ -1336,7 +1365,10 @@ const ThoughtsBoardInner = ({
     return <LogyxLoader isLoading={loading} fullScreen={false} />;
 
   return (
-    <div className="w-full h-full relative">
+    <div
+      ref={setContainerRef}
+      className="thoughts-board-container w-full h-full relative"
+    >
       <ContextMenu>
         <ContextMenuTrigger className="w-full h-full" disabled={isReadOnly}>
           <ReactFlow
@@ -1388,7 +1420,10 @@ const ThoughtsBoardInner = ({
               color="#6155f5"
               className="opacity-50"
             />
-            <Controls />
+            <Controls
+              position="bottom-left"
+              className="thoughts-view-controls"
+            />
             <MiniMap
               style={{
                 backgroundColor: 'rgba(0,0,0,0.5)',
@@ -1403,67 +1438,159 @@ const ThoughtsBoardInner = ({
               }}
               pannable
               zoomable
-              className="backdrop-blur-xl"
+              className="thoughts-minimap backdrop-blur-xl"
             />
-            <Panel position="top-center" className="flex gap-2 p-4">
+            <Panel
+              position={isNarrow ? 'bottom-center' : 'top-center'}
+              className="thoughts-controls-panel flex gap-2 p-4"
+            >
               {!isReadOnly && (
                 <>
-                  <Button
-                    size="sm"
-                    variant="bordered"
-                    onClick={handleAddFokera}
-                  >
-                    <Plus className="mr-2 h-4 w-4" /> Summon Fokera
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="bordered"
-                    onClick={handleAddBubble}
-                  >
-                    <Plus className="mr-2 h-4 w-4" /> Add Bubble
-                  </Button>
-                  <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
-                  <Button
-                    size="sm"
-                    variant={isSelectorMode ? 'solid' : 'bordered'}
-                    onClick={() => setIsSelectorMode(!isSelectorMode)}
-                    className={isSelectorMode ? 'bg-[#6155f5] text-white' : ''}
-                  >
-                    {isSelectorMode ? (
-                      <SquareDashedMousePointer className="mr-2 h-4 w-4" />
-                    ) : (
-                      <MousePointer2 className="mr-2 h-4 w-4" />
-                    )}
-                    {isSelectorMode ? 'Selector Active' : 'Selector'}
-                  </Button>
-                  <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
-                  {isPersonal && (
-                    <Button
-                      size="sm"
-                      variant={boardData?.isPublic ? 'solid' : 'bordered'}
-                      onClick={handleShare}
-                      className={
-                        boardData?.isPublic ? 'bg-primary text-white' : ''
-                      }
-                    >
-                      <Share2 className="mr-2 h-4 w-4" />
-                      {boardData?.isPublic ? 'Shared' : 'Share'}
-                    </Button>
-                  )}
-                  {!isPersonal && projectId && (
-                    <Button size="sm" variant="bordered" onClick={handleImport}>
-                      <Import className="mr-2 h-4 w-4" /> Import Personal
-                    </Button>
-                  )}
-                  {isPersonal && (
-                    <Button
-                      size="sm"
-                      variant="bordered"
-                      onClick={() => setExportDialog({ isOpen: true })}
-                    >
-                      <Import className="mr-2 h-4 w-4 rotate-180" /> Export to
-                      Team
-                    </Button>
+                  {isNarrow ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="solid"
+                          className="h-10 px-4 rounded-full bg-[#6155f5] text-white shadow-xl hover:bg-[#6155f5]/90 flex gap-2 items-center border border-white/20 backdrop-blur-md"
+                        >
+                          <Menu className="h-4 w-4" />
+                          <span className="font-semibold tracking-wide">
+                            Board Actions
+                          </span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="center"
+                        side="top"
+                        className="w-56 glass-card border-border shadow-2xl p-2"
+                      >
+                        <DropdownMenuItem
+                          onClick={handleAddFokera}
+                          className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                        >
+                          <Plus className="h-4 w-4 text-primary" />
+                          <span>Summon Fokera</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={handleAddBubble}
+                          className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                        >
+                          <Plus className="h-4 w-4 text-[#9333ea]" />
+                          <span>Add Bubble</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator className="bg-border/50" />
+                        <DropdownMenuItem
+                          onClick={() => setIsSelectorMode(!isSelectorMode)}
+                          className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                        >
+                          {isSelectorMode ? (
+                            <SquareDashedMousePointer className="h-4 w-4 text-primary" />
+                          ) : (
+                            <MousePointer2 className="h-4 w-4" />
+                          )}
+                          <span>
+                            {isSelectorMode ? 'Disable Selector' : 'Selector'}
+                          </span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator className="bg-border/50" />
+                        {isPersonal && (
+                          <DropdownMenuItem
+                            onClick={handleShare}
+                            className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                          >
+                            <Share2 className="h-4 w-4" />
+                            <span>
+                              {boardData?.isPublic ? 'Shared' : 'Share'}
+                            </span>
+                          </DropdownMenuItem>
+                        )}
+                        {!isPersonal && projectId && (
+                          <DropdownMenuItem
+                            onClick={handleImport}
+                            className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                          >
+                            <Import className="h-4 w-4" />
+                            <span>Import Personal</span>
+                          </DropdownMenuItem>
+                        )}
+                        {isPersonal && (
+                          <DropdownMenuItem
+                            onClick={() => setExportDialog({ isOpen: true })}
+                            className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                          >
+                            <Import className="h-4 w-4 rotate-180" />
+                            <span>Export to Team</span>
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="bordered"
+                        onClick={handleAddFokera}
+                      >
+                        <Plus className="mr-2 h-4 w-4" /> Summon Fokera
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="bordered"
+                        onClick={handleAddBubble}
+                      >
+                        <Plus className="mr-2 h-4 w-4" /> Add Bubble
+                      </Button>
+                      <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
+                      <Button
+                        size="sm"
+                        variant={isSelectorMode ? 'solid' : 'bordered'}
+                        onClick={() => setIsSelectorMode(!isSelectorMode)}
+                        className={
+                          isSelectorMode ? 'bg-[#6155f5] text-white' : ''
+                        }
+                      >
+                        {isSelectorMode ? (
+                          <SquareDashedMousePointer className="mr-2 h-4 w-4" />
+                        ) : (
+                          <MousePointer2 className="mr-2 h-4 w-4" />
+                        )}
+                        {isSelectorMode ? 'Selector Active' : 'Selector'}
+                      </Button>
+                      <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
+                      {isPersonal && (
+                        <Button
+                          size="sm"
+                          variant={boardData?.isPublic ? 'solid' : 'bordered'}
+                          onClick={handleShare}
+                          className={
+                            boardData?.isPublic ? 'bg-primary text-white' : ''
+                          }
+                        >
+                          <Share2 className="mr-2 h-4 w-4" />
+                          {boardData?.isPublic ? 'Shared' : 'Share'}
+                        </Button>
+                      )}
+                      {!isPersonal && projectId && (
+                        <Button
+                          size="sm"
+                          variant="bordered"
+                          onClick={handleImport}
+                        >
+                          <Import className="mr-2 h-4 w-4" /> Import Personal
+                        </Button>
+                      )}
+                      {isPersonal && (
+                        <Button
+                          size="sm"
+                          variant="bordered"
+                          onClick={() => setExportDialog({ isOpen: true })}
+                        >
+                          <Import className="mr-2 h-4 w-4 rotate-180" /> Export
+                          to Team
+                        </Button>
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -1608,6 +1735,17 @@ const ThoughtsBoardInner = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Interactive Hint - responsive version */}
+      <div className="interactive-hint-container absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-10 transition-all duration-300">
+        <div
+          className={`glass-card px-4 py-1.5 rounded-full border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl transition-all duration-300 ${
+            isNarrow ? 'opacity-0 translate-y-4 scale-95' : 'opacity-100'
+          }`}
+        >
+          Drag Fokeras • Group in Bubbles • Connect with Strings
+        </div>
+      </div>
     </div>
   );
 };

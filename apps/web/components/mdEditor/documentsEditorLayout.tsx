@@ -204,12 +204,6 @@ const DocumentsEditorLayoutInner = ({
             shareToken={shareToken}
           />
         </div>
-
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-10">
-          <div className="glass-card px-4 py-1.5 rounded-full border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
-            Drag Fokeras • Group in Bubbles • Connect with Strings
-          </div>
-        </div>
       </div>
     );
   }
