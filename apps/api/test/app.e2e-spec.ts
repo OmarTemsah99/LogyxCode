@@ -16,9 +16,15 @@ describe('AppResolver (e2e)', () => {
   let app: INestApplication;
 
   beforeEach(async () => {
-    process.env.PROJECT_URL = 'http://localhost';
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'secret';
-    process.env.BETTER_AUTH_SECRET = 'secret';
+    process.env.PROJECT_URL = process.env.PROJECT_URL || 'http://localhost';
+    // Use environment variables for secrets, falling back to mock values for testing.
+    // These mock values must NEVER be used in production or secure environments.
+    process.env.SUPABASE_SERVICE_ROLE_KEY =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      'mock-supabase-service-role-key-for-testing';
+    process.env.BETTER_AUTH_SECRET =
+      process.env.BETTER_AUTH_SECRET ||
+      'mock-better-auth-secret-key-for-testing-only';
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
