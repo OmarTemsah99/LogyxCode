@@ -27,14 +27,15 @@ function getAuthPrismaClient() {
   const dbUrl = new URL(databaseUrl);
 
   // Supabase requires SSL connections
-  // For Supabase, SSL should be enabled with rejectUnauthorized: false by default
-  // to allow self-signed certificates (common with Supabase)
-  // Set DATABASE_SSL_REJECT_UNAUTHORIZED=true to enforce certificate validation
+  // SSL is enabled by default. To disable SSL, set DATABASE_SSL=false.
+  // Certificate validation (rejectUnauthorized) is enabled by default for security.
+  // If using self-signed certificates (common in local Supabase or dev environments),
+  // set DATABASE_SSL_REJECT_UNAUTHORIZED=false to disable validation.
   const sslEnabled = process.env.DATABASE_SSL !== 'false';
   const sslConfig = sslEnabled
     ? {
         rejectUnauthorized:
-          process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true',
+          process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
       }
     : false;
 
