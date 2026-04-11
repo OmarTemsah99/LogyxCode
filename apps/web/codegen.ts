@@ -1,16 +1,7 @@
 import type { CodegenConfig } from '@graphql-codegen/cli';
 
-const url =
-  process.env.NEXT_PUBLIC_GRAPHQL_URL || 'http://localhost:5000/graphql';
-
 const config: CodegenConfig = {
-  schema: [
-    {
-      [url]: {
-        headers: {},
-      },
-    },
-  ],
+  schema: '../api/src/schema.gql',
   overwrite: true,
   documents: [
     'src/app/**/*.gql',
