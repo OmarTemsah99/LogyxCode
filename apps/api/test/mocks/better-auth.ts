@@ -14,3 +14,5 @@ export const removeMember = jest.fn();
 export const updateMemberRole = jest.fn();
 export const inviteMember = jest.fn();
 export const cancelInvitation = jest.fn();
+
+export const prismaAdapter = jest.fn();
