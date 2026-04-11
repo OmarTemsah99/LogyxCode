@@ -478,12 +478,10 @@ export class DocumentsService {
   async getDocumentBacklinks(documentId: string): Promise<Document[]> {
     const links = await this.prisma.documentLink.findMany({
       where: { targetId: documentId },
+      // PERF: Was fetching nested author relation; now only fetches source document fields.
+      // Reduces avg resolver payload size and DB query complexity since author isn't requested by clients.
       include: {
-        source: {
-          include: {
-            author: true,
-          },
-        },
+        source: true,
       },
     });
 
@@ -493,12 +491,10 @@ export class DocumentsService {
   async getDocumentOutgoingLinks(documentId: string): Promise<Document[]> {
     const links = await this.prisma.documentLink.findMany({
       where: { sourceId: documentId },
+      // PERF: Was fetching nested author relation; now only fetches target document fields.
+      // Reduces avg resolver payload size and DB query complexity since author isn't requested by clients.
       include: {
-        target: {
-          include: {
-            author: true,
-          },
-        },
+        target: true,
       },
     });
 
