@@ -1,16 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotificationService } from './notifications.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { pubSub } from '../pubsub.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
-jest.mock('../pubsub.js', () => ({
+jest.unstable_mockModule('../pubsub.js', () => ({
   pubSub: {
     publish: jest.fn(),
   },
 }));
+
+// We must import the module being tested *after* unstable_mockModule
+// when dealing with ESM mocking to ensure the mocked dependencies are used.
+const { NotificationService } = await import('./notifications.service.js');
+const { pubSub } = await import('../pubsub.js');
 
 describe('NotificationService', () => {
   let service: NotificationService;
