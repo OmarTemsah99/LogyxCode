@@ -24,6 +24,10 @@ async function bootstrap() {
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
+  // Required for Render/Proxies to detect the correct protocol (HTTPS)
+  const expressApp = app.getHttpAdapter().getInstance();
+  (expressApp as any).set('trust proxy', 1);
+
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ transform: true }));
   app.enableCors({

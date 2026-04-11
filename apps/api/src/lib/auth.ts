@@ -82,6 +82,9 @@ export const auth = betterAuth({
       clientSecret: process.env.GITHUB_CLIENT_SECRET!,
     },
   },
+  advanced: {
+    useSecureCookies: true, // Required for cross-site cookies (Local -> Live)
+  },
   plugins: [organization()],
   user: {
     additionalFields: {
