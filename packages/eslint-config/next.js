@@ -46,4 +46,9 @@ export const nextJsConfig = [
       "react/react-in-jsx-scope": "off",
     },
   },
+  {
+    rules: {
+      "react/prop-types": "off",
+    },
+  },
 ];
