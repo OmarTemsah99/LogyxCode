@@ -38,7 +38,11 @@
     "check-types": {
       "dependsOn": ["^build", "codegen"]
     },
-    "test": {},
-    "test:e2e": {}
+    "test": {
+      "dependsOn": ["^build"]
+    },
+    "test:e2e": {
+      "dependsOn": ["^build"]
+    }
   }
 }
