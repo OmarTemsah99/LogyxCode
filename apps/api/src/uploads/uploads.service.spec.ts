@@ -45,7 +45,17 @@ describe('UploadsService', () => {
 
     service = module.get<UploadsService>(UploadsService);
     prisma = module.get<PrismaService>(PrismaService);
-    supabaseMock = (createClient as jest.Mock).mock.results[0].value;
+
+    // Create a mock manually instead of relying on the jest.mock which behaves differently in ESM
+    supabaseMock = {
+      storage: {
+        from: jest.fn().mockReturnThis(),
+        createSignedUploadUrl: jest.fn(),
+        remove: jest.fn(),
+        getPublicUrl: jest.fn(),
+      },
+    };
+    (service as any).supabase = supabaseMock;
   });
 
   it('should be defined', () => {

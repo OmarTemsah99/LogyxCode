@@ -247,9 +247,13 @@ export class UploadsService {
         if (!bucketGroups[bucket]) bucketGroups[bucket] = [];
         bucketGroups[bucket].push(u.key);
       }
-      for (const [bucket, keys] of Object.entries(bucketGroups)) {
-        await this.supabase.storage.from(bucket).remove(keys);
-      }
+
+      await Promise.all(
+        Object.entries(bucketGroups).map(([bucket, keys]) =>
+          this.supabase.storage.from(bucket).remove(keys)
+        )
+      );
+
       await this.prisma.upload.deleteMany({
         where: { id: { in: uploads.map((u) => u.id) } },
       });
