@@ -1,10 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UploadsService } from './uploads.service.js';
 import { PrismaService } from '../prisma.service.js';
-import {
-  BadRequestException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { UploadContext } from '@prisma/client';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
@@ -20,8 +17,6 @@ jest.mock('@supabase/supabase-js', () => ({
     },
   }),
 }));
-
-import { createClient } from '@supabase/supabase-js';
 
 describe('UploadsService', () => {
   let service: UploadsService;
@@ -85,7 +80,9 @@ describe('UploadsService', () => {
         organizationId: 'org1',
       };
 
-      (mockPrisma.member.findUnique as any).mockResolvedValue({ id: 'member1' });
+      (mockPrisma.member.findUnique as any).mockResolvedValue({
+        id: 'member1',
+      });
       supabaseMock.storage.from().createSignedUploadUrl.mockResolvedValue({
         data: {
           signedUrl: 'http://upload-url',

@@ -4,16 +4,14 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
-jest.unstable_mockModule('../pubsub.js', () => ({
+import { NotificationService } from './notifications.service.js';
+import { pubSub } from '../pubsub.js';
+
+jest.mock('../pubsub.js', () => ({
   pubSub: {
     publish: jest.fn(),
   },
 }));
-
-// We must import the module being tested *after* unstable_mockModule
-// when dealing with ESM mocking to ensure the mocked dependencies are used.
-const { NotificationService } = await import('./notifications.service.js');
-const { pubSub } = await import('../pubsub.js');
 
 describe('NotificationService', () => {
   let service: NotificationService;
@@ -52,7 +50,10 @@ describe('NotificationService', () => {
       const result = await service.createNotification(data);
       expect(result).toEqual(notification);
       expect(mockPrisma.notification.create).toHaveBeenCalled();
-      expect(pubSub.publish).toHaveBeenCalledWith('onNotification', expect.any(Object));
+      expect(pubSub.publish).toHaveBeenCalledWith(
+        'onNotification',
+        expect.any(Object),
+      );
     });
 
     it('should handle actor without name', async () => {
@@ -70,9 +71,14 @@ describe('NotificationService', () => {
       (mockPrisma.notification.create as any).mockResolvedValue(notification);
 
       await service.createNotification(data);
-      expect(pubSub.publish).toHaveBeenCalledWith('onNotification', expect.objectContaining({
-        onNotification: expect.objectContaining({ actorName: 'actor1@test.com' })
-      }));
+      expect(pubSub.publish).toHaveBeenCalledWith(
+        'onNotification',
+        expect.objectContaining({
+          onNotification: expect.objectContaining({
+            actorName: 'actor1@test.com',
+          }),
+        }),
+      );
     });
   });
 
@@ -88,24 +94,39 @@ describe('NotificationService', () => {
       const actor = { name: 'Actor 1', email: 'actor1@test.com' };
 
       (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
-      (mockPrisma.notification.createMany as any).mockResolvedValue({ count: 2 });
+      (mockPrisma.notification.createMany as any).mockResolvedValue({
+        count: 2,
+      });
 
       const result = await service.createNotifications(commonData, userIds);
       expect(result).toHaveLength(2);
       expect(mockPrisma.notification.createMany).toHaveBeenCalled();
       expect(pubSub.publish).toHaveBeenCalledTimes(2);
-      expect(pubSub.publish).toHaveBeenCalledWith('onNotification', expect.any(Object));
+      expect(pubSub.publish).toHaveBeenCalledWith(
+        'onNotification',
+        expect.any(Object),
+      );
     });
   });
 
   describe('getNotifications', () => {
     it('should return notifications with mapped actorName', async () => {
       const notifications = [
-        { id: 'n1', message: 'Hello', actor: { name: 'Actor 1', email: 'actor1@test.com' } },
-        { id: 'n2', message: 'World', actor: { name: null, email: 'actor2@test.com' } },
+        {
+          id: 'n1',
+          message: 'Hello',
+          actor: { name: 'Actor 1', email: 'actor1@test.com' },
+        },
+        {
+          id: 'n2',
+          message: 'World',
+          actor: { name: null, email: 'actor2@test.com' },
+        },
         { id: 'n3', message: 'No actor', actor: null },
       ];
-      (mockPrisma.notification.findMany as any).mockResolvedValue(notifications);
+      (mockPrisma.notification.findMany as any).mockResolvedValue(
+        notifications,
+      );
 
       const result = await service.getNotifications('u1');
       expect(result).toHaveLength(3);
@@ -143,11 +164,15 @@ describe('NotificationService', () => {
 
   describe('markAllAsRead', () => {
     it('should mark all as read and return true', async () => {
-      (mockPrisma.notification.deleteMany as any).mockResolvedValue({ count: 5 });
+      (mockPrisma.notification.deleteMany as any).mockResolvedValue({
+        count: 5,
+      });
 
       const result = await service.markAllAsRead('u1');
       expect(result).toBe(true);
-      expect(mockPrisma.notification.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
+      expect(mockPrisma.notification.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u1' },
+      });
     });
   });
 });

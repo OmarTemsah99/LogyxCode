@@ -56,23 +56,32 @@ export class UploadsService {
     const isVideo = ALLOWED_VIDEO.includes(mimeType);
 
     // 1. Context-specific strictness
-    if (context === UploadContext.USER_AVATAR || context === UploadContext.EDITOR_INLINE) {
+    if (
+      context === UploadContext.USER_AVATAR ||
+      context === UploadContext.EDITOR_INLINE
+    ) {
       if (!isImage) {
-        throw new BadRequestException('Only images are allowed in this context');
+        throw new BadRequestException(
+          'Only images are allowed in this context',
+        );
       }
     }
 
     if (context === UploadContext.TICKET_ATTACHMENT) {
       if (!isImage && !isVideo) {
-        throw new BadRequestException('Only images and videos are allowed as ticket attachments');
+        throw new BadRequestException(
+          'Only images and videos are allowed as ticket attachments',
+        );
       }
     }
 
     // 2. Size limits
     if (isImage) {
-      if (size > MAX_IMAGE) throw new BadRequestException('Image size exceeds 5MB limit');
+      if (size > MAX_IMAGE)
+        throw new BadRequestException('Image size exceeds 5MB limit');
     } else if (isVideo) {
-      if (size > MAX_VIDEO) throw new BadRequestException('Video size exceeds 5MB limit');
+      if (size > MAX_VIDEO)
+        throw new BadRequestException('Video size exceeds 5MB limit');
     } else {
       // For any other file types allowed (e.g. DOCUMENT_ATTACHMENT)
       // We can apply a general limit if needed, or just let it pass
@@ -250,8 +259,8 @@ export class UploadsService {
 
       await Promise.all(
         Object.entries(bucketGroups).map(([bucket, keys]) =>
-          this.supabase.storage.from(bucket).remove(keys)
-        )
+          this.supabase.storage.from(bucket).remove(keys),
+        ),
       );
 
       await this.prisma.upload.deleteMany({
@@ -298,14 +307,16 @@ export class UploadsService {
   async hardDeleteFolder(userId: string, id: string) {
     const folder = await this.prisma.folder.findUnique({ where: { id } });
     if (!folder) throw new NotFoundException('Folder not found');
-    if (folder.authorId !== userId) throw new ForbiddenException('Unauthorized');
+    if (folder.authorId !== userId)
+      throw new ForbiddenException('Unauthorized');
     return this.prisma.folder.delete({ where: { id } });
   }
 
   async hardDeleteProject(userId: string, id: string) {
     const project = await this.prisma.project.findUnique({ where: { id } });
     if (!project) throw new NotFoundException('Project not found');
-    if (project.authorId !== userId) throw new ForbiddenException('Unauthorized');
+    if (project.authorId !== userId)
+      throw new ForbiddenException('Unauthorized');
     return this.prisma.project.delete({ where: { id } });
   }
 
