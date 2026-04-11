@@ -45,7 +45,7 @@ describe('NotificationService', () => {
 
       (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
       (mockPrisma.notification.create as any).mockResolvedValue(notification);
-      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined);
+      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined as never);
 
       const result = await service.createNotification(data);
       expect(result).toEqual(notification);
@@ -69,7 +69,7 @@ describe('NotificationService', () => {
 
       (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
       (mockPrisma.notification.create as any).mockResolvedValue(notification);
-      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined);
+      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined as never);
 
       await service.createNotification(data);
       expect(pubSub.publish).toHaveBeenCalledWith(
@@ -98,7 +98,7 @@ describe('NotificationService', () => {
       (mockPrisma.notification.createMany as any).mockResolvedValue({
         count: 2,
       });
-      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined);
+      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined as never);
 
       const result = await service.createNotifications(commonData, userIds);
       expect(result).toHaveLength(2);
