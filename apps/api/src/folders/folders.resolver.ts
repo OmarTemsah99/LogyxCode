@@ -138,10 +138,24 @@ export class FoldersResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    // TODO: In production, check for admin role here
-    const folder = await this.foldersService.folder({ id }, true);
+    const folder = await this.prisma.folder.findUnique({
+      where: { id },
+      include: { project: true },
+    });
+
     if (!folder) throw new Error('Folder not found');
-    if (folder.authorId !== session.user.id) throw new Error('Unauthorized');
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: folder.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member || (member.role !== 'admin' && member.role !== 'owner')) {
+      throw new Error('Unauthorized: Only admins can restore folders');
+    }
+
     return this.foldersService.restoreFolder({ id });
   }
 

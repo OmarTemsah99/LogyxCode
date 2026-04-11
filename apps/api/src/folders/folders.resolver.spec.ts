@@ -26,6 +26,7 @@ describe('FoldersResolver', () => {
   const mockPrisma = {
     project: { findUnique: jest.fn() },
     member: { findFirst: jest.fn() },
+    folder: { findUnique: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -93,6 +94,51 @@ describe('FoldersResolver', () => {
       (prisma.project.findUnique as any).mockResolvedValue({ id: 'p1', organizationId: 'o1' });
       (prisma.member.findFirst as any).mockResolvedValue(null);
       await expect(resolver.findMyFolders('p1', { user: { id: 'u1' } } as any)).rejects.toThrow('Unauthorized access');
+    });
+  });
+
+  describe('restoreFolder', () => {
+    it('should restore folder if user is admin', async () => {
+      const session = { user: { id: 'u1' } };
+      const folder = { id: 'f1', project: { organizationId: 'o1' } };
+      const member = { role: 'admin' };
+
+      (prisma.folder.findUnique as any).mockResolvedValue(folder);
+      (prisma.member.findFirst as any).mockResolvedValue(member);
+      (service.restoreFolder as any).mockResolvedValue({ id: 'f1' });
+
+      const result = await resolver.restoreFolder('f1', session as any);
+      expect(result).toEqual({ id: 'f1' });
+      expect(service.restoreFolder).toHaveBeenCalledWith({ id: 'f1' });
+    });
+
+    it('should restore folder if user is owner', async () => {
+      const session = { user: { id: 'u1' } };
+      const folder = { id: 'f1', project: { organizationId: 'o1' } };
+      const member = { role: 'owner' };
+
+      (prisma.folder.findUnique as any).mockResolvedValue(folder);
+      (prisma.member.findFirst as any).mockResolvedValue(member);
+      (service.restoreFolder as any).mockResolvedValue({ id: 'f1' });
+
+      const result = await resolver.restoreFolder('f1', session as any);
+      expect(result).toEqual({ id: 'f1' });
+    });
+
+    it('should throw error if user is just a member', async () => {
+      const session = { user: { id: 'u1' } };
+      const folder = { id: 'f1', project: { organizationId: 'o1' } };
+      const member = { role: 'member' };
+
+      (prisma.folder.findUnique as any).mockResolvedValue(folder);
+      (prisma.member.findFirst as any).mockResolvedValue(member);
+
+      await expect(resolver.restoreFolder('f1', session as any)).rejects.toThrow('Only admins can restore folders');
+    });
+
+    it('should throw error if folder not found', async () => {
+      (prisma.folder.findUnique as any).mockResolvedValue(null);
+      await expect(resolver.restoreFolder('f1', { user: { id: 'u1' } } as any)).rejects.toThrow('Folder not found');
     });
   });
 
