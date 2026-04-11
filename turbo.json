@@ -35,6 +35,9 @@
       "outputs": ["src/gql/**", "graphql.schema.json"]
     },
     "lint": {},
+    "check-types": {
+      "dependsOn": ["^build", "codegen"]
+    },
     "test": {},
     "test:e2e": {}
   }
