@@ -11,6 +11,7 @@ import {
   SSRMultipartLink,
 } from '@apollo/client-integration-nextjs';
 import { authClient } from './auth-client';
+import { getApiUrl } from './env';
 
 /**
  * Apollo Link that auto-injects the active `workspaceId` into the variables
@@ -51,7 +52,7 @@ function createWorkspaceLink() {
  * 4. SSR support via ApolloNextAppProvider.
  */
 function makeClient() {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+  const apiUrl = getApiUrl();
   const graphqlUrl = `${apiUrl}/graphql`;
   const wsUrl = apiUrl.replace(/^http/, 'ws') + '/graphql';
 

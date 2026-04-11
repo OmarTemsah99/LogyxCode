@@ -10,9 +10,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ReadonlyEditorWrapper } from '@/components/mdEditor/readOnlyEditorWrapper';
 import { ThoughtsBoard } from '@/components/ThoughtsBoard/ThoughtsBoard';
+import { getGraphqlUrl } from '@/lib/env';
 
-const GRAPHQL_URL =
-  process.env.NEXT_PUBLIC_GRAPHQL_URL ?? 'http://localhost:5000/graphql';
+const GRAPHQL_URL = getGraphqlUrl();
 
 type PublicContent =
   | {
