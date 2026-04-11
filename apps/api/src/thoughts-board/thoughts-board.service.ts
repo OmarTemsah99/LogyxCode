@@ -177,22 +177,31 @@ export class ThoughtsBoardService {
 
       // 4. Clone Bubbles (handle hierarchy)
       const sortedBubbles = this.sortBubblesByHierarchy(bubblesToClone);
-      for (const bubble of sortedBubbles) {
-        const newBubble = await tx.thoughtBubble.create({
-          data: {
-            thoughtsBoardId: targetBoard.id,
-            label: bubble.label,
-            color: bubble.color,
-            positionX: bubble.positionX,
-            positionY: bubble.positionY,
-            width: bubble.width,
-            height: bubble.height,
-            thoughtBubbleId: bubble.thoughtBubbleId
-              ? (bubbleMap.get(bubble.thoughtBubbleId as string) ?? null)
-              : null,
-          },
+      const newBubblesData = sortedBubbles.map((bubble) => {
+        const newId = createId();
+        const parentId = bubble.thoughtBubbleId
+          ? (bubbleMap.get(bubble.thoughtBubbleId as string) ?? null)
+          : null;
+
+        bubbleMap.set(bubble.id as string, newId);
+
+        return {
+          id: newId,
+          thoughtsBoardId: targetBoard.id,
+          label: bubble.label,
+          color: bubble.color,
+          positionX: bubble.positionX,
+          positionY: bubble.positionY,
+          width: bubble.width,
+          height: bubble.height,
+          thoughtBubbleId: parentId,
+        };
+      });
+
+      if (newBubblesData.length > 0) {
+        await tx.thoughtBubble.createMany({
+          data: newBubblesData,
         });
-        bubbleMap.set(bubble.id as string, newBubble.id);
       }
 
       // 5. Clone Fokeras
