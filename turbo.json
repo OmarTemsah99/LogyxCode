@@ -19,7 +19,8 @@
     "APP_URL",
     "PROJECT_URL",
     "PUBLISHABLE_KEY",
-    "SUPABASE_SERVICE_ROLE_KEY"
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "PORT"
   ],
   "tasks": {
     "dev": {

@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Web - Lint
+        run: pnpm --filter web lint
+
+      - name: Web - Check Types
+        run: pnpm --filter web check-types
+
+      - name: API - Lint
+        run: pnpm --filter api lint
+
+      - name: API - Build
+        run: pnpm --filter api build
+
+      - name: API - Test
+        run: pnpm --filter api test
+
+      - name: Web - Test
+        run: pnpm --filter web test

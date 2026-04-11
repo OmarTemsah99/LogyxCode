@@ -26,6 +26,7 @@ import { FokeraModule } from './fokera/fokera.module.js';
 import { ThoughtBubbleModule } from './thought-bubble/thought-bubble.module.js';
 import { KanbanModule } from './kanban/kanban.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { HealthCheckController } from './health-check.controller.js';
 
 @Module({
   imports: [
@@ -46,8 +47,9 @@ import { NotificationsModule } from './notifications/notifications.module.js';
         resolvers: {
           JSON: GraphQLJSON,
         },
+        introspection: process.env.NODE_ENV !== 'production',
         playground: false,
-        plugins: [ApolloServerPluginLandingPageLocalDefault()],
+        plugins: process.env.NODE_ENV === 'production' ? [] : [ApolloServerPluginLandingPageLocalDefault()],
         context: ({ req, res, extra, connectionParams }) => {
           if (extra) {
             return { req: extra.request, res, connectionParams };
@@ -93,6 +95,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
     KanbanModule,
     NotificationsModule,
   ],
+  controllers: [HealthCheckController],
   providers: [AppService, AppResolver],
 })
 export class AppModule {}
