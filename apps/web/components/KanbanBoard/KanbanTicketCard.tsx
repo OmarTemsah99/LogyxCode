@@ -163,25 +163,29 @@ export const KanbanTicketCard = ({
                 {onEdit && (
                   <button
                     data-action-btn
-                    className="hover:text-primary transition-colors p-1 rounded"
+                    aria-label="Edit ticket"
+                    title="Edit ticket"
+                    className="hover:text-primary transition-colors p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     onClick={(e) => {
                       e.stopPropagation();
                       onEdit();
                     }}
                   >
-                    <Pencil className="size-3" />
+                    <Pencil className="size-3" aria-hidden="true" />
                   </button>
                 )}
                 {onDelete && (
                   <button
                     data-action-btn
-                    className="hover:text-destructive transition-colors p-1 rounded"
+                    aria-label="Delete ticket"
+                    title="Delete ticket"
+                    className="hover:text-destructive transition-colors p-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
                     onClick={(e) => {
                       e.stopPropagation();
                       onDelete();
                     }}
                   >
-                    <Trash2 className="size-3" />
+                    <Trash2 className="size-3" aria-hidden="true" />
                   </button>
                 )}
               </div>
