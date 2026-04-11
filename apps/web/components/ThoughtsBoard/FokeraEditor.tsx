@@ -25,7 +25,10 @@ import {
 } from '@/components/ui/tooltip';
 
 // Simple Markdown to HTML Parser
-export const renderMarkdown = (text: string, placeholder: string = 'Write your thoughts...') => {
+export const renderMarkdown = (
+  text: string,
+  placeholder: string = 'Write your thoughts...',
+) => {
   if (!text)
     return `<p class="text-muted-foreground/30 italic">${placeholder}</p>`;
 
