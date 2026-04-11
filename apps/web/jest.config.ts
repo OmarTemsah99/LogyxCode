@@ -7,7 +7,7 @@ const customConfig: Config = {
   },
 };
 
-const config = async () => {
+const config: () => Promise<Config> = async () => {
   const nextJestConfig = await nextConfig();
   return {
     ...nextJestConfig,
