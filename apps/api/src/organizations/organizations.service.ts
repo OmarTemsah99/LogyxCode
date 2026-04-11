@@ -39,7 +39,7 @@ export class OrganizationsService {
       orderBy: { createdAt: 'asc' },
     });
 
-    for (const m of members) {
+    const updatePromises = members.map(async (m) => {
       if (!m.email && m.user?.email) {
         await this.prisma.member.update({
           where: { id: m.id },
@@ -47,7 +47,8 @@ export class OrganizationsService {
         });
         m.email = m.user.email;
       }
-    }
+    });
+    await Promise.all(updatePromises);
 
     return members.map((m) => ({
       ...m,
