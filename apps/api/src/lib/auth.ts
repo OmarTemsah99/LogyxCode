@@ -85,6 +85,10 @@ export const auth = betterAuth({
   advanced: {
     useSecureCookies: true, // Required for cross-site cookies (Local -> Live)
   },
+  cookie: {
+    sameSite: 'none',
+    secure: true,
+  },
   plugins: [organization()],
   user: {
     additionalFields: {
