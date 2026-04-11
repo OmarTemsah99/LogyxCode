@@ -181,6 +181,7 @@ const FokeraNode = ({
         onClose={() => setIsRenameOpen(false)}
         onConfirm={(newName) => {
           updateName({ variables: { id: data.id, name: newName } });
+          setIsRenameOpen(false);
         }}
         title="Rename Fokera"
         placeholder="Enter new fokera name..."

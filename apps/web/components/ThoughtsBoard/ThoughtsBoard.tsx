@@ -891,16 +891,24 @@ const ThoughtsBoardInner = ({
     async (id: string) => {
       if (!boardData?.id) return;
 
-      const currentStrings = (boardData.strings as RedStringInput[]) || [];
-      const updatedStrings = currentStrings.filter(
-        (s) => s.fromFokeraId !== id && s.toFokeraId !== id,
-      );
+      setConfirmConfig({
+        isOpen: true,
+        title: 'Delete Fokera',
+        description: 'Are you sure you want to delete this fokera?',
+        confirmText: 'Delete',
+        onConfirm: async () => {
+          const currentStrings = (boardData.strings as RedStringInput[]) || [];
+          const updatedStrings = currentStrings.filter(
+            (s) => s.fromFokeraId !== id && s.toFokeraId !== id,
+          );
 
-      await deleteFokera({
-        variables: {
-          id,
-          boardId: boardData.id,
-          strings: updatedStrings,
+          await deleteFokera({
+            variables: {
+              id,
+              boardId: boardData.id,
+              strings: updatedStrings,
+            },
+          });
         },
       });
     },
@@ -936,10 +944,19 @@ const ThoughtsBoardInner = ({
     async (id: string) => {
       if (!boardData?.id) return;
 
-      await deleteBubble({
-        variables: {
-          id,
-          deleteFokeras: false,
+      setConfirmConfig({
+        isOpen: true,
+        title: 'Delete Thought Bubble',
+        description:
+          'Are you sure you want to delete this thought bubble? Items inside will be moved to the main board.',
+        confirmText: 'Delete',
+        onConfirm: async () => {
+          await deleteBubble({
+            variables: {
+              id,
+              deleteFokeras: false,
+            },
+          });
         },
       });
     },
@@ -1230,6 +1247,13 @@ const ThoughtsBoardInner = ({
           finalX = absolutePos.x - firstParent.absPos.x;
           finalY = absolutePos.y - firstParent.absPos.y;
         }
+
+        const hasMoved =
+          Math.abs(finalX - (node.data.positionX || 0)) > 0.1 ||
+          Math.abs(finalY - (node.data.positionY || 0)) > 0.1 ||
+          newParentId !== (node.data.thoughtBubbleId || null);
+
+        if (!hasMoved) return;
 
         if (isFokera) {
           updateFokeraPosition({

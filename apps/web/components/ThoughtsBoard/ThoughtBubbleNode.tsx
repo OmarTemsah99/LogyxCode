@@ -53,7 +53,7 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps<{
             <Button
               variant="ghost"
               size="icon-sm"
-              className="h-8 w-8 opacity-0 hover:text-primary group-hover/title:opacity-100 transition-opacity"
+              className="h-8 w-8 opacity-0 hover:text-primary group-hover/title:opacity-100 transition-opacity nodrag"
               onClick={() => setIsRenameOpen(true)}
             >
               <Pencil className="w-4 h-4" />
@@ -61,7 +61,7 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps<{
             <Button
               variant="ghost"
               size="icon-sm"
-              className="h-8 w-8 opacity-0 hover:text-destructive group-hover/title:opacity-100 transition-opacity ml-auto"
+              className="h-8 w-8 opacity-0 hover:text-destructive group-hover/title:opacity-100 transition-opacity ml-auto nodrag"
               onClick={data.onDelete}
             >
               <Trash2 className="w-4 h-4" />
@@ -75,6 +75,7 @@ const ThoughtBubbleNode = ({ data, selected }: NodeProps<{
         onClose={() => setIsRenameOpen(false)}
         onConfirm={(newLabel) => {
           updateBubble({ variables: { id: data.id, label: newLabel } });
+          setIsRenameOpen(false);
         }}
         title="Rename Thought Bubble"
         placeholder="Enter new bubble label..."

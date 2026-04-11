@@ -254,7 +254,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5] rounded-xl"
+                className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5] rounded-xl nodrag"
                 onClick={(e) => {
                   e.stopPropagation();
                   onRename?.();
@@ -265,7 +265,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-xl"
+                className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-xl nodrag"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete?.();
