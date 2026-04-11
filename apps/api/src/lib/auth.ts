@@ -9,7 +9,10 @@ import { pubSub } from '../pubsub.js';
 
 dotenv.config();
 
-// Create a singleton Prisma instance for Better Auth
+// ---------------------------------------------------------------------------
+// Prisma singleton for Better Auth
+// ---------------------------------------------------------------------------
+
 let authPrismaClient: PrismaClient | null = null;
 
 function getAuthPrismaClient() {
@@ -18,19 +21,14 @@ function getAuthPrismaClient() {
   }
 
   const databaseUrl = process.env.DATABASE_URL;
-
   if (!databaseUrl) {
     throw new Error('DATABASE_URL environment variable is not defined');
   }
 
-  // Parse the DATABASE_URL
   const dbUrl = new URL(databaseUrl);
 
-  // Supabase requires SSL connections
-  // SSL is enabled by default. To disable SSL, set DATABASE_SSL=false.
-  // Certificate validation (rejectUnauthorized) is enabled by default for security.
-  // If using self-signed certificates (common in local Supabase or dev environments),
-  // set DATABASE_SSL_REJECT_UNAUTHORIZED=false to disable validation.
+  // SSL is enabled by default. Set DATABASE_SSL=false to disable.
+  // Set DATABASE_SSL_REJECT_UNAUTHORIZED=false for self-signed certs (local dev only).
   const sslEnabled = process.env.DATABASE_SSL !== 'false';
   const sslConfig = sslEnabled
     ? {
@@ -63,50 +61,66 @@ function getAuthPrismaClient() {
 
 const effectivePrisma = getAuthPrismaClient();
 
+// ---------------------------------------------------------------------------
+// Better Auth config
+// ---------------------------------------------------------------------------
+
+const isProd = process.env.NODE_ENV === 'production';
+
 export const auth = betterAuth({
   database: prismaAdapter(effectivePrisma, {
     provider: 'postgresql',
   }),
+
+  // BETTER_AUTH_SECRET: long random string, never commit to source control
   secret: process.env.BETTER_AUTH_SECRET,
+
+  // BETTER_AUTH_URL must be the live API URL in production:
+  //   https://logyxcode-api.onrender.com
+  // And http://localhost:5000 in local development.
   baseURL: process.env.BETTER_AUTH_URL,
+
   trustedOrigins: [
     process.env.FRONTEND_URL || 'http://localhost:3001',
     'http://localhost:3000',
-  ].filter(Boolean),
+  ].filter(Boolean) as string[],
+
   emailAndPassword: {
     enabled: true,
   },
+
   socialProviders: {
     github: {
       clientId: process.env.GITHUB_CLIENT_ID!,
       clientSecret: process.env.GITHUB_CLIENT_SECRET!,
     },
   },
+
   advanced: {
-    useSecureCookies: true, // Required for cross-site cookies (Local -> Live)
+    // Required when the frontend and API are on different domains.
+    // Ensures the auth cookies are Secure + SameSite=None so the browser
+    // sends them on cross-origin requests.
+    useSecureCookies: isProd,
   },
-  cookie: {
-    sameSite: 'none',
-    secure: true,
-  },
+
   plugins: [organization()],
+
   user: {
     additionalFields: {
       settings: {
-        type: 'string', // stored as JSON string in Better Auth
+        type: 'string',
         required: false,
         defaultValue: '{}',
-        input: true, // allows client-side updates
+        input: true,
       },
     },
   },
+
   databaseHooks: {
     // @ts-expect-error Better Auth plugin databaseHooks are not strongly typed for organizations yet
     invitation: {
       create: {
         after: async (invitation: any) => {
-          // Send live notification upon invitation creation
-          // We query the inviter to get a nice name if possible
           let actorName = 'Someone';
           if (invitation.inviterId) {
             const user = await effectivePrisma.user.findUnique({
