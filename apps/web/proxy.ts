@@ -21,10 +21,6 @@ export default function proxy(request: NextRequest) {
 
   // Allow explicitly public routes
   if (PUBLIC_ROUTES.includes(pathname)) {
-    // If user is logged in and tries to access login/signup → redirect home
-    if (token && (pathname === '/login' || pathname === '/signup')) {
-      return NextResponse.redirect(new URL('/', request.url));
-    }
     return NextResponse.next();
   }
 
