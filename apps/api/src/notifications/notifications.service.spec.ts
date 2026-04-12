@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
 const mockPublish = jest.fn();
+
 jest.unstable_mockModule('../pubsub.js', () => ({
   pubSub: {
     publish: mockPublish,
@@ -13,7 +14,6 @@ jest.unstable_mockModule('../pubsub.js', () => ({
 
 const { NotificationService } = await import('./notifications.service.js');
 type NotificationServiceType = import('./notifications.service.js').NotificationService;
-// The actual pubSub is replaced by our mock thanks to unstable_mockModule, but we can just use mockPublish directly.
 
 describe('NotificationService', () => {
   let service: NotificationServiceType;
