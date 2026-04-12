@@ -72,7 +72,7 @@ export class DocumentsService {
 
     // Typecast back to Document as the excluded properties are optional in GraphQL anyway,
     // but Prisma strict typing might complain if returning exact mapped results.
-    return docs as Document[];
+    return docs as unknown as Document[];
   }
 
   async createDocument(
