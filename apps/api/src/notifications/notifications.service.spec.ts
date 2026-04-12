@@ -3,8 +3,8 @@ import { PrismaService } from '../prisma.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import type { NotificationService as NotificationServiceType } from './notifications.service.js';
 
-import { NotificationService } from './notifications.service.js';
 jest.unstable_mockModule('../pubsub.js', () => ({
   pubSub: {
     publish: jest.fn(),
@@ -15,7 +15,7 @@ const { pubSub } = await import('../pubsub.js');
 const { NotificationService } = await import('./notifications.service.js');
 
 describe('NotificationService', () => {
-  let service: NotificationService;
+  let service: NotificationServiceType;
 
   const mockPrisma = createPrismaMock();
 
@@ -29,7 +29,7 @@ describe('NotificationService', () => {
       ],
     }).compile();
 
-    service = module.get<NotificationService>(NotificationService);
+    service = module.get<NotificationServiceType>(NotificationService);
   });
 
   describe('createNotification', () => {
