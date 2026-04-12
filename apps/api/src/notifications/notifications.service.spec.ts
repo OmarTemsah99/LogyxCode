@@ -4,14 +4,15 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
-import { NotificationService } from './notifications.service.js';
-import { pubSub } from '../pubsub.js';
-
-jest.mock('../pubsub.js', () => ({
+const mockPublish = jest.fn();
+jest.unstable_mockModule('../pubsub.js', () => ({
   pubSub: {
-    publish: jest.fn(),
+    publish: mockPublish,
   },
 }));
+
+const { NotificationService } = await import('./notifications.service.js');
+// The actual pubSub is replaced by our mock thanks to unstable_mockModule, but we can just use mockPublish directly.
 
 describe('NotificationService', () => {
   let service: NotificationService;
@@ -45,12 +46,12 @@ describe('NotificationService', () => {
 
       (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
       (mockPrisma.notification.create as any).mockResolvedValue(notification);
-      (pubSub.publish as any).mockResolvedValue(undefined);
+      mockPublish.mockResolvedValue(undefined);
 
       const result = await service.createNotification(data);
       expect(result).toEqual(notification);
       expect(mockPrisma.notification.create).toHaveBeenCalled();
-      expect(pubSub.publish).toHaveBeenCalledWith(
+      expect(mockPublish).toHaveBeenCalledWith(
         'onNotification',
         expect.any(Object),
       );
@@ -71,7 +72,7 @@ describe('NotificationService', () => {
       (mockPrisma.notification.create as any).mockResolvedValue(notification);
 
       await service.createNotification(data);
-      expect(pubSub.publish).toHaveBeenCalledWith(
+      expect(mockPublish).toHaveBeenCalledWith(
         'onNotification',
         expect.objectContaining({
           onNotification: expect.objectContaining({
@@ -101,8 +102,8 @@ describe('NotificationService', () => {
       const result = await service.createNotifications(commonData, userIds);
       expect(result).toHaveLength(2);
       expect(mockPrisma.notification.createMany).toHaveBeenCalled();
-      expect(pubSub.publish).toHaveBeenCalledTimes(2);
-      expect(pubSub.publish).toHaveBeenCalledWith(
+      expect(mockPublish).toHaveBeenCalledTimes(2);
+      expect(mockPublish).toHaveBeenCalledWith(
         'onNotification',
         expect.any(Object),
       );

@@ -3,14 +3,11 @@ query GetMyDocuments($workspaceId: String!, $projectId: String) {
     id
     sid
     name
-    content
-    rawContent
     authorId
     projectId
     folderId
     isPublic
     shareToken
-    createdAt
     createdAt
     updatedAt
     version
