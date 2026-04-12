@@ -1,4 +1,5 @@
 # Bolt Journal
+
 ## YYYY-MM-DD — Removed redundant author relation fetch in document links
 
 **Type**: bottleneck
