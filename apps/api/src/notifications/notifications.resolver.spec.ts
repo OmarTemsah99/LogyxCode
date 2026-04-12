@@ -39,7 +39,8 @@ describe('NotificationsResolver', () => {
       const notifications = [{ id: 'n1', actorId: 'a1', actorName: 'Actor 1', createdAt: new Date() }];
       (service.getNotifications as any).mockResolvedValue(notifications);
 
-      const result = await resolver.getNotifications('u1');
+      const mockSession = { user: { id: 'u1' } } as any;
+      const result = await resolver.getNotifications('u1', mockSession);
       expect(result).toEqual(notifications);
       expect(service.getNotifications).toHaveBeenCalledWith('u1');
     });
@@ -50,9 +51,10 @@ describe('NotificationsResolver', () => {
       const notification = { id: 'n1' };
       (service.markAsRead as any).mockResolvedValue(notification);
 
-      const result = await resolver.markNotificationAsRead('n1');
+      const mockSession = { user: { id: 'u1' } } as any;
+      const result = await resolver.markNotificationAsRead('n1', mockSession);
       expect(result).toEqual(notification);
-      expect(service.markAsRead).toHaveBeenCalledWith('n1');
+      expect(service.markAsRead).toHaveBeenCalledWith('n1', 'u1');
     });
   });
 
@@ -60,7 +62,8 @@ describe('NotificationsResolver', () => {
     it('should call service to mark all as read', async () => {
       (service.markAllAsRead as any).mockResolvedValue(true);
 
-      const result = await resolver.markAllNotificationsAsRead('u1');
+      const mockSession = { user: { id: 'u1' } } as any;
+      const result = await resolver.markAllNotificationsAsRead('u1', mockSession);
       expect(result).toBe(true);
       expect(service.markAllAsRead).toHaveBeenCalledWith('u1');
     });

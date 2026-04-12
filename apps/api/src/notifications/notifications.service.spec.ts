@@ -5,13 +5,14 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
 import { NotificationService } from './notifications.service.js';
-import { pubSub } from '../pubsub.js';
-
-jest.mock('../pubsub.js', () => ({
+jest.unstable_mockModule('../pubsub.js', () => ({
   pubSub: {
     publish: jest.fn(),
   },
 }));
+
+const { pubSub } = await import('../pubsub.js');
+const { NotificationService } = await import('./notifications.service.js');
 
 describe('NotificationService', () => {
   let service: NotificationService;
@@ -137,28 +138,42 @@ describe('NotificationService', () => {
   });
 
   describe('markAsRead', () => {
-    it('should return the deleted notification when found', async () => {
-      const n = { id: '1' };
+    it('should return the deleted notification when found and ownership matches', async () => {
+      const n = { id: '1', userId: 'u1' };
+      (mockPrisma.notification.findUnique as any).mockResolvedValue(n);
       (mockPrisma.notification.delete as any).mockResolvedValue(n);
 
-      const res = await service.markAsRead('1');
+      const res = await service.markAsRead('1', 'u1');
       expect(res).toBe(n);
     });
 
+    it('should return null when notification belongs to another user', async () => {
+      const n = { id: '1', userId: 'u2' };
+      (mockPrisma.notification.findUnique as any).mockResolvedValue(n);
+
+      const res = await service.markAsRead('1', 'u1');
+      expect(res).toBeNull();
+      expect(mockPrisma.notification.delete).not.toHaveBeenCalled();
+    });
+
     it('should return null when notification to delete is not found (P2025)', async () => {
+      const n = { id: '1', userId: 'u1' };
+      (mockPrisma.notification.findUnique as any).mockResolvedValue(n);
       const error = new Error() as any;
       error.code = 'P2025';
       (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
-      const res = await service.markAsRead('1');
+      const res = await service.markAsRead('1', 'u1');
       expect(res).toBeNull();
     });
 
     it('should rethrow other errors', async () => {
+      const n = { id: '1', userId: 'u1' };
+      (mockPrisma.notification.findUnique as any).mockResolvedValue(n);
       const error = new Error('Random error');
       (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
-      await expect(service.markAsRead('1')).rejects.toThrow('Random error');
+      await expect(service.markAsRead('1', 'u1')).rejects.toThrow('Random error');
     });
   });
 
