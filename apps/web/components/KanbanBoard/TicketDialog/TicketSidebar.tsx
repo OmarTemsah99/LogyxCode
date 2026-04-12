@@ -406,12 +406,12 @@ export function TicketSidebar({
                           }
                           className="p-1.5 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors"
                         >
-                          <X className="size-3" />
+                          <X className="size-3" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
                     {/* Filename strip */}
-                    <div className="absolute bottom-0 left-0 right-0 px-2 py-1 bg-black/60 text-[9px] text-white/80 truncate opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="absolute bottom-0 left-0 right-0 px-2 py-1 bg-black/60 text-[9px] text-white/80 truncate opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                       {att.upload?.filename}
                     </div>
                   </div>
@@ -441,7 +441,7 @@ export function TicketSidebar({
                     {att.upload?.mimeType.split('/')[1]}
                   </p>
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                   <a
                     href={att.upload?.url}
                     target="_blank"
@@ -462,7 +462,7 @@ export function TicketSidebar({
                     }
                     className="p-1 hover:text-red-500"
                   >
-                    <X className="size-3" />
+                    <X className="size-3" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -632,18 +632,22 @@ export function TicketSidebar({
                       {link.document?.name}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     <button
                       onClick={() => onUnlinkDoc(link.document.id)}
-                      className="p-1 hover:text-red-500"
+                      className="p-1 hover:text-red-500 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary rounded"
+                      aria-label="Unlink document"
+                      title="Unlink document"
                     >
-                      <X className="size-3" />
+                      <X className="size-3" aria-hidden="true" />
                     </button>
                     <button
                       onClick={() => onNavigateToDoc(link.document.id)}
-                      className="p-1 hover:text-primary transition-colors"
+                      className="p-1 hover:text-primary transition-colors focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary rounded"
+                      aria-label="Navigate to document"
+                      title="Navigate to document"
                     >
-                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -666,18 +670,22 @@ export function TicketSidebar({
                       {link.fokera.name}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     <button
                       onClick={() => onUnlinkFokera(link.fokera.id)}
-                      className="p-1 hover:text-red-500"
+                      className="p-1 hover:text-red-500 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary rounded"
+                      aria-label="Unlink fokera"
+                      title="Unlink fokera"
                     >
-                      <X className="size-3" />
+                      <X className="size-3" aria-hidden="true" />
                     </button>
                     <button
                       onClick={onNavigateToFokera}
-                      className="p-1 hover:text-primary transition-colors"
+                      className="p-1 hover:text-primary transition-colors focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary rounded"
+                      aria-label="Navigate to fokera"
+                      title="Navigate to fokera"
                     >
-                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
