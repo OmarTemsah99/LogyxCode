@@ -161,7 +161,9 @@ describe('NotificationService', () => {
       const error = new Error('Random error');
       (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
-      await expect(service.markAsRead('1', 'u1')).rejects.toThrow('Random error');
+      await expect(service.markAsRead('1', 'u1')).rejects.toThrow(
+        'Random error',
+      );
     });
   });
 
