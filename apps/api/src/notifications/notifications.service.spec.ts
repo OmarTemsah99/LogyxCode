@@ -4,18 +4,11 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
-jest.unstable_mockModule('../pubsub.js', () => ({
-  pubSub: {
-    publish: jest.fn(),
-  },
-}));
-
-const { pubSub } = await import('../pubsub.js');
-const { NotificationService: MockedNotificationService } = await import('./notifications.service.js');
-type NotificationServiceType = import('./notifications.service.js').NotificationService;
+import { pubSub } from '../pubsub.js';
+import { NotificationService } from './notifications.service.js';
 
 describe('NotificationService', () => {
-  let service: NotificationServiceType;
+  let service: NotificationService;
 
   const mockPrisma = createPrismaMock();
 
@@ -24,12 +17,12 @@ describe('NotificationService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        MockedNotificationService,
+        NotificationService,
         { provide: PrismaService, useValue: mockPrisma },
       ],
     }).compile();
 
-    service = module.get<NotificationServiceType>(MockedNotificationService);
+    service = module.get<NotificationService>(NotificationService);
   });
 
   describe('createNotification', () => {
@@ -46,7 +39,7 @@ describe('NotificationService', () => {
 
       (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
       (mockPrisma.notification.create as any).mockResolvedValue(notification);
-      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined as never);
+      jest.spyOn(pubSub, 'publish').mockResolvedValue(undefined as never);
 
       const result = await service.createNotification(data);
       expect(result).toEqual(notification);
@@ -70,7 +63,7 @@ describe('NotificationService', () => {
 
       (mockPrisma.user.findUnique as any).mockResolvedValue(actor);
       (mockPrisma.notification.create as any).mockResolvedValue(notification);
-      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined as never);
+      jest.spyOn(pubSub, 'publish').mockResolvedValue(undefined as never);
 
       await service.createNotification(data);
       expect(pubSub.publish).toHaveBeenCalledWith(
@@ -99,7 +92,7 @@ describe('NotificationService', () => {
       (mockPrisma.notification.createMany as any).mockResolvedValue({
         count: 2,
       });
-      (pubSub.publish as any) = jest.fn().mockResolvedValue(undefined as never);
+      jest.spyOn(pubSub, 'publish').mockResolvedValue(undefined as never);
 
       const result = await service.createNotifications(commonData, userIds);
       expect(result).toHaveLength(2);
@@ -175,7 +168,9 @@ describe('NotificationService', () => {
       const error = new Error('Random error');
       (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
-      await expect(service.markAsRead('1', 'u1')).rejects.toThrow('Random error');
+      await expect(service.markAsRead('1', 'u1')).rejects.toThrow(
+        'Random error',
+      );
     });
   });
 
