@@ -4,21 +4,14 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
-const mockPublish = jest.fn();
-jest.unstable_mockModule('../pubsub.js', () => ({
-  pubSub: {
-    publish: mockPublish,
-  },
-}));
-
-const { NotificationService } = await import('./notifications.service.js');
-type NotificationServiceType = import('./notifications.service.js').NotificationService;
-// The actual pubSub is replaced by our mock thanks to unstable_mockModule, but we can just use mockPublish directly.
+import { NotificationService } from './notifications.service.js';
+import { pubSub } from '../pubsub.js';
 
 describe('NotificationService', () => {
-  let service: NotificationServiceType;
+  let service: NotificationService;
 
   const mockPrisma = createPrismaMock();
+  const mockPublish = jest.spyOn(pubSub, 'publish');
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -30,7 +23,7 @@ describe('NotificationService', () => {
       ],
     }).compile();
 
-    service = module.get<NotificationServiceType>(NotificationService);
+    service = module.get<NotificationService>(NotificationService);
   });
 
   describe('createNotification', () => {
@@ -54,7 +47,12 @@ describe('NotificationService', () => {
       expect(mockPrisma.notification.create).toHaveBeenCalled();
       expect(mockPublish).toHaveBeenCalledWith(
         'onNotification',
-        expect.any(Object),
+        expect.objectContaining({
+          onNotification: expect.objectContaining({
+            id: 'n1',
+            actorName: 'Actor 1',
+          }),
+        }),
       );
     });
 
@@ -139,12 +137,15 @@ describe('NotificationService', () => {
   });
 
   describe('markAsRead', () => {
-    it('should return the deleted notification when found', async () => {
-      const n = { id: '1' };
+    it('should return the deleted notification when found and owner', async () => {
+      const n = { id: '1', userId: 'u1' };
       (mockPrisma.notification.delete as any).mockResolvedValue(n);
 
-      const res = await service.markAsRead('1');
+      const res = await service.markAsRead('1', 'u1');
       expect(res).toBe(n);
+      expect(mockPrisma.notification.delete).toHaveBeenCalledWith({
+        where: { id: '1', userId: 'u1' },
+      });
     });
 
     it('should return null when notification to delete is not found (P2025)', async () => {
@@ -152,7 +153,7 @@ describe('NotificationService', () => {
       error.code = 'P2025';
       (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
-      const res = await service.markAsRead('1');
+      const res = await service.markAsRead('1', 'u1');
       expect(res).toBeNull();
     });
 
@@ -160,7 +161,7 @@ describe('NotificationService', () => {
       const error = new Error('Random error');
       (mockPrisma.notification.delete as any).mockRejectedValue(error);
 
-      await expect(service.markAsRead('1')).rejects.toThrow('Random error');
+      await expect(service.markAsRead('1', 'u1')).rejects.toThrow('Random error');
     });
   });
 
