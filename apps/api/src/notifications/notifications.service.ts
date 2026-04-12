@@ -121,7 +121,15 @@ export class NotificationService {
     }));
   }
 
-  async markAsRead(id: string) {
+  async markAsRead(id: string, userId: string) {
+    const notification = await this.prisma.notification.findUnique({
+      where: { id },
+    });
+
+    if (!notification || notification.userId !== userId) {
+      return null;
+    }
+
     try {
       return await this.prisma.notification.delete({
         where: { id },
