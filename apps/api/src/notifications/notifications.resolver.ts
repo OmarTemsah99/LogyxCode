@@ -6,13 +6,13 @@ import {
   ID,
   Subscription,
 } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
-import { GraphQLError } from 'graphql';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
-import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { Notification } from './entities/notification.entity.js';
 import { NotificationService } from './notifications.service.js';
 import { pubSub } from '../pubsub.js';
+import { UseGuards } from '@nestjs/common';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { GraphQLError } from 'graphql';
 
 @Resolver(() => Notification)
 export class NotificationsResolver {
@@ -27,7 +27,6 @@ export class NotificationsResolver {
     if (userId !== session.user.id) {
       throw new GraphQLError('Unauthorized');
     }
-
     const raw = await this.notificationService.getNotifications(userId);
     return raw.map((n) => ({
       ...n,
@@ -55,7 +54,6 @@ export class NotificationsResolver {
     if (userId !== session.user.id) {
       throw new GraphQLError('Unauthorized');
     }
-
     return this.notificationService.markAllAsRead(userId);
   }
 

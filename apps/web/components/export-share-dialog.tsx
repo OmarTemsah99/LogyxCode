@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useMutation } from '@apollo/client/react';
+import { useMutation, useLazyQuery } from '@apollo/client/react';
 import { Check, Copy, Link, Loader2, Share2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -17,6 +17,7 @@ import {
   GenerateShareLinkDocument,
   GetMyDocumentsDocument,
   RevokeShareLinkDocument,
+  GetDocumentDocument,
 } from '@/src/gql/graphql';
 import { exportAsMarkdown } from '@/lib/export';
 
@@ -113,9 +114,17 @@ export function ExportShareDialog({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleExportMarkdown = () => {
-    exportAsMarkdown(document.name, document.rawContent ?? '');
-    onOpenChange(false);
+  const [fetchDoc] = useLazyQuery(GetDocumentDocument);
+
+  const handleExportMarkdown = async () => {
+    try {
+      const { data } = await fetchDoc({ variables: { id: document.id } });
+      const rawContent = data?.document?.rawContent ?? '';
+      exportAsMarkdown(document.name, rawContent);
+      onOpenChange(false);
+    } catch {
+      toast.error('Failed to export document');
+    }
   };
 
   return (

@@ -878,7 +878,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       doc: {
         id: found.id,
         name: found.name ?? name,
-        rawContent: found.rawContent,
+        rawContent: undefined, // Needs a full fetch via GetDocument if export is needed, though currently export-share-dialog is what uses it
         isPublic: found.isPublic,
         shareToken: found.shareToken,
       },
