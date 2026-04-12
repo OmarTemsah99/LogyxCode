@@ -17,19 +17,16 @@ import type { UserSession } from '@thallesp/nestjs-better-auth';
 export class UsersResolver {
   constructor(private readonly usersService: UsersService) {}
 
-  @UseGuards(AuthGuard)
   @Mutation(() => User)
   createUser(@Args('createUserInput') createUserInput: CreateUserInput) {
     return this.usersService.createUser(createUserInput);
   }
 
-  @UseGuards(AuthGuard)
   @Query(() => [User], { name: 'users' })
   findAll() {
     return this.usersService.users({});
   }
 
-  @UseGuards(AuthGuard)
   @Query(() => User, { name: 'user' })
   findOne(@Args('id', { type: () => ID }) id: string) {
     return this.usersService.user({ id });

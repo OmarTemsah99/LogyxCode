@@ -109,12 +109,10 @@ export const auth = betterAuth({
     // Ensures the auth cookies are Secure + SameSite=None so the browser
     // sends them on cross-origin requests.
     useSecureCookies: isProd,
-    defaultCookieAttributes: isProd
-      ? {
-          sameSite: 'none',
-          secure: true,
-        }
-      : undefined,
+    defaultCookieAttributes: {
+      sameSite: 'none',
+      secure: true,
+    },
   },
 
   plugins: [organization()],
