@@ -44,7 +44,7 @@ describe('NotificationService', () => {
       const result = await service.createNotification(data);
       expect(result).toEqual(notification);
       expect(mockPrisma.notification.create).toHaveBeenCalled();
-      expect(mockPublish).toHaveBeenCalledWith(
+      expect(pubSub.publish).toHaveBeenCalledWith(
         'onNotification',
         expect.any(Object),
       );
@@ -66,7 +66,7 @@ describe('NotificationService', () => {
       jest.spyOn(pubSub, 'publish').mockResolvedValue(undefined as never);
 
       await service.createNotification(data);
-      expect(mockPublish).toHaveBeenCalledWith(
+      expect(pubSub.publish).toHaveBeenCalledWith(
         'onNotification',
         expect.objectContaining({
           onNotification: expect.objectContaining({
@@ -97,8 +97,8 @@ describe('NotificationService', () => {
       const result = await service.createNotifications(commonData, userIds);
       expect(result).toHaveLength(2);
       expect(mockPrisma.notification.createMany).toHaveBeenCalled();
-      expect(mockPublish).toHaveBeenCalledTimes(2);
-      expect(mockPublish).toHaveBeenCalledWith(
+      expect(pubSub.publish).toHaveBeenCalledTimes(2);
+      expect(pubSub.publish).toHaveBeenCalledWith(
         'onNotification',
         expect.any(Object),
       );
