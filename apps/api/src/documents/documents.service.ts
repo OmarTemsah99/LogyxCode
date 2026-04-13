@@ -394,14 +394,33 @@ export class DocumentsService {
   // Fetch soft-deleted docs scoped to a workspace
   async deletedDocuments(organizationId: string): Promise<Document[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    return this.prisma.document.findMany({
+    // PERF: Exclude 'content' and 'rawContent' when fetching deleted documents list.
+    // Reduces database payload size and transmission time, especially for large documents.
+    const docs = await this.prisma.document.findMany({
       where: {
         project: { organizationId },
         deletedAt: { not: null, gte: cutoff },
       },
       orderBy: { deletedAt: 'desc' },
-      include: { author: true },
+      select: {
+        id: true,
+        sid: true,
+        name: true,
+        authorId: true,
+        projectId: true,
+        folderId: true,
+        isPublic: true,
+        shareToken: true,
+        createdAt: true,
+        updatedAt: true,
+        updatedBy: true,
+        deletedAt: true,
+        version: true,
+        author: true,
+      },
     });
+
+    return docs as unknown as Document[];
   }
 
   // Purge documents older than 7 days (call from a cron job)
