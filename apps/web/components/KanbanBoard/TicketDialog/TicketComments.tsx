@@ -92,7 +92,8 @@ export function TicketComments({
                     {currentUserId === comment.author.id && (
                       <button
                         onClick={() => onDeleteComment(comment.id)}
-                        className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                        aria-label="Delete comment"
+                        className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity"
                       >
                         Delete
                       </button>
