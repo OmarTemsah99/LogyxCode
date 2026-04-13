@@ -68,14 +68,26 @@ export class DocumentsResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => Document, { name: 'document' })
-  findOne(@Args('id', { type: () => String }) id: string) {
+  async findOne(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    await this.assertCanAccessDocument(id, session.user.id);
     return this.documentsService.document({ id });
   }
 
   @UseGuards(AuthGuard)
   @Query(() => Document, { name: 'documentBySid' })
-  findBySid(@Args('sid', { type: () => Int }) sid: number) {
-    return this.documentsService.document({ sid });
+  async findBySid(
+    @Args('sid', { type: () => Int }) sid: number,
+    @Session() session: UserSession,
+  ) {
+    const document = await this.documentsService.document({ sid });
+    if (!document) {
+      throw new Error('Document not found');
+    }
+    await this.assertCanAccessDocument(document.id, session.user.id);
+    return document;
   }
 
   @UseGuards(AuthGuard)
@@ -84,7 +96,7 @@ export class DocumentsResolver {
     @Args('updateDocumentInput') updateDocumentInput: UpdateDocumentInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(updateDocumentInput.id, session.user.id);
+    await this.assertCanAccessDocument(updateDocumentInput.id, session.user.id);
 
     // Enforce lock if trying to update document content
     if (
@@ -134,7 +146,7 @@ export class DocumentsResolver {
     @Args('input') input: SyncDocumentBlocksInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(input.docId, session.user.id);
+    await this.assertCanAccessDocument(input.docId, session.user.id);
 
     // Enforce lock
     const lock = this.presenceService.getLock(input.docId);
@@ -171,7 +183,7 @@ export class DocumentsResolver {
     @Args('renameDocumentInput') renameDocumentInput: RenameDocumentInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(renameDocumentInput.id, session.user.id);
+    await this.assertCanAccessDocument(renameDocumentInput.id, session.user.id);
 
     const updatedDocument = await this.documentsService.updateDocument({
       where: { id: renameDocumentInput.id },
@@ -201,7 +213,7 @@ export class DocumentsResolver {
     return [];
   }
 
-  private async assertCanEditDocument(documentId: string, userId: string) {
+  private async assertCanAccessDocument(documentId: string, userId: string) {
     const document = await this.prisma.document.findUnique({
       where: { id: documentId },
       include: { project: true },
@@ -231,7 +243,7 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(id, session.user.id);
+    await this.assertCanAccessDocument(id, session.user.id);
 
     return this.documentsService.deleteDocument({ id }, session.user.id);
   }
@@ -242,7 +254,7 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(id, session.user.id);
+    await this.assertCanAccessDocument(id, session.user.id);
 
     return this.documentsService.restoreDocument({ id }, session.user.id);
   }
@@ -270,7 +282,7 @@ export class DocumentsResolver {
     @Session() session: UserSession,
   ) {
     // Verify editing rights using standard workspace member check
-    const document = await this.assertCanEditDocument(
+    const document = await this.assertCanAccessDocument(
       sourceId,
       session.user.id,
     );
@@ -297,11 +309,9 @@ export class DocumentsResolver {
   @Query(() => [Document], { name: 'documentBacklinks' })
   async documentBacklinks(
     @Args('documentId', { type: () => String }) documentId: string,
+    @Session() session: UserSession,
   ) {
-    // Basic auth check
-    const document = await this.documentsService.document({ id: documentId });
-    if (!document) throw new Error('Document not found');
-
+    await this.assertCanAccessDocument(documentId, session.user.id);
     return this.documentsService.getDocumentBacklinks(documentId);
   }
 
@@ -309,10 +319,9 @@ export class DocumentsResolver {
   @Query(() => [Document], { name: 'documentOutgoingLinks' })
   async documentOutgoingLinks(
     @Args('documentId', { type: () => String }) documentId: string,
+    @Session() session: UserSession,
   ) {
-    const document = await this.documentsService.document({ id: documentId });
-    if (!document) throw new Error('Document not found');
-
+    await this.assertCanAccessDocument(documentId, session.user.id);
     return this.documentsService.getDocumentOutgoingLinks(documentId);
   }
 
@@ -324,7 +333,7 @@ export class DocumentsResolver {
     folderId: string | null,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(id, session.user.id);
+    await this.assertCanAccessDocument(id, session.user.id);
 
     return this.documentsService.updateDocument({
       where: { id },
@@ -340,7 +349,7 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(id, session.user.id);
+    await this.assertCanAccessDocument(id, session.user.id);
 
     return this.documentsService.generateShareLink(id);
   }
@@ -351,7 +360,7 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanEditDocument(id, session.user.id);
+    await this.assertCanAccessDocument(id, session.user.id);
 
     return this.documentsService.revokeShareLink(id);
   }
