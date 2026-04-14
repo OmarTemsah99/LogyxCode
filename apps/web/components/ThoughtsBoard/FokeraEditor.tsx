@@ -250,28 +250,30 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
 
         <div className="flex items-center gap-2">
           {!isReadOnly && (
-            <div className="flex items-center gap-1.5 opacity-0 group-hover/header:opacity-100 transition-all duration-300">
+            <div className="flex items-center gap-1.5 opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-all duration-300">
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5] rounded-xl nodrag"
+                aria-label="Rename thought bubble"
+                className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5] focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[#6155f5] rounded-xl nodrag"
                 onClick={(e) => {
                   e.stopPropagation();
                   onRename?.();
                 }}
               >
-                <Pencil className="w-3.5 h-3.5" />
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-xl nodrag"
+                aria-label="Delete thought bubble"
+                className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-destructive rounded-xl nodrag"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete?.();
                 }}
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               </Button>
               <div className="w-px h-4 bg-[#6155f5]/20 mx-1" />
             </div>
@@ -349,13 +351,14 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
           <Button
             variant="ghost"
             size="icon-sm"
+            aria-label="Close editor"
             onClick={(e) => {
               e.stopPropagation();
               setIsEditing(false);
             }}
-            className="h-8 w-8 text-muted-foreground hover:text-white hover:bg-white/10 rounded-xl"
+            className="h-8 w-8 text-muted-foreground hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/50 rounded-xl"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </Button>
         </TooltipProvider>
       </div>
