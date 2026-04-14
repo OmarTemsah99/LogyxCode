@@ -2,7 +2,6 @@ query GetKanbanTickets($projectId: String!) {
   kanbanTickets(projectId: $projectId) {
     id
     title
-    description
     status
     priority
     position
@@ -107,7 +106,6 @@ query GetMyFokeras($workspaceId: String!, $projectId: String) {
   myFokeras(workspaceId: $workspaceId, projectId: $projectId) {
     id
     name
-    content
     createdAt
     updatedAt
   }

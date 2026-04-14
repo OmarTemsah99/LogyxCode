@@ -34,6 +34,8 @@ export class FokeraResolver {
     @Args('projectId', { type: () => String, nullable: true })
     projectId: string,
   ) {
+    // PERF: Exclude 'content' (Json) when fetching multiple fokeras in a list.
+    // Reduces database payload size and transmission time.
     return this.fokeraService.fokeras({
       where: {
         thoughtsBoard: {
@@ -44,6 +46,19 @@ export class FokeraResolver {
         },
       },
       orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        thoughtsBoardId: true,
+        name: true,
+        positionX: true,
+        positionY: true,
+        width: true,
+        height: true,
+        color: true,
+        thoughtBubbleId: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     });
   }
 

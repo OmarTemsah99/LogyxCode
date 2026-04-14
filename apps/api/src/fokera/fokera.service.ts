@@ -16,12 +16,14 @@ export class FokeraService {
   async fokeras(params: {
     where?: import('@prisma/client').Prisma.FokeraWhereInput;
     orderBy?: import('@prisma/client').Prisma.FokeraOrderByWithRelationInput;
+    select?: any;
   }): Promise<Fokera[]> {
-    const { where, orderBy } = params;
+    const { where, orderBy, select } = params;
     return this.prisma.fokera.findMany({
       where,
       orderBy,
-    });
+      ...(select ? { select } : {}),
+    }) as any;
   }
 
   async createFokera(

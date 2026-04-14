@@ -71,15 +71,18 @@ describe('FokeraResolver', () => {
 
       const result = await resolver.findMyFokeras('w1', 'p1');
       expect(result).toEqual(fokeras);
-      expect(service.fokeras).toHaveBeenCalledWith({
-        where: {
-          thoughtsBoard: {
-            project: { organizationId: 'w1' },
-            projectId: 'p1',
+      expect(service.fokeras).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            thoughtsBoard: {
+              project: { organizationId: 'w1' },
+              projectId: 'p1',
+            },
           },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+          orderBy: { createdAt: 'desc' },
+          select: expect.any(Object),
+        }),
+      );
     });
   });
 

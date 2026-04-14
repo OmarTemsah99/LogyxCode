@@ -53,7 +53,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.findTickets('p1');
       expect(result).toEqual(tickets);
-      expect(service.findTicketsByProject).toHaveBeenCalledWith('p1');
+      expect(service.findTicketsByProject).toHaveBeenCalledWith('p1', expect.any(Object));
     });
 
     it('findTicket should return a ticket by id', async () => {
