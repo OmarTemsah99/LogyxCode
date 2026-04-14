@@ -218,7 +218,7 @@ export const KanbanBoard = ({
           description:
             vars.input.description !== undefined
               ? vars.input.description
-              : ticket.description,
+              : (ticket as unknown as { description?: unknown }).description ?? null,
           status: (vars.input.status as TicketStatus) ?? ticket.status,
           priority: (vars.input.priority as TicketPriority) ?? ticket.priority,
           dueDate: vars.input.dueDate

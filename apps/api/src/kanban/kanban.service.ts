@@ -104,7 +104,15 @@ export class KanbanService {
 
   // ── Tickets ─────────────────────────────────────────────────────────────
 
-  async findTicketsByProject(projectId: string) {
+  async findTicketsByProject(projectId: string, selectFields?: any) {
+    if (selectFields) {
+      return this.prisma.kanbanTicket.findMany({
+        where: { projectId },
+        select: selectFields,
+        orderBy: [{ status: 'asc' }, { position: 'asc' }],
+      }) as any;
+    }
+
     return this.prisma.kanbanTicket.findMany({
       where: { projectId },
       include: {
@@ -113,7 +121,7 @@ export class KanbanService {
         _count: { select: { comments: true, attachments: true } },
       },
       orderBy: [{ status: 'asc' }, { position: 'asc' }],
-    });
+    }) as any;
   }
 
   async findTicketById(id: string) {

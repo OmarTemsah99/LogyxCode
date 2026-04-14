@@ -33,7 +33,24 @@ export class KanbanResolver {
   @UseGuards(AuthGuard)
   @Query(() => [KanbanTicket], { name: 'kanbanTickets' })
   findTickets(@Args('projectId', { type: () => String }) projectId: string) {
-    return this.kanbanService.findTicketsByProject(projectId);
+    // PERF: Exclude 'description' (Json) when fetching multiple tickets.
+    // Reduces database payload size and transmission time for large boards.
+    return this.kanbanService.findTicketsByProject(projectId, {
+      id: true,
+      title: true,
+      status: true,
+      priority: true,
+      position: true,
+      projectId: true,
+      authorId: true,
+      dueDate: true,
+      completedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      author: true,
+      assignees: { include: { user: true } },
+      _count: { select: { comments: true, attachments: true } },
+    });
   }
 
   @UseGuards(AuthGuard)
