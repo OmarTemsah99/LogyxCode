@@ -539,14 +539,28 @@ export class DocumentsService {
       where: { targetId: documentId },
       include: {
         source: {
-          include: {
+          // PERF: Exclude 'content' and 'rawContent' when fetching backlinks
+          select: {
+            id: true,
+            sid: true,
+            name: true,
+            authorId: true,
+            projectId: true,
+            folderId: true,
+            isPublic: true,
+            shareToken: true,
+            createdAt: true,
+            updatedAt: true,
+            updatedBy: true,
+            deletedAt: true,
+            version: true,
             author: true,
           },
         },
       },
     });
 
-    return links.map((link) => link.source);
+    return links.map((link) => link.source) as unknown as Document[];
   }
 
   async getDocumentOutgoingLinks(documentId: string): Promise<Document[]> {
@@ -554,14 +568,28 @@ export class DocumentsService {
       where: { sourceId: documentId },
       include: {
         target: {
-          include: {
+          // PERF: Exclude 'content' and 'rawContent' when fetching outgoing links
+          select: {
+            id: true,
+            sid: true,
+            name: true,
+            authorId: true,
+            projectId: true,
+            folderId: true,
+            isPublic: true,
+            shareToken: true,
+            createdAt: true,
+            updatedAt: true,
+            updatedBy: true,
+            deletedAt: true,
+            version: true,
             author: true,
           },
         },
       },
     });
 
-    return links.map((link) => link.target);
+    return links.map((link) => link.target) as unknown as Document[];
   }
 
   // ── Share functionality ──────────────────────────────────────────────────

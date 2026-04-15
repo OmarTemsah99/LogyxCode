@@ -40,10 +40,27 @@ export class BookmarksService {
         ...(projectId ? { projectId } : {}),
       },
       include: {
-        document: true,
+        document: {
+          // PERF: Exclude 'content' and 'rawContent' when fetching bookmarks
+          select: {
+            id: true,
+            sid: true,
+            name: true,
+            authorId: true,
+            projectId: true,
+            folderId: true,
+            isPublic: true,
+            shareToken: true,
+            createdAt: true,
+            updatedAt: true,
+            updatedBy: true,
+            deletedAt: true,
+            version: true,
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
-    });
+    }) as any;
   }
 
   async isBookmarked(userId: string, documentId: string): Promise<boolean> {

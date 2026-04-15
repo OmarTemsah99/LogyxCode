@@ -135,7 +135,29 @@ export class KanbanService {
           orderBy: { createdAt: 'asc' },
         },
         attachments: { include: { upload: true } },
-        documentLinks: { include: { document: true } },
+        documentLinks: {
+          include: {
+            document: {
+              // PERF: Exclude 'content' and 'rawContent' when fetching linked documents
+              // Reduces database payload size and transmission time
+              select: {
+                id: true,
+                sid: true,
+                name: true,
+                authorId: true,
+                projectId: true,
+                folderId: true,
+                isPublic: true,
+                shareToken: true,
+                createdAt: true,
+                updatedAt: true,
+                updatedBy: true,
+                deletedAt: true,
+                version: true,
+              },
+            },
+          },
+        },
         fokeraLinks: { include: { fokera: true } },
         watchers: { include: { user: true } },
         _count: { select: { comments: true, attachments: true } },
