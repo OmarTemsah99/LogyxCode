@@ -171,12 +171,13 @@ export function ExportShareDialog({
                     variant="outline"
                     size="icon"
                     onClick={handleCopy}
-                    title="Copy link"
+                    title={copied ? 'Link copied' : 'Copy link'}
+                    aria-label={copied ? 'Link copied' : 'Copy link'}
                   >
                     {copied ? (
-                      <Check className="h-4 w-4 text-green-500" />
+                      <Check className="h-4 w-4 text-green-500" aria-hidden="true" />
                     ) : (
-                      <Copy className="h-4 w-4" />
+                      <Copy className="h-4 w-4" aria-hidden="true" />
                     )}
                   </Button>
                 </div>
@@ -188,11 +189,11 @@ export function ExportShareDialog({
                   onClick={handleRevoke}
                 >
                   {revoking ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Trash2 className="mr-2 h-4 w-4" />
+                    <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}
-                  Revoke Link
+                  {revoking ? 'Revoking...' : 'Revoke Link'}
                 </Button>
               </div>
             ) : (
@@ -209,11 +210,11 @@ export function ExportShareDialog({
                   onClick={handleGenerate}
                 >
                   {generating ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Link className="mr-2 h-4 w-4" />
+                    <Link className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}
-                  Generate Share Link
+                  {generating ? 'Generating...' : 'Generate Share Link'}
                 </Button>
               </div>
             )}
