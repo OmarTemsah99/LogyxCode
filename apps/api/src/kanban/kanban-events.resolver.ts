@@ -1,11 +1,16 @@
 import { Resolver, Subscription, Args, ID } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard } from '@thallesp/nestjs-better-auth';
+import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { pubSub } from '../pubsub.js';
 import { TicketUpdatedEvent } from './entities/ticket-updated.entity.js';
+import { PrismaService } from '../prisma.service.js';
+import { GraphQLError } from 'graphql';
 
 @Resolver()
 export class KanbanEventsResolver {
+  constructor(private readonly prisma: PrismaService) {}
+
   @UseGuards(AuthGuard)
   @Subscription(() => TicketUpdatedEvent, {
     name: 'ticketUpdated',
@@ -14,7 +19,30 @@ export class KanbanEventsResolver {
       return payload.ticketUpdated.ticketId === variables.ticketId;
     },
   })
-  ticketUpdated(@Args('ticketId', { type: () => ID }) ticketId: string) {
+  async ticketUpdated(
+    @Args('ticketId', { type: () => ID }) ticketId: string,
+    @Session() session: UserSession,
+  ) {
+    const ticket = await this.prisma.kanbanTicket.findUnique({
+      where: { id: ticketId },
+      include: { project: true },
+    });
+
+    if (!ticket) {
+      throw new GraphQLError('Unauthorized');
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: ticket.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError('Unauthorized');
+    }
+
     console.log(`Subscribing to updates for ticket: ${ticketId}`);
     return pubSub.asyncIterableIterator('ticketUpdated');
   }

@@ -9,10 +9,15 @@ import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { Throttle } from '@nestjs/throttler';
+import { PrismaService } from '../prisma.service.js';
+import { GraphQLError } from 'graphql';
 
 @Resolver()
 export class PresenceResolver {
-  constructor(private readonly presenceService: PresenceService) {}
+  constructor(
+    private readonly presenceService: PresenceService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Mutation(() => DocumentPresenceResult)
   @UseGuards(AuthGuard, GqlThrottlerGuard)
@@ -39,6 +44,7 @@ export class PresenceResolver {
     return this.presenceService.removePresence(docId, session.user.id);
   }
 
+  @UseGuards(AuthGuard)
   @Subscription(() => DocumentPresenceResult, {
     filter: (payload, variables) => {
       return payload.presenceChanged.docId === variables.docId;
@@ -47,8 +53,31 @@ export class PresenceResolver {
       return payload.presenceChanged;
     },
   })
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  presenceChanged(@Args({ name: 'docId', type: () => String }) docId: string) {
+  async presenceChanged(
+    @Args({ name: 'docId', type: () => String }) docId: string,
+    @Session() session: UserSession,
+  ) {
+    // Basic authorization check - verify the user has access to the document project
+    const document = await this.prisma.document.findUnique({
+      where: { id: docId },
+      include: { project: true },
+    });
+
+    if (!document) {
+      throw new GraphQLError('Unauthorized');
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: document.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError('Unauthorized');
+    }
+
     return presencePubSub.asyncIterableIterator('presenceChanged');
   }
 }
