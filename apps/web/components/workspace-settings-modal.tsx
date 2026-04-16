@@ -195,7 +195,10 @@ export function WorkspaceSettingsModal({
                 </Select>
                 <Button type="submit" disabled={isInviting || !inviteEmail}>
                   {isInviting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <span className="sr-only">Inviting…</span>
+                    </>
                   ) : (
                     'Invite'
                   )}
@@ -258,8 +261,10 @@ export function WorkspaceSettingsModal({
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8"
+                              aria-label="Member actions"
+                              title="Member actions"
                             >
-                              <MoreHorizontal className="h-4 w-4" />
+                              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
@@ -300,7 +305,10 @@ export function WorkspaceSettingsModal({
                   disabled={isUpdatingOrg || updateName === activeOrg.name}
                 >
                   {isUpdatingOrg ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <span className="sr-only">Saving…</span>
+                    </>
                   ) : (
                     'Save'
                   )}
