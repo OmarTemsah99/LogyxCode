@@ -216,7 +216,13 @@ export class DocumentsResolver {
   private async assertCanAccessDocument(documentId: string, userId: string) {
     const document = await this.prisma.document.findUnique({
       where: { id: documentId },
-      include: { project: true },
+      // PERF: Replacing `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every document authorization check.
+      // Reduces payload size significantly.
+      select: {
+        id: true,
+        projectId: true,
+        project: { select: { organizationId: true } },
+      },
     });
 
     if (!document) {
