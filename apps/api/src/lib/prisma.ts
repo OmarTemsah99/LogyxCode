@@ -2,9 +2,13 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 
-const connectionString = `${process.env.DATABASE_URL}`;
+const databaseUrl = process.env.DATABASE_URL;
 
-const adapter = new PrismaPg({ connectionString });
+if (!databaseUrl) {
+  throw new Error('Configuration Error: DATABASE_URL environment variable is not defined');
+}
+
+const adapter = new PrismaPg({ connectionString: databaseUrl });
 const prisma = new PrismaClient({ adapter });
 
 export { prisma };
