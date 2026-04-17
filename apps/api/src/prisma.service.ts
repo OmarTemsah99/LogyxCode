@@ -19,13 +19,20 @@ export class PrismaService
     const databaseUrl = process.env.DATABASE_URL;
 
     if (!databaseUrl) {
-      Logger.error('DATABASE_URL environment variable is not defined');
+      Logger.error('DATABASE_URL environment variable is not defined', 'PrismaService');
+      throw new Error('Configuration Error: Database connection string is missing');
     }
 
-    Logger.log('📌 DATABASE_URL exists:', databaseUrl.substring(0, 20) + '...');
+    Logger.log('📌 DATABASE_URL exists (redacted for security)', 'PrismaService');
 
     // Parse the DATABASE_URL to extract connection details
-    const dbUrl = new URL(databaseUrl);
+    let dbUrl: URL;
+    try {
+      dbUrl = new URL(databaseUrl);
+    } catch (error) {
+      Logger.error('Invalid DATABASE_URL environment variable', 'PrismaService');
+      throw new Error('Configuration Error: Database connection string is malformed');
+    }
 
     // Supabase requires SSL connections
     // SSL is enabled by default. To disable SSL, set DATABASE_SSL=false.
@@ -44,7 +51,7 @@ export class PrismaService
       user: dbUrl.username,
       password: dbUrl.password,
       host: dbUrl.hostname,
-      port: parseInt(dbUrl.port),
+      port: parseInt(dbUrl.port || '5432'),
       database: dbUrl.pathname.slice(1), // Remove leading '/'
       ssl: sslConfig,
       max: parseInt(process.env.DATABASE_POOL_MAX || '20'),
@@ -67,18 +74,19 @@ export class PrismaService
     try {
       const client = await this.pool.connect();
       const result = await client.query('SELECT NOW()');
-      Logger.log('✅ Pool connection test:', result.rows[0]);
+      Logger.log('✅ Pool connection test success', 'PrismaService');
       client.release();
     } catch (error) {
-      console.error('❌ Pool connection failed:', error);
+      Logger.error('❌ Pool connection failed', 'PrismaService');
+      throw error;
     }
 
     // Then connect Prisma
     try {
       await this.$connect();
-      Logger.log('✅ Prisma connected successfully');
+      Logger.log('✅ Prisma connected successfully', 'PrismaService');
     } catch (error) {
-      console.error('❌ Prisma connection failed:', error);
+      Logger.error('❌ Prisma connection failed', 'PrismaService');
       throw error;
     }
   }
