@@ -66,12 +66,11 @@ export class NotificationsResolver {
     },
     resolve: (payload) => payload.onNotification,
   })
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   onNotification(
-    @Args('userId', { type: () => ID }) _userId: string,
+    @Args('userId', { type: () => ID }) userId: string,
     @Session() session: UserSession,
   ) {
-    if (_userId !== session.user.id) {
+    if (userId !== session?.user?.id) {
       throw new GraphQLError('Unauthorized');
     }
     return pubSub.asyncIterableIterator('onNotification');

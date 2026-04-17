@@ -80,7 +80,25 @@ describe('BookmarksService', () => {
       expect(result).toEqual(bookmarks);
       expect(prisma.bookmark.findMany).toHaveBeenCalledWith({
         where: { userId: 'u1' },
-        include: { document: true },
+        include: {
+          document: {
+            select: {
+              id: true,
+              sid: true,
+              name: true,
+              authorId: true,
+              projectId: true,
+              folderId: true,
+              isPublic: true,
+              shareToken: true,
+              createdAt: true,
+              updatedAt: true,
+              updatedBy: true,
+              deletedAt: true,
+              version: true,
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
       });
     });
