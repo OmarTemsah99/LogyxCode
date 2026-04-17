@@ -12,6 +12,8 @@ import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { KanbanService } from './kanban.service.js';
+import { PrismaService } from '../prisma.service.js';
+import { GraphQLError } from 'graphql';
 import { KanbanTicket } from './entities/kanban-ticket.entity.js';
 import { TicketComment } from './entities/ticket-comment.entity.js';
 import { User } from '../users/entities/user.entity.js';
@@ -26,15 +28,78 @@ import { CreateCommentInput } from './dto/create-comment.input.js';
  */
 @Resolver(() => KanbanTicket)
 export class KanbanResolver {
-  constructor(private readonly kanbanService: KanbanService) {}
+  constructor(
+    private readonly kanbanService: KanbanService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+
+  // ── Authorization Helpers ───────────────────────────────────────────────
+
+  private async assertCanAccessProject(projectId: string, userId: string) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { organizationId: true },
+    });
+
+    if (!project) {
+      throw new GraphQLError('Project not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: userId,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError('Unauthorized', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
+  }
+
+  private async assertCanAccessTicket(ticketId: string, userId: string) {
+    const ticket = await this.prisma.kanbanTicket.findUnique({
+      where: { id: ticketId },
+      select: { projectId: true },
+    });
+
+    if (!ticket) {
+      throw new GraphQLError('Ticket not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    await this.assertCanAccessProject(ticket.projectId, userId);
+  }
+
+  private async assertCanAccessComment(commentId: string, userId: string) {
+    const comment = await this.prisma.ticketComment.findUnique({
+      where: { id: commentId },
+      select: { ticketId: true },
+    });
+
+    if (!comment) {
+      throw new GraphQLError('Comment not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    await this.assertCanAccessTicket(comment.ticketId, userId);
+  }
 
   // ── Queries ─────────────────────────────────────────────────────────────
 
   @UseGuards(AuthGuard)
   @Query(() => [KanbanTicket], { name: 'kanbanTickets' })
-  findTickets(@Args('projectId', { type: () => String }) projectId: string) {
+  async findTickets(@Args('projectId', { type: () => String }) projectId: string, @Session() session: UserSession) {
     // PERF: Exclude 'description' (Json) when fetching multiple tickets.
     // Reduces database payload size and transmission time for large boards.
+    await this.assertCanAccessProject(projectId, session.user.id);
     return this.kanbanService.findTicketsByProject(projectId, {
       id: true,
       title: true,
@@ -55,7 +120,8 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => KanbanTicket, { name: 'kanbanTicket' })
-  findTicket(@Args('id', { type: () => String }) id: string) {
+  async findTicket(@Args('id', { type: () => String }) id: string, @Session() session: UserSession) {
+    await this.assertCanAccessTicket(id, session.user.id);
     return this.kanbanService.findTicketById(id);
   }
 
@@ -67,6 +133,8 @@ export class KanbanResolver {
     @Args('input') input: CreateTicketInput,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessProject(input.projectId, session.user.id);
+
     return this.kanbanService.createTicket({
       title: input.title,
       projectId: input.projectId,
@@ -84,6 +152,8 @@ export class KanbanResolver {
     @Args('input') input: UpdateTicketInput,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(input.id, session.user.id);
+
     const { id, ...data } = input;
     return this.kanbanService.updateTicket(id, data, session.user.id);
   }
@@ -94,6 +164,8 @@ export class KanbanResolver {
     @Args('input') input: MoveTicketInput,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(input.id, session.user.id);
+
     return this.kanbanService.moveTicket(
       input.id,
       input.status,
@@ -104,13 +176,15 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  deleteKanbanTicket(@Args('id', { type: () => ID }) id: string) {
+  async deleteKanbanTicket(@Args('id', { type: () => ID }) id: string, @Session() session: UserSession) {
+    await this.assertCanAccessTicket(id, session.user.id);
     return this.kanbanService.deleteTicket(id);
   }
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  clearCompletedTickets(@Args('projectId', { type: () => String }) projectId: string) {
+  async clearCompletedTickets(@Args('projectId', { type: () => String }) projectId: string, @Session() session: UserSession) {
+    await this.assertCanAccessProject(projectId, session.user.id);
     return this.kanbanService.clearCompletedTickets(projectId);
   }
 
@@ -122,6 +196,8 @@ export class KanbanResolver {
     @Args('input') input: CreateCommentInput,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(input.ticketId, session.user.id);
+
     return this.kanbanService.addComment(
       input.ticketId,
       session.user.id,
@@ -131,7 +207,8 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  deleteTicketComment(@Args('id', { type: () => ID }) id: string) {
+  async deleteTicketComment(@Args('id', { type: () => ID }) id: string, @Session() session: UserSession) {
+    await this.assertCanAccessComment(id, session.user.id);
     return this.kanbanService.deleteComment(id);
   }
 
@@ -144,6 +221,8 @@ export class KanbanResolver {
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(ticketId, session.user.id);
+
     return this.kanbanService
       .linkDocument(ticketId, documentId, session.user.id)
       .then(() => true);
@@ -156,6 +235,8 @@ export class KanbanResolver {
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(ticketId, session.user.id);
+
     return this.kanbanService.unlinkDocument(
       ticketId,
       documentId,
@@ -170,6 +251,8 @@ export class KanbanResolver {
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(ticketId, session.user.id);
+
     return this.kanbanService
       .linkFokera(ticketId, fokeraId, session.user.id)
       .then(() => true);
@@ -182,6 +265,8 @@ export class KanbanResolver {
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(ticketId, session.user.id);
+
     return this.kanbanService.unlinkFokera(ticketId, fokeraId, session.user.id);
   }
 
@@ -194,6 +279,8 @@ export class KanbanResolver {
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(ticketId, session.user.id);
+
     return this.kanbanService
       .addAttachment(ticketId, uploadId, session.user.id)
       .then(() => true);
@@ -206,6 +293,8 @@ export class KanbanResolver {
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(ticketId, session.user.id);
+
     return this.kanbanService.removeAttachment(
       ticketId,
       uploadId,
@@ -220,7 +309,10 @@ export class KanbanResolver {
   toggleTicketWatcher(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('userId', { type: () => ID }) userId: string,
+    @Session() session: UserSession,
   ) {
+    await this.assertCanAccessTicket(ticketId, session.user.id);
+
     return this.kanbanService.toggleWatcher(ticketId, userId);
   }
 

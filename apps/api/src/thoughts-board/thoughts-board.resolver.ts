@@ -15,6 +15,7 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
+import { GraphQLError } from 'graphql';
 import { ThoughtsBoard } from './entities/thoughts-board.entity.js';
 import { RedStringInput } from './dto/red-string.input.js';
 import { Fokera } from '../fokera/entities/fokera.entity.js';
@@ -29,6 +30,35 @@ export class ThoughtsBoardResolver {
     private readonly prisma: PrismaService,
   ) {}
 
+
+  // ── Authorization Helpers ───────────────────────────────────────────────
+
+  private async assertCanAccessProject(projectId: string, userId: string) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { organizationId: true },
+    });
+
+    if (!project) {
+      throw new GraphQLError('Project not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: userId,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError('Unauthorized: You are not a member of this workspace', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
+  }
+
   @Query(() => ThoughtsBoard)
   @AllowAnonymous()
   @UseGuards(AuthGuard)
@@ -36,7 +66,13 @@ export class ThoughtsBoardResolver {
     @Args('projectId', { type: () => ID, nullable: true }) projectId?: string,
     @Args('shareToken', { type: () => String, nullable: true })
     shareToken?: string,
+
+    @Session() session: UserSession,
   ) {
+    if (projectId && session?.user?.id) {
+      await this.assertCanAccessProject(projectId, session.user.id);
+    }
+
     if (shareToken) {
       const board =
         await this.thoughtsBoardService.findByShareToken(shareToken);
@@ -117,6 +153,8 @@ export class ThoughtsBoardResolver {
     @Args('bubbleIds', { type: () => [String], nullable: true })
     bubbleIds?: string[],
   ) {
+    await this.assertCanAccessProject(projectId, session.user.id);
+
     const board = await this.thoughtsBoardService.importFromPersonalBoard(
       session.user.id,
       projectId,

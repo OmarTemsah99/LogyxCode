@@ -26,6 +26,8 @@ describe('ThoughtsBoardResolver', () => {
   };
 
   const mockPrisma = {
+  project: { findUnique: jest.fn().mockResolvedValue({ organizationId: 'org1' }) },
+  member: { findFirst: jest.fn().mockResolvedValue({ id: 'member1' }) },
     fokera: { findMany: jest.fn() },
     thoughtBubble: { findMany: jest.fn() },
   };
