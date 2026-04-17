@@ -15,3 +15,11 @@
 **Vulnerability**: Unauthenticated IDOR in GraphQL subscriptions.
 **Learning**: NestJS GraphQL Subscriptions are not protected by default. They must explicitly use `@UseGuards(AuthGuard)` and manually implement IDOR checks inside the subscription resolver (`@Session() session: UserSession`) to verify the user is authorized. The `onNotification` endpoint previously accepted any `userId` without verification.
 **Prevention**: Always apply `AuthGuard` to `@Subscription` handlers and explicitly verify that the requested target ID matches the authenticated session's ID.
+
+## 2024-05-20 - Unhandled Exception on Missing DATABASE_URL in Auth Lib
+
+**Type**: vulnerability
+**File(s)**: apps/api/src/lib/auth.ts, apps/api/src/prisma.service.ts, apps/api/src/lib/prisma.ts
+**Vulnerability**: The application would crash with an unhandled `TypeError` (e.g., calling `substring` on undefined) or a generic `URL` parsing error if the `DATABASE_URL` environment variable was missing or malformed. This could lead to application instability and potentially leak information in stack traces.
+**Learning**: Implicitly trusting that critical environment variables are always present and correctly formatted at runtime is a risk. NestJS `Logger` should be used for detailed error reporting during initialization to avoid unhandled crashes and improve observability.
+**Prevention**: Explicitly validate critical environment variables (like `DATABASE_URL`) during startup. Wrap parsing logic (like `new URL()`) in `try-catch` blocks and throw descriptive, generic errors that don't leak secrets while providing enough context in logs for developers to fix the issue.
