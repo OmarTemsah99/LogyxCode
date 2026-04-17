@@ -174,7 +174,7 @@ export function WorkspaceSettingsModal({
               <h3 className="text-sm font-medium mb-3">Invite New Member</h3>
               <form onSubmit={handleInvite} className="flex gap-3">
                 <div className="relative flex-1">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   <Input
                     type="email"
                     placeholder="email@example.com"
@@ -182,6 +182,7 @@ export function WorkspaceSettingsModal({
                     onChange={(e) => setInviteEmail(e.target.value)}
                     className="pl-9"
                     required
+                    aria-label="Invite email address"
                   />
                 </div>
                 <Select value={inviteRole} onValueChange={setInviteRole}>
@@ -299,6 +300,7 @@ export function WorkspaceSettingsModal({
                   onChange={(e) => setUpdateName(e.target.value)}
                   placeholder="Workspace Name"
                   required
+                  aria-label="Workspace Name"
                 />
                 <Button
                   type="submit"
