@@ -163,4 +163,183 @@ describe('DocumentsResolver', () => {
       expect(result).toBe('https://example.com/share/token');
     });
   });
+
+  describe('findOne', () => {
+    it('should return a document by id if authorized', async () => {
+      setupAssertCanEdit();
+      const doc = { id: 'd1', name: 'Doc' };
+      (service.document as any).mockResolvedValue(doc);
+
+      const result = await resolver.findOne('d1', { user: { id: 'u1' } } as any);
+      expect(result).toEqual(doc);
+      expect(service.document).toHaveBeenCalledWith({ id: 'd1' });
+    });
+  });
+
+  describe('findBySid', () => {
+    it('should return a document by sid if authorized', async () => {
+      setupAssertCanEdit();
+      const doc = { id: 'd1', sid: 1 };
+      (service.document as any).mockResolvedValue(doc);
+
+      const result = await resolver.findBySid(1, { user: { id: 'u1' } } as any);
+      expect(result).toEqual(doc);
+      expect(service.document).toHaveBeenCalledWith({ sid: 1 });
+    });
+
+    it('should throw an error if document not found by sid', async () => {
+      (service.document as any).mockResolvedValue(null);
+
+      await expect(resolver.findBySid(1, { user: { id: 'u1' } } as any)).rejects.toThrow('Document not found');
+    });
+  });
+
+  describe('renameDocument', () => {
+    it('should rename a document and publish event', async () => {
+      setupAssertCanEdit();
+      const session = { user: { id: 'u1', name: 'User' } };
+      const input = { id: 'd1', name: 'New Name' };
+      const expected = { id: 'd1', name: 'New Name' };
+      (service.updateDocument as any).mockResolvedValue(expected);
+
+      const pubSubSpy = jest.spyOn(require('./document-events.resolver.js').pubSub, 'publish').mockResolvedValue(undefined as any);
+
+      const result = await resolver.renameDocument(input as any, session as any);
+      expect(result).toEqual(expected);
+      expect(service.updateDocument).toHaveBeenCalledWith({
+        where: { id: 'd1' },
+        data: { name: 'New Name' },
+      });
+      expect(pubSubSpy).toHaveBeenCalledWith('documentUpdated', expect.any(Object));
+    });
+  });
+
+  describe('reorderDocuments', () => {
+    it('should return empty array for now', async () => {
+      const result = await resolver.reorderDocuments([]);
+      expect(result).toEqual([]);
+    });
+  });
+
+  describe('removeDocument', () => {
+    it('should remove a document', async () => {
+      setupAssertCanEdit();
+      const expected = { id: 'd1', deletedAt: new Date() };
+      (service.deleteDocument as any).mockResolvedValue(expected);
+
+      const result = await resolver.removeDocument('d1', { user: { id: 'u1' } } as any);
+      expect(result).toEqual(expected);
+      expect(service.deleteDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
+    });
+  });
+
+  describe('restoreDocument', () => {
+    it('should restore a document', async () => {
+      setupAssertCanEdit();
+      const expected = { id: 'd1', deletedAt: null };
+      (service.restoreDocument as any).mockResolvedValue(expected);
+
+      const result = await resolver.restoreDocument('d1', { user: { id: 'u1' } } as any);
+      expect(result).toEqual(expected);
+      expect(service.restoreDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
+    });
+  });
+
+  describe('deletedDocuments', () => {
+    it('should return deleted documents', async () => {
+      const docs = [{ id: 'd1', deletedAt: new Date() }];
+      (service.deletedDocuments as any).mockResolvedValue(docs);
+
+      const result = await resolver.deletedDocuments('org1');
+      expect(result).toEqual(docs);
+      expect(service.deletedDocuments).toHaveBeenCalledWith('org1');
+    });
+  });
+
+  describe('purgeExpiredDocuments', () => {
+    it('should call purgeExpiredDocuments', async () => {
+      (service.purgeExpiredDocuments as any).mockResolvedValue(5);
+
+      const result = await resolver.purgeExpiredDocuments();
+      expect(result).toEqual(5);
+      expect(service.purgeExpiredDocuments).toHaveBeenCalled();
+    });
+  });
+
+  describe('syncDocumentLinks', () => {
+    it('should sync document links', async () => {
+      setupAssertCanEdit();
+      (service.syncDocumentLinks as any).mockResolvedValue(true);
+      (prisma.document.findUnique as any).mockResolvedValue({
+        id: 'd1',
+        projectId: 'p1',
+        project: { organizationId: 'org1' }
+      });
+
+      const result = await resolver.syncDocumentLinks('d1', 'p1', ['d2'], { user: { id: 'u1' } } as any);
+      expect(result).toBe(true);
+      expect(service.syncDocumentLinks).toHaveBeenCalledWith('d1', 'p1', ['d2']);
+    });
+  });
+
+  describe('documentGraph', () => {
+    it('should return document graph', async () => {
+      const graph = { nodes: [], edges: [] };
+      (service.getDocumentGraph as any).mockResolvedValue(graph);
+
+      const result = await resolver.documentGraph('org1', 'p1');
+      expect(result).toEqual(graph);
+      expect(service.getDocumentGraph).toHaveBeenCalledWith('p1', 'org1');
+    });
+  });
+
+  describe('documentBacklinks', () => {
+    it('should return backlinks', async () => {
+      setupAssertCanEdit();
+      const links = [{ id: 's1' }];
+      (service.getDocumentBacklinks as any).mockResolvedValue(links);
+
+      const result = await resolver.documentBacklinks('d1', { user: { id: 'u1' } } as any);
+      expect(result).toEqual(links);
+      expect(service.getDocumentBacklinks).toHaveBeenCalledWith('d1');
+    });
+  });
+
+  describe('documentOutgoingLinks', () => {
+    it('should return outgoing links', async () => {
+      setupAssertCanEdit();
+      const links = [{ id: 't1' }];
+      (service.getDocumentOutgoingLinks as any).mockResolvedValue(links);
+
+      const result = await resolver.documentOutgoingLinks('d1', { user: { id: 'u1' } } as any);
+      expect(result).toEqual(links);
+      expect(service.getDocumentOutgoingLinks).toHaveBeenCalledWith('d1');
+    });
+  });
+
+  describe('moveDocument', () => {
+    it('should move document to a folder', async () => {
+      setupAssertCanEdit();
+      const expected = { id: 'd1', folderId: 'f1' };
+      (service.updateDocument as any).mockResolvedValue(expected);
+
+      const result = await resolver.moveDocument('d1', 'f1', { user: { id: 'u1' } } as any);
+      expect(result).toEqual(expected);
+      expect(service.updateDocument).toHaveBeenCalledWith({
+        where: { id: 'd1' },
+        data: { folderId: 'f1' },
+      });
+    });
+  });
+
+  describe('revokeShareLink', () => {
+    it('should revoke share link', async () => {
+      setupAssertCanEdit();
+      (service.revokeShareLink as any).mockResolvedValue(true);
+
+      const result = await resolver.revokeShareLink('d1', { user: { id: 'u1' } } as any);
+      expect(result).toBe(true);
+      expect(service.revokeShareLink).toHaveBeenCalledWith('d1');
+    });
+  });
 });

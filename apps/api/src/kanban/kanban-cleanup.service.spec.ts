@@ -1,0 +1,102 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { KanbanCleanupService } from './kanban-cleanup.service.js';
+import { PrismaService } from '../prisma.service.js';
+import { KanbanService } from './kanban.service.js';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+
+describe('KanbanCleanupService', () => {
+  let service: KanbanCleanupService;
+  let prisma: PrismaService;
+
+  const mockPrisma = {
+    kanbanTicket: {
+      findMany: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+  };
+
+  const mockKanbanService = {};
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        KanbanCleanupService,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: KanbanService, useValue: mockKanbanService },
+      ],
+    }).compile();
+
+    service = module.get<KanbanCleanupService>(KanbanCleanupService);
+    prisma = module.get<PrismaService>(PrismaService);
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('handleCleanup', () => {
+    it('should delete late tickets immediately and on-time tickets after 3 days', async () => {
+      const now = new Date();
+
+      const lateTicketDate = new Date(now);
+      lateTicketDate.setDate(lateTicketDate.getDate() - 1);
+
+      const onTimeTicketOldDate = new Date(now);
+      onTimeTicketOldDate.setDate(onTimeTicketOldDate.getDate() - 4);
+
+      const onTimeTicketRecentDate = new Date(now);
+      onTimeTicketRecentDate.setDate(onTimeTicketRecentDate.getDate() - 1);
+
+      const tickets = [
+        {
+          id: 'late_ticket',
+          status: 'COMPLETED',
+          completedAt: lateTicketDate,
+          dueDate: new Date(lateTicketDate.getTime() - 86400000), // Due 1 day before completion
+        },
+        {
+          id: 'ontime_old',
+          status: 'COMPLETED',
+          completedAt: onTimeTicketOldDate,
+          dueDate: onTimeTicketOldDate,
+        },
+        {
+          id: 'ontime_recent',
+          status: 'COMPLETED',
+          completedAt: onTimeTicketRecentDate,
+          dueDate: onTimeTicketRecentDate,
+        },
+      ];
+
+      (prisma.kanbanTicket.findMany as any).mockResolvedValue(tickets);
+      (prisma.kanbanTicket.deleteMany as any).mockResolvedValue({ count: 2 });
+
+      await service.handleCleanup();
+
+      expect(prisma.kanbanTicket.findMany).toHaveBeenCalledWith({
+        where: {
+          status: 'COMPLETED',
+          completedAt: { not: null },
+        },
+      });
+
+      expect(prisma.kanbanTicket.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ['late_ticket', 'ontime_old'] } },
+      });
+    });
+
+    it('should handle tickets without completedAt gracefully (should not happen due to query, but test branch)', async () => {
+      const tickets = [
+        { id: 't1', status: 'COMPLETED', completedAt: null, dueDate: null },
+      ];
+      (prisma.kanbanTicket.findMany as any).mockResolvedValue(tickets);
+
+      // Setup deleteMany to be monitored
+      (prisma.kanbanTicket.deleteMany as any).mockClear();
+
+      await service.handleCleanup();
+
+      expect(prisma.kanbanTicket.deleteMany).not.toHaveBeenCalled();
+    });
+  });
+});
