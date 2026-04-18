@@ -70,7 +70,10 @@ export class ThoughtsBoardResolver {
     @Args('shareToken', { type: () => String, nullable: true })
     shareToken?: string,
   ) {
-    if (projectId && session?.user?.id) {
+    if (projectId) {
+      if (!session?.user?.id) {
+        throw new GraphQLError('Unauthorized');
+      }
       await this.assertCanAccessProject(projectId, session.user.id);
     }
 
