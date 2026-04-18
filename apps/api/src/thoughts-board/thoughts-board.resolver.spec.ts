@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ThoughtsBoardResolver } from './thoughts-board.resolver.js';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
@@ -26,6 +29,14 @@ describe('ThoughtsBoardResolver', () => {
   };
 
   const mockPrisma = {
+    project: {
+      findUnique: (jest.fn() as any).mockResolvedValue({
+        organizationId: 'org1',
+      }),
+    },
+    member: {
+      findFirst: (jest.fn() as any).mockResolvedValue({ id: 'member1' }),
+    },
     fokera: { findMany: jest.fn() },
     thoughtBubble: { findMany: jest.fn() },
   };
@@ -57,7 +68,11 @@ describe('ThoughtsBoardResolver', () => {
       const board = { id: 'b1' };
       (service.findByShareToken as any).mockResolvedValue(board);
 
-      const result = await resolver.thoughtsBoard(undefined, 'token');
+      const result = await resolver.thoughtsBoard(
+        {} as any,
+        undefined,
+        'token',
+      );
       expect(result).toEqual(board);
       expect(service.findByShareToken).toHaveBeenCalledWith('token');
     });
@@ -66,13 +81,15 @@ describe('ThoughtsBoardResolver', () => {
       const board = { id: 'b1' };
       (service.getOrCreateBoard as any).mockResolvedValue(board);
 
-      const result = await resolver.thoughtsBoard('p1', undefined);
+      const result = await resolver.thoughtsBoard({} as any, 'p1', undefined);
       expect(result).toEqual(board);
       expect(service.getOrCreateBoard).toHaveBeenCalledWith('p1');
     });
 
     it('should throw error if neither provided', async () => {
-      await expect(resolver.thoughtsBoard()).rejects.toThrow('Either projectId or shareToken must be provided');
+      await expect(resolver.thoughtsBoard({} as any)).rejects.toThrow(
+        'Either projectId or shareToken must be provided',
+      );
     });
   });
 
@@ -94,21 +111,34 @@ describe('ThoughtsBoardResolver', () => {
     it('updateBoardStrings should call service and publish', async () => {
       const board = { id: 'b1' };
       (service.updateStrings as any).mockResolvedValue(board);
-      const result = await resolver.updateBoardStrings('b1', [], session as any);
+      const result = await resolver.updateBoardStrings(
+        'b1',
+        [],
+        session as any,
+      );
       expect(result).toEqual(board);
     });
 
     it('toggleBoardPublic should call service and publish', async () => {
       const board = { id: 'b1' };
       (service.toggleBoardPublic as any).mockResolvedValue(board);
-      const result = await resolver.toggleBoardPublic('b1', true, session as any);
+      const result = await resolver.toggleBoardPublic(
+        'b1',
+        true,
+        session as any,
+      );
       expect(result).toEqual(board);
     });
 
     it('importFromPersonalBoard should call service and publish', async () => {
       const board = { id: 'b1' };
       (service.importFromPersonalBoard as any).mockResolvedValue(board);
-      const result = await resolver.importFromPersonalBoard(session as any, 'p1', [], []);
+      const result = await resolver.importFromPersonalBoard(
+        session as any,
+        'p1',
+        [],
+        [],
+      );
       expect(result).toEqual(board);
     });
 
