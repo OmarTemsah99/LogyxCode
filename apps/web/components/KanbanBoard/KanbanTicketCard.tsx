@@ -159,29 +159,31 @@ export const KanbanTicketCard = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {!isOverlay && (
-              <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
+              <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 transition-opacity">
                 {onEdit && (
                   <button
                     data-action-btn
-                    className="hover:text-primary transition-colors p-1 rounded"
+                    aria-label="Edit ticket"
+                    className="hover:text-primary focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
                     onClick={(e) => {
                       e.stopPropagation();
                       onEdit();
                     }}
                   >
-                    <Pencil className="size-3" />
+                    <Pencil className="size-3" aria-hidden="true" />
                   </button>
                 )}
                 {onDelete && (
                   <button
                     data-action-btn
-                    className="hover:text-destructive transition-colors p-1 rounded"
+                    aria-label="Delete ticket"
+                    className="hover:text-destructive focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
                     onClick={(e) => {
                       e.stopPropagation();
                       onDelete();
                     }}
                   >
-                    <Trash2 className="size-3" />
+                    <Trash2 className="size-3" aria-hidden="true" />
                   </button>
                 )}
               </div>
