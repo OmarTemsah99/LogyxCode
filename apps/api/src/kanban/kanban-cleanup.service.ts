@@ -33,7 +33,7 @@ export class KanbanCleanupService {
     });
 
     const now = new Date();
-    let deletedCount = 0;
+    const idsToDelete: string[] = [];
 
     for (const ticket of completedTickets) {
       const { id, completedAt, dueDate } = ticket;
@@ -54,11 +54,16 @@ export class KanbanCleanupService {
       }
 
       if (shouldDelete) {
-        await this.kanbanService.deleteTicket(id);
-        deletedCount++;
+        idsToDelete.push(id);
       }
     }
 
-    this.logger.log(`Kanban cleanup job finished. Deleted ${deletedCount} tickets.`);
+    if (idsToDelete.length > 0) {
+      await this.prisma.kanbanTicket.deleteMany({
+        where: { id: { in: idsToDelete } },
+      });
+    }
+
+    this.logger.log(`Kanban cleanup job finished. Deleted ${idsToDelete.length} tickets.`);
   }
 }
