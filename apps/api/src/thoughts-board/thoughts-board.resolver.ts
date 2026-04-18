@@ -30,7 +30,6 @@ export class ThoughtsBoardResolver {
     private readonly prisma: PrismaService,
   ) {}
 
-
   // ── Authorization Helpers ───────────────────────────────────────────────
 
   private async assertCanAccessProject(projectId: string, userId: string) {
@@ -53,9 +52,12 @@ export class ThoughtsBoardResolver {
     });
 
     if (!member) {
-      throw new GraphQLError('Unauthorized: You are not a member of this workspace', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        {
+          extensions: { code: 'UNAUTHORIZED' },
+        },
+      );
     }
   }
 
@@ -63,11 +65,10 @@ export class ThoughtsBoardResolver {
   @AllowAnonymous()
   @UseGuards(AuthGuard)
   async thoughtsBoard(
+    @Session() session: UserSession,
     @Args('projectId', { type: () => ID, nullable: true }) projectId?: string,
     @Args('shareToken', { type: () => String, nullable: true })
     shareToken?: string,
-
-    @Session() session: UserSession,
   ) {
     if (projectId && session?.user?.id) {
       await this.assertCanAccessProject(projectId, session.user.id);

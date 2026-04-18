@@ -33,7 +33,6 @@ export class KanbanResolver {
     private readonly prisma: PrismaService,
   ) {}
 
-
   // ── Authorization Helpers ───────────────────────────────────────────────
 
   private async assertCanAccessProject(projectId: string, userId: string) {
@@ -96,7 +95,10 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => [KanbanTicket], { name: 'kanbanTickets' })
-  async findTickets(@Args('projectId', { type: () => String }) projectId: string, @Session() session: UserSession) {
+  async findTickets(
+    @Args('projectId', { type: () => String }) projectId: string,
+    @Session() session: UserSession,
+  ) {
     // PERF: Exclude 'description' (Json) when fetching multiple tickets.
     // Reduces database payload size and transmission time for large boards.
     await this.assertCanAccessProject(projectId, session.user.id);
@@ -120,7 +122,10 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Query(() => KanbanTicket, { name: 'kanbanTicket' })
-  async findTicket(@Args('id', { type: () => String }) id: string, @Session() session: UserSession) {
+  async findTicket(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
     await this.assertCanAccessTicket(id, session.user.id);
     return this.kanbanService.findTicketById(id);
   }
@@ -129,7 +134,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => KanbanTicket)
-  createKanbanTicket(
+  async createKanbanTicket(
     @Args('input') input: CreateTicketInput,
     @Session() session: UserSession,
   ) {
@@ -148,7 +153,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => KanbanTicket)
-  updateKanbanTicket(
+  async updateKanbanTicket(
     @Args('input') input: UpdateTicketInput,
     @Session() session: UserSession,
   ) {
@@ -160,7 +165,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => KanbanTicket)
-  moveKanbanTicket(
+  async moveKanbanTicket(
     @Args('input') input: MoveTicketInput,
     @Session() session: UserSession,
   ) {
@@ -176,14 +181,20 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  async deleteKanbanTicket(@Args('id', { type: () => ID }) id: string, @Session() session: UserSession) {
+  async deleteKanbanTicket(
+    @Args('id', { type: () => ID }) id: string,
+    @Session() session: UserSession,
+  ) {
     await this.assertCanAccessTicket(id, session.user.id);
     return this.kanbanService.deleteTicket(id);
   }
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  async clearCompletedTickets(@Args('projectId', { type: () => String }) projectId: string, @Session() session: UserSession) {
+  async clearCompletedTickets(
+    @Args('projectId', { type: () => String }) projectId: string,
+    @Session() session: UserSession,
+  ) {
     await this.assertCanAccessProject(projectId, session.user.id);
     return this.kanbanService.clearCompletedTickets(projectId);
   }
@@ -192,7 +203,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => TicketComment)
-  addTicketComment(
+  async addTicketComment(
     @Args('input') input: CreateCommentInput,
     @Session() session: UserSession,
   ) {
@@ -207,7 +218,10 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  async deleteTicketComment(@Args('id', { type: () => ID }) id: string, @Session() session: UserSession) {
+  async deleteTicketComment(
+    @Args('id', { type: () => ID }) id: string,
+    @Session() session: UserSession,
+  ) {
     await this.assertCanAccessComment(id, session.user.id);
     return this.kanbanService.deleteComment(id);
   }
@@ -216,7 +230,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  linkDocumentToTicket(
+  async linkDocumentToTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
@@ -230,7 +244,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  unlinkDocumentFromTicket(
+  async unlinkDocumentFromTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
@@ -246,7 +260,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  linkFokeraToTicket(
+  async linkFokeraToTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
@@ -260,7 +274,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  unlinkFokeraFromTicket(
+  async unlinkFokeraFromTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
@@ -274,7 +288,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  addTicketAttachment(
+  async addTicketAttachment(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
@@ -288,7 +302,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  removeTicketAttachment(
+  async removeTicketAttachment(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
@@ -306,7 +320,7 @@ export class KanbanResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  toggleTicketWatcher(
+  async toggleTicketWatcher(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('userId', { type: () => ID }) userId: string,
     @Session() session: UserSession,
