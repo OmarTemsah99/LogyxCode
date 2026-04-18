@@ -140,7 +140,10 @@ export class FoldersResolver {
   ) {
     const folder = await this.prisma.folder.findUnique({
       where: { id },
-      include: { project: true },
+      // PERF: Replace `include: { project: true }` with `select` to avoid fetching all project fields
+      include: {
+        project: { select: { organizationId: true } },
+      },
     });
 
     if (!folder) throw new Error('Folder not found');
