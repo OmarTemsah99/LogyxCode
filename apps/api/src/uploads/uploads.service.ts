@@ -362,23 +362,30 @@ export class UploadsService {
 
     if (expiredUploads.length === 0) return 0;
 
-    // Remove from Supabase
+    // PERF: Group removals by bucket to avoid N+1 network requests
+    // and process buckets in parallel with Promise.all
+    const bucketGroups: Record<string, string[]> = {};
     for (const upload of expiredUploads) {
       if (upload.key && upload.context) {
         const bucket = BUCKET_MAP[upload.context];
         if (bucket) {
-          const { error } = await this.supabase.storage
-            .from(bucket)
-            .remove([upload.key]);
-          if (error) {
-            console.error(
-              `Failed to delete expired upload ${upload.key} from storage:`,
-              error,
-            );
-          }
+          if (!bucketGroups[bucket]) bucketGroups[bucket] = [];
+          bucketGroups[bucket].push(upload.key);
         }
       }
     }
+
+    await Promise.all(
+      Object.entries(bucketGroups).map(async ([bucket, keys]) => {
+        const { error } = await this.supabase.storage.from(bucket).remove(keys);
+        if (error) {
+          console.error(
+            `Failed to delete expired uploads from bucket ${bucket}:`,
+            error,
+          );
+        }
+      }),
+    );
 
     // Remove from DB
     const { count } = await this.prisma.upload.deleteMany({

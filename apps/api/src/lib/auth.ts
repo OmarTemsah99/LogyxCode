@@ -6,6 +6,7 @@ import { organization } from 'better-auth/plugins';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import * as dotenv from 'dotenv';
 import { pubSub } from '../pubsub.js';
+import { Logger } from '@nestjs/common';
 
 dotenv.config();
 
@@ -22,10 +23,17 @@ function getAuthPrismaClient() {
 
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
-    throw new Error('DATABASE_URL environment variable is not defined');
+    Logger.error('DATABASE_URL environment variable is not defined', 'AuthLib');
+    throw new Error('Configuration Error: Database connection string is missing');
   }
 
-  const dbUrl = new URL(databaseUrl);
+  let dbUrl: URL;
+  try {
+    dbUrl = new URL(databaseUrl);
+  } catch (error) {
+    Logger.error('Invalid DATABASE_URL environment variable', 'AuthLib');
+    throw new Error('Configuration Error: Database connection string is malformed');
+  }
 
   // SSL is enabled by default. Set DATABASE_SSL=false to disable.
   // Set DATABASE_SSL_REJECT_UNAUTHORIZED=false for self-signed certs (local dev only).
@@ -41,7 +49,7 @@ function getAuthPrismaClient() {
     user: dbUrl.username,
     password: dbUrl.password,
     host: dbUrl.hostname,
-    port: parseInt(dbUrl.port),
+    port: parseInt(dbUrl.port || '5432'),
     database: dbUrl.pathname.slice(1),
     ssl: sslConfig,
     max: parseInt(process.env.DATABASE_POOL_MAX || '20'),

@@ -60,7 +60,8 @@ export class PresenceResolver {
     // Basic authorization check - verify the user has access to the document project
     const document = await this.prisma.document.findUnique({
       where: { id: docId },
-      include: { project: true },
+      // PERF: Replace `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every presence check
+      select: { project: { select: { organizationId: true } } },
     });
 
     if (!document) {

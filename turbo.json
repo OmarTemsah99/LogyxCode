@@ -20,7 +20,9 @@
     "PROJECT_URL",
     "PUBLISHABLE_KEY",
     "SUPABASE_SERVICE_ROLE_KEY",
-    "PORT"
+    "PORT",
+    "RESEND_API_KEY",
+    "MAIL_FROM"
   ],
   "tasks": {
     "dev": {

@@ -23,3 +23,11 @@
 **Vulnerability**: IDOR vulnerability due to missing `WorkspaceGuard` validation and missing explicit assertions checking if the authenticated user has access to a specific `projectId`, `ticketId`, or `boardId`.
 **Learning**: Unlike REST paths which may contain explicit organization parameters, GraphQL arguments are nested, and if a resolver is unprotected by `WorkspaceGuard`, manual assertions against the `Project` -> `Member` mapping are required. NestJS tests break easily if `mockPrisma` is not updated with these new validation calls.
 **Prevention**: Always create private helper methods (like `assertCanAccessProject(projectId, userId)`) and execute them explicitly for every mutation/query in unguarded resolvers. Ensure all test stubs account for these new database calls to prevent CI breakage.
+
+## 2024-05-20 - Unhandled Exception on Missing DATABASE_URL in Auth Lib
+
+**Type**: vulnerability
+**File(s)**: apps/api/src/lib/auth.ts, apps/api/src/prisma.service.ts, apps/api/src/lib/prisma.ts
+**Vulnerability**: The application would crash with an unhandled `TypeError` (e.g., calling `substring` on undefined) or a generic `URL` parsing error if the `DATABASE_URL` environment variable was missing or malformed. This could lead to application instability and potentially leak information in stack traces.
+**Learning**: Implicitly trusting that critical environment variables are always present and correctly formatted at runtime is a risk. NestJS `Logger` should be used for detailed error reporting during initialization to avoid unhandled crashes and improve observability.
+**Prevention**: Explicitly validate critical environment variables (like `DATABASE_URL`) during startup. Wrap parsing logic (like `new URL()`) in `try-catch` blocks and throw descriptive, generic errors that don't leak secrets while providing enough context in logs for developers to fix the issue.
