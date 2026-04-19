@@ -19,6 +19,31 @@ export class PresenceResolver {
     private readonly prisma: PrismaService,
   ) {}
 
+  // SECURITY: Authorization helper to prevent IDOR vulnerabilities.
+  // Ensures the user is a member of the organization that owns the project containing this document.
+  private async assertCanAccessDocument(docId: string, userId: string) {
+    const document = await this.prisma.document.findUnique({
+      where: { id: docId },
+      // PERF: Replace `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every presence check
+      select: { project: { select: { organizationId: true } } },
+    });
+
+    if (!document) {
+      throw new GraphQLError('Unauthorized');
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: document.project.organizationId,
+        userId,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError('Unauthorized');
+    }
+  }
+
   @Mutation(() => DocumentPresenceResult)
   @UseGuards(AuthGuard, GqlThrottlerGuard)
   @Throttle({ default: { limit: 240, ttl: 60 } })
@@ -26,6 +51,10 @@ export class PresenceResolver {
     @Args('input') input: UpdatePresenceInput,
     @Session() session: UserSession,
   ) {
+    // SECURITY: Ensure the user actually has access to this document's project
+    // to prevent IDOR vulnerabilities (e.g. sending presence data to arbitrary documents).
+    await this.assertCanAccessDocument(input.docId, session.user.id);
+
     const result = await this.presenceService.updatePresence(
       input.docId,
       session.user.id,
@@ -41,6 +70,9 @@ export class PresenceResolver {
     @Args('docId') docId: string,
     @Session() session: UserSession,
   ) {
+    // SECURITY: Ensure the user actually has access to this document's project
+    await this.assertCanAccessDocument(docId, session.user.id);
+
     return this.presenceService.removePresence(docId, session.user.id);
   }
 
@@ -57,27 +89,8 @@ export class PresenceResolver {
     @Args({ name: 'docId', type: () => String }) docId: string,
     @Session() session: UserSession,
   ) {
-    // Basic authorization check - verify the user has access to the document project
-    const document = await this.prisma.document.findUnique({
-      where: { id: docId },
-      // PERF: Replace `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every presence check
-      select: { project: { select: { organizationId: true } } },
-    });
-
-    if (!document) {
-      throw new GraphQLError('Unauthorized');
-    }
-
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: document.project.organizationId,
-        userId: session.user.id,
-      },
-    });
-
-    if (!member) {
-      throw new GraphQLError('Unauthorized');
-    }
+    // SECURITY: Ensure the user actually has access to this document's project
+    await this.assertCanAccessDocument(docId, session.user.id);
 
     return presencePubSub.asyncIterableIterator('presenceChanged');
   }
