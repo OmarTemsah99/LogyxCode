@@ -12,9 +12,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-import { Skeleton } from '@/components/ui/skeleton';
 import { Slider } from '@/components/ui/slider';
 import { extractDocumentLinks } from '@/lib/extract-document-links';
+import { useQueryErrorType } from '@/hooks/useQueryErrorType';
+import { AccessDenied } from '@/components/errors/AccessDenied';
+import { ErrorFallback } from '@/components/errors/ErrorFallback';
+import { DocumentSkeleton } from './DocumentSkeleton';
 import {
   CreateDocumentDocument,
   GetDocumentDocument,
@@ -96,11 +99,18 @@ const DocumentsEditor = ({
   const { workspaceId } = useWorkspace();
 
   // Fetch document data from GraphQL
-  const { data: docData, loading: docLoading } = useQuery(GetDocumentDocument, {
+  const {
+    data: docData,
+    loading: docLoading,
+    error: docError,
+    refetch,
+  } = useQuery(GetDocumentDocument, {
     variables: { id: documentId ?? '' },
     skip: !documentId,
     fetchPolicy: 'cache-and-network',
   });
+
+  const errorType = useQueryErrorType(docError);
 
   // GraphQL Mutations
   const [createDocument] = useMutation(CreateDocumentDocument);
@@ -555,6 +565,10 @@ const DocumentsEditor = ({
     selectedDocument,
   ]);
 
+  if (documentId && docLoading) return <DocumentSkeleton />;
+  if (errorType === 'unauthorized') return <AccessDenied section="Documents" />;
+  if (errorType) return <ErrorFallback section="Documents" onRetry={refetch} />;
+
   return (
     <div
       className="flex-1 flex flex-col min-h-0 min-w-0 h-full bg-background text-foreground overflow-hidden"
@@ -566,41 +580,7 @@ const DocumentsEditor = ({
         }
       }}
     >
-      {documentId && docLoading ? (
-        <div className="flex-1 flex flex-col min-h-0 min-w-0 h-full">
-          {/* Toolbar */}
-          <div className="px-4 py-2.5 flex items-center justify-between border-b border-border">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-4 w-20" />
-          </div>
-
-          {/* Editor body */}
-          <div className="flex-1 flex min-h-0 min-w-0">
-            <div className="flex-1">
-              <div className="mx-auto px-16 pb-24 pt-12 max-w-[1450px]">
-                {/* Title */}
-                <Skeleton className="h-10 w-1/2 mb-6" />
-
-                {/* Fake blocks */}
-                <div className="space-y-3 bg-muted/50 p-10 rounded-lg">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-[92%]" />
-                  <Skeleton className="h-4 w-[85%]" />
-                  <Skeleton className="h-4 w-[96%]" />
-                  <Skeleton className="h-4 w-[75%]" />
-                  <Skeleton className="h-4 w-[88%]" />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom bar */}
-          <div className="px-6 py-2 flex justify-between border-t border-border">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-4 w-40" />
-          </div>
-        </div>
-      ) : selectedDocument ? (
+      {selectedDocument ? (
         <>
           {/* Toolbar */}
           <div className="flex items-center justify-between px-4 py-2.5 shrink-0 border-b border-border">

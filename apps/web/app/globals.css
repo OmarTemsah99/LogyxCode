@@ -390,6 +390,10 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  .glass-card {
+    @apply bg-background/50 backdrop-blur-xl border border-border/50 shadow-2xl;
+  }
 }
 
 /* ------------------------------------------------------------------ */

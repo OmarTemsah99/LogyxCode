@@ -38,7 +38,7 @@ import { KanbanColumn } from './KanbanColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
 import { TicketDialog } from './TicketDialog';
 import { getStatusColor } from './TicketDialog/ticket-dialog.types';
-import LogyxLoader from '@/components/Loaders/LogyxLoader';
+
 import { useSession } from '@/lib/auth-client';
 import {
   AlertDialog,
@@ -50,6 +50,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+
+import { useQueryErrorType } from '@/hooks/useQueryErrorType';
+import { AccessDenied } from '@/components/errors/AccessDenied';
+import { ErrorFallback } from '@/components/errors/ErrorFallback';
+import { KanbanSkeleton } from './KanbanSkeleton';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -100,10 +105,12 @@ export const KanbanBoard = ({
   projectId: string;
   onClose?: () => void;
 }) => {
-  const { data, loading } = useQuery(GetKanbanTicketsDocument, {
+  const { data, loading, error, refetch } = useQuery(GetKanbanTicketsDocument, {
     variables: { projectId },
     skip: !projectId,
   });
+
+  const errorType = useQueryErrorType(error);
 
   const { data: sessionData } = useSession();
 
@@ -218,7 +225,8 @@ export const KanbanBoard = ({
           description:
             vars.input.description !== undefined
               ? vars.input.description
-              : (ticket as unknown as { description?: unknown }).description ?? null,
+              : ((ticket as unknown as { description?: unknown }).description ??
+                null),
           status: (vars.input.status as TicketStatus) ?? ticket.status,
           priority: (vars.input.priority as TicketPriority) ?? ticket.priority,
           dueDate: vars.input.dueDate
@@ -539,16 +547,9 @@ export const KanbanBoard = ({
 
   // ── Loading ──────────────────────────────────────────────────────────────
 
-  if (loading) {
-    return (
-      <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
-        <div className="kanban-dots-bg" />
-        <div className="flex-1 min-h-0 relative flex items-center justify-center">
-          <LogyxLoader isLoading={loading} fullScreen={false} />
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <KanbanSkeleton />;
+  if (errorType === 'unauthorized') return <AccessDenied section="Kanban" />;
+  if (errorType) return <ErrorFallback section="Kanban" onRetry={refetch} />;
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -659,7 +660,10 @@ export const KanbanBoard = ({
         onUpdate={handleUpdate}
       />
 
-      <AlertDialog open={isClearConfirmOpen} onOpenChange={setIsClearConfirmOpen}>
+      <AlertDialog
+        open={isClearConfirmOpen}
+        onOpenChange={setIsClearConfirmOpen}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>

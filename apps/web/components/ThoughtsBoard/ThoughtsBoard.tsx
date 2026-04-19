@@ -81,7 +81,7 @@ import FokeraNode from './FokeraNode';
 import { NamingDialog } from './NamingDialog';
 import RedStringEdge from './RedStringEdge';
 import ThoughtBubbleNode from './ThoughtBubbleNode';
-import LogyxLoader from '@/components/Loaders/LogyxLoader';
+
 import { useWorkspace } from '@/components/workspace-context';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useNotificationStore } from '@/store/useNotificationStore';
@@ -113,6 +113,12 @@ const edgeTypes = {
   smoothstep: SmoothStepEdge,
 };
 
+import { useQueryErrorType } from '@/hooks/useQueryErrorType';
+import { AccessDenied } from '@/components/errors/AccessDenied';
+import { ErrorFallback } from '@/components/errors/ErrorFallback';
+import { ThoughtsSkeleton } from './ThoughtsSkeleton';
+import LogyxLoader from '../Loaders/LogyxLoader';
+
 export type BoardData = NonNullable<
   | ThoughtsBoardQuery['thoughtsBoard']
   | PersonalThoughtsBoardQuery['personalThoughtsBoard']
@@ -130,19 +136,27 @@ export const ThoughtsBoard = ({
   const isPersonal = !projectId && !shareToken;
   const variables = { projectId, shareToken };
 
-  const { data: personalData, loading: personalLoading } = useQuery(
-    PersonalThoughtsBoardDocument,
-    {
-      skip: !isPersonal || !!initialData,
-    },
-  );
-  const { data: teamData, loading: teamLoading } = useQuery(
-    ThoughtsBoardDocument,
-    {
-      variables: variables as { projectId?: string; shareToken?: string },
-      skip: isPersonal || !!initialData,
-    },
-  );
+  const {
+    data: personalData,
+    loading: personalLoading,
+    error: personalError,
+    refetch: refetchPersonal,
+  } = useQuery(PersonalThoughtsBoardDocument, {
+    skip: !isPersonal || !!initialData,
+  });
+
+  const {
+    data: teamData,
+    loading: teamLoading,
+    error: teamError,
+    refetch: refetchTeam,
+  } = useQuery(ThoughtsBoardDocument, {
+    variables: variables as { projectId?: string; shareToken?: string },
+    skip: isPersonal || !!initialData,
+  });
+
+  const errorType = useQueryErrorType(personalError ?? teamError);
+
 
   const data = initialData
     ? undefined
@@ -185,6 +199,21 @@ export const ThoughtsBoard = ({
     getBlockLock,
     remoteUsers,
   } = usePresence(boardData?.id || '');
+
+  if ((personalLoading || teamLoading) && !initialData)
+    return <ThoughtsSkeleton />;
+
+  if (errorType === 'unauthorized') return <AccessDenied section="Thoughts" />;
+  if (errorType)
+    return (
+      <ErrorFallback
+        section="Thoughts"
+        onRetry={() => {
+          refetchPersonal();
+          refetchTeam();
+        }}
+      />
+    );
 
   return (
     <ReactFlowProvider>
