@@ -136,27 +136,28 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
             variant="ghost"
             size="icon-sm"
             title="Download"
+            aria-label="Download"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4" aria-hidden="true" />
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" title="Actions">
-                <MoreVertical className="h-4 w-4" />
+              <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">
+                <MoreVertical className="h-4 w-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={handleRename}>
-                <Pencil className="h-4 w-4 mr-2" />
+                <Pencil className="h-4 w-4 mr-2" aria-hidden="true" />
                 Rename
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleDownload}>
-                <Download className="h-4 w-4 mr-2" />
+                <Download className="h-4 w-4 mr-2" aria-hidden="true" />
                 Download
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-                <Trash2 className="h-4 w-4 mr-2" />
+                <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
                 Delete
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -167,8 +168,9 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
             variant="ghost"
             size="icon-sm"
             title="Close preview"
+            aria-label="Close preview"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
