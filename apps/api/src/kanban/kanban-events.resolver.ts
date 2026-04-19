@@ -25,7 +25,8 @@ export class KanbanEventsResolver {
   ) {
     const ticket = await this.prisma.kanbanTicket.findUnique({
       where: { id: ticketId },
-      include: { project: true },
+      // PERF: Replace `include: { project: true }` with nested `select` to avoid fetching all project fields for authorization
+      include: { project: { select: { organizationId: true } } },
     });
 
     if (!ticket) {
