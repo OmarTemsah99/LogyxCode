@@ -284,9 +284,11 @@ export class ThoughtsBoardService {
       });
     });
 
+    // PERF: Exclude 'fokeras' and 'bubbles' from this payload.
+    // They are fetched dynamically via GraphQL @ResolveField handlers when requested,
+    // so fetching them here duplicates database work and creates large unnecessary payloads.
     return (await this.prisma.thoughtsBoard.findUnique({
       where: { id: targetBoard.id },
-      include: { fokeras: true, bubbles: true },
     })) as ThoughtsBoard;
   }
 
@@ -309,9 +311,10 @@ export class ThoughtsBoardService {
   }
 
   async getBoardByProject(projectId: string): Promise<ThoughtsBoard | null> {
+    // PERF: Exclude 'fokeras' and 'bubbles' from this payload.
+    // They are fetched dynamically via GraphQL @ResolveField handlers when requested.
     return this.prisma.thoughtsBoard.findUnique({
       where: { projectId },
-      include: { fokeras: true, bubbles: true },
     });
   }
 
@@ -323,12 +326,13 @@ export class ThoughtsBoardService {
     if (!actorId) throw new ForbiddenException('Authentication required');
     await this.checkEditPermission(boardId, actorId);
 
+    // PERF: Exclude 'fokeras' and 'bubbles' from the include payload.
+    // They are fetched dynamically via GraphQL @ResolveField handlers when requested.
+    // Including them here causes an unnecessary database hit and payload bloat on every string update.
     const updatedBoard = await this.prisma.thoughtsBoard.update({
       where: { id: boardId },
       data: { strings: strings as unknown as Prisma.InputJsonValue },
       include: {
-        fokeras: true,
-        bubbles: true,
         project: { select: { organizationId: true } },
       },
     });
