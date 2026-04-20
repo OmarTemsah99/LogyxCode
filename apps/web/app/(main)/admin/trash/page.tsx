@@ -339,8 +339,10 @@ export default function TrashPage() {
                           type,
                         )
                       }
+                      aria-label={`Permanently delete ${item.name || item.filename || 'item'}`}
+                      title="Permanently delete"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                     <Button
                       variant="ghost"
@@ -353,8 +355,10 @@ export default function TrashPage() {
                           type,
                         )
                       }
+                      aria-label={`Restore ${item.name || item.filename || 'item'}`}
+                      title="Restore"
                     >
-                      <RotateCcw className="h-4 w-4" />
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
                       <span className="hidden sm:inline">Restore</span>
                     </Button>
                   </div>
@@ -396,7 +400,7 @@ export default function TrashPage() {
             }
             className="gap-2"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
             Empty Trash
           </Button>
         </div>
@@ -404,12 +408,13 @@ export default function TrashPage() {
 
       <div className="flex items-center gap-4 py-2">
         <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <Input
             placeholder="Search trash..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 h-10 ring-offset-background transition-colors focus-visible:ring-primary"
+            aria-label="Search trash"
           />
         </div>
       </div>
