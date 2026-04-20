@@ -39,3 +39,11 @@
 **Vulnerability**: The `thoughtsBoard` query was marked with `@AllowAnonymous()` to support public share tokens. However, the logic branch that handles fetching boards by `projectId` (which should only be accessible to authenticated members) only optionally checked for a session (`if (projectId && session?.user?.id)`). If an unauthenticated user omitted the session but provided a `projectId`, the authorization check (`assertCanAccessProject`) was completely bypassed, and the resolver directly returned the board data, exposing all project boards to anonymous requests.
 **Learning**: Applying `@AllowAnonymous()` to a resolver effectively strips the `@UseGuards(AuthGuard)` protection from the entire endpoint. Any logic path within that resolver that accesses private or sensitive data must manually and explicitly enforce authentication (e.g., `if (!session?.user?.id) throw new GraphQLError('Unauthorized');`) before proceeding with authorization checks.
 **Prevention**: In GraphQL resolvers marked with `@AllowAnonymous()` (e.g., to support public share tokens), any logic branch that accesses private data (like fetching by `projectId`) must explicitly verify the existence of a valid session (`session?.user?.id`) and throw an `Unauthorized` `GraphQLError` if missing, before proceeding with authorization checks.
+
+## 2026-05-25 - Unauthenticated Access to Frontend Routes
+
+**Type**: vulnerability
+**File(s)**: apps/web/proxy.ts (formerly middleware.ts)
+**Vulnerability**: The Next.js frontend proxy (middleware) did not properly protect routes like `/testarea` and `/admin/trash`. This allowed unauthenticated users to access potentially sensitive frontend UI.
+**Learning**: We need to explicitly protect routes in frontend as well to prevent sensitive UI from leaking to unauthenticated users. The `proxy.ts` should redirect non-authenticated users from any paths not explicitly listed in `PUBLIC_ROUTES`.
+**Prevention**: Always keep a strict whitelist of public routes (`PUBLIC_ROUTES`) in Next.js middleware/proxy and redirect all other traffic to `/login` if no session token is present. Remember that dynamic routes (like `/share/[token]`) must be handled properly (e.g. `pathname.startsWith('/share/')`).
