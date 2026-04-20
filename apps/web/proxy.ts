@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-const PUBLIC_ROUTES = ['/', '/login', '/signup', '/testarea', '/loader-demo'];
+const PUBLIC_ROUTES = ['/', '/login', '/signup', '/loader-demo'];
 
 export default function proxy(request: NextRequest) {
   const token =
@@ -19,8 +19,8 @@ export default function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Allow explicitly public routes
-  if (PUBLIC_ROUTES.includes(pathname)) {
+  // Allow explicitly public routes (including dynamic /share/* routes)
+  if (PUBLIC_ROUTES.includes(pathname) || pathname.startsWith('/share/')) {
     return NextResponse.next();
   }
 
