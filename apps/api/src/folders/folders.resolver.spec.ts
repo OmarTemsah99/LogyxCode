@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { FoldersResolver } from './folders.resolver.js';
 import { FoldersService } from './folders.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
@@ -73,7 +76,10 @@ describe('FoldersResolver', () => {
     it('should return folders if user is member of project workspace', async () => {
       const session = { user: { id: 'u1' } };
       const folders = [{ id: 'f1' }];
-      (prisma.project.findUnique as any).mockResolvedValue({ id: 'p1', organizationId: 'o1' });
+      (prisma.project.findUnique as any).mockResolvedValue({
+        id: 'p1',
+        organizationId: 'o1',
+      });
       (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
       (service.folders as any).mockResolvedValue(folders);
 
@@ -87,13 +93,20 @@ describe('FoldersResolver', () => {
 
     it('should throw an error if project is not found', async () => {
       (prisma.project.findUnique as any).mockResolvedValue(null);
-      await expect(resolver.findMyFolders('p1', { user: { id: 'u1' } } as any)).rejects.toThrow('Project not found');
+      await expect(
+        resolver.findMyFolders('p1', { user: { id: 'u1' } } as any),
+      ).rejects.toThrow('Project not found');
     });
 
     it('should throw an error if user is not a member', async () => {
-      (prisma.project.findUnique as any).mockResolvedValue({ id: 'p1', organizationId: 'o1' });
+      (prisma.project.findUnique as any).mockResolvedValue({
+        id: 'p1',
+        organizationId: 'o1',
+      });
       (prisma.member.findFirst as any).mockResolvedValue(null);
-      await expect(resolver.findMyFolders('p1', { user: { id: 'u1' } } as any)).rejects.toThrow('Unauthorized access');
+      await expect(
+        resolver.findMyFolders('p1', { user: { id: 'u1' } } as any),
+      ).rejects.toThrow('Unauthorized access');
     });
   });
 
@@ -133,12 +146,16 @@ describe('FoldersResolver', () => {
       (prisma.folder.findUnique as any).mockResolvedValue(folder);
       (prisma.member.findFirst as any).mockResolvedValue(member);
 
-      await expect(resolver.restoreFolder('f1', session as any)).rejects.toThrow('Only admins can restore folders');
+      await expect(
+        resolver.restoreFolder('f1', session as any),
+      ).rejects.toThrow('Only admins can restore folders');
     });
 
     it('should throw error if folder not found', async () => {
       (prisma.folder.findUnique as any).mockResolvedValue(null);
-      await expect(resolver.restoreFolder('f1', { user: { id: 'u1' } } as any)).rejects.toThrow('Folder not found');
+      await expect(
+        resolver.restoreFolder('f1', { user: { id: 'u1' } } as any),
+      ).rejects.toThrow('Folder not found');
     });
   });
 
@@ -162,7 +179,9 @@ describe('FoldersResolver', () => {
       const session = { user: { id: 'u1' } };
       (service.folder as any).mockResolvedValue({ id: 'f1', authorId: 'u1' });
 
-      await expect(resolver.moveFolder('f1', 'f1', session as any)).rejects.toThrow('Cannot move folder into itself');
+      await expect(
+        resolver.moveFolder('f1', 'f1', session as any),
+      ).rejects.toThrow('Cannot move folder into itself');
     });
 
     it('should throw error if attempting to move folder into a descendant', async () => {
@@ -170,7 +189,9 @@ describe('FoldersResolver', () => {
       (service.folder as any).mockResolvedValue({ id: 'f1', authorId: 'u1' });
       (service.isFolderDescendant as any).mockResolvedValue(true);
 
-      await expect(resolver.moveFolder('f1', 'f2', session as any)).rejects.toThrow('Cannot move folder into itself');
+      await expect(
+        resolver.moveFolder('f1', 'f2', session as any),
+      ).rejects.toThrow('Cannot move folder into itself');
     });
   });
 });

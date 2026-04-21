@@ -68,7 +68,11 @@ export class PresenceService {
       const locksMap = this.documentLocks.get(docId);
       if (locksMap) {
         for (const [existingBlockId, lock] of locksMap.entries()) {
-          if (lock.userId === userId && existingBlockId !== '' && existingBlockId !== blockId) {
+          if (
+            lock.userId === userId &&
+            existingBlockId !== '' &&
+            existingBlockId !== blockId
+          ) {
             locksMap.delete(existingBlockId);
           }
         }

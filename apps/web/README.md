@@ -36,4 +36,4 @@ The frontend is a [Next.js](https://nextjs.org/) 16+ application leveraging the 
 
 ---
 
-*Refer to the root [README.md](../../README.md) for monorepo-wide information.*
+_Refer to the root [README.md](../../README.md) for monorepo-wide information._

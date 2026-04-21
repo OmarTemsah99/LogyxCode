@@ -50,13 +50,15 @@ describe('WorkspaceGuard', () => {
   it('should throw ForbiddenException if workspaceId is not provided', async () => {
     const ctx = createMockContext({}, { session: { user: { id: 'u1' } } });
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
-    await expect(guard.canActivate(ctx)).rejects.toThrow('workspaceId is required');
+    await expect(guard.canActivate(ctx)).rejects.toThrow(
+      'workspaceId is required',
+    );
   });
 
   it('should extract workspaceId from nested input object', async () => {
     const ctx = createMockContext(
       { input: { workspaceId: 'w1' } },
-      { session: { user: { id: 'u1' } } }
+      { session: { user: { id: 'u1' } } },
     );
     (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
 
@@ -68,11 +70,16 @@ describe('WorkspaceGuard', () => {
   });
 
   it('should throw ForbiddenException if user is not a member of the workspace', async () => {
-    const ctx = createMockContext({ workspaceId: 'w1' }, { session: { user: { id: 'u1' } } });
+    const ctx = createMockContext(
+      { workspaceId: 'w1' },
+      { session: { user: { id: 'u1' } } },
+    );
     (prisma.member.findFirst as any).mockResolvedValue(null);
 
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
-    await expect(guard.canActivate(ctx)).rejects.toThrow('not a member of this workspace');
+    await expect(guard.canActivate(ctx)).rejects.toThrow(
+      'not a member of this workspace',
+    );
   });
 
   it('should attach workspaceMember to request and return true if user is a member', async () => {

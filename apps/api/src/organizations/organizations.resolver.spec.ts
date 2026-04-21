@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { OrganizationsResolver } from './organizations.resolver.js';
 import { OrganizationsService } from './organizations.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { WorkspaceGuard } from './workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { PrismaService } from '../prisma.service.js';

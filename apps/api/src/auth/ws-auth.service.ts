@@ -4,9 +4,9 @@ import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 /**
  * WsAuthService provides a secure, one-time-use token mechanism for WebSocket authentication.
- * 
- * Since WebSockets often cannot send custom headers (like Authorization) during the initial 
- * handshake in all environments, this service allows swapping a standard session for a 
+ *
+ * Since WebSockets often cannot send custom headers (like Authorization) during the initial
+ * handshake in all environments, this service allows swapping a standard session for a
  * short-lived token that can be passed as a query parameter or sub-protocol.
  */
 @Injectable()

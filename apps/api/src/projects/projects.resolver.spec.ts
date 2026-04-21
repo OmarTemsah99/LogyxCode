@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProjectsResolver } from './projects.resolver.js';
 import { ProjectsService } from './projects.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { PrismaService } from '../prisma.service.js';
@@ -48,7 +51,12 @@ describe('ProjectsResolver', () => {
     it('should create a project', async () => {
       const input = { name: 'Proj 1', workspaceId: 'w1' };
       const session = { user: { id: 'u1' } };
-      const created = { id: 'p1', name: 'Proj 1', authorId: 'u1', organizationId: 'w1' };
+      const created = {
+        id: 'p1',
+        name: 'Proj 1',
+        authorId: 'u1',
+        organizationId: 'w1',
+      };
       (service.createProject as any).mockResolvedValue(created);
 
       const result = await resolver.createProject(input, session as any);
@@ -95,7 +103,10 @@ describe('ProjectsResolver', () => {
       const updated = { id: 'p1', name: 'New Name' };
       (service.updateProject as any).mockResolvedValue(updated);
 
-      const result = await resolver.updateProject({ id: 'p1', name: 'New Name' }, session as any);
+      const result = await resolver.updateProject(
+        { id: 'p1', name: 'New Name' },
+        session as any,
+      );
       expect(result).toEqual(updated);
       expect(service.updateProject).toHaveBeenCalledWith({
         where: { id: 'p1' },
@@ -108,7 +119,9 @@ describe('ProjectsResolver', () => {
       const project = { id: 'p1', authorId: 'u1' };
       (service.project as any).mockResolvedValue(project);
 
-      await expect(resolver.updateProject({ id: 'p1', name: 'New' }, session as any)).rejects.toThrow('Unauthorized');
+      await expect(
+        resolver.updateProject({ id: 'p1', name: 'New' }, session as any),
+      ).rejects.toThrow('Unauthorized');
     });
   });
 

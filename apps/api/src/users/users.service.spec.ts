@@ -34,7 +34,9 @@ describe('UsersService', () => {
 
       const result = await service.user({ id: '1' });
       expect(result).toEqual(user);
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: '1' } });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: '1' },
+      });
     });
 
     it('should return null if user not found', async () => {
@@ -47,12 +49,21 @@ describe('UsersService', () => {
 
   describe('users', () => {
     it('should return an array of users', async () => {
-      const users = [{ id: '1', name: 'John Doe' }, { id: '2', name: 'Jane Doe' }];
+      const users = [
+        { id: '1', name: 'John Doe' },
+        { id: '2', name: 'Jane Doe' },
+      ];
       (prisma.user.findMany as any).mockResolvedValue(users);
 
       const result = await service.users({ skip: 0, take: 10 });
       expect(result).toEqual(users);
-      expect(prisma.user.findMany).toHaveBeenCalledWith({ skip: 0, take: 10, cursor: undefined, where: undefined, orderBy: undefined });
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        skip: 0,
+        take: 10,
+        cursor: undefined,
+        where: undefined,
+        orderBy: undefined,
+      });
     });
   });
 
@@ -74,7 +85,10 @@ describe('UsersService', () => {
       const updateData = { name: 'Jane Doe' };
       (prisma.user.update as any).mockResolvedValue(user);
 
-      const result = await service.updateUser({ where: { id: '1' }, data: updateData });
+      const result = await service.updateUser({
+        where: { id: '1' },
+        data: updateData,
+      });
       expect(result).toEqual(user);
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },

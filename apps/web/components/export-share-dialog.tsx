@@ -175,7 +175,10 @@ export function ExportShareDialog({
                     aria-label={copied ? 'Link copied' : 'Copy link'}
                   >
                     {copied ? (
-                      <Check className="h-4 w-4 text-green-500" aria-hidden="true" />
+                      <Check
+                        className="h-4 w-4 text-green-500"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <Copy className="h-4 w-4" aria-hidden="true" />
                     )}
@@ -189,7 +192,10 @@ export function ExportShareDialog({
                   onClick={handleRevoke}
                 >
                   {revoking ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                    <Loader2
+                      className="mr-2 h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}
@@ -210,7 +216,10 @@ export function ExportShareDialog({
                   onClick={handleGenerate}
                 >
                   {generating ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                    <Loader2
+                      className="mr-2 h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <Link className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}

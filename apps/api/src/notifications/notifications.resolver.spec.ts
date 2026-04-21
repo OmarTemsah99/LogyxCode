@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationsResolver } from './notifications.resolver.js';
 import { NotificationService } from './notifications.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
 
@@ -38,7 +41,12 @@ describe('NotificationsResolver', () => {
   describe('getNotifications', () => {
     it('should return mapped notifications', async () => {
       const notifications = [
-        { id: 'n1', actorId: 'a1', actorName: 'Actor 1', createdAt: new Date() },
+        {
+          id: 'n1',
+          actorId: 'a1',
+          actorName: 'Actor 1',
+          createdAt: new Date(),
+        },
       ];
       (service.getNotifications as any).mockResolvedValue(notifications);
       const session = { user: { id: 'u1' } };
@@ -62,7 +70,10 @@ describe('NotificationsResolver', () => {
       (service.markAsRead as any).mockResolvedValue(notification);
       const session = { user: { id: 'u1' } };
 
-      const result = await resolver.markNotificationAsRead('n1', session as any);
+      const result = await resolver.markNotificationAsRead(
+        'n1',
+        session as any,
+      );
       expect(result).toEqual(notification);
       expect(service.markAsRead).toHaveBeenCalledWith('n1', 'u1');
     });
@@ -73,7 +84,10 @@ describe('NotificationsResolver', () => {
       (service.markAllAsRead as any).mockResolvedValue(true);
       const session = { user: { id: 'u1' } };
 
-      const result = await resolver.markAllNotificationsAsRead('u1', session as any);
+      const result = await resolver.markAllNotificationsAsRead(
+        'u1',
+        session as any,
+      );
       expect(result).toBe(true);
       expect(service.markAllAsRead).toHaveBeenCalledWith('u1');
     });

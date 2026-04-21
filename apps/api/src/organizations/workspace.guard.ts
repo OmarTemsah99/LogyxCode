@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma.service.js';
  * WorkspaceGuard prevents cross-workspace data access.
  * It extracts `workspaceId` from GraphQL arguments or inputs and verifies
  * that the authenticated user is a member of that organization.
- * 
+ *
  * Usage: Apply to resolvers that are scoped to a workspace/organization.
  */
 @Injectable()

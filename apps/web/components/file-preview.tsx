@@ -143,7 +143,12 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" title="Actions" aria-label="Actions">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Actions"
+                aria-label="Actions"
+              >
                 <MoreVertical className="h-4 w-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>

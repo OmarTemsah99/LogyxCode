@@ -160,7 +160,10 @@ const FokeraNode = ({
 
       {/* Presence Badges */}
       {data.presence && data.presence.length > 0 && (
-        <AvatarGroup className="absolute -top-6 right-0 overflow-hidden px-1" data-size="sm">
+        <AvatarGroup
+          className="absolute -top-6 right-0 overflow-hidden px-1"
+          data-size="sm"
+        >
           {data.presence.map((u) => (
             <Avatar
               key={u.userId}

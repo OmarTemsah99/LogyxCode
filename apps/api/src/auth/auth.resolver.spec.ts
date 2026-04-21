@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthResolver } from './auth.resolver.js';
 import { WsAuthService } from './ws-auth.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('AuthResolver', () => {
@@ -29,7 +32,9 @@ describe('AuthResolver', () => {
   });
 
   it('should return current user for me query', async () => {
-    const session = { user: { id: 'u1', email: 'test@test.com', name: 'Test', image: 'url' } };
+    const session = {
+      user: { id: 'u1', email: 'test@test.com', name: 'Test', image: 'url' },
+    };
     const result = await resolver.me(session as any);
     expect(result).toEqual({
       id: 'u1',

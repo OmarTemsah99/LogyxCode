@@ -19,19 +19,32 @@ export class PrismaService
     const databaseUrl = process.env.DATABASE_URL;
 
     if (!databaseUrl) {
-      Logger.error('DATABASE_URL environment variable is not defined', 'PrismaService');
-      throw new Error('Configuration Error: Database connection string is missing');
+      Logger.error(
+        'DATABASE_URL environment variable is not defined',
+        'PrismaService',
+      );
+      throw new Error(
+        'Configuration Error: Database connection string is missing',
+      );
     }
 
-    Logger.log('📌 DATABASE_URL exists (redacted for security)', 'PrismaService');
+    Logger.log(
+      '📌 DATABASE_URL exists (redacted for security)',
+      'PrismaService',
+    );
 
     // Parse the DATABASE_URL to extract connection details
     let dbUrl: URL;
     try {
       dbUrl = new URL(databaseUrl);
     } catch (error) {
-      Logger.error('Invalid DATABASE_URL environment variable', 'PrismaService');
-      throw new Error('Configuration Error: Database connection string is malformed');
+      Logger.error(
+        'Invalid DATABASE_URL environment variable',
+        'PrismaService',
+      );
+      throw new Error(
+        'Configuration Error: Database connection string is malformed',
+      );
     }
 
     // Supabase requires SSL connections
@@ -63,7 +76,8 @@ export class PrismaService
 
     super({
       adapter,
-      log: process.env.NODE_ENV === 'production' ? [] : ['query', 'error', 'warn'],
+      log:
+        process.env.NODE_ENV === 'production' ? [] : ['query', 'error', 'warn'],
     });
 
     this.pool = pool;

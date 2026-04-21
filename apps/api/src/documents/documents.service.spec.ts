@@ -61,7 +61,11 @@ describe('DocumentsService', () => {
 
   describe('createDocument', () => {
     it('should create a new document and notify members', async () => {
-      const data: Prisma.DocumentUncheckedCreateInput = { name: 'New Doc', projectId: 'p1', authorId: 'u1' };
+      const data: Prisma.DocumentUncheckedCreateInput = {
+        name: 'New Doc',
+        projectId: 'p1',
+        authorId: 'u1',
+      };
       const doc = { id: 'd1', ...data } as any;
       (prisma.document.create as any).mockResolvedValue(doc);
 
@@ -77,7 +81,11 @@ describe('DocumentsService', () => {
     });
 
     it('should not throw if project is not found during notification', async () => {
-      const data: Prisma.DocumentUncheckedCreateInput = { name: 'New Doc', projectId: 'p1', authorId: 'u1' };
+      const data: Prisma.DocumentUncheckedCreateInput = {
+        name: 'New Doc',
+        projectId: 'p1',
+        authorId: 'u1',
+      };
       const doc = { id: 'd1', ...data } as any;
       (prisma.document.create as any).mockResolvedValue(doc);
 
@@ -85,7 +93,9 @@ describe('DocumentsService', () => {
 
       const result = await service.createDocument(data);
       expect(result).toEqual(doc);
-      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
+      expect(
+        mockNotificationService.createNotifications,
+      ).not.toHaveBeenCalled();
     });
   });
 
@@ -118,8 +128,12 @@ describe('DocumentsService', () => {
               ],
             },
           ]),
-          documentOperation: { createMany: (jest.fn() as any).mockResolvedValue({}) },
-          document: { update: (jest.fn() as any).mockResolvedValue(updatedDoc) },
+          documentOperation: {
+            createMany: (jest.fn() as any).mockResolvedValue({}),
+          },
+          document: {
+            update: (jest.fn() as any).mockResolvedValue(updatedDoc),
+          },
         };
         return callback(tx);
       });
@@ -148,7 +162,9 @@ describe('DocumentsService', () => {
       (prisma.$transaction as any).mockImplementation(async (callback: any) => {
         const tx: any = {
           $queryRaw: (jest.fn() as any).mockResolvedValue([dbDoc]),
-          documentOperation: { createMany: (jest.fn() as any).mockResolvedValue({}) },
+          documentOperation: {
+            createMany: (jest.fn() as any).mockResolvedValue({}),
+          },
           document: { update: (jest.fn() as any).mockResolvedValue(dbDoc) },
         };
         return callback(tx);
@@ -192,9 +208,15 @@ describe('DocumentsService', () => {
         const tx: any = {
           $queryRaw: jest
             .fn()
-            .mockImplementation(() => Promise.resolve([{ id: 'd1', version: 1, content: [] }])),
-          documentOperation: { createMany: (jest.fn() as any).mockResolvedValue({}) },
-          document: { update: (jest.fn() as any).mockResolvedValue(updatedDoc) },
+            .mockImplementation(() =>
+              Promise.resolve([{ id: 'd1', version: 1, content: [] }]),
+            ),
+          documentOperation: {
+            createMany: (jest.fn() as any).mockResolvedValue({}),
+          },
+          document: {
+            update: (jest.fn() as any).mockResolvedValue(updatedDoc),
+          },
         };
         return callback(tx);
       });
@@ -207,7 +229,9 @@ describe('DocumentsService', () => {
         [{ id: 'b1', data: 'new' }],
         'u1',
       );
-      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
+      expect(
+        mockNotificationService.createNotifications,
+      ).not.toHaveBeenCalled();
     });
   });
 
@@ -233,13 +257,20 @@ describe('DocumentsService', () => {
 
       const result = await service.deleteDocument({ id: 'd1' });
       expect(result).toEqual(doc);
-      expect(mockNotificationService.createNotifications).not.toHaveBeenCalled();
+      expect(
+        mockNotificationService.createNotifications,
+      ).not.toHaveBeenCalled();
     });
   });
 
   describe('restoreDocument', () => {
     it('should restore a soft-deleted document and notify', async () => {
-      const doc = { id: 'd1', name: 'Doc 1', projectId: 'p1', deletedAt: null } as any;
+      const doc = {
+        id: 'd1',
+        name: 'Doc 1',
+        projectId: 'p1',
+        deletedAt: null,
+      } as any;
       (prisma.document.update as any).mockResolvedValue(doc);
 
       (prisma.project.findUnique as any).mockResolvedValue({
@@ -266,7 +297,9 @@ describe('DocumentsService', () => {
 
   describe('purge functionality', () => {
     it('purgeExpiredDocuments should delete expired documents', async () => {
-      (prisma.document.deleteMany as any).mockResolvedValue({ count: 5 } as any);
+      (prisma.document.deleteMany as any).mockResolvedValue({
+        count: 5,
+      } as any);
       const result = await service.purgeExpiredDocuments();
       expect(result).toEqual(5);
     });

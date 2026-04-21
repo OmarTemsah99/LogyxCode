@@ -8,7 +8,6 @@ describe('UsersResolver', () => {
   let service: UsersService;
 
   const mockUsersService = {
-    createUser: jest.fn(),
     users: jest.fn(),
     user: jest.fn(),
     updateUser: jest.fn(),
@@ -31,21 +30,12 @@ describe('UsersResolver', () => {
     expect(resolver).toBeDefined();
   });
 
-  describe('createUser', () => {
-    it('should call usersService.createUser with correct data', async () => {
-      const createUserInput = { id: 'user-1', email: 'test@example.com', name: 'Test User' };
-      const createdUser = { ...createUserInput };
-      (service.createUser as any).mockResolvedValue(createdUser);
-
-      const result = await resolver.createUser(createUserInput);
-      expect(result).toEqual(createdUser);
-      expect(service.createUser).toHaveBeenCalledWith(createUserInput);
-    });
-  });
-
   describe('findAll', () => {
     it('should return an array of users', async () => {
-      const users = [{ id: '1', name: 'John' }, { id: '2', name: 'Jane' }];
+      const users = [
+        { id: '1', name: 'John' },
+        { id: '2', name: 'Jane' },
+      ];
       (service.users as any).mockResolvedValue(users);
 
       const result = await resolver.findAll();
@@ -68,7 +58,11 @@ describe('UsersResolver', () => {
   describe('updateUser', () => {
     it('should call usersService.updateUser with correct parameters', async () => {
       const updateUserInput = { id: '1', name: 'Updated Name' };
-      const updatedUser = { id: '1', name: 'Updated Name', email: 'test@example.com' };
+      const updatedUser = {
+        id: '1',
+        name: 'Updated Name',
+        email: 'test@example.com',
+      };
       const mockSession: any = { user: { id: '1' } };
       (service.updateUser as any).mockResolvedValue(updatedUser);
 

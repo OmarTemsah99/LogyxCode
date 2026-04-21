@@ -6,7 +6,9 @@ describe('PresenceService', () => {
   let service: PresenceService;
 
   beforeEach(async () => {
-    jest.spyOn(presencePubSub, 'publish').mockImplementation(() => Promise.resolve());
+    jest
+      .spyOn(presencePubSub, 'publish')
+      .mockImplementation(() => Promise.resolve());
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [PresenceService],
@@ -25,24 +27,37 @@ describe('PresenceService', () => {
       expect(result.activeUsers.length).toBe(1);
       expect(result.activeUsers[0].userId).toBe('user1');
       expect(result.activeUsers[0].name).toBe('John');
-      expect(presencePubSub.publish).toHaveBeenCalledWith('presenceChanged', expect.any(Object));
+      expect(presencePubSub.publish).toHaveBeenCalledWith(
+        'presenceChanged',
+        expect.any(Object),
+      );
     });
 
     it('should acquire block lock', async () => {
       await service.updatePresence('doc1', 'user1', 'block1', 'John');
-      const result = await service.updatePresence('doc1', 'user1', 'block1', 'John');
+      const result = await service.updatePresence(
+        'doc1',
+        'user1',
+        'block1',
+        'John',
+      );
 
-      const lock = result.locks.find(l => l.blockId === 'block1');
+      const lock = result.locks.find((l) => l.blockId === 'block1');
       expect(lock).toBeDefined();
       expect(lock?.userId).toBe('user1');
     });
 
     it('should overwrite user block lock if changing blocks', async () => {
       await service.updatePresence('doc1', 'user1', 'block1', 'John');
-      const result = await service.updatePresence('doc1', 'user1', 'block2', 'John');
+      const result = await service.updatePresence(
+        'doc1',
+        'user1',
+        'block2',
+        'John',
+      );
 
-      const lock1 = result.locks.find(l => l.blockId === 'block1');
-      const lock2 = result.locks.find(l => l.blockId === 'block2');
+      const lock1 = result.locks.find((l) => l.blockId === 'block1');
+      const lock2 = result.locks.find((l) => l.blockId === 'block2');
       expect(lock1).toBeUndefined();
       expect(lock2).toBeDefined();
       expect(lock2?.userId).toBe('user1');
@@ -68,7 +83,7 @@ describe('PresenceService', () => {
       expect(result.activeUsers[0].userId).toBe('user2');
 
       // User 2 inherits the main lock
-      const mainLock = result.locks.find(l => l.blockId === '');
+      const mainLock = result.locks.find((l) => l.blockId === '');
       expect(mainLock?.userId).toBe('user2');
     });
   });
