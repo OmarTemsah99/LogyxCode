@@ -22,7 +22,8 @@ export class OrganizationsService {
   async findUserOrganizations(userId: string): Promise<Organization[]> {
     const memberships = await this.prisma.member.findMany({
       where: { userId },
-      include: { organization: true },
+      // PERF: Fetch only the organization object to avoid overfetching Member fields
+      select: { organization: true },
       orderBy: { createdAt: 'asc' },
     });
 

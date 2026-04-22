@@ -65,7 +65,7 @@ describe('OrganizationsService', () => {
       expect(result).toEqual([org]);
       expect(prisma.member.findMany).toHaveBeenCalledWith({
         where: { userId: 'user1' },
-        include: { organization: true },
+        select: { organization: true },
         orderBy: { createdAt: 'asc' },
       });
     });
