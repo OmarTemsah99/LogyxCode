@@ -353,12 +353,14 @@ export function TicketSidebar({
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isUploading || isCreateMode}
                   title={isCreateMode ? 'Save the ticket first' : undefined}
+                  aria-label="Upload attachment"
                 >
                   {isUploading ? (
-                    <Loader2 className="size-3 animate-spin" />
+                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Paperclip className="size-3" />
+                    <Paperclip className="size-3" aria-hidden="true" />
                   )}
+                  <span className="sr-only">Upload attachment</span>
                 </Button>
               </>
             }
@@ -384,15 +386,16 @@ export function TicketSidebar({
                       sizes="130px"
                     />
                     {/* Hover overlay */}
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                       <div className="flex gap-1.5">
                         <a
                           href={att.upload?.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors"
+                          aria-label="View attachment"
+                          className="p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
                         >
-                          <ExternalLink className="size-3" />
+                          <ExternalLink className="size-3" aria-hidden="true" />
                         </a>
                         <button
                           onClick={() =>
@@ -404,9 +407,10 @@ export function TicketSidebar({
                               ticket,
                             })
                           }
-                          className="p-1.5 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors"
+                          aria-label="Remove attachment"
+                          className="p-1.5 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
                         >
-                          <X className="size-3" />
+                          <X className="size-3" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -441,14 +445,15 @@ export function TicketSidebar({
                     {att.upload?.mimeType.split('/')[1]}
                   </p>
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                   <a
                     href={att.upload?.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-1 hover:text-primary"
+                    aria-label="View attachment"
+                    className="p-1 hover:text-primary focus-visible:ring-2 focus-visible:outline-none rounded"
                   >
-                    <ExternalLink className="size-3" />
+                    <ExternalLink className="size-3" aria-hidden="true" />
                   </a>
                   <button
                     onClick={() =>
@@ -460,9 +465,10 @@ export function TicketSidebar({
                         ticket,
                       })
                     }
-                    className="p-1 hover:text-red-500"
+                    aria-label="Remove attachment"
+                    className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
                   >
-                    <X className="size-3" />
+                    <X className="size-3" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -473,13 +479,13 @@ export function TicketSidebar({
               <button
                 onClick={() => !isCreateMode && fileInputRef.current?.click()}
                 className={cn(
-                  'w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg transition-colors',
+                  'w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none',
                   isCreateMode
                     ? 'cursor-not-allowed opacity-50'
                     : 'hover:border-primary/30 hover:text-muted-foreground/60',
                 )}
               >
-                <ImageIcon className="size-7" />
+                <ImageIcon className="size-7" aria-hidden="true" />
                 <p className="text-[11px]">
                   {isCreateMode
                     ? 'Save the ticket first to upload'
@@ -503,8 +509,10 @@ export function TicketSidebar({
                     className="size-6 text-muted-foreground hover:text-primary"
                     disabled={isCreateMode}
                     title={isCreateMode ? 'Save the ticket first' : undefined}
+                    aria-label="Add linked asset"
                   >
-                    <Plus className="size-3" />
+                    <Plus className="size-3" aria-hidden="true" />
+                    <span className="sr-only">Add linked asset</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-80 p-0" align="end">
@@ -623,27 +631,29 @@ export function TicketSidebar({
                 >
                   <button
                     onClick={() => onNavigateToDoc(link.document.id)}
-                    className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left"
+                    className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
                     <div className="size-6 rounded bg-primary/10 flex items-center justify-center shrink-0">
-                      <FileText className="size-3 text-primary" />
+                      <FileText className="size-3 text-primary" aria-hidden="true" />
                     </div>
                     <span className="text-[11px] font-medium truncate">
                       {link.document?.name}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button
                       onClick={() => onUnlinkDoc(link.document.id)}
-                      className="p-1 hover:text-red-500"
+                      aria-label="Unlink document"
+                      className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
                     >
-                      <X className="size-3" />
+                      <X className="size-3" aria-hidden="true" />
                     </button>
                     <button
                       onClick={() => onNavigateToDoc(link.document.id)}
-                      className="p-1 hover:text-primary transition-colors"
+                      aria-label="Navigate to document"
+                      className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
                     >
-                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -657,27 +667,29 @@ export function TicketSidebar({
                 >
                   <button
                     onClick={onNavigateToFokera}
-                    className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left"
+                    className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
                     <div className="size-6 rounded bg-purple-500/10 flex items-center justify-center shrink-0">
-                      <Zap className="size-3 text-purple-500" />
+                      <Zap className="size-3 text-purple-500" aria-hidden="true" />
                     </div>
                     <span className="text-[11px] font-medium truncate">
                       {link.fokera.name}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button
                       onClick={() => onUnlinkFokera(link.fokera.id)}
-                      className="p-1 hover:text-red-500"
+                      aria-label="Unlink fokera"
+                      className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
                     >
-                      <X className="size-3" />
+                      <X className="size-3" aria-hidden="true" />
                     </button>
                     <button
                       onClick={onNavigateToFokera}
-                      className="p-1 hover:text-primary transition-colors"
+                      aria-label="Navigate to fokera"
+                      className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
                     >
-                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" />
+                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -715,11 +727,11 @@ export function TicketSidebar({
             >
               {isWatching ? (
                 <>
-                  <EyeOff className="size-3" /> Stop watching
+                  <EyeOff className="size-3" aria-hidden="true" /> Stop watching
                 </>
               ) : (
                 <>
-                  <Eye className="size-3" /> Watch ticket
+                  <Eye className="size-3" aria-hidden="true" /> Watch ticket
                 </>
               )}
             </Button>
