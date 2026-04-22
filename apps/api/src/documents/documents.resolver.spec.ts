@@ -4,7 +4,10 @@ import { DocumentsService } from './documents.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { PresenceService } from './presence.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -57,9 +60,12 @@ describe('DocumentsResolver', () => {
         { provide: Symbol.for('ThrottlerStorage'), useValue: {} },
       ],
     })
-      .overrideGuard(AuthGuard).useValue({ canActivate: () => true })
-      .overrideGuard(WorkspaceGuard).useValue({ canActivate: () => true })
-      .overrideGuard(GqlThrottlerGuard).useValue({ canActivate: () => true })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(GqlThrottlerGuard)
+      .useValue({ canActivate: () => true })
       .compile();
 
     resolver = module.get<DocumentsResolver>(DocumentsResolver);
@@ -70,7 +76,10 @@ describe('DocumentsResolver', () => {
   });
 
   const setupAssertCanEdit = () => {
-    (prisma.document.findUnique as any).mockResolvedValue({ id: 'd1', project: { organizationId: 'org1' } });
+    (prisma.document.findUnique as any).mockResolvedValue({
+      id: 'd1',
+      project: { organizationId: 'org1' },
+    });
     (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
   };
 
@@ -85,9 +94,15 @@ describe('DocumentsResolver', () => {
       const expected = { id: 'd1', ...input };
       (service.createDocument as any).mockResolvedValue(expected);
 
-      const result = await resolver.createDocument(input as any, session as any);
+      const result = await resolver.createDocument(
+        input as any,
+        session as any,
+      );
       expect(result).toEqual(expected);
-      expect(service.createDocument).toHaveBeenCalledWith({ ...input, authorId: 'u1' });
+      expect(service.createDocument).toHaveBeenCalledWith({
+        ...input,
+        authorId: 'u1',
+      });
     });
   });
 
@@ -114,7 +129,10 @@ describe('DocumentsResolver', () => {
       (presenceService.getLock as any).mockReturnValue(null);
       (service.updateDocument as any).mockResolvedValue(expected);
 
-      const result = await resolver.updateDocument(input as any, session as any);
+      const result = await resolver.updateDocument(
+        input as any,
+        session as any,
+      );
       expect(result).toEqual(expected);
     });
 
@@ -124,7 +142,9 @@ describe('DocumentsResolver', () => {
       const input = { id: 'd1', content: 'new content' };
       (presenceService.getLock as any).mockReturnValue('u2'); // Locked by someone else
 
-      await expect(resolver.updateDocument(input as any, session as any)).rejects.toThrow(GraphQLError);
+      await expect(
+        resolver.updateDocument(input as any, session as any),
+      ).rejects.toThrow(GraphQLError);
     });
   });
 
@@ -137,9 +157,17 @@ describe('DocumentsResolver', () => {
       (presenceService.getLock as any).mockReturnValue(null);
       (service.syncDocumentBlocks as any).mockResolvedValue(expected);
 
-      const result = await resolver.syncDocumentBlocks(input as any, session as any);
+      const result = await resolver.syncDocumentBlocks(
+        input as any,
+        session as any,
+      );
       expect(result).toEqual(expected);
-      expect(service.syncDocumentBlocks).toHaveBeenCalledWith('d1', 1, [], 'u1');
+      expect(service.syncDocumentBlocks).toHaveBeenCalledWith(
+        'd1',
+        1,
+        [],
+        'u1',
+      );
     });
   });
 
@@ -157,9 +185,13 @@ describe('DocumentsResolver', () => {
   describe('generateShareLink', () => {
     it('should return a share link if authorized', async () => {
       setupAssertCanEdit();
-      (service.generateShareLink as any).mockResolvedValue('https://example.com/share/token');
+      (service.generateShareLink as any).mockResolvedValue(
+        'https://example.com/share/token',
+      );
 
-      const result = await resolver.generateShareLink('d1', { user: { id: 'u1' } } as any);
+      const result = await resolver.generateShareLink('d1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe('https://example.com/share/token');
     });
   });
@@ -170,7 +202,9 @@ describe('DocumentsResolver', () => {
       const doc = { id: 'd1', name: 'Doc' };
       (service.document as any).mockResolvedValue(doc);
 
-      const result = await resolver.findOne('d1', { user: { id: 'u1' } } as any);
+      const result = await resolver.findOne('d1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(doc);
       expect(service.document).toHaveBeenCalledWith({ id: 'd1' });
     });
@@ -190,7 +224,9 @@ describe('DocumentsResolver', () => {
     it('should throw an error if document not found by sid', async () => {
       (service.document as any).mockResolvedValue(null);
 
-      await expect(resolver.findBySid(1, { user: { id: 'u1' } } as any)).rejects.toThrow('Document not found');
+      await expect(
+        resolver.findBySid(1, { user: { id: 'u1' } } as any),
+      ).rejects.toThrow('Document not found');
     });
   });
 
@@ -202,15 +238,23 @@ describe('DocumentsResolver', () => {
       const expected = { id: 'd1', name: 'New Name' };
       (service.updateDocument as any).mockResolvedValue(expected);
 
-      const pubSubSpy = jest.spyOn(require('./document-events.resolver.js').pubSub, 'publish').mockResolvedValue(undefined as any);
+      const pubSubSpy = jest
+        .spyOn(require('./document-events.resolver.js').pubSub, 'publish')
+        .mockResolvedValue(undefined as any);
 
-      const result = await resolver.renameDocument(input as any, session as any);
+      const result = await resolver.renameDocument(
+        input as any,
+        session as any,
+      );
       expect(result).toEqual(expected);
       expect(service.updateDocument).toHaveBeenCalledWith({
         where: { id: 'd1' },
         data: { name: 'New Name' },
       });
-      expect(pubSubSpy).toHaveBeenCalledWith('documentUpdated', expect.any(Object));
+      expect(pubSubSpy).toHaveBeenCalledWith(
+        'documentUpdated',
+        expect.any(Object),
+      );
     });
   });
 
@@ -227,7 +271,9 @@ describe('DocumentsResolver', () => {
       const expected = { id: 'd1', deletedAt: new Date() };
       (service.deleteDocument as any).mockResolvedValue(expected);
 
-      const result = await resolver.removeDocument('d1', { user: { id: 'u1' } } as any);
+      const result = await resolver.removeDocument('d1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(expected);
       expect(service.deleteDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
     });
@@ -239,7 +285,9 @@ describe('DocumentsResolver', () => {
       const expected = { id: 'd1', deletedAt: null };
       (service.restoreDocument as any).mockResolvedValue(expected);
 
-      const result = await resolver.restoreDocument('d1', { user: { id: 'u1' } } as any);
+      const result = await resolver.restoreDocument('d1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(expected);
       expect(service.restoreDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
     });
@@ -273,12 +321,16 @@ describe('DocumentsResolver', () => {
       (prisma.document.findUnique as any).mockResolvedValue({
         id: 'd1',
         projectId: 'p1',
-        project: { organizationId: 'org1' }
+        project: { organizationId: 'org1' },
       });
 
-      const result = await resolver.syncDocumentLinks('d1', 'p1', ['d2'], { user: { id: 'u1' } } as any);
+      const result = await resolver.syncDocumentLinks('d1', 'p1', ['d2'], {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
-      expect(service.syncDocumentLinks).toHaveBeenCalledWith('d1', 'p1', ['d2']);
+      expect(service.syncDocumentLinks).toHaveBeenCalledWith('d1', 'p1', [
+        'd2',
+      ]);
     });
   });
 
@@ -299,7 +351,9 @@ describe('DocumentsResolver', () => {
       const links = [{ id: 's1' }];
       (service.getDocumentBacklinks as any).mockResolvedValue(links);
 
-      const result = await resolver.documentBacklinks('d1', { user: { id: 'u1' } } as any);
+      const result = await resolver.documentBacklinks('d1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(links);
       expect(service.getDocumentBacklinks).toHaveBeenCalledWith('d1');
     });
@@ -311,7 +365,9 @@ describe('DocumentsResolver', () => {
       const links = [{ id: 't1' }];
       (service.getDocumentOutgoingLinks as any).mockResolvedValue(links);
 
-      const result = await resolver.documentOutgoingLinks('d1', { user: { id: 'u1' } } as any);
+      const result = await resolver.documentOutgoingLinks('d1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(links);
       expect(service.getDocumentOutgoingLinks).toHaveBeenCalledWith('d1');
     });
@@ -323,7 +379,9 @@ describe('DocumentsResolver', () => {
       const expected = { id: 'd1', folderId: 'f1' };
       (service.updateDocument as any).mockResolvedValue(expected);
 
-      const result = await resolver.moveDocument('d1', 'f1', { user: { id: 'u1' } } as any);
+      const result = await resolver.moveDocument('d1', 'f1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(expected);
       expect(service.updateDocument).toHaveBeenCalledWith({
         where: { id: 'd1' },
@@ -337,7 +395,9 @@ describe('DocumentsResolver', () => {
       setupAssertCanEdit();
       (service.revokeShareLink as any).mockResolvedValue(true);
 
-      const result = await resolver.revokeShareLink('d1', { user: { id: 'u1' } } as any);
+      const result = await resolver.revokeShareLink('d1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.revokeShareLink).toHaveBeenCalledWith('d1');
     });

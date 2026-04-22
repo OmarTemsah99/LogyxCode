@@ -11,9 +11,10 @@
 **File(s)**: apps/api/src/documents/documents.resolver.ts
 **Learning**: Discovered that `assertCanAccessDocument` was using `include: { project: true }` to fetch the entire document, including potentially massive `content` and `rawContent` columns (megabytes in size). This was unnecessarily pulling large payloads over the network for every document mutation and query just to perform an authorization check based on `project.organizationId`.
 **Action**: Replaced `include: { project: true }` with `select: { id: true, projectId: true, project: { select: { organizationId: true } } }` to eliminate overfetching. Always check helper functions used across multiple resolvers for hidden data fetching inefficiencies.
+
 ## $(date +%Y-%m-%d) — GraphQL @ResolveField Duplicate Fetching
 
 **Type**: bottleneck
 **File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
-**Learning**: In NestJS GraphQL, if a service query uses Prisma `include` to eagerly load relations, those relations are sent in the payload. However, if the client requests those relations, the `@ResolveField` handlers will execute *anyway* (unless explicitly coded to return early if the data exists). This causes N+1 queries *and* massive payload overfetching if the client didn't even ask for the relations.
+**Learning**: In NestJS GraphQL, if a service query uses Prisma `include` to eagerly load relations, those relations are sent in the payload. However, if the client requests those relations, the `@ResolveField` handlers will execute _anyway_ (unless explicitly coded to return early if the data exists). This causes N+1 queries _and_ massive payload overfetching if the client didn't even ask for the relations.
 **Action**: Do not use Prisma `include` in service-level queries for heavy relational fields (like `fokeras`, `bubbles`, `content`) if they are exposed via GraphQL `@ResolveField`, unless the service logic specifically requires them for its own internal operations. Let the resolvers handle the fetching dynamically.

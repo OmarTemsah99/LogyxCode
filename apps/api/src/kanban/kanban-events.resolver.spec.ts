@@ -1,7 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { KanbanEventsResolver } from './kanban-events.resolver.js';
 import { PrismaService } from '../prisma.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { pubSub } from '../pubsub.js';
 import { GraphQLError } from 'graphql';
@@ -44,11 +47,17 @@ describe('KanbanEventsResolver', () => {
       (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
 
       // pubSub.asyncIterableIterator is part of GraphQL pubsub
-      jest.spyOn(pubSub as any, 'asyncIterableIterator').mockReturnValue({} as any);
+      jest
+        .spyOn(pubSub as any, 'asyncIterableIterator')
+        .mockReturnValue({} as any);
 
-      const result = await resolver.ticketUpdated('t1', { user: { id: 'u1' } } as any);
+      const result = await resolver.ticketUpdated('t1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBeDefined();
-      expect((pubSub as any).asyncIterableIterator).toHaveBeenCalledWith('ticketUpdated');
+      expect((pubSub as any).asyncIterableIterator).toHaveBeenCalledWith(
+        'ticketUpdated',
+      );
     });
 
     it('should throw unauthorized if ticket is not found', async () => {

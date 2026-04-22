@@ -71,7 +71,9 @@ export class ThoughtsBoardService {
       }
     } else if (board.type === BoardType.TEAM) {
       if (!board.projectId || !board.project) {
-        throw new ForbiddenException('Internal error: Team board missing project');
+        throw new ForbiddenException(
+          'Internal error: Team board missing project',
+        );
       }
 
       const member = await this.prisma.member.findFirst({

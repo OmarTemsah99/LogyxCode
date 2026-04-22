@@ -53,7 +53,8 @@ export default function BacklinksPanel() {
   const navigateToDocument = (id: string) => {
     const params = new URLSearchParams(searchParams.toString());
     const store = useActiveDocumentStore.getState();
-    const slotToUse = store.activeSlot === 'split' ? 'splitDocumentId' : 'documentId';
+    const slotToUse =
+      store.activeSlot === 'split' ? 'splitDocumentId' : 'documentId';
     params.set(slotToUse, id);
     router.push(`?${params.toString()}`);
   };

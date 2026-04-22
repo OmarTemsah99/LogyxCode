@@ -290,7 +290,8 @@ const THEME_CONFIG = {
     dot: 'rgba(135,46,185,0.1)',
     glow: 'rgba(97, 85, 245, 0.1)',
     label: '#6155f5',
-    progress: 'linear-gradient(90deg, transparent, #872eb9 40%, #c084e8 60%, transparent)',
+    progress:
+      'linear-gradient(90deg, transparent, #872eb9 40%, #c084e8 60%, transparent)',
     progressBg: 'rgba(97, 85, 245, 0.06)',
   },
   light: {
@@ -299,7 +300,8 @@ const THEME_CONFIG = {
     dot: 'rgba(97, 85, 245, 0.1)',
     glow: 'rgba(97, 85, 245, 0.05)',
     label: '#6155f5',
-    progress: 'linear-gradient(90deg, transparent, #6155f5 40%, #8b5cf6 60%, transparent)',
+    progress:
+      'linear-gradient(90deg, transparent, #6155f5 40%, #8b5cf6 60%, transparent)',
     progressBg: 'rgba(97, 85, 245, 0.1)',
   },
 };
@@ -461,7 +463,9 @@ export default function LogyxLoader({
           fontFamily: "'DM Mono', 'Courier New', monospace",
           opacity: phase === 'exiting' ? 0 : 1,
           transition:
-            phase === 'exiting' ? `opacity ${FADE_OUT_MS}ms ease, background 0.3s ease` : 'none',
+            phase === 'exiting'
+              ? `opacity ${FADE_OUT_MS}ms ease, background 0.3s ease`
+              : 'none',
         }}
       >
         {/* Dot grid */}

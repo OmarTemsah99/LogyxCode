@@ -49,4 +49,4 @@ The backend is built with [NestJS](https://nestjs.com/), providing a robust and 
 
 ---
 
-*Refer to the root [README.md](../../README.md) for monorepo-wide information.*
+_Refer to the root [README.md](../../README.md) for monorepo-wide information._

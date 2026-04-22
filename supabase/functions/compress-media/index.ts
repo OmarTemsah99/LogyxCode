@@ -1,12 +1,14 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.7.1';
 import {
   ImageMagick,
   initializeImageMagick,
-} from "https://esm.sh/@imagemagick/magick-wasm@0.0.30";
+} from 'https://esm.sh/@imagemagick/magick-wasm@0.0.30';
 
 // Fetch the WASM file explicitly to avoid "Invalid URL: magick.wasm" error in Edge Runtime
-const wasmUrl = new URL("https://esm.sh/@imagemagick/magick-wasm@0.0.30/dist/magick.wasm");
+const wasmUrl = new URL(
+  'https://esm.sh/@imagemagick/magick-wasm@0.0.30/dist/magick.wasm',
+);
 const wasmResponse = await fetch(wasmUrl);
 const wasmBytes = new Uint8Array(await wasmResponse.arrayBuffer());
 
@@ -14,7 +16,7 @@ const wasmBytes = new Uint8Array(await wasmResponse.arrayBuffer());
 await initializeImageMagick(wasmBytes);
 
 const TARGET_BUCKET = 'ticket-attachment';
-const MAX_WIDTH = 1200; 
+const MAX_WIDTH = 1200;
 
 serve(async (req: Request) => {
   try {
@@ -22,25 +24,31 @@ serve(async (req: Request) => {
 
     // 1. Validate bucket and context
     if (record?.bucket_id !== TARGET_BUCKET) {
-      return new Response(JSON.stringify({ message: 'Not a target bucket' }), { status: 200 });
+      return new Response(JSON.stringify({ message: 'Not a target bucket' }), {
+        status: 200,
+      });
     }
 
-    const name = record.name; 
+    const name = record.name;
     const mimeType = record.metadata?.mimetype || '';
 
     if (!mimeType.startsWith('image/')) {
-      return new Response(JSON.stringify({ message: 'Not an image' }), { status: 200 });
+      return new Response(JSON.stringify({ message: 'Not an image' }), {
+        status: 200,
+      });
     }
 
     if (record.metadata?.compressed) {
-      return new Response(JSON.stringify({ message: 'Already compressed' }), { status: 200 });
+      return new Response(JSON.stringify({ message: 'Already compressed' }), {
+        status: 200,
+      });
     }
 
     console.log(`Compressing ${name} using ImageMagick (WASM)...`);
 
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
     // 2. Download original
@@ -60,11 +68,11 @@ serve(async (req: Request) => {
       if (img.width > MAX_WIDTH) {
         img.resize(MAX_WIDTH, 0);
       }
-      
+
       img.quality = 75;
       img.strip();
 
-      return img.write(data => data);
+      return img.write((data) => data);
     });
 
     // 4. Upload back (overwrite)
@@ -73,14 +81,16 @@ serve(async (req: Request) => {
       .upload(name, compressedData, {
         contentType: mimeType,
         upsert: true,
-        metadata: { ...record.metadata, compressed: true }
+        metadata: { ...record.metadata, compressed: true },
       });
 
     if (uploadError) {
       throw new Error(`Upload failed: ${uploadError.message}`);
     }
 
-    return new Response(JSON.stringify({ message: 'Success', name }), { status: 200 });
+    return new Response(JSON.stringify({ message: 'Success', name }), {
+      status: 200,
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error(message);

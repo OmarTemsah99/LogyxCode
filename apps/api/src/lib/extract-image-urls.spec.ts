@@ -11,7 +11,9 @@ describe('extractImageUrls', () => {
         },
       },
     ];
-    expect(extractImageUrls(content)).toEqual(['https://example.com/image.png']);
+    expect(extractImageUrls(content)).toEqual([
+      'https://example.com/image.png',
+    ]);
   });
 
   it('should extract URLs from video, file, and audio blocks', () => {
@@ -84,7 +86,13 @@ describe('extractImageUrls', () => {
   });
 
   it('should skip blocks that are not objects or are null', () => {
-    const content = [null, undefined, 'string', 123, { type: 'image', props: { url: 'ok.png' } }];
+    const content = [
+      null,
+      undefined,
+      'string',
+      123,
+      { type: 'image', props: { url: 'ok.png' } },
+    ];
     expect(extractImageUrls(content)).toEqual(['ok.png']);
   });
 
@@ -108,7 +116,10 @@ describe('extractImageUrls', () => {
 
   it('should ignore blocks of other types', () => {
     const content = [
-      { type: 'paragraph', props: { url: 'https://example.com/not-image.png' } },
+      {
+        type: 'paragraph',
+        props: { url: 'https://example.com/not-image.png' },
+      },
       { type: 'heading', props: { url: 'https://example.com/not-image.png' } },
     ];
     expect(extractImageUrls(content)).toEqual([]);

@@ -157,7 +157,6 @@ export const ThoughtsBoard = ({
 
   const errorType = useQueryErrorType(personalError ?? teamError);
 
-
   const data = initialData
     ? undefined
     : isPersonal

@@ -46,7 +46,9 @@ export class ThoughtBubbleService {
     color?: string,
     thoughtBubbleId?: string | null,
   ): Promise<ThoughtBubble> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({ where: { id } });
+    const bubble = await this.prisma.thoughtBubble.findUnique({
+      where: { id },
+    });
     if (!bubble) throw new Error('Bubble not found');
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
@@ -72,7 +74,9 @@ export class ThoughtBubbleService {
     actorId?: string,
     thoughtBubbleId?: string | null,
   ): Promise<ThoughtBubble> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({ where: { id } });
+    const bubble = await this.prisma.thoughtBubble.findUnique({
+      where: { id },
+    });
     if (!bubble) throw new Error('Bubble not found');
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
@@ -97,7 +101,9 @@ export class ThoughtBubbleService {
     height: number,
     actorId?: string,
   ): Promise<ThoughtBubble> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({ where: { id } });
+    const bubble = await this.prisma.thoughtBubble.findUnique({
+      where: { id },
+    });
     if (!bubble) throw new Error('Bubble not found');
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
@@ -117,7 +123,9 @@ export class ThoughtBubbleService {
     deleteFokeras: boolean,
     actorId?: string,
   ): Promise<boolean> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({ where: { id } });
+    const bubble = await this.prisma.thoughtBubble.findUnique({
+      where: { id },
+    });
     if (!bubble) throw new Error('Bubble not found');
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(

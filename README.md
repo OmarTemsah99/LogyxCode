@@ -39,7 +39,6 @@ graph TD
    ```
 
 2. **Database Setup:**
-
    - Configure `DATABASE_URL` in `apps/api/.env`.
    - Run migrations: `cd apps/api && pnpm prisma migrate dev`.
 
@@ -60,4 +59,4 @@ Project-specific license goes here.
 
 ---
 
-*For questions, please refer to the [nest-cli.json](apps/api/nest-cli.json) or [codegen.ts](apps/web/codegen.ts) for internal tooling specifics.*
+_For questions, please refer to the [nest-cli.json](apps/api/nest-cli.json) or [codegen.ts](apps/web/codegen.ts) for internal tooling specifics._

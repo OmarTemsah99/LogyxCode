@@ -81,12 +81,21 @@ describe('ThoughtsBoardResolver', () => {
       const board = { id: 'b1' };
       (service.getOrCreateBoard as any).mockResolvedValue(board);
       const mockSession = { user: { id: 'user1' } };
-      jest.spyOn(resolver as any, 'assertCanAccessProject').mockResolvedValue(undefined);
+      jest
+        .spyOn(resolver as any, 'assertCanAccessProject')
+        .mockResolvedValue(undefined);
 
-      const result = await resolver.thoughtsBoard(mockSession as any, 'p1', undefined);
+      const result = await resolver.thoughtsBoard(
+        mockSession as any,
+        'p1',
+        undefined,
+      );
       expect(result).toEqual(board);
       expect(service.getOrCreateBoard).toHaveBeenCalledWith('p1');
-      expect((resolver as any).assertCanAccessProject).toHaveBeenCalledWith('p1', 'user1');
+      expect((resolver as any).assertCanAccessProject).toHaveBeenCalledWith(
+        'p1',
+        'user1',
+      );
     });
 
     it('should throw error if neither provided', async () => {

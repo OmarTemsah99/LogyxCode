@@ -24,7 +24,9 @@ function getAuthPrismaClient() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     Logger.error('DATABASE_URL environment variable is not defined', 'AuthLib');
-    throw new Error('Configuration Error: Database connection string is missing');
+    throw new Error(
+      'Configuration Error: Database connection string is missing',
+    );
   }
 
   let dbUrl: URL;
@@ -32,7 +34,9 @@ function getAuthPrismaClient() {
     dbUrl = new URL(databaseUrl);
   } catch (error) {
     Logger.error('Invalid DATABASE_URL environment variable', 'AuthLib');
-    throw new Error('Configuration Error: Database connection string is malformed');
+    throw new Error(
+      'Configuration Error: Database connection string is malformed',
+    );
   }
 
   // SSL is enabled by default. Set DATABASE_SSL=false to disable.

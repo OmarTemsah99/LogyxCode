@@ -3,7 +3,10 @@ import { UploadsResolver } from './uploads.resolver.js';
 import { UploadsService } from './uploads.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { UploadContext } from '@prisma/client';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
@@ -46,8 +49,10 @@ describe('UploadsResolver', () => {
         { provide: Symbol.for('ThrottlerStorage'), useValue: {} },
       ],
     })
-      .overrideGuard(AuthGuard).useValue({ canActivate: () => true })
-      .overrideGuard(GqlThrottlerGuard).useValue({ canActivate: () => true })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(GqlThrottlerGuard)
+      .useValue({ canActivate: () => true })
       .compile();
 
     resolver = module.get<UploadsResolver>(UploadsResolver);
@@ -61,11 +66,21 @@ describe('UploadsResolver', () => {
 
   describe('getUploadUrl', () => {
     it('should return presigned URL', async () => {
-      const urlResult = { uploadUrl: 'http://test', key: 'key', token: 'token' };
+      const urlResult = {
+        uploadUrl: 'http://test',
+        key: 'key',
+        token: 'token',
+      };
       (service.getPresignedUploadUrl as any).mockResolvedValue(urlResult);
       const session = { user: { id: 'u1' } };
 
-      const result = await resolver.getUploadUrl(session as any, 'file.txt', 'text/plain', 100, UploadContext.EDITOR_INLINE);
+      const result = await resolver.getUploadUrl(
+        session as any,
+        'file.txt',
+        'text/plain',
+        100,
+        UploadContext.EDITOR_INLINE,
+      );
       expect(result).toEqual(urlResult);
       expect(service.getPresignedUploadUrl).toHaveBeenCalledWith('u1', {
         filename: 'file.txt',
@@ -89,7 +104,7 @@ describe('UploadsResolver', () => {
         'text/plain',
         100,
         'd1',
-        'p1'
+        'p1',
       );
       expect(result).toEqual(upload);
       expect(service.confirmUpload).toHaveBeenCalledWith('u1', {
@@ -110,7 +125,10 @@ describe('UploadsResolver', () => {
       const input = { id: 'up1', filename: 'new.txt' };
       (service.updateUpload as any).mockResolvedValue(upload);
 
-      const result = await resolver.updateUpload({ user: { id: 'u1' } } as any, input);
+      const result = await resolver.updateUpload(
+        { user: { id: 'u1' } } as any,
+        input,
+      );
       expect(result).toEqual(upload);
       expect(service.updateUpload).toHaveBeenCalledWith('u1', input);
     });
@@ -119,43 +137,57 @@ describe('UploadsResolver', () => {
   describe('delete/restore methods', () => {
     it('should delete upload', async () => {
       (service.deleteUpload as any).mockResolvedValue(true);
-      expect(await resolver.deleteUpload({ user: { id: 'u1' } } as any, 'up1')).toBe(true);
+      expect(
+        await resolver.deleteUpload({ user: { id: 'u1' } } as any, 'up1'),
+      ).toBe(true);
       expect(service.deleteUpload).toHaveBeenCalledWith('u1', 'up1');
     });
 
     it('should hard delete upload', async () => {
       (service.hardDeleteUpload as any).mockResolvedValue(true);
-      expect(await resolver.hardDeleteUpload({ user: { id: 'u1' } } as any, 'up1')).toBe(true);
+      expect(
+        await resolver.hardDeleteUpload({ user: { id: 'u1' } } as any, 'up1'),
+      ).toBe(true);
       expect(service.hardDeleteUpload).toHaveBeenCalledWith('u1', 'up1');
     });
 
     it('should hard delete document', async () => {
       (service.hardDeleteDocument as any).mockResolvedValue(true);
-      expect(await resolver.hardDeleteDocument({ user: { id: 'u1' } } as any, 'd1')).toBe(true);
+      expect(
+        await resolver.hardDeleteDocument({ user: { id: 'u1' } } as any, 'd1'),
+      ).toBe(true);
       expect(service.hardDeleteDocument).toHaveBeenCalledWith('u1', 'd1');
     });
 
     it('should hard delete folder', async () => {
       (service.hardDeleteFolder as any).mockResolvedValue(true);
-      expect(await resolver.hardDeleteFolder({ user: { id: 'u1' } } as any, 'f1')).toBe(true);
+      expect(
+        await resolver.hardDeleteFolder({ user: { id: 'u1' } } as any, 'f1'),
+      ).toBe(true);
       expect(service.hardDeleteFolder).toHaveBeenCalledWith('u1', 'f1');
     });
 
     it('should hard delete project', async () => {
       (service.hardDeleteProject as any).mockResolvedValue(true);
-      expect(await resolver.hardDeleteProject({ user: { id: 'u1' } } as any, 'p1')).toBe(true);
+      expect(
+        await resolver.hardDeleteProject({ user: { id: 'u1' } } as any, 'p1'),
+      ).toBe(true);
       expect(service.hardDeleteProject).toHaveBeenCalledWith('u1', 'p1');
     });
 
     it('should empty all trash', async () => {
       (service.emptyAllTrash as any).mockResolvedValue(10);
-      expect(await resolver.emptyAllTrash({ user: { id: 'u1' } } as any, 'w1')).toBe(10);
+      expect(
+        await resolver.emptyAllTrash({ user: { id: 'u1' } } as any, 'w1'),
+      ).toBe(10);
       expect(service.emptyAllTrash).toHaveBeenCalledWith('u1', 'w1');
     });
 
     it('should restore upload', async () => {
       (service.restoreUpload as any).mockResolvedValue(true);
-      expect(await resolver.restoreUpload({ user: { id: 'u1' } } as any, 'up1')).toBe(true);
+      expect(
+        await resolver.restoreUpload({ user: { id: 'u1' } } as any, 'up1'),
+      ).toBe(true);
       expect(service.restoreUpload).toHaveBeenCalledWith('u1', 'up1');
     });
   });
@@ -175,12 +207,17 @@ describe('UploadsResolver', () => {
 
   describe('documentAttachments', () => {
     it('should return attachments if user has access', async () => {
-      (prisma.document.findUnique as any).mockResolvedValue({ project: { organizationId: 'org1' } });
+      (prisma.document.findUnique as any).mockResolvedValue({
+        project: { organizationId: 'org1' },
+      });
       (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
       const attachments = [{ id: 'a1' }];
       (service.documentAttachments as any).mockResolvedValue(attachments);
 
-      const result = await resolver.documentAttachments({ user: { id: 'u1' } } as any, 'd1');
+      const result = await resolver.documentAttachments(
+        { user: { id: 'u1' } } as any,
+        'd1',
+      );
       expect(result).toEqual(attachments);
       expect(service.documentAttachments).toHaveBeenCalledWith('d1');
     });
@@ -188,12 +225,17 @@ describe('UploadsResolver', () => {
 
   describe('projectAttachments', () => {
     it('should return attachments if user has access', async () => {
-      (prisma.project.findUnique as any).mockResolvedValue({ organizationId: 'org1' });
+      (prisma.project.findUnique as any).mockResolvedValue({
+        organizationId: 'org1',
+      });
       (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
       const attachments = [{ id: 'a1' }];
       (service.projectAttachments as any).mockResolvedValue(attachments);
 
-      const result = await resolver.projectAttachments({ user: { id: 'u1' } } as any, 'p1');
+      const result = await resolver.projectAttachments(
+        { user: { id: 'u1' } } as any,
+        'p1',
+      );
       expect(result).toEqual(attachments);
       expect(service.projectAttachments).toHaveBeenCalledWith('p1');
     });

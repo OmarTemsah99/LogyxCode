@@ -49,7 +49,10 @@ import { HealthCheckController } from './health-check.controller.js';
         },
         introspection: process.env.NODE_ENV !== 'production',
         playground: false,
-        plugins: process.env.NODE_ENV === 'production' ? [] : [ApolloServerPluginLandingPageLocalDefault()],
+        plugins:
+          process.env.NODE_ENV === 'production'
+            ? []
+            : [ApolloServerPluginLandingPageLocalDefault()],
         context: ({ req, res, extra, connectionParams }) => {
           if (extra) {
             return { req: extra.request, res, connectionParams };

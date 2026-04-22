@@ -42,14 +42,23 @@ describe('OrganizationsService', () => {
 
       const result = await service.findOne('org1');
       expect(result).toEqual(org);
-      expect(prisma.organization.findUnique).toHaveBeenCalledWith({ where: { id: 'org1' } });
+      expect(prisma.organization.findUnique).toHaveBeenCalledWith({
+        where: { id: 'org1' },
+      });
     });
   });
 
   describe('findUserOrganizations', () => {
     it('should return an array of organizations for a user', async () => {
       const org = { id: 'org1', name: 'Test Org' };
-      const memberships = [{ id: 'm1', userId: 'user1', organizationId: 'org1', organization: org }];
+      const memberships = [
+        {
+          id: 'm1',
+          userId: 'user1',
+          organizationId: 'org1',
+          organization: org,
+        },
+      ];
       (prisma.member.findMany as any).mockResolvedValue(memberships);
 
       const result = await service.findUserOrganizations('user1');
@@ -65,9 +74,18 @@ describe('OrganizationsService', () => {
   describe('findMembers', () => {
     it('should return members of an organization and update missing emails', async () => {
       const user = { id: 'user1', email: 'test@example.com' };
-      const member = { id: 'm1', userId: 'user1', organizationId: 'org1', email: null, user };
+      const member = {
+        id: 'm1',
+        userId: 'user1',
+        organizationId: 'org1',
+        email: null,
+        user,
+      };
       (prisma.member.findMany as any).mockResolvedValue([member]);
-      (prisma.member.update as any).mockResolvedValue({ ...member, email: 'test@example.com' });
+      (prisma.member.update as any).mockResolvedValue({
+        ...member,
+        email: 'test@example.com',
+      });
 
       const result = await service.findMembers('org1');
 
@@ -85,7 +103,13 @@ describe('OrganizationsService', () => {
 
     it('should return members without updating if email exists', async () => {
       const user = { id: 'user2', email: 'test2@example.com' };
-      const member = { id: 'm2', userId: 'user2', organizationId: 'org1', email: 'existing@example.com', user };
+      const member = {
+        id: 'm2',
+        userId: 'user2',
+        organizationId: 'org1',
+        email: 'existing@example.com',
+        user,
+      };
       (prisma.member.findMany as any).mockResolvedValue([member]);
 
       const result = await service.findMembers('org1');

@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { KanbanResolver } from './kanban.resolver.js';
 import { KanbanService } from './kanban.service.js';
 import { PrismaService } from '../prisma.service.js';
-import { AuthGuard, AUTH_MODULE_OPTIONS_KEY } from '@thallesp/nestjs-better-auth';
+import {
+  AuthGuard,
+  AUTH_MODULE_OPTIONS_KEY,
+} from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
 
@@ -36,7 +39,7 @@ describe('KanbanResolver', () => {
       project: { findUnique: jest.fn() },
       member: { findFirst: jest.fn() },
       kanbanTicket: { findUnique: jest.fn() },
-      ticketComment: { findUnique: jest.fn() }
+      ticketComment: { findUnique: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -57,12 +60,20 @@ describe('KanbanResolver', () => {
   });
 
   const setupAssertCanAccessProject = (hasAccess = true) => {
-    (prisma.project.findUnique as any).mockResolvedValue({ id: 'p1', organizationId: 'org1' });
-    (prisma.member.findFirst as any).mockResolvedValue(hasAccess ? { id: 'm1' } : null);
+    (prisma.project.findUnique as any).mockResolvedValue({
+      id: 'p1',
+      organizationId: 'org1',
+    });
+    (prisma.member.findFirst as any).mockResolvedValue(
+      hasAccess ? { id: 'm1' } : null,
+    );
   };
 
   const setupAssertCanAccessTicket = (hasAccess = true) => {
-    (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', projectId: 'p1' });
+    (prisma.kanbanTicket.findUnique as any).mockResolvedValue({
+      id: 't1',
+      projectId: 'p1',
+    });
     setupAssertCanAccessProject(hasAccess);
   };
 
@@ -76,14 +87,21 @@ describe('KanbanResolver', () => {
       const tickets = [{ id: 't1' }];
       (service.findTicketsByProject as any).mockResolvedValue(tickets);
 
-      const result = await resolver.findTickets('p1', { user: { id: 'u1' } } as any);
+      const result = await resolver.findTickets('p1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(tickets);
-      expect(service.findTicketsByProject).toHaveBeenCalledWith('p1', expect.any(Object));
+      expect(service.findTicketsByProject).toHaveBeenCalledWith(
+        'p1',
+        expect.any(Object),
+      );
     });
 
     it('should throw an error if user does not have access', async () => {
       setupAssertCanAccessProject(false);
-      await expect(resolver.findTickets('p1', { user: { id: 'u1' } } as any)).rejects.toThrow(GraphQLError);
+      await expect(
+        resolver.findTickets('p1', { user: { id: 'u1' } } as any),
+      ).rejects.toThrow(GraphQLError);
     });
   });
 
@@ -93,7 +111,9 @@ describe('KanbanResolver', () => {
       const ticket = { id: 't1' };
       (service.findTicketById as any).mockResolvedValue(ticket);
 
-      const result = await resolver.findTicket('t1', { user: { id: 'u1' } } as any);
+      const result = await resolver.findTicket('t1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(ticket);
       expect(service.findTicketById).toHaveBeenCalledWith('t1');
     });
@@ -106,9 +126,14 @@ describe('KanbanResolver', () => {
       const createdTicket = { id: 't1', ...input };
       (service.createTicket as any).mockResolvedValue(createdTicket);
 
-      const result = await resolver.createKanbanTicket(input, { user: { id: 'u1' } } as any);
+      const result = await resolver.createKanbanTicket(input, {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(createdTicket);
-      expect(service.createTicket).toHaveBeenCalledWith({ ...input, authorId: 'u1' });
+      expect(service.createTicket).toHaveBeenCalledWith({
+        ...input,
+        authorId: 'u1',
+      });
     });
   });
 
@@ -119,9 +144,15 @@ describe('KanbanResolver', () => {
       const updatedTicket = { ...input };
       (service.updateTicket as any).mockResolvedValue(updatedTicket);
 
-      const result = await resolver.updateKanbanTicket(input, { user: { id: 'u1' } } as any);
+      const result = await resolver.updateKanbanTicket(input, {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(updatedTicket);
-      expect(service.updateTicket).toHaveBeenCalledWith('t1', { title: 'Updated Ticket' }, 'u1');
+      expect(service.updateTicket).toHaveBeenCalledWith(
+        't1',
+        { title: 'Updated Ticket' },
+        'u1',
+      );
     });
   });
 
@@ -132,9 +163,16 @@ describe('KanbanResolver', () => {
       const movedTicket = { ...input };
       (service.moveTicket as any).mockResolvedValue(movedTicket);
 
-      const result = await resolver.moveKanbanTicket(input, { user: { id: 'u1' } } as any);
+      const result = await resolver.moveKanbanTicket(input, {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(movedTicket);
-      expect(service.moveTicket).toHaveBeenCalledWith('t1', 'IN_PROGRESS', 2, 'u1');
+      expect(service.moveTicket).toHaveBeenCalledWith(
+        't1',
+        'IN_PROGRESS',
+        2,
+        'u1',
+      );
     });
   });
 
@@ -143,12 +181,13 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.deleteTicket as any).mockResolvedValue(true);
 
-      const result = await resolver.deleteKanbanTicket('t1', { user: { id: 'u1' } } as any);
+      const result = await resolver.deleteKanbanTicket('t1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.deleteTicket).toHaveBeenCalledWith('t1');
     });
   });
-
 
   describe('addTicketComment', () => {
     it('should add comment if user has access', async () => {
@@ -157,22 +196,39 @@ describe('KanbanResolver', () => {
       const comment = { id: 'c1', ...input };
       (service.addComment as any).mockResolvedValue(comment);
 
-      const result = await resolver.addTicketComment(input, { user: { id: 'u1' } } as any);
+      const result = await resolver.addTicketComment(input, {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toEqual(comment);
-      expect(service.addComment).toHaveBeenCalledWith('t1', 'u1', 'New comment');
+      expect(service.addComment).toHaveBeenCalledWith(
+        't1',
+        'u1',
+        'New comment',
+      );
     });
   });
 
   describe('deleteTicketComment', () => {
     it('should delete comment if user has access', async () => {
-      (prisma.ticketComment.findUnique as any).mockResolvedValue({ id: 'c1', ticketId: 't1' });
-      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({ id: 't1', projectId: 'p1' });
-      (prisma.project.findUnique as any).mockResolvedValue({ id: 'p1', organizationId: 'org1' });
+      (prisma.ticketComment.findUnique as any).mockResolvedValue({
+        id: 'c1',
+        ticketId: 't1',
+      });
+      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({
+        id: 't1',
+        projectId: 'p1',
+      });
+      (prisma.project.findUnique as any).mockResolvedValue({
+        id: 'p1',
+        organizationId: 'org1',
+      });
       (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
 
       (service.deleteComment as any).mockResolvedValue(true);
 
-      const result = await resolver.deleteTicketComment('c1', { user: { id: 'u1' } } as any);
+      const result = await resolver.deleteTicketComment('c1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.deleteComment).toHaveBeenCalledWith('c1');
     });
@@ -183,7 +239,9 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.linkDocument as any).mockResolvedValue(true);
 
-      const result = await resolver.linkDocumentToTicket('t1', 'd1', { user: { id: 'u1' } } as any);
+      const result = await resolver.linkDocumentToTicket('t1', 'd1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.linkDocument).toHaveBeenCalledWith('t1', 'd1', 'u1');
     });
@@ -194,7 +252,9 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.unlinkDocument as any).mockResolvedValue(true);
 
-      const result = await resolver.unlinkDocumentFromTicket('t1', 'd1', { user: { id: 'u1' } } as any);
+      const result = await resolver.unlinkDocumentFromTicket('t1', 'd1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.unlinkDocument).toHaveBeenCalledWith('t1', 'd1', 'u1');
     });
@@ -205,7 +265,9 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.linkFokera as any).mockResolvedValue(true);
 
-      const result = await resolver.linkFokeraToTicket('t1', 'f1', { user: { id: 'u1' } } as any);
+      const result = await resolver.linkFokeraToTicket('t1', 'f1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.linkFokera).toHaveBeenCalledWith('t1', 'f1', 'u1');
     });
@@ -216,7 +278,9 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.unlinkFokera as any).mockResolvedValue(true);
 
-      const result = await resolver.unlinkFokeraFromTicket('t1', 'f1', { user: { id: 'u1' } } as any);
+      const result = await resolver.unlinkFokeraFromTicket('t1', 'f1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.unlinkFokera).toHaveBeenCalledWith('t1', 'f1', 'u1');
     });
@@ -227,7 +291,9 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.addAttachment as any).mockResolvedValue(true);
 
-      const result = await resolver.addTicketAttachment('t1', 'a1', { user: { id: 'u1' } } as any);
+      const result = await resolver.addTicketAttachment('t1', 'a1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.addAttachment).toHaveBeenCalledWith('t1', 'a1', 'u1');
     });
@@ -238,7 +304,9 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.removeAttachment as any).mockResolvedValue(true);
 
-      const result = await resolver.removeTicketAttachment('t1', 'a1', { user: { id: 'u1' } } as any);
+      const result = await resolver.removeTicketAttachment('t1', 'a1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.removeAttachment).toHaveBeenCalledWith('t1', 'a1', 'u1');
     });
@@ -249,7 +317,9 @@ describe('KanbanResolver', () => {
       setupAssertCanAccessTicket();
       (service.toggleWatcher as any).mockResolvedValue(true);
 
-      const result = await resolver.toggleTicketWatcher('t1', 'u1', { user: { id: 'u1' } } as any);
+      const result = await resolver.toggleTicketWatcher('t1', 'u1', {
+        user: { id: 'u1' },
+      } as any);
       expect(result).toBe(true);
       expect(service.toggleWatcher).toHaveBeenCalledWith('t1', 'u1');
     });

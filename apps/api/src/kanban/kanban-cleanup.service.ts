@@ -64,6 +64,8 @@ export class KanbanCleanupService {
       });
     }
 
-    this.logger.log(`Kanban cleanup job finished. Deleted ${idsToDelete.length} tickets.`);
+    this.logger.log(
+      `Kanban cleanup job finished. Deleted ${idsToDelete.length} tickets.`,
+    );
   }
 }

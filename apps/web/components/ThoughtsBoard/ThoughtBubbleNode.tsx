@@ -9,7 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Pencil, Trash2 } from 'lucide-react';
 import { NamingDialog } from './NamingDialog';
 
-const ThoughtBubbleNode = ({ data, selected }: NodeProps<{
+const ThoughtBubbleNode = ({
+  data,
+  selected,
+}: NodeProps<{
   id: string;
   label?: string | null;
   onDelete: () => void;

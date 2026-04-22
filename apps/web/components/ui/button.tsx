@@ -10,7 +10,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         // Solid: Filled background with primary color
-        solid: 'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97]',
+        solid:
+          'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97]',
         // Faded: Light tinted background with primary text
         faded:
           'bg-primary/10 text-primary hover:bg-primary/20 dark:bg-primary/20 dark:hover:bg-primary/30',

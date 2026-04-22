@@ -174,7 +174,10 @@ export function WorkspaceSettingsModal({
               <h3 className="text-sm font-medium mb-3">Invite New Member</h3>
               <form onSubmit={handleInvite} className="flex gap-3">
                 <div className="relative flex-1">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <Mail
+                    className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   <Input
                     type="email"
                     placeholder="email@example.com"
@@ -197,7 +200,10 @@ export function WorkspaceSettingsModal({
                 <Button type="submit" disabled={isInviting || !inviteEmail}>
                   {isInviting ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
                       <span className="sr-only">Inviting…</span>
                     </>
                   ) : (
@@ -265,7 +271,10 @@ export function WorkspaceSettingsModal({
                               aria-label="Member actions"
                               title="Member actions"
                             >
-                              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                              <MoreHorizontal
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
@@ -308,7 +317,10 @@ export function WorkspaceSettingsModal({
                 >
                   {isUpdatingOrg ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
                       <span className="sr-only">Saving…</span>
                     </>
                   ) : (

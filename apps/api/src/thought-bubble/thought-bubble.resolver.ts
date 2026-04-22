@@ -150,7 +150,9 @@ export class ThoughtBubbleResolver {
     @Args('deleteFokeras', { type: () => Boolean }) deleteFokeras: boolean,
     @Session() session: UserSession,
   ) {
-    const bubble = await this.prisma.thoughtBubble.findUnique({ where: { id } });
+    const bubble = await this.prisma.thoughtBubble.findUnique({
+      where: { id },
+    });
     const boardId = bubble?.thoughtsBoardId;
 
     const result = await this.thoughtBubbleService.deleteThoughtBubble(

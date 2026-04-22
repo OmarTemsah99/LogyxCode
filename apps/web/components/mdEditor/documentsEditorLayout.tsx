@@ -224,7 +224,6 @@ const DocumentsEditorLayoutInner = ({
       ? 'attachment'
       : null;
 
-
   const hasSplit = leftType !== null && rightType !== null && !isMobile;
 
   // Helper to render a panel's content

@@ -70,7 +70,9 @@ export function usePresence(documentId: string) {
       );
 
       // Only update if something meaningful changed
-      setLockedBy((prev) => (prev === currentLockedBy ? prev : currentLockedBy));
+      setLockedBy((prev) =>
+        prev === currentLockedBy ? prev : currentLockedBy,
+      );
       setLockedByName((prev) =>
         prev === currentLockedByName ? prev : currentLockedByName,
       );

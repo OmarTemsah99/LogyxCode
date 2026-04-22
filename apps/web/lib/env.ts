@@ -9,7 +9,7 @@ export function getApiUrl(): string {
     if (process.env.NODE_ENV === 'production') {
       throw new Error(
         'Critical Error: NEXT_PUBLIC_API_URL is not defined. ' +
-        'This environment variable is required in production to connect to the backend API.',
+          'This environment variable is required in production to connect to the backend API.',
       );
     }
     return 'http://localhost:5000';
