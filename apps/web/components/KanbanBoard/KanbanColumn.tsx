@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { useDroppable, useDndMonitor } from '@dnd-kit/core';
 import { Plus, Trash2 } from 'lucide-react';
 import { TicketStatus } from '@/src/gql/graphql';
@@ -21,12 +21,12 @@ interface KanbanColumnProps {
   color?: string;
   count: number;
   ticketIds: string[];
-  onAddTicket: () => void;
-  onClearAll?: () => void;
+  onAddTicket: (status: TicketStatus) => void;
+  onClearAll?: (status: TicketStatus) => void;
   children: React.ReactNode;
 }
 
-export const KanbanColumn = ({
+export const KanbanColumn = memo(({
   status,
   label,
   statusClass,
@@ -106,7 +106,7 @@ export const KanbanColumn = ({
                     className="size-7 p-0 rounded-md text-muted-foreground hover:text-destructive transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onClearAll();
+                      onClearAll(status);
                     }}
                   >
                     <Trash2 className="size-3.5" />
@@ -122,7 +122,7 @@ export const KanbanColumn = ({
             variant="ghost"
             size="icon-sm"
             className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
-            onClick={onAddTicket}
+            onClick={() => onAddTicket(status)}
           >
             <Plus className="size-3.5" />
           </Button>
@@ -140,4 +140,6 @@ export const KanbanColumn = ({
       </div>
     </div>
   );
-};
+});
+
+KanbanColumn.displayName = 'KanbanColumn';

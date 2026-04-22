@@ -26,9 +26,9 @@ type Ticket = GetKanbanTicketsQuery['kanbanTickets'][number];
 
 interface KanbanTicketCardProps {
   ticket: Ticket;
-  onClick?: () => void;
-  onEdit?: () => void;
-  onDelete?: () => void;
+  onClick?: (id: string) => void;
+  onEdit?: (id: string) => void;
+  onDelete?: (id: string) => void;
   isOverlay?: boolean;
 }
 
@@ -59,7 +59,7 @@ function getInitials(name?: string | null): string {
     .slice(0, 2);
 }
 
-export const KanbanTicketCard = ({
+export const KanbanTicketCard = React.memo(({
   ticket,
   onClick,
   onEdit,
@@ -93,7 +93,7 @@ export const KanbanTicketCard = ({
       onClick={(e) => {
         if (isDragging) return;
         if ((e.target as HTMLElement).closest('[data-action-btn]')) return;
-        onClick?.();
+        onClick?.(ticket.id);
       }}
     >
       {/* Priority bar */}
@@ -167,7 +167,7 @@ export const KanbanTicketCard = ({
                     className="hover:text-primary focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onEdit();
+                      onEdit(ticket.id);
                     }}
                   >
                     <Pencil className="size-3" aria-hidden="true" />
@@ -180,7 +180,7 @@ export const KanbanTicketCard = ({
                     className="hover:text-destructive focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDelete();
+                      onDelete(ticket.id);
                     }}
                   >
                     <Trash2 className="size-3" aria-hidden="true" />
@@ -214,4 +214,6 @@ export const KanbanTicketCard = ({
       </div>
     </Card>
   );
-};
+});
+
+KanbanTicketCard.displayName = 'KanbanTicketCard';

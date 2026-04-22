@@ -600,7 +600,7 @@ export const KanbanBoard = ({
                   color={getStatusColor(col.id)}
                   count={columnTickets.length}
                   ticketIds={columnTickets.map((t: Ticket) => t.id)}
-                  onAddTicket={() => openCreate(col.id)}
+                  onAddTicket={openCreate}
                   onClearAll={
                     col.id === TicketStatus.Completed
                       ? handleClearCompleted
@@ -622,9 +622,9 @@ export const KanbanBoard = ({
                       <KanbanTicketCard
                         key={ticket.id}
                         ticket={ticket}
-                        onClick={() => openView(ticket.id)}
-                        onEdit={() => openView(ticket.id)}
-                        onDelete={() => handleDeleteTicket(ticket.id)}
+                        onClick={openView}
+                        onEdit={openView}
+                        onDelete={handleDeleteTicket}
                       />
                     ))}
                   </SortableContext>

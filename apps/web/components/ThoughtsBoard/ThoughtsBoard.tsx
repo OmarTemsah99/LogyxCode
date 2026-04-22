@@ -250,7 +250,7 @@ interface ThoughtsBoardInnerProps {
   remoteUsers: PresenceState[];
 }
 
-const ThoughtsBoardInner = ({
+const ThoughtsBoardInner = React.memo(({
   projectId,
   shareToken,
   initialData,
@@ -1854,4 +1854,6 @@ const ThoughtsBoardInner = ({
       </div>
     </div>
   );
-};
+});
+
+ThoughtsBoardInner.displayName = 'ThoughtsBoardInner';
