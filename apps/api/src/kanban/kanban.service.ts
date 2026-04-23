@@ -158,7 +158,27 @@ export class KanbanService {
             },
           },
         },
-        fokeraLinks: { include: { fokera: true } },
+        fokeraLinks: {
+          include: {
+            fokera: {
+              // PERF: Exclude 'content' when fetching linked fokeras
+              // Reduces database payload size and transmission time
+              select: {
+                id: true,
+                thoughtsBoardId: true,
+                name: true,
+                positionX: true,
+                positionY: true,
+                width: true,
+                height: true,
+                color: true,
+                thoughtBubbleId: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+          },
+        },
         watchers: { include: { user: true } },
         _count: { select: { comments: true, attachments: true } },
       },

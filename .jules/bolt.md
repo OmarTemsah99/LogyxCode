@@ -12,7 +12,7 @@
 **Learning**: Discovered that `assertCanAccessDocument` was using `include: { project: true }` to fetch the entire document, including potentially massive `content` and `rawContent` columns (megabytes in size). This was unnecessarily pulling large payloads over the network for every document mutation and query just to perform an authorization check based on `project.organizationId`.
 **Action**: Replaced `include: { project: true }` with `select: { id: true, projectId: true, project: { select: { organizationId: true } } }` to eliminate overfetching. Always check helper functions used across multiple resolvers for hidden data fetching inefficiencies.
 
-## $(date +%Y-%m-%d) — GraphQL @ResolveField Duplicate Fetching
+## 2026-04-23 — GraphQL @ResolveField Duplicate Fetching
 
 **Type**: bottleneck
 **File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
@@ -24,3 +24,10 @@
 **File(s)**: apps/api/src/organizations/organizations.service.ts
 **Learning**: In `organizations.service.ts`, `findUserOrganizations` fetched a user's memberships using `include: { organization: true }`. This unnecessarily fetched all scalar fields of the `Member` object just to access the `organization` relation, returning `Organization[]` and discarding the intermediate fields.
 **Action**: Replaced `include: { organization: true }` with `select: { organization: true }` to fetch only the required relational data and eliminate the overhead of transmitting unused base `Member` fields.
+
+## 2026-04-23 — Optimize large Fokera fetching in Kanban tickets
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/kanban/kanban.service.ts
+**Learning**: The `Fokera` model contains a potentially large `content` (JSON) field. Fetching it via `fokeraLinks: { include: { fokera: true } }` in `findTicketById` unnecessarily overfetches this field when the client primarily needs the metadata (like id and name).
+**Action**: Replaced `include: { fokera: true }` with a nested `select` that retrieves all scalar fields except `content`, improving database payload size and transmission speed.
