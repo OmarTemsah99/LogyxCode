@@ -49,17 +49,6 @@ input CreateTicketInput {
   title: String!
 }
 
-input CreateUserInput {
-  """The email of the user"""
-  email: String!
-
-  """The unique ID of the user"""
-  id: ID!
-
-  """The name of the user"""
-  name: String
-}
-
 type CurrentUser {
   email: String!
   id: String!
@@ -215,7 +204,6 @@ type Mutation {
   createKanbanTicket(input: CreateTicketInput!): KanbanTicket!
   createProject(createProjectInput: CreateProjectInput!): Project!
   createThoughtBubble(label: String, positionX: Float!, positionY: Float!, thoughtBubbleId: ID, thoughtsBoardId: ID!): ThoughtBubble!
-  createUser(createUserInput: CreateUserInput!): User!
   deleteFokera(boardId: ID!, id: ID!, strings: [RedStringInput!]!): Boolean!
   deleteFokeras(boardId: ID!, ids: [ID!]!, strings: [RedStringInput!]!): Boolean!
   deleteKanbanTicket(id: ID!): Boolean!
@@ -552,11 +540,8 @@ input UpdateUploadInput {
 }
 
 input UpdateUserInput {
-  """The email of the user"""
   email: String
   id: ID!
-
-  """The name of the user"""
   name: String
 }
 

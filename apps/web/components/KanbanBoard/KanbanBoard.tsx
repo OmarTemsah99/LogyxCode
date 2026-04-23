@@ -26,18 +26,39 @@ import {
   DeleteKanbanTicketDocument,
   UpdateKanbanTicketDocument,
   ClearCompletedTicketsDocument,
+  GetProjectDocument,
+  GetWorkspaceMembersDocument,
   TicketStatus,
   TicketPriority,
   GetKanbanTicketsQuery,
   MoveKanbanTicketMutation,
 } from '@/src/gql/graphql';
-import { Kanban, X } from 'lucide-react';
+import { Kanban, Users, X, Check, FilterX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import './KanbanBoard.css';
 import { KanbanColumn } from './KanbanColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
 import { TicketDialog } from './TicketDialog';
 import { getStatusColor } from './TicketDialog/ticket-dialog.types';
+import { Badge } from '@/components/ui/badge';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from '@/components/ui/avatar';
 
 import { useSession } from '@/lib/auth-client';
 import {
@@ -113,6 +134,15 @@ export const KanbanBoard = ({
   const errorType = useQueryErrorType(error);
 
   const { data: sessionData } = useSession();
+  const { data: projectData } = useQuery(GetProjectDocument, {
+    variables: { id: projectId },
+    skip: !projectId,
+  });
+  const workspaceId = projectData?.project?.organizationId;
+  const { data: membersData } = useQuery(GetWorkspaceMembersDocument, {
+    variables: { workspaceId: workspaceId ?? '' },
+    skip: !workspaceId,
+  });
 
   const [createTicket] = useMutation(CreateKanbanTicketDocument, {
     // refetchQueries,
@@ -301,6 +331,7 @@ export const KanbanBoard = ({
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [localTickets, setLocalTickets] = useState<Ticket[]>([]);
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
   const [dialogState, setDialogState] = useState<DialogState>({
     open: false,
     defaultStatus: TicketStatus.Todo,
@@ -321,6 +352,49 @@ export const KanbanBoard = ({
 
   // ── Derived data ────────────────────────────────────────────────────────
 
+  const filterableMembers = useMemo(() => {
+    const ticketsByAssigneeId = new Map<string, number>();
+
+    for (const ticket of localTickets) {
+      for (const assigneeId of ticket.assigneeIds ?? []) {
+        ticketsByAssigneeId.set(
+          assigneeId,
+          (ticketsByAssigneeId.get(assigneeId) ?? 0) + 1,
+        );
+      }
+    }
+
+    return (membersData?.workspaceMembers ?? [])
+      .filter((member) => ticketsByAssigneeId.has(member.userId))
+      .map((member) => ({
+        ...member,
+        ticketCount: ticketsByAssigneeId.get(member.userId) ?? 0,
+      }))
+      .sort((a, b) => {
+        const aName = a.user?.name?.trim() || a.email || '';
+        const bName = b.user?.name?.trim() || b.email || '';
+        return aName.localeCompare(bName);
+      });
+  }, [localTickets, membersData?.workspaceMembers]);
+
+  const selectedMembers = useMemo(
+    () =>
+      filterableMembers.filter((member) =>
+        selectedAssigneeIds.includes(member.userId),
+      ),
+    [filterableMembers, selectedAssigneeIds],
+  );
+
+  const visibleTickets = useMemo(() => {
+    if (selectedAssigneeIds.length === 0) return localTickets;
+
+    return localTickets.filter((ticket) =>
+      selectedAssigneeIds.some((assigneeId) =>
+        ticket.assigneeIds?.includes(assigneeId),
+      ),
+    );
+  }, [localTickets, selectedAssigneeIds]);
+
   const ticketsByStatus = useMemo(() => {
     const grouped: Record<TicketStatus, Ticket[]> = {
       [TicketStatus.Todo]: [],
@@ -329,13 +403,15 @@ export const KanbanBoard = ({
       [TicketStatus.Completed]: [],
     };
 
-    for (const ticket of localTickets) {
+    for (const ticket of visibleTickets) {
       const s = ticket.status as TicketStatus;
       if (grouped[s]) grouped[s].push(ticket);
     }
 
     return grouped;
-  }, [localTickets]);
+  }, [visibleTickets]);
+
+  const isFilterActive = selectedAssigneeIds.length > 0;
 
   const activeTicket = useMemo(
     () => localTickets.find((t: Ticket) => t.id === activeId),
@@ -349,11 +425,13 @@ export const KanbanBoard = ({
   );
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
+    if (isFilterActive) return;
     setActiveId(event.active.id as string);
-  }, []);
+  }, [isFilterActive]);
 
   const handleDragOver = useCallback(
     (event: DragOverEvent) => {
+      if (isFilterActive) return;
       const { active, over } = event;
       if (!over) return;
 
@@ -403,11 +481,15 @@ export const KanbanBoard = ({
         return prev;
       });
     },
-    [localTickets],
+    [isFilterActive, localTickets],
   );
 
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
+      if (isFilterActive) {
+        setActiveId(null);
+        return;
+      }
       setActiveId(null);
       const { active, over } = event;
       if (!over) return;
@@ -450,7 +532,7 @@ export const KanbanBoard = ({
         if (data?.kanbanTickets) setLocalTickets(data.kanbanTickets);
       }
     },
-    [localTickets, data?.kanbanTickets, moveTicket],
+    [isFilterActive, localTickets, data?.kanbanTickets, moveTicket],
   );
 
   // ── Dialog handlers ──────────────────────────────────────────────────────
@@ -545,6 +627,18 @@ export const KanbanBoard = ({
     }
   }, [clearCompletedTickets, projectId]);
 
+  const toggleAssigneeFilter = useCallback((memberId: string) => {
+    setSelectedAssigneeIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : [...prev, memberId],
+    );
+  }, []);
+
+  const clearAssigneeFilters = useCallback(() => {
+    setSelectedAssigneeIds([]);
+  }, []);
+
   // ── Loading ──────────────────────────────────────────────────────────────
 
   if (loading) return <KanbanSkeleton />;
@@ -565,6 +659,74 @@ export const KanbanBoard = ({
             Project Kanban Board
           </h2>
         </div>
+
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-10 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl gap-2"
+            >
+              <Users className="size-4" />
+              {isFilterActive
+                ? `${selectedAssigneeIds.length} member${selectedAssigneeIds.length === 1 ? '' : 's'}`
+                : 'Assigned members'}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-80 p-0" align="start">
+            <Command>
+              <CommandInput placeholder="Filter by member..." />
+              <CommandList>
+                <CommandEmpty>No assigned members found.</CommandEmpty>
+                <CommandGroup>
+                  {filterableMembers.map((member) => {
+                    const isSelected = selectedAssigneeIds.includes(
+                      member.userId,
+                    );
+                    const label =
+                      member.user?.name?.trim() || member.email || 'Unknown';
+                    const initials = label
+                      .split(' ')
+                      .map((part) => part[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+
+                    return (
+                      <CommandItem
+                        key={member.id}
+                        value={`${label} ${member.email ?? ''}`}
+                        onSelect={() => toggleAssigneeFilter(member.userId)}
+                        className="gap-3"
+                      >
+                        <Avatar className="size-7">
+                          <AvatarImage src={member.user?.image ?? undefined} />
+                          <AvatarFallback className="text-[10px]">
+                            {initials || '?'}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium">
+                            {label}
+                          </div>
+                          {member.email && (
+                            <div className="truncate text-xs text-muted-foreground">
+                              {member.email}
+                            </div>
+                          )}
+                        </div>
+                        <Badge variant="secondary" className="rounded-full">
+                          {member.ticketCount}
+                        </Badge>
+                        {isSelected && <Check className="size-4 text-primary" />}
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
       </div>
 
       {onClose && (
@@ -581,6 +743,43 @@ export const KanbanBoard = ({
       )}
 
       <div className="flex-1 min-h-0 relative pt-20 pb-16 kanban-container">
+        {isFilterActive && (
+          <div className="px-6 pb-3 relative z-10 flex flex-wrap items-center gap-2">
+            {selectedMembers.map((member) => {
+              const label =
+                member.user?.name?.trim() || member.email || 'Unknown';
+
+              return (
+                <Badge
+                  key={member.id}
+                  variant="secondary"
+                  className="rounded-full px-3 py-1 gap-2 bg-background/80 backdrop-blur-md border border-border"
+                >
+                  {label}
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => toggleAssigneeFilter(member.userId)}
+                    aria-label={`Remove ${label} filter`}
+                  >
+                    <X className="size-3" />
+                  </button>
+                </Badge>
+              );
+            })}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full px-3 text-xs bg-background/70 backdrop-blur-md"
+              onClick={clearAssigneeFilters}
+            >
+              <FilterX className="size-3.5" />
+              Clear filters
+            </Button>
+          </div>
+        )}
+
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -622,6 +821,7 @@ export const KanbanBoard = ({
                       <KanbanTicketCard
                         key={ticket.id}
                         ticket={ticket}
+                        dragDisabled={isFilterActive}
                         onClick={openView}
                         onEdit={openView}
                         onDelete={handleDeleteTicket}
@@ -645,7 +845,9 @@ export const KanbanBoard = ({
 
       <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-20">
         <div className="glass-card px-4 py-1.5 rounded-full border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
-          Drag tickets to change status • Click + to add • Double click to edit
+          {isFilterActive
+            ? 'Member filter active • Open cards to edit • Clear filters to drag tickets'
+            : 'Drag tickets to change status • Click + to add • Double click to edit'}
         </div>
       </div>
 

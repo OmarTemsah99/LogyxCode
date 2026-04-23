@@ -30,6 +30,7 @@ interface KanbanTicketCardProps {
   onEdit?: (id: string) => void;
   onDelete?: (id: string) => void;
   isOverlay?: boolean;
+  dragDisabled?: boolean;
 }
 
 function formatDueDate(date: string | Date): string {
@@ -65,6 +66,7 @@ export const KanbanTicketCard = React.memo(({
   onEdit,
   onDelete,
   isOverlay = false,
+  dragDisabled = false,
 }: KanbanTicketCardProps) => {
   const {
     attributes,
@@ -73,7 +75,7 @@ export const KanbanTicketCard = React.memo(({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: ticket.id, disabled: isOverlay });
+  } = useSortable({ id: ticket.id, disabled: isOverlay || dragDisabled });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -89,7 +91,7 @@ export const KanbanTicketCard = React.memo(({
       style={style}
       {...attributes}
       {...listeners}
-      className={`group relative cursor-grab overflow-hidden border-border/50 py-3 px-3.5 gap-2 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
+      className={`group relative overflow-hidden border-border/50 py-3 px-3.5 gap-2 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${dragDisabled ? 'cursor-pointer' : 'cursor-grab'} ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
       onClick={(e) => {
         if (isDragging) return;
         if ((e.target as HTMLElement).closest('[data-action-btn]')) return;
