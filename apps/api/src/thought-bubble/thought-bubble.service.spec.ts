@@ -35,7 +35,7 @@ describe('ThoughtBubbleService', () => {
     (mockPrisma.thoughtBubble.findUnique as jest.Mock).mockResolvedValue({
       id: 'tb1',
       thoughtsBoardId: 'b1',
-    });
+    } as never);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -61,7 +61,7 @@ describe('ThoughtBubbleService', () => {
         width: 600,
         height: 500,
       };
-      (prisma.thoughtBubble.create as jest.Mock).mockResolvedValue(bubble);
+      (prisma.thoughtBubble.create as jest.Mock).mockResolvedValue(bubble as never);
 
       const result = await service.createThoughtBubble(
         'b1',
@@ -89,7 +89,7 @@ describe('ThoughtBubbleService', () => {
   describe('update operations', () => {
     it('updateThoughtBubble should update properties', async () => {
       const bubble = { id: 'tb1' };
-      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble);
+      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble as never);
 
       const result = await service.updateThoughtBubble(
         'tb1',
@@ -107,7 +107,7 @@ describe('ThoughtBubbleService', () => {
 
     it('updateThoughtBubblePosition should update position', async () => {
       const bubble = { id: 'tb1' };
-      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble);
+      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble as never);
 
       const result = await service.updateThoughtBubblePosition(
         'tb1',
@@ -125,7 +125,7 @@ describe('ThoughtBubbleService', () => {
 
     it('updateThoughtBubbleSize should update dimensions', async () => {
       const bubble = { id: 'tb1' };
-      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble);
+      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble as never);
 
       const result = await service.updateThoughtBubbleSize(
         'tb1',
@@ -172,7 +172,7 @@ describe('ThoughtBubbleService', () => {
     it('should delete multiple bubbles in a transaction and handle child fokeras', async () => {
       (prisma.thoughtBubble.findUnique as jest.Mock).mockResolvedValue({
         thoughtsBoardId: 'b1',
-      });
+      } as never);
       const result = await service.deleteThoughtBubbles(
         ['tb1', 'tb2'],
         true,
@@ -194,7 +194,7 @@ describe('ThoughtBubbleService', () => {
     it('should unlink fokeras if deleteFokeras is false in bulk delete', async () => {
       (prisma.thoughtBubble.findUnique as jest.Mock).mockResolvedValue({
         thoughtsBoardId: 'b1',
-      });
+      } as never);
       await service.deleteThoughtBubbles(['tb1'], false, 'u1');
       expect(prisma.fokera.updateMany).toHaveBeenCalledWith({
         where: { thoughtBubbleId: { in: ['tb1'] } },
