@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { GraphQLError } from 'graphql';
 import { PrismaService } from '../prisma.service.js';
 import { ThoughtBubble } from '@prisma/client';
 
@@ -49,7 +50,7 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new Error('Bubble not found');
+    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,
@@ -77,7 +78,7 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new Error('Bubble not found');
+    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,
@@ -104,7 +105,7 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new Error('Bubble not found');
+    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,
@@ -126,7 +127,7 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new Error('Bubble not found');
+    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,

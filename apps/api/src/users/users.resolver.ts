@@ -1,4 +1,5 @@
 import { Resolver, Query, Mutation, Args, ID } from '@nestjs/graphql';
+import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
 import { UsersService } from './users.service.js';
 import { User } from './entities/user.entity.js';
@@ -34,9 +35,7 @@ export class UsersResolver {
     @Session() session: UserSession,
   ) {
     if (updateUserInput.id !== session.user.id) {
-      throw new Error(
-        'Unauthorized: You can only update your own user profile',
-      );
+      throw new GraphQLError('Unauthorized: You can only update your own user profile', { extensions: { code: 'UNAUTHORIZED' } });
     }
     return this.usersService.updateUser({
       where: { id: updateUserInput.id },
@@ -51,9 +50,7 @@ export class UsersResolver {
     @Session() session: UserSession,
   ) {
     if (id !== session.user.id) {
-      throw new Error(
-        'Unauthorized: You can only delete your own user profile',
-      );
+      throw new GraphQLError('Unauthorized: You can only delete your own user profile', { extensions: { code: 'UNAUTHORIZED' } });
     }
     return this.usersService.deleteUser({ id });
   }

@@ -8,6 +8,7 @@ import {
   Parent,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
+import { GraphQLError } from 'graphql';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { ProjectsService } from './projects.service.js';
@@ -67,13 +68,13 @@ export class ProjectsResolver {
     });
 
     if (!project) {
-      throw new Error('Project not found');
+      throw new GraphQLError('Project not found', { extensions: { code: 'NOT_FOUND' } });
     }
 
     // Owner/Admin: full access. Member: only own projects.
     if (project.authorId !== session.user.id) {
       // TODO: check req.workspaceMember.role for admin/owner bypass
-      throw new Error('Unauthorized: You can only update your own projects');
+      throw new GraphQLError('Unauthorized: You can only update your own projects', { extensions: { code: 'UNAUTHORIZED' } });
     }
 
     return this.projectsService.updateProject({
@@ -92,8 +93,8 @@ export class ProjectsResolver {
       id: renameProjectInput.id,
     });
 
-    if (!project) throw new Error('Project not found');
-    if (project.authorId !== session.user.id) throw new Error('Unauthorized');
+    if (!project) throw new GraphQLError('Project not found', { extensions: { code: 'NOT_FOUND' } });
+    if (project.authorId !== session.user.id) throw new GraphQLError('Unauthorized', { extensions: { code: 'UNAUTHORIZED' } });
 
     return this.projectsService.updateProject({
       where: { id: renameProjectInput.id },
@@ -110,11 +111,11 @@ export class ProjectsResolver {
     const project = await this.projectsService.project({ id });
 
     if (!project) {
-      throw new Error('Project not found');
+      throw new GraphQLError('Project not found', { extensions: { code: 'NOT_FOUND' } });
     }
 
     if (project.authorId !== session.user.id) {
-      throw new Error('Unauthorized: You can only delete your own projects');
+      throw new GraphQLError('Unauthorized: You can only delete your own projects', { extensions: { code: 'UNAUTHORIZED' } });
     }
 
     return this.projectsService.deleteProject({ id });
@@ -127,8 +128,8 @@ export class ProjectsResolver {
     @Session() session: UserSession,
   ) {
     const project = await this.projectsService.project({ id }, true);
-    if (!project) throw new Error('Project not found');
-    if (project.authorId !== session.user.id) throw new Error('Unauthorized');
+    if (!project) throw new GraphQLError('Project not found', { extensions: { code: 'NOT_FOUND' } });
+    if (project.authorId !== session.user.id) throw new GraphQLError('Unauthorized', { extensions: { code: 'UNAUTHORIZED' } });
     return this.projectsService.restoreProject({ id });
   }
 
