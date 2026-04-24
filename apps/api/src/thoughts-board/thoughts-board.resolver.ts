@@ -87,7 +87,7 @@ export class ThoughtsBoardResolver {
       return this.thoughtsBoardService.getOrCreateBoard(projectId);
     }
 
-    throw new Error('Either projectId or shareToken must be provided');
+    throw new GraphQLError('Either projectId or shareToken must be provided', { extensions: { code: 'BAD_REQUEST' } });
   }
 
   @Query(() => ThoughtsBoard)

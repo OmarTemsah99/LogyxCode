@@ -1,4 +1,5 @@
 import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
@@ -40,7 +41,7 @@ export class FoldersResolver {
     });
 
     if (!project) {
-      throw new Error('Project not found');
+      throw new GraphQLError('Project not found', { extensions: { code: 'NOT_FOUND' } });
     }
 
     const member = await this.prisma.member.findFirst({
@@ -51,7 +52,7 @@ export class FoldersResolver {
     });
 
     if (!member) {
-      throw new Error('Unauthorized access to project folders');
+      throw new GraphQLError('Unauthorized access to project folders', { extensions: { code: 'UNAUTHORIZED' } });
     }
 
     return this.foldersService.folders({
@@ -80,11 +81,11 @@ export class FoldersResolver {
     });
 
     if (!folder) {
-      throw new Error('Folder not found');
+      throw new GraphQLError('Folder not found', { extensions: { code: 'NOT_FOUND' } });
     }
 
     if (folder.authorId !== session.user.id) {
-      throw new Error('Unauthorized: You can only update your own folders');
+      throw new GraphQLError('Unauthorized: You can only update your own folders', { extensions: { code: 'UNAUTHORIZED' } });
     }
 
     return this.foldersService.updateFolder({
@@ -103,8 +104,8 @@ export class FoldersResolver {
       id: renameFolderInput.id,
     });
 
-    if (!folder) throw new Error('Folder not found');
-    if (folder.authorId !== session.user.id) throw new Error('Unauthorized');
+    if (!folder) throw new GraphQLError('Folder not found', { extensions: { code: 'NOT_FOUND' } });
+    if (folder.authorId !== session.user.id) throw new GraphQLError('Unauthorized', { extensions: { code: 'UNAUTHORIZED' } });
 
     return this.foldersService.updateFolder({
       where: { id: renameFolderInput.id },
@@ -122,11 +123,11 @@ export class FoldersResolver {
     const folder = await this.foldersService.folder({ id });
 
     if (!folder) {
-      throw new Error('Folder not found');
+      throw new GraphQLError('Folder not found', { extensions: { code: 'NOT_FOUND' } });
     }
 
     if (folder.authorId !== session.user.id) {
-      throw new Error('Unauthorized: You can only delete your own folders');
+      throw new GraphQLError('Unauthorized: You can only delete your own folders', { extensions: { code: 'UNAUTHORIZED' } });
     }
 
     return this.foldersService.deleteFolder({ id });
@@ -146,7 +147,7 @@ export class FoldersResolver {
       },
     });
 
-    if (!folder) throw new Error('Folder not found');
+    if (!folder) throw new GraphQLError('Folder not found', { extensions: { code: 'NOT_FOUND' } });
 
     const member = await this.prisma.member.findFirst({
       where: {
@@ -156,7 +157,7 @@ export class FoldersResolver {
     });
 
     if (!member || (member.role !== 'admin' && member.role !== 'owner')) {
-      throw new Error('Unauthorized: Only admins can restore folders');
+      throw new GraphQLError('Unauthorized: Only admins can restore folders', { extensions: { code: 'UNAUTHORIZED' } });
     }
 
     return this.foldersService.restoreFolder({ id });
@@ -185,8 +186,8 @@ export class FoldersResolver {
     @Session() session: UserSession,
   ) {
     const folder = await this.foldersService.folder({ id });
-    if (!folder) throw new Error('Folder not found');
-    if (folder.authorId !== session.user.id) throw new Error('Unauthorized');
+    if (!folder) throw new GraphQLError('Folder not found', { extensions: { code: 'NOT_FOUND' } });
+    if (folder.authorId !== session.user.id) throw new GraphQLError('Unauthorized', { extensions: { code: 'UNAUTHORIZED' } });
 
     // Prevent moving a folder into itself or its own descendant
     if (parentId) {
@@ -195,7 +196,7 @@ export class FoldersResolver {
         parentId,
       );
       if (isDescendant || parentId === id)
-        throw new Error('Cannot move folder into itself');
+        throw new GraphQLError('Cannot move folder into itself', { extensions: { code: 'BAD_REQUEST' } });
     }
 
     return this.foldersService.updateFolder({

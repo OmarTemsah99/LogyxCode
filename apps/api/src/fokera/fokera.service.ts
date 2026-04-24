@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { GraphQLError } from 'graphql';
 import { PrismaService } from '../prisma.service.js';
 import { Fokera } from '@prisma/client';
 import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
@@ -58,7 +59,7 @@ export class FokeraService {
     actorId?: string,
   ): Promise<Fokera> {
     const focus = await this.prisma.fokera.findUnique({ where: { id } });
-    if (!focus) throw new Error('Fokera not found');
+    if (!focus) throw new GraphQLError('Fokera not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         focus.thoughtsBoardId,
@@ -84,7 +85,7 @@ export class FokeraService {
     actorId?: string,
   ): Promise<Fokera> {
     const focus = await this.prisma.fokera.findUnique({ where: { id } });
-    if (!focus) throw new Error('Fokera not found');
+    if (!focus) throw new GraphQLError('Fokera not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         focus.thoughtsBoardId,
@@ -112,7 +113,7 @@ export class FokeraService {
     thoughtBubbleId?: string | null,
   ): Promise<Fokera> {
     const focus = await this.prisma.fokera.findUnique({ where: { id } });
-    if (!focus) throw new Error('Fokera not found');
+    if (!focus) throw new GraphQLError('Fokera not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         focus.thoughtsBoardId,
@@ -137,7 +138,7 @@ export class FokeraService {
     actorId?: string,
   ): Promise<Fokera> {
     const focus = await this.prisma.fokera.findUnique({ where: { id } });
-    if (!focus) throw new Error('Fokera not found');
+    if (!focus) throw new GraphQLError('Fokera not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         focus.thoughtsBoardId,
@@ -157,7 +158,7 @@ export class FokeraService {
     actorId?: string,
   ): Promise<Fokera> {
     const focus = await this.prisma.fokera.findUnique({ where: { id } });
-    if (!focus) throw new Error('Fokera not found');
+    if (!focus) throw new GraphQLError('Fokera not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         focus.thoughtsBoardId,
@@ -177,7 +178,7 @@ export class FokeraService {
     thoughtBubbleId?: string,
   ): Promise<Fokera> {
     const focus = await this.prisma.fokera.findUnique({ where: { id } });
-    if (!focus) throw new Error('Fokera not found');
+    if (!focus) throw new GraphQLError('Fokera not found', { extensions: { code: 'NOT_FOUND' } });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         focus.thoughtsBoardId,

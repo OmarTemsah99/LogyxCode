@@ -55,3 +55,11 @@
 **Vulnerability**: The `UsersResolver` was annotated with the class-level `@AllowAnonymous()` decorator, exposing operations like `createUser` (mutation), `findAll` (querying all users), and `findOne` (querying any user by ID) to unauthenticated public access. Since user creation is already officially and securely handled by Better Auth REST routes, this endpoint acted as a backdoor allowing malicious actors to arbitrarily create fake users or dump the user list (information disclosure).
 **Learning**: Applying `@AllowAnonymous()` at the class level recursively disables `@UseGuards(AuthGuard)` protection for all methods inside the resolver unless explicitly overridden. Furthermore, authentication logic and user onboarding should have a single source of truth (Better Auth), and exposing a secondary GraphQL `createUser` endpoint without constraints is highly dangerous.
 **Prevention**: Never expose direct user creation or listing queries in GraphQL if authentication is managed externally (e.g., via Better Auth REST). Remove the backdoor `createUser` mutations entirely, delete their associated DTOs to reduce dead code, and ensure that read queries (`findAll`, `findOne`) are explicitly protected with `@UseGuards(AuthGuard)`.
+
+## 2026-04-23 — Prevent leaking internal server stack traces in GraphQL errors
+
+**Type**: pattern
+**File(s)**: apps/api/src/**/*.resolver.ts, apps/api/src/**/*.service.ts
+**Vulnerability**: Using `throw new Error(...)` inside GraphQL resolvers causes the Apollo Server to expose a full stack trace to the client, leaking internal details.
+**Learning**: Standard errors are not securely masked by Apollo Server when the `formatError` hook is not stripping them perfectly, and natively it's considered poor practice.
+**Prevention**: Always throw `throw new GraphQLError('Message', { extensions: { code: '...' } })` with appropriate error codes (`NOT_FOUND`, `UNAUTHORIZED`, `FORBIDDEN`, `BAD_REQUEST`) to ensure secure failing.

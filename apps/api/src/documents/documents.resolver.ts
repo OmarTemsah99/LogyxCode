@@ -84,7 +84,7 @@ export class DocumentsResolver {
   ) {
     const document = await this.documentsService.document({ sid });
     if (!document) {
-      throw new Error('Document not found');
+      throw new GraphQLError('Document not found', { extensions: { code: 'NOT_FOUND' } });
     }
     await this.assertCanAccessDocument(document.id, session.user.id);
     return document;
@@ -226,7 +226,7 @@ export class DocumentsResolver {
     });
 
     if (!document) {
-      throw new Error('Document not found');
+      throw new GraphQLError('Document not found', { extensions: { code: 'NOT_FOUND' } });
     }
 
     const member = await this.prisma.member.findFirst({
@@ -237,7 +237,7 @@ export class DocumentsResolver {
     });
 
     if (!member) {
-      throw new Error('Unauthorized: You are not a member of this workspace');
+      throw new GraphQLError('Unauthorized: You are not a member of this workspace', { extensions: { code: 'UNAUTHORIZED' } });
     }
 
     return document;
@@ -292,7 +292,7 @@ export class DocumentsResolver {
       sourceId,
       session.user.id,
     );
-    if (document.projectId !== projectId) throw new Error('Project mismatch');
+    if (document.projectId !== projectId) throw new GraphQLError('Project mismatch', { extensions: { code: 'BAD_REQUEST' } });
 
     await this.documentsService.syncDocumentLinks(
       sourceId,
