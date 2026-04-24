@@ -5,6 +5,7 @@ import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
 } from '@thallesp/nestjs-better-auth';
+import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('AuthResolver', () => {
@@ -24,6 +25,8 @@ describe('AuthResolver', () => {
       ],
     })
       .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(GqlThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
 
