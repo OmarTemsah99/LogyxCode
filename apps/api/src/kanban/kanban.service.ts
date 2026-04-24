@@ -246,12 +246,6 @@ export class KanbanService {
   ) {
     const { assigneeIds, ...restData } = data;
 
-    // To update assignees, we wipe the current ones and recreate if needed
-    // In Prisma, modifying a M-N with explicit join table `TicketAssignee` usually means deleting existing and creating new.
-    if (assigneeIds !== undefined) {
-      await this.prisma.ticketAssignee.deleteMany({ where: { ticketId: id } });
-    }
-
     const ticket = await this.prisma.kanbanTicket.update({
       where: { id },
       data: {
@@ -262,9 +256,12 @@ export class KanbanService {
             : restData.status
               ? null
               : undefined,
+        // PERF: Batch sequential assignee deletion and recreation into a single Prisma update transaction.
+        // Removes 1 DB roundtrip and ensures transactional consistency if the update fails.
         assignees:
-          assigneeIds && assigneeIds.length > 0
+          assigneeIds !== undefined
             ? {
+                deleteMany: {},
                 create: assigneeIds.map((userId) => ({ userId })),
               }
             : undefined,
