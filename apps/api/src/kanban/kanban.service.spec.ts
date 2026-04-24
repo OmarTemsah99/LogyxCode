@@ -95,7 +95,7 @@ describe('KanbanService', () => {
   });
 
   describe('updateTicket', () => {
-    it('should wipe assignees if provided, and update ticket', async () => {
+    it('should update assignees via nested mutation if provided, and update ticket', async () => {
       const ticket = {
         id: 't1',
         title: 'Updated',
@@ -111,12 +111,15 @@ describe('KanbanService', () => {
         'u1',
       );
       expect(result).toEqual(ticket);
-      expect(prisma.ticketAssignee.deleteMany).toHaveBeenCalledWith({
-        where: { ticketId: 't1' },
-      });
       expect(prisma.kanbanTicket.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 't1' },
+          data: expect.objectContaining({
+            assignees: {
+              deleteMany: {},
+              create: [{ userId: 'u2' }],
+            },
+          }),
         }),
       );
     });
