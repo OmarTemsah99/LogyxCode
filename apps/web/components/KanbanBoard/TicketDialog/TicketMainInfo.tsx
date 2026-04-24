@@ -316,6 +316,8 @@ export function TicketMainInfo({
                     variant="ghost"
                     size="icon"
                     type="button"
+                    title="Remove assignee"
+                    aria-label="Remove assignee"
                     className="size-6 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
                     onClick={() =>
                       setValue(
@@ -325,7 +327,7 @@ export function TicketMainInfo({
                       )
                     }
                   >
-                    <X className="size-3" />
+                    <X className="size-3" aria-hidden="true" />
                   </Button>
                 </div>
               ))}
