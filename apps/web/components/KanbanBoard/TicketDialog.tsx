@@ -158,7 +158,7 @@ export const TicketDialog = ({
 
   // ── Mutations ─────────────────────────────────────────────────────────
 
-  const [addComment] = useMutation(AddTicketCommentDocument, {
+  const [addComment, { loading: isAddingComment }] = useMutation(AddTicketCommentDocument, {
     onCompleted: () => {
       setCommentText('');
       refetch();
@@ -479,6 +479,7 @@ export const TicketDialog = ({
                         onDeleteComment={(id) =>
                           deleteComment({ variables: { id } })
                         }
+                        isAddingComment={isAddingComment}
                       />
                     )}
                   </form>

@@ -12,3 +12,10 @@
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
 **Learning**: Elements that rely on `group-hover:opacity-100` for visibility are completely inaccessible to keyboard-only users. By applying `focus-within:opacity-100` to the parent and `focus-visible:ring-2 focus-visible:outline-none` to the child, we ensure the elements appear when focused via keyboard.
 **Action**: Whenever using hover-only visibility utilities (e.g. `opacity-0 group-hover:opacity-100`), ensure keyboard accessibility by appending `focus-within:opacity-100` on the parent and `focus-visible:ring-2 focus-visible:outline-none` on the interactive child elements.
+
+## 2024-04-23 - Add loading state to async comment addition
+
+**Type**: pattern
+**File(s)**: apps/web/components/KanbanBoard/TicketDialog.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx
+**Learning**: Mutational state components that do not currently report an \`isPending\` equivalent loading state should do so. Utilizing standard \`Loader2\` + disabling elements when performing async operations ensures good UX.
+**Action**: Expose the loading state out of \`useMutation\` or generic asynchronous requests, pass the flag down as a prop if necessary to child form components, and conditionally insert spinners and \`disabled\` properties.

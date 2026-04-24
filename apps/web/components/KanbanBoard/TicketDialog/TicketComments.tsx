@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, Loader2 } from 'lucide-react';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -37,6 +37,8 @@ interface TicketCommentsProps {
   onAddComment: () => void;
   /** Callback to delete a comment by ID */
   onDeleteComment: (id: string) => void;
+  /** Whether a comment is currently being added */
+  isAddingComment?: boolean;
 }
 
 /**
@@ -51,6 +53,7 @@ export function TicketComments({
   currentUserId,
   onAddComment,
   onDeleteComment,
+  isAddingComment,
 }: TicketCommentsProps) {
   return (
     <div className="space-y-5">
@@ -119,15 +122,17 @@ export function TicketComments({
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onAddComment();
           }}
           className="bg-background/50 border-primary/10 min-h-[80px] focus:border-primary/30 resize-none text-sm"
+          disabled={isAddingComment}
         />
         <div className="flex justify-end">
           <Button
             onClick={onAddComment}
-            disabled={!commentText.trim()}
+            disabled={!commentText.trim() || isAddingComment}
             size="sm"
-            className="bg-primary hover:bg-primary/90 text-white text-xs h-8"
+            className="bg-primary hover:bg-primary/90 text-white text-xs h-8 gap-2"
           >
-            Post Comment
+            {isAddingComment && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+            {isAddingComment ? 'Posting...' : 'Post Comment'}
           </Button>
         </div>
       </div>
