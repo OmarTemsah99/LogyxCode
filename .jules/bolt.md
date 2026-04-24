@@ -18,6 +18,7 @@
 **File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
 **Learning**: In NestJS GraphQL, if a service query uses Prisma `include` to eagerly load relations, those relations are sent in the payload. However, if the client requests those relations, the `@ResolveField` handlers will execute _anyway_ (unless explicitly coded to return early if the data exists). This causes N+1 queries _and_ massive payload overfetching if the client didn't even ask for the relations.
 **Action**: Do not use Prisma `include` in service-level queries for heavy relational fields (like `fokeras`, `bubbles`, `content`) if they are exposed via GraphQL `@ResolveField`, unless the service logic specifically requires them for its own internal operations. Let the resolvers handle the fetching dynamically.
+
 ## 2024-05-18 — Use `select` over `include` when fetching relationships to avoid overfetching
 
 **Type**: bottleneck

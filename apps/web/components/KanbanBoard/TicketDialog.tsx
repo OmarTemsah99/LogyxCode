@@ -158,13 +158,16 @@ export const TicketDialog = ({
 
   // ── Mutations ─────────────────────────────────────────────────────────
 
-  const [addComment, { loading: isAddingComment }] = useMutation(AddTicketCommentDocument, {
-    onCompleted: () => {
-      setCommentText('');
-      refetch();
-      toast.success('Comment added');
+  const [addComment, { loading: isAddingComment }] = useMutation(
+    AddTicketCommentDocument,
+    {
+      onCompleted: () => {
+        setCommentText('');
+        refetch();
+        toast.success('Comment added');
+      },
     },
-  });
+  );
 
   const [deleteComment] = useMutation(DeleteTicketCommentDocument, {
     onCompleted: () => {

@@ -54,11 +54,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
 import { useSession } from '@/lib/auth-client';
 import {
@@ -424,10 +420,13 @@ export const KanbanBoard = ({
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    if (isFilterActive) return;
-    setActiveId(event.active.id as string);
-  }, [isFilterActive]);
+  const handleDragStart = useCallback(
+    (event: DragStartEvent) => {
+      if (isFilterActive) return;
+      setActiveId(event.active.id as string);
+    },
+    [isFilterActive],
+  );
 
   const handleDragOver = useCallback(
     (event: DragOverEvent) => {
@@ -718,7 +717,9 @@ export const KanbanBoard = ({
                         <Badge variant="secondary" className="rounded-full">
                           {member.ticketCount}
                         </Badge>
-                        {isSelected && <Check className="size-4 text-primary" />}
+                        {isSelected && (
+                          <Check className="size-4 text-primary" />
+                        )}
                       </CommandItem>
                     );
                   })}
