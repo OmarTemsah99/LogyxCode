@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { IoLogoGithub, IoLogoGoogle } from 'react-icons/io5';
+import { Loader2 } from 'lucide-react';
 
 export function LoginForm({
   className,
@@ -110,7 +111,14 @@ export function LoginForm({
               {error && <p className="text-sm text-destructive">{error}</p>}
               <Field>
                 <Button type="submit" disabled={loading}>
-                  {loading ? 'Logging in...' : 'Login'}
+                  {loading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      Logging in...
+                    </>
+                  ) : (
+                    'Login'
+                  )}
                 </Button>
                 <div className="grid grid-cols-2 gap-4">
                   <Button
@@ -123,7 +131,7 @@ export function LoginForm({
                       });
                     }}
                   >
-                    <IoLogoGithub />
+                    <IoLogoGithub aria-hidden="true" />
                     GitHub
                   </Button>
                   <Button
@@ -136,7 +144,7 @@ export function LoginForm({
                       });
                     }}
                   >
-                    <IoLogoGoogle />
+                    <IoLogoGoogle aria-hidden="true" />
                     Google
                   </Button>
                 </div>
