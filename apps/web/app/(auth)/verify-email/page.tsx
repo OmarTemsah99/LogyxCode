@@ -8,13 +8,25 @@ import { graphql } from '@/src/gql';
 import { toast } from 'sonner';
 import { authClient } from '@/lib/auth-client';
 
+import { Suspense } from 'react';
+
 const RESEND_VERIFICATION_MUTATION = graphql(`
   mutation ResendVerificationEmailPage {
     resendVerificationEmail
   }
 `);
 
-export default function VerifyEmailPage() {
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Loader2, Mail } from 'lucide-react';
+
+function VerifyEmailContent() {
   const { data: session, isPending } = useSession();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -49,7 +61,10 @@ export default function VerifyEmailPage() {
             `${callbackURL}${callbackURL.includes('?') ? '&' : '?'}verified=true`,
           );
         } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : 'Verification failed. The link may have expired.';
+          const message =
+            err instanceof Error
+              ? err.message
+              : 'Verification failed. The link may have expired.';
           toast.error(message);
           setVerifying(false);
         }
@@ -74,7 +89,10 @@ export default function VerifyEmailPage() {
       toast.success('Verification email sent!');
       setCountdown(60);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to send verification email. Try again later.';
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Failed to send verification email. Try again later.';
       toast.error(message);
     }
   };
@@ -83,7 +101,7 @@ export default function VerifyEmailPage() {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="text-muted-foreground">
             {verifying ? 'Verifying your email...' : 'Loading...'}
           </p>
@@ -94,32 +112,57 @@ export default function VerifyEmailPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-md space-y-8 text-center bg-card p-8 rounded-xl border shadow-sm">
-        <div>
-          <h2 className="mt-6 text-3xl font-bold tracking-tight">
+      <Card className="w-full max-w-md shadow-sm">
+        <CardHeader className="text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+            <Mail className="h-6 w-6 text-primary" />
+          </div>
+          <CardTitle className="text-3xl font-bold tracking-tight">
             Verify your email
-          </h2>
-          <p className="mt-4 text-muted-foreground">
+          </CardTitle>
+          <CardDescription className="mt-4 text-muted-foreground">
             {error === 'expired'
               ? 'This link has expired. Request a new one.'
               : `Check your inbox — we sent a verification link to ${session.user.email}.`}
-          </p>
-        </div>
+          </CardDescription>
+        </CardHeader>
 
-        <div className="pt-4">
-          <button
+        <CardContent className="space-y-4">
+          <Button
             onClick={handleResend}
             disabled={countdown > 0 || loading}
-            className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full"
           >
-            {loading
-              ? 'Sending...'
-              : countdown > 0
-                ? `Resend in ${countdown}s`
-                : 'Resend email'}
-          </button>
-        </div>
-      </div>
+            {loading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Sending...
+              </>
+            ) : countdown > 0 ? (
+              `Resend in ${countdown}s`
+            ) : (
+              'Resend email'
+            )}
+          </Button>
+          <div className="text-center">
+            <Button
+              variant="link"
+              onClick={() => router.push('/login')}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              Back to login
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
+    <Suspense fallback={null}>
+      <VerifyEmailContent />
+    </Suspense>
   );
 }
