@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { IoLogoGithub, IoLogoGoogle } from 'react-icons/io5';
 import { Eye, EyeOff } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 export function SignupForm({
   className,
@@ -121,7 +122,9 @@ export function SignupForm({
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-none"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -134,7 +137,17 @@ export function SignupForm({
               {error && <p className="text-sm text-destructive">{error}</p>}
               <Field>
                 <Button type="submit" disabled={loading}>
-                  {loading ? 'Creating account...' : 'Sign up'}
+                  {loading ? (
+                    <>
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      Creating account...
+                    </>
+                  ) : (
+                    'Sign up'
+                  )}
                 </Button>
                 <div className="grid grid-cols-2 gap-4">
                   <Button
@@ -147,7 +160,7 @@ export function SignupForm({
                       });
                     }}
                   >
-                    <IoLogoGithub />
+                    <IoLogoGithub aria-hidden="true" />
                     GitHub
                   </Button>
                   <Button
@@ -160,7 +173,7 @@ export function SignupForm({
                       });
                     }}
                   >
-                    <IoLogoGoogle />
+                    <IoLogoGoogle aria-hidden="true" />
                     Google
                   </Button>
                 </div>
