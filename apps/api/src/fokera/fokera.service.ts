@@ -257,9 +257,12 @@ export class FokeraService {
         select: { userId: true },
       });
 
-      const recipientIds = members
-        .map((m) => m.userId)
-        .filter((userId) => userId !== actorId);
+      const recipientIds: string[] = [];
+      for (const m of members) {
+        if (m.userId !== actorId) {
+          recipientIds.push(m.userId);
+        }
+      }
 
       await this.notificationService.createNotifications(
         {
