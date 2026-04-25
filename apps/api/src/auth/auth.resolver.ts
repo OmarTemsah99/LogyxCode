@@ -3,6 +3,7 @@ import { UseGuards } from '@nestjs/common';
 import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { WsAuthService } from './ws-auth.service.js';
+import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 
 @ObjectType()
 class CurrentUser {
@@ -28,7 +29,7 @@ export class AuthResolver {
    * Authentication is handled via Better Auth REST endpoints (/api/auth/*).
    * This resolver provides a way to query user info via GraphQL.
    */
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, GqlThrottlerGuard)
   @Query(() => CurrentUser, {
     description: 'Get the current authenticated user',
   })
@@ -42,7 +43,7 @@ export class AuthResolver {
     };
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, GqlThrottlerGuard)
   @Mutation(() => String, {
     description:
       'Generate a short-lived one-time token for WebSocket authentication',

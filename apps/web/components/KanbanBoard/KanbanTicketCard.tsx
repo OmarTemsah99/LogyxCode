@@ -60,162 +60,167 @@ function getInitials(name?: string | null): string {
     .slice(0, 2);
 }
 
-export const KanbanTicketCard = React.memo(({
-  ticket,
-  onClick,
-  onEdit,
-  onDelete,
-  isOverlay = false,
-  dragDisabled = false,
-}: KanbanTicketCardProps) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: ticket.id, disabled: isOverlay || dragDisabled });
+export const KanbanTicketCard = React.memo(
+  ({
+    ticket,
+    onClick,
+    onEdit,
+    onDelete,
+    isOverlay = false,
+    dragDisabled = false,
+  }: KanbanTicketCardProps) => {
+    const {
+      attributes,
+      listeners,
+      setNodeRef,
+      transform,
+      transition,
+      isDragging,
+    } = useSortable({ id: ticket.id, disabled: isOverlay || dragDisabled });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
+    const style = {
+      transform: CSS.Transform.toString(transform),
+      transition,
+    };
 
-  const priority = ticket.priority?.toLowerCase() ?? 'medium';
-  const priorityColor = getPriorityColor(priority);
+    const priority = ticket.priority?.toLowerCase() ?? 'medium';
+    const priorityColor = getPriorityColor(priority);
 
-  return (
-    <Card
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      className={`group relative overflow-hidden border-border/50 py-3 px-3.5 gap-2 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${dragDisabled ? 'cursor-pointer' : 'cursor-grab'} ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
-      onClick={(e) => {
-        if (isDragging) return;
-        if ((e.target as HTMLElement).closest('[data-action-btn]')) return;
-        onClick?.(ticket.id);
-      }}
-    >
-      {/* Priority bar */}
-      <div
-        className={`absolute top-0 left-0 right-0 h-[3px] rounded-t-xl ${priority === 'urgent' ? 'animate-pulse' : ''}`}
-        style={{ background: priorityColor }}
-      />
+    return (
+      <Card
+        ref={setNodeRef}
+        style={style}
+        {...attributes}
+        {...listeners}
+        className={`group relative overflow-hidden border-border/50 py-3 px-3.5 gap-2 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${dragDisabled ? 'cursor-pointer' : 'cursor-grab'} ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}
+        onClick={(e) => {
+          if (isDragging) return;
+          if ((e.target as HTMLElement).closest('[data-action-btn]')) return;
+          onClick?.(ticket.id);
+        }}
+      >
+        {/* Priority bar */}
+        <div
+          className={`absolute top-0 left-0 right-0 h-[3px] rounded-t-xl ${priority === 'urgent' ? 'animate-pulse' : ''}`}
+          style={{ background: priorityColor }}
+        />
 
-      {/* Title */}
-      <p className="text-[13px] font-semibold leading-snug text-foreground line-clamp-2">
-        {ticket.title}
-      </p>
+        {/* Title */}
+        <p className="text-[13px] font-semibold leading-snug text-foreground line-clamp-2">
+          {ticket.title}
+        </p>
 
-      {/* Meta row */}
-      <div className="flex flex-col gap-2.5 mt-1">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {ticket.status === 'COMPLETED' ? (
-              <Badge
-                variant="secondary"
-                className="text-[11px] px-1.5 py-0 gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-              >
-                DONE
-              </Badge>
-            ) : (
-              ticket.dueDate && (
+        {/* Meta row */}
+        <div className="flex flex-col gap-2.5 mt-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {ticket.status === 'COMPLETED' ? (
                 <Badge
-                  variant={
-                    isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'
-                  }
-                  className="text-[11px] px-1.5 py-0 gap-1"
+                  variant="secondary"
+                  className="text-[11px] px-1.5 py-0 gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
                 >
-                  <Calendar className="size-2.5" />
-                  {formatDueDate(ticket.dueDate)}
+                  DONE
                 </Badge>
-              )
-            )}
-
-            {/* Grouped meta badges */}
-            {(ticket.commentCount > 0 || ticket.attachmentCount > 0) && (
-              <div className="flex items-center gap-1.5">
-                {ticket.commentCount > 0 && (
+              ) : (
+                ticket.dueDate && (
                   <Badge
-                    variant="ghost"
-                    className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
+                    variant={
+                      isOverdue(ticket.dueDate) ? 'destructive' : 'secondary'
+                    }
+                    className="text-[11px] px-1.5 py-0 gap-1"
                   >
-                    <MessageSquare className="size-3" />
-                    {ticket.commentCount}
+                    <Calendar className="size-2.5" />
+                    {formatDueDate(ticket.dueDate)}
                   </Badge>
-                )}
-                {ticket.attachmentCount > 0 && (
-                  <Badge
-                    variant="ghost"
-                    className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
-                  >
-                    <Paperclip className="size-3" />
-                    {ticket.attachmentCount}
-                  </Badge>
-                )}
-              </div>
-            )}
-          </div>
+                )
+              )}
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {!isOverlay && (
-              <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 transition-opacity">
-                {onEdit && (
-                  <button
-                    data-action-btn
-                    aria-label="Edit ticket"
-                    className="hover:text-primary focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEdit(ticket.id);
-                    }}
-                  >
-                    <Pencil className="size-3" aria-hidden="true" />
-                  </button>
-                )}
-                {onDelete && (
-                  <button
-                    data-action-btn
-                    aria-label="Delete ticket"
-                    className="hover:text-destructive focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(ticket.id);
-                    }}
-                  >
-                    <Trash2 className="size-3" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            )}
-            {ticket.assignees && ticket.assignees.length > 0 && (
-              <AvatarGroup className="-space-x-1.5 items-center" data-size="sm">
-                {ticket.assignees.slice(0, 3).map((assignee) => (
-                  <Avatar
-                    key={assignee.id}
-                    size="sm"
-                    className="ring-1 ring-black/5 dark:ring-white/10 z-10 hover:z-20 transition-all shrink-0"
-                  >
-                    <AvatarImage src={assignee.image || undefined} />
-                    <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
-                      {getInitials(assignee.name)}
-                    </AvatarFallback>
-                  </Avatar>
-                ))}
-                {ticket.assignees.length > 3 && (
-                  <AvatarGroupCount className="size-[22px] text-[9px] ring-1 ring-black/5 dark:ring-white/10 z-10 shrink-0">
-                    +{ticket.assignees.length - 3}
-                  </AvatarGroupCount>
-                )}
-              </AvatarGroup>
-            )}
+              {/* Grouped meta badges */}
+              {(ticket.commentCount > 0 || ticket.attachmentCount > 0) && (
+                <div className="flex items-center gap-1.5">
+                  {ticket.commentCount > 0 && (
+                    <Badge
+                      variant="ghost"
+                      className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
+                    >
+                      <MessageSquare className="size-3" />
+                      {ticket.commentCount}
+                    </Badge>
+                  )}
+                  {ticket.attachmentCount > 0 && (
+                    <Badge
+                      variant="ghost"
+                      className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
+                    >
+                      <Paperclip className="size-3" />
+                      {ticket.attachmentCount}
+                    </Badge>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isOverlay && (
+                <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 transition-opacity">
+                  {onEdit && (
+                    <button
+                      data-action-btn
+                      aria-label="Edit ticket"
+                      className="hover:text-primary focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEdit(ticket.id);
+                      }}
+                    >
+                      <Pencil className="size-3" aria-hidden="true" />
+                    </button>
+                  )}
+                  {onDelete && (
+                    <button
+                      data-action-btn
+                      aria-label="Delete ticket"
+                      className="hover:text-destructive focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(ticket.id);
+                      }}
+                    >
+                      <Trash2 className="size-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {ticket.assignees && ticket.assignees.length > 0 && (
+                <AvatarGroup
+                  className="-space-x-1.5 items-center"
+                  data-size="sm"
+                >
+                  {ticket.assignees.slice(0, 3).map((assignee) => (
+                    <Avatar
+                      key={assignee.id}
+                      size="sm"
+                      className="ring-1 ring-black/5 dark:ring-white/10 z-10 hover:z-20 transition-all shrink-0"
+                    >
+                      <AvatarImage src={assignee.image || undefined} />
+                      <AvatarFallback className="text-[9px] font-medium bg-muted text-muted-foreground border-border/50">
+                        {getInitials(assignee.name)}
+                      </AvatarFallback>
+                    </Avatar>
+                  ))}
+                  {ticket.assignees.length > 3 && (
+                    <AvatarGroupCount className="size-[22px] text-[9px] ring-1 ring-black/5 dark:ring-white/10 z-10 shrink-0">
+                      +{ticket.assignees.length - 3}
+                    </AvatarGroupCount>
+                  )}
+                </AvatarGroup>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </Card>
-  );
-});
+      </Card>
+    );
+  },
+);
 
 KanbanTicketCard.displayName = 'KanbanTicketCard';

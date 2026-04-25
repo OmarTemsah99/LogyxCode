@@ -59,7 +59,7 @@
 ## 2026-04-23 — Prevent leaking internal server stack traces in GraphQL errors
 
 **Type**: pattern
-**File(s)**: apps/api/src/**/*.resolver.ts, apps/api/src/**/*.service.ts
+**File(s)**: apps/api/src/**/\*.resolver.ts, apps/api/src/**/\*.service.ts
 **Vulnerability**: Using `throw new Error(...)` inside GraphQL resolvers causes the Apollo Server to expose a full stack trace to the client, leaking internal details.
 **Learning**: Standard errors are not securely masked by Apollo Server when the `formatError` hook is not stripping them perfectly, and natively it's considered poor practice.
 **Prevention**: Always throw `throw new GraphQLError('Message', { extensions: { code: '...' } })` with appropriate error codes (`NOT_FOUND`, `UNAUTHORIZED`, `FORBIDDEN`, `BAD_REQUEST`) to ensure secure failing.

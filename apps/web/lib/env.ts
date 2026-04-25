@@ -18,11 +18,6 @@ export function getApiUrl(): string {
   // Remove trailing slashes to prevent double slashes in concatenated URLs
   const cleanUrl = apiUrl.replace(/\/$/, '');
 
-  if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
-    // Helpful log for hybrid development
-    console.log(`[Env] Connecting to API: ${cleanUrl}`);
-  }
-
   return cleanUrl;
 }
 

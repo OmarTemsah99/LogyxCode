@@ -1,4 +1,5 @@
 # Palette Journal
+
 ## 2024-05-18 — Add ARIA label to mobile menu button
 
 **Type**: pattern

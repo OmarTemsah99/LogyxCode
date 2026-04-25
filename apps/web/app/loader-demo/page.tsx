@@ -21,7 +21,6 @@ export default function LoaderDemo() {
   };
 
   const handleDone = () => {
-    console.log('Loader animation and fade-out finished.');
     setMode('none');
   };
 

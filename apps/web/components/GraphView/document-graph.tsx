@@ -39,7 +39,7 @@ interface DocumentGraphViewProps {
  *
  * @component
  * @example
- * <DocumentGraphView projectId="123" onSelectDocument={(id) => console.log(id)} />
+ * <DocumentGraphView projectId="123" onSelectDocument={(id) => {}} />
  */
 export default function DocumentGraphView({
   projectId,
