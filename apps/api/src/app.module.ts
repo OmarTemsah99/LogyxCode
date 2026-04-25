@@ -27,6 +27,7 @@ import { ThoughtBubbleModule } from './thought-bubble/thought-bubble.module.js';
 import { KanbanModule } from './kanban/kanban.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { HealthCheckController } from './health-check.controller.js';
+import { MailModule } from './mail/mail.module.js';
 
 @Module({
   imports: [
@@ -97,6 +98,7 @@ import { HealthCheckController } from './health-check.controller.js';
     ThoughtBubbleModule,
     KanbanModule,
     NotificationsModule,
+    MailModule,
   ],
   controllers: [HealthCheckController],
   providers: [AppService, AppResolver],

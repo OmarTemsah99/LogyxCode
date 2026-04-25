@@ -7,6 +7,7 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import * as dotenv from 'dotenv';
 import { pubSub } from '../pubsub.js';
 import { Logger } from '@nestjs/common';
+import { MailService } from '../mail/mail.service.js';
 
 dotenv.config();
 
@@ -32,7 +33,7 @@ function getAuthPrismaClient() {
   let dbUrl: URL;
   try {
     dbUrl = new URL(databaseUrl);
-  } catch (error) {
+  } catch {
     Logger.error('Invalid DATABASE_URL environment variable', 'AuthLib');
     throw new Error(
       'Configuration Error: Database connection string is malformed',
@@ -78,6 +79,7 @@ const effectivePrisma = getAuthPrismaClient();
 // ---------------------------------------------------------------------------
 
 const isProd = process.env.NODE_ENV === 'production';
+const mailService = new MailService();
 
 export const auth = betterAuth({
   database: prismaAdapter(effectivePrisma, {
@@ -99,6 +101,42 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
+    requireEmailVerification: false,
+    sendResetPassword: async ({ user, url }) => {
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
+      // Better Auth sends url as http://server/api/auth/reset-password/TOKEN
+      // We want http://frontend/reset-password?token=TOKEN
+      const urlObj = new URL(url);
+      const token = urlObj.pathname.split('/').pop();
+      const resetUrl = new URL(`${frontendUrl}/reset-password`);
+      if (token) resetUrl.searchParams.set('token', token);
+
+      // Preserve other query params like callbackURL if they exist
+      urlObj.searchParams.forEach((value, key) => {
+        resetUrl.searchParams.set(key, value);
+      });
+
+      await mailService.sendPasswordResetEmail(user.email, resetUrl.toString());
+    },
+  },
+
+  emailVerification: {
+    sendOnSignUp: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
+      // Better Auth sends url as http://server/api/auth/verify-email/TOKEN
+      const urlObj = new URL(url);
+      const token = urlObj.pathname.split('/').pop();
+      const verifyUrl = new URL(`${frontendUrl}/verify-email`);
+      if (token) verifyUrl.searchParams.set('token', token);
+
+      urlObj.searchParams.forEach((value, key) => {
+        verifyUrl.searchParams.set(key, value);
+      });
+
+      await mailService.sendVerificationEmail(user.email, verifyUrl.toString());
+    },
+    expiresIn: 3600, // 1 hour
   },
 
   account: {
@@ -144,6 +182,15 @@ export const auth = betterAuth({
     // @ts-expect-error Better Auth plugin databaseHooks are not strongly typed for organizations yet
     invitation: {
       create: {
+        before: async (invitation: any) => {
+          const user = await effectivePrisma.user.findUnique({
+            where: { id: invitation.inviterId },
+            select: { emailVerified: true },
+          });
+          if (!user?.emailVerified) {
+            throw new Error('EMAIL_NOT_VERIFIED');
+          }
+        },
         after: async (invitation: any) => {
           let actorName = 'Someone';
           if (invitation.inviterId) {
@@ -177,6 +224,19 @@ export const auth = betterAuth({
                 read: false,
               },
             });
+          }
+        },
+      },
+    },
+    member: {
+      create: {
+        before: async (member: any) => {
+          const user = await effectivePrisma.user.findUnique({
+            where: { id: member.userId },
+            select: { emailVerified: true },
+          });
+          if (!user?.emailVerified) {
+            throw new Error('EMAIL_NOT_VERIFIED');
           }
         },
       },

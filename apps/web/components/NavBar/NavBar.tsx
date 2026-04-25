@@ -18,6 +18,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useRouter } from 'next/navigation';
+import { VerificationNotice } from '../auth/verification-notice';
+import { AlertTriangle } from 'lucide-react';
 
 const NavBar = () => {
   const { data: session } = useSession();
@@ -90,15 +92,22 @@ const NavBar = () => {
                   <>
                     <DropdownMenuLabel>
                       <div className="flex items-center gap-2">
-                        <Avatar className="h-8 w-8">
-                          <AvatarImage
-                            src={session?.user?.image || ''}
-                            alt={session?.user?.name || ''}
-                          />
-                          <AvatarFallback>
-                            {session?.user?.name?.[0] || 'U'}
-                          </AvatarFallback>
-                        </Avatar>
+                        <div className="relative">
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage
+                              src={session?.user?.image || ''}
+                              alt={session?.user?.name || ''}
+                            />
+                            <AvatarFallback>
+                              {session?.user?.name?.[0] || 'U'}
+                            </AvatarFallback>
+                          </Avatar>
+                          {session?.user && !session.user.emailVerified && (
+                            <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-background flex items-center justify-center">
+                              <AlertTriangle className="h-2 w-2 text-black" />
+                            </div>
+                          )}
+                        </div>
                         <div className="flex flex-col">
                           <span className="truncate max-w-30">
                             {session?.user?.name}
@@ -109,6 +118,11 @@ const NavBar = () => {
                         </div>
                       </div>
                     </DropdownMenuLabel>
+                    {session?.user && !session.user.emailVerified && (
+                      <div className="px-2 py-1.5">
+                        <VerificationNotice email={session.user.email} />
+                      </div>
+                    )}
                     <DropdownMenuSeparator />
                   </>
                 )}

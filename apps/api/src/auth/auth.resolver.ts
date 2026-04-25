@@ -1,6 +1,19 @@
-import { Query, Resolver, ObjectType, Field, Mutation } from '@nestjs/graphql';
+import {
+  Query,
+  Resolver,
+  ObjectType,
+  Field,
+  Mutation,
+  Args,
+} from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Throttle } from '@nestjs/throttler';
+import { auth } from '../lib/auth.js';
+import {
+  AuthGuard,
+  Session,
+  AllowAnonymous,
+} from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { WsAuthService } from './ws-auth.service.js';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
@@ -50,5 +63,42 @@ export class AuthResolver {
   })
   async generateWsToken(@Session() session: UserSession): Promise<string> {
     return this.wsAuthService.generateToken(session);
+  }
+
+  @Mutation(() => Boolean)
+  @UseGuards(AuthGuard)
+  @Throttle({ default: { limit: 3, ttl: 3600000 } })
+  async resendVerificationEmail(
+    @Session() session: UserSession,
+  ): Promise<boolean> {
+    await auth.api.sendVerificationEmail({
+      body: { email: session.user.email },
+    });
+    return true;
+  }
+
+  @AllowAnonymous()
+  @Mutation(() => Boolean)
+  @Throttle({ default: { limit: 5, ttl: 3600000 } })
+  async forgotPassword(@Args('email') email: string): Promise<boolean> {
+    await auth.api.requestPasswordReset({
+      body: {
+        email,
+        redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password`,
+      },
+    });
+    return true; // always return true to avoid email enumeration
+  }
+
+  @AllowAnonymous()
+  @Mutation(() => Boolean)
+  async resetPassword(
+    @Args('token') token: string,
+    @Args('newPassword') newPassword: string,
+  ): Promise<boolean> {
+    await auth.api.resetPassword({
+      body: { token, newPassword },
+    });
+    return true;
   }
 }

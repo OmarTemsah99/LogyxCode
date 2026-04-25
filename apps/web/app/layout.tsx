@@ -34,6 +34,8 @@ import { Toaster } from '@/components/ui/sonner';
 import { NotificationListener } from '@/components/NotificationListener';
 import { SettingsProvider } from '@/components/providers/settings-provider';
 
+import { VerifiedToast } from '@/components/auth/verified-toast';
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -52,8 +54,10 @@ export default function RootLayout({
                 disableTransitionOnChange
               >
                 <TooltipProvider>
+
                   <NotificationListener />
                   {children}
+                  <VerifiedToast />
                   <Toaster />
                 </TooltipProvider>
               </ThemeProvider>
