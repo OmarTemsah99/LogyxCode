@@ -4,14 +4,28 @@ import * as process from 'process';
 
 @Injectable()
 export class MailService {
-  private resend: Resend;
+  private resend: Resend | null = null;
   private readonly logger = new Logger(MailService.name);
 
   constructor() {
-    this.resend = new Resend(process.env.RESEND_API_KEY);
+    const apiKey = process.env.RESEND_API_KEY;
+    if (apiKey) {
+      this.resend = new Resend(apiKey);
+    } else {
+      this.logger.warn(
+        'RESEND_API_KEY is not defined. Email sending will be disabled.',
+      );
+    }
   }
 
   async sendVerificationEmail(to: string, url: string): Promise<void> {
+    if (!this.resend) {
+      this.logger.warn(
+        `Email sending disabled. Verification Link for ${to}: ${url}`,
+      );
+      return;
+    }
+
     try {
       const from =
         process.env.NODE_ENV === 'production'
@@ -33,6 +47,13 @@ export class MailService {
   }
 
   async sendPasswordResetEmail(to: string, url: string): Promise<void> {
+    if (!this.resend) {
+      this.logger.warn(
+        `Email sending disabled. Password Reset Link for ${to}: ${url}`,
+      );
+      return;
+    }
+
     try {
       const from =
         process.env.NODE_ENV === 'production'
