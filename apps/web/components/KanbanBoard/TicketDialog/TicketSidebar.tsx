@@ -356,7 +356,10 @@ export function TicketSidebar({
                   aria-label="Upload attachment"
                 >
                   {isUploading ? (
-                    <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                    <Loader2
+                      className="size-3 animate-spin"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <Paperclip className="size-3" aria-hidden="true" />
                   )}
@@ -634,7 +637,10 @@ export function TicketSidebar({
                     className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
                     <div className="size-6 rounded bg-primary/10 flex items-center justify-center shrink-0">
-                      <FileText className="size-3 text-primary" aria-hidden="true" />
+                      <FileText
+                        className="size-3 text-primary"
+                        aria-hidden="true"
+                      />
                     </div>
                     <span className="text-[11px] font-medium truncate">
                       {link.document?.name}
@@ -653,7 +659,10 @@ export function TicketSidebar({
                       aria-label="Navigate to document"
                       className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
                     >
-                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" aria-hidden="true" />
+                      <ArrowRight
+                        className="size-3 text-muted-foreground hover:text-primary"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
                 </div>
@@ -670,7 +679,10 @@ export function TicketSidebar({
                     className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
                     <div className="size-6 rounded bg-purple-500/10 flex items-center justify-center shrink-0">
-                      <Zap className="size-3 text-purple-500" aria-hidden="true" />
+                      <Zap
+                        className="size-3 text-purple-500"
+                        aria-hidden="true"
+                      />
                     </div>
                     <span className="text-[11px] font-medium truncate">
                       {link.fokera.name}
@@ -689,7 +701,10 @@ export function TicketSidebar({
                       aria-label="Navigate to fokera"
                       className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
                     >
-                      <ArrowRight className="size-3 text-muted-foreground hover:text-primary" aria-hidden="true" />
+                      <ArrowRight
+                        className="size-3 text-muted-foreground hover:text-primary"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
                 </div>

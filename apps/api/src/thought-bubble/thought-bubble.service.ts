@@ -50,7 +50,10 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
+    if (!bubble)
+      throw new GraphQLError('Bubble not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,
@@ -78,7 +81,10 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
+    if (!bubble)
+      throw new GraphQLError('Bubble not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,
@@ -105,7 +111,10 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
+    if (!bubble)
+      throw new GraphQLError('Bubble not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,
@@ -127,7 +136,10 @@ export class ThoughtBubbleService {
     const bubble = await this.prisma.thoughtBubble.findUnique({
       where: { id },
     });
-    if (!bubble) throw new GraphQLError('Bubble not found', { extensions: { code: 'NOT_FOUND' } });
+    if (!bubble)
+      throw new GraphQLError('Bubble not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         bubble.thoughtsBoardId,
