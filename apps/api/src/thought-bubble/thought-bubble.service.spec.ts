@@ -61,7 +61,9 @@ describe('ThoughtBubbleService', () => {
         width: 600,
         height: 500,
       };
-      (prisma.thoughtBubble.create as jest.Mock).mockResolvedValue(bubble as never);
+      (prisma.thoughtBubble.create as jest.Mock).mockResolvedValue(
+        bubble as never,
+      );
 
       const result = await service.createThoughtBubble(
         'b1',
@@ -89,7 +91,9 @@ describe('ThoughtBubbleService', () => {
   describe('update operations', () => {
     it('updateThoughtBubble should update properties', async () => {
       const bubble = { id: 'tb1' };
-      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble as never);
+      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(
+        bubble as never,
+      );
 
       const result = await service.updateThoughtBubble(
         'tb1',
@@ -107,7 +111,9 @@ describe('ThoughtBubbleService', () => {
 
     it('updateThoughtBubblePosition should update position', async () => {
       const bubble = { id: 'tb1' };
-      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble as never);
+      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(
+        bubble as never,
+      );
 
       const result = await service.updateThoughtBubblePosition(
         'tb1',
@@ -125,7 +131,9 @@ describe('ThoughtBubbleService', () => {
 
     it('updateThoughtBubbleSize should update dimensions', async () => {
       const bubble = { id: 'tb1' };
-      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(bubble as never);
+      (prisma.thoughtBubble.update as jest.Mock).mockResolvedValue(
+        bubble as never,
+      );
 
       const result = await service.updateThoughtBubbleSize(
         'tb1',
