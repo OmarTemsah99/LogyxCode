@@ -9,6 +9,10 @@ const config: CodegenConfig = {
     'src/app/**/*.graphql',
     'src/graphql/**/*.graphql',
     'src/modules/**/*.graphql',
+    'app/**/*.tsx',
+    'app/**/*.ts',
+    'components/**/*.tsx',
+    'components/**/*.ts',
   ],
   generates: {
     './src/gql/': {
@@ -25,7 +29,7 @@ const config: CodegenConfig = {
           field: true,
         },
         disableDescriptions: false,
-        emitLegacyCommonJSImports: false,
+        emitLegacyCommonJSImports: true,
         addTypename: true,
         skipTypename: false,
         useTypeImports: true,
