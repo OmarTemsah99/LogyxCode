@@ -18,7 +18,9 @@ describe('ThoughtsBoardResolver', () => {
   let resolver: ThoughtsBoardResolver;
   let service: ThoughtsBoardService;
 
-  const mockThoughtsBoardService = {
+  const mockThoughtsBoardService: Partial<
+    Record<keyof ThoughtsBoardService, jest.Mock>
+  > = {
     findByShareToken: jest.fn(),
     getOrCreateBoard: jest.fn(),
     getOrCreatePersonalBoard: jest.fn(),

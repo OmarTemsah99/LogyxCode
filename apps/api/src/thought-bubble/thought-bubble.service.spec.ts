@@ -8,7 +8,9 @@ describe('ThoughtBubbleService', () => {
   let service: ThoughtBubbleService;
   let prisma: PrismaService;
 
-  const mockThoughtsBoardService: any = {
+  const mockThoughtsBoardService: Partial<
+    Record<keyof ThoughtsBoardService, jest.Mock>
+  > = {
     checkEditPermission: jest.fn(() => Promise.resolve(true)),
   };
 

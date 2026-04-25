@@ -13,10 +13,14 @@ describe('FokeraService', () => {
 
   const mockPrisma = createPrismaMock();
 
-  const mockThoughtsBoardService: any = {
+  const mockThoughtsBoardService: Partial<
+    Record<keyof ThoughtsBoardService, jest.Mock>
+  > = {
     checkEditPermission: jest.fn(() => Promise.resolve(true)),
   };
-  const mockNotificationService = {
+  const mockNotificationService: Partial<
+    Record<keyof NotificationService, jest.Mock>
+  > = {
     createNotification: jest.fn(),
     createNotifications: jest.fn(),
   };
