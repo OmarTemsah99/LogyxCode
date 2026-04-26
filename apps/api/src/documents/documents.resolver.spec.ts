@@ -42,6 +42,7 @@ describe('DocumentsResolver', () => {
   const mockPrisma = {
     document: { findUnique: jest.fn() },
     member: { findFirst: jest.fn() },
+    project: { findUnique: jest.fn() },
   };
 
   const mockPresenceService = { getLock: jest.fn() };
@@ -78,10 +79,24 @@ describe('DocumentsResolver', () => {
   const setupAssertCanEdit = () => {
     (prisma.document.findUnique as any).mockResolvedValue({
       id: 'd1',
+      projectId: 'p1',
       project: { organizationId: 'org1' },
     });
-    (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+    (prisma.project.findUnique as any).mockResolvedValue({
+      id: 'p1',
+      organizationId: 'org1',
+    });
+    (prisma.member.findFirst as any).mockResolvedValue({ userId: 'u1', organizationId: 'org1' });
   };
+
+  beforeEach(() => {
+    // Reset mocks for findUnique so they return the expected values by default
+    (prisma.project.findUnique as any).mockResolvedValue({
+      id: 'p1',
+      organizationId: 'org1',
+    });
+    (prisma.member.findFirst as any).mockResolvedValue({ userId: 'u1', organizationId: 'org1' });
+  });
 
   it('should be defined', () => {
     expect(resolver).toBeDefined();
