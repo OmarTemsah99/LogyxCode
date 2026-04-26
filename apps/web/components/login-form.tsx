@@ -113,15 +113,15 @@ export function LoginForm({
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-none"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-sm"
                     aria-label={
                       showPassword ? 'Hide password' : 'Show password'
                     }
                   >
                     {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
                     ) : (
-                      <Eye className="h-4 w-4" />
+                      <Eye className="h-4 w-4" aria-hidden="true" />
                     )}
                   </button>
                 </div>
@@ -145,6 +145,7 @@ export function LoginForm({
                   <Button
                     variant="outline"
                     type="button"
+                    disabled={loading}
                     onClick={async () => {
                       await signIn.social({
                         provider: 'github',
@@ -158,6 +159,7 @@ export function LoginForm({
                   <Button
                     variant="outline"
                     type="button"
+                    disabled={loading}
                     onClick={async () => {
                       await signIn.social({
                         provider: 'google',
