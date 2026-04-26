@@ -247,6 +247,7 @@ export type Mutation = {
   deleteTicketComment: Scalars['Boolean']['output'];
   deleteUpload: Scalars['Boolean']['output'];
   emptyAllTrash: Scalars['Int']['output'];
+  forgotPassword: Scalars['Boolean']['output'];
   generateShareLink: Scalars['String']['output'];
   /** Generate a short-lived one-time token for WebSocket authentication */
   generateWsToken: Scalars['String']['output'];
@@ -276,6 +277,8 @@ export type Mutation = {
   renameFolder: Folder;
   renameProject: Project;
   reorderDocuments: Array<Document>;
+  resendVerificationEmail: Scalars['Boolean']['output'];
+  resetPassword: Scalars['Boolean']['output'];
   restoreDocument: Document;
   restoreFolder: Folder;
   restoreProject: Project;
@@ -407,6 +410,10 @@ export type MutationEmptyAllTrashArgs = {
   workspaceId?: InputMaybe<Scalars['ID']['input']>;
 };
 
+export type MutationForgotPasswordArgs = {
+  email: Scalars['String']['input'];
+};
+
 export type MutationGenerateShareLinkArgs = {
   id: Scalars['String']['input'];
 };
@@ -511,6 +518,11 @@ export type MutationRenameProjectArgs = {
 
 export type MutationReorderDocumentsArgs = {
   input: Array<ReorderDocumentInput>;
+};
+
+export type MutationResetPasswordArgs = {
+  newPassword: Scalars['String']['input'];
+  token: Scalars['String']['input'];
 };
 
 export type MutationRestoreDocumentArgs = {
@@ -1107,6 +1119,43 @@ export type User = {
   name: Maybe<Scalars['String']['output']>;
   /** When the user was last updated */
   updatedAt: Scalars['DateTime']['output'];
+};
+
+export type ForgotPasswordMutationVariables = Exact<{
+  email: Scalars['String']['input'];
+}>;
+
+export type ForgotPasswordMutation = {
+  __typename?: 'Mutation';
+  forgotPassword: boolean;
+};
+
+export type ResetPasswordPageMutationVariables = Exact<{
+  token: Scalars['String']['input'];
+  newPassword: Scalars['String']['input'];
+}>;
+
+export type ResetPasswordPageMutation = {
+  __typename?: 'Mutation';
+  resetPassword: boolean;
+};
+
+export type ResendVerificationEmailPageMutationVariables = Exact<{
+  [key: string]: never;
+}>;
+
+export type ResendVerificationEmailPageMutation = {
+  __typename?: 'Mutation';
+  resendVerificationEmail: boolean;
+};
+
+export type ResendVerificationEmailInNoticeMutationVariables = Exact<{
+  [key: string]: never;
+}>;
+
+export type ResendVerificationEmailInNoticeMutation = {
+  __typename?: 'Mutation';
+  resendVerificationEmail: boolean;
 };
 
 export type ToggleBookmarkMutationVariables = Exact<{
@@ -2822,6 +2871,168 @@ export type PresenceChangedSubscription = {
   };
 };
 
+export const ForgotPasswordDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'ForgotPassword' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: {
+            kind: 'Variable',
+            name: { kind: 'Name', value: 'email' },
+          },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'forgotPassword' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'email' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'email' },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  ForgotPasswordMutation,
+  ForgotPasswordMutationVariables
+>;
+export const ResetPasswordPageDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'ResetPasswordPage' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: {
+            kind: 'Variable',
+            name: { kind: 'Name', value: 'token' },
+          },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
+          },
+        },
+        {
+          kind: 'VariableDefinition',
+          variable: {
+            kind: 'Variable',
+            name: { kind: 'Name', value: 'newPassword' },
+          },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'resetPassword' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'token' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'token' },
+                },
+              },
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'newPassword' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'newPassword' },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  ResetPasswordPageMutation,
+  ResetPasswordPageMutationVariables
+>;
+export const ResendVerificationEmailPageDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'ResendVerificationEmailPage' },
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'resendVerificationEmail' },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  ResendVerificationEmailPageMutation,
+  ResendVerificationEmailPageMutationVariables
+>;
+export const ResendVerificationEmailInNoticeDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'ResendVerificationEmailInNotice' },
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'resendVerificationEmail' },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  ResendVerificationEmailInNoticeMutation,
+  ResendVerificationEmailInNoticeMutationVariables
+>;
 export const ToggleBookmarkDocument = {
   kind: 'Document',
   definitions: [

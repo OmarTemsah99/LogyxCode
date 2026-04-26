@@ -33,6 +33,9 @@ export const metadata: Metadata = {
 import { Toaster } from '@/components/ui/sonner';
 import { NotificationListener } from '@/components/NotificationListener';
 import { SettingsProvider } from '@/components/providers/settings-provider';
+import { Suspense } from 'react';
+
+import { VerifiedToast } from '@/components/auth/verified-toast';
 
 export default function RootLayout({
   children,
@@ -54,6 +57,9 @@ export default function RootLayout({
                 <TooltipProvider>
                   <NotificationListener />
                   {children}
+                  <Suspense fallback={null}>
+                    <VerifiedToast />
+                  </Suspense>
                   <Toaster />
                 </TooltipProvider>
               </ThemeProvider>

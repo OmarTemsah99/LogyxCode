@@ -1,5 +1,8 @@
 import { nestConfig } from '@repo/jest-config';
 
+// Ensure a dummy API key is present for tests to prevent MailService from crashing
+process.env.RESEND_API_KEY = process.env.RESEND_API_KEY || 're_123';
+
 export default {
   ...nestConfig,
   moduleNameMapper: {

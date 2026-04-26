@@ -8,6 +8,7 @@ import {
   LogOut,
   Sparkles,
   Loader2,
+  AlertTriangle,
 } from 'lucide-react';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -38,6 +39,8 @@ import { ApolloClient } from '@apollo/client';
 import { uploadFile } from '@/lib/upload';
 import { UploadContext } from '@/src/gql/graphql';
 import { toast } from 'sonner';
+import { VerificationNotice } from '../auth/verification-notice';
+import { useSession } from '@/lib/auth-client';
 
 export function NavUser({
   user,
@@ -53,6 +56,8 @@ export function NavUser({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [optimisticAvatar, setOptimisticAvatar] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const { data: session } = useSession();
+  const isUnverified = session?.user && !session.user.emailVerified;
 
   const handleAvatarClick = () => {
     fileInputRef.current?.click();
@@ -120,6 +125,11 @@ export function NavUser({
                     <Loader2 className="h-4 w-4 animate-spin text-white" />
                   </div>
                 )}
+                {isUnverified && (
+                  <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-sidebar flex items-center justify-center">
+                    <AlertTriangle className="h-2 w-2 text-black" />
+                  </div>
+                )}
               </div>
 
               <div className="grid flex-1 text-left text-sm leading-tight">
@@ -154,6 +164,11 @@ export function NavUser({
                           <Loader2 className="h-4 w-4 animate-spin text-white" />
                         </div>
                       )}
+                      {isUnverified && (
+                        <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-background flex items-center justify-center">
+                          <AlertTriangle className="h-2 w-2 text-black" />
+                        </div>
+                      )}
                     </div>
                   </TooltipTrigger>
                   <TooltipContent side="right">
@@ -166,6 +181,14 @@ export function NavUser({
                 </div>
               </div>
             </DropdownMenuLabel>
+            {isUnverified && (
+              <>
+                <DropdownMenuSeparator />
+                <div className="px-2 py-1.5">
+                  <VerificationNotice email={user.email} />
+                </div>
+              </>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem>

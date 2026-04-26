@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { VerificationNotice } from '../auth/verification-notice';
+import { AlertTriangle } from 'lucide-react';
 
 const ProfileContainer = () => {
   const { data: session } = useSession();
@@ -19,17 +21,24 @@ const ProfileContainer = () => {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Avatar className="cursor-pointer h-10 w-10">
-          <AvatarImage
-            src={session?.user?.image || ''}
-            alt={session?.user?.name || ''}
-          />
-          {session ? (
-            <AvatarFallback>{session?.user?.name?.[0]}</AvatarFallback>
-          ) : (
-            <AvatarFallback>CN</AvatarFallback>
+        <div className="relative">
+          <Avatar className="cursor-pointer h-10 w-10">
+            <AvatarImage
+              src={session?.user?.image || ''}
+              alt={session?.user?.name || ''}
+            />
+            {session ? (
+              <AvatarFallback>{session?.user?.name?.[0]}</AvatarFallback>
+            ) : (
+              <AvatarFallback>CN</AvatarFallback>
+            )}
+          </Avatar>
+          {session?.user && !session.user.emailVerified && (
+            <div className="absolute -top-1 -right-1 h-4 w-4 bg-yellow-500 rounded-full border-2 border-background flex items-center justify-center">
+              <AlertTriangle className="h-2.5 w-2.5 text-black" />
+            </div>
           )}
-        </Avatar>
+        </div>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>
@@ -40,6 +49,14 @@ const ProfileContainer = () => {
             </span>
           </div>
         </DropdownMenuLabel>
+        {session?.user && !session.user.emailVerified && (
+          <>
+            <DropdownMenuSeparator />
+            <div className="px-2 py-1.5">
+              <VerificationNotice email={session.user.email} />
+            </div>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/profile">Profile</Link>

@@ -212,6 +212,7 @@ type Mutation {
   deleteTicketComment(id: ID!): Boolean!
   deleteUpload(id: ID!): Boolean!
   emptyAllTrash(workspaceId: ID): Int!
+  forgotPassword(email: String!): Boolean!
   generateShareLink(id: String!): String!
 
   """Generate a short-lived one-time token for WebSocket authentication"""
@@ -242,6 +243,8 @@ type Mutation {
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
   renameProject(renameProjectInput: RenameProjectInput!): Project!
   reorderDocuments(input: [ReorderDocumentInput!]!): [Document!]!
+  resendVerificationEmail: Boolean!
+  resetPassword(newPassword: String!, token: String!): Boolean!
   restoreDocument(id: String!): Document!
   restoreFolder(id: String!): Folder!
   restoreProject(id: String!): Project!

@@ -1,5 +1,5 @@
 /* eslint-disable */
-import * as types from './graphql.js';
+import * as types from './graphql';
 import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-node/core';
 
 /**
@@ -14,6 +14,10 @@ import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-
  * Learn more about it here: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client#reducing-bundle-size
  */
 type Documents = {
+  '\n  mutation ForgotPassword($email: String!) {\n    forgotPassword(email: $email)\n  }\n': typeof types.ForgotPasswordDocument;
+  '\n  mutation ResetPasswordPage($token: String!, $newPassword: String!) {\n    resetPassword(token: $token, newPassword: $newPassword)\n  }\n': typeof types.ResetPasswordPageDocument;
+  '\n  mutation ResendVerificationEmailPage {\n    resendVerificationEmail\n  }\n': typeof types.ResendVerificationEmailPageDocument;
+  '\n  mutation ResendVerificationEmailInNotice {\n    resendVerificationEmail\n  }\n': typeof types.ResendVerificationEmailInNoticeDocument;
   'mutation ToggleBookmark($documentId: String!) {\n  toggleBookmark(documentId: $documentId)\n}': typeof types.ToggleBookmarkDocument;
   'mutation CreateDocument($createDocumentInput: CreateDocumentInput!) {\n  createDocument(createDocumentInput: $createDocumentInput) {\n    id\n    sid\n    name\n    content\n    rawContent\n    authorId\n    projectId\n    folderId\n    createdAt\n    updatedAt\n    version\n  }\n}\n\nmutation RenameDocument($renameDocumentInput: RenameDocumentInput!) {\n  renameDocument(renameDocumentInput: $renameDocumentInput) {\n    id\n    name\n  }\n}\n\nmutation UpdateDocument($updateDocumentInput: UpdateDocumentInput!) {\n  updateDocument(updateDocumentInput: $updateDocumentInput) {\n    id\n    sid\n    name\n    content\n    rawContent\n    authorId\n    projectId\n    folderId\n    createdAt\n    updatedAt\n    version\n  }\n}\n\nmutation DeleteDocument($id: String!) {\n  removeDocument(id: $id) {\n    id\n  }\n}\n\nmutation SyncDocumentLinks($sourceId: String!, $projectId: String!, $newTargetIds: [String!]!) {\n  syncDocumentLinks(\n    sourceId: $sourceId\n    projectId: $projectId\n    newTargetIds: $newTargetIds\n  )\n}\n\nmutation MoveDocument($id: String!, $folderId: String) {\n  moveDocument(id: $id, folderId: $folderId) {\n    id\n    folderId\n  }\n}\n\nmutation RestoreDocument($id: String!) {\n  restoreDocument(id: $id) {\n    id\n    name\n  }\n}\n\nmutation GenerateShareLink($id: String!) {\n  generateShareLink(id: $id)\n}\n\nmutation RevokeShareLink($id: String!) {\n  revokeShareLink(id: $id)\n}\n\nmutation SyncDocumentBlocks($input: SyncDocumentBlocksInput!) {\n  syncDocumentBlocks(input: $input) {\n    id\n    version\n    content\n  }\n}': typeof types.CreateDocumentDocument;
   'mutation CreateFolder($createFolderInput: CreateFolderInput!) {\n  createFolder(createFolderInput: $createFolderInput) {\n    id\n    name\n    authorId\n    projectId\n    parentId\n    createdAt\n    updatedAt\n  }\n}\n\nmutation RenameFolder($renameFolderInput: RenameFolderInput!) {\n  renameFolder(renameFolderInput: $renameFolderInput) {\n    id\n    name\n  }\n}\n\nmutation UpdateFolder($updateFolderInput: UpdateFolderInput!) {\n  updateFolder(updateFolderInput: $updateFolderInput) {\n    id\n    name\n    authorId\n    projectId\n    parentId\n    createdAt\n    updatedAt\n  }\n}\n\nmutation DeleteFolder($id: String!) {\n  removeFolder(id: $id) {\n    id\n  }\n}\n\nmutation MoveFolder($id: String!, $parentId: String) {\n  moveFolder(id: $id, parentId: $parentId) {\n    id\n    parentId\n  }\n}\n\nmutation RestoreFolder($id: String!) {\n  restoreFolder(id: $id) {\n    id\n    name\n  }\n}': typeof types.CreateFolderDocument;
@@ -37,6 +41,14 @@ type Documents = {
   'subscription PresenceChanged($docId: String!) {\n  presenceChanged(docId: $docId) {\n    activeUsers {\n      userId\n      blockId\n      name\n      lastSeen\n    }\n    lockedBy\n    lockedByName\n    locks {\n      blockId\n      userId\n      name\n      lastSeen\n    }\n  }\n}': typeof types.PresenceChangedDocument;
 };
 const documents: Documents = {
+  '\n  mutation ForgotPassword($email: String!) {\n    forgotPassword(email: $email)\n  }\n':
+    types.ForgotPasswordDocument,
+  '\n  mutation ResetPasswordPage($token: String!, $newPassword: String!) {\n    resetPassword(token: $token, newPassword: $newPassword)\n  }\n':
+    types.ResetPasswordPageDocument,
+  '\n  mutation ResendVerificationEmailPage {\n    resendVerificationEmail\n  }\n':
+    types.ResendVerificationEmailPageDocument,
+  '\n  mutation ResendVerificationEmailInNotice {\n    resendVerificationEmail\n  }\n':
+    types.ResendVerificationEmailInNoticeDocument,
   'mutation ToggleBookmark($documentId: String!) {\n  toggleBookmark(documentId: $documentId)\n}':
     types.ToggleBookmarkDocument,
   'mutation CreateDocument($createDocumentInput: CreateDocumentInput!) {\n  createDocument(createDocumentInput: $createDocumentInput) {\n    id\n    sid\n    name\n    content\n    rawContent\n    authorId\n    projectId\n    folderId\n    createdAt\n    updatedAt\n    version\n  }\n}\n\nmutation RenameDocument($renameDocumentInput: RenameDocumentInput!) {\n  renameDocument(renameDocumentInput: $renameDocumentInput) {\n    id\n    name\n  }\n}\n\nmutation UpdateDocument($updateDocumentInput: UpdateDocumentInput!) {\n  updateDocument(updateDocumentInput: $updateDocumentInput) {\n    id\n    sid\n    name\n    content\n    rawContent\n    authorId\n    projectId\n    folderId\n    createdAt\n    updatedAt\n    version\n  }\n}\n\nmutation DeleteDocument($id: String!) {\n  removeDocument(id: $id) {\n    id\n  }\n}\n\nmutation SyncDocumentLinks($sourceId: String!, $projectId: String!, $newTargetIds: [String!]!) {\n  syncDocumentLinks(\n    sourceId: $sourceId\n    projectId: $projectId\n    newTargetIds: $newTargetIds\n  )\n}\n\nmutation MoveDocument($id: String!, $folderId: String) {\n  moveDocument(id: $id, folderId: $folderId) {\n    id\n    folderId\n  }\n}\n\nmutation RestoreDocument($id: String!) {\n  restoreDocument(id: $id) {\n    id\n    name\n  }\n}\n\nmutation GenerateShareLink($id: String!) {\n  generateShareLink(id: $id)\n}\n\nmutation RevokeShareLink($id: String!) {\n  revokeShareLink(id: $id)\n}\n\nmutation SyncDocumentBlocks($input: SyncDocumentBlocksInput!) {\n  syncDocumentBlocks(input: $input) {\n    id\n    version\n    content\n  }\n}':
@@ -95,6 +107,30 @@ const documents: Documents = {
  */
 export function graphql(source: string): unknown;
 
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(
+  source: '\n  mutation ForgotPassword($email: String!) {\n    forgotPassword(email: $email)\n  }\n',
+): (typeof documents)['\n  mutation ForgotPassword($email: String!) {\n    forgotPassword(email: $email)\n  }\n'];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(
+  source: '\n  mutation ResetPasswordPage($token: String!, $newPassword: String!) {\n    resetPassword(token: $token, newPassword: $newPassword)\n  }\n',
+): (typeof documents)['\n  mutation ResetPasswordPage($token: String!, $newPassword: String!) {\n    resetPassword(token: $token, newPassword: $newPassword)\n  }\n'];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(
+  source: '\n  mutation ResendVerificationEmailPage {\n    resendVerificationEmail\n  }\n',
+): (typeof documents)['\n  mutation ResendVerificationEmailPage {\n    resendVerificationEmail\n  }\n'];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(
+  source: '\n  mutation ResendVerificationEmailInNotice {\n    resendVerificationEmail\n  }\n',
+): (typeof documents)['\n  mutation ResendVerificationEmailInNotice {\n    resendVerificationEmail\n  }\n'];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
