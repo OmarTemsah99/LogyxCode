@@ -37,7 +37,10 @@ export function VerificationNotice({ email }: { email: string }) {
       toast.success(`Verification email sent to ${email}`);
       setCountdown(60);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to send verification email. Try again later.';
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Failed to send verification email. Try again later.';
       toast.error(message);
     }
   };
