@@ -19,14 +19,18 @@ describe('parseUserSettings', () => {
       sidebarCollapsed: true,
       projectOrder: { '1': ['a', 'b'] },
     };
-    expect(parseUserSettings(JSON.stringify(validSettings))).toEqual(validSettings);
+    expect(parseUserSettings(JSON.stringify(validSettings))).toEqual(
+      validSettings,
+    );
   });
 
   it('should return default settings for valid JSON string but invalid schema', () => {
     const invalidSettings = {
       theme: 'blue', // invalid enum
     };
-    expect(parseUserSettings(JSON.stringify(invalidSettings))).toEqual(defaultSettings);
+    expect(parseUserSettings(JSON.stringify(invalidSettings))).toEqual(
+      defaultSettings,
+    );
   });
 
   it('should parse valid object', () => {
