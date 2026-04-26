@@ -38,12 +38,46 @@ export class DocumentsResolver {
     private readonly presenceService: PresenceService,
   ) {}
 
+  private async assertCanAccessProject(projectId: string, userId: string) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { organizationId: true },
+    });
+
+    if (!project) {
+      throw new GraphQLError('Project not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: userId,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        {
+          extensions: { code: 'UNAUTHORIZED' },
+        },
+      );
+    }
+  }
+
   @UseGuards(AuthGuard)
   @Mutation(() => Document)
-  createDocument(
+  async createDocument(
     @Args('createDocumentInput') createDocumentInput: CreateDocumentInput,
     @Session() session: UserSession,
   ) {
+    await this.assertCanAccessProject(
+      createDocumentInput.projectId,
+      session.user.id,
+    );
+
     return this.documentsService.createDocument({
       ...createDocumentInput,
       authorId: session.user.id,
