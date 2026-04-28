@@ -40,6 +40,9 @@ describe('KanbanResolver', () => {
       member: { findFirst: jest.fn() },
       kanbanTicket: { findUnique: jest.fn() },
       ticketComment: { findUnique: jest.fn() },
+      document: { findUnique: jest.fn() },
+      fokera: { findUnique: jest.fn() },
+      upload: { findUnique: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -74,7 +77,7 @@ describe('KanbanResolver', () => {
       id: 't1',
       projectId: 'p1',
     });
-    setupAssertCanAccessProject(hasAccess);
+    setupAssertCanAccessProject(hasAccess); mockPrisma.document.findUnique.mockResolvedValue({ project: { organizationId: 'org1' } }); mockPrisma.fokera.findUnique.mockResolvedValue({ thoughtsBoard: { type: 'TEAM', project: { organizationId: 'org1' } } }); mockPrisma.upload.findUnique.mockResolvedValue({ uploadedBy: 'u1' });
   };
 
   it('should be defined', () => {

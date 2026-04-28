@@ -91,6 +91,122 @@ export class KanbanResolver {
     await this.assertCanAccessTicket(comment.ticketId, userId);
   }
 
+  private async assertCanAccessDocument(documentId: string, userId: string) {
+    const document = await this.prisma.document.findUnique({
+      where: { id: documentId },
+      select: { project: { select: { organizationId: true } } },
+    });
+
+    if (!document) {
+      throw new GraphQLError('Document not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: document.project.organizationId,
+        userId: userId,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError('Unauthorized', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
+  }
+
+  private async assertCanAccessFokera(fokeraId: string, userId: string) {
+    const fokera = await this.prisma.fokera.findUnique({
+      where: { id: fokeraId },
+      select: {
+        thoughtsBoard: {
+          select: {
+            type: true,
+            userId: true,
+            project: { select: { organizationId: true } },
+          },
+        },
+      },
+    });
+
+    if (!fokera) {
+      throw new GraphQLError('Fokera not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    if (fokera.thoughtsBoard.type === 'PERSONAL') {
+      if (fokera.thoughtsBoard.userId !== userId) {
+        throw new GraphQLError('Unauthorized', {
+          extensions: { code: 'UNAUTHORIZED' },
+        });
+      }
+    } else if (fokera.thoughtsBoard.project) {
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId: fokera.thoughtsBoard.project.organizationId,
+          userId: userId,
+        },
+      });
+
+      if (!member) {
+        throw new GraphQLError('Unauthorized', {
+          extensions: { code: 'UNAUTHORIZED' },
+        });
+      }
+    } else {
+      throw new GraphQLError('Unauthorized', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
+  }
+
+  private async assertCanAccessUpload(uploadId: string, userId: string) {
+    const upload = await this.prisma.upload.findUnique({
+      where: { id: uploadId },
+      select: {
+        uploadedBy: true,
+        project: { select: { organizationId: true } },
+        document: { select: { project: { select: { organizationId: true } } } },
+      },
+    });
+
+    if (!upload) {
+      throw new GraphQLError('Upload not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    // Owner always has access
+    if (upload.uploadedBy === userId) return;
+
+    // Check project access if it belongs to one
+    let organizationId: string | undefined;
+
+    if (upload.project) {
+      organizationId = upload.project.organizationId;
+    } else if (upload.document?.project) {
+      organizationId = upload.document.project.organizationId;
+    }
+
+    if (organizationId) {
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId,
+          userId,
+        },
+      });
+
+      if (member) return;
+    }
+
+    throw new GraphQLError('Unauthorized', {
+      extensions: { code: 'UNAUTHORIZED' },
+    });
+  }
+
   // ── Queries ─────────────────────────────────────────────────────────────
 
   @UseGuards(AuthGuard)
@@ -236,6 +352,7 @@ export class KanbanResolver {
     @Session() session: UserSession,
   ) {
     await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessDocument(documentId, session.user.id);
 
     return this.kanbanService
       .linkDocument(ticketId, documentId, session.user.id)
@@ -266,6 +383,7 @@ export class KanbanResolver {
     @Session() session: UserSession,
   ) {
     await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessFokera(fokeraId, session.user.id);
 
     return this.kanbanService
       .linkFokera(ticketId, fokeraId, session.user.id)
@@ -294,6 +412,7 @@ export class KanbanResolver {
     @Session() session: UserSession,
   ) {
     await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessUpload(uploadId, session.user.id);
 
     return this.kanbanService
       .addAttachment(ticketId, uploadId, session.user.id)
