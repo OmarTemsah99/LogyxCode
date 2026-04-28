@@ -183,16 +183,22 @@ export class ThoughtBubbleService {
     if (ids.length === 0) return true;
 
     if (actorId) {
-      // Check first bubble to get the board ID
-      const firstBubble = await this.prisma.thoughtBubble.findUnique({
-        where: { id: ids[0] },
+      // SECURITY: Find all unique boards affected by the bubbles
+      const bubbles = await this.prisma.thoughtBubble.findMany({
+        where: { id: { in: ids } },
+        select: { thoughtsBoardId: true },
       });
-      if (firstBubble) {
-        await this.thoughtsBoardService.checkEditPermission(
-          firstBubble.thoughtsBoardId,
-          actorId,
-        );
-      }
+
+      const uniqueBoardIds = Array.from(
+        new Set(bubbles.map((b) => b.thoughtsBoardId)),
+      );
+
+      // Enforce permissions on all affected boards
+      await Promise.all(
+        uniqueBoardIds.map((boardId) =>
+          this.thoughtsBoardService.checkEditPermission(boardId, actorId),
+        ),
+      );
     }
 
     return this.prisma.$transaction(async (tx) => {
