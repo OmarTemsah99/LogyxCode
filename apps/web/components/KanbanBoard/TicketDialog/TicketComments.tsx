@@ -1,6 +1,12 @@
 'use client';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -93,13 +99,22 @@ export function TicketComments({
                       {format(new Date(comment.createdAt), 'MMM d, h:mm a')}
                     </span>
                     {currentUserId === comment.author.id && (
-                      <button
-                        onClick={() => onDeleteComment(comment.id)}
-                        aria-label="Delete comment"
-                        className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity"
-                      >
-                        Delete
-                      </button>
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={() => onDeleteComment(comment.id)}
+                              aria-label="Delete comment"
+                              className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity"
+                            >
+                              Delete
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Delete comment</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     )}
                   </div>
                 </div>

@@ -20,3 +20,9 @@
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx
 **Learning**: Mutational state components that do not currently report an \`isPending\` equivalent loading state should do so. Utilizing standard \`Loader2\` + disabling elements when performing async operations ensures good UX.
 **Action**: Expose the loading state out of \`useMutation\` or generic asynchronous requests, pass the flag down as a prop if necessary to child form components, and conditionally insert spinners and \`disabled\` properties.
+## 2023-10-27 — Avoid Redundant TooltipProviders
+
+**Type**: pattern
+**File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx
+**Learning**: Wrapping every `Tooltip` component with its own `<TooltipProvider delayDuration={300}>` is a performance anti-pattern.
+**Action**: Add the `TooltipProvider` closer to the root of the app or parent component to reduce overhead and follow standard best practices.
