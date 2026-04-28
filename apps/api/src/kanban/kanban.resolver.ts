@@ -115,7 +115,7 @@ export class KanbanResolver {
       createdAt: true,
       updatedAt: true,
       author: true,
-      assignees: { include: { user: true } },
+      // PERF: Exclude 'assignees' here. It's fetched dynamically via the @ResolveField handlers if needed.
       _count: { select: { comments: true, attachments: true } },
     });
   }
@@ -347,22 +347,32 @@ export class KanbanResolver {
   }
 
   @ResolveField(() => [String])
-  assigneeIds(
+  async assigneeIds(
     @Parent()
     ticket: Omit<KanbanTicket, 'assignees'> & {
       assignees?: { userId: string }[];
     },
   ) {
-    return ticket.assignees?.map((a) => a.userId) ?? [];
+    if (ticket.assignees) return ticket.assignees.map((a) => a.userId);
+    const assignees = await this.prisma.ticketAssignee.findMany({
+      where: { ticketId: ticket.id },
+      select: { userId: true },
+    });
+    return assignees.map((a) => a.userId);
   }
 
   @ResolveField(() => [User])
-  assignees(
+  async assignees(
     @Parent()
     ticket: Omit<KanbanTicket, 'assignees'> & {
       assignees?: { user: User }[];
     },
   ) {
-    return ticket.assignees?.map((a) => a.user) ?? [];
+    if (ticket.assignees) return ticket.assignees.map((a) => a.user);
+    const assignees = await this.prisma.ticketAssignee.findMany({
+      where: { ticketId: ticket.id },
+      include: { user: true },
+    });
+    return assignees.map((a) => a.user);
   }
 }

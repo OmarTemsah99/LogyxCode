@@ -642,9 +642,14 @@ export class DocumentsService {
         select: { userId: true },
       });
 
-      const recipientIds = members
-        .map((m) => m.userId)
-        .filter((userId) => userId !== actorId);
+      // PERF: Replaced chained `.map().filter()` with a single `for...of` loop.
+      // Avoids intermediate array allocations.
+      const recipientIds: string[] = [];
+      for (const m of members) {
+        if (m.userId !== actorId) {
+          recipientIds.push(m.userId);
+        }
+      }
 
       await this.notificationService.createNotifications(
         {
