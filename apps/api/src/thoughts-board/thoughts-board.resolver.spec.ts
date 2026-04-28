@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ThoughtsBoardResolver } from './thoughts-board.resolver.js';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
 import { PrismaService } from '../prisma.service.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
@@ -13,6 +14,11 @@ jest.mock('../documents/document-events.resolver.js', () => ({
     publish: jest.fn(),
   },
 }));
+
+const mockDataloaderService = {
+  createFokerasByBoardIdLoader: jest.fn().mockReturnValue({ load: jest.fn() }),
+  createBubblesByBoardIdLoader: jest.fn().mockReturnValue({ load: jest.fn() }),
+};
 
 describe('ThoughtsBoardResolver', () => {
   let resolver: ThoughtsBoardResolver;
@@ -50,6 +56,7 @@ describe('ThoughtsBoardResolver', () => {
         ThoughtsBoardResolver,
         { provide: ThoughtsBoardService, useValue: mockThoughtsBoardService },
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: DataloaderService, useValue: mockDataloaderService },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })

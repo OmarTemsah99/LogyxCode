@@ -77,7 +77,14 @@ describe('KanbanResolver', () => {
       id: 't1',
       projectId: 'p1',
     });
-    setupAssertCanAccessProject(hasAccess); mockPrisma.document.findUnique.mockResolvedValue({ project: { organizationId: 'org1' } }); mockPrisma.fokera.findUnique.mockResolvedValue({ thoughtsBoard: { type: 'TEAM', project: { organizationId: 'org1' } } }); mockPrisma.upload.findUnique.mockResolvedValue({ uploadedBy: 'u1' });
+    setupAssertCanAccessProject(hasAccess);
+    mockPrisma.document.findUnique.mockResolvedValue({
+      project: { organizationId: 'org1' },
+    });
+    mockPrisma.fokera.findUnique.mockResolvedValue({
+      thoughtsBoard: { type: 'TEAM', project: { organizationId: 'org1' } },
+    });
+    mockPrisma.upload.findUnique.mockResolvedValue({ uploadedBy: 'u1' });
   };
 
   it('should be defined', () => {
