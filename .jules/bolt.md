@@ -32,3 +32,9 @@
 **File(s)**: apps/api/src/kanban/kanban.service.ts
 **Learning**: The `Fokera` model contains a potentially large `content` (JSON) field. Fetching it via `fokeraLinks: { include: { fokera: true } }` in `findTicketById` unnecessarily overfetches this field when the client primarily needs the metadata (like id and name).
 **Action**: Replaced `include: { fokera: true }` with a nested `select` that retrieves all scalar fields except `content`, improving database payload size and transmission speed.
+## 2025-04-27 — GraphQL @ResolveField N+1 Regression Risk
+
+**Type**: backfire
+**File(s)**: apps/api/src/kanban/kanban.resolver.ts
+**Learning**: When attempting to optimize Prisma `include` away from a service `findMany` query to prevent overfetching, do not blindly fall back to querying the database directly inside a GraphQL `@ResolveField` method. Because `@ResolveField` runs once for every item in the parent array, this creates a severe N+1 query problem, making performance significantly worse.
+**Action**: Only remove `include` from `findMany` queries if you intend to use a DataLoader in the resolver, or if the field is rarely requested. Otherwise, the database roundtrips caused by the N+1 will eclipse the payload size savings of the `include`.

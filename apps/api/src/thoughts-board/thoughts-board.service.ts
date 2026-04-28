@@ -60,7 +60,14 @@ export class ThoughtsBoardService {
   public async checkEditPermission(boardId: string, userId: string) {
     const board = await this.prisma.thoughtsBoard.findUnique({
       where: { id: boardId },
-      include: { project: { select: { organizationId: true } } },
+      // PERF: Replacing `include: { project: true }` with `select` to avoid fetching multi-megabyte payload like `strings` on every authorization check.
+      select: {
+        id: true,
+        type: true,
+        userId: true,
+        projectId: true,
+        project: { select: { organizationId: true } },
+      },
     });
 
     if (!board) throw new NotFoundException('Board not found');
@@ -345,9 +352,14 @@ export class ThoughtsBoardService {
         select: { userId: true },
       });
 
-      const recipientIds = members
-        .map((m) => m.userId)
-        .filter((userId) => userId !== actorId);
+      // PERF: Replaced chained `.map().filter()` with a single `for...of` loop.
+      // Avoids intermediate array allocations.
+      const recipientIds: string[] = [];
+      for (const m of members) {
+        if (m.userId !== actorId) {
+          recipientIds.push(m.userId);
+        }
+      }
 
       await this.notificationService.createNotifications(
         {
@@ -394,9 +406,14 @@ export class ThoughtsBoardService {
         select: { userId: true },
       });
 
-      const recipientIds = members
-        .map((m) => m.userId)
-        .filter((userId) => userId !== actorId);
+      // PERF: Replaced chained `.map().filter()` with a single `for...of` loop.
+      // Avoids intermediate array allocations.
+      const recipientIds: string[] = [];
+      for (const m of members) {
+        if (m.userId !== actorId) {
+          recipientIds.push(m.userId);
+        }
+      }
 
       await this.notificationService.createNotifications(
         {
