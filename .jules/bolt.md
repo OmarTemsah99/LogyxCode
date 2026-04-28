@@ -32,6 +32,7 @@
 **File(s)**: apps/api/src/kanban/kanban.service.ts
 **Learning**: The `Fokera` model contains a potentially large `content` (JSON) field. Fetching it via `fokeraLinks: { include: { fokera: true } }` in `findTicketById` unnecessarily overfetches this field when the client primarily needs the metadata (like id and name).
 **Action**: Replaced `include: { fokera: true }` with a nested `select` that retrieves all scalar fields except `content`, improving database payload size and transmission speed.
+
 ## 2025-04-27 — GraphQL @ResolveField N+1 Regression Risk
 
 **Type**: backfire

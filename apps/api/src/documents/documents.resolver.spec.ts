@@ -86,7 +86,10 @@ describe('DocumentsResolver', () => {
       id: 'p1',
       organizationId: 'org1',
     });
-    (prisma.member.findFirst as any).mockResolvedValue({ userId: 'u1', organizationId: 'org1' });
+    (prisma.member.findFirst as any).mockResolvedValue({
+      userId: 'u1',
+      organizationId: 'org1',
+    });
   };
 
   beforeEach(() => {
@@ -95,7 +98,10 @@ describe('DocumentsResolver', () => {
       id: 'p1',
       organizationId: 'org1',
     });
-    (prisma.member.findFirst as any).mockResolvedValue({ userId: 'u1', organizationId: 'org1' });
+    (prisma.member.findFirst as any).mockResolvedValue({
+      userId: 'u1',
+      organizationId: 'org1',
+    });
   });
 
   it('should be defined', () => {

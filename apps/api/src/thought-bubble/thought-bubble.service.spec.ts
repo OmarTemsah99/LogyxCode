@@ -22,6 +22,7 @@ describe('ThoughtBubbleService', () => {
       delete: jest.fn(),
       deleteMany: jest.fn(),
       findUnique: jest.fn(),
+      findMany: jest.fn(),
     },
     fokera: {
       updateMany: jest.fn(),
@@ -177,10 +178,37 @@ describe('ThoughtBubbleService', () => {
   });
 
   describe('deleteThoughtBubbles', () => {
+    it('should query all unique boards and verify permission for all of them', async () => {
+      (prisma.thoughtBubble.findMany as jest.Mock).mockResolvedValue([
+        { thoughtsBoardId: 'b1' },
+        { thoughtsBoardId: 'b2' },
+        { thoughtsBoardId: 'b1' }, // Duplicate to test unique filtering
+      ] as never);
+
+      await service.deleteThoughtBubbles(['tb1', 'tb2', 'tb3'], true, 'u1');
+
+      expect(prisma.thoughtBubble.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ['tb1', 'tb2', 'tb3'] } },
+        select: { thoughtsBoardId: true },
+      });
+
+      expect(
+        mockThoughtsBoardService.checkEditPermission,
+      ).toHaveBeenCalledTimes(2);
+      expect(mockThoughtsBoardService.checkEditPermission).toHaveBeenCalledWith(
+        'b1',
+        'u1',
+      );
+      expect(mockThoughtsBoardService.checkEditPermission).toHaveBeenCalledWith(
+        'b2',
+        'u1',
+      );
+    });
+
     it('should delete multiple bubbles in a transaction and handle child fokeras', async () => {
-      (prisma.thoughtBubble.findUnique as jest.Mock).mockResolvedValue({
-        thoughtsBoardId: 'b1',
-      } as never);
+      (prisma.thoughtBubble.findMany as jest.Mock).mockResolvedValue([
+        { thoughtsBoardId: 'b1' },
+      ] as never);
       const result = await service.deleteThoughtBubbles(
         ['tb1', 'tb2'],
         true,
@@ -200,9 +228,9 @@ describe('ThoughtBubbleService', () => {
     });
 
     it('should unlink fokeras if deleteFokeras is false in bulk delete', async () => {
-      (prisma.thoughtBubble.findUnique as jest.Mock).mockResolvedValue({
-        thoughtsBoardId: 'b1',
-      } as never);
+      (prisma.thoughtBubble.findMany as jest.Mock).mockResolvedValue([
+        { thoughtsBoardId: 'b1' },
+      ] as never);
       await service.deleteThoughtBubbles(['tb1'], false, 'u1');
       expect(prisma.fokera.updateMany).toHaveBeenCalledWith({
         where: { thoughtBubbleId: { in: ['tb1'] } },
