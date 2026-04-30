@@ -4,9 +4,10 @@ import { ThoughtBubbleResolver } from './thought-bubble.resolver.js';
 import { PrismaModule } from '../prisma.module.js';
 
 import { ThoughtsBoardModule } from '../thoughts-board/thoughts-board.module.js';
+import { DataloaderModule } from '../dataloader/dataloader.module.js';
 
 @Module({
-  imports: [PrismaModule, ThoughtsBoardModule],
+  imports: [PrismaModule, ThoughtsBoardModule, DataloaderModule],
   providers: [ThoughtBubbleResolver, ThoughtBubbleService],
   exports: [ThoughtBubbleService],
 })

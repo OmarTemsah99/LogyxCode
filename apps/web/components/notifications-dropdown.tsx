@@ -136,8 +136,9 @@ export function NotificationsDropdown() {
               variant="ghost"
               size="icon"
               className="relative rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+              aria-label="Open notifications"
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-4 w-4" aria-hidden="true" />
               {(invitations.length > 0 || unreadEvents.length > 0) && (
                 <span className="absolute top-1 right-1 flex h-1.5 w-1.5">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
@@ -273,13 +274,14 @@ export function NotificationsDropdown() {
                       variant={'light'}
                       size="icon"
                       className="h-7 w-7 rounded-full text-green-400 bg-green-500/10 hover:bg-green-500/20!"
+                      aria-label="Mark notification as read"
                       onClick={async (e) => {
                         e.stopPropagation();
                         await markRead({ variables: { id: event.id } });
                         markAsRead(event.id);
                       }}
                     >
-                      <Check className="h-3.5 w-3.5" />
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   )}
                   {event.read && (
@@ -331,10 +333,10 @@ export function NotificationsDropdown() {
                       disabled={isLoading}
                     >
                       {isLoading ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                       ) : (
                         <>
-                          <Check className="h-3 w-3 mr-1.5" />
+                          <Check className="h-3 w-3 mr-1.5" aria-hidden="true" />
                           Accept
                         </>
                       )}
@@ -347,10 +349,10 @@ export function NotificationsDropdown() {
                       disabled={isLoading}
                     >
                       {isLoading ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                       ) : (
                         <>
-                          <X className="h-3 w-3 mr-1.5" />
+                          <X className="h-3 w-3 mr-1.5" aria-hidden="true" />
                           Decline
                         </>
                       )}
