@@ -39,3 +39,9 @@
 **File(s)**: apps/api/src/kanban/kanban.resolver.ts
 **Learning**: When attempting to optimize Prisma `include` away from a service `findMany` query to prevent overfetching, do not blindly fall back to querying the database directly inside a GraphQL `@ResolveField` method. Because `@ResolveField` runs once for every item in the parent array, this creates a severe N+1 query problem, making performance significantly worse.
 **Action**: Only remove `include` from `findMany` queries if you intend to use a DataLoader in the resolver, or if the field is rarely requested. Otherwise, the database roundtrips caused by the N+1 will eclipse the payload size savings of the `include`.
+
+## 2025-05-18 — Resolve N+1 issues in Board Resolvers via DataLoader
+**Type**: bottleneck
+**File(s)**: apps/api/src/thought-bubble/thought-bubble.resolver.ts, apps/api/src/thoughts-board/thoughts-board.resolver.ts
+**Learning**: Querying parent lists that recursively request nested relations (`fokeras`, `subBubbles`) via `findMany` inside `@ResolveField` handlers caused a severe O(N) database query bottleneck. Attempting to implement DataLoader in a default NestJS `@Injectable()` service created a singleton cache leak across all user requests.
+**Action**: Implement `DataLoader` pattern for all related array collections within a `@Injectable({ scope: Scope.REQUEST })` service. Replace explicit `.findMany` logic in `@ResolveField` handlers with `.load()` to batch network queries down to O(1).

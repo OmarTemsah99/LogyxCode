@@ -21,14 +21,21 @@ import { RedStringInput } from './dto/red-string.input.js';
 import { Fokera } from '../fokera/entities/fokera.entity.js';
 import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
 import { PrismaService } from '../prisma.service.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { pubSub } from '../documents/document-events.resolver.js';
 
 @Resolver(() => ThoughtsBoard)
 export class ThoughtsBoardResolver {
+  private fokerasLoader;
+  private bubblesLoader;
   constructor(
     private readonly thoughtsBoardService: ThoughtsBoardService,
     private readonly prisma: PrismaService,
-  ) {}
+    private readonly dataloaderService: DataloaderService,
+  ) {
+    this.fokerasLoader = this.dataloaderService.createFokerasByBoardIdLoader();
+    this.bubblesLoader = this.dataloaderService.createBubblesByBoardIdLoader();
+  }
 
   // ── Authorization Helpers ───────────────────────────────────────────────
 
@@ -205,15 +212,15 @@ export class ThoughtsBoardResolver {
 
   @ResolveField(() => [Fokera])
   async fokeras(@Parent() board: ThoughtsBoard) {
-    return this.prisma.fokera.findMany({
-      where: { thoughtsBoardId: board.id },
-    });
+    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+    // Reduces database round trips from O(N) to O(1) when fetching multiple boards.
+    return this.fokerasLoader.load(board.id);
   }
 
   @ResolveField(() => [ThoughtBubble])
   async bubbles(@Parent() board: ThoughtsBoard) {
-    return this.prisma.thoughtBubble.findMany({
-      where: { thoughtsBoardId: board.id },
-    });
+    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+    // Reduces database round trips from O(N) to O(1) when fetching multiple boards.
+    return this.bubblesLoader.load(board.id);
   }
 }

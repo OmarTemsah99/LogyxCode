@@ -46,6 +46,7 @@
     "class-validator": "^0.14.4",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
+    "dataloader": "^2.2.3",
     "express": "^5.2.1",
     "graphql": "^16.13.2",
     "graphql-subscriptions": "^3.0.0",

@@ -1,0 +1,112 @@
+import { Injectable, Scope } from '@nestjs/common';
+import DataLoader from 'dataloader';
+import { PrismaService } from '../prisma.service.js';
+import { Fokera } from '@prisma/client';
+import { ThoughtBubble } from '@prisma/client';
+
+@Injectable({ scope: Scope.REQUEST })
+export class DataloaderService {
+  constructor(private prisma: PrismaService) {}
+
+  // Load fokeras by thoughtBubbleId
+  public createFokerasByBubbleIdLoader() {
+    return new DataLoader<string, Fokera[]>(
+      async (bubbleIds: readonly string[]) => {
+        const fokeras = await this.prisma.fokera.findMany({
+          where: {
+            thoughtBubbleId: {
+              in: [...bubbleIds],
+            },
+          },
+        });
+
+        const fokerasMap = new Map<string, Fokera[]>();
+        fokeras.forEach((fokera) => {
+          if (!fokera.thoughtBubbleId) return;
+          if (!fokerasMap.has(fokera.thoughtBubbleId)) {
+            fokerasMap.set(fokera.thoughtBubbleId, []);
+          }
+          fokerasMap.get(fokera.thoughtBubbleId)!.push(fokera);
+        });
+
+        return bubbleIds.map((id) => fokerasMap.get(id) || []);
+      },
+    );
+  }
+
+  // Load thoughtBubbles by parent thoughtBubbleId (subBubbles)
+  public createSubBubblesByBubbleIdLoader() {
+    return new DataLoader<string, ThoughtBubble[]>(
+      async (bubbleIds: readonly string[]) => {
+        const bubbles = await this.prisma.thoughtBubble.findMany({
+          where: {
+            thoughtBubbleId: {
+              in: [...bubbleIds],
+            },
+          },
+        });
+
+        const bubblesMap = new Map<string, ThoughtBubble[]>();
+        bubbles.forEach((bubble) => {
+          if (!bubble.thoughtBubbleId) return;
+          if (!bubblesMap.has(bubble.thoughtBubbleId)) {
+            bubblesMap.set(bubble.thoughtBubbleId, []);
+          }
+          bubblesMap.get(bubble.thoughtBubbleId)!.push(bubble);
+        });
+
+        return bubbleIds.map((id) => bubblesMap.get(id) || []);
+      },
+    );
+  }
+
+  // Load fokeras by thoughtsBoardId
+  public createFokerasByBoardIdLoader() {
+    return new DataLoader<string, Fokera[]>(
+      async (boardIds: readonly string[]) => {
+        const fokeras = await this.prisma.fokera.findMany({
+          where: {
+            thoughtsBoardId: {
+              in: [...boardIds],
+            },
+          },
+        });
+
+        const fokerasMap = new Map<string, Fokera[]>();
+        fokeras.forEach((fokera) => {
+          if (!fokerasMap.has(fokera.thoughtsBoardId)) {
+            fokerasMap.set(fokera.thoughtsBoardId, []);
+          }
+          fokerasMap.get(fokera.thoughtsBoardId)!.push(fokera);
+        });
+
+        return boardIds.map((id) => fokerasMap.get(id) || []);
+      },
+    );
+  }
+
+  // Load thoughtBubbles by thoughtsBoardId
+  public createBubblesByBoardIdLoader() {
+    return new DataLoader<string, ThoughtBubble[]>(
+      async (boardIds: readonly string[]) => {
+        const bubbles = await this.prisma.thoughtBubble.findMany({
+          where: {
+            thoughtsBoardId: {
+              in: [...boardIds],
+            },
+          },
+        });
+
+        const bubblesMap = new Map<string, ThoughtBubble[]>();
+        bubbles.forEach((bubble) => {
+          if (!bubblesMap.has(bubble.thoughtsBoardId)) {
+            bubblesMap.set(bubble.thoughtsBoardId, []);
+          }
+          bubblesMap.get(bubble.thoughtsBoardId)!.push(bubble);
+        });
+
+        return boardIds.map((id) => bubblesMap.get(id) || []);
+      },
+    );
+  }
+}
