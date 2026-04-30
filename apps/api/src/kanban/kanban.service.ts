@@ -25,13 +25,25 @@ export class KanbanService {
   ) {
     const ticket = await this.prisma.kanbanTicket.findUnique({
       where: { id: ticketId },
-      include: {
-        author: true,
-        assignees: true,
-        watchers: true,
+      // PERF: Replaced `include: { author: true, assignees: true, watchers: true }` with a targeted `select`.
+      // Removes unused `author` fetch entirely and fetches only `userId` for assignees/watchers,
+      // significantly reducing database payload size on almost every Kanban mutation.
+      select: {
+        id: true,
+        title: true,
+        projectId: true,
+        priority: true,
+        status: true,
+        assignees: { select: { userId: true } },
+        watchers: { select: { userId: true } },
       },
     });
-    const user = await this.prisma.user.findUnique({ where: { id: authorId } });
+
+    // PERF: Use `select` to avoid fetching unneeded user fields (e.g. password, metadata)
+    const user = await this.prisma.user.findUnique({
+      where: { id: authorId },
+      select: { name: true, email: true },
+    });
 
     if (ticket && user) {
       // 1. Existing ticketUpdated subscription

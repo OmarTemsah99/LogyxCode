@@ -39,3 +39,9 @@
 **File(s)**: apps/api/src/kanban/kanban.resolver.ts
 **Learning**: When attempting to optimize Prisma `include` away from a service `findMany` query to prevent overfetching, do not blindly fall back to querying the database directly inside a GraphQL `@ResolveField` method. Because `@ResolveField` runs once for every item in the parent array, this creates a severe N+1 query problem, making performance significantly worse.
 **Action**: Only remove `include` from `findMany` queries if you intend to use a DataLoader in the resolver, or if the field is rarely requested. Otherwise, the database roundtrips caused by the N+1 will eclipse the payload size savings of the `include`.
+## 2024-05-19 — Replaced include with select in Kanban ticket real-time updates
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/kanban/kanban.service.ts
+**Learning**: The `publishUpdate` method, called on nearly every ticket mutation (create, update, move, comments, etc.), used `include: { author: true, assignees: true, watchers: true }` to fetch the ticket. This unnecessarily fetched all fields for the entire `User` object for the author (which wasn't even used except for its ID), and all scalar fields for linked assignees and watchers, inflating the database payload.
+**Action**: Replaced `include` with a precise `select` statement that retrieves only the necessary fields for the publish event and notifications (id, title, projectId, priority, status, and just the `userId` for assignees/watchers).
