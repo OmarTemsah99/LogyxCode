@@ -45,6 +45,8 @@ interface TicketCommentsProps {
   onDeleteComment: (id: string) => void;
   /** Whether a comment is currently being added */
   isAddingComment?: boolean;
+  /** The ID of the comment currently being deleted */
+  deletingCommentId?: string | null;
 }
 
 /**
@@ -60,6 +62,7 @@ export function TicketComments({
   onAddComment,
   onDeleteComment,
   isAddingComment,
+  deletingCommentId,
 }: TicketCommentsProps) {
   return (
     <div className="space-y-5">
@@ -105,9 +108,24 @@ export function TicketComments({
                             <button
                               onClick={() => onDeleteComment(comment.id)}
                               aria-label="Delete comment"
-                              className="text-[10px] text-red-500 hover:text-red-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity"
+                              disabled={deletingCommentId === comment.id}
+                              className={`text-[10px] text-red-500 hover:text-red-600 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity flex items-center gap-1 ${
+                                deletingCommentId === comment.id
+                                  ? 'opacity-100 cursor-not-allowed'
+                                  : 'opacity-0 group-hover:opacity-100'
+                              }`}
                             >
-                              Delete
+                              {deletingCommentId === comment.id ? (
+                                <>
+                                  <Loader2
+                                    className="size-3 animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="sr-only">Deleting…</span>
+                                </>
+                              ) : (
+                                'Delete'
+                              )}
                             </button>
                           </TooltipTrigger>
                           <TooltipContent>

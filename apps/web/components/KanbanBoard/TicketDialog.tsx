@@ -169,10 +169,16 @@ export const TicketDialog = ({
     },
   );
 
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+
   const [deleteComment] = useMutation(DeleteTicketCommentDocument, {
     onCompleted: () => {
       refetch();
       toast.success('Comment deleted');
+      setDeletingCommentId(null);
+    },
+    onError: () => {
+      setDeletingCommentId(null);
     },
   });
 
@@ -479,10 +485,12 @@ export const TicketDialog = ({
                         setCommentText={setCommentText}
                         currentUserId={session?.user?.id}
                         onAddComment={handleAddComment}
-                        onDeleteComment={(id) =>
-                          deleteComment({ variables: { id } })
-                        }
+                        onDeleteComment={(id) => {
+                          setDeletingCommentId(id);
+                          deleteComment({ variables: { id } });
+                        }}
                         isAddingComment={isAddingComment}
+                        deletingCommentId={deletingCommentId}
                       />
                     )}
                   </form>
