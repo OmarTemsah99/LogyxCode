@@ -218,6 +218,19 @@ export class FokeraService {
   ): Promise<boolean> {
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
+
+      // SECURITY: Find the board affected by the fokera
+      const fokera = await this.prisma.fokera.findUnique({
+        where: { id },
+        select: { thoughtsBoardId: true },
+      });
+
+      if (fokera && fokera.thoughtsBoardId !== boardId) {
+        await this.thoughtsBoardService.checkEditPermission(
+          fokera.thoughtsBoardId,
+          actorId,
+        );
+      }
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -242,6 +255,25 @@ export class FokeraService {
   ): Promise<boolean> {
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
+
+      // SECURITY: Find all unique boards affected by the fokeras
+      const fokeras = await this.prisma.fokera.findMany({
+        where: { id: { in: ids } },
+        select: { thoughtsBoardId: true },
+      });
+
+      const uniqueBoardIds = Array.from(
+        new Set(fokeras.map((f) => f.thoughtsBoardId)),
+      ).filter((id) => id !== boardId);
+
+      // Enforce permissions on all affected boards
+      if (uniqueBoardIds.length > 0) {
+        await Promise.all(
+          uniqueBoardIds.map((id) =>
+            this.thoughtsBoardService.checkEditPermission(id, actorId),
+          ),
+        );
+      }
     }
 
     return this.prisma.$transaction(async (tx) => {

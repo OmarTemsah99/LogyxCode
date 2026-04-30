@@ -161,19 +161,116 @@ describe('FokeraService', () => {
         data: { strings: [] },
       });
     });
+
+    it('should check permissions on both provided boardId and the actual thoughtsBoardId of the fokera', async () => {
+      const id = '1';
+      const boardId = 'board1';
+      const actualBoardId = 'board2';
+      const strings = [];
+      const actorId = 'actor1';
+
+      (mockPrisma.fokera.findUnique as jest.Mock).mockResolvedValue({
+        thoughtsBoardId: actualBoardId,
+      });
+
+      const txMock = {
+        fokera: { delete: jest.fn().mockResolvedValue({}) },
+        thoughtsBoard: { update: jest.fn().mockResolvedValue({}) },
+      };
+
+      (mockPrisma.$transaction as jest.Mock).mockImplementation(
+        async (cb: any) => cb(txMock),
+      );
+
+      await service.deleteFokera(id, boardId, strings, actorId);
+
+      expect(mockThoughtsBoardService.checkEditPermission).toHaveBeenCalledWith(
+        boardId,
+        actorId,
+      );
+      expect(mockPrisma.fokera.findUnique).toHaveBeenCalledWith({
+        where: { id },
+        select: { thoughtsBoardId: true },
+      });
+      expect(mockThoughtsBoardService.checkEditPermission).toHaveBeenCalledWith(
+        actualBoardId,
+        actorId,
+      );
+    });
   });
 
   describe('deleteFokeras', () => {
     it('should delete multiple fokeras and update board strings in a transaction', async () => {
-      const result = await service.deleteFokeras(['f1', 'f2'], 'b1', [], 'u1');
+      const ids = ['f1', 'f2'];
+      const boardId = 'b1';
+      const strings = [];
+      const txMock = {
+        fokera: { deleteMany: jest.fn().mockResolvedValue({ count: 2 }) },
+        thoughtsBoard: { update: jest.fn().mockResolvedValue({}) },
+      };
+
+      (mockPrisma.$transaction as jest.Mock).mockImplementation(
+        async (cb: any) => {
+          return cb(txMock);
+        },
+      );
+
+      (mockPrisma.fokera.findMany as jest.Mock).mockResolvedValue([
+        { thoughtsBoardId: boardId },
+      ]);
+
+      const result = await service.deleteFokeras(ids, boardId, strings, 'u1');
       expect(result).toBe(true);
-      expect(prisma.fokera.deleteMany).toHaveBeenCalledWith({
-        where: { id: { in: ['f1', 'f2'] } },
+      expect(txMock.fokera.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ids } },
       });
-      expect(prisma.thoughtsBoard.update).toHaveBeenCalledWith({
-        where: { id: 'b1' },
-        data: { strings: [] },
+      expect(txMock.thoughtsBoard.update).toHaveBeenCalledWith({
+        where: { id: boardId },
+        data: { strings },
       });
+    });
+
+    it('should check permissions on all unique actual boards affected by the fokeras', async () => {
+      const ids = ['1', '2'];
+      const boardId = 'board1';
+      const actualBoardId1 = 'board2';
+      const actualBoardId2 = 'board3';
+      const strings = [];
+      const actorId = 'actor1';
+
+      (mockPrisma.fokera.findMany as jest.Mock).mockResolvedValue([
+        { thoughtsBoardId: actualBoardId1 },
+        { thoughtsBoardId: actualBoardId2 },
+        { thoughtsBoardId: boardId }, // already checked
+      ]);
+
+      const txMock = {
+        fokera: { deleteMany: jest.fn().mockResolvedValue({ count: 2 }) },
+        thoughtsBoard: { update: jest.fn().mockResolvedValue({}) },
+      };
+
+      (mockPrisma.$transaction as jest.Mock).mockImplementation(
+        async (cb: any) => cb(txMock),
+      );
+
+      await service.deleteFokeras(ids, boardId, strings, actorId);
+
+      expect(mockThoughtsBoardService.checkEditPermission).toHaveBeenCalledWith(
+        boardId,
+        actorId,
+      );
+      expect(mockPrisma.fokera.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ids } },
+        select: { thoughtsBoardId: true },
+      });
+      expect(mockThoughtsBoardService.checkEditPermission).toHaveBeenCalledWith(
+        actualBoardId1,
+        actorId,
+      );
+      expect(mockThoughtsBoardService.checkEditPermission).toHaveBeenCalledWith(
+        actualBoardId2,
+        actorId,
+      );
     });
   });
 });
