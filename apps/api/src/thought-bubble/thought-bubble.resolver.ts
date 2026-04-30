@@ -16,13 +16,21 @@ import { ThoughtBubble } from './entities/thought-bubble.entity.js';
 import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
 import { Fokera } from '../fokera/entities/fokera.entity.js';
 import { PrismaService } from '../prisma.service.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 
 @Resolver(() => ThoughtBubble)
 export class ThoughtBubbleResolver {
+  private fokerasLoader;
+  private subBubblesLoader;
   constructor(
     private readonly thoughtBubbleService: ThoughtBubbleService,
     private readonly prisma: PrismaService,
-  ) {}
+    private readonly dataloaderService: DataloaderService,
+  ) {
+    this.fokerasLoader = this.dataloaderService.createFokerasByBubbleIdLoader();
+    this.subBubblesLoader =
+      this.dataloaderService.createSubBubblesByBubbleIdLoader();
+  }
 
   @UseGuards(AuthGuard)
   @Mutation(() => ThoughtBubble)
@@ -198,15 +206,15 @@ export class ThoughtBubbleResolver {
 
   @ResolveField(() => [Fokera])
   async fokeras(@Parent() bubble: ThoughtBubble) {
-    return this.prisma.fokera.findMany({
-      where: { thoughtBubbleId: bubble.id },
-    });
+    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+    // Reduces database round trips from O(N) to O(1) when fetching multiple bubbles.
+    return this.fokerasLoader.load(bubble.id);
   }
 
   @ResolveField(() => [ThoughtBubble])
   async subBubbles(@Parent() bubble: ThoughtBubble) {
-    return this.prisma.thoughtBubble.findMany({
-      where: { thoughtBubbleId: bubble.id },
-    });
+    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+    // Reduces database round trips from O(N) to O(1) when fetching multiple sub-bubbles.
+    return this.subBubblesLoader.load(bubble.id);
   }
 }
