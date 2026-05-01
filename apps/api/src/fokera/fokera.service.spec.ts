@@ -150,7 +150,28 @@ describe('FokeraService', () => {
   });
 
   describe('deleteFokera', () => {
+    it('should throw NOT_FOUND if fokera does not exist', async () => {
+      (prisma.fokera.findUnique as any).mockResolvedValue(null);
+      await expect(
+        service.deleteFokera('non-existent', 'b1', []),
+      ).rejects.toThrow('Fokera not found');
+    });
+
+    it('should throw FORBIDDEN if fokera belongs to a different board', async () => {
+      (prisma.fokera.findUnique as any).mockResolvedValue({
+        id: 'f1',
+        thoughtsBoardId: 'other-board',
+      });
+      await expect(service.deleteFokera('f1', 'b1', [], 'u1')).rejects.toThrow(
+        'Fokera does not belong to the specified board',
+      );
+    });
+
     it('should delete a fokera and update board strings in a transaction', async () => {
+      (prisma.fokera.findUnique as any).mockResolvedValue({
+        id: 'f1',
+        thoughtsBoardId: 'b1',
+      });
       const result = await service.deleteFokera('f1', 'b1', [], 'u1');
       expect(result).toBe(true);
       expect(prisma.fokera.delete).toHaveBeenCalledWith({
@@ -164,7 +185,30 @@ describe('FokeraService', () => {
   });
 
   describe('deleteFokeras', () => {
+    it('should throw NOT_FOUND if some fokeras do not exist', async () => {
+      (prisma.fokera.findMany as any).mockResolvedValue([{ id: 'f1' }]);
+      await expect(
+        service.deleteFokeras(['f1', 'f2'], 'b1', []),
+      ).rejects.toThrow('One or more Fokeras not found');
+    });
+
+    it('should throw FORBIDDEN if some fokeras belong to a different board', async () => {
+      (prisma.fokera.findMany as any).mockResolvedValue([
+        { id: 'f1', thoughtsBoardId: 'b1' },
+        { id: 'f2', thoughtsBoardId: 'other-board' },
+      ]);
+      await expect(
+        service.deleteFokeras(['f1', 'f2'], 'b1', [], 'u1'),
+      ).rejects.toThrow(
+        'One or more Fokeras do not belong to the specified board',
+      );
+    });
+
     it('should delete multiple fokeras and update board strings in a transaction', async () => {
+      (prisma.fokera.findMany as any).mockResolvedValue([
+        { id: 'f1', thoughtsBoardId: 'b1' },
+        { id: 'f2', thoughtsBoardId: 'b1' },
+      ]);
       const result = await service.deleteFokeras(['f1', 'f2'], 'b1', [], 'u1');
       expect(result).toBe(true);
       expect(prisma.fokera.deleteMany).toHaveBeenCalledWith({

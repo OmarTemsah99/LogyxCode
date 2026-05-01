@@ -216,8 +216,24 @@ export class FokeraService {
     strings: RedStringInput[],
     actorId?: string,
   ): Promise<boolean> {
+    const fokera = await this.prisma.fokera.findUnique({ where: { id } });
+    if (!fokera) {
+      throw new GraphQLError('Fokera not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
     if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
+      await this.thoughtsBoardService.checkEditPermission(
+        fokera.thoughtsBoardId,
+        actorId,
+      );
+    }
+
+    if (fokera.thoughtsBoardId !== boardId) {
+      throw new GraphQLError('Fokera does not belong to the specified board', {
+        extensions: { code: 'FORBIDDEN' },
+      });
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -240,8 +256,33 @@ export class FokeraService {
     strings: RedStringInput[],
     actorId?: string,
   ): Promise<boolean> {
+    const fokeras = await this.prisma.fokera.findMany({
+      where: { id: { in: ids } },
+    });
+
+    if (fokeras.length !== ids.length) {
+      throw new GraphQLError('One or more Fokeras not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
     if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
+      const uniqueBoardIds = [
+        ...new Set(fokeras.map((f) => f.thoughtsBoardId)),
+      ];
+      for (const bId of uniqueBoardIds) {
+        await this.thoughtsBoardService.checkEditPermission(bId, actorId);
+      }
+    }
+
+    const invalidFokeras = fokeras.filter((f) => f.thoughtsBoardId !== boardId);
+    if (invalidFokeras.length > 0) {
+      throw new GraphQLError(
+        'One or more Fokeras do not belong to the specified board',
+        {
+          extensions: { code: 'FORBIDDEN' },
+        },
+      );
     }
 
     return this.prisma.$transaction(async (tx) => {
