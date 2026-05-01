@@ -15,3 +15,11 @@
 **Vulnerability**: The `deleteThoughtBubbles` mutation accepted an array of bubble IDs, but the authorization check only verified permissions against the first element in the array. This allowed an attacker to delete arbitrary thought bubbles they do not own by prepending an ID of a bubble they do own to the array.
 **Learning**: In mutations that perform bulk operations over multiple IDs, verifying permissions on a single ID is insufficient and leads to IDOR vulnerabilities.
 **Prevention**: Before applying changes in bulk, query all unique parent entities (e.g., boards) corresponding to the requested IDs and perform authorization checks on every affected entity in a `Promise.all` block.
+
+## 2026-05-01 — Missing ThrottlerGuard implementation
+
+**Type**: pattern
+**File(s)**: apps/api/src/auth/auth.resolver.ts
+**Vulnerability**: Missing rate limits on authentication endpoints like resetPassword and resendVerificationEmail.
+**Learning**: Using `@Throttle` alone in NestJS GraphQL does not enforce rate limiting. It requires explicitly applying the `GqlThrottlerGuard` via `@UseGuards(GqlThrottlerGuard)`.
+**Prevention**: Always ensure `GqlThrottlerGuard` is included in the `@UseGuards` array alongside `AuthGuard` or used on its own for `@AllowAnonymous()` endpoints when defining `@Throttle` limits.

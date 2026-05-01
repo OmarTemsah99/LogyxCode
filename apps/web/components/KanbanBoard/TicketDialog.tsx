@@ -169,7 +169,9 @@ export const TicketDialog = ({
     },
   );
 
-  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(
+    null,
+  );
 
   const [deleteComment] = useMutation(DeleteTicketCommentDocument, {
     onCompleted: () => {

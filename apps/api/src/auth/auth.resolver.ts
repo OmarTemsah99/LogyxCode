@@ -66,7 +66,7 @@ export class AuthResolver {
   }
 
   @Mutation(() => Boolean)
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, GqlThrottlerGuard)
   @Throttle({ default: { limit: 3, ttl: 3600000 } })
   async resendVerificationEmail(
     @Session() session: UserSession,
@@ -78,6 +78,7 @@ export class AuthResolver {
   }
 
   @AllowAnonymous()
+  @UseGuards(GqlThrottlerGuard)
   @Mutation(() => Boolean)
   @Throttle({ default: { limit: 5, ttl: 3600000 } })
   async forgotPassword(@Args('email') email: string): Promise<boolean> {
@@ -91,7 +92,10 @@ export class AuthResolver {
   }
 
   @AllowAnonymous()
+  @UseGuards(GqlThrottlerGuard)
   @Mutation(() => Boolean)
+  // SECURITY: Add rate limiting to resetPassword to prevent brute-forcing reset tokens
+  @Throttle({ default: { limit: 5, ttl: 3600000 } })
   async resetPassword(
     @Args('token') token: string,
     @Args('newPassword') newPassword: string,
