@@ -333,10 +333,16 @@ export function NotificationsDropdown() {
                       disabled={isLoading}
                     >
                       {isLoading ? (
-                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                        <Loader2
+                          className="h-3 w-3 animate-spin"
+                          aria-hidden="true"
+                        />
                       ) : (
                         <>
-                          <Check className="h-3 w-3 mr-1.5" aria-hidden="true" />
+                          <Check
+                            className="h-3 w-3 mr-1.5"
+                            aria-hidden="true"
+                          />
                           Accept
                         </>
                       )}
@@ -349,7 +355,10 @@ export function NotificationsDropdown() {
                       disabled={isLoading}
                     >
                       {isLoading ? (
-                        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                        <Loader2
+                          className="h-3 w-3 animate-spin"
+                          aria-hidden="true"
+                        />
                       ) : (
                         <>
                           <X className="h-3 w-3 mr-1.5" aria-hidden="true" />

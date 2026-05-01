@@ -1,6 +1,7 @@
 # Palette Journal
 
 ## 2026-04-29 — Added screen reader labels to notification dropdown buttons
+
 **Type**: pattern
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx
 **Learning**: Wrapping every `Tooltip` component with its own `<TooltipProvider delayDuration={300}>` is a performance anti-pattern.
