@@ -86,7 +86,10 @@ export function MoveConfirmationModal({
             disabled={loading}
             className="min-w-[80px]"
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm'}
+            {loading && (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
+            {loading ? 'Moving...' : 'Confirm'}
           </Button>
         </DialogFooter>
       </DialogContent>
