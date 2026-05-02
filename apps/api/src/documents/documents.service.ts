@@ -7,12 +7,12 @@ import { randomUUID } from 'node:crypto';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
 
-interface EditorBlock {
+export interface EditorBlock {
   id: string;
   [key: string]: any;
 }
 
-interface EditorChange extends EditorBlock {
+export interface EditorChange extends EditorBlock {
   _deleted?: boolean;
 }
 

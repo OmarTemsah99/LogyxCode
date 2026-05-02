@@ -29,13 +29,14 @@ export const schemaResources = [
             },
           ],
         };
-      } catch (error: any) {
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
         return {
           contents: [
             {
               uri: 'file:///prisma/schema',
               mimeType: 'text/plain',
-              text: `Error reading Prisma schema: ${error.message}`,
+              text: `Error reading Prisma schema: ${message}`,
             },
           ],
         };
@@ -60,13 +61,14 @@ export const schemaResources = [
             },
           ],
         };
-      } catch (error: any) {
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
         return {
           contents: [
             {
               uri: 'file:///graphql/schema',
               mimeType: 'text/plain',
-              text: `Error reading GraphQL schema: ${error.message}`,
+              text: `Error reading GraphQL schema: ${message}`,
             },
           ],
         };

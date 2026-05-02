@@ -24,19 +24,29 @@ const server = new McpServer({
   version: '1.0.0',
 });
 
+interface Tool {
+  name: string;
+  description: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  inputSchema: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  handler: (args: any, extra: any) => Promise<any>;
+}
+
 /**
  * Middleware-like wrapper to inject authentication context into tool handlers.
  */
-function withAuth(tool: any) {
+function withAuth(tool: Tool): Tool {
   return {
     ...tool,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     handler: async (args: any, extra: any) => {
       // Extract Authorization header from MCP request metadata
       const authHeader =
         extra?._meta?.headers?.authorization ||
         extra?._meta?.headers?.Authorization;
 
-      const session = await verifyBearerToken(authHeader);
+      const session = await verifyBearerToken(authHeader as string | undefined);
 
       // Inject session into the extra context for handlers to use
       return tool.handler(args, { ...extra, session });
@@ -45,7 +55,7 @@ function withAuth(tool: any) {
 }
 
 // Register Tools
-const tools = [
+const tools: Tool[] = [
   graphqlQueryTool,
   healthTool,
   createDocumentTool,
@@ -65,6 +75,11 @@ for (const tool of tools) {
       description: wrappedTool.description,
       inputSchema: wrappedTool.inputSchema,
     },
+    /**
+     * Cast to any to satisfy MCP SDK's complex internal generic types for handlers.
+     * The wrapper ensures the handler follows the expected logic.
+     */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     wrappedTool.handler as any,
   );
 }

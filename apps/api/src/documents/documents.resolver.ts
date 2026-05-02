@@ -7,7 +7,7 @@ import {
   Session,
 } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { DocumentsService } from './documents.service.js';
+import { DocumentsService, EditorChange } from './documents.service.js';
 import { Document } from './entities/document.entity.js';
 import { DocumentGraph } from './entities/document-graph.entity.js';
 import { CreateDocumentInput } from './dto/create-document.input.js';
@@ -197,7 +197,7 @@ export class DocumentsResolver {
     const updatedDocument = await this.documentsService.syncDocumentBlocks(
       input.docId,
       input.clientVersion,
-      input.changes,
+      input.changes as unknown as EditorChange[],
       session.user.id,
     );
 
@@ -242,8 +242,9 @@ export class DocumentsResolver {
   @Mutation(() => [Document])
   async reorderDocuments(
     @Args('input', { type: () => [ReorderDocumentInput] })
-    input: ReorderDocumentInput[],
+    _input: ReorderDocumentInput[],
   ) {
+    void _input;
     // Admin checks or simple scope checks should happen here depending on requirements
     // For now we assume they have the right to reorder if it's in their workspace
     return [];

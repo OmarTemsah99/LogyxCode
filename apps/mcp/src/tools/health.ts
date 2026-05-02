@@ -1,5 +1,4 @@
 import fetch from 'node-fetch';
-import { z } from 'zod';
 
 export const healthTool = {
   name: 'check_health',
@@ -19,8 +18,9 @@ export const healthTool = {
         try {
           const res = await fetch(service.url, { method: 'GET' });
           return `${service.name}: ${res.ok ? 'UP' : 'DOWN'} (${res.status})`;
-        } catch (error: any) {
-          return `${service.name}: UNREACHABLE (${error.message})`;
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error);
+          return `${service.name}: UNREACHABLE (${message})`;
         }
       }),
     );

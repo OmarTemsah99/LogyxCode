@@ -2,6 +2,16 @@ import { z } from 'zod';
 import { getHeaders } from '../lib/auth.js';
 import fetch from 'node-fetch';
 
+/**
+ * Generic GraphQL response shape.
+ * Using any for data payload as it's dynamic based on the query.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+interface GraphQLResponse<T = any> {
+  data?: T;
+  errors?: Array<{ message: string }>;
+}
+
 const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
 
 export const createDocumentTool = {
@@ -14,7 +24,7 @@ export const createDocumentTool = {
       .describe('The ID of the project to create the document in'),
     folderId: z.string().optional().describe('Optional folder ID'),
     content: z
-      .any()
+      .unknown()
       .optional()
       .describe('Optional document content in JSON format'),
     rawContent: z
@@ -27,10 +37,10 @@ export const createDocumentTool = {
       name: string;
       projectId: string;
       folderId?: string;
-      content?: any;
+      content?: unknown;
       rawContent?: string;
     },
-    extra: any,
+    extra: { _meta?: { headers?: Record<string, string> } },
   ) => {
     const query = `
       mutation CreateDocument($input: CreateDocumentInput!) {
@@ -62,7 +72,7 @@ export const createDocumentTool = {
         }),
       });
 
-      const result = (await response.json()) as any;
+      const result = (await response.json()) as GraphQLResponse;
       if (result.errors) {
         return {
           content: [
@@ -79,14 +89,15 @@ export const createDocumentTool = {
         content: [
           {
             type: 'text',
-            text: `Document created successfully:\n${JSON.stringify(result.data.createDocument, null, 2)}`,
+            text: `Document created successfully:\n${JSON.stringify(result.data?.createDocument, null, 2)}`,
           },
         ],
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
       return {
         content: [
-          { type: 'text', text: `Error connecting to API: ${error.message}` },
+          { type: 'text', text: `Error connecting to API: ${message}` },
         ],
         isError: true,
       };
@@ -100,7 +111,10 @@ export const getDocumentTool = {
   inputSchema: {
     id: z.string().describe('The ID of the document'),
   },
-  handler: async (args: { id: string }, extra: any) => {
+  handler: async (
+    args: { id: string },
+    extra: { _meta?: { headers?: Record<string, string> } },
+  ) => {
     const query = `
       query GetDocument($id: String!) {
         document(id: $id) {
@@ -128,7 +142,7 @@ export const getDocumentTool = {
         }),
       });
 
-      const result = (await response.json()) as any;
+      const result = (await response.json()) as GraphQLResponse;
       if (result.errors) {
         return {
           content: [
@@ -143,13 +157,17 @@ export const getDocumentTool = {
 
       return {
         content: [
-          { type: 'text', text: JSON.stringify(result.data.document, null, 2) },
+          {
+            type: 'text',
+            text: JSON.stringify(result.data?.document, null, 2),
+          },
         ],
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
       return {
         content: [
-          { type: 'text', text: `Error connecting to API: ${error.message}` },
+          { type: 'text', text: `Error connecting to API: ${message}` },
         ],
         isError: true,
       };
@@ -163,7 +181,7 @@ export const updateDocumentTool = {
   inputSchema: {
     id: z.string().describe('The ID of the document to update'),
     name: z.string().optional().describe('Optional new name'),
-    content: z.any().optional().describe('Optional new content'),
+    content: z.unknown().optional().describe('Optional new content'),
     rawContent: z.string().optional().describe('Optional new raw content'),
     folderId: z.string().optional().describe('Optional move to folder'),
   },
@@ -171,11 +189,11 @@ export const updateDocumentTool = {
     args: {
       id: string;
       name?: string;
-      content?: any;
+      content?: unknown;
       rawContent?: string;
       folderId?: string;
     },
-    extra: any,
+    extra: { _meta?: { headers?: Record<string, string> } },
   ) => {
     const query = `
       mutation UpdateDocument($input: UpdateDocumentInput!) {
@@ -206,7 +224,7 @@ export const updateDocumentTool = {
         }),
       });
 
-      const result = (await response.json()) as any;
+      const result = (await response.json()) as GraphQLResponse;
       if (result.errors) {
         return {
           content: [
@@ -223,14 +241,15 @@ export const updateDocumentTool = {
         content: [
           {
             type: 'text',
-            text: `Document updated successfully:\n${JSON.stringify(result.data.updateDocument, null, 2)}`,
+            text: `Document updated successfully:\n${JSON.stringify(result.data?.updateDocument, null, 2)}`,
           },
         ],
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
       return {
         content: [
-          { type: 'text', text: `Error connecting to API: ${error.message}` },
+          { type: 'text', text: `Error connecting to API: ${message}` },
         ],
         isError: true,
       };
@@ -249,7 +268,10 @@ export const deleteDocumentTool = {
       .default(false)
       .describe('Whether to permanently delete the document'),
   },
-  handler: async (args: { id: string; hardDelete?: boolean }, extra: any) => {
+  handler: async (
+    args: { id: string; hardDelete?: boolean },
+    extra: { _meta?: { headers?: Record<string, string> } },
+  ) => {
     const mutationName = args.hardDelete
       ? 'hardDeleteDocument'
       : 'removeDocument';
@@ -270,7 +292,7 @@ export const deleteDocumentTool = {
         }),
       });
 
-      const result = (await response.json()) as any;
+      const result = (await response.json()) as GraphQLResponse;
       if (result.errors) {
         return {
           content: [
@@ -286,10 +308,11 @@ export const deleteDocumentTool = {
       return {
         content: [{ type: 'text', text: `Document deleted successfully.` }],
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
       return {
         content: [
-          { type: 'text', text: `Error connecting to API: ${error.message}` },
+          { type: 'text', text: `Error connecting to API: ${message}` },
         ],
         isError: true,
       };
@@ -304,7 +327,10 @@ export const listDocumentsTool = {
     workspaceId: z.string().describe('The ID of the workspace'),
     projectId: z.string().optional().describe('Optional project ID filter'),
   },
-  handler: async (args: { workspaceId: string; projectId?: string }, extra: any) => {
+  handler: async (
+    args: { workspaceId: string; projectId?: string },
+    extra: { _meta?: { headers?: Record<string, string> } },
+  ) => {
     const query = `
       query ListDocuments($workspaceId: String!, $projectId: String) {
         myDocuments(workspaceId: $workspaceId, projectId: $projectId) {
@@ -331,7 +357,7 @@ export const listDocumentsTool = {
         }),
       });
 
-      const result = (await response.json()) as any;
+      const result = (await response.json()) as GraphQLResponse;
       if (result.errors) {
         return {
           content: [
@@ -348,14 +374,15 @@ export const listDocumentsTool = {
         content: [
           {
             type: 'text',
-            text: JSON.stringify(result.data.myDocuments, null, 2),
+            text: JSON.stringify(result.data?.myDocuments, null, 2),
           },
         ],
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
       return {
         content: [
-          { type: 'text', text: `Error connecting to API: ${error.message}` },
+          { type: 'text', text: `Error connecting to API: ${message}` },
         ],
         isError: true,
       };

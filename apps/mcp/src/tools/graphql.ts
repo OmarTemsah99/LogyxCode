@@ -8,7 +8,7 @@ export const graphqlQueryTool = {
   inputSchema: {
     query: z.string().describe('The GraphQL query or mutation string'),
     variables: z
-      .record(z.any())
+      .record(z.unknown())
       .optional()
       .describe('Optional variables for the query'),
   },
@@ -18,9 +18,9 @@ export const graphqlQueryTool = {
       variables,
     }: {
       query: string;
-      variables?: Record<string, any>;
+      variables?: Record<string, unknown>;
     },
-    extra: any,
+    extra: { _meta?: { headers?: Record<string, string> } },
   ) => {
     const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
 
@@ -35,13 +35,14 @@ export const graphqlQueryTool = {
       return {
         content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
       return {
         isError: true,
         content: [
           {
             type: 'text',
-            text: `Failed to execute GraphQL query: ${error.message}`,
+            text: `Failed to execute GraphQL query: ${message}`,
           },
         ],
       };

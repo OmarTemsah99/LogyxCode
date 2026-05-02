@@ -334,7 +334,7 @@ type Query {
   deletedDocuments(workspaceId: String!): [Document!]!
   deletedFolders(workspaceId: String!): [Folder!]!
   deletedProjects(workspaceId: String!): [Project!]!
-  deletedUploads: [Upload!]!
+  deletedUploads(workspaceId: String!): [Upload!]!
   document(id: String!): Document!
   documentAttachments(documentId: ID!): [Upload!]!
   documentBacklinks(documentId: String!): [Document!]!

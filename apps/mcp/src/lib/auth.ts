@@ -43,8 +43,9 @@ export async function verifyBearerToken(
 
     const session = (await response.json()) as SessionInfo;
     return session;
-  } catch (error: any) {
-    console.error('Auth verification failed:', error.message);
+  } catch (error: unknown) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error('Auth verification failed:', errorMessage);
     return null;
   }
 }
@@ -53,7 +54,11 @@ export async function verifyBearerToken(
  * Helper to determine which authentication headers to send to the API.
  * Prefers Bearer tokens from the client, falls back to legacy MCP keys.
  */
-export function getHeaders(extra?: any) {
+export function getHeaders(extra?: {
+  _meta?: {
+    headers?: Record<string, string>;
+  };
+}) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
