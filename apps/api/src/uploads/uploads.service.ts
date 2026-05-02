@@ -337,11 +337,16 @@ export class UploadsService {
     return true;
   }
 
-  async deletedUploads() {
+  async deletedUploads(workspaceId: string) {
     const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
     return this.prisma.upload.findMany({
       where: {
         deletedAt: { not: null, gte: cutoff },
+        OR: [
+          { project: { organizationId: workspaceId } },
+          { document: { project: { organizationId: workspaceId } } },
+          { folder: { project: { organizationId: workspaceId } } },
+        ],
       },
       orderBy: { deletedAt: 'desc' },
       include: { user: true },

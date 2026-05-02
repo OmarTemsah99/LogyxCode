@@ -23,3 +23,11 @@
 **Vulnerability**: Missing rate limits on authentication endpoints like resetPassword and resendVerificationEmail.
 **Learning**: Using `@Throttle` alone in NestJS GraphQL does not enforce rate limiting. It requires explicitly applying the `GqlThrottlerGuard` via `@UseGuards(GqlThrottlerGuard)`.
 **Prevention**: Always ensure `GqlThrottlerGuard` is included in the `@UseGuards` array alongside `AuthGuard` or used on its own for `@AllowAnonymous()` endpoints when defining `@Throttle` limits.
+
+## $(date +%Y-%m-%d) — Fix IDOR / Data Leak in deletedUploads Endpoint
+
+**Type**: pattern
+**File(s)**: apps/api/src/uploads/uploads.resolver.ts, apps/api/src/uploads/uploads.service.ts
+**Vulnerability**: The `deletedUploads` GraphQL query was missing `WorkspaceGuard` protection and fetched all deleted uploads globally, exposing data across all workspaces to any authenticated user (IDOR / Data Leakage).
+**Learning**: Unlike explicitly scoped queries (e.g. `deletedDocuments`), general queries for shared entities (`Uploads`) can be overlooked. The `Upload` model doesn't directly contain an `organizationId`, making it easier to miss isolation requirements.
+**Prevention**: Always enforce `WorkspaceGuard` on endpoints that return lists of soft-deleted resources, and traverse Prisma relations (`project`, `document`, `folder`) to strictly scope queries to the target `workspaceId`.
