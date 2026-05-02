@@ -196,7 +196,8 @@ describe('UploadsResolver', () => {
     it('should query deleted uploads', async () => {
       const uploads = [{ id: 'up1' }];
       (service.deletedUploads as any).mockResolvedValue(uploads);
-      expect(await resolver.deletedUploads()).toEqual(uploads);
+      expect(await resolver.deletedUploads('workspace-1')).toEqual(uploads);
+      expect(service.deletedUploads).toHaveBeenCalledWith('workspace-1');
     });
 
     it('should purge expired uploads', async () => {
