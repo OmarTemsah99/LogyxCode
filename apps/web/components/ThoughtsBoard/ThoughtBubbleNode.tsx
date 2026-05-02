@@ -46,7 +46,7 @@ const ThoughtBubbleNode = ({
       )}
 
       <div
-        className={`absolute -top-10 left-6 flex items-center gap-2 group/title bubble-header cursor-grab active:cursor-grabbing pointer-events-auto bubble-handle-${data.id} z-50`}
+        className={`absolute -top-10 left-6 flex items-center gap-2 group/title focus-within:opacity-100 bubble-header cursor-grab active:cursor-grabbing pointer-events-auto bubble-handle-${data.id} z-50`}
       >
         <span className="text-xl font-bold text-[#6155f5] px-0 py-1 uppercase tracking-wider">
           {data.label || 'New Thought Bubble'}
@@ -56,18 +56,22 @@ const ThoughtBubbleNode = ({
             <Button
               variant="ghost"
               size="icon-sm"
-              className="h-8 w-8 opacity-0 hover:text-primary group-hover/title:opacity-100 transition-opacity nodrag"
+              aria-label="Rename thought bubble"
+              title="Rename thought bubble"
+              className="h-8 w-8 opacity-0 hover:text-primary group-hover/title:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none transition-opacity nodrag"
               onClick={() => setIsRenameOpen(true)}
             >
-              <Pencil className="w-4 h-4" />
+              <Pencil className="w-4 h-4" aria-hidden="true" />
             </Button>
             <Button
               variant="ghost"
               size="icon-sm"
-              className="h-8 w-8 opacity-0 hover:text-destructive group-hover/title:opacity-100 transition-opacity ml-auto nodrag"
+              aria-label="Delete thought bubble"
+              title="Delete thought bubble"
+              className="h-8 w-8 opacity-0 hover:text-destructive group-hover/title:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none transition-opacity ml-auto nodrag"
               onClick={data.onDelete}
             >
-              <Trash2 className="w-4 h-4" />
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
             </Button>
           </>
         )}
