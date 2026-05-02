@@ -53,3 +53,10 @@
 **File(s)**: apps/api/src/kanban/kanban.service.ts
 **Learning**: The `publishUpdate` method, called on nearly every ticket mutation (create, update, move, comments, etc.), used `include: { author: true, assignees: true, watchers: true }` to fetch the ticket. This unnecessarily fetched all fields for the entire `User` object for the author (which wasn't even used except for its ID), and all scalar fields for linked assignees and watchers, inflating the database payload.
 **Action**: Replaced `include` with a precise `select` statement that retrieves only the necessary fields for the publish event and notifications (id, title, projectId, priority, status, and just the `userId` for assignees/watchers).
+
+## 2024-05-18 — Modifying method signatures for type-safe select optimization
+
+**Type**: rejected
+**File(s)**: apps/api/src/documents/documents.service.ts
+**Learning**: Attempting to replace `include: { author: true }` with a targeted `select` on the core `document()` method (which returns a `Document`) causes a type violation if the resulting object omits fields like `content` and `rawContent`. Bypassing this with `as unknown as Document` is extremely dangerous and guarantees runtime crashes if callers attempt to access the omitted properties.
+**Action**: When replacing `include` with `select` to omit large fields, either ensure the method signature is updated to return a `Partial<Document>` (and all callers are audited to handle the missing fields safely), or only apply the optimization to methods where the return type is already explicitly typed to the subset of selected fields (e.g., within specific resolver methods or dedicated helper functions). Do not lie to the type system.
