@@ -1,0 +1,48 @@
+import fetch from 'node-fetch';
+import { z } from 'zod';
+
+export const graphqlQueryTool = {
+  name: 'graphql_query',
+  description: 'Execute a GraphQL query or mutation against the LogyxCode API.',
+  inputSchema: {
+    query: z.string().describe('The GraphQL query or mutation string'),
+    variables: z
+      .record(z.any())
+      .optional()
+      .describe('Optional variables for the query'),
+  },
+  handler: async ({
+    query,
+    variables,
+  }: {
+    query: string;
+    variables?: Record<string, any>;
+  }) => {
+    const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ query, variables }),
+      });
+
+      const result = await response.json();
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    } catch (error: any) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `Failed to execute GraphQL query: ${error.message}`,
+          },
+        ],
+      };
+    }
+  },
+};
