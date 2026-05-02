@@ -14,6 +14,7 @@ import {
 } from './tools/documents.js';
 import { schemaResources } from './resources/schemas.js';
 import dotenv from 'dotenv';
+import { z } from 'zod';
 
 import { verifyBearerToken } from './lib/auth.js';
 
@@ -27,10 +28,11 @@ const server = new McpServer({
 interface Tool {
   name: string;
   description: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  inputSchema: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  handler: (args: any, extra: any) => Promise<any>;
+  inputSchema: z.ZodRawShape;
+  handler: (
+    args: never,
+    extra: { _meta?: { headers?: Record<string, string> } },
+  ) => Promise<unknown>;
 }
 
 /**
@@ -39,8 +41,10 @@ interface Tool {
 function withAuth(tool: Tool): Tool {
   return {
     ...tool,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    handler: async (args: any, extra: any) => {
+    handler: async (
+      args: never,
+      extra: { _meta?: { headers?: Record<string, string> } },
+    ) => {
       // Extract Authorization header from MCP request metadata
       const authHeader =
         extra?._meta?.headers?.authorization ||
@@ -49,7 +53,12 @@ function withAuth(tool: Tool): Tool {
       const session = await verifyBearerToken(authHeader as string | undefined);
 
       // Inject session into the extra context for handlers to use
-      return tool.handler(args, { ...extra, session });
+      return tool.handler(
+        args,
+        Object.assign({}, extra, { session }) as {
+          _meta?: { headers?: Record<string, string> };
+        },
+      );
     },
   };
 }
@@ -63,7 +72,7 @@ const tools: Tool[] = [
   updateDocumentTool,
   deleteDocumentTool,
   listDocumentsTool,
-];
+] as unknown as Tool[];
 
 for (const tool of tools) {
   // Apply auth wrapper to all tools except health checks
@@ -79,8 +88,7 @@ for (const tool of tools) {
      * Cast to any to satisfy MCP SDK's complex internal generic types for handlers.
      * The wrapper ensures the handler follows the expected logic.
      */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    wrappedTool.handler as any,
+    wrappedTool.handler as never,
   );
 }
 

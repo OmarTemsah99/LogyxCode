@@ -91,6 +91,7 @@ export default function TrashPage() {
   );
   const { data: uploadsData, loading: uploadsLoading } = useQuery(
     GetDeletedUploadsDocument,
+    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
   );
 
   // Mutations
@@ -131,11 +132,21 @@ export default function TrashPage() {
     ],
   });
   const [restoreUploadDoc] = useMutation(RestoreUploadDocument, {
-    refetchQueries: [GetDeletedUploadsDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedUploadsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
   });
 
   const [hardDeleteUpload] = useMutation(HardDeleteUploadDocument, {
-    refetchQueries: [GetDeletedUploadsDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedUploadsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
   });
 
   const [hardDeleteDocument] = useMutation(HardDeleteDocumentDocument, {
@@ -152,10 +163,22 @@ export default function TrashPage() {
 
   const [emptyAllTrash] = useMutation(EmptyAllTrashDocument, {
     refetchQueries: [
-      GetDeletedDocumentsDocument,
-      GetDeletedFoldersDocument,
-      GetDeletedProjectsDocument,
-      GetDeletedUploadsDocument,
+      {
+        query: GetDeletedDocumentsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+      {
+        query: GetDeletedFoldersDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+      {
+        query: GetDeletedProjectsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+      {
+        query: GetDeletedUploadsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
     ],
   });
 
@@ -224,10 +247,10 @@ export default function TrashPage() {
     }
   };
 
-  const docs = docsData?.deletedDocuments ?? [];
-  const folders = foldersData?.deletedFolders ?? [];
-  const projects = projectsData?.deletedProjects ?? [];
-  const uploadsItems = uploadsData?.deletedUploads ?? [];
+  const docs = (docsData?.deletedDocuments ?? []) as TrashItem[];
+  const folders = (foldersData?.deletedFolders ?? []) as TrashItem[];
+  const projects = (projectsData?.deletedProjects ?? []) as TrashItem[];
+  const uploadsItems = (uploadsData?.deletedUploads ?? []) as TrashItem[];
 
   const filterItems = (items: TrashItem[]) =>
     items.filter((item) =>

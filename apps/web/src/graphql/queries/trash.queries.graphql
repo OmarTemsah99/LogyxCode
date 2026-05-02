@@ -37,8 +37,8 @@ query GetDeletedProjects($workspaceId: String!) {
   }
 }
 
-query GetDeletedUploads {
-  deletedUploads {
+query GetDeletedUploads($workspaceId: String!) {
+  deletedUploads(workspaceId: $workspaceId) {
     id
     filename
     mimeType
