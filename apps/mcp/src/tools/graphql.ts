@@ -1,5 +1,6 @@
 import fetch from 'node-fetch';
 import { z } from 'zod';
+import { getHeaders } from '../lib/auth.js';
 
 export const graphqlQueryTool = {
   name: 'graphql_query',
@@ -11,21 +12,22 @@ export const graphqlQueryTool = {
       .optional()
       .describe('Optional variables for the query'),
   },
-  handler: async ({
-    query,
-    variables,
-  }: {
-    query: string;
-    variables?: Record<string, any>;
-  }) => {
+  handler: async (
+    {
+      query,
+      variables,
+    }: {
+      query: string;
+      variables?: Record<string, any>;
+    },
+    extra: any,
+  ) => {
     const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
 
     try {
       const response = await fetch(API_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: getHeaders(extra),
         body: JSON.stringify({ query, variables }),
       });
 

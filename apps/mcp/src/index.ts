@@ -5,8 +5,17 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { graphqlQueryTool } from './tools/graphql.js';
 import { healthTool } from './tools/health.js';
+import {
+  createDocumentTool,
+  getDocumentTool,
+  updateDocumentTool,
+  deleteDocumentTool,
+  listDocumentsTool,
+} from './tools/documents.js';
 import { schemaResources } from './resources/schemas.js';
 import dotenv from 'dotenv';
+
+import { verifyBearerToken } from './lib/auth.js';
 
 dotenv.config();
 
@@ -15,24 +24,50 @@ const server = new McpServer({
   version: '1.0.0',
 });
 
-// Register Tools using the recommended registerTool method
-server.registerTool(
-  graphqlQueryTool.name,
-  {
-    description: graphqlQueryTool.description,
-    inputSchema: graphqlQueryTool.inputSchema,
-  },
-  graphqlQueryTool.handler as any,
-);
+/**
+ * Middleware-like wrapper to inject authentication context into tool handlers.
+ */
+function withAuth(tool: any) {
+  return {
+    ...tool,
+    handler: async (args: any, extra: any) => {
+      // Extract Authorization header from MCP request metadata
+      const authHeader =
+        extra?._meta?.headers?.authorization ||
+        extra?._meta?.headers?.Authorization;
 
-server.registerTool(
-  healthTool.name,
-  {
-    description: healthTool.description,
-    inputSchema: healthTool.inputSchema,
-  },
-  healthTool.handler as any,
-);
+      const session = await verifyBearerToken(authHeader);
+
+      // Inject session into the extra context for handlers to use
+      return tool.handler(args, { ...extra, session });
+    },
+  };
+}
+
+// Register Tools
+const tools = [
+  graphqlQueryTool,
+  healthTool,
+  createDocumentTool,
+  getDocumentTool,
+  updateDocumentTool,
+  deleteDocumentTool,
+  listDocumentsTool,
+];
+
+for (const tool of tools) {
+  // Apply auth wrapper to all tools except health checks
+  const wrappedTool = tool.name === 'check_health' ? tool : withAuth(tool);
+
+  server.registerTool(
+    wrappedTool.name,
+    {
+      description: wrappedTool.description,
+      inputSchema: wrappedTool.inputSchema,
+    },
+    wrappedTool.handler as any,
+  );
+}
 
 // Register Resources
 for (const resource of schemaResources) {

@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { betterAuth } from 'better-auth';
-import { organization } from 'better-auth/plugins';
+import { organization, mcp, bearer } from 'better-auth/plugins';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import * as dotenv from 'dotenv';
 import { pubSub } from '../pubsub.js';
@@ -165,7 +165,13 @@ export const auth = betterAuth({
     },
   },
 
-  plugins: [organization()],
+  plugins: [
+    organization(),
+    mcp({
+      loginPage: '/login',
+    }),
+    bearer(),
+  ],
 
   user: {
     additionalFields: {

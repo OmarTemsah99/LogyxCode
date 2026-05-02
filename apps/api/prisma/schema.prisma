@@ -35,6 +35,9 @@ model User {
   notifications      Notification[]      @relation("NotificationRecipient")
   triggeredEvents    Notification[]      @relation("NotificationActor")
   settings           String?             @default("{}")
+  oauthapplications  OauthApplication[]
+  oauthaccesstokens  OauthAccessToken[]
+  oauthconsents      OauthConsent[]
 }
 
 model Session {
@@ -215,8 +218,10 @@ model Bookmark {
   document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
   project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, documentId]) // one bookmark per user per document
-  @@index([userId, projectId]) // fast lookup: "my bookmarks in this project"
+  // one bookmark per user per document
+  // fast lookup: "my bookmarks in this project"
+  @@unique([userId, documentId])
+  @@index([userId, projectId])
   @@index([documentId])
 }
 
@@ -528,4 +533,60 @@ model Notification {
   @@index([userId])
   @@index([userId, createdAt(sort: Desc)])
   @@index([createdAt])
+}
+
+model OauthApplication {
+  id                String             @id
+  name              String?
+  icon              String?
+  metadata          String?
+  clientId          String?
+  clientSecret      String?
+  redirectUrls      String?
+  type              String?
+  disabled          Boolean?           @default(false)
+  userId            String?
+  user              User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime?
+  updatedAt         DateTime?
+  oauthaccesstokens OauthAccessToken[]
+  oauthconsents     OauthConsent[]
+
+  @@unique([clientId])
+  @@index([userId])
+}
+
+model OauthAccessToken {
+  id                    String            @id
+  accessToken           String?
+  refreshToken          String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  clientId              String?
+  oauthapplication      OauthApplication? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId                String?
+  user                  User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes                String?
+  createdAt             DateTime?
+  updatedAt             DateTime?
+
+  @@unique([accessToken])
+  @@unique([refreshToken])
+  @@index([clientId])
+  @@index([userId])
+}
+
+model OauthConsent {
+  id               String            @id
+  clientId         String?
+  oauthapplication OauthApplication? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId           String?
+  user             User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes           String?
+  createdAt        DateTime?
+  updatedAt        DateTime?
+  consentGiven     Boolean?
+
+  @@index([clientId])
+  @@index([userId])
 }
