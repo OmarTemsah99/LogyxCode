@@ -22,7 +22,10 @@
     "SUPABASE_SERVICE_ROLE_KEY",
     "PORT",
     "RESEND_API_KEY",
-    "MAIL_FROM"
+    "MAIL_FROM",
+    "API_URL",
+    "MCP_TOKEN",
+    "WEB_URL"
   ],
   "tasks": {
     "dev": {
