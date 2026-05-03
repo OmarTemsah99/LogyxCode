@@ -16,3 +16,10 @@
 **File(s)**: apps/web/components/notifications-dropdown.tsx
 **Learning**: Icon-only utility buttons and buttons hiding their loading spinners with `Loader2` without `aria-hidden` or `sr-only` text are common accessibility gaps.
 **Action**: Continue checking dropdown menus and utility toolbars for missing `aria-label` attributes and missing `aria-hidden="true"` on loading/status icons.
+
+## $(date +%Y-%m-%d) — Semantic Labels in Forms
+
+**Type**: pattern
+**File(s)**: apps/web/components/workspace-settings-modal.tsx
+**Learning**: Using visual `<h3>` tags instead of semantic `<label>` tags above form inputs prevents screen readers from understanding the input context and breaks native click-to-focus behavior.
+**Action**: Always use `<label htmlFor="...">` and matching `<Input id="...">` attributes in React/Next.js forms. Do not rely solely on visual styling or `aria-label` when a visible label exists.

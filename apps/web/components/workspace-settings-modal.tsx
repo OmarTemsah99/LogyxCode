@@ -171,7 +171,9 @@ export function WorkspaceSettingsModal({
           <TabsContent value="members" className="mt-4 space-y-6">
             {/* Invite Form */}
             <div className="bg-muted/50 p-4 rounded-lg border">
-              <h3 className="text-sm font-medium mb-3">Invite New Member</h3>
+              <label htmlFor="invite-email" className="block text-sm font-medium mb-3">
+                Invite New Member <span className="text-red-500" aria-hidden="true">*</span>
+              </label>
               <form onSubmit={handleInvite} className="flex gap-3">
                 <div className="relative flex-1">
                   <Mail
@@ -179,6 +181,7 @@ export function WorkspaceSettingsModal({
                     aria-hidden="true"
                   />
                   <Input
+                    id="invite-email"
                     type="email"
                     placeholder="email@example.com"
                     value={inviteEmail}
@@ -298,13 +301,16 @@ export function WorkspaceSettingsModal({
           <TabsContent value="general" className="mt-4 space-y-6">
             <div className="space-y-4 border p-4 rounded-lg">
               <div className="space-y-2">
-                <h3 className="text-sm font-medium">Workspace Name</h3>
+                <label htmlFor="workspace-name" className="text-sm font-medium">
+                  Workspace Name <span className="text-red-500" aria-hidden="true">*</span>
+                </label>
                 <p className="text-xs text-muted-foreground">
                   This is your workspace&apos;s visible name across the app.
                 </p>
               </div>
               <form onSubmit={handleUpdateOrg} className="flex gap-4 max-w-sm">
                 <Input
+                  id="workspace-name"
                   value={updateName}
                   onChange={(e) => setUpdateName(e.target.value)}
                   placeholder="Workspace Name"
