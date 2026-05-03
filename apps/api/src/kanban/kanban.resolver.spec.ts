@@ -8,6 +8,7 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 
 describe('KanbanResolver', () => {
   let resolver: KanbanResolver;
@@ -51,6 +52,14 @@ describe('KanbanResolver', () => {
         { provide: KanbanService, useValue: mockKanbanService },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
+        {
+          provide: DataloaderService,
+          useValue: {
+            createAssigneesByTicketIdLoader: jest.fn(() => ({
+              load: jest.fn<any>().mockResolvedValue([]),
+            })),
+          },
+        },
       ],
     })
       .overrideGuard(AuthGuard)
