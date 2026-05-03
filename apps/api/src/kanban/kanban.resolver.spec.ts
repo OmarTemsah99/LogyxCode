@@ -55,7 +55,9 @@ describe('KanbanResolver', () => {
         {
           provide: DataloaderService,
           useValue: {
-            createAssigneesByTicketIdLoader: jest.fn(() => ({ load: jest.fn().mockResolvedValue([]) })),
+            createAssigneesByTicketIdLoader: jest.fn(() => ({
+              load: jest.fn<any>().mockResolvedValue([]),
+            })),
           },
         },
       ],
