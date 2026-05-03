@@ -1,8 +1,9 @@
 import { Injectable, Scope } from '@nestjs/common';
 import DataLoader from 'dataloader';
 import { PrismaService } from '../prisma.service.js';
-import { Fokera } from '@prisma/client';
+import { Fokera, TicketAssignee } from '@prisma/client';
 import { ThoughtBubble } from '@prisma/client';
+import { User } from '../users/entities/user.entity.js';
 
 @Injectable({ scope: Scope.REQUEST })
 export class DataloaderService {
@@ -106,6 +107,32 @@ export class DataloaderService {
         });
 
         return boardIds.map((id) => bubblesMap.get(id) || []);
+      },
+    );
+  }
+
+  // Load ticket assignees by ticketId
+  public createAssigneesByTicketIdLoader() {
+    return new DataLoader<string, (TicketAssignee & { user: User })[]>(
+      async (ticketIds: readonly string[]) => {
+        const assignees = await this.prisma.ticketAssignee.findMany({
+          where: {
+            ticketId: {
+              in: [...ticketIds],
+            },
+          },
+          include: { user: true },
+        }) as unknown as (TicketAssignee & { user: User })[];
+
+        const assigneesMap = new Map<string, (TicketAssignee & { user: User })[]>();
+        assignees.forEach((assignee) => {
+          if (!assigneesMap.has(assignee.ticketId)) {
+            assigneesMap.set(assignee.ticketId, []);
+          }
+          assigneesMap.get(assignee.ticketId)!.push(assignee);
+        });
+
+        return ticketIds.map((id) => assigneesMap.get(id) || []);
       },
     );
   }

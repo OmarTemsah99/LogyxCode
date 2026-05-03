@@ -60,3 +60,9 @@
 **File(s)**: apps/api/src/documents/documents.service.ts
 **Learning**: Attempting to replace `include: { author: true }` with a targeted `select` on the core `document()` method (which returns a `Document`) causes a type violation if the resulting object omits fields like `content` and `rawContent`. Bypassing this with `as unknown as Document` is extremely dangerous and guarantees runtime crashes if callers attempt to access the omitted properties.
 **Action**: When replacing `include` with `select` to omit large fields, either ensure the method signature is updated to return a `Partial<Document>` (and all callers are audited to handle the missing fields safely), or only apply the optimization to methods where the return type is already explicitly typed to the subset of selected fields (e.g., within specific resolver methods or dedicated helper functions). Do not lie to the type system.
+
+## 2024-05-18 — Avoid N+1 issues when querying ticket assignees
+**Type**: bottleneck
+**File(s)**: apps/api/src/kanban/kanban.resolver.ts, apps/api/src/dataloader/dataloader.service.ts
+**Learning**: Querying `assigneeIds` and `assignees` dynamically using Prisma's `.findMany()` inside `@ResolveField` handlers caused a severe O(N) database query bottleneck when fetching multiple tickets via GraphQL.
+**Action**: Implement the `DataLoader` pattern for the `ticketAssignee` model within the `@Injectable({ scope: Scope.REQUEST })` `DataloaderService`. Replace explicit `.findMany` logic in the `@ResolveField` handlers with `.load()` to batch network queries down to O(1).

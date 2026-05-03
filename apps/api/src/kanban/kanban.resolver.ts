@@ -13,6 +13,7 @@ import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { KanbanService } from './kanban.service.js';
 import { PrismaService } from '../prisma.service.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { GraphQLError } from 'graphql';
 import { KanbanTicket } from './entities/kanban-ticket.entity.js';
 import { TicketComment } from './entities/ticket-comment.entity.js';
@@ -28,10 +29,17 @@ import { CreateCommentInput } from './dto/create-comment.input.js';
  */
 @Resolver(() => KanbanTicket)
 export class KanbanResolver {
+  private assigneesLoader: ReturnType<
+    DataloaderService['createAssigneesByTicketIdLoader']
+  >;
   constructor(
     private readonly kanbanService: KanbanService,
     private readonly prisma: PrismaService,
-  ) {}
+    private readonly dataloaderService: DataloaderService,
+  ) {
+    this.assigneesLoader =
+      this.dataloaderService.createAssigneesByTicketIdLoader();
+  }
 
   // ── Authorization Helpers ───────────────────────────────────────────────
 
@@ -473,10 +481,8 @@ export class KanbanResolver {
     },
   ) {
     if (ticket.assignees) return ticket.assignees.map((a) => a.userId);
-    const assignees = await this.prisma.ticketAssignee.findMany({
-      where: { ticketId: ticket.id },
-      select: { userId: true },
-    });
+    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+    const assignees = await this.assigneesLoader.load(ticket.id);
     return assignees.map((a) => a.userId);
   }
 
@@ -488,10 +494,8 @@ export class KanbanResolver {
     },
   ) {
     if (ticket.assignees) return ticket.assignees.map((a) => a.user);
-    const assignees = await this.prisma.ticketAssignee.findMany({
-      where: { ticketId: ticket.id },
-      include: { user: true },
-    });
+    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+    const assignees = await this.assigneesLoader.load(ticket.id);
     return assignees.map((a) => a.user);
   }
 }
