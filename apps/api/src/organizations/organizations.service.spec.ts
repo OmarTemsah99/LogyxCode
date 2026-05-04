@@ -1,28 +1,29 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { OrganizationsService } from './organizations.service.js';
 import { PrismaService } from '../prisma.service.js';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 describe('OrganizationsService', () => {
   let service: OrganizationsService;
   let prisma: PrismaService;
 
+  const mockPrisma = {
+    organization: {
+      findUnique: jest.fn(),
+    },
+    member: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      update: jest.fn(),
+    },
+  };
+
   beforeEach(async () => {
+    jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrganizationsService,
-        {
-          provide: PrismaService,
-          useValue: {
-            organization: {
-              findUnique: jest.fn(),
-            },
-            member: {
-              findMany: jest.fn(),
-              findFirst: jest.fn(),
-              update: jest.fn(),
-            },
-          },
-        },
+        { provide: PrismaService, useValue: mockPrisma },
       ],
     }).compile();
 
@@ -35,7 +36,7 @@ describe('OrganizationsService', () => {
   });
 
   describe('findOne', () => {
-    it('should return a single organization', async () => {
+    it('should return an organization by id', async () => {
       const org = { id: 'org1', name: 'Test Org' };
       (prisma.organization.findUnique as any).mockResolvedValue(org);
 
@@ -48,10 +49,17 @@ describe('OrganizationsService', () => {
   });
 
   describe('findUserOrganizations', () => {
-    it('should return organizations for a given user', async () => {
+    it('should return an array of organizations for a user', async () => {
       const org = { id: 'org1', name: 'Test Org' };
-      const membership = { organization: org };
-      (prisma.member.findMany as any).mockResolvedValue([membership]);
+      const memberships = [
+        {
+          id: 'm1',
+          userId: 'user1',
+          organizationId: 'org1',
+          organization: org,
+        },
+      ];
+      (prisma.member.findMany as any).mockResolvedValue(memberships);
 
       const result = await service.findUserOrganizations('user1');
       expect(result).toEqual([org]);
@@ -106,14 +114,14 @@ describe('OrganizationsService', () => {
 
       const result = await service.findMembers('org1');
 
-      expect(result).toEqual([{ ...member, email: 'existing@example.com' }]);
+      expect(result).toEqual([member]);
       expect(prisma.member.update).not.toHaveBeenCalled();
     });
   });
 
   describe('findMembership', () => {
-    it('should return a specific membership', async () => {
-      const member = { id: 'm1', organizationId: 'org1', userId: 'user1' };
+    it('should return a membership record', async () => {
+      const member = { id: 'm1', userId: 'user1', organizationId: 'org1' };
       (prisma.member.findFirst as any).mockResolvedValue(member);
 
       const result = await service.findMembership('org1', 'user1');
