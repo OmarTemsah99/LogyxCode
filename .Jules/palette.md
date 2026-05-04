@@ -23,3 +23,17 @@
 **File(s)**: apps/web/components/workspace-settings-modal.tsx
 **Learning**: Using visual `<h3>` tags instead of semantic `<label>` tags above form inputs prevents screen readers from understanding the input context and breaks native click-to-focus behavior.
 **Action**: Always use `<label htmlFor="...">` and matching `<Input id="...">` attributes in React/Next.js forms. Do not rely solely on visual styling or `aria-label` when a visible label exists.
+
+## $(date +%Y-%m-%d) — Duplicate Native and Custom Tooltips
+
+**Type**: pattern
+**File(s)**: apps/web/components/sideBar/app-sidebar.tsx
+**Learning**: Using the native browser `title` attribute on buttons wrapped in a custom UI tooltip (e.g., ShadCN `<Tooltip>`) causes duplicate tooltips to appear simultaneously.
+**Action**: When replacing `title` attributes with custom tooltips, remove the `title` attribute entirely and replace it with an `aria-label` attribute on the button to ensure screen reader accessibility without visual duplication.
+
+## $(date +%Y-%m-%d) — Keyboard Accessibility for Hover-Only Actions
+
+**Type**: pattern
+**File(s)**: apps/web/components/sideBar/fileTree.tsx
+**Learning**: Action buttons (like "More options" menus) that are hidden by default and only shown on hover (`opacity-0 group-hover:opacity-100`) become invisible traps for keyboard users navigating via the Tab key.
+**Action**: When implementing hover-only visibility for child elements, always apply `focus-visible:opacity-100` to the focusable element itself, or `focus-within:opacity-100` to its parent container, ensuring the element becomes visible when it receives keyboard focus.

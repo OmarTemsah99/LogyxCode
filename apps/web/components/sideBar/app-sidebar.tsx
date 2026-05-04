@@ -1131,11 +1131,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       <Button
                         size="icon-sm"
                         variant="light"
-                        title="New Folder"
+                        aria-label="New Folder"
                         className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                         onClick={() => openCreateModal('folder')}
                       >
-                        <FolderPlus className="h-3.5 w-3.5" />
+                        <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>New Folder</TooltipContent>
@@ -1146,11 +1146,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       <Button
                         size="icon-sm"
                         variant="light"
-                        title="Import Markdown"
+                        aria-label="Import Markdown"
                         className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                         onClick={() => handleImportMarkdown()}
                       >
-                        <FileDown className="h-3.5 w-3.5" />
+                        <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>Import Markdown</TooltipContent>
@@ -1160,11 +1160,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       <Button
                         size="icon-sm"
                         variant="light"
-                        title="New Document"
+                        aria-label="New Document"
                         className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                         onClick={() => openCreateModal('document')}
                       >
-                        <FilePlus className="h-3.5 w-3.5" />
+                        <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>New Document</TooltipContent>
