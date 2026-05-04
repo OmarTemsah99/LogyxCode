@@ -155,7 +155,7 @@ export class ProjectsResolver {
     return this.projectsService.restoreProject({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, WorkspaceGuard)
   @Query(() => [Project], { name: 'deletedProjects' })
   async deletedProjects(
     @Args('workspaceId', { type: () => String }) workspaceId: string,

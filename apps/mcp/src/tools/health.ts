@@ -19,7 +19,8 @@ export const healthTool = {
           const res = await fetch(service.url, { method: 'GET' });
           return `${service.name}: ${res.ok ? 'UP' : 'DOWN'} (${res.status})`;
         } catch (error: unknown) {
-          const message = error instanceof Error ? error.message : String(error);
+          const message =
+            error instanceof Error ? error.message : String(error);
           return `${service.name}: UNREACHABLE (${message})`;
         }
       }),

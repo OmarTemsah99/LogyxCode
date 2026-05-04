@@ -115,16 +115,19 @@ export class DataloaderService {
   public createAssigneesByTicketIdLoader() {
     return new DataLoader<string, (TicketAssignee & { user: User })[]>(
       async (ticketIds: readonly string[]) => {
-        const assignees = await this.prisma.ticketAssignee.findMany({
+        const assignees = (await this.prisma.ticketAssignee.findMany({
           where: {
             ticketId: {
               in: [...ticketIds],
             },
           },
           include: { user: true },
-        }) as unknown as (TicketAssignee & { user: User })[];
+        })) as unknown as (TicketAssignee & { user: User })[];
 
-        const assigneesMap = new Map<string, (TicketAssignee & { user: User })[]>();
+        const assigneesMap = new Map<
+          string,
+          (TicketAssignee & { user: User })[]
+        >();
         assignees.forEach((assignee) => {
           if (!assigneesMap.has(assignee.ticketId)) {
             assigneesMap.set(assignee.ticketId, []);

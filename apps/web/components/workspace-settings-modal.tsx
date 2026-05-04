@@ -171,8 +171,14 @@ export function WorkspaceSettingsModal({
           <TabsContent value="members" className="mt-4 space-y-6">
             {/* Invite Form */}
             <div className="bg-muted/50 p-4 rounded-lg border">
-              <label htmlFor="invite-email" className="block text-sm font-medium mb-3">
-                Invite New Member <span className="text-red-500" aria-hidden="true">*</span>
+              <label
+                htmlFor="invite-email"
+                className="block text-sm font-medium mb-3"
+              >
+                Invite New Member{' '}
+                <span className="text-red-500" aria-hidden="true">
+                  *
+                </span>
               </label>
               <form onSubmit={handleInvite} className="flex gap-3">
                 <div className="relative flex-1">
@@ -302,7 +308,10 @@ export function WorkspaceSettingsModal({
             <div className="space-y-4 border p-4 rounded-lg">
               <div className="space-y-2">
                 <label htmlFor="workspace-name" className="text-sm font-medium">
-                  Workspace Name <span className="text-red-500" aria-hidden="true">*</span>
+                  Workspace Name{' '}
+                  <span className="text-red-500" aria-hidden="true">
+                    *
+                  </span>
                 </label>
                 <p className="text-xs text-muted-foreground">
                   This is your workspace&apos;s visible name across the app.
