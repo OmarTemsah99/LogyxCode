@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service.js';
 import { Organization, Member } from '@prisma/client';
+import { User } from '../users/entities/user.entity.js';
 
 /**
  * OrganizationsService handles workspace management and membership lookup.
@@ -36,9 +37,20 @@ export class OrganizationsService {
   async findMembers(organizationId: string): Promise<Member[]> {
     const members = await this.prisma.member.findMany({
       where: { organizationId },
-      include: { user: true },
+      // PERF: Replaced `include: { user: true }` with a nested `select` to avoid fetching the full `User` model,
+      // while preserving Prisma's automatic generation of parent Member scalar fields.
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+          },
+        },
+      },
       orderBy: { createdAt: 'asc' },
-    });
+    }) as unknown as (Member & { user: User })[];
 
     const updatePromises = members.map(async (m) => {
       if (!m.email && m.user?.email) {

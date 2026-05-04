@@ -66,3 +66,9 @@
 **File(s)**: apps/api/src/kanban/kanban.resolver.ts, apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Querying `assigneeIds` and `assignees` dynamically using Prisma's `.findMany()` inside `@ResolveField` handlers caused a severe O(N) database query bottleneck when fetching multiple tickets via GraphQL.
 **Action**: Implement the `DataLoader` pattern for the `ticketAssignee` model within the `@Injectable({ scope: Scope.REQUEST })` `DataloaderService`. Replace explicit `.findMany` logic in the `@ResolveField` handlers with `.load()` to batch network queries down to O(1).
+## 2026-05-04 — Optimize Member Relation Queries
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/organizations/organizations.service.ts
+**Learning**: Replacing `include: { user: true }` with a top-level `select` causes type errors in Prisma because all parent scalar fields must be explicitly selected. This leads to unsafe type assertions (`as unknown as (Member & { user: User })[]`) which hide missing fields.
+**Action**: When optimizing relation overfetching, keep the top-level scalar fields intact by using a nested select: `include: { user: { select: { id: true, name: true, email: true, image: true } } }`. This preserves type safety automatically.
