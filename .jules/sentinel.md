@@ -31,3 +31,11 @@
 **Vulnerability**: The `deletedUploads` GraphQL query was missing `WorkspaceGuard` protection and fetched all deleted uploads globally, exposing data across all workspaces to any authenticated user (IDOR / Data Leakage).
 **Learning**: Unlike explicitly scoped queries (e.g. `deletedDocuments`), general queries for shared entities (`Uploads`) can be overlooked. The `Upload` model doesn't directly contain an `organizationId`, making it easier to miss isolation requirements.
 **Prevention**: Always enforce `WorkspaceGuard` on endpoints that return lists of soft-deleted resources, and traverse Prisma relations (`project`, `document`, `folder`) to strictly scope queries to the target `workspaceId`.
+
+## $(date +%Y-%m-%d) — IDOR / Data Leak in deletedProjects Endpoint
+
+**Type**: pattern
+**File(s)**: apps/api/src/projects/projects.resolver.ts
+**Vulnerability**: The `deletedProjects` GraphQL query was missing `WorkspaceGuard` protection. It only used `AuthGuard`, which meant any authenticated user could query deleted projects for any arbitrary workspace (organization) by providing its `workspaceId`.
+**Learning**: Similar to the `deletedUploads` issue, general queries that accept a `workspaceId` but fail to enforce `WorkspaceGuard` allow unauthorized access across tenants.
+**Prevention**: Always enforce `WorkspaceGuard` on endpoints that return workspace-scoped data (like `deletedProjects`, `deletedUploads`, `deletedDocuments`, etc.) to prevent IDOR and cross-tenant data leakage.
