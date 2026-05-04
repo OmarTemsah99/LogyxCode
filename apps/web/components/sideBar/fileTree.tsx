@@ -595,9 +595,10 @@ function AttachmentTreeNode({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+                  aria-label="More actions"
+                  className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
                 >
-                  <MoreVertical className="h-3.5 w-3.5" />
+                  <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
@@ -769,9 +770,10 @@ function DocumentTreeNode({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+                  aria-label="More actions"
+                  className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
                 >
-                  <MoreVertical className="h-3.5 w-3.5" />
+                  <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
@@ -988,7 +990,7 @@ function FolderTreeNode({
             </SidebarMenuButton>
           </CollapsibleTrigger>
 
-          <div className="opacity-0 group-hover/item:opacity-100 flex items-center transition-opacity">
+          <div className="opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 flex items-center transition-opacity">
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -996,9 +998,10 @@ function FolderTreeNode({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="p-1 hover:bg-muted rounded text-muted-foreground"
+                      aria-label="More actions"
+                      className="p-1 hover:bg-muted rounded text-muted-foreground focus-visible:opacity-100"
                     >
-                      <MoreVertical className="h-3.5 w-3.5" />
+                      <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   </DropdownMenuTrigger>
                 </TooltipTrigger>
