@@ -1001,7 +1001,10 @@ function FolderTreeNode({
                       aria-label="More actions"
                       className="p-1 hover:bg-muted rounded text-muted-foreground focus-visible:opacity-100"
                     >
-                      <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                      <MoreVertical
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
                     </Button>
                   </DropdownMenuTrigger>
                 </TooltipTrigger>

@@ -67,6 +67,7 @@
 **File(s)**: apps/api/src/kanban/kanban.resolver.ts, apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Querying `assigneeIds` and `assignees` dynamically using Prisma's `.findMany()` inside `@ResolveField` handlers caused a severe O(N) database query bottleneck when fetching multiple tickets via GraphQL.
 **Action**: Implement the `DataLoader` pattern for the `ticketAssignee` model within the `@Injectable({ scope: Scope.REQUEST })` `DataloaderService`. Replace explicit `.findMany` logic in the `@ResolveField` handlers with `.load()` to batch network queries down to O(1).
+
 ## 2026-05-04 — Optimize Member Relation Queries
 
 **Type**: bottleneck

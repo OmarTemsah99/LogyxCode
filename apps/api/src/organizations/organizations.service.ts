@@ -35,7 +35,7 @@ export class OrganizationsService {
    * List all members of an organization.
    */
   async findMembers(organizationId: string): Promise<Member[]> {
-    const members = await this.prisma.member.findMany({
+    const members = (await this.prisma.member.findMany({
       where: { organizationId },
       // PERF: Replaced `include: { user: true }` with a nested `select` to avoid fetching the full `User` model,
       // while preserving Prisma's automatic generation of parent Member scalar fields.
@@ -50,7 +50,7 @@ export class OrganizationsService {
         },
       },
       orderBy: { createdAt: 'asc' },
-    }) as unknown as (Member & { user: User })[];
+    })) as unknown as (Member & { user: User })[];
 
     const updatePromises = members.map(async (m) => {
       if (!m.email && m.user?.email) {

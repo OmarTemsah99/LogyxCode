@@ -339,6 +339,15 @@ export class DocumentsResolver {
         extensions: { code: 'BAD_REQUEST' },
       });
 
+    // SECURITY: Ensure user has access to all target documents being linked to prevent IDOR
+    if (newTargetIds.length > 0) {
+      await Promise.all(
+        newTargetIds.map((targetId) =>
+          this.assertCanAccessDocument(targetId, session.user.id),
+        ),
+      );
+    }
+
     await this.documentsService.syncDocumentLinks(
       sourceId,
       projectId,
