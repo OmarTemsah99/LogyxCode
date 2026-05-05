@@ -8,10 +8,12 @@ import {
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { PrismaService } from '../prisma.service.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 
 describe('ProjectsResolver', () => {
   let resolver: ProjectsResolver;
   let service: ProjectsService;
+  let dataloaderService: DataloaderService;
 
   const mockProjectsService = {
     createProject: jest.fn(),
@@ -24,11 +26,18 @@ describe('ProjectsResolver', () => {
     countDocuments: jest.fn(),
   };
 
+  const mockDataloaderService = {
+    createDocumentCountByProjectIdLoader: jest.fn(() => ({
+      load: jest.fn(),
+    })),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProjectsResolver,
         { provide: ProjectsService, useValue: mockProjectsService },
+        { provide: DataloaderService, useValue: mockDataloaderService },
         { provide: PrismaService, useValue: {} },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
@@ -41,6 +50,7 @@ describe('ProjectsResolver', () => {
 
     resolver = module.get<ProjectsResolver>(ProjectsResolver);
     service = module.get<ProjectsService>(ProjectsService);
+    dataloaderService = module.get<DataloaderService>(DataloaderService);
   });
 
   it('should be defined', () => {
@@ -141,10 +151,17 @@ describe('ProjectsResolver', () => {
 
   describe('documentCount', () => {
     it('should return the number of documents in the project', async () => {
-      (service.countDocuments as any).mockResolvedValue(5);
+      const mockLoad = jest.fn().mockResolvedValue(5);
+      (dataloaderService.createDocumentCountByProjectIdLoader as jest.Mock).mockReturnValue({
+        load: mockLoad,
+      });
+
+      // Re-initialize resolver to pick up the updated mock
+      resolver = new ProjectsResolver(service, dataloaderService);
+
       const result = await resolver.documentCount({ id: 'p1' } as any);
       expect(result).toBe(5);
-      expect(service.countDocuments).toHaveBeenCalledWith('p1');
+      expect(mockLoad).toHaveBeenCalledWith('p1');
     });
   });
 });

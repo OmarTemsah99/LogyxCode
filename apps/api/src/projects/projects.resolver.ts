@@ -17,6 +17,7 @@ import { CreateProjectInput } from './dto/create-project.input.js';
 import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 
 /**
  * ProjectsResolver provides the GraphQL interface for project operations.
@@ -24,7 +25,17 @@ import { WorkspaceGuard } from '../organizations/workspace.guard.js';
  */
 @Resolver(() => Project)
 export class ProjectsResolver {
-  constructor(private readonly projectsService: ProjectsService) {}
+  private documentCountLoader: ReturnType<
+    DataloaderService['createDocumentCountByProjectIdLoader']
+  >;
+
+  constructor(
+    private readonly projectsService: ProjectsService,
+    private readonly dataloaderService: DataloaderService,
+  ) {
+    this.documentCountLoader =
+      this.dataloaderService.createDocumentCountByProjectIdLoader();
+  }
 
   @UseGuards(AuthGuard, WorkspaceGuard)
   @Mutation(() => Project)
@@ -165,6 +176,8 @@ export class ProjectsResolver {
 
   @ResolveField(() => Int)
   async documentCount(@Parent() project: Project) {
-    return this.projectsService.countDocuments(project.id);
+    // PERF: Replaced `this.projectsService.countDocuments` with DataLoader to avoid N+1 query problem.
+    // Reduces DB queries from O(N) to O(1) when fetching project list.
+    return this.documentCountLoader.load(project.id);
   }
 }
