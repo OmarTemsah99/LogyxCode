@@ -1135,7 +1135,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                         onClick={() => openCreateModal('folder')}
                       >
-                        <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <FolderPlus
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>New Folder</TooltipContent>

@@ -39,3 +39,10 @@
 **Vulnerability**: The `deletedProjects` GraphQL query was missing `WorkspaceGuard` protection. It only used `AuthGuard`, which meant any authenticated user could query deleted projects for any arbitrary workspace (organization) by providing its `workspaceId`.
 **Learning**: Similar to the `deletedUploads` issue, general queries that accept a `workspaceId` but fail to enforce `WorkspaceGuard` allow unauthorized access across tenants.
 **Prevention**: Always enforce `WorkspaceGuard` on endpoints that return workspace-scoped data (like `deletedProjects`, `deletedUploads`, `deletedDocuments`, etc.) to prevent IDOR and cross-tenant data leakage.
+## 2026-05-05 — Prevent IDOR in GraphQL Bulk Operations
+
+**Type**: pattern
+**File(s)**: apps/api/src/documents/documents.resolver.ts
+**Vulnerability**: The `syncDocumentLinks` mutation checked authorization on the `sourceId` but failed to verify authorization on the `newTargetIds` array, allowing users to link their documents to documents in other workspaces.
+**Learning**: In GraphQL mutations that accept an array of target IDs for linking or association, checking authorization only on the parent/source entity is insufficient.
+**Prevention**: Always verify authorization on all provided target IDs in bulk operations, for example by mapping over them with `Promise.all` and checking permissions.
