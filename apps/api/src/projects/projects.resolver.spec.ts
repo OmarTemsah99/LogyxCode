@@ -151,7 +151,7 @@ describe('ProjectsResolver', () => {
 
   describe('documentCount', () => {
     it('should return the number of documents in the project', async () => {
-      const mockLoad = jest.fn().mockResolvedValue(5);
+      const mockLoad = jest.fn().mockResolvedValue(5 as never);
       (dataloaderService.createDocumentCountByProjectIdLoader as jest.Mock).mockReturnValue({
         load: mockLoad,
       });
