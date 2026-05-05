@@ -55,6 +55,7 @@ export function ExportShareDialog({
       : null,
   );
   const [copied, setCopied] = React.useState(false);
+  const [isExporting, setIsExporting] = React.useState(false);
 
   // Reset share URL when the dialog opens with a different document
   React.useEffect(() => {
@@ -118,12 +119,16 @@ export function ExportShareDialog({
 
   const handleExportMarkdown = async () => {
     try {
+      setIsExporting(true);
       const { data } = await fetchDoc({ variables: { id: document.id } });
       const rawContent = data?.document?.rawContent ?? '';
       exportAsMarkdown(document.name, rawContent);
+      toast.success('Document exported successfully');
       onOpenChange(false);
     } catch {
       toast.error('Failed to export document');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -147,8 +152,12 @@ export function ExportShareDialog({
                 size="sm"
                 className="flex-1"
                 onClick={handleExportMarkdown}
+                disabled={isExporting}
               >
-                Markdown (.md)
+                {isExporting && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                )}
+                {isExporting ? 'Exporting...' : 'Markdown (.md)'}
               </Button>
             </div>
           </div>
@@ -166,6 +175,7 @@ export function ExportShareDialog({
                     readOnly
                     value={shareUrl}
                     className="flex-1 text-xs text-muted-foreground"
+                    aria-label="Share Link URL"
                   />
                   <Button
                     variant="outline"

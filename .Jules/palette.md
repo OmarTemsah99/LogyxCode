@@ -37,3 +37,9 @@
 **File(s)**: apps/web/components/sideBar/fileTree.tsx
 **Learning**: Action buttons (like "More options" menus) that are hidden by default and only shown on hover (`opacity-0 group-hover:opacity-100`) become invisible traps for keyboard users navigating via the Tab key.
 **Action**: When implementing hover-only visibility for child elements, always apply `focus-visible:opacity-100` to the focusable element itself, or `focus-within:opacity-100` to its parent container, ensuring the element becomes visible when it receives keyboard focus.
+## 2026-05-05 — Add async loading state to export and accessible label to share link
+
+**Type**: pattern
+**File(s)**: apps/web/components/export-share-dialog.tsx
+**Learning**: Ensure async actions have explicit loading states and disabled buttons to prevent double-clicks, and add aria-labels to read-only inputs for screen readers.
+**Action**: Always check for async functions triggered by buttons to add a loading spinner and use `isPending`/`disabled` states, and verify inputs have accessible names.
