@@ -74,3 +74,10 @@
 **File(s)**: apps/api/src/organizations/organizations.service.ts
 **Learning**: Replacing `include: { user: true }` with a top-level `select` causes type errors in Prisma because all parent scalar fields must be explicitly selected. This leads to unsafe type assertions (`as unknown as (Member & { user: User })[]`) which hide missing fields.
 **Action**: When optimizing relation overfetching, keep the top-level scalar fields intact by using a nested select: `include: { user: { select: { id: true, name: true, email: true, image: true } } }`. This preserves type safety automatically.
+
+## 2024-05-18 — N+1 Query in Project's documentCount Resolution
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/projects/projects.resolver.ts, apps/api/src/dataloader/dataloader.service.ts
+**Learning**: The `@ResolveField` for `documentCount` on the `Project` type used `projectsService.countDocuments(project.id)`. When querying `findMyProjects` which returns an array of projects, this triggered a distinct `COUNT` query for each project, resulting in an O(N) performance bottleneck (the N+1 query problem).
+**Action**: Implement a DataLoader in `DataloaderService` specifically for batching aggregate counts. Leverage Prisma's `groupBy` functionality to efficiently fetch counts for an array of parent IDs in a single database round-trip (O(1)). Update the resolver to use this loader.

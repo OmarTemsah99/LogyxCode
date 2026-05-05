@@ -111,6 +111,33 @@ export class DataloaderService {
     );
   }
 
+  // Load document counts by projectId
+  public createDocumentCountByProjectIdLoader() {
+    return new DataLoader<string, number>(
+      async (projectIds: readonly string[]) => {
+        const counts = await this.prisma.document.groupBy({
+          by: ['projectId'],
+          where: {
+            projectId: { in: [...projectIds] },
+            deletedAt: null,
+          },
+          _count: {
+            id: true,
+          },
+        });
+
+        const countMap = new Map<string, number>();
+        counts.forEach((group) => {
+          if (group.projectId) {
+            countMap.set(group.projectId, group._count.id);
+          }
+        });
+
+        return projectIds.map((id) => countMap.get(id) || 0);
+      },
+    );
+  }
+
   // Load ticket assignees by ticketId
   public createAssigneesByTicketIdLoader() {
     return new DataLoader<string, (TicketAssignee & { user: User })[]>(
