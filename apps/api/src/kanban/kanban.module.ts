@@ -5,6 +5,7 @@ import { KanbanEventsResolver } from './kanban-events.resolver.js';
 import { KanbanCleanupService } from './kanban-cleanup.service.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 
 @Module({
   imports: [UploadsModule, NotificationsModule],
@@ -13,6 +14,7 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
     KanbanResolver,
     KanbanEventsResolver,
     KanbanCleanupService,
+    DataloaderService,
   ],
   exports: [KanbanService],
 })
