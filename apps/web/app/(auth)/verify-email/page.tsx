@@ -101,7 +101,7 @@ function VerifyEmailContent() {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
           <p className="text-muted-foreground">
             {verifying ? 'Verifying your email...' : 'Loading...'}
           </p>
@@ -135,7 +135,7 @@ function VerifyEmailContent() {
           >
             {loading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                 Sending...
               </>
             ) : countdown > 0 ? (
