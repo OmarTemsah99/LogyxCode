@@ -390,7 +390,7 @@ export function TicketSidebar({
                       sizes="130px"
                     />
                     {/* Hover overlay */}
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                       <div className="flex gap-1.5">
                         <TooltipProvider delayDuration={300}>
                           <Tooltip>
@@ -440,7 +440,7 @@ export function TicketSidebar({
                       </div>
                     </div>
                     {/* Filename strip */}
-                    <div className="absolute bottom-0 left-0 right-0 px-2 py-1 bg-black/60 text-[9px] text-white/80 truncate opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="absolute bottom-0 left-0 right-0 px-2 py-1 bg-black/60 text-[9px] text-white/80 truncate opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                       {att.upload?.filename}
                     </div>
                   </div>
@@ -470,7 +470,7 @@ export function TicketSidebar({
                     {att.upload?.mimeType.split('/')[1]}
                   </p>
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                   <TooltipProvider delayDuration={300}>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -686,7 +686,7 @@ export function TicketSidebar({
                       {link.document?.name}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -746,7 +746,7 @@ export function TicketSidebar({
                       {link.fokera.name}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
                         <TooltipTrigger asChild>

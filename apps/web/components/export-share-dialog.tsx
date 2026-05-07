@@ -155,7 +155,10 @@ export function ExportShareDialog({
                 disabled={isExporting}
               >
                 {isExporting && (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="mr-2 h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
                 )}
                 {isExporting ? 'Exporting...' : 'Markdown (.md)'}
               </Button>

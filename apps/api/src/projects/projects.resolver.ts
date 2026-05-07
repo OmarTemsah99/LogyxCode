@@ -18,6 +18,7 @@ import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
+import { PrismaService } from '../prisma.service.js';
 
 /**
  * ProjectsResolver provides the GraphQL interface for project operations.
@@ -32,6 +33,7 @@ export class ProjectsResolver {
   constructor(
     private readonly projectsService: ProjectsService,
     private readonly dataloaderService: DataloaderService,
+    private readonly prisma: PrismaService,
   ) {
     this.documentCountLoader =
       this.dataloaderService.createDocumentCountByProjectIdLoader();
@@ -154,15 +156,30 @@ export class ProjectsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const project = await this.projectsService.project({ id }, true);
-    if (!project)
+    const project = await this.prisma.project.findUnique({
+      where: { id },
+      select: { organizationId: true },
+    });
+
+    if (!project) {
       throw new GraphQLError('Project not found', {
         extensions: { code: 'NOT_FOUND' },
       });
-    if (project.authorId !== session.user.id)
-      throw new GraphQLError('Unauthorized', {
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member || (member.role !== 'admin' && member.role !== 'owner')) {
+      throw new GraphQLError('Unauthorized: Only admins can restore projects', {
         extensions: { code: 'UNAUTHORIZED' },
       });
+    }
+
     return this.projectsService.restoreProject({ id });
   }
 
