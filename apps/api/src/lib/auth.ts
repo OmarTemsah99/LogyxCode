@@ -200,6 +200,9 @@ export const auth = betterAuth({
       allowDynamicClientRegistration: true,
       allowUnauthenticatedClientRegistration: true,
 
+      // Use JWT access tokens for easier verification by the API and MCP
+      useJwt: true,
+
       silenceWarnings: {
         oauthAuthServerConfig: true,
       },

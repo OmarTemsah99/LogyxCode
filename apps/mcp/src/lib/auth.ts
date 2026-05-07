@@ -33,14 +33,16 @@ export interface VerifiedToken {
 export async function verifyBearerToken(
   authHeader: string | undefined,
 ): Promise<VerifiedToken> {
-  if (!authHeader?.startsWith('Bearer ')) {
+  const effectiveHeader = authHeader || process.env.MCP_TOKEN;
+
+  if (!effectiveHeader?.startsWith('Bearer ')) {
     throw new McpError(
       ErrorCode.InvalidRequest,
       'Authentication required: provide a Bearer token.',
     );
   }
 
-  const token = authHeader.slice(7);
+  const token = effectiveHeader.slice(7);
 
   try {
     const payload = await verifyAccessToken(token, {

@@ -40,6 +40,7 @@ model User {
   oauthconsents      OauthConsent[]
   oauthclients       OauthClient[]
   oauthrefreshtokens OauthRefreshToken[]
+  oauthcodes         OauthCode[]
 }
 
 model Session {
@@ -554,36 +555,36 @@ model OauthApplication {
   user              User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt         DateTime?
   updatedAt         DateTime?
-  oauthaccesstokens OauthAccessToken[]
-  oauthconsents     OauthConsent[]
+  oauthAccessTokens OauthAccessToken[]
+  oauthConsents     OauthConsent[]
 
   @@unique([clientId])
   @@index([userId])
 }
 
 model OauthAccessToken {
-  id                    String            @id
+  id                    String       @id
   accessToken           String?
   refreshToken          String?
   accessTokenExpiresAt  DateTime?
   refreshTokenExpiresAt DateTime?
   clientId              String?
-  oauthapplication      OauthApplication? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  oauthClient           OauthClient? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
   userId                String?
-  user                  User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scopes                String?
+  user                  User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes                String[]
   createdAt             DateTime?
   updatedAt             DateTime?
 
-  token             String
-  sessionId         String?
-  session           Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  referenceId       String?
-  refreshId         String?
-  oauthrefreshtoken OauthRefreshToken? @relation(fields: [refreshId], references: [id], onDelete: Cascade)
-  expiresAt         DateTime
-  oauthClient       OauthClient?       @relation(fields: [oauthClientId], references: [id])
-  oauthClientId     String?
+  token              String
+  sessionId          String?
+  session            Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  referenceId        String?
+  refreshId          String?
+  oauthrefreshtoken  OauthRefreshToken? @relation(fields: [refreshId], references: [id], onDelete: Cascade)
+  expiresAt          DateTime
+  oauthApplication   OauthApplication?  @relation(fields: [oauthApplicationId], references: [id])
+  oauthApplicationId String?
 
   @@unique([accessToken])
   @@unique([refreshToken])
@@ -593,19 +594,19 @@ model OauthAccessToken {
 }
 
 model OauthConsent {
-  id               String            @id
-  clientId         String?
-  oauthapplication OauthApplication? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-  userId           String?
-  user             User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scopes           String?
-  createdAt        DateTime?
-  updatedAt        DateTime?
-  consentGiven     Boolean?
+  id           String       @id
+  clientId     String?
+  oauthClient  OauthClient? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId       String?
+  user         User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes       String[]
+  createdAt    DateTime?
+  updatedAt    DateTime?
+  consentGiven Boolean?
 
-  referenceId   String?
-  oauthClient   OauthClient? @relation(fields: [oauthClientId], references: [id])
-  oauthClientId String?
+  referenceId        String?
+  oauthApplication   OauthApplication? @relation(fields: [oauthApplicationId], references: [id])
+  oauthApplicationId String?
 
   @@index([clientId])
   @@index([userId])
@@ -656,6 +657,7 @@ model OauthClient {
   oauthrefreshtokens      OauthRefreshToken[]
   oauthaccesstokens       OauthAccessToken[]
   oauthconsents           OauthConsent[]
+  oauthcodes              OauthCode[]
 
   @@unique([clientId])
   @@map("oauthClient")
@@ -679,4 +681,22 @@ model OauthRefreshToken {
   oauthaccesstokens OauthAccessToken[]
 
   @@map("oauthRefreshToken")
+}
+
+model OauthCode {
+  id                  String      @id
+  code                String      @unique
+  clientId            String
+  oauthClient         OauthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId              String?
+  user                User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redirectUri         String?
+  codeChallenge       String?
+  codeChallengeMethod String?
+  scopes              String[]
+  expiresAt           DateTime
+  createdAt           DateTime
+  metadata            Json?
+
+  @@map("oauthCode")
 }
