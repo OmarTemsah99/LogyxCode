@@ -16,5 +16,6 @@ export const inviteMember = jest.fn();
 export const cancelInvitation = jest.fn();
 export const mcp = jest.fn(() => ({ id: 'mcp' }));
 export const bearer = jest.fn(() => ({ id: 'bearer' }));
+export const jwt = jest.fn(() => ({ id: 'jwt' }));
 
 export const prismaAdapter = jest.fn();
