@@ -6,6 +6,7 @@ import { graphql } from '@/src/gql';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 
 import { Suspense } from 'react';
 
@@ -110,7 +111,14 @@ function ForgotPasswordContent() {
                   disabled={loading || !email}
                   className="w-full"
                 >
-                  {loading ? 'Sending...' : 'Send reset link'}
+                  {loading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      Sending...
+                    </>
+                  ) : (
+                    'Send reset link'
+                  )}
                 </Button>
                 <div className="text-center">
                   <Link
