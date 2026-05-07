@@ -255,7 +255,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Rename thought bubble"
-                className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5] focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[#6155f5] rounded-xl nodrag"
+                className="h-8 w-8 text-muted-foreground hover:bg-[#6155f5]/10 hover:text-[#6155f5]  focus-visible:ring-2 focus-visible:ring-[#6155f5] rounded-xl nodrag"
                 onClick={(e) => {
                   e.stopPropagation();
                   onRename?.();
@@ -267,7 +267,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Delete thought bubble"
-                className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-destructive rounded-xl nodrag"
+                className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive  focus-visible:ring-2 focus-visible:ring-destructive rounded-xl nodrag"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete?.();

@@ -221,7 +221,8 @@ function SortableProjectItem({
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    className="opacity-0 group-hover/item:opacity-100 rounded"
+                    aria-label="More project actions"
+                    className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 rounded"
                   >
                     <MoreVertical className="h-4 w-4" />
                   </Button>
