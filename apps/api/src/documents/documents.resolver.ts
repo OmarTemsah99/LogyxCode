@@ -302,7 +302,34 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(id, session.user.id);
+    const document = await this.prisma.document.findUnique({
+      where: { id },
+      select: {
+        project: { select: { organizationId: true } },
+      },
+    });
+
+    if (!document) {
+      throw new GraphQLError('Document not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: document.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member || (member.role !== 'admin' && member.role !== 'owner')) {
+      throw new GraphQLError(
+        'Unauthorized: Only admins can restore documents',
+        {
+          extensions: { code: 'UNAUTHORIZED' },
+        },
+      );
+    }
 
     return this.documentsService.restoreDocument({ id }, session.user.id);
   }
