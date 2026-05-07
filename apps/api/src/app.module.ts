@@ -28,6 +28,7 @@ import { KanbanModule } from './kanban/kanban.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { HealthCheckController } from './health-check.controller.js';
 import { MailModule } from './mail/mail.module.js';
+import { WellKnownModule } from './well-known/well-known.module.js';
 
 @Module({
   imports: [
@@ -99,6 +100,7 @@ import { MailModule } from './mail/mail.module.js';
     KanbanModule,
     NotificationsModule,
     MailModule,
+    WellKnownModule,
   ],
   controllers: [HealthCheckController],
   providers: [AppService, AppResolver],

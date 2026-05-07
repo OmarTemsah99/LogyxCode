@@ -25,7 +25,11 @@
     "MAIL_FROM",
     "API_URL",
     "MCP_TOKEN",
-    "WEB_URL"
+    "WEB_URL",
+    "MCP_SERVER_URL",
+    "MCP_PORT",
+    "AUTH_ISSUER",
+    "API_AUDIENCE"
   ],
   "tasks": {
     "dev": {

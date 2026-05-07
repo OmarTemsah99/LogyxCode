@@ -1,58 +1,74 @@
-import fetch from 'node-fetch';
+import { verifyAccessToken } from 'better-auth/oauth2';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 
-const API_BASE_URL =
-  process.env.API_URL?.replace('/graphql', '') || 'http://localhost:5000';
+/**
+ * Auth issuer (Better Auth base URL).
+ * The JWKS endpoint lives at {AUTH_ISSUER}/jwks.
+ */
+const AUTH_ISSUER =
+  process.env.AUTH_ISSUER ||
+  process.env.BETTER_AUTH_URL ||
+  'http://localhost:5000';
 
-export interface SessionInfo {
-  user: {
-    id: string;
-    email: string;
-    name?: string | null;
-  };
-  session: {
-    id: string;
-    expiresAt: Date;
-    token: string;
-  };
+const API_AUDIENCE =
+  process.env.API_AUDIENCE ||
+  process.env.BETTER_AUTH_URL ||
+  'http://localhost:5000';
+
+export interface VerifiedToken {
+  userId: string;
+  scopes: string[];
+  clientId: string;
 }
 
 /**
- * Verifies a Bearer token by calling the API's session endpoint.
- * This ensures the token is valid and retrieves the user information.
+ * Verifies a JWT access token locally via JWKS.
+ *
+ * No network call to the auth server per request — the JWKS is cached
+ * by the `verifyAccessToken` implementation, making this fast and
+ * resistant to DOS against the auth server.
+ *
+ * @throws McpError if the token is missing, invalid, or lacks required scopes
  */
 export async function verifyBearerToken(
   authHeader: string | undefined,
-): Promise<SessionInfo | null> {
+): Promise<VerifiedToken> {
   if (!authHeader?.startsWith('Bearer ')) {
-    return null;
+    throw new McpError(
+      ErrorCode.InvalidRequest,
+      'Authentication required: provide a Bearer token.',
+    );
   }
 
   const token = authHeader.slice(7);
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/get-session`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
+    const payload = await verifyAccessToken(token, {
+      verifyOptions: {
+        issuer: AUTH_ISSUER,
+        audience: API_AUDIENCE,
       },
+      scopes: ['mcp:tools'],
     });
 
-    if (!response.ok) {
-      return null;
-    }
-
-    const session = (await response.json()) as SessionInfo;
-    return session;
+    return {
+      userId: payload.sub!,
+      scopes: typeof payload.scope === 'string' ? payload.scope.split(' ') : [],
+      clientId: String(payload.azp ?? ''),
+    };
   } catch (error: unknown) {
     const errorMessage = error instanceof Error ? error.message : String(error);
-    console.error('Auth verification failed:', errorMessage);
-    return null;
+    console.error('JWT verification failed:', errorMessage);
+    throw new McpError(
+      ErrorCode.InvalidRequest,
+      `Authentication failed: ${errorMessage}`,
+    );
   }
 }
 
 /**
- * Helper to determine which authentication headers to send to the API.
- * Prefers Bearer tokens from the client, falls back to legacy MCP keys.
+ * Helper to build Authorization headers for outbound API calls.
+ * Extracts the Bearer token from MCP request metadata.
  */
 export function getHeaders(extra?: {
   _meta?: {

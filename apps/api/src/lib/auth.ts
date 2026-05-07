@@ -2,7 +2,8 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { betterAuth } from 'better-auth';
-import { organization, mcp, bearer } from 'better-auth/plugins';
+import { organization, bearer, jwt } from 'better-auth/plugins';
+import { oauthProvider } from '@better-auth/oauth-provider';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import * as dotenv from 'dotenv';
 import { pubSub } from '../pubsub.js';
@@ -82,6 +83,10 @@ const isProd = process.env.NODE_ENV === 'production';
 const mailService = new MailService();
 
 export const auth = betterAuth({
+  // OAuth 2.1 requires disabling the legacy /token path —
+  // the OAuth equivalent lives at /oauth2/token
+  disabledPaths: ['/token'],
+
   database: prismaAdapter(effectivePrisma, {
     provider: 'postgresql',
   }),
@@ -167,8 +172,37 @@ export const auth = betterAuth({
 
   plugins: [
     organization(),
-    mcp({
-      loginPage: '/login',
+    jwt(),
+    oauthProvider({
+      loginPage: `${process.env.FRONTEND_URL || 'http://localhost:3001'}/login`,
+      consentPage: `${process.env.FRONTEND_URL || 'http://localhost:3001'}/consent`,
+
+      // Scopes your MCP server and CLI will use
+      scopes: [
+        'openid',
+        'profile',
+        'email',
+        'offline_access', // enables refresh tokens
+        'mcp:tools', // custom scope for MCP tool access
+      ],
+
+      // JWT audience — the API URL where tokens are consumed
+      validAudiences: [
+        process.env.BETTER_AUTH_URL!,
+        `${process.env.BETTER_AUTH_URL}/mcp`,
+      ],
+
+      // CLI is a first-party app — skip consent for it
+      cachedTrustedClients: new Set(['logyxcode-cli']),
+
+      // Allow MCP clients (Claude Desktop, Cursor, etc.) to
+      // dynamically register themselves as public OAuth clients
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+
+      silenceWarnings: {
+        oauthAuthServerConfig: true,
+      },
     }),
     bearer(),
   ],
