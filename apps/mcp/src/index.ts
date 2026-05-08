@@ -64,10 +64,7 @@ function withAuth(tool: Tool, preVerifiedToken?: unknown): Tool {
       );
 
       // Inject verified token info into the extra context for handlers to use
-      return tool.handler(
-        args,
-        Object.assign({}, extra, { verifiedToken }),
-      );
+      return tool.handler(args, Object.assign({}, extra, { verifiedToken }));
     },
   };
 }

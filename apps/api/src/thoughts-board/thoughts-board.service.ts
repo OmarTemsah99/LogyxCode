@@ -138,6 +138,9 @@ export class ThoughtsBoardService {
 
     const targetBoard = await this.getOrCreateBoard(targetProjectId);
 
+    // SECURITY: Prevent IDOR by ensuring the user has edit permission for the target board's project
+    await this.checkEditPermission(targetBoard.id, userId);
+
     // Deep copy personal board content to target board
     await this.prisma.$transaction(async (tx) => {
       // 1. Create mapping for old IDs to new IDs
