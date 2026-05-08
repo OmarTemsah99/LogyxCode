@@ -49,7 +49,7 @@ describe('useNotificationStore', () => {
 
     const events = useNotificationStore.getState().events;
     expect(events).toHaveLength(1);
-    expect(events[0].message).toBe('updated');
+    expect(events[0]!.message).toBe('updated');
   });
 
   it('should limit events to 50', () => {
@@ -62,14 +62,14 @@ describe('useNotificationStore', () => {
 
     expect(useNotificationStore.getState().events).toHaveLength(50);
     // The most recently added should be first
-    expect(useNotificationStore.getState().events[0].id).toBe('59');
+    expect(useNotificationStore.getState().events[0]!.id).toBe('59');
   });
 
   it('should mark an event as read', () => {
     useNotificationStore.getState().addEvent(mockEvent);
     useNotificationStore.getState().markAsRead(mockEvent.id);
 
-    expect(useNotificationStore.getState().events[0].read).toBe(true);
+    expect(useNotificationStore.getState().events[0]!.read).toBe(true);
   });
 
   it('should mark all events as read', () => {
