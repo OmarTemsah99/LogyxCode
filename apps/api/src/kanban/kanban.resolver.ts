@@ -375,6 +375,8 @@ export class KanbanResolver {
     @Session() session: UserSession,
   ) {
     await this.assertCanAccessTicket(ticketId, session.user.id);
+    // SECURITY: Verify user has access to target document before unlinking to prevent IDOR
+    await this.assertCanAccessDocument(documentId, session.user.id);
 
     return this.kanbanService.unlinkDocument(
       ticketId,
@@ -406,6 +408,8 @@ export class KanbanResolver {
     @Session() session: UserSession,
   ) {
     await this.assertCanAccessTicket(ticketId, session.user.id);
+    // SECURITY: Verify user has access to target fokera before unlinking to prevent IDOR
+    await this.assertCanAccessFokera(fokeraId, session.user.id);
 
     return this.kanbanService.unlinkFokera(ticketId, fokeraId, session.user.id);
   }
@@ -435,6 +439,8 @@ export class KanbanResolver {
     @Session() session: UserSession,
   ) {
     await this.assertCanAccessTicket(ticketId, session.user.id);
+    // SECURITY: Verify user has access to target upload before removing attachment to prevent IDOR
+    await this.assertCanAccessUpload(uploadId, session.user.id);
 
     return this.kanbanService.removeAttachment(
       ticketId,

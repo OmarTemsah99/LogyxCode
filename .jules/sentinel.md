@@ -54,3 +54,10 @@
 **Vulnerability**: Missing RBAC validation. Soft-deleted projects and documents could be restored by regular members because the resolvers did not explicitly fetch and check `organizationId` and the corresponding `member.role`.
 **Learning**: The underlying service methods (`restoreDocument`, `restoreProject`) did not check user roles, only returning the data. Resolvers must fetch the relationship graph (e.g., via nested Prisma select statements) to verify that the user's role allows the mutation.
 **Prevention**: Always cross-reference user requests with `Prisma.member.findFirst` when performing administrative mutations, and verify `role === 'admin' || role === 'owner'` in the GraphQL Resolver layer.
+## 2025-05-08 — IDOR in Unlink/Remove Mutations
+
+**Type**: pattern
+**File(s)**: apps/api/src/kanban/kanban.resolver.ts
+**Vulnerability**: GraphQL mutations that removed relationships (e.g., `unlinkDocumentFromTicket`, `removeTicketAttachment`) only verified user access to the parent entity (`ticketId`), missing checks for the target entities being unlinked (`documentId`, `uploadId`). This is a common pattern where developers focus on the primary object but forget to protect the associated objects during deletion/unlinking.
+**Learning**: In GraphQL mutations that link or unlink multiple entities, authorization guards must explicitly verify access to *all* target entities being linked/unlinked, not just the parent entity.
+**Prevention**: Always apply `assertCanAccessX` or similar guards to every ID parameter provided to a mutation, whether it's an add, update, or remove operation.
