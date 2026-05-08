@@ -1,3 +1,4 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
   Resolver,
   Query,
@@ -9,7 +10,7 @@ import {
   ID,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { KanbanService } from './kanban.service.js';
 import { PrismaService } from '../prisma.service.js';
@@ -217,7 +218,7 @@ export class KanbanResolver {
 
   // ── Queries ─────────────────────────────────────────────────────────────
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [KanbanTicket], { name: 'kanbanTickets' })
   async findTickets(
     @Args('projectId', { type: () => String }) projectId: string,
@@ -244,7 +245,7 @@ export class KanbanResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => KanbanTicket, { name: 'kanbanTicket' })
   async findTicket(
     @Args('id', { type: () => String }) id: string,
@@ -256,7 +257,7 @@ export class KanbanResolver {
 
   // ── Ticket Mutations ──────────────────────────────────────────────────
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => KanbanTicket)
   async createKanbanTicket(
     @Args('input') input: CreateTicketInput,
@@ -275,7 +276,7 @@ export class KanbanResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => KanbanTicket)
   async updateKanbanTicket(
     @Args('input') input: UpdateTicketInput,
@@ -287,7 +288,7 @@ export class KanbanResolver {
     return this.kanbanService.updateTicket(id, data, session.user.id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => KanbanTicket)
   async moveKanbanTicket(
     @Args('input') input: MoveTicketInput,
@@ -303,7 +304,7 @@ export class KanbanResolver {
     );
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async deleteKanbanTicket(
     @Args('id', { type: () => ID }) id: string,
@@ -313,7 +314,7 @@ export class KanbanResolver {
     return this.kanbanService.deleteTicket(id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async clearCompletedTickets(
     @Args('projectId', { type: () => String }) projectId: string,
@@ -325,7 +326,7 @@ export class KanbanResolver {
 
   // ── Comment Mutations ─────────────────────────────────────────────────
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => TicketComment)
   async addTicketComment(
     @Args('input') input: CreateCommentInput,
@@ -340,7 +341,7 @@ export class KanbanResolver {
     );
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async deleteTicketComment(
     @Args('id', { type: () => ID }) id: string,
@@ -352,7 +353,7 @@ export class KanbanResolver {
 
   // ── Link Mutations ────────────────────────────────────────────────────
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async linkDocumentToTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
@@ -367,7 +368,7 @@ export class KanbanResolver {
       .then(() => true);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async unlinkDocumentFromTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
@@ -385,7 +386,7 @@ export class KanbanResolver {
     );
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async linkFokeraToTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
@@ -400,7 +401,7 @@ export class KanbanResolver {
       .then(() => true);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async unlinkFokeraFromTicket(
     @Args('ticketId', { type: () => ID }) ticketId: string,
@@ -416,7 +417,7 @@ export class KanbanResolver {
 
   // ── Attachment Mutations ──────────────────────────────────────────────
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async addTicketAttachment(
     @Args('ticketId', { type: () => ID }) ticketId: string,
@@ -431,7 +432,7 @@ export class KanbanResolver {
       .then(() => true);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async removeTicketAttachment(
     @Args('ticketId', { type: () => ID }) ticketId: string,
@@ -451,7 +452,7 @@ export class KanbanResolver {
 
   // ── Watcher Mutations ─────────────────────────────────────────────────
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async toggleTicketWatcher(
     @Args('ticketId', { type: () => ID }) ticketId: string,

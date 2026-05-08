@@ -1,81 +1,107 @@
-import fetch from 'node-fetch';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import { createHash } from 'crypto';
+import { User } from '@prisma/client';
+import { prisma } from './prisma.js';
 
-const API_BASE_URL =
-  process.env.API_URL?.replace('/graphql', '') || 'http://localhost:5000';
-
-export interface SessionInfo {
-  user: {
-    id: string;
-    email: string;
-    name?: string | null;
-  };
-  session: {
-    id: string;
-    expiresAt: Date;
-    token: string;
-  };
+export interface VerifiedToken {
+  userId: string;
+  user: User;
 }
 
 /**
- * Verifies a Bearer token by calling the API's session endpoint.
- * This ensures the token is valid and retrieves the user information.
+ * Verifies a Bearer token as a raw API Key.
+ * Look up the hash in the DB to find the associated user.
  */
 export async function verifyBearerToken(
   authHeader: string | undefined,
-): Promise<SessionInfo | null> {
-  if (!authHeader?.startsWith('Bearer ')) {
-    return null;
+): Promise<VerifiedToken> {
+  const timestamp = new Date().toISOString();
+  const effectiveHeader = authHeader || process.env.MCP_TOKEN;
+
+  if (!effectiveHeader?.startsWith('Bearer ')) {
+    console.error(
+      `[${timestamp}] [AUTH] Authentication required: provide a Bearer token.`,
+    );
+    throw new McpError(
+      ErrorCode.InvalidRequest,
+      'Authentication required: provide a Bearer token.',
+    );
   }
 
-  const token = authHeader.slice(7);
+  const rawKey = effectiveHeader.slice(7);
+  const keyHash = createHash('sha256').update(rawKey).digest('hex');
 
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/get-session`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+  const apiKey = await prisma.apiKey.findUnique({
+    where: { keyHash },
+    include: { user: true },
+  });
+
+  if (!apiKey) {
+    console.error(
+      `[${timestamp}] [AUTH] Invalid API key hash: ${keyHash.slice(0, 8)}...`,
+    );
+    throw new McpError(ErrorCode.InvalidRequest, 'Invalid API key.');
+  }
+
+  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
+    console.error(
+      `[${timestamp}] [AUTH] API key expired for user: ${apiKey.userId}`,
+    );
+    throw new McpError(ErrorCode.InvalidRequest, 'API key expired.');
+  }
+
+  // Fire-and-forget usage tracking with error handling
+  prisma.apiKey
+    .update({
+      where: { id: apiKey.id },
+      data: { lastUsedAt: new Date() },
+    })
+    .catch((err) => {
+      console.error(
+        `[${new Date().toISOString()}] [AUTH] Failed to update lastUsedAt:`,
+        err,
+      );
     });
 
-    if (!response.ok) {
-      return null;
-    }
-
-    const session = (await response.json()) as SessionInfo;
-    return session;
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    console.error('Auth verification failed:', errorMessage);
-    return null;
-  }
+  console.error(
+    `[${timestamp}] [AUTH] Verified token for user: ${apiKey.userId}`,
+  );
+  return { userId: apiKey.userId, user: apiKey.user };
 }
 
-/**
- * Helper to determine which authentication headers to send to the API.
- * Prefers Bearer tokens from the client, falls back to legacy MCP keys.
- */
-export function getHeaders(extra?: {
+export interface RequestContext {
+  authHeader?: string;
   _meta?: {
     headers?: Record<string, string>;
   };
-}) {
+}
+
+/**
+ * Helper to build Authorization headers for outbound API calls.
+ * Prioritizes authHeader injected into the extra context.
+ */
+export function getHeaders(extra?: RequestContext) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
 
   const authHeader =
+    extra?.authHeader ||
     extra?._meta?.headers?.authorization ||
     extra?._meta?.headers?.Authorization ||
     process.env.MCP_TOKEN;
 
   if (authHeader?.startsWith('Bearer ')) {
     headers['Authorization'] = authHeader;
-  } else {
-    throw new McpError(
-      ErrorCode.InvalidRequest,
-      'Authentication required: Please provide a Bearer token in the request metadata.',
-    );
+    return headers;
   }
 
-  return headers;
+  const timestamp = new Date().toISOString();
+  console.error(
+    `[${timestamp}] [AUTH] Authentication required: No Bearer token found in request context.`,
+  );
+  throw new McpError(
+    ErrorCode.InvalidRequest,
+    'Authentication required: Please provide a Bearer token.',
+  );
 }

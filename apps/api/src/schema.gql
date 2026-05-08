@@ -2,6 +2,27 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type ApiKey {
+  createdAt: DateTime!
+  expiresAt: DateTime
+  id: ID!
+  lastUsedAt: DateTime
+  name: String!
+  prefix: String!
+  userId: String!
+}
+
+type ApiKeyWithPlaintext {
+  createdAt: DateTime!
+  expiresAt: DateTime
+  id: ID!
+  key: String!
+  lastUsedAt: DateTime
+  name: String!
+  prefix: String!
+  userId: String!
+}
+
 enum BoardType {
   PERSONAL
   TEAM
@@ -14,6 +35,11 @@ type Bookmark {
   id: ID!
   projectId: String!
   userId: String!
+}
+
+input CreateApiKeyInput {
+  expiresAt: DateTime
+  name: String!
 }
 
 input CreateCommentInput {
@@ -198,6 +224,7 @@ type Mutation {
   clearBoard(boardId: ID!): Boolean!
   clearCompletedTickets(projectId: String!): Boolean!
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
+  createApiKey(input: CreateApiKeyInput!): ApiKeyWithPlaintext!
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFokera(name: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
@@ -249,6 +276,7 @@ type Mutation {
   restoreFolder(id: String!): Folder!
   restoreProject(id: String!): Project!
   restoreUpload(id: ID!): Boolean!
+  revokeApiKey(id: String!): Boolean!
   revokeShareLink(id: String!): Boolean!
   syncDocumentBlocks(input: SyncDocumentBlocksInput!): Document!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
@@ -331,6 +359,7 @@ type Project {
 }
 
 type Query {
+  apiKeys: [ApiKey!]!
   deletedDocuments(workspaceId: String!): [Document!]!
   deletedFolders(workspaceId: String!): [Folder!]!
   deletedProjects(workspaceId: String!): [Project!]!

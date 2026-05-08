@@ -33,6 +33,29 @@ export type Scalars = {
   JSON: { input: any; output: any };
 };
 
+export type ApiKey = {
+  __typename?: 'ApiKey';
+  createdAt: Scalars['DateTime']['output'];
+  expiresAt: Maybe<Scalars['DateTime']['output']>;
+  id: Scalars['ID']['output'];
+  lastUsedAt: Maybe<Scalars['DateTime']['output']>;
+  name: Scalars['String']['output'];
+  prefix: Scalars['String']['output'];
+  userId: Scalars['String']['output'];
+};
+
+export type ApiKeyWithPlaintext = {
+  __typename?: 'ApiKeyWithPlaintext';
+  createdAt: Scalars['DateTime']['output'];
+  expiresAt: Maybe<Scalars['DateTime']['output']>;
+  id: Scalars['ID']['output'];
+  key: Scalars['String']['output'];
+  lastUsedAt: Maybe<Scalars['DateTime']['output']>;
+  name: Scalars['String']['output'];
+  prefix: Scalars['String']['output'];
+  userId: Scalars['String']['output'];
+};
+
 export enum BoardType {
   Personal = 'PERSONAL',
   Team = 'TEAM',
@@ -46,6 +69,11 @@ export type Bookmark = {
   id: Scalars['ID']['output'];
   projectId: Scalars['String']['output'];
   userId: Scalars['String']['output'];
+};
+
+export type CreateApiKeyInput = {
+  expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
+  name: Scalars['String']['input'];
 };
 
 export type CreateCommentInput = {
@@ -233,6 +261,7 @@ export type Mutation = {
   clearBoard: Scalars['Boolean']['output'];
   clearCompletedTickets: Scalars['Boolean']['output'];
   confirmUpload: Upload;
+  createApiKey: ApiKeyWithPlaintext;
   createDocument: Document;
   createFokera: Fokera;
   createFolder: Folder;
@@ -283,6 +312,7 @@ export type Mutation = {
   restoreFolder: Folder;
   restoreProject: Project;
   restoreUpload: Scalars['Boolean']['output'];
+  revokeApiKey: Scalars['Boolean']['output'];
   revokeShareLink: Scalars['Boolean']['output'];
   syncDocumentBlocks: Document;
   syncDocumentLinks: Scalars['Boolean']['output'];
@@ -339,6 +369,10 @@ export type MutationConfirmUploadArgs = {
   mimeType: Scalars['String']['input'];
   projectId?: InputMaybe<Scalars['String']['input']>;
   size: Scalars['Int']['input'];
+};
+
+export type MutationCreateApiKeyArgs = {
+  input: CreateApiKeyInput;
 };
 
 export type MutationCreateDocumentArgs = {
@@ -541,6 +575,10 @@ export type MutationRestoreUploadArgs = {
   id: Scalars['ID']['input'];
 };
 
+export type MutationRevokeApiKeyArgs = {
+  id: Scalars['String']['input'];
+};
+
 export type MutationRevokeShareLinkArgs = {
   id: Scalars['String']['input'];
 };
@@ -722,6 +760,7 @@ export type Project = {
 
 export type Query = {
   __typename?: 'Query';
+  apiKeys: Array<ApiKey>;
   deletedDocuments: Array<Document>;
   deletedFolders: Array<Folder>;
   deletedProjects: Array<Project>;
@@ -1151,6 +1190,44 @@ export type ResendVerificationEmailPageMutationVariables = Exact<{
 export type ResendVerificationEmailPageMutation = {
   __typename?: 'Mutation';
   resendVerificationEmail: boolean;
+};
+
+export type ListApiKeysQueryVariables = Exact<{ [key: string]: never }>;
+
+export type ListApiKeysQuery = {
+  __typename?: 'Query';
+  apiKeys: Array<{
+    __typename?: 'ApiKey';
+    id: string;
+    name: string;
+    prefix: string;
+    lastUsedAt: Date | null;
+    createdAt: Date;
+    expiresAt: Date | null;
+  }>;
+};
+
+export type CreateApiKeyMutationVariables = Exact<{
+  input: CreateApiKeyInput;
+}>;
+
+export type CreateApiKeyMutation = {
+  __typename?: 'Mutation';
+  createApiKey: {
+    __typename?: 'ApiKeyWithPlaintext';
+    id: string;
+    name: string;
+    key: string;
+  };
+};
+
+export type RevokeApiKeyMutationVariables = Exact<{
+  id: Scalars['String']['input'];
+}>;
+
+export type RevokeApiKeyMutation = {
+  __typename?: 'Mutation';
+  revokeApiKey: boolean;
 };
 
 export type ResendVerificationEmailInNoticeMutationVariables = Exact<{
@@ -3016,6 +3093,137 @@ export const ResendVerificationEmailPageDocument = {
 } as unknown as DocumentNode<
   ResendVerificationEmailPageMutation,
   ResendVerificationEmailPageMutationVariables
+>;
+export const ListApiKeysDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'query',
+      name: { kind: 'Name', value: 'ListApiKeys' },
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'apiKeys' },
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'name' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'prefix' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'lastUsedAt' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'createdAt' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'expiresAt' } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<ListApiKeysQuery, ListApiKeysQueryVariables>;
+export const CreateApiKeyDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'CreateApiKey' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: {
+            kind: 'Variable',
+            name: { kind: 'Name', value: 'input' },
+          },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'CreateApiKeyInput' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'createApiKey' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'input' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'input' },
+                },
+              },
+            ],
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'name' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'key' } },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  CreateApiKeyMutation,
+  CreateApiKeyMutationVariables
+>;
+export const RevokeApiKeyDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'mutation',
+      name: { kind: 'Name', value: 'RevokeApiKey' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: { kind: 'Variable', name: { kind: 'Name', value: 'id' } },
+          type: {
+            kind: 'NonNullType',
+            type: {
+              kind: 'NamedType',
+              name: { kind: 'Name', value: 'String' },
+            },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'revokeApiKey' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'id' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'id' },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<
+  RevokeApiKeyMutation,
+  RevokeApiKeyMutationVariables
 >;
 export const ResendVerificationEmailInNoticeDocument = {
   kind: 'Document',

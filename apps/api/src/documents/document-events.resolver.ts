@@ -1,7 +1,8 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Subscription, Args } from '@nestjs/graphql';
 import { PubSub } from 'graphql-subscriptions';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { DocumentUpdatedEvent } from './entities/document-updated.entity.js';
 import { PrismaService } from '../prisma.service.js';
@@ -13,7 +14,7 @@ export const pubSub = new PubSub();
 export class DocumentEventsResolver {
   constructor(private readonly prisma: PrismaService) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Subscription(() => DocumentUpdatedEvent, {
     filter: (payload, variables) => {
       // payload corresponds to { documentUpdated: { documentId: '...', updatedBy: '...' } }

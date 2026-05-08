@@ -1,3 +1,4 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Query, Mutation, Args, ID } from '@nestjs/graphql';
 import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
@@ -5,7 +6,7 @@ import { UsersService } from './users.service.js';
 import { User } from './entities/user.entity.js';
 import { UpdateUserInput } from './dto/update-user.input.js';
 
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 /**
@@ -16,19 +17,19 @@ import type { UserSession } from '@thallesp/nestjs-better-auth';
 export class UsersResolver {
   constructor(private readonly usersService: UsersService) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [User], { name: 'users' })
   findAll() {
     return this.usersService.users({});
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => User, { name: 'user' })
   findOne(@Args('id', { type: () => ID }) id: string) {
     return this.usersService.user({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => User)
   updateUser(
     @Args('updateUserInput') updateUserInput: UpdateUserInput,
@@ -46,7 +47,7 @@ export class UsersResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => User)
   removeUser(
     @Args('id', { type: () => ID }) id: string,

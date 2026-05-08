@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { auth } from './lib/auth.js';
 
@@ -28,6 +29,9 @@ import { KanbanModule } from './kanban/kanban.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { HealthCheckController } from './health-check.controller.js';
 import { MailModule } from './mail/mail.module.js';
+import { ApiKeysModule } from './api-keys/api-keys.module.js';
+import { ApiKeyMiddleware } from './common/middleware/api-key.middleware.js';
+import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
 
 @Module({
   imports: [
@@ -85,7 +89,7 @@ import { MailModule } from './mail/mail.module.js';
     }),
     UsersModule,
     PrismaModule,
-    AuthModule.forRoot({ auth }),
+    AuthModule.forRoot({ auth, disableGlobalAuthGuard: true }),
     CustomAuthModule,
     DocumentsModule,
     ProjectsModule,
@@ -99,8 +103,20 @@ import { MailModule } from './mail/mail.module.js';
     KanbanModule,
     NotificationsModule,
     MailModule,
+    ApiKeysModule,
   ],
   controllers: [HealthCheckController],
-  providers: [AppService, AppResolver],
+  providers: [
+    AppService,
+    AppResolver,
+    {
+      provide: APP_GUARD,
+      useClass: CustomAuthGuard,
+    },
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(ApiKeyMiddleware).forRoutes('*');
+  }
+}

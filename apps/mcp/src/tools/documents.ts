@@ -1,18 +1,6 @@
 import { z } from 'zod';
-import { getHeaders } from '../lib/auth.js';
-import fetch from 'node-fetch';
-
-/**
- * Generic GraphQL response shape.
- * Using any for data payload as it's dynamic based on the query.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-interface GraphQLResponse<T = any> {
-  data?: T;
-  errors?: Array<{ message: string }>;
-}
-
-const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
+import { gqlRequest } from '../lib/graphql-client.js';
+import { type RequestContext } from '../lib/auth.js';
 
 export const createDocumentTool = {
   name: 'create_document',
@@ -40,7 +28,7 @@ export const createDocumentTool = {
       content?: unknown;
       rawContent?: string;
     },
-    extra: { _meta?: { headers?: Record<string, string> } },
+    extra: RequestContext,
   ) => {
     const query = `
       mutation CreateDocument($input: CreateDocumentInput!) {
@@ -53,55 +41,28 @@ export const createDocumentTool = {
       }
     `;
 
-    try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: getHeaders(extra),
+    const data = await gqlRequest<{ createDocument: { id: string; sid: string; name: string; createdAt: string } }>(
+      query,
+      {
+        input: {
+          name: args.name,
+          projectId: args.projectId,
+          folderId: args.folderId,
+          content: args.content,
+          rawContent: args.rawContent,
+        },
+      },
+      extra,
+    );
 
-        body: JSON.stringify({
-          query,
-          variables: {
-            input: {
-              name: args.name,
-              projectId: args.projectId,
-              folderId: args.folderId,
-              content: args.content,
-              rawContent: args.rawContent,
-            },
-          },
-        }),
-      });
-
-      const result = (await response.json()) as GraphQLResponse;
-      if (result.errors) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `GraphQL Errors: ${JSON.stringify(result.errors, null, 2)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      return {
-        content: [
-          {
-            type: 'text',
-            text: `Document created successfully:\n${JSON.stringify(result.data?.createDocument, null, 2)}`,
-          },
-        ],
-      };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        content: [
-          { type: 'text', text: `Error connecting to API: ${message}` },
-        ],
-        isError: true,
-      };
-    }
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Document created successfully:\n${JSON.stringify(data.createDocument, null, 2)}`,
+        },
+      ],
+    };
   },
 };
 
@@ -111,10 +72,7 @@ export const getDocumentTool = {
   inputSchema: {
     id: z.string().describe('The ID of the document'),
   },
-  handler: async (
-    args: { id: string },
-    extra: { _meta?: { headers?: Record<string, string> } },
-  ) => {
+  handler: async (args: { id: string }, extra: RequestContext) => {
     const query = `
       query GetDocument($id: String!) {
         document(id: $id) {
@@ -131,47 +89,28 @@ export const getDocumentTool = {
       }
     `;
 
-    try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: getHeaders(extra),
-
-        body: JSON.stringify({
-          query,
-          variables: { id: args.id },
-        }),
-      });
-
-      const result = (await response.json()) as GraphQLResponse;
-      if (result.errors) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `GraphQL Errors: ${JSON.stringify(result.errors, null, 2)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      return {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify(result.data?.document, null, 2),
-          },
-        ],
+    const data = await gqlRequest<{
+      document: {
+        id: string;
+        sid: string;
+        name: string;
+        content: unknown;
+        rawContent: string;
+        projectId: string;
+        folderId?: string;
+        createdAt: string;
+        updatedAt: string;
       };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        content: [
-          { type: 'text', text: `Error connecting to API: ${message}` },
-        ],
-        isError: true,
-      };
-    }
+    }>(query, { id: args.id }, extra);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(data.document, null, 2),
+        },
+      ],
+    };
   },
 };
 
@@ -193,7 +132,7 @@ export const updateDocumentTool = {
       rawContent?: string;
       folderId?: string;
     },
-    extra: { _meta?: { headers?: Record<string, string> } },
+    extra: RequestContext,
   ) => {
     const query = `
       mutation UpdateDocument($input: UpdateDocumentInput!) {
@@ -205,118 +144,53 @@ export const updateDocumentTool = {
       }
     `;
 
-    try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: getHeaders(extra),
+    const data = await gqlRequest<{ updateDocument: { id: string; name: string; updatedAt: string } }>(
+      query,
+      {
+        input: {
+          id: args.id,
+          name: args.name,
+          content: args.content,
+          rawContent: args.rawContent,
+          folderId: args.folderId,
+        },
+      },
+      extra,
+    );
 
-        body: JSON.stringify({
-          query,
-          variables: {
-            input: {
-              id: args.id,
-              name: args.name,
-              content: args.content,
-              rawContent: args.rawContent,
-              folderId: args.folderId,
-            },
-          },
-        }),
-      });
-
-      const result = (await response.json()) as GraphQLResponse;
-      if (result.errors) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `GraphQL Errors: ${JSON.stringify(result.errors, null, 2)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      return {
-        content: [
-          {
-            type: 'text',
-            text: `Document updated successfully:\n${JSON.stringify(result.data?.updateDocument, null, 2)}`,
-          },
-        ],
-      };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        content: [
-          { type: 'text', text: `Error connecting to API: ${message}` },
-        ],
-        isError: true,
-      };
-    }
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Document updated successfully:\n${JSON.stringify(data.updateDocument, null, 2)}`,
+        },
+      ],
+    };
   },
 };
+
+export const delete_document_query = `
+  mutation DeleteDocument($id: String!) {
+    removeDocument(id: $id) {
+      id
+      name
+      deletedAt
+    }
+  }
+`;
 
 export const deleteDocumentTool = {
   name: 'delete_document',
   description: 'Delete (soft delete) a document',
   inputSchema: {
     id: z.string().describe('The ID of the document to delete'),
-    hardDelete: z
-      .boolean()
-      .optional()
-      .default(false)
-      .describe('Whether to permanently delete the document'),
   },
-  handler: async (
-    args: { id: string; hardDelete?: boolean },
-    extra: { _meta?: { headers?: Record<string, string> } },
-  ) => {
-    const mutationName = args.hardDelete
-      ? 'hardDeleteDocument'
-      : 'removeDocument';
-    const query = `
-      mutation DeleteDocument($id: ${args.hardDelete ? 'ID!' : 'String!'}) {
-        ${mutationName}(id: $id) ${args.hardDelete ? '' : '{ id name deletedAt }'}
-      }
-    `;
+  handler: async (args: { id: string }, extra: RequestContext) => {
+    await gqlRequest(delete_document_query, { id: args.id }, extra);
 
-    try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: getHeaders(extra),
-
-        body: JSON.stringify({
-          query,
-          variables: { id: args.id },
-        }),
-      });
-
-      const result = (await response.json()) as GraphQLResponse;
-      if (result.errors) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `GraphQL Errors: ${JSON.stringify(result.errors, null, 2)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      return {
-        content: [{ type: 'text', text: `Document deleted successfully.` }],
-      };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        content: [
-          { type: 'text', text: `Error connecting to API: ${message}` },
-        ],
-        isError: true,
-      };
-    }
+    return {
+      content: [{ type: 'text', text: `Document deleted successfully.` }],
+    };
   },
 };
 
@@ -329,7 +203,7 @@ export const listDocumentsTool = {
   },
   handler: async (
     args: { workspaceId: string; projectId?: string },
-    extra: { _meta?: { headers?: Record<string, string> } },
+    extra: RequestContext,
   ) => {
     const query = `
       query ListDocuments($workspaceId: String!, $projectId: String) {
@@ -343,49 +217,30 @@ export const listDocumentsTool = {
       }
     `;
 
-    try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: getHeaders(extra),
+    const data = await gqlRequest<{
+      myDocuments: Array<{
+        id: string;
+        sid: string;
+        name: string;
+        projectId: string;
+        createdAt: string;
+      }>;
+    }>(
+      query,
+      {
+        workspaceId: args.workspaceId,
+        projectId: args.projectId,
+      },
+      extra,
+    );
 
-        body: JSON.stringify({
-          query,
-          variables: {
-            workspaceId: args.workspaceId,
-            projectId: args.projectId,
-          },
-        }),
-      });
-
-      const result = (await response.json()) as GraphQLResponse;
-      if (result.errors) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `GraphQL Errors: ${JSON.stringify(result.errors, null, 2)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      return {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify(result.data?.myDocuments, null, 2),
-          },
-        ],
-      };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        content: [
-          { type: 'text', text: `Error connecting to API: ${message}` },
-        ],
-        isError: true,
-      };
-    }
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(data.myDocuments, null, 2),
+        },
+      ],
+    };
   },
 };

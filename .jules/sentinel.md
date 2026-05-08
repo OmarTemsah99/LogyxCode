@@ -24,7 +24,7 @@
 **Learning**: Using `@Throttle` alone in NestJS GraphQL does not enforce rate limiting. It requires explicitly applying the `GqlThrottlerGuard` via `@UseGuards(GqlThrottlerGuard)`.
 **Prevention**: Always ensure `GqlThrottlerGuard` is included in the `@UseGuards` array alongside `AuthGuard` or used on its own for `@AllowAnonymous()` endpoints when defining `@Throttle` limits.
 
-## $(date +%Y-%m-%d) — Fix IDOR / Data Leak in deletedUploads Endpoint
+## 2024-05-24 — Fix IDOR / Data Leak in deletedUploads Endpoint
 
 **Type**: pattern
 **File(s)**: apps/api/src/uploads/uploads.resolver.ts, apps/api/src/uploads/uploads.service.ts
@@ -32,7 +32,7 @@
 **Learning**: Unlike explicitly scoped queries (e.g. `deletedDocuments`), general queries for shared entities (`Uploads`) can be overlooked. The `Upload` model doesn't directly contain an `organizationId`, making it easier to miss isolation requirements.
 **Prevention**: Always enforce `WorkspaceGuard` on endpoints that return lists of soft-deleted resources, and traverse Prisma relations (`project`, `document`, `folder`) to strictly scope queries to the target `workspaceId`.
 
-## $(date +%Y-%m-%d) — IDOR / Data Leak in deletedProjects Endpoint
+## 2024-05-24 — IDOR / Data Leak in deletedProjects Endpoint
 
 **Type**: pattern
 **File(s)**: apps/api/src/projects/projects.resolver.ts
@@ -47,6 +47,7 @@
 **Vulnerability**: The `syncDocumentLinks` mutation checked authorization on the `sourceId` but failed to verify authorization on the `newTargetIds` array, allowing users to link their documents to documents in other workspaces.
 **Learning**: In GraphQL mutations that accept an array of target IDs for linking or association, checking authorization only on the parent/source entity is insufficient.
 **Prevention**: Always verify authorization on all provided target IDs in bulk operations, for example by mapping over them with `Promise.all` and checking permissions.
+
 ## 2025-03-03 — Missing Admin Guards on Entity Restoration
 
 **Type**: pattern
@@ -61,3 +62,11 @@
 **Vulnerability**: GraphQL mutations that removed relationships (e.g., `unlinkDocumentFromTicket`, `removeTicketAttachment`) only verified user access to the parent entity (`ticketId`), missing checks for the target entities being unlinked (`documentId`, `uploadId`). This is a common pattern where developers focus on the primary object but forget to protect the associated objects during deletion/unlinking.
 **Learning**: In GraphQL mutations that link or unlink multiple entities, authorization guards must explicitly verify access to *all* target entities being linked/unlinked, not just the parent entity.
 **Prevention**: Always apply `assertCanAccessX` or similar guards to every ID parameter provided to a mutation, whether it's an add, update, or remove operation.
+
+## 2024-05-24 — Fix IDOR in ThoughtsBoard Import
+
+**Type**: pattern
+**File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
+**Vulnerability**: Insecure Direct Object Reference (IDOR) where the `importFromPersonalBoard` service method did not authorize whether the requesting user actually had permission to mutate the target project ID they supplied.
+**Learning**: Mutative operations that accept abstract target identifiers (like `targetProjectId`) must re-verify that the authenticated user possesses edit or write access to the targeted entity before proceeding with the operation, even if the source data belongs to them.
+**Prevention**: Ensure authorization validation (e.g. `checkEditPermission`) is invoked on any destination object in import/export workflows.

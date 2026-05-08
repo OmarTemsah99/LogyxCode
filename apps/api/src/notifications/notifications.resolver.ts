@@ -1,3 +1,4 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
   Resolver,
   Query,
@@ -10,7 +11,7 @@ import { Notification } from './entities/notification.entity.js';
 import { NotificationService } from './notifications.service.js';
 import { pubSub } from '../pubsub.js';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { GraphQLError } from 'graphql';
 
@@ -18,7 +19,7 @@ import { GraphQLError } from 'graphql';
 export class NotificationsResolver {
   constructor(private readonly notificationService: NotificationService) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Notification], { name: 'getNotifications' })
   async getNotifications(
     @Args('userId', { type: () => ID }) userId: string,
@@ -36,7 +37,7 @@ export class NotificationsResolver {
     }));
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Notification, { nullable: true })
   async markNotificationAsRead(
     @Args('id', { type: () => ID }) id: string,
@@ -45,7 +46,7 @@ export class NotificationsResolver {
     return this.notificationService.markAsRead(id, session.user.id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async markAllNotificationsAsRead(
     @Args('userId', { type: () => ID }) userId: string,
@@ -57,7 +58,7 @@ export class NotificationsResolver {
     return this.notificationService.markAllAsRead(userId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Subscription(() => Notification, {
     name: 'onNotification',
     filter: (payload, variables) => {

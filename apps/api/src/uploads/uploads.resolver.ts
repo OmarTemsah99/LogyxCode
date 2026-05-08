@@ -1,6 +1,7 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Query, Mutation, Args, Int, ID } from '@nestjs/graphql';
 import { UseGuards, ForbiddenException } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { UploadsService } from './uploads.service.js';
 import { Upload, PresignedUploadResult } from './entities/upload.entity.js';
@@ -19,7 +20,7 @@ export class UploadsResolver {
   ) {}
 
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => PresignedUploadResult)
   getUploadUrl(
     @Session() session: UserSession,
@@ -36,7 +37,7 @@ export class UploadsResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Upload)
   confirmUpload(
     @Session() session: UserSession,
@@ -59,7 +60,7 @@ export class UploadsResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Upload)
   updateUpload(
     @Session() session: UserSession,
@@ -68,7 +69,7 @@ export class UploadsResolver {
     return this.uploadsService.updateUpload(session.user.id, input);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   deleteUpload(
     @Session() session: UserSession,
@@ -77,7 +78,7 @@ export class UploadsResolver {
     return this.uploadsService.deleteUpload(session.user.id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   hardDeleteUpload(
     @Session() session: UserSession,
@@ -86,7 +87,7 @@ export class UploadsResolver {
     return this.uploadsService.hardDeleteUpload(session.user.id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   hardDeleteDocument(
     @Session() session: UserSession,
@@ -95,7 +96,7 @@ export class UploadsResolver {
     return this.uploadsService.hardDeleteDocument(session.user.id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   hardDeleteFolder(
     @Session() session: UserSession,
@@ -104,7 +105,7 @@ export class UploadsResolver {
     return this.uploadsService.hardDeleteFolder(session.user.id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   hardDeleteProject(
     @Session() session: UserSession,
@@ -113,7 +114,7 @@ export class UploadsResolver {
     return this.uploadsService.hardDeleteProject(session.user.id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Int)
   emptyAllTrash(
     @Session() session: UserSession,
@@ -123,7 +124,7 @@ export class UploadsResolver {
     return this.uploadsService.emptyAllTrash(session.user.id, workspaceId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   restoreUpload(
     @Session() session: UserSession,
@@ -132,7 +133,7 @@ export class UploadsResolver {
     return this.uploadsService.restoreUpload(session.user.id, id);
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => [Upload], { name: 'deletedUploads' })
   async deletedUploads(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -140,13 +141,13 @@ export class UploadsResolver {
     return this.uploadsService.deletedUploads(workspaceId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Int)
   async purgeExpiredUploads() {
     return this.uploadsService.purgeExpiredUploads();
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Upload], { name: 'documentAttachments' })
   async documentAttachments(
     @Session() session: UserSession,
@@ -175,7 +176,7 @@ export class UploadsResolver {
     return this.uploadsService.documentAttachments(documentId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Upload], { name: 'projectAttachments' })
   async projectAttachments(
     @Session() session: UserSession,

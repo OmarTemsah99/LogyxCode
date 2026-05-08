@@ -35,9 +35,22 @@ model User {
   notifications      Notification[]      @relation("NotificationRecipient")
   triggeredEvents    Notification[]      @relation("NotificationActor")
   settings           String?             @default("{}")
-  oauthapplications  OauthApplication[]
-  oauthaccesstokens  OauthAccessToken[]
-  oauthconsents      OauthConsent[]
+  apiKeys            ApiKey[]
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String // e.g. "My Claude Code key"
+  keyHash    String    @unique // SHA-256 of the raw key — never store plaintext
+  prefix     String // e.g. "lyx_live_" — shown in the UI for identification
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime? // optional expiry
+
+  @@index([userId])
+  @@index([keyHash])
 }
 
 model Session {
@@ -533,60 +546,4 @@ model Notification {
   @@index([userId])
   @@index([userId, createdAt(sort: Desc)])
   @@index([createdAt])
-}
-
-model OauthApplication {
-  id                String             @id
-  name              String?
-  icon              String?
-  metadata          String?
-  clientId          String?
-  clientSecret      String?
-  redirectUrls      String?
-  type              String?
-  disabled          Boolean?           @default(false)
-  userId            String?
-  user              User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt         DateTime?
-  updatedAt         DateTime?
-  oauthaccesstokens OauthAccessToken[]
-  oauthconsents     OauthConsent[]
-
-  @@unique([clientId])
-  @@index([userId])
-}
-
-model OauthAccessToken {
-  id                    String            @id
-  accessToken           String?
-  refreshToken          String?
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
-  clientId              String?
-  oauthapplication      OauthApplication? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-  userId                String?
-  user                  User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scopes                String?
-  createdAt             DateTime?
-  updatedAt             DateTime?
-
-  @@unique([accessToken])
-  @@unique([refreshToken])
-  @@index([clientId])
-  @@index([userId])
-}
-
-model OauthConsent {
-  id               String            @id
-  clientId         String?
-  oauthapplication OauthApplication? @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-  userId           String?
-  user             User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scopes           String?
-  createdAt        DateTime?
-  updatedAt        DateTime?
-  consentGiven     Boolean?
-
-  @@index([clientId])
-  @@index([userId])
 }

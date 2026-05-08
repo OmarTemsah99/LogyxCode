@@ -1,4 +1,4 @@
-import fetch from 'node-fetch';
+import { fetchWithTimeout } from '../lib/fetch.js';
 
 export const healthTool = {
   name: 'check_health',
@@ -8,15 +8,25 @@ export const healthTool = {
     const services = [
       {
         name: 'API',
-        url: process.env.API_URL || 'http://localhost:5000/health',
+        url:
+          (process.env.API_URL?.replace('/graphql', '') ||
+            'http://localhost:5000') + '/health',
       },
-      { name: 'Web', url: process.env.WEB_URL || 'http://localhost:3001' },
+      {
+        name: 'Web',
+        url: (process.env.WEB_URL || 'http://localhost:3001') + '/health',
+      },
     ];
 
     const results = await Promise.all(
       services.map(async (service) => {
         try {
-          const res = await fetch(service.url, { method: 'GET' });
+          // Use fetchWithTimeout with a 5s timeout for health checks
+          const res = await fetchWithTimeout(
+            service.url,
+            { method: 'GET' },
+            5000,
+          );
           return `${service.name}: ${res.ok ? 'UP' : 'DOWN'} (${res.status})`;
         } catch (error: unknown) {
           const message =

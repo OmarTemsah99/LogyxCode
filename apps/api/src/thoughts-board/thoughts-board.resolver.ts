@@ -1,3 +1,4 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
   Resolver,
   Query,
@@ -70,7 +71,7 @@ export class ThoughtsBoardResolver {
 
   @Query(() => ThoughtsBoard)
   @AllowAnonymous()
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   async thoughtsBoard(
     @Session() session: UserSession,
     @Args('projectId', { type: () => ID, nullable: true }) projectId?: string,
@@ -100,12 +101,12 @@ export class ThoughtsBoardResolver {
   }
 
   @Query(() => ThoughtsBoard)
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   async personalThoughtsBoard(@Session() session: UserSession) {
     return this.thoughtsBoardService.getOrCreatePersonalBoard(session.user.id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => ThoughtsBoard)
   async updateBoardStrings(
     @Args('boardId', { type: () => ID }) boardId: string,
@@ -132,7 +133,7 @@ export class ThoughtsBoardResolver {
   }
 
   @Mutation(() => ThoughtsBoard)
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   async toggleBoardPublic(
     @Args('boardId', { type: () => ID }) boardId: string,
     @Args('isPublic', { type: () => Boolean }) isPublic: boolean,
@@ -157,7 +158,7 @@ export class ThoughtsBoardResolver {
   }
 
   @Mutation(() => ThoughtsBoard)
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   async importFromPersonalBoard(
     @Session() session: UserSession,
     @Args('projectId', { type: () => String }) projectId: string,
@@ -187,7 +188,7 @@ export class ThoughtsBoardResolver {
     return board;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async clearBoard(
     @Args('boardId', { type: () => ID }) boardId: string,

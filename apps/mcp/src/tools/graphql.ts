@@ -1,6 +1,6 @@
-import fetch from 'node-fetch';
 import { z } from 'zod';
-import { getHeaders } from '../lib/auth.js';
+import { gqlRequest } from '../lib/graphql-client.js';
+import { type RequestContext } from '../lib/auth.js';
 
 export const graphqlQueryTool = {
   name: 'graphql_query',
@@ -20,32 +20,11 @@ export const graphqlQueryTool = {
       query: string;
       variables?: Record<string, unknown>;
     },
-    extra: { _meta?: { headers?: Record<string, string> } },
+    extra: RequestContext,
   ) => {
-    const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
-
-    try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: getHeaders(extra),
-        body: JSON.stringify({ query, variables }),
-      });
-
-      const result = await response.json();
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-      };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        isError: true,
-        content: [
-          {
-            type: 'text',
-            text: `Failed to execute GraphQL query: ${message}`,
-          },
-        ],
-      };
-    }
+    const data = await gqlRequest<unknown>(query, variables || {}, extra);
+    return {
+      content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+    };
   },
 };

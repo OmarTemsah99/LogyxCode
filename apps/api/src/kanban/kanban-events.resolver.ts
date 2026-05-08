@@ -1,6 +1,7 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Subscription, Args, ID } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { pubSub } from '../pubsub.js';
 import { TicketUpdatedEvent } from './entities/ticket-updated.entity.js';
@@ -11,7 +12,7 @@ import { GraphQLError } from 'graphql';
 export class KanbanEventsResolver {
   constructor(private readonly prisma: PrismaService) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Subscription(() => TicketUpdatedEvent, {
     name: 'ticketUpdated',
     filter: (payload, variables) => {

@@ -30,6 +30,12 @@ export class WorkspaceGuard implements CanActivate {
     const req = gqlCtx.getContext().req;
 
     const userId: string | undefined = req?.session?.user?.id;
+    console.log(
+      'WorkspaceGuard: userId =',
+      userId,
+      'req.session =',
+      !!req?.session,
+    );
     if (!userId) {
       throw new ForbiddenException('Unauthenticated');
     }
