@@ -16,9 +16,31 @@ import { z } from 'zod';
 import express from 'express';
 import cors from 'cors';
 import { randomUUID } from 'crypto';
-import { verifyBearerToken } from './lib/auth.js';
+import { verifyBearerToken, VerifiedToken } from './lib/auth.js';
+import http from 'http';
 
 dotenv.config();
+
+// ---------------------------------------------------------------------------
+// Global Error Handlers
+// ---------------------------------------------------------------------------
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error(
+    `[${new Date().toISOString()}] [CRITICAL] Unhandled Rejection at:`,
+    promise,
+    'reason:',
+    reason,
+  );
+});
+
+process.on('uncaughtException', (error) => {
+  console.error(
+    `[${new Date().toISOString()}] [CRITICAL] Uncaught Exception:`,
+    error,
+  );
+});
+
 // ---------------------------------------------------------------------------
 // MCP Server & Tool Registration
 // ---------------------------------------------------------------------------
@@ -29,27 +51,36 @@ interface Tool {
   inputSchema: z.ZodRawShape;
   handler: (
     args: never,
-    extra: { _meta?: { headers?: Record<string, string> } },
+    extra: {
+      authHeader?: string;
+      verifiedToken?: VerifiedToken;
+      _meta?: { headers?: Record<string, string> };
+    },
   ) => Promise<unknown>;
 }
 
 /**
  * Middleware-like wrapper to inject authentication context into tool handlers.
- * Verifies JWT access tokens locally via JWKS — no network call per request.
- * Strictly enforces authentication for all tools (except health and login helpers).
+ * Ensures the auth header is persisted for downstream API calls.
  */
-function withAuth(tool: Tool, preVerifiedToken?: unknown): Tool {
+function withAuth(
+  tool: Tool,
+  sessionAuth?: { token: VerifiedToken; header: string },
+): Tool {
   return {
     ...tool,
-    handler: async (
-      args: never,
-      extra: { _meta?: { headers?: Record<string, string> } },
-    ) => {
-      // Use pre-verified token if available (from session establishment)
-      if (preVerifiedToken) {
+    handler: async (args, extra) => {
+      const timestamp = new Date().toISOString();
+      console.error(`[${timestamp}] [MCP] Tool called: ${tool.name}`);
+
+      // Use pre-verified token from session if available
+      if (sessionAuth) {
         return tool.handler(
           args,
-          Object.assign({}, extra, { verifiedToken: preVerifiedToken }),
+          Object.assign({}, extra, {
+            verifiedToken: sessionAuth.token,
+            authHeader: sessionAuth.header,
+          }),
         );
       }
 
@@ -58,16 +89,24 @@ function withAuth(tool: Tool, preVerifiedToken?: unknown): Tool {
         extra?._meta?.headers?.authorization ||
         extra?._meta?.headers?.Authorization;
 
-      // This will throw an McpError if the token is missing or invalid.
-      const verifiedToken = await verifyBearerToken(
-        authHeader as string | undefined,
-      );
-
-      // Inject verified token info into the extra context for handlers to use
-      return tool.handler(
-        args,
-        Object.assign({}, extra, { verifiedToken }),
-      );
+      try {
+        const verifiedToken = await verifyBearerToken(
+          authHeader as string | undefined,
+        );
+        return tool.handler(
+          args,
+          Object.assign({}, extra, {
+            verifiedToken,
+            authHeader: authHeader as string,
+          }),
+        );
+      } catch (error) {
+        console.error(
+          `[${new Date().toISOString()}] [MCP] Authentication failed for tool ${tool.name}:`,
+          error,
+        );
+        throw error;
+      }
     },
   };
 }
@@ -75,7 +114,13 @@ function withAuth(tool: Tool, preVerifiedToken?: unknown): Tool {
 /**
  * Creates and configures a new McpServer instance with all tools and resources.
  */
-function createMcpServer(preVerifiedToken?: unknown): McpServer {
+function createMcpServer(sessionAuth?: {
+  token: VerifiedToken;
+  header: string;
+}): McpServer {
+  console.error(
+    `[${new Date().toISOString()}] [MCP] Creating McpServer instance...`,
+  );
   const server = new McpServer({
     name: 'LogyxCode MCP Server',
     version: '1.0.0',
@@ -93,9 +138,8 @@ function createMcpServer(preVerifiedToken?: unknown): McpServer {
   ] as unknown as Tool[];
 
   for (const tool of tools) {
-    // Apply auth wrapper to all tools except health checks
     const wrappedTool =
-      tool.name === 'check_health' ? tool : withAuth(tool, preVerifiedToken);
+      tool.name === 'check_health' ? tool : withAuth(tool, sessionAuth);
 
     server.registerTool(
       wrappedTool.name,
@@ -125,59 +169,196 @@ function createMcpServer(preVerifiedToken?: unknown): McpServer {
 // ---------------------------------------------------------------------------
 
 if (process.argv.includes('--stdio')) {
-  // STDIO MODE: For local CLI usage (Claude Code, etc.)
+  console.error(
+    `[${new Date().toISOString()}] [TRANSPORT] Starting Stdio transport...`,
+  );
   const transport = new StdioServerTransport();
   const server = createMcpServer();
   await server.connect(transport);
-  console.error('LogyxCode MCP Server running in Stdio mode (Auth Enforced)');
+  console.error(
+    `[${new Date().toISOString()}] [TRANSPORT] LogyxCode MCP Server running in Stdio mode`,
+  );
 } else {
   // HTTP MODE: For remote usage (Streamable HTTP Transport)
   const app = express();
   app.use(cors());
+
+  // Structured HTTP Request Logger
+  app.use((req, res, next) => {
+    const start = Date.now();
+    res.on('finish', () => {
+      const duration = Date.now() - start;
+      console.error(
+        `[${new Date().toISOString()}] [HTTP] ${req.method} ${req.url} ${res.statusCode} (${duration}ms)`,
+      );
+    });
+    next();
+  });
 
   const sessions = new Map<
     string,
     { transport: StreamableHTTPServerTransport; server: McpServer }
   >();
 
-  app.post('/mcp', async (req, res) => {
-    try {
-      const sessionId = req.headers['mcp-session-id'] as string | undefined;
-      if (sessionId && sessions.has(sessionId)) {
-        const { transport } = sessions.get(sessionId)!;
-        await transport.handleRequest(req, res);
-        return;
-      }
-      const transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: () => randomUUID(),
-      });
+  // Helper: buffer the raw body from an unconsumed request stream,
+  // parse it for method inspection, then build a real http.IncomingMessage
+  // so the MCP SDK's Hono bridge gets a proper Node request object.
+  async function bufferAndProxy(
+    req: express.Request,
+  ): Promise<{ proxyReq: http.IncomingMessage; method: string | undefined }> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    }
+    const rawBody = Buffer.concat(chunks);
 
-      // For new sessions, we can attempt to verify the token from the initial headers
-      // so the session remains authenticated even if the client doesn't resend it.
-      let preVerifiedToken: unknown;
-      const authHeader =
-        req.headers['authorization'] || req.headers['Authorization'];
-      if (authHeader) {
-        try {
-          preVerifiedToken = await verifyBearerToken(authHeader as string);
-        } catch (e) {
-          console.error('Initial session auth failed:', e);
-          // Don't throw here, let the tools throw if they still lack auth
+    let method: string | undefined;
+    try {
+      const parsed = JSON.parse(rawBody.toString());
+      method = parsed?.method;
+    } catch {
+      // If body isn't valid JSON, let the transport surface the parse error
+    }
+
+    // Create a real IncomingMessage sharing the original socket/headers
+    const proxyReq = new http.IncomingMessage(req.socket);
+    proxyReq.method = req.method;
+    proxyReq.url = req.url;
+    proxyReq.headers = req.headers;
+    proxyReq.rawHeaders = req.rawHeaders;
+    proxyReq.push(rawBody);
+    proxyReq.push(null); // signal end-of-stream
+
+    return { proxyReq, method };
+  }
+
+  app.post('/mcp', async (req, res) => {
+    const timestamp = new Date().toISOString();
+    const sessionId = req.headers['mcp-session-id'] as string | undefined;
+
+    let proxyReq: http.IncomingMessage;
+    let method: string | undefined;
+
+    try {
+      ({ proxyReq, method } = await bufferAndProxy(req));
+    } catch (err) {
+      console.error(`[${timestamp}] [MCP] Failed to buffer request body:`, err);
+      res.status(400).json({
+        jsonrpc: '2.0',
+        error: { code: -32700, message: 'Parse error' },
+        id: null,
+      });
+      return;
+    }
+
+    const isInitialize = method === 'initialize';
+
+    console.error(
+      `[${timestamp}] [MCP] POST /mcp - Session: ${sessionId || 'NEW'} - Method: ${method || 'UNKNOWN'}`,
+    );
+
+    try {
+      if (sessionId) {
+        if (sessions.has(sessionId) && !isInitialize) {
+          const { transport } = sessions.get(sessionId)!;
+          console.error(
+            `[${timestamp}] [TRANSPORT] Reusing session ${sessionId}.`,
+          );
+          await transport.handleRequest(proxyReq, res);
+          return;
+        } else if (isInitialize) {
+          console.error(
+            `[${timestamp}] [MCP] Initialize with existing session ID ${sessionId}. Creating fresh session.`,
+          );
+          // Clean up old session if it exists
+          if (sessions.has(sessionId)) {
+            const old = sessions.get(sessionId)!;
+            await old.transport.close?.();
+            sessions.delete(sessionId);
+          }
+        } else {
+          console.error(
+            `[${timestamp}] [MCP] Stale session: ${sessionId}. Returning 404.`,
+          );
+          res.status(404).json({
+            jsonrpc: '2.0',
+            error: { code: -32000, message: 'Session unknown or expired' },
+            id: null,
+          });
+          return;
         }
       }
 
-      const server = createMcpServer(preVerifiedToken);
+      console.error(`[${timestamp}] [TRANSPORT] Creating new transport...`);
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: () => {
+          const id = randomUUID();
+          console.error(
+            `[${new Date().toISOString()}] [TRANSPORT] Generated Session ID: ${id}`,
+          );
+          return id;
+        },
+      });
+
+      transport.onerror = (error) => {
+        console.error(
+          `[${new Date().toISOString()}] [TRANSPORT] Error for session ${transport.sessionId}:`,
+          error,
+        );
+      };
+
       transport.onclose = () => {
         const sid = transport.sessionId;
+        console.error(
+          `[${new Date().toISOString()}] [TRANSPORT] Session closed: ${sid}`,
+        );
         if (sid) sessions.delete(sid);
       };
+
+      let sessionAuth: { token: VerifiedToken; header: string } | undefined;
+      const authHeader =
+        req.headers['authorization'] || req.headers['Authorization'];
+
+      if (authHeader) {
+        try {
+          const verifiedToken = await verifyBearerToken(authHeader as string);
+          sessionAuth = { token: verifiedToken, header: authHeader as string };
+          console.error(
+            `[${new Date().toISOString()}] [AUTH] Authenticated user: ${verifiedToken.userId}`,
+          );
+        } catch (e) {
+          console.error(
+            `[${new Date().toISOString()}] [AUTH] Session auth failed:`,
+            e,
+          );
+        }
+      }
+
+      const server = createMcpServer(sessionAuth);
+      console.error(
+        `[${new Date().toISOString()}] [MCP] Connecting server to transport...`,
+      );
       await server.connect(transport);
-      await transport.handleRequest(req, res);
+      console.error(
+        `[${new Date().toISOString()}] [MCP] Server connected. Handling request...`,
+      );
+
+      await transport.handleRequest(proxyReq, res);
+      console.error(
+        `[${new Date().toISOString()}] [MCP] Request handled. Session: ${transport.sessionId}`,
+      );
+
       if (transport.sessionId) {
         sessions.set(transport.sessionId, { transport, server });
+        console.error(
+          `[${new Date().toISOString()}] [TRANSPORT] Session ${transport.sessionId} persisted.`,
+        );
       }
     } catch (error) {
-      console.error('MCP request error:', error);
+      console.error(
+        `[${new Date().toISOString()}] [MCP] POST /mcp Error:`,
+        error,
+      );
       if (!res.headersSent) {
         res.status(500).json({
           jsonrpc: '2.0',
@@ -190,6 +371,10 @@ if (process.argv.includes('--stdio')) {
 
   app.get('/mcp', async (req, res) => {
     const sessionId = req.headers['mcp-session-id'] as string | undefined;
+    console.error(
+      `[${new Date().toISOString()}] [MCP] GET /mcp - Session: ${sessionId}`,
+    );
+
     if (sessionId && sessions.has(sessionId)) {
       const { transport } = sessions.get(sessionId)!;
       await transport.handleRequest(req, res);
@@ -204,6 +389,10 @@ if (process.argv.includes('--stdio')) {
 
   app.delete('/mcp', async (req, res) => {
     const sessionId = req.headers['mcp-session-id'] as string | undefined;
+    console.error(
+      `[${new Date().toISOString()}] [MCP] DELETE /mcp - Session: ${sessionId}`,
+    );
+
     if (sessionId && sessions.has(sessionId)) {
       const { transport } = sessions.get(sessionId)!;
       await transport.handleRequest(req, res);
@@ -222,7 +411,11 @@ if (process.argv.includes('--stdio')) {
 
   const port = parseInt(process.env.MCP_PORT || '3002');
   app.listen(port, () => {
-    console.error(`LogyxCode MCP Server running on http://localhost:${port}`);
-    console.error(`MCP endpoint: http://localhost:${port}/mcp`);
+    console.error(
+      `[${new Date().toISOString()}] [SERVER] LogyxCode MCP Server running on http://localhost:${port}`,
+    );
+    console.error(
+      `[${new Date().toISOString()}] [SERVER] MCP endpoint: http://localhost:${port}/mcp`,
+    );
   });
 }
