@@ -12,7 +12,9 @@ export interface VerifiedToken {
  * Verifies a Bearer token as a raw API Key.
  * Look up the hash in the DB to find the associated user.
  */
-export async function verifyBearerToken(authHeader: string | undefined): Promise<VerifiedToken> {
+export async function verifyBearerToken(
+  authHeader: string | undefined,
+): Promise<VerifiedToken> {
   const effectiveHeader = authHeader || process.env.MCP_TOKEN;
 
   if (!effectiveHeader?.startsWith('Bearer ')) {

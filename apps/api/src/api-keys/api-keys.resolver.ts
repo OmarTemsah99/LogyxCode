@@ -31,10 +31,7 @@ export class ApiKeysResolver {
 
   @UseGuards(AuthGuard)
   @Mutation(() => Boolean)
-  async revokeApiKey(
-    @Args('id') id: string,
-    @Session() session: UserSession,
-  ) {
+  async revokeApiKey(@Args('id') id: string, @Session() session: UserSession) {
     return this.apiKeysService.revokeApiKey(session.user.id, id);
   }
 }
