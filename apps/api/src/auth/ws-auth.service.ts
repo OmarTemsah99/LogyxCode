@@ -24,6 +24,12 @@ export class WsAuthService {
     const token = randomUUID();
     // Token is only valid for 60 seconds to initiate a connection
     this.tokens.set(token, { session, expiresAt: Date.now() + 60000 });
+
+    // SECURITY: Automatically remove the token after 60 seconds to prevent memory leaks/OOM
+    setTimeout(() => {
+      this.tokens.delete(token);
+    }, 60000);
+
     return token;
   }
 
