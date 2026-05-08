@@ -1,7 +1,8 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
 import { BookmarksService } from './bookmarks.service.js';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { Bookmark } from './entities/bookmark.entity.js';
 
@@ -9,7 +10,7 @@ import { Bookmark } from './entities/bookmark.entity.js';
 export class BookmarksResolver {
   constructor(private bookmarksService: BookmarksService) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async toggleBookmark(
     @Args('documentId') documentId: string,
@@ -22,7 +23,7 @@ export class BookmarksResolver {
     return result.bookmarked;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Bookmark], { name: 'myBookmarks' })
   async myBookmarks(
     @Args('projectId', { nullable: true }) projectId: string,

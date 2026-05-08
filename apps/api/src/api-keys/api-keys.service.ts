@@ -49,4 +49,23 @@ export class ApiKeysService {
 
     return true;
   }
+
+  async verifyApiKey(rawKey: string) {
+    const keyHash = createHash('sha256').update(rawKey).digest('hex');
+
+    return this.prisma.apiKey.findUnique({
+      where: { keyHash },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            image: true,
+            emailVerified: true,
+          },
+        },
+      },
+    });
+  }
 }

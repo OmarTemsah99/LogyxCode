@@ -1,3 +1,4 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
   Resolver,
   Query,
@@ -9,7 +10,7 @@ import {
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { ProjectsService } from './projects.service.js';
 import { Project } from './entities/project.entity.js';
@@ -39,7 +40,7 @@ export class ProjectsResolver {
       this.dataloaderService.createDocumentCountByProjectIdLoader();
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Mutation(() => Project)
   createProject(
     @Args('createProjectInput') createProjectInput: CreateProjectInput,
@@ -52,7 +53,7 @@ export class ProjectsResolver {
     });
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => [Project], { name: 'myProjects' })
   findMyProjects(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -64,13 +65,13 @@ export class ProjectsResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => Project, { name: 'project' })
   findOne(@Args('id', { type: () => String }) id: string) {
     return this.projectsService.project({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Project)
   async updateProject(
     @Args('updateProjectInput') updateProjectInput: UpdateProjectInput,
@@ -101,7 +102,7 @@ export class ProjectsResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Project)
   async renameProject(
     @Args('renameProjectInput') renameProjectInput: RenameProjectInput,
@@ -126,7 +127,7 @@ export class ProjectsResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Project)
   async removeProject(
     @Args('id', { type: () => String }) id: string,
@@ -150,7 +151,7 @@ export class ProjectsResolver {
     return this.projectsService.deleteProject({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Project)
   async restoreProject(
     @Args('id', { type: () => String }) id: string,
@@ -183,7 +184,7 @@ export class ProjectsResolver {
     return this.projectsService.restoreProject({ id });
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => [Project], { name: 'deletedProjects' })
   async deletedProjects(
     @Args('workspaceId', { type: () => String }) workspaceId: string,

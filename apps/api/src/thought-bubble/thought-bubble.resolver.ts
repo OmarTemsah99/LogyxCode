@@ -1,3 +1,4 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
   Resolver,
   Mutation,
@@ -8,7 +9,7 @@ import {
   Parent,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { pubSub } from '../documents/document-events.resolver.js';
 import { ThoughtBubbleService } from './thought-bubble.service.js';
@@ -32,7 +33,7 @@ export class ThoughtBubbleResolver {
       this.dataloaderService.createSubBubblesByBubbleIdLoader();
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => ThoughtBubble)
   async createThoughtBubble(
     @Args('thoughtsBoardId', { type: () => ID }) thoughtsBoardId: string,
@@ -64,7 +65,7 @@ export class ThoughtBubbleResolver {
     return bubble;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => ThoughtBubble)
   async updateThoughtBubble(
     @Args('id', { type: () => ID }) id: string,
@@ -94,7 +95,7 @@ export class ThoughtBubbleResolver {
     return bubble;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => ThoughtBubble)
   async updateThoughtBubblePosition(
     @Args('id', { type: () => ID }) id: string,
@@ -124,7 +125,7 @@ export class ThoughtBubbleResolver {
     return bubble;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => ThoughtBubble)
   async updateThoughtBubbleSize(
     @Args('id', { type: () => ID }) id: string,
@@ -151,7 +152,7 @@ export class ThoughtBubbleResolver {
     return bubble;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async deleteThoughtBubble(
     @Args('id', { type: () => ID }) id: string,
@@ -183,7 +184,7 @@ export class ThoughtBubbleResolver {
     return result;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async deleteThoughtBubbles(
     @Args('ids', { type: () => [ID] }) ids: string[],

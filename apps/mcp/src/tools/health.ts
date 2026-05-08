@@ -8,9 +8,14 @@ export const healthTool = {
     const services = [
       {
         name: 'API',
-        url: process.env.API_URL || 'http://localhost:5000/health',
+        url:
+          (process.env.API_URL?.replace('/graphql', '') ||
+            'http://localhost:5000') + '/health',
       },
-      { name: 'Web', url: process.env.WEB_URL || 'http://localhost:3001' },
+      {
+        name: 'Web',
+        url: (process.env.WEB_URL || 'http://localhost:3001') + '/health',
+      },
     ];
 
     const results = await Promise.all(

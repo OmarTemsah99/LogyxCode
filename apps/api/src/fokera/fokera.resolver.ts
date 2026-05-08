@@ -1,3 +1,4 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
   Resolver,
   Query,
@@ -9,7 +10,7 @@ import {
   Parent,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { pubSub } from '../documents/document-events.resolver.js';
 import { FokeraService } from './fokera.service.js';
@@ -27,7 +28,7 @@ export class FokeraResolver {
     private readonly prisma: PrismaService,
   ) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Fokera], { name: 'myFokeras' })
   findMyFokeras(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -62,7 +63,7 @@ export class FokeraResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async createFokera(
     @Args('thoughtsBoardId', { type: () => ID }) thoughtsBoardId: string,
@@ -91,7 +92,7 @@ export class FokeraResolver {
     return fokera;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async updateFokeraName(
     @Args('id', { type: () => ID }) id: string,
@@ -116,7 +117,7 @@ export class FokeraResolver {
     return fokera;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async updateFokeraContent(
     @Args('id', { type: () => ID }) id: string,
@@ -141,7 +142,7 @@ export class FokeraResolver {
     return fokera;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async updateFokeraPosition(
     @Args('id', { type: () => ID }) id: string,
@@ -171,7 +172,7 @@ export class FokeraResolver {
     return fokera;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async updateFokeraSize(
     @Args('id', { type: () => ID }) id: string,
@@ -198,7 +199,7 @@ export class FokeraResolver {
     return fokera;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async updateFokeraColor(
     @Args('id', { type: () => ID }) id: string,
@@ -223,7 +224,7 @@ export class FokeraResolver {
     return fokera;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async assignFokeraToBubble(
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
@@ -248,7 +249,7 @@ export class FokeraResolver {
     return fokera;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async deleteFokera(
     @Args('id', { type: () => ID }) id: string,
@@ -276,7 +277,7 @@ export class FokeraResolver {
     return result;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async deleteFokeras(
     @Args('ids', { type: () => [ID] }) ids: string[],

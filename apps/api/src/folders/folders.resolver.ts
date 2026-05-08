@@ -1,7 +1,8 @@
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
-import { AuthGuard, Session } from '@thallesp/nestjs-better-auth';
+import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { FoldersService } from './folders.service.js';
 import { Folder } from './entities/folder.entity.js';
@@ -18,7 +19,7 @@ export class FoldersResolver {
     private readonly prisma: PrismaService,
   ) {}
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)
   createFolder(
     @Args('createFolderInput') createFolderInput: CreateFolderInput,
@@ -30,7 +31,7 @@ export class FoldersResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Folder], { name: 'myFolders' })
   async findMyFolders(
     @Args('projectId', { type: () => String }) projectId: string,
@@ -67,13 +68,13 @@ export class FoldersResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => Folder, { name: 'folder' })
   findOne(@Args('id', { type: () => String }) id: string) {
     return this.foldersService.folder({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)
   async updateFolder(
     @Args('updateFolderInput') updateFolderInput: UpdateFolderInput,
@@ -103,7 +104,7 @@ export class FoldersResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)
   async renameFolder(
     @Args('renameFolderInput') renameFolderInput: RenameFolderInput,
@@ -128,7 +129,7 @@ export class FoldersResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)
   async removeFolder(
     @Args('id', { type: () => String }) id: string,
@@ -153,7 +154,7 @@ export class FoldersResolver {
     return this.foldersService.deleteFolder({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)
   async restoreFolder(
     @Args('id', { type: () => String }) id: string,
@@ -188,7 +189,7 @@ export class FoldersResolver {
     return this.foldersService.restoreFolder({ id });
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => [Folder], { name: 'deletedFolders' })
   async deletedFolders(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -196,13 +197,13 @@ export class FoldersResolver {
     return this.foldersService.deletedFolders(workspaceId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Int)
   async purgeExpiredFolders() {
     return this.foldersService.purgeExpiredFolders();
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)
   async moveFolder(
     @Args('id', { type: () => String }) id: string,

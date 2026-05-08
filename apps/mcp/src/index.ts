@@ -182,6 +182,7 @@ if (process.argv.includes('--stdio')) {
   // HTTP MODE: For remote usage (Streamable HTTP Transport)
   const app = express();
   app.use(cors());
+  app.use(express.json());
 
   // Structured HTTP Request Logger
   app.use((req, res, next) => {
@@ -200,57 +201,10 @@ if (process.argv.includes('--stdio')) {
     { transport: StreamableHTTPServerTransport; server: McpServer }
   >();
 
-  // Helper: buffer the raw body from an unconsumed request stream,
-  // parse it for method inspection, then build a real http.IncomingMessage
-  // so the MCP SDK's Hono bridge gets a proper Node request object.
-  async function bufferAndProxy(
-    req: express.Request,
-  ): Promise<{ proxyReq: http.IncomingMessage; method: string | undefined }> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) {
-      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
-    }
-    const rawBody = Buffer.concat(chunks);
-
-    let method: string | undefined;
-    try {
-      const parsed = JSON.parse(rawBody.toString());
-      method = parsed?.method;
-    } catch {
-      // If body isn't valid JSON, let the transport surface the parse error
-    }
-
-    // Create a real IncomingMessage sharing the original socket/headers
-    const proxyReq = new http.IncomingMessage(req.socket);
-    proxyReq.method = req.method;
-    proxyReq.url = req.url;
-    proxyReq.headers = req.headers;
-    proxyReq.rawHeaders = req.rawHeaders;
-    proxyReq.push(rawBody);
-    proxyReq.push(null); // signal end-of-stream
-
-    return { proxyReq, method };
-  }
-
   app.post('/mcp', async (req, res) => {
     const timestamp = new Date().toISOString();
     const sessionId = req.headers['mcp-session-id'] as string | undefined;
-
-    let proxyReq: http.IncomingMessage;
-    let method: string | undefined;
-
-    try {
-      ({ proxyReq, method } = await bufferAndProxy(req));
-    } catch (err) {
-      console.error(`[${timestamp}] [MCP] Failed to buffer request body:`, err);
-      res.status(400).json({
-        jsonrpc: '2.0',
-        error: { code: -32700, message: 'Parse error' },
-        id: null,
-      });
-      return;
-    }
-
+    const method = req.body?.method;
     const isInitialize = method === 'initialize';
 
     console.error(
@@ -264,7 +218,7 @@ if (process.argv.includes('--stdio')) {
           console.error(
             `[${timestamp}] [TRANSPORT] Reusing session ${sessionId}.`,
           );
-          await transport.handleRequest(proxyReq, res);
+          await transport.handleRequest(req, res, req.body);
           return;
         } else if (isInitialize) {
           console.error(
@@ -298,6 +252,7 @@ if (process.argv.includes('--stdio')) {
           );
           return id;
         },
+        enableJsonResponse: true,
       });
 
       transport.onerror = (error) => {
@@ -343,7 +298,7 @@ if (process.argv.includes('--stdio')) {
         `[${new Date().toISOString()}] [MCP] Server connected. Handling request...`,
       );
 
-      await transport.handleRequest(proxyReq, res);
+      await transport.handleRequest(req, res, req.body);
       console.error(
         `[${new Date().toISOString()}] [MCP] Request handled. Session: ${transport.sessionId}`,
       );

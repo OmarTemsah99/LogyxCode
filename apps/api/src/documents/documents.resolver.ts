@@ -1,11 +1,8 @@
 import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
-import {
-  AllowAnonymous,
-  AuthGuard,
-  Session,
-} from '@thallesp/nestjs-better-auth';
+import { AllowAnonymous, Session } from '@thallesp/nestjs-better-auth';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { DocumentsService, EditorChange } from './documents.service.js';
 import { Document } from './entities/document.entity.js';
@@ -67,7 +64,7 @@ export class DocumentsResolver {
     }
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Document)
   async createDocument(
     @Args('createDocumentInput') createDocumentInput: CreateDocumentInput,
@@ -84,7 +81,7 @@ export class DocumentsResolver {
     });
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => [Document], { name: 'myDocuments' })
   findMyDocuments(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -100,7 +97,7 @@ export class DocumentsResolver {
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => Document, { name: 'document' })
   async findOne(
     @Args('id', { type: () => String }) id: string,
@@ -110,7 +107,7 @@ export class DocumentsResolver {
     return this.documentsService.document({ id });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => Document, { name: 'documentBySid' })
   async findBySid(
     @Args('sid', { type: () => Int }) sid: number,
@@ -126,7 +123,7 @@ export class DocumentsResolver {
     return document;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Document)
   async updateDocument(
     @Args('updateDocumentInput') updateDocumentInput: UpdateDocumentInput,
@@ -175,7 +172,7 @@ export class DocumentsResolver {
     return updatedDocument;
   }
 
-  @UseGuards(AuthGuard, GqlThrottlerGuard)
+  @UseGuards(CustomAuthGuard, GqlThrottlerGuard)
   @Throttle({ default: { limit: 30, ttl: 60 } })
   @Mutation(() => Document)
   async syncDocumentBlocks(
@@ -213,7 +210,7 @@ export class DocumentsResolver {
     return updatedDocument;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Document)
   async renameDocument(
     @Args('renameDocumentInput') renameDocumentInput: RenameDocumentInput,
@@ -238,7 +235,7 @@ export class DocumentsResolver {
     return updatedDocument;
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Mutation(() => [Document])
   async reorderDocuments(
     @Args('input', { type: () => [ReorderDocumentInput] })
@@ -285,7 +282,7 @@ export class DocumentsResolver {
     return document;
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Document)
   async removeDocument(
     @Args('id', { type: () => String }) id: string,
@@ -296,7 +293,7 @@ export class DocumentsResolver {
     return this.documentsService.deleteDocument({ id }, session.user.id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Document)
   async restoreDocument(
     @Args('id', { type: () => String }) id: string,
@@ -334,7 +331,7 @@ export class DocumentsResolver {
     return this.documentsService.restoreDocument({ id }, session.user.id);
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => [Document], { name: 'deletedDocuments' })
   async deletedDocuments(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -342,13 +339,13 @@ export class DocumentsResolver {
     return this.documentsService.deletedDocuments(workspaceId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Int)
   async purgeExpiredDocuments() {
     return this.documentsService.purgeExpiredDocuments();
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async syncDocumentLinks(
     @Args('sourceId', { type: () => String }) sourceId: string,
@@ -383,7 +380,7 @@ export class DocumentsResolver {
     return true;
   }
 
-  @UseGuards(AuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => DocumentGraph, { name: 'documentGraph' })
   async documentGraph(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -392,7 +389,7 @@ export class DocumentsResolver {
     return this.documentsService.getDocumentGraph(projectId, workspaceId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Document], { name: 'documentBacklinks' })
   async documentBacklinks(
     @Args('documentId', { type: () => String }) documentId: string,
@@ -402,7 +399,7 @@ export class DocumentsResolver {
     return this.documentsService.getDocumentBacklinks(documentId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Query(() => [Document], { name: 'documentOutgoingLinks' })
   async documentOutgoingLinks(
     @Args('documentId', { type: () => String }) documentId: string,
@@ -412,7 +409,7 @@ export class DocumentsResolver {
     return this.documentsService.getDocumentOutgoingLinks(documentId);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Document)
   async moveDocument(
     @Args('id', { type: () => String }) id: string,
@@ -430,7 +427,7 @@ export class DocumentsResolver {
 
   // ── Share functionality ──────────────────────────────────────────────────
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => String)
   async generateShareLink(
     @Args('id', { type: () => String }) id: string,
@@ -441,7 +438,7 @@ export class DocumentsResolver {
     return this.documentsService.generateShareLink(id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async revokeShareLink(
     @Args('id', { type: () => String }) id: string,
