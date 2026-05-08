@@ -1,11 +1,11 @@
 import { fetchWithTimeout } from './fetch.js';
-import { getHeaders } from './auth.js';
+import { getHeaders, type RequestContext } from './auth.js';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 
 /**
  * Generic GraphQL response shape.
  */
-export interface GraphQLResponse<T = any> {
+export interface GraphQLResponse<T = unknown> {
   data?: T;
   errors?: Array<{ message: string }>;
 }
@@ -15,10 +15,10 @@ const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
 /**
  * Centralized GraphQL request helper with built-in auth, timeout, and logging.
  */
-export async function gqlRequest<T = any>(
+export async function gqlRequest<T = unknown>(
   query: string,
   variables: Record<string, unknown> = {},
-  extra: any = {},
+  extra: RequestContext = {},
 ): Promise<T> {
   const timestamp = new Date().toISOString();
   console.error(`[${timestamp}] [GRAPHQL] Executing query...`);
@@ -88,14 +88,15 @@ export async function gqlRequest<T = any>(
     }
 
     return result.data;
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof McpError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
     console.error(
-      `[${new Date().toISOString()}] [GRAPHQL] Request Error: ${error.message}`,
+      `[${new Date().toISOString()}] [GRAPHQL] Request Error: ${message}`,
     );
     throw new McpError(
       ErrorCode.InternalError,
-      `GraphQL Request Failed: ${error.message}`,
+      `GraphQL Request Failed: ${message}`,
     );
   }
 }

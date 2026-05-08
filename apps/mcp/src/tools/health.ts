@@ -28,8 +28,10 @@ export const healthTool = {
             5000,
           );
           return `${service.name}: ${res.ok ? 'UP' : 'DOWN'} (${res.status})`;
-        } catch (error: any) {
-          return `${service.name}: UNREACHABLE (${error.message})`;
+        } catch (error: unknown) {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          return `${service.name}: UNREACHABLE (${message})`;
         }
       }),
     );

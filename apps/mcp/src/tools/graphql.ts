@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { gqlRequest } from '../lib/graphql-client.js';
+import { type RequestContext } from '../lib/auth.js';
 
 export const graphqlQueryTool = {
   name: 'graphql_query',
@@ -19,9 +20,9 @@ export const graphqlQueryTool = {
       query: string;
       variables?: Record<string, unknown>;
     },
-    extra: any,
+    extra: RequestContext,
   ) => {
-    const data = await gqlRequest(query, variables || {}, extra);
+    const data = await gqlRequest<unknown>(query, variables || {}, extra);
     return {
       content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
     };

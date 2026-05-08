@@ -20,7 +20,7 @@ export async function fetchWithTimeout(
   try {
     const response = await fetch(url, {
       ...options,
-      signal: controller.signal as any,
+      signal: controller.signal as RequestInit['signal'],
     });
 
     const duration = Date.now() - start;
@@ -29,16 +29,19 @@ export async function fetchWithTimeout(
     );
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
     const duration = Date.now() - start;
-    if (error.name === 'AbortError') {
+    const message = error instanceof Error ? error.message : String(error);
+    const name = error instanceof Error ? error.name : 'UnknownError';
+    
+    if (name === 'AbortError') {
       console.error(
         `[${new Date().toISOString()}] [FETCH] Request to ${url} timed out after ${timeoutMs}ms`,
       );
       throw new Error(`Request timed out after ${timeoutMs}ms`);
     }
     console.error(
-      `[${new Date().toISOString()}] [FETCH] Request to ${url} failed after ${duration}ms: ${error.message}`,
+      `[${new Date().toISOString()}] [FETCH] Request to ${url} failed after ${duration}ms: ${message}`,
     );
     throw error;
   } finally {

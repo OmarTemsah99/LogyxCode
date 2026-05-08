@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { gqlRequest } from '../lib/graphql-client.js';
+import { type RequestContext } from '../lib/auth.js';
 
 export const createDocumentTool = {
   name: 'create_document',
@@ -27,7 +28,7 @@ export const createDocumentTool = {
       content?: unknown;
       rawContent?: string;
     },
-    extra: any,
+    extra: RequestContext,
   ) => {
     const query = `
       mutation CreateDocument($input: CreateDocumentInput!) {
@@ -40,7 +41,7 @@ export const createDocumentTool = {
       }
     `;
 
-    const data = await gqlRequest(
+    const data = await gqlRequest<{ createDocument: { id: string; sid: string; name: string; createdAt: string } }>(
       query,
       {
         input: {
@@ -71,7 +72,7 @@ export const getDocumentTool = {
   inputSchema: {
     id: z.string().describe('The ID of the document'),
   },
-  handler: async (args: { id: string }, extra: any) => {
+  handler: async (args: { id: string }, extra: RequestContext) => {
     const query = `
       query GetDocument($id: String!) {
         document(id: $id) {
@@ -88,7 +89,19 @@ export const getDocumentTool = {
       }
     `;
 
-    const data = await gqlRequest(query, { id: args.id }, extra);
+    const data = await gqlRequest<{
+      document: {
+        id: string;
+        sid: string;
+        name: string;
+        content: unknown;
+        rawContent: string;
+        projectId: string;
+        folderId?: string;
+        createdAt: string;
+        updatedAt: string;
+      };
+    }>(query, { id: args.id }, extra);
 
     return {
       content: [
@@ -119,7 +132,7 @@ export const updateDocumentTool = {
       rawContent?: string;
       folderId?: string;
     },
-    extra: any,
+    extra: RequestContext,
   ) => {
     const query = `
       mutation UpdateDocument($input: UpdateDocumentInput!) {
@@ -131,7 +144,7 @@ export const updateDocumentTool = {
       }
     `;
 
-    const data = await gqlRequest(
+    const data = await gqlRequest<{ updateDocument: { id: string; name: string; updatedAt: string } }>(
       query,
       {
         input: {
@@ -172,7 +185,7 @@ export const deleteDocumentTool = {
   inputSchema: {
     id: z.string().describe('The ID of the document to delete'),
   },
-  handler: async (args: { id: string }, extra: any) => {
+  handler: async (args: { id: string }, extra: RequestContext) => {
     await gqlRequest(delete_document_query, { id: args.id }, extra);
 
     return {
@@ -190,7 +203,7 @@ export const listDocumentsTool = {
   },
   handler: async (
     args: { workspaceId: string; projectId?: string },
-    extra: any,
+    extra: RequestContext,
   ) => {
     const query = `
       query ListDocuments($workspaceId: String!, $projectId: String) {
@@ -204,7 +217,15 @@ export const listDocumentsTool = {
       }
     `;
 
-    const data = await gqlRequest(
+    const data = await gqlRequest<{
+      myDocuments: Array<{
+        id: string;
+        sid: string;
+        name: string;
+        projectId: string;
+        createdAt: string;
+      }>;
+    }>(
       query,
       {
         workspaceId: args.workspaceId,

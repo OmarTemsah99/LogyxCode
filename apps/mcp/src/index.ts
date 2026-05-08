@@ -16,8 +16,7 @@ import { z } from 'zod';
 import express from 'express';
 import cors from 'cors';
 import { randomUUID } from 'crypto';
-import { verifyBearerToken, VerifiedToken } from './lib/auth.js';
-import http from 'http';
+import { verifyBearerToken, VerifiedToken, type RequestContext } from './lib/auth.js';
 
 dotenv.config();
 
@@ -51,11 +50,7 @@ interface Tool {
   inputSchema: z.ZodRawShape;
   handler: (
     args: never,
-    extra: {
-      authHeader?: string;
-      verifiedToken?: VerifiedToken;
-      _meta?: { headers?: Record<string, string> };
-    },
+    extra: RequestContext & { verifiedToken?: VerifiedToken },
   ) => Promise<unknown>;
 }
 
@@ -100,7 +95,7 @@ function withAuth(
             authHeader: authHeader as string,
           }),
         );
-      } catch (error) {
+      } catch (error: unknown) {
         console.error(
           `[${new Date().toISOString()}] [MCP] Authentication failed for tool ${tool.name}:`,
           error,
@@ -281,7 +276,7 @@ if (process.argv.includes('--stdio')) {
           console.error(
             `[${new Date().toISOString()}] [AUTH] Authenticated user: ${verifiedToken.userId}`,
           );
-        } catch (e) {
+        } catch (e: unknown) {
           console.error(
             `[${new Date().toISOString()}] [AUTH] Session auth failed:`,
             e,
@@ -309,7 +304,7 @@ if (process.argv.includes('--stdio')) {
           `[${new Date().toISOString()}] [TRANSPORT] Session ${transport.sessionId} persisted.`,
         );
       }
-    } catch (error) {
+    } catch (error: unknown) {
       console.error(
         `[${new Date().toISOString()}] [MCP] POST /mcp Error:`,
         error,

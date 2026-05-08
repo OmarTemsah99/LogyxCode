@@ -69,16 +69,18 @@ export async function verifyBearerToken(
   return { userId: apiKey.userId, user: apiKey.user };
 }
 
-/**
- * Helper to build Authorization headers for outbound API calls.
- * Prioritizes authHeader injected into the extra context.
- */
-export function getHeaders(extra?: {
+export interface RequestContext {
   authHeader?: string;
   _meta?: {
     headers?: Record<string, string>;
   };
-}) {
+}
+
+/**
+ * Helper to build Authorization headers for outbound API calls.
+ * Prioritizes authHeader injected into the extra context.
+ */
+export function getHeaders(extra?: RequestContext) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
