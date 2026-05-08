@@ -13,6 +13,7 @@
  */
 
 import * as fs from 'fs';
+import * as fsPromises from 'fs/promises';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
@@ -126,42 +127,50 @@ function getCategoryForFile(
   return null;
 }
 
-function readMetadata(): any {
+async function readMetadata(): Promise<any> {
   const metadataPath = path.join(__dirname, '..', 'metadata.json');
-  return JSON.parse(fs.readFileSync(metadataPath, 'utf-8'));
+  return JSON.parse(await fsPromises.readFile(metadataPath, 'utf-8'));
 }
 
-function readRules(): Rule[] {
+async function readRules(): Promise<Rule[]> {
   const rulesDir = path.join(__dirname, '..', 'rules');
-  const files = fs
-    .readdirSync(rulesDir)
-    .filter((f) => f.endsWith('.md') && !f.startsWith('_'));
+  const files = (await fsPromises.readdir(rulesDir)).filter(
+    (f) => f.endsWith('.md') && !f.startsWith('_'),
+  );
 
   const rules: Rule[] = [];
 
-  for (const file of files) {
-    const filePath = path.join(rulesDir, file);
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const { frontmatter, body } = parseFrontmatter(content);
+  const ruleResults = await Promise.all(
+    files.map(async (file) => {
+      const filePath = path.join(rulesDir, file);
+      const content = await fsPromises.readFile(filePath, 'utf-8');
+      const { frontmatter, body } = parseFrontmatter(content);
 
-    if (!frontmatter) {
-      console.warn(`Warning: No frontmatter found in ${file}`);
-      continue;
+      if (!frontmatter) {
+        console.warn(`Warning: No frontmatter found in ${file}`);
+        return null;
+      }
+
+      const category = getCategoryForFile(file);
+      if (!category) {
+        console.warn(`Warning: Unknown category for ${file}`);
+        return null;
+      }
+
+      return {
+        filename: file,
+        frontmatter,
+        content: body,
+        category: category.name,
+        categorySection: category.section,
+      };
+    }),
+  );
+
+  for (const rule of ruleResults) {
+    if (rule) {
+      rules.push(rule);
     }
-
-    const category = getCategoryForFile(file);
-    if (!category) {
-      console.warn(`Warning: Unknown category for ${file}`);
-      continue;
-    }
-
-    rules.push({
-      filename: file,
-      frontmatter,
-      content: body,
-      category: category.name,
-      categorySection: category.section,
-    });
   }
 
   return rules;
@@ -278,14 +287,14 @@ ${metadata.abstract}
   return doc;
 }
 
-function main() {
+async function main() {
   console.log('Building AGENTS.md...\n');
 
-  const metadata = readMetadata();
+  const metadata = await readMetadata();
   console.log(`Version: ${metadata.version}`);
   console.log(`Organization: ${metadata.organization}\n`);
 
-  const rules = readRules();
+  const rules = await readRules();
   console.log(`Found ${rules.length} rules\n`);
 
   // Count by category
@@ -306,10 +315,13 @@ function main() {
   const agentsMd = generateAgentsMd(rules, metadata);
 
   const outputPath = path.join(__dirname, '..', 'AGENTS.md');
-  fs.writeFileSync(outputPath, agentsMd);
+  await fsPromises.writeFile(outputPath, agentsMd);
 
   console.log(`Generated AGENTS.md (${agentsMd.length} bytes)`);
   console.log(`Output: ${outputPath}`);
 }
 
-main();
+main().catch((err) => {
+  console.error('Error building AGENTS.md:', err);
+  process.exit(1);
+});
