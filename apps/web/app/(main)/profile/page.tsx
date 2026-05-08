@@ -128,7 +128,7 @@ export default function ProfilePage() {
   if (sessionLoading) {
     return (
       <div className="flex h-[calc(100vh-4rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
       </div>
     );
   }
@@ -249,7 +249,10 @@ export default function ProfilePage() {
                 disabled={creatingKey || !newKeyName.trim()}
               >
                 {creatingKey ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span className="sr-only">Generating...</span>
+                  </>
                 ) : (
                   'Generate'
                 )}
@@ -273,7 +276,7 @@ export default function ProfilePage() {
               {keysLoading ? (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" aria-hidden="true" />
                   </TableCell>
                 </TableRow>
               ) : (keysData?.apiKeys.length ?? 0) === 0 ? (
@@ -324,8 +327,9 @@ export default function ProfilePage() {
                             revokeKey({ variables: { id: key.id } });
                           }
                         }}
+                        aria-label="Revoke API key"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -354,11 +358,12 @@ export default function ProfilePage() {
               size="icon"
               variant="ghost"
               onClick={() => generatedKey && copyToClipboard(generatedKey)}
+              aria-label="Copy API key to clipboard"
             >
               {copied ? (
-                <Check className="h-4 w-4 text-green-500" />
+                <Check className="h-4 w-4 text-green-500" aria-hidden="true" />
               ) : (
-                <Copy className="h-4 w-4" />
+                <Copy className="h-4 w-4" aria-hidden="true" />
               )}
             </Button>
           </div>
