@@ -28,7 +28,7 @@ import { KanbanModule } from './kanban/kanban.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { HealthCheckController } from './health-check.controller.js';
 import { MailModule } from './mail/mail.module.js';
-import { WellKnownModule } from './well-known/well-known.module.js';
+import { ApiKeysModule } from './api-keys/api-keys.module.js';
 
 @Module({
   imports: [
@@ -100,7 +100,7 @@ import { WellKnownModule } from './well-known/well-known.module.js';
     KanbanModule,
     NotificationsModule,
     MailModule,
-    WellKnownModule,
+    ApiKeysModule,
   ],
   controllers: [HealthCheckController],
   providers: [AppService, AppResolver],

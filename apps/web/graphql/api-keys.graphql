@@ -1,0 +1,22 @@
+query ListApiKeys {
+  apiKeys {
+    id
+    name
+    prefix
+    lastUsedAt
+    createdAt
+    expiresAt
+  }
+}
+
+mutation CreateApiKey($input: CreateApiKeyInput!) {
+  createApiKey(input: $input) {
+    id
+    name
+    key
+  }
+}
+
+mutation RevokeApiKey($id: String!) {
+  revokeApiKey(id: $id)
+}

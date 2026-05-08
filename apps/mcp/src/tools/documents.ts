@@ -262,22 +262,18 @@ export const deleteDocumentTool = {
   description: 'Delete (soft delete) a document',
   inputSchema: {
     id: z.string().describe('The ID of the document to delete'),
-    hardDelete: z
-      .boolean()
-      .optional()
-      .default(false)
-      .describe('Whether to permanently delete the document'),
   },
   handler: async (
-    args: { id: string; hardDelete?: boolean },
+    args: { id: string },
     extra: { _meta?: { headers?: Record<string, string> } },
   ) => {
-    const mutationName = args.hardDelete
-      ? 'hardDeleteDocument'
-      : 'removeDocument';
     const query = `
-      mutation DeleteDocument($id: ${args.hardDelete ? 'ID!' : 'String!'}) {
-        ${mutationName}(id: $id) ${args.hardDelete ? '' : '{ id name deletedAt }'}
+      mutation DeleteDocument($id: String!) {
+        removeDocument(id: $id) {
+          id
+          name
+          deletedAt
+        }
       }
     `;
 

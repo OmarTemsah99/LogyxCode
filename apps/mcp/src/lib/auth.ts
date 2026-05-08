@@ -1,38 +1,18 @@
-import { verifyAccessToken } from 'better-auth/oauth2';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-
-/**
- * Auth issuer (Better Auth base URL).
- * The JWKS endpoint lives at {AUTH_ISSUER}/jwks.
- */
-const AUTH_ISSUER =
-  process.env.AUTH_ISSUER ||
-  process.env.BETTER_AUTH_URL ||
-  'http://localhost:5000';
-
-const API_AUDIENCE =
-  process.env.API_AUDIENCE ||
-  process.env.BETTER_AUTH_URL ||
-  'http://localhost:5000';
+import { createHash } from 'crypto';
+import { User } from '@prisma/client';
+import { prisma } from './prisma.js';
 
 export interface VerifiedToken {
   userId: string;
-  scopes: string[];
-  clientId: string;
+  user: User;
 }
 
 /**
- * Verifies a JWT access token locally via JWKS.
- *
- * No network call to the auth server per request — the JWKS is cached
- * by the `verifyAccessToken` implementation, making this fast and
- * resistant to DOS against the auth server.
- *
- * @throws McpError if the token is missing, invalid, or lacks required scopes
+ * Verifies a Bearer token as a raw API Key.
+ * Look up the hash in the DB to find the associated user.
  */
-export async function verifyBearerToken(
-  authHeader: string | undefined,
-): Promise<VerifiedToken> {
+export async function verifyBearerToken(authHeader: string | undefined): Promise<VerifiedToken> {
   const effectiveHeader = authHeader || process.env.MCP_TOKEN;
 
   if (!effectiveHeader?.startsWith('Bearer ')) {
@@ -42,35 +22,36 @@ export async function verifyBearerToken(
     );
   }
 
-  const token = effectiveHeader.slice(7);
+  const rawKey = effectiveHeader.slice(7);
+  const keyHash = createHash('sha256').update(rawKey).digest('hex');
 
-  try {
-    const payload = await verifyAccessToken(token, {
-      verifyOptions: {
-        issuer: AUTH_ISSUER,
-        audience: API_AUDIENCE,
-      },
-      scopes: ['mcp:tools'],
-    });
+  const apiKey = await prisma.apiKey.findUnique({
+    where: { keyHash },
+    include: { user: true },
+  });
 
-    return {
-      userId: payload.sub!,
-      scopes: typeof payload.scope === 'string' ? payload.scope.split(' ') : [],
-      clientId: String(payload.azp ?? ''),
-    };
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    console.error('JWT verification failed:', errorMessage);
-    throw new McpError(
-      ErrorCode.InvalidRequest,
-      `Authentication failed: ${errorMessage}`,
-    );
+  if (!apiKey) {
+    throw new McpError(ErrorCode.InvalidRequest, 'Invalid API key.');
   }
+
+  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
+    throw new McpError(ErrorCode.InvalidRequest, 'API key expired.');
+  }
+
+  // Fire-and-forget usage tracking
+  void prisma.apiKey.update({
+    where: { id: apiKey.id },
+    data: { lastUsedAt: new Date() },
+  });
+
+  return { userId: apiKey.userId, user: apiKey.user };
 }
 
 /**
  * Helper to build Authorization headers for outbound API calls.
  * Extracts the Bearer token from MCP request metadata.
+ * Note: The API still expects this same Bearer token if it uses the same auth logic,
+ * but here we are just passing it through.
  */
 export function getHeaders(extra?: {
   _meta?: {
