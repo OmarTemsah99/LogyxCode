@@ -3,8 +3,13 @@ import { GraphQLError } from 'graphql';
 import { PrismaService } from '../prisma.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import { Document, Prisma, OperationType } from '@prisma/client';
+import { Block } from '@blocknote/core';
 import { randomUUID } from 'node:crypto';
-import { markdownToBlocks, blocksToMarkdown } from '../lib/blocknote-utils.js';
+import {
+  markdownToBlocks,
+  blocksToMarkdown,
+  extractDocumentMentions,
+} from '../lib/blocknote-utils.js';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
 
@@ -116,7 +121,7 @@ export class DocumentsService {
     if (data.rawContent && !data.content) {
       data.content = await markdownToBlocks(data.rawContent as string);
     } else if (data.content && !data.rawContent) {
-      data.rawContent = await blocksToMarkdown(data.content as any[]);
+      data.rawContent = await blocksToMarkdown(data.content as Block[]);
     }
 
     const doc = await this.prisma.document.create({
@@ -128,6 +133,14 @@ export class DocumentsService {
         author: true,
       },
     });
+
+    // Auto-sync links if content exists
+    if (doc.content) {
+      const mentionIds = extractDocumentMentions(doc.content as any[]);
+      if (mentionIds.length > 0) {
+        await this.syncDocumentLinks(doc.id, doc.projectId, mentionIds);
+      }
+    }
 
     await this.notifyDocumentMembers(
       doc,
@@ -159,7 +172,7 @@ export class DocumentsService {
       data.content = await markdownToBlocks(data.rawContent as string);
     } else if (data.content !== undefined && data.rawContent === undefined) {
       // User wrote JSON (older web version or simplified update) → generate Markdown
-      data.rawContent = await blocksToMarkdown(data.content as any[]);
+      data.rawContent = await blocksToMarkdown(data.content as Block[]);
     }
 
     // Only do the equality check when a content payload is present — rename,
@@ -192,6 +205,16 @@ export class DocumentsService {
         author: true,
       },
     });
+
+    // Auto-sync links if content was updated
+    if (data.content !== undefined) {
+      const mentionIds = extractDocumentMentions(data.content as any[]);
+      await this.syncDocumentLinks(
+        updatedDoc.id,
+        updatedDoc.projectId,
+        mentionIds,
+      );
+    }
 
     const actorId = (data.updatedBy as string) || (data.authorId as string);
     if (actorId && updatedDoc) {
