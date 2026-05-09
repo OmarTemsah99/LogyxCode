@@ -70,3 +70,10 @@
 **Vulnerability**: Insecure Direct Object Reference (IDOR) where the `importFromPersonalBoard` service method did not authorize whether the requesting user actually had permission to mutate the target project ID they supplied.
 **Learning**: Mutative operations that accept abstract target identifiers (like `targetProjectId`) must re-verify that the authenticated user possesses edit or write access to the targeted entity before proceeding with the operation, even if the source data belongs to them.
 **Prevention**: Ensure authorization validation (e.g. `checkEditPermission`) is invoked on any destination object in import/export workflows.
+
+## 2025-05-08 — Memory leak in WsAuthService token store
+**Type**: pattern
+**File(s)**: apps/api/src/auth/ws-auth.service.ts
+**Vulnerability**: Unbounded Map growth in memory when short-lived authentication tokens are generated but never used/acknowledged. Malicious users could generate many tokens to cause Out-Of-Memory (OOM) crashes.
+**Learning**: Short-lived, in-memory stores must have active cleanup mechanisms (like `setTimeout`) in addition to passive ones (like expiration checks during retrieval) to prevent exhaustion attacks.
+**Prevention**: Always implement automatic eviction or TTL for in-memory collections that grow based on user input.
