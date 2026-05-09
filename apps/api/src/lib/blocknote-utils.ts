@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { BlockNoteEditor } from '@blocknote/core';
+import { BlockNoteEditor, type Block } from '@blocknote/core';
 
 /**
  * Polyfill DOM for Node.js environment.
@@ -34,7 +34,7 @@ function setupDom() {
 /**
  * Converts Markdown string to BlockNote blocks.
  */
-export async function markdownToBlocks(markdown: string): Promise<any[]> {
+export async function markdownToBlocks(markdown: string): Promise<Block[]> {
   setupDom();
   const editor = BlockNoteEditor.create();
   return editor.tryParseMarkdownToBlocks(markdown);
@@ -43,7 +43,7 @@ export async function markdownToBlocks(markdown: string): Promise<any[]> {
 /**
  * Converts BlockNote blocks to Markdown string.
  */
-export async function blocksToMarkdown(blocks: any[]): Promise<string> {
+export async function blocksToMarkdown(blocks: Block[]): Promise<string> {
   setupDom();
   const editor = BlockNoteEditor.create();
   return editor.blocksToMarkdownLossy(blocks);

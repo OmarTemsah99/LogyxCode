@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { gqlRequest } from '../lib/graphql-client.js';
 import { type RequestContext } from '../lib/auth.js';
 
@@ -6,7 +5,7 @@ export const listWorkspacesTool = {
   name: 'list_workspaces',
   description: 'List all workspaces (organizations) the user belongs to',
   inputSchema: {},
-  handler: async (_args: {}, extra: RequestContext) => {
+  handler: async (_args: Record<string, never>, extra: RequestContext) => {
     const query = `
       query ListWorkspaces {
         myOrganizations {
