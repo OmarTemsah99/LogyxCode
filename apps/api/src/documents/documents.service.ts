@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import { Document, Prisma, OperationType } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { markdownToBlocks, blocksToMarkdown } from '../lib/blocknote-utils.js';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
 
@@ -111,6 +112,13 @@ export class DocumentsService {
       name = `Doc_${maxNum + 1}`;
     }
 
+    // --- NORMALIZATION STEP ---
+    if (data.rawContent && !data.content) {
+      data.content = await markdownToBlocks(data.rawContent as string);
+    } else if (data.content && !data.rawContent) {
+      data.rawContent = await blocksToMarkdown(data.content as any[]);
+    }
+
     const doc = await this.prisma.document.create({
       data: {
         ...data,
@@ -144,6 +152,15 @@ export class DocumentsService {
     data: Prisma.DocumentUncheckedUpdateInput;
   }): Promise<Document> {
     const { data, where } = params;
+
+    // --- NORMALIZATION STEP ---
+    if (data.rawContent !== undefined && data.content === undefined) {
+      // AI/MCP wrote Markdown only → generate BlockNote JSON
+      data.content = await markdownToBlocks(data.rawContent as string);
+    } else if (data.content !== undefined && data.rawContent === undefined) {
+      // User wrote JSON (older web version or simplified update) → generate Markdown
+      data.rawContent = await blocksToMarkdown(data.content as any[]);
+    }
 
     // Only do the equality check when a content payload is present — rename,
     // folder-move, and other metadata mutations should always go through.

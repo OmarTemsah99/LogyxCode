@@ -4,7 +4,8 @@ import { type RequestContext } from '../lib/auth.js';
 
 export const createDocumentTool = {
   name: 'create_document',
-  description: 'Create a new document in a project',
+  description:
+    'Create a new document in a project. You can provide rawContent (Markdown) and the backend will automatically generate the corresponding JSON blocks.',
   inputSchema: {
     name: z.string().describe('The name of the document'),
     projectId: z
@@ -123,7 +124,8 @@ export const getDocumentTool = {
 
 export const updateDocumentTool = {
   name: 'update_document',
-  description: 'Update an existing document',
+  description:
+    'Update an existing document. If you provide rawContent (Markdown) without providing content (JSON), the backend will automatically update the JSON blocks to match.',
   inputSchema: {
     id: z.string().describe('The ID of the document to update'),
     name: z.string().optional().describe('Optional new name'),
