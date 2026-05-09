@@ -41,7 +41,14 @@ export const createDocumentTool = {
       }
     `;
 
-    const data = await gqlRequest<{ createDocument: { id: string; sid: string; name: string; createdAt: string } }>(
+    const data = await gqlRequest<{
+      createDocument: {
+        id: string;
+        sid: string;
+        name: string;
+        createdAt: string;
+      };
+    }>(
       query,
       {
         input: {
@@ -144,7 +151,9 @@ export const updateDocumentTool = {
       }
     `;
 
-    const data = await gqlRequest<{ updateDocument: { id: string; name: string; updatedAt: string } }>(
+    const data = await gqlRequest<{
+      updateDocument: { id: string; name: string; updatedAt: string };
+    }>(
       query,
       {
         input: {

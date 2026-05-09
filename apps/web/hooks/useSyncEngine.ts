@@ -108,6 +108,7 @@ export function useSyncEngine({
           updateDocumentInput: {
             id: documentId,
             content: blocksToSave,
+            rawContent: pendingMarkdownRef.current,
           },
         },
         errorPolicy: 'none',
@@ -116,6 +117,7 @@ export function useSyncEngine({
       lastSyncedHashRef.current = hashBlocks(blocksToSave);
 
       if (!pendingBlocksRef.current) {
+        pendingMarkdownRef.current = null;
         setSyncStatus('saved');
         onSave?.();
       } else {

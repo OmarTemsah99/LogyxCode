@@ -10,13 +10,20 @@ import {
   deleteDocumentTool,
   listDocumentsTool,
 } from './tools/documents.js';
+import { listWorkspacesTool } from './tools/workspaces.js';
+import { listProjectsTool, createProjectTool } from './tools/projects.js';
+import { listFoldersTool, createFolderTool } from './tools/folders.js';
 import { schemaResources } from './resources/schemas.js';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 import express from 'express';
 import cors from 'cors';
 import { randomUUID } from 'crypto';
-import { verifyBearerToken, VerifiedToken, type RequestContext } from './lib/auth.js';
+import {
+  verifyBearerToken,
+  VerifiedToken,
+  type RequestContext,
+} from './lib/auth.js';
 
 dotenv.config();
 
@@ -130,6 +137,11 @@ function createMcpServer(sessionAuth?: {
     updateDocumentTool,
     deleteDocumentTool,
     listDocumentsTool,
+    listWorkspacesTool,
+    listProjectsTool,
+    createProjectTool,
+    listFoldersTool,
+    createFolderTool,
   ] as unknown as Tool[];
 
   for (const tool of tools) {
