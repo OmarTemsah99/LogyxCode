@@ -51,3 +51,10 @@
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
 **Learning**: Replacing `focus-within` with `group-focus-visible` on an interactive container breaks keyboard accessibility if the parent `.group` element has no `tabIndex` and never natively receives focus. The `group-focus-within` variant correctly cascades the visibility state down to child elements when a keyboard user tabs into one of the nested buttons.
 **Action**: When fixing hover-only visibility (`opacity-0 group-hover:opacity-100`) on nested action menus, always pair it with `group-focus-within:opacity-100` (or `focus-within:opacity-100` if not using groups) rather than `focus-visible`, ensuring the container becomes visible when its interactive descendants receive focus.
+
+## $(date +%Y-%m-%d) — Member Removal Confirmation Modal
+
+**Type**: pattern
+**File(s)**: apps/web/components/workspace-settings-modal.tsx
+**Learning**: Destructive actions like removing a member from a workspace must include a confirmation step to prevent accidental data loss or disruption of access.
+**Action**: When implementing or updating destructive actions in settings modals, always insert a confirmation dialog (e.g., `DeleteModal`) and manage a pending state rather than executing the deletion immediately on click.
