@@ -81,3 +81,9 @@
 **File(s)**: apps/api/src/projects/projects.resolver.ts, apps/api/src/dataloader/dataloader.service.ts
 **Learning**: The `@ResolveField` for `documentCount` on the `Project` type used `projectsService.countDocuments(project.id)`. When querying `findMyProjects` which returns an array of projects, this triggered a distinct `COUNT` query for each project, resulting in an O(N) performance bottleneck (the N+1 query problem).
 **Action**: Implement a DataLoader in `DataloaderService` specifically for batching aggregate counts. Leverage Prisma's `groupBy` functionality to efficiently fetch counts for an array of parent IDs in a single database round-trip (O(1)). Update the resolver to use this loader.
+
+## 2024-05-08 — Asynchronous File I/O Optimization in Build Script
+**Type**: optimization
+**File(s)**: .agents/skills/nestjs-best-practices/scripts/build-agents.ts
+**Learning**: Replacing synchronous file system calls (`fs.readFileSync`, `fs.readdirSync`) with asynchronous ones (`fs/promises`) and using `Promise.all` for concurrent file processing improves scalability and prevents event loop blocking. While sync can be faster for very small sets of local files due to lack of promise overhead, async is preferred for larger sets and non-blocking behavior.
+**Action**: Refactored `readMetadata`, `readRules`, and `main` functions to use `async/await` and `fs/promises`.
