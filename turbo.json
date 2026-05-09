@@ -29,7 +29,8 @@
     "MCP_SERVER_URL",
     "MCP_PORT",
     "AUTH_ISSUER",
-    "API_AUDIENCE"
+    "API_AUDIENCE",
+    "RATE_LIMIT_MAX"
   ],
   "tasks": {
     "dev": {
