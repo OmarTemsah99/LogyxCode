@@ -12,6 +12,18 @@ import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
+import { CreateDocumentInput } from './dto/create-document.input.js';
+import { UpdateDocumentInput } from './dto/update-document.input.js';
+import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
+import { RenameDocumentInput } from './dto/rename-document.input.js';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { pubSub } from './document-events.resolver.js';
+
+jest.mock('../lib/blocknote-utils.js', () => ({
+  markdownToBlocks: jest.fn(() => Promise.resolve([] as any)),
+  blocksToMarkdown: jest.fn(() => Promise.resolve('' as any)),
+  extractDocumentMentions: jest.fn(() => [] as any),
+}));
 
 describe('DocumentsResolver', () => {
   let resolver: DocumentsResolver;
@@ -116,8 +128,8 @@ describe('DocumentsResolver', () => {
       (service.createDocument as any).mockResolvedValue(expected);
 
       const result = await resolver.createDocument(
-        input as any,
-        session as any,
+        input as CreateDocumentInput,
+        session as unknown as UserSession,
       );
       expect(result).toEqual(expected);
       expect(service.createDocument).toHaveBeenCalledWith({
@@ -151,8 +163,8 @@ describe('DocumentsResolver', () => {
       (service.updateDocument as any).mockResolvedValue(expected);
 
       const result = await resolver.updateDocument(
-        input as any,
-        session as any,
+        input as UpdateDocumentInput,
+        session as unknown as UserSession,
       );
       expect(result).toEqual(expected);
     });
@@ -164,7 +176,10 @@ describe('DocumentsResolver', () => {
       (presenceService.getLock as any).mockReturnValue('u2'); // Locked by someone else
 
       await expect(
-        resolver.updateDocument(input as any, session as any),
+        resolver.updateDocument(
+          input as UpdateDocumentInput,
+          session as unknown as UserSession,
+        ),
       ).rejects.toThrow(GraphQLError);
     });
   });
@@ -179,8 +194,8 @@ describe('DocumentsResolver', () => {
       (service.syncDocumentBlocks as any).mockResolvedValue(expected);
 
       const result = await resolver.syncDocumentBlocks(
-        input as any,
-        session as any,
+        input as SyncDocumentBlocksInput,
+        session as unknown as UserSession,
       );
       expect(result).toEqual(expected);
       expect(service.syncDocumentBlocks).toHaveBeenCalledWith(
@@ -212,7 +227,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.generateShareLink('d1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe('https://example.com/share/token');
     });
   });
@@ -225,7 +240,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.findOne('d1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(doc);
       expect(service.document).toHaveBeenCalledWith({ id: 'd1' });
     });
@@ -237,7 +252,9 @@ describe('DocumentsResolver', () => {
       const doc = { id: 'd1', sid: 1 };
       (service.document as any).mockResolvedValue(doc);
 
-      const result = await resolver.findBySid(1, { user: { id: 'u1' } } as any);
+      const result = await resolver.findBySid(1, {
+        user: { id: 'u1' },
+      } as unknown as UserSession);
       expect(result).toEqual(doc);
       expect(service.document).toHaveBeenCalledWith({ sid: 1 });
     });
@@ -246,7 +263,7 @@ describe('DocumentsResolver', () => {
       (service.document as any).mockResolvedValue(null);
 
       await expect(
-        resolver.findBySid(1, { user: { id: 'u1' } } as any),
+        resolver.findBySid(1, { user: { id: 'u1' } } as unknown as UserSession),
       ).rejects.toThrow('Document not found');
     });
   });
@@ -260,12 +277,12 @@ describe('DocumentsResolver', () => {
       (service.updateDocument as any).mockResolvedValue(expected);
 
       const pubSubSpy = jest
-        .spyOn(require('./document-events.resolver.js').pubSub, 'publish')
-        .mockResolvedValue(undefined as any);
+        .spyOn(pubSub, 'publish')
+        .mockResolvedValue(undefined as void);
 
       const result = await resolver.renameDocument(
-        input as any,
-        session as any,
+        input as RenameDocumentInput,
+        session as unknown as UserSession,
       );
       expect(result).toEqual(expected);
       expect(service.updateDocument).toHaveBeenCalledWith({
@@ -294,7 +311,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.removeDocument('d1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(expected);
       expect(service.deleteDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
     });
@@ -313,7 +330,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.restoreDocument('d1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(expected);
       expect(service.restoreDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
     });
@@ -327,7 +344,9 @@ describe('DocumentsResolver', () => {
       });
 
       await expect(
-        resolver.restoreDocument('d1', { user: { id: 'u1' } } as any),
+        resolver.restoreDocument('d1', {
+          user: { id: 'u1' },
+        } as unknown as UserSession),
       ).rejects.toThrow('Unauthorized: Only admins can restore documents');
     });
   });
@@ -365,7 +384,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.syncDocumentLinks('d1', 'p1', ['d2'], {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.syncDocumentLinks).toHaveBeenCalledWith('d1', 'p1', [
         'd2',
@@ -392,7 +411,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.documentBacklinks('d1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(links);
       expect(service.getDocumentBacklinks).toHaveBeenCalledWith('d1');
     });
@@ -406,7 +425,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.documentOutgoingLinks('d1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(links);
       expect(service.getDocumentOutgoingLinks).toHaveBeenCalledWith('d1');
     });
@@ -420,7 +439,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.moveDocument('d1', 'f1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(expected);
       expect(service.updateDocument).toHaveBeenCalledWith({
         where: { id: 'd1' },
@@ -436,7 +455,7 @@ describe('DocumentsResolver', () => {
 
       const result = await resolver.revokeShareLink('d1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.revokeShareLink).toHaveBeenCalledWith('d1');
     });
