@@ -58,3 +58,10 @@
 **File(s)**: apps/web/components/workspace-settings-modal.tsx
 **Learning**: Destructive actions like removing a member from a workspace must include a confirmation step to prevent accidental data loss or disruption of access.
 **Action**: When implementing or updating destructive actions in settings modals, always insert a confirmation dialog (e.g., `DeleteModal`) and manage a pending state rather than executing the deletion immediately on click.
+
+## 2026-05-06 — Add screen reader labels and `aria-hidden` attributes to icon-only action buttons
+
+**Type**: pattern
+**File(s)**: apps/web/components/KanbanBoard/KanbanColumn.tsx
+**Learning**: Icon-only utility buttons often lack `aria-label` attributes and missing `aria-hidden="true"` on their icons. This breaks screen reader accessibility. When an icon button is wrapped in a custom `<Tooltip>` from ShadCN, there is no need to add a `title` attribute since the tooltip serves that purpose visually, but the button still requires an `aria-label` for screen readers.
+**Action**: When inspecting `.tsx` files for accessibility issues, check icon-only `<Button>`s. Add descriptive `aria-label`s to the button and `aria-hidden="true"` to the SVG icons within them.
