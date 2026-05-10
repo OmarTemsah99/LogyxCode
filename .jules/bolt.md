@@ -87,3 +87,10 @@
 **File(s)**: .agents/skills/nestjs-best-practices/scripts/build-agents.ts
 **Learning**: Replacing synchronous file system calls (`fs.readFileSync`, `fs.readdirSync`) with asynchronous ones (`fs/promises`) and using `Promise.all` for concurrent file processing improves scalability and prevents event loop blocking. While sync can be faster for very small sets of local files due to lack of promise overhead, async is preferred for larger sets and non-blocking behavior.
 **Action**: Refactored `readMetadata`, `readRules`, and `main` functions to use `async/await` and `fs/promises`.
+
+## 2024-05-18 — Avoid DataLoader Type Violations from Partial Selects
+
+**Type**: backfire
+**File(s)**: apps/api/src/dataloader/dataloader.service.ts
+**Learning**: Using a top-level `select` inside a DataLoader's Prisma query effectively creates a partial model (e.g., omitting `content`). However, DataLoader's type signature often expects the full model (e.g., `DataLoader<string, Fokera[]>`). In strict TypeScript configurations, returning a partial object where a full object is required causes compilation errors (`Property 'content' is missing in type...`).
+**Action**: When applying `select` optimizations inside DataLoaders or generic service methods, explicitly cast the optimized object back to the expected type (e.g., `fokera as Fokera`) to satisfy the type system, ensuring that downstream consumers handle the missing fields appropriately.
