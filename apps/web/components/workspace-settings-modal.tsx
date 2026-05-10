@@ -37,6 +37,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { DeleteModal } from '@/components/delete-modal';
 
 export function WorkspaceSettingsModal({
   open,
@@ -51,6 +52,8 @@ export function WorkspaceSettingsModal({
   const [isInviting, setIsInviting] = React.useState(false);
   const [updateName, setUpdateName] = React.useState('');
   const [isUpdatingOrg, setIsUpdatingOrg] = React.useState(false);
+  const [memberToRemove, setMemberToRemove] = React.useState<{ id: string; email: string } | null>(null);
+  const [isRemoving, setIsRemoving] = React.useState(false);
 
   const activeOrg = organizations.find((o) => o.id === workspaceId);
 
@@ -108,13 +111,17 @@ export function WorkspaceSettingsModal({
     }
   };
 
-  const handleRemoveMember = async (memberIdOrEmail: string) => {
-    if (!workspaceId) return;
+  const handleRemoveMemberConfirm = async () => {
+    if (!workspaceId || !memberToRemove) return;
+    setIsRemoving(true);
     const toastId = toast.loading('Removing member...');
     const { error } = await authClient.organization.removeMember({
-      memberIdOrEmail,
+      memberIdOrEmail: memberToRemove.id,
       organizationId: workspaceId,
     });
+
+    setIsRemoving(false);
+    setMemberToRemove(null);
 
     if (error) {
       toast.error(error.message || 'Failed to remove member', { id: toastId });
@@ -198,7 +205,7 @@ export function WorkspaceSettingsModal({
                   />
                 </div>
                 <Select value={inviteRole} onValueChange={setInviteRole}>
-                  <SelectTrigger className="w-[120px]">
+                  <SelectTrigger className="w-[120px]" aria-label="Role for invite">
                     <SelectValue placeholder="Role" />
                   </SelectTrigger>
                   <SelectContent>
@@ -261,7 +268,10 @@ export function WorkspaceSettingsModal({
                             handleUpdateRole(member.id, val)
                           }
                         >
-                          <SelectTrigger className="w-[110px] h-8 text-xs">
+                          <SelectTrigger
+                            className="w-[110px] h-8 text-xs"
+                            aria-label={`Role for ${member.email}`}
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -277,8 +287,7 @@ export function WorkspaceSettingsModal({
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8"
-                              aria-label="Member actions"
-                              title="Member actions"
+                              aria-label={`Actions for ${member.email}`}
                             >
                               <MoreHorizontal
                                 className="h-4 w-4"
@@ -289,7 +298,7 @@ export function WorkspaceSettingsModal({
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
                               className="text-destructive focus:text-destructive gap-2"
-                              onClick={() => handleRemoveMember(member.id)}
+                              onClick={() => setMemberToRemove({ id: member.id, email: member.email || '' })}
                             >
                               <UserMinus className="h-4 w-4" />
                               Remove Member
@@ -365,6 +374,15 @@ export function WorkspaceSettingsModal({
           </TabsContent>
         </Tabs>
       </DialogContent>
+
+      <DeleteModal
+        isOpen={!!memberToRemove}
+        onClose={() => !isRemoving && setMemberToRemove(null)}
+        onConfirm={handleRemoveMemberConfirm}
+        itemName={memberToRemove?.email || ''}
+        title="Remove Member"
+        isLoading={isRemoving}
+      />
     </Dialog>
   );
 }

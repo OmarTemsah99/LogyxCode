@@ -9,6 +9,12 @@ import { Prisma } from '@prisma/client';
 
 import { createPrismaMock } from '../test-utils/prisma.mock.js';
 
+jest.mock('../lib/blocknote-utils.js', () => ({
+  markdownToBlocks: jest.fn(() => Promise.resolve([] as any)),
+  blocksToMarkdown: jest.fn(() => Promise.resolve('' as any)),
+  extractDocumentMentions: jest.fn(() => [] as any),
+}));
+
 describe('DocumentsService', () => {
   let service: DocumentsService;
   let prisma: PrismaService;
