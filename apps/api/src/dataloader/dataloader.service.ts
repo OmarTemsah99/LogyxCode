@@ -13,11 +13,25 @@ export class DataloaderService {
   public createFokerasByBubbleIdLoader() {
     return new DataLoader<string, Fokera[]>(
       async (bubbleIds: readonly string[]) => {
+        // PERF: Exclude 'content' when loading fokeras for thought bubbles to avoid unnecessary large payloads
         const fokeras = await this.prisma.fokera.findMany({
           where: {
             thoughtBubbleId: {
               in: [...bubbleIds],
             },
+          },
+          select: {
+            id: true,
+            thoughtsBoardId: true,
+            name: true,
+            positionX: true,
+            positionY: true,
+            width: true,
+            height: true,
+            color: true,
+            thoughtBubbleId: true,
+            createdAt: true,
+            updatedAt: true,
           },
         });
 
@@ -27,7 +41,8 @@ export class DataloaderService {
           if (!fokerasMap.has(fokera.thoughtBubbleId)) {
             fokerasMap.set(fokera.thoughtBubbleId, []);
           }
-          fokerasMap.get(fokera.thoughtBubbleId)!.push(fokera);
+          // Cast the optimized partial object back to Fokera to satisfy DataLoader types
+          fokerasMap.get(fokera.thoughtBubbleId)!.push(fokera as Fokera);
         });
 
         return bubbleIds.map((id) => fokerasMap.get(id) || []);
@@ -65,11 +80,25 @@ export class DataloaderService {
   public createFokerasByBoardIdLoader() {
     return new DataLoader<string, Fokera[]>(
       async (boardIds: readonly string[]) => {
+        // PERF: Exclude 'content' when loading fokeras for boards to avoid unnecessary large payloads
         const fokeras = await this.prisma.fokera.findMany({
           where: {
             thoughtsBoardId: {
               in: [...boardIds],
             },
+          },
+          select: {
+            id: true,
+            thoughtsBoardId: true,
+            name: true,
+            positionX: true,
+            positionY: true,
+            width: true,
+            height: true,
+            color: true,
+            thoughtBubbleId: true,
+            createdAt: true,
+            updatedAt: true,
           },
         });
 
@@ -78,7 +107,8 @@ export class DataloaderService {
           if (!fokerasMap.has(fokera.thoughtsBoardId)) {
             fokerasMap.set(fokera.thoughtsBoardId, []);
           }
-          fokerasMap.get(fokera.thoughtsBoardId)!.push(fokera);
+          // Cast the optimized partial object back to Fokera to satisfy DataLoader types
+          fokerasMap.get(fokera.thoughtsBoardId)!.push(fokera as Fokera);
         });
 
         return boardIds.map((id) => fokerasMap.get(id) || []);
