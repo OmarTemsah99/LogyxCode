@@ -18,6 +18,7 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 import express from 'express';
 import cors from 'cors';
+import rateLimit from 'express-rate-limit';
 import { randomUUID } from 'crypto';
 import {
   verifyBearerToken,
@@ -189,6 +190,17 @@ if (process.argv.includes('--stdio')) {
   // HTTP MODE: For remote usage (Streamable HTTP Transport)
   const app = express();
   app.use(cors());
+
+  // Rate Limiting
+  const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: parseInt(process.env.RATE_LIMIT_MAX || '100', 10), // Limit each IP to 100 requests per windowMs
+    message: 'Too many requests from this IP, please try again after 15 minutes',
+    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  });
+
+  app.use(limiter);
   app.use(express.json());
 
   // Structured HTTP Request Logger
