@@ -112,8 +112,9 @@ export const KanbanColumn = memo(
                         e.stopPropagation();
                         onClearAll(status);
                       }}
+                      aria-label="Clear all completed"
                     >
-                      <Trash2 className="size-3.5" />
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -127,8 +128,9 @@ export const KanbanColumn = memo(
               size="icon-sm"
               className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
               onClick={() => onAddTicket(status)}
+              aria-label="Add ticket"
             >
-              <Plus className="size-3.5" />
+              <Plus className="size-3.5" aria-hidden="true" />
             </Button>
           </div>
         </div>
