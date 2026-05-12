@@ -65,3 +65,9 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanColumn.tsx
 **Learning**: Icon-only utility buttons often lack `aria-label` attributes and missing `aria-hidden="true"` on their icons. This breaks screen reader accessibility. When an icon button is wrapped in a custom `<Tooltip>` from ShadCN, there is no need to add a `title` attribute since the tooltip serves that purpose visually, but the button still requires an `aria-label` for screen readers.
 **Action**: When inspecting `.tsx` files for accessibility issues, check icon-only `<Button>`s. Add descriptive `aria-label`s to the button and `aria-hidden="true"` to the SVG icons within them.
+## $(date +%Y-%m-%d) — ToolbarButton icon-only ARIA labels
+
+**Type**: pattern
+**File(s)**: apps/web/components/ThoughtsBoard/FokeraEditor.tsx
+**Learning**: When using `TooltipTrigger asChild` around a `Button`, `aria-label` should be passed to the underlying `Button` rather than assumed to be handled by the tooltip text. Furthermore, the icons passed to these buttons should have `aria-hidden="true"`.
+**Action**: When wrapping icon-only buttons in tooltips, always add `aria-label` to the `Button` and `aria-hidden="true"` to the inner icon to ensure clean and redundant-free screen reader announcements.
