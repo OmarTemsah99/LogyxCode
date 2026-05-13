@@ -178,7 +178,20 @@ export class DataloaderService {
               in: [...ticketIds],
             },
           },
-          include: { user: true },
+          // PERF: Replace `include: { user: true }` with a nested `select` to prevent overfetching the full User model.
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                image: true,
+                emailVerified: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+          },
         })) as unknown as (TicketAssignee & { user: User })[];
 
         const assigneesMap = new Map<
