@@ -313,36 +313,36 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
         <TooltipProvider delayDuration={300}>
           <ToolbarButton
             onClick={() => insertText('**', '**')}
-            icon={<Bold className="w-4 h-4" />}
+            icon={<Bold className="w-4 h-4" aria-hidden="true" />}
             label="Bold"
             shortcut="Ctrl+B"
           />
           <ToolbarButton
             onClick={() => insertText('_', '_')}
-            icon={<Italic className="w-4 h-4" />}
+            icon={<Italic className="w-4 h-4" aria-hidden="true" />}
             label="Italic"
             shortcut="Ctrl+I"
           />
           <ToolbarButton
             onClick={() => insertText('~~', '~~')}
-            icon={<Strikethrough className="w-4 h-4" />}
+            icon={<Strikethrough className="w-4 h-4" aria-hidden="true" />}
             label="Strike"
           />
           <ToolbarButton
             onClick={() => insertText('<u>', '</u>')}
-            icon={<UnderlineIcon className="w-4 h-4" />}
+            icon={<UnderlineIcon className="w-4 h-4" aria-hidden="true" />}
             label="Underline"
             shortcut="Ctrl+U"
           />
           <div className="w-px h-5 bg-[#6155f5]/20 mx-1.5" />
           <ToolbarButton
             onClick={() => insertText('\n---\n')}
-            icon={<SeparatorHorizontal className="w-4 h-4" />}
+            icon={<SeparatorHorizontal className="w-4 h-4" aria-hidden="true" />}
             label="Divider"
           />
           <ToolbarButton
             onClick={() => insertText('```\n', '\n```')}
-            icon={<Code className="w-4 h-4" />}
+            icon={<Code className="w-4 h-4" aria-hidden="true" />}
             label="Code Block"
           />
 
@@ -457,6 +457,7 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({
         size="icon"
         className="h-7 w-7 hover:bg-primary/10 hover:text-primary transition-colors nodrag"
         onClick={onClick}
+        aria-label={label}
       >
         {icon}
       </Button>
