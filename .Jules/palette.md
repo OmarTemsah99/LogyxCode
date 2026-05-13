@@ -65,3 +65,10 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanColumn.tsx
 **Learning**: Icon-only utility buttons often lack `aria-label` attributes and missing `aria-hidden="true"` on their icons. This breaks screen reader accessibility. When an icon button is wrapped in a custom `<Tooltip>` from ShadCN, there is no need to add a `title` attribute since the tooltip serves that purpose visually, but the button still requires an `aria-label` for screen readers.
 **Action**: When inspecting `.tsx` files for accessibility issues, check icon-only `<Button>`s. Add descriptive `aria-label`s to the button and `aria-hidden="true"` to the SVG icons within them.
+
+## 2026-05-13 — Add async loading state and accessible tooltips to thought bubbles
+
+**Type**: pattern
+**File(s)**: apps/web/components/ThoughtsBoard/ThoughtBubbleNode.tsx
+**Learning**: Ensure async actions (like renaming thought bubbles) have explicit loading states passed to their dialogs. Also, replace native HTML `title` attributes with custom ShadCN Tooltips to prevent duplicate tooltips, and fix keyboard navigation visibility for hover-only actions by updating `focus-within` to `group-focus-within` on the parent container.
+**Action**: Extract `loading` state from `useMutation` and pass it to dialogs. Always use `Tooltip` components instead of `title` attributes on action buttons. Apply `group-focus-within:opacity-100` instead of `focus-within:opacity-100` when relying on Tailwind `group` variants for hover visibility.
