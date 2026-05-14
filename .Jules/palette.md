@@ -65,6 +65,12 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanColumn.tsx
 **Learning**: Icon-only utility buttons often lack `aria-label` attributes and missing `aria-hidden="true"` on their icons. This breaks screen reader accessibility. When an icon button is wrapped in a custom `<Tooltip>` from ShadCN, there is no need to add a `title` attribute since the tooltip serves that purpose visually, but the button still requires an `aria-label` for screen readers.
 **Action**: When inspecting `.tsx` files for accessibility issues, check icon-only `<Button>`s. Add descriptive `aria-label`s to the button and `aria-hidden="true"` to the SVG icons within them.
+## $(date +%Y-%m-%d) — Add confirmation dialog to comment deletion
+
+**Type**: pattern
+**File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx
+**Learning**: Destructive actions (like deleting a comment) should always have a confirmation step to prevent accidental data loss.
+**Action**: Wrap destructive actions with a `ConfirmationDialog` and pass the `isLoading` state from the parent to ensure feedback while the async action completes.
 ## $(date +%Y-%m-%d) — ToolbarButton icon-only ARIA labels
 
 **Type**: pattern
