@@ -94,3 +94,10 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Using a top-level `select` inside a DataLoader's Prisma query effectively creates a partial model (e.g., omitting `content`). However, DataLoader's type signature often expects the full model (e.g., `DataLoader<string, Fokera[]>`). In strict TypeScript configurations, returning a partial object where a full object is required causes compilation errors (`Property 'content' is missing in type...`).
 **Action**: When applying `select` optimizations inside DataLoaders or generic service methods, explicitly cast the optimized object back to the expected type (e.g., `fokera as Fokera`) to satisfy the type system, ensuring that downstream consumers handle the missing fields appropriately.
+
+## 2023-10-27 — Dataloader Overfetching Optimization
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/dataloader/dataloader.service.ts
+**Learning**: The Dataloader service frequently overfetches full `User` records (e.g. `include: { user: true }`) for nested relation loaders like `createAssigneesByTicketIdLoader`. This overfetch unnecessarily burdens the database with extracting full user models containing fields the frontend rarely needs (e.g. `emailVerified`, timestamps).
+**Action**: Replaced `include: { user: true }` with nested selects `include: { user: { select: { id: true, name: true, email: true, image: true } } }` for relation loaders that return User data.
