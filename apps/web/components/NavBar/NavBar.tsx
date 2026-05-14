@@ -51,9 +51,8 @@ const NavBar = () => {
           </span>
         </Link>
 
-        {/* Center: Navigation */}
         <div className="hidden md:flex items-center gap-8">
-          {['Features', 'Pricing', 'Docs'].map((item) => (
+          {['Features', 'Docs'].map((item) => (
             <Button
               key={item}
               asChild
@@ -61,7 +60,7 @@ const NavBar = () => {
               className="text-sm font-bold"
             >
               <Link
-                href="#"
+                href={`/${item.toLowerCase()}`}
                 className="text-muted-foreground hover:text-foreground transition-colors"
               >
                 {item}
@@ -72,8 +71,6 @@ const NavBar = () => {
 
         {/* Right: Actions */}
         <div className="flex items-center gap-4">
-          <ModeToggle />
-
           {/* Mobile Menu */}
           <div className="md:hidden">
             <DropdownMenu>
@@ -126,9 +123,12 @@ const NavBar = () => {
                     <DropdownMenuSeparator />
                   </>
                 )}
-                {['Features', 'Pricing', 'Docs'].map((item) => (
+                {['Features', 'Docs'].map((item) => (
                   <DropdownMenuItem key={item} asChild>
-                    <Link href="#" className="w-full cursor-pointer">
+                    <Link
+                      href={`/${item.toLowerCase()}`}
+                      className="w-full cursor-pointer"
+                    >
                       {item}
                     </Link>
                   </DropdownMenuItem>
@@ -150,8 +150,8 @@ const NavBar = () => {
                 {session && (
                   <>
                     <DropdownMenuItem asChild>
-                      <Link href="/dashboard" className="w-full cursor-pointer">
-                        Dashboard
+                      <Link href="/workspace" className="w-full cursor-pointer">
+                        Workspace
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
@@ -182,9 +182,16 @@ const NavBar = () => {
 
           <div className="hidden md:flex items-center gap-4">
             {session ? (
-              <ProfileContainer />
+              <div className="flex items-center gap-4">
+                <Button asChild variant="ghost" className="hidden lg:flex">
+                  <Link href="/workspace">Workspace</Link>
+                </Button>
+                <ModeToggle />
+                <ProfileContainer />
+              </div>
             ) : (
               <>
+                <ModeToggle />
                 <Button asChild variant="outline">
                   <Link
                     href="/login"

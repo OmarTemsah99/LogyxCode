@@ -6,10 +6,13 @@ import {
   ChevronsUpDown,
   CreditCard,
   LogOut,
-  Sparkles,
   Loader2,
   AlertTriangle,
+  Settings,
 } from 'lucide-react';
+import Link from 'next/link';
+import { signOut } from '@/lib/auth-client';
+import { useRouter } from 'next/navigation';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -57,6 +60,7 @@ export function NavUser({
   const [optimisticAvatar, setOptimisticAvatar] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const { data: session } = useSession();
+  const router = useRouter();
   const isUnverified = session?.user && !session.user.emailVerified;
 
   const handleAvatarClick = () => {
@@ -191,30 +195,34 @@ export function NavUser({
             )}
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <Sparkles />
-                Upgrade to Pro
+              <DropdownMenuItem asChild>
+                <Link href="/profile" className="flex w-full items-center gap-2">
+                  <BadgeCheck className="size-4" />
+                  <span>Account</span>
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/profile" className="flex w-full items-center gap-2">
+                  <Settings className="size-4" />
+                  <span>Settings</span>
+                </Link>
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <BadgeCheck />
-                Account
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CreditCard />
-                Billing
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Bell />
-                Notifications
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem>
-              <LogOut />
-              Log out
+            <DropdownMenuItem
+              className="cursor-pointer"
+              onClick={async () => {
+                await signOut({
+                  fetchOptions: {
+                    onSuccess: () => {
+                      router.push('/login');
+                    },
+                  },
+                });
+              }}
+            >
+              <LogOut className="size-4" />
+              <span>Log out</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

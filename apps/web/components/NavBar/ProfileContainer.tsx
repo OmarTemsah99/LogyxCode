@@ -59,6 +59,9 @@ const ProfileContainer = () => {
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
+          <Link href="/workspace">Workspace</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
           <Link href="/profile">Profile</Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

@@ -14,9 +14,21 @@ import {
   Mail,
   ShieldCheck,
   Loader2,
+  Camera,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
+import { useApolloClient } from '@apollo/client/react';
+import { ApolloClient } from '@apollo/client';
+import { uploadFile } from '@/lib/upload';
+import { UploadContext } from '@/src/gql/graphql';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -82,6 +94,56 @@ export default function ProfilePage() {
   const [generatedKey, setGeneratedKey] = React.useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  const apolloClient = useApolloClient();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [optimisticAvatar, setOptimisticAvatar] = React.useState<string | null>(
+    null,
+  );
+  const [isUploading, setIsUploading] = React.useState<boolean>(false);
+
+  const handleAvatarClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+    const AVATAR_MAX = 5 * 1024 * 1024; // 5 MB
+
+    if (!AVATAR_TYPES.includes(file.type)) {
+      toast.error('Avatar must be JPEG, PNG or WebP');
+      return;
+    }
+    if (file.size > AVATAR_MAX) {
+      toast.error('Avatar must be under 5 MB');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setOptimisticAvatar(event.target?.result as string);
+    };
+    reader.readAsDataURL(file);
+
+    setIsUploading(true);
+    try {
+      await uploadFile(
+        apolloClient as ApolloClient,
+        file,
+        UploadContext.UserAvatar,
+      );
+      toast.success('Avatar updated');
+    } catch {
+      toast.error('Failed to upload avatar');
+      setOptimisticAvatar(null);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const currentAvatar = optimisticAvatar || session?.user?.image;
 
   const {
     data: keysData,
@@ -152,11 +214,67 @@ export default function ProfilePage() {
     <div className="container max-w-5xl mx-auto py-10 px-4 space-y-10 mt-14">
       {/* User Info Section */}
       <section className="space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-primary/10">
-            <UserIcon className="h-6 w-6 text-primary" />
+        <div className="flex flex-col md:flex-row items-center gap-6 p-6 rounded-2xl bg-card border border-primary/10 shadow-xl backdrop-blur-md">
+          <div className="relative group">
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div
+                    className="relative cursor-pointer overflow-hidden rounded-2xl ring-4 ring-primary/20 transition-all hover:ring-primary/40"
+                    onClick={handleAvatarClick}
+                  >
+                    <Avatar className="h-32 w-32 rounded-2xl transition-transform duration-300 group-hover:scale-110">
+                      <AvatarImage src={currentAvatar || ''} />
+                      <AvatarFallback className="text-3xl font-bold bg-primary/10 text-primary">
+                        {session.user.name?.substring(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                      <Camera className="h-8 w-8 text-white" />
+                    </div>
+                    {isUploading && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                      </div>
+                    )}
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Change profile picture</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              className="hidden"
+              accept="image/jpeg,image/png,image/webp"
+            />
           </div>
-          <h2 className="text-3xl font-bold tracking-tight">User Profile</h2>
+
+          <div className="flex-1 space-y-2 text-center md:text-left">
+            <h2 className="text-3xl font-bold tracking-tight text-foreground">
+              {session.user.name}
+            </h2>
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-3">
+              <Badge
+                variant="secondary"
+                className="bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+              >
+                {session.user.email}
+              </Badge>
+              {session.user.emailVerified ? (
+                <Badge className="bg-green-500/10 text-green-500 border-green-500/20">
+                  <ShieldCheck className="h-3 w-3 mr-1" /> Verified
+                </Badge>
+              ) : (
+                <Badge className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20">
+                  Pending Verification
+                </Badge>
+              )}
+            </div>
+          </div>
         </div>
 
         <Card className="overflow-hidden border-primary/10 bg-card/50 backdrop-blur-sm">
@@ -205,140 +323,12 @@ export default function ProfilePage() {
         </Card>
       </section>
 
-      {/* API Keys Section */}
+      {/* API Keys Section - Hidden for now */}
+      {/* 
       <section className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-primary/10">
-              <Key className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight">
-                MCP API Keys
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Manage keys for your LogyxCode MCP server.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <Card className="border-primary/10 bg-card/50 backdrop-blur-sm">
-          <CardHeader>
-            <CardTitle>Generate New Key</CardTitle>
-            <CardDescription>
-              Create a secure key to authenticate your MCP server tool calls.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={handleCreateKey}
-              className="flex gap-4 items-end max-w-lg"
-            >
-              <div className="grid w-full items-center gap-1.5">
-                <Label htmlFor="key-name">Key Name</Label>
-                <Input
-                  id="key-name"
-                  placeholder="e.g. Claude Code Desktop"
-                  value={newKeyName}
-                  onChange={(e) => setNewKeyName(e.target.value)}
-                />
-              </div>
-              <Button
-                type="submit"
-                disabled={creatingKey || !newKeyName.trim()}
-              >
-                {creatingKey ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span className="sr-only">Generating...</span>
-                  </>
-                ) : (
-                  'Generate'
-                )}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card className="border-primary/10 bg-card/50 backdrop-blur-sm overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent border-primary/5">
-                <TableHead>Name</TableHead>
-                <TableHead>Key Prefix</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead>Last Used</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {keysLoading ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" aria-hidden="true" />
-                  </TableCell>
-                </TableRow>
-              ) : (keysData?.apiKeys.length ?? 0) === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={5}
-                    className="h-24 text-center text-muted-foreground"
-                  >
-                    No API keys found. Generate one above.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                keysData?.apiKeys.map((key) => (
-                  <TableRow
-                    key={key.id}
-                    className="hover:bg-primary/5 border-primary/5"
-                  >
-                    <TableCell className="font-medium">{key.name}</TableCell>
-                    <TableCell>
-                      <code className="px-1.5 py-0.5 rounded bg-muted text-xs font-mono">
-                        {key.prefix}...
-                      </code>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {format(new Date(key.createdAt), 'MMM d, yyyy')}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {key.lastUsedAt ? (
-                        <div className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {format(new Date(key.lastUsedAt), 'MMM d, HH:mm')}
-                        </div>
-                      ) : (
-                        'Never'
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              'Are you sure you want to revoke this API key? This cannot be undone.',
-                            )
-                          ) {
-                            revokeKey({ variables: { id: key.id } });
-                          }
-                        }}
-                        aria-label="Revoke API key"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </Card>
-      </section>
+        ...
+      </section> 
+      */}
 
       {/* Generated Key Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

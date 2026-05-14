@@ -4,13 +4,13 @@ import React from 'react';
 import Link from 'next/link';
 import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
 
 const footerLinks = {
   product: [
-    { label: 'Features', href: '#' },
-    { label: 'Pricing', href: '#' },
+    { label: 'Features', href: '/features' },
     { label: 'Roadmap', href: '#' },
-    { label: 'Documentation', href: '#' },
+    { label: 'Documentation', href: '/docs' },
   ],
   company: [
     { label: 'About', href: '#' },
@@ -19,13 +19,32 @@ const footerLinks = {
     { label: 'Careers', href: '#' },
   ],
   legal: [
-    { label: 'Privacy', href: '#' },
-    { label: 'Terms', href: '#' },
+    { label: 'Privacy', href: '/privacy' },
+    { label: 'Terms', href: '/terms' },
+    { label: 'Cookies', href: '/cookies' },
     { label: 'Security', href: '#' },
   ],
 };
 
 const Footer = () => {
+  const [isHealthy, setIsHealthy] = React.useState<boolean | null>(null);
+
+  React.useEffect(() => {
+    const checkHealth = async () => {
+      try {
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/health`,
+        );
+        const data = await response.json();
+        setIsHealthy(data.status === 'ok');
+      } catch {
+        setIsHealthy(false);
+      }
+    };
+
+    checkHealth();
+  }, []);
+
   return (
     <footer className="w-full mt-24 border-t bg-card/50 backdrop-blur-sm">
       <div className="max-w-7xl mx-auto px-6 py-12 md:py-20">
@@ -112,8 +131,21 @@ const Footer = () => {
           </p>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-green-500" />
-              All systems operational
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  isHealthy === null
+                    ? 'bg-muted animate-pulse'
+                    : isHealthy
+                      ? 'bg-green-500'
+                      : 'bg-red-500',
+                )}
+              />
+              {isHealthy === null
+                ? 'Checking systems...'
+                : isHealthy
+                  ? 'All systems operational'
+                  : 'Systems degradations detected'}
             </span>
           </div>
         </div>

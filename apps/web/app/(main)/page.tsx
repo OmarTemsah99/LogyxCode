@@ -1,16 +1,20 @@
+'use client';
+
 import React from 'react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import FeaturesSection from '@/components/home/FeaturesSection';
 import BentoGrid from '@/components/home/BentoGrid';
-import TerminalSnippet from '@/components/home/TerminalSnippet';
-import PricingSection from '@/components/home/PricingSection';
+// import TerminalSnippet from '@/components/home/TerminalSnippet';
 import SocialProofSection from '@/components/home/SocialProofSection';
 import CTASection from '@/components/home/CTASection';
 import MacWindow from '@/components/MacWindow';
 import TiltedCard from '@/components/ui/TiltedCard';
+import Link from 'next/link';
+import { useSession } from '@/lib/auth-client';
 
 const HomePage = () => {
+  const { data: session } = useSession();
   return (
     <div className="w-full max-w-7xl mx-auto flex flex-col h-full min-h-[calc(100vh-56px)] items-center gap-24 py-14 px-6 lg:px-0">
       {/* Hero Section */}
@@ -24,11 +28,13 @@ const HomePage = () => {
           respects your intelligence and your data.
         </p>
         <div className="flex gap-4 mt-8">
-          <Button radius={'sm'} size={'lg'}>
-            Get Started Free
+          <Button radius={'sm'} size={'lg'} asChild>
+            <Link href={session ? '/workspace' : '/signup'}>
+              {session ? 'Go to Workspace' : 'Get Started Free'}
+            </Link>
           </Button>
-          <Button radius={'sm'} size={'lg'} variant={'bordered'}>
-            View Documentation
+          <Button radius={'sm'} size={'lg'} variant={'bordered'} asChild>
+            <Link href="/docs">View Documentation</Link>
           </Button>
         </div>
       </div>
@@ -39,14 +45,13 @@ const HomePage = () => {
         scaleOnHover={1.02}
         className="w-full max-w-7xl"
       >
-        <MacWindow ratio={16 / 10} title="logyxcode-app-preview.webp">
+        <MacWindow ratio={18 / 9} title="logyxcode-app-preview.png">
           <Image
-            src="/Frame.webp"
-            alt="LogyxCode app preview showing graph view and editor"
-            width={1920}
-            height={1080}
+            src="/app_hero_image.png"
+            alt="LogyxCode app preview showing workspace and knowledge graph"
+            fill
             priority
-            className="object-cover"
+            className="object-contain"
           />
         </MacWindow>
       </TiltedCard>
@@ -58,10 +63,10 @@ const HomePage = () => {
       <BentoGrid />
 
       {/* Terminal Snippet - Technical Credibility */}
-      <TerminalSnippet />
+      {/* <TerminalSnippet /> */}
 
-      {/* Pricing Section */}
-      <PricingSection />
+      {/* Pricing Section - Hidden for now */}
+      {/* <PricingSection /> */}
 
       {/* Social Proof */}
       <SocialProofSection />

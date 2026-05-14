@@ -37,6 +37,8 @@ import { Suspense } from 'react';
 
 import { VerifiedToast } from '@/components/auth/verified-toast';
 
+import { CookieConsent } from '@/components/cookie-consent';
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -61,6 +63,7 @@ export default function RootLayout({
                     <VerifiedToast />
                   </Suspense>
                   <Toaster />
+                  <CookieConsent />
                 </TooltipProvider>
               </ThemeProvider>
             </WorkspaceProvider>
