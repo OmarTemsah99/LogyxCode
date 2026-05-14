@@ -178,7 +178,6 @@ export class DataloaderService {
               in: [...ticketIds],
             },
           },
-          // PERF: Replace `include: { user: true }` with a nested `select` to prevent overfetching the full User model.
           include: {
             user: {
               select: {
@@ -186,9 +185,6 @@ export class DataloaderService {
                 name: true,
                 email: true,
                 image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
               },
             },
           },

@@ -100,3 +100,10 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Using `include: { user: true }` inside DataLoader bulk queries (like `ticketAssignees`) causes Prisma to retrieve the entire `User` object (which includes fields that might be large, unnecessary, or sensitive like verification tokens). This drastically balloons memory usage and payload size across all Kanban queries.
 **Action**: Replaced root-level relation `include` with a nested `select` pattern (e.g. `include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } }`). This perfectly preserves type-safety (as `select` combined with `include` auto-populates parent scalar fields) while trimming the fetched child object size. Always use nested select inside include for DataLoader user relations.
+
+## 2023-10-27 — Dataloader Overfetching Optimization
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/dataloader/dataloader.service.ts
+**Learning**: The Dataloader service frequently overfetches full `User` records (e.g. `include: { user: true }`) for nested relation loaders like `createAssigneesByTicketIdLoader`. This overfetch unnecessarily burdens the database with extracting full user models containing fields the frontend rarely needs (e.g. `emailVerified`, timestamps).
+**Action**: Replaced `include: { user: true }` with nested selects `include: { user: { select: { id: true, name: true, email: true, image: true } } }` for relation loaders that return User data.
