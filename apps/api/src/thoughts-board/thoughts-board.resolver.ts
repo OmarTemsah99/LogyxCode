@@ -9,11 +9,7 @@ import {
   Parent,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
-import {
-  AllowAnonymous,
-  AuthGuard,
-  Session,
-} from '@thallesp/nestjs-better-auth';
+import { AllowAnonymous, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
 import { GraphQLError } from 'graphql';

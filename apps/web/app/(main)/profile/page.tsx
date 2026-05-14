@@ -2,14 +2,11 @@
 
 import * as React from 'react';
 import { useSession } from '@/lib/auth-client';
-import { useQuery, useMutation } from '@apollo/client/react';
+import { useQuery } from '@apollo/client/react';
 import { graphql } from '@/src/gql';
 import {
-  Key,
-  Trash2,
   Copy,
   Check,
-  Clock,
   User as UserIcon,
   Mail,
   ShieldCheck,
@@ -17,7 +14,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
+
 import { useApolloClient } from '@apollo/client/react';
 import { ApolloClient } from '@apollo/client';
 import { uploadFile } from '@/lib/upload';
@@ -38,17 +35,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+
 import {
   Dialog,
   DialogContent,
@@ -71,27 +61,10 @@ const LIST_API_KEYS = graphql(`
     }
   }
 `);
-
-const CREATE_API_KEY = graphql(`
-  mutation CreateApiKey($input: CreateApiKeyInput!) {
-    createApiKey(input: $input) {
-      id
-      name
-      key
-    }
-  }
-`);
-
-const REVOKE_API_KEY = graphql(`
-  mutation RevokeApiKey($id: String!) {
-    revokeApiKey(id: $id)
-  }
-`);
-
 export default function ProfilePage() {
   const { data: session, isPending: sessionLoading } = useSession();
-  const [newKeyName, setNewKeyName] = React.useState('');
-  const [generatedKey, setGeneratedKey] = React.useState<string | null>(null);
+
+  const [generatedKey] = React.useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const apolloClient = useApolloClient();
@@ -145,40 +118,9 @@ export default function ProfilePage() {
 
   const currentAvatar = optimisticAvatar || session?.user?.image;
 
-  const {
-    data: keysData,
-    loading: keysLoading,
-    refetch,
-  } = useQuery(LIST_API_KEYS);
+  useQuery(LIST_API_KEYS);
 
-  const [createKey, { loading: creatingKey }] = useMutation(CREATE_API_KEY, {
-    onCompleted: (data) => {
-      setGeneratedKey(data.createApiKey.key);
-      setIsDialogOpen(true);
-      setNewKeyName('');
-      refetch();
-      toast.success('API Key generated successfully');
-    },
-    onError: (error) => {
-      toast.error(error.message || 'Failed to create API key');
-    },
-  });
 
-  const [revokeKey] = useMutation(REVOKE_API_KEY, {
-    onCompleted: () => {
-      toast.success('API key revoked successfully');
-      refetch();
-    },
-    onError: (error) => {
-      toast.error(error.message || 'Failed to revoke API key');
-    },
-  });
-
-  const handleCreateKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newKeyName.trim()) return;
-    createKey({ variables: { input: { name: newKeyName } } });
-  };
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -190,7 +132,10 @@ export default function ProfilePage() {
   if (sessionLoading) {
     return (
       <div className="flex h-[calc(100vh-4rem)] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
+        <Loader2
+          className="h-8 w-8 animate-spin text-primary"
+          aria-hidden="true"
+        />
       </div>
     );
   }
