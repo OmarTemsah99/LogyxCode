@@ -32,8 +32,28 @@ export function SignupForm({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [socialProviderLoading, setSocialProviderLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+
+  const handleSocialLogin = async (provider: 'github' | 'google') => {
+    setSocialProviderLoading(provider);
+    setError(null);
+    try {
+      const result = await signIn.social({
+        provider,
+        callbackURL: 'http://localhost:3001',
+      });
+      if (result.error) {
+        setError(result.error.message || `Failed to signup with ${provider}`);
+      }
+    } catch (err) {
+      console.error(err);
+      setError('An unexpected error occurred');
+    } finally {
+      setSocialProviderLoading(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,30 +173,34 @@ export function SignupForm({
                   <Button
                     variant="outline"
                     type="button"
-                    disabled={loading}
-                    onClick={async () => {
-                      await signIn.social({
-                        provider: 'github',
-                        callbackURL: 'http://localhost:3001',
-                      });
-                    }}
+                    disabled={loading || socialProviderLoading !== null}
+                    onClick={() => handleSocialLogin('github')}
                   >
-                    <IoLogoGithub aria-hidden="true" />
+                    {socialProviderLoading === 'github' ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <IoLogoGithub aria-hidden="true" />
+                    )}
                     GitHub
+                    {socialProviderLoading === 'github' && (
+                      <span className="sr-only">Signing up with GitHub...</span>
+                    )}
                   </Button>
                   <Button
                     variant="outline"
                     type="button"
-                    disabled={loading}
-                    onClick={async () => {
-                      await signIn.social({
-                        provider: 'google',
-                        callbackURL: 'http://localhost:3001',
-                      });
-                    }}
+                    disabled={loading || socialProviderLoading !== null}
+                    onClick={() => handleSocialLogin('google')}
                   >
-                    <IoLogoGoogle aria-hidden="true" />
+                    {socialProviderLoading === 'google' ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <IoLogoGoogle aria-hidden="true" />
+                    )}
                     Google
+                    {socialProviderLoading === 'google' && (
+                      <span className="sr-only">Signing up with Google...</span>
+                    )}
                   </Button>
                 </div>
                 <FieldDescription className="text-center">
