@@ -94,6 +94,12 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Using a top-level `select` inside a DataLoader's Prisma query effectively creates a partial model (e.g., omitting `content`). However, DataLoader's type signature often expects the full model (e.g., `DataLoader<string, Fokera[]>`). In strict TypeScript configurations, returning a partial object where a full object is required causes compilation errors (`Property 'content' is missing in type...`).
 **Action**: When applying `select` optimizations inside DataLoaders or generic service methods, explicitly cast the optimized object back to the expected type (e.g., `fokera as Fokera`) to satisfy the type system, ensuring that downstream consumers handle the missing fields appropriately.
+## $(date +%Y-%m-%d) — Optimize DataLoader to prevent User overfetching
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/dataloader/dataloader.service.ts
+**Learning**: Using `include: { user: true }` inside DataLoader bulk queries (like `ticketAssignees`) causes Prisma to retrieve the entire `User` object (which includes fields that might be large, unnecessary, or sensitive like verification tokens). This drastically balloons memory usage and payload size across all Kanban queries.
+**Action**: Replaced root-level relation `include` with a nested `select` pattern (e.g. `include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } }`). This perfectly preserves type-safety (as `select` combined with `include` auto-populates parent scalar fields) while trimming the fetched child object size. Always use nested select inside include for DataLoader user relations.
 
 ## 2023-10-27 — Dataloader Overfetching Optimization
 
