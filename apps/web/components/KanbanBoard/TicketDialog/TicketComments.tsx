@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -13,6 +14,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 import { MessageSquare, Loader2 } from 'lucide-react';
+import { ConfirmationDialog } from '@/components/ThoughtsBoard/ConfirmationDialog';
+
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -64,6 +67,7 @@ export function TicketComments({
   isAddingComment,
   deletingCommentId,
 }: TicketCommentsProps) {
+  const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -106,7 +110,7 @@ export function TicketComments({
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
-                              onClick={() => onDeleteComment(comment.id)}
+                              onClick={() => setCommentToDelete(comment.id)}
                               aria-label="Delete comment"
                               disabled={deletingCommentId === comment.id}
                               className={`text-[10px] text-red-500 hover:text-red-600 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity flex items-center gap-1 ${
@@ -171,6 +175,21 @@ export function TicketComments({
           </Button>
         </div>
       </div>
+
+      <ConfirmationDialog
+        isOpen={!!commentToDelete}
+        onClose={() => setCommentToDelete(null)}
+        onConfirm={async () => {
+          if (commentToDelete) {
+            await onDeleteComment(commentToDelete);
+            setCommentToDelete(null);
+          }
+        }}
+        title="Delete Comment"
+        description="Are you sure you want to delete this comment? This action cannot be undone."
+        confirmText="Delete"
+        isLoading={!!deletingCommentId}
+      />
     </div>
   );
 }

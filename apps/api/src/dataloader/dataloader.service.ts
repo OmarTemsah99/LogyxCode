@@ -178,7 +178,16 @@ export class DataloaderService {
               in: [...ticketIds],
             },
           },
-          include: { user: true },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                image: true,
+              },
+            },
+          },
         })) as unknown as (TicketAssignee & { user: User })[];
 
         const assigneesMap = new Map<
