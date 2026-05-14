@@ -71,3 +71,9 @@
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx
 **Learning**: Destructive actions (like deleting a comment) should always have a confirmation step to prevent accidental data loss.
 **Action**: Wrap destructive actions with a `ConfirmationDialog` and pass the `isLoading` state from the parent to ensure feedback while the async action completes.
+## $(date +%Y-%m-%d) — ToolbarButton icon-only ARIA labels
+
+**Type**: pattern
+**File(s)**: apps/web/components/ThoughtsBoard/FokeraEditor.tsx
+**Learning**: When using `TooltipTrigger asChild` around a `Button`, `aria-label` should be passed to the underlying `Button` rather than assumed to be handled by the tooltip text. Furthermore, the icons passed to these buttons should have `aria-hidden="true"`.
+**Action**: When wrapping icon-only buttons in tooltips, always add `aria-label` to the `Button` and `aria-hidden="true"` to the inner icon to ensure clean and redundant-free screen reader announcements.
