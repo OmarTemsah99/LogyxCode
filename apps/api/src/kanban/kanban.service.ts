@@ -128,8 +128,10 @@ export class KanbanService {
     return this.prisma.kanbanTicket.findMany({
       where: { projectId },
       include: {
-        author: true,
-        assignees: { include: { user: true } },
+        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
+        assignees: { include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } } },
         _count: { select: { comments: true, attachments: true } },
       },
       orderBy: [{ status: 'asc' }, { position: 'asc' }],
@@ -140,10 +142,12 @@ export class KanbanService {
     return this.prisma.kanbanTicket.findUnique({
       where: { id },
       include: {
-        author: true,
-        assignees: { include: { user: true } },
+        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
+        assignees: { include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } } },
         comments: {
-          include: { author: true },
+          include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
           orderBy: { createdAt: 'asc' },
         },
         attachments: { include: { upload: true } },
@@ -191,7 +195,8 @@ export class KanbanService {
             },
           },
         },
-        watchers: { include: { user: true } },
+        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
+        watchers: { include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } } },
         _count: { select: { comments: true, attachments: true } },
       },
     });
@@ -229,8 +234,10 @@ export class KanbanService {
         position,
       },
       include: {
-        author: true,
-        assignees: { include: { user: true } },
+        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
+        assignees: { include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } } },
         _count: { select: { comments: true, attachments: true } },
       },
     });
@@ -279,8 +286,10 @@ export class KanbanService {
             : undefined,
       },
       include: {
-        author: true,
-        assignees: { include: { user: true } },
+        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
+        assignees: { include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } } },
         _count: { select: { comments: true, attachments: true } },
       },
     });
@@ -308,8 +317,10 @@ export class KanbanService {
         completedAt: status === 'COMPLETED' ? new Date() : null,
       },
       include: {
-        author: true,
-        assignees: { include: { user: true } },
+        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
+        assignees: { include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } } },
         _count: { select: { comments: true, attachments: true } },
       },
     });
@@ -345,7 +356,7 @@ export class KanbanService {
   async addComment(ticketId: string, authorId: string, content: string) {
     const comment = await this.prisma.ticketComment.create({
       data: { ticketId, authorId, content },
-      include: { author: true },
+      include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
     });
     await this.publishUpdate(
       ticketId as string,
