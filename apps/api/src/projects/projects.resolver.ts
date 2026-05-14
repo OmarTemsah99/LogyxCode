@@ -42,10 +42,24 @@ export class ProjectsResolver {
 
   @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Mutation(() => Project)
-  createProject(
+  async createProject(
     @Args('createProjectInput') createProjectInput: CreateProjectInput,
     @Session() session: UserSession,
   ) {
+    const projectCount = await this.prisma.project.count({
+      where: {
+        organizationId: createProjectInput.workspaceId,
+        deletedAt: null,
+      },
+    });
+
+    if (projectCount >= 5) {
+      throw new GraphQLError(
+        'Workspace limit reached. A workspace can only have up to 5 active projects.',
+        { extensions: { code: 'FORBIDDEN' } },
+      );
+    }
+
     return this.projectsService.createProject({
       name: createProjectInput.name,
       authorId: session.user.id,

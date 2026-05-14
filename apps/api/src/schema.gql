@@ -244,7 +244,7 @@ type Mutation {
 
   """Generate a short-lived one-time token for WebSocket authentication"""
   generateWsToken: String!
-  getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!): PresignedUploadResult!
+  getUploadUrl(context: UploadContext!, filename: String!, mimeType: String!, size: Int!, workspaceId: String): PresignedUploadResult!
   hardDeleteDocument(id: ID!): Boolean!
   hardDeleteFolder(id: ID!): Boolean!
   hardDeleteProject(id: ID!): Boolean!

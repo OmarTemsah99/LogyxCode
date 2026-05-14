@@ -31,27 +31,18 @@ describe('UsersResolver', () => {
   });
 
   describe('findAll', () => {
-    it('should return an array of users', async () => {
-      const users = [
-        { id: '1', name: 'John' },
-        { id: '2', name: 'Jane' },
-      ];
-      (service.users as any).mockResolvedValue(users);
-
-      const result = await resolver.findAll();
-      expect(result).toEqual(users);
-      expect(service.users).toHaveBeenCalledWith({});
+    it('should throw FORBIDDEN error as directory access is restricted', () => {
+      expect(() => resolver.findAll()).toThrow(
+        'Access to user directory is restricted.',
+      );
     });
   });
 
   describe('findOne', () => {
-    it('should return a user by id', async () => {
-      const user = { id: '1', name: 'John' };
-      (service.user as any).mockResolvedValue(user);
-
-      const result = await resolver.findOne('1');
-      expect(result).toEqual(user);
-      expect(service.user).toHaveBeenCalledWith({ id: '1' });
+    it('should throw FORBIDDEN error as direct user lookup is restricted', () => {
+      expect(() => resolver.findOne('1')).toThrow(
+        'Direct user lookup is restricted.',
+      );
     });
   });
 

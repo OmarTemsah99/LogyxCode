@@ -39,7 +39,7 @@ import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
     ThrottlerModule.forRoot([
       {
         ttl: 60000,
-        limit: 20,
+        limit: 100,
       },
     ]),
     GraphQLModule.forRootAsync<ApolloDriverConfig>({

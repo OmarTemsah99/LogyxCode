@@ -65,4 +65,9 @@ export class GetUploadUrlInput {
   @Field(() => UploadContext)
   @IsEnum(UploadContext as object)
   context: UploadContext;
+
+  @Field({ nullable: true })
+  @IsString()
+  @IsOptional()
+  workspaceId?: string;
 }

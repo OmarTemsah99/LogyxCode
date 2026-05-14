@@ -238,6 +238,19 @@ export const auth = betterAuth({
           if (!user?.emailVerified) {
             throw new Error('EMAIL_NOT_VERIFIED');
           }
+
+          // Enforce max 2 owned workspaces
+          if (member.role === 'owner') {
+            const ownedCount = await effectivePrisma.member.count({
+              where: {
+                userId: member.userId,
+                role: 'owner',
+              },
+            });
+            if (ownedCount >= 2) {
+              throw new Error('MAX_WORKSPACES_REACHED');
+            }
+          }
         },
       },
     },

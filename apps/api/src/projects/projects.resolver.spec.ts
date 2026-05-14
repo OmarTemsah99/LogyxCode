@@ -9,6 +9,8 @@ import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { PrismaService } from '../prisma.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
+import { Project } from './entities/project.entity.js';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 describe('ProjectsResolver', () => {
   let resolver: ProjectsResolver;
@@ -38,7 +40,17 @@ describe('ProjectsResolver', () => {
         ProjectsResolver,
         { provide: ProjectsService, useValue: mockProjectsService },
         { provide: DataloaderService, useValue: mockDataloaderService },
-        { provide: PrismaService, useValue: {} },
+        {
+          provide: PrismaService,
+          useValue: {
+            project: {
+              count: jest.fn().mockResolvedValue(0 as never),
+            },
+            member: {
+              findFirst: jest.fn().mockResolvedValue(null as never),
+            },
+          },
+        },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })
@@ -69,7 +81,10 @@ describe('ProjectsResolver', () => {
       };
       (service.createProject as any).mockResolvedValue(created);
 
-      const result = await resolver.createProject(input, session as any);
+      const result = await resolver.createProject(
+        input,
+        session as unknown as UserSession,
+      );
       expect(result).toEqual(created);
       expect(service.createProject).toHaveBeenCalledWith({
         name: 'Proj 1',
@@ -85,7 +100,10 @@ describe('ProjectsResolver', () => {
       const projects = [{ id: 'p1' }];
       (service.projects as any).mockResolvedValue(projects);
 
-      const result = await resolver.findMyProjects('w1', session as any);
+      const result = await resolver.findMyProjects(
+        'w1',
+        session as unknown as UserSession,
+      );
       expect(result).toEqual(projects);
       expect(service.projects).toHaveBeenCalledWith({
         where: { organizationId: 'w1' },
@@ -115,7 +133,7 @@ describe('ProjectsResolver', () => {
 
       const result = await resolver.updateProject(
         { id: 'p1', name: 'New Name' },
-        session as any,
+        session as unknown as UserSession,
       );
       expect(result).toEqual(updated);
       expect(service.updateProject).toHaveBeenCalledWith({
@@ -130,7 +148,10 @@ describe('ProjectsResolver', () => {
       (service.project as any).mockResolvedValue(project);
 
       await expect(
-        resolver.updateProject({ id: 'p1', name: 'New' }, session as any),
+        resolver.updateProject(
+          { id: 'p1', name: 'New' },
+          session as unknown as UserSession,
+        ),
       ).rejects.toThrow('Unauthorized');
     });
   });
@@ -143,7 +164,10 @@ describe('ProjectsResolver', () => {
       const deleted = { id: 'p1', deletedAt: new Date() };
       (service.deleteProject as any).mockResolvedValue(deleted);
 
-      const result = await resolver.removeProject('p1', session as any);
+      const result = await resolver.removeProject(
+        'p1',
+        session as unknown as UserSession,
+      );
       expect(result).toEqual(deleted);
       expect(service.deleteProject).toHaveBeenCalledWith({ id: 'p1' });
     });
@@ -159,9 +183,15 @@ describe('ProjectsResolver', () => {
       });
 
       // Re-initialize resolver to pick up the updated mock
-      resolver = new ProjectsResolver(service, dataloaderService, {} as any);
+      resolver = new ProjectsResolver(service, dataloaderService, {
+        project: {
+          count: jest.fn().mockResolvedValue(0 as never),
+        },
+      } as unknown as PrismaService);
 
-      const result = await resolver.documentCount({ id: 'p1' } as any);
+      const result = await resolver.documentCount({
+        id: 'p1',
+      } as unknown as Project);
       expect(result).toBe(5);
       expect(mockLoad).toHaveBeenCalledWith('p1');
     });

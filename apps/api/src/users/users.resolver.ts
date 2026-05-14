@@ -20,13 +20,17 @@ export class UsersResolver {
   @UseGuards(CustomAuthGuard)
   @Query(() => [User], { name: 'users' })
   findAll() {
-    return this.usersService.users({});
+    throw new GraphQLError('Access to user directory is restricted.', {
+      extensions: { code: 'FORBIDDEN' },
+    });
   }
 
   @UseGuards(CustomAuthGuard)
   @Query(() => User, { name: 'user' })
   findOne(@Args('id', { type: () => ID }) id: string) {
-    return this.usersService.user({ id });
+    throw new GraphQLError('Direct user lookup is restricted.', {
+      extensions: { code: 'FORBIDDEN' },
+    });
   }
 
   @UseGuards(CustomAuthGuard)

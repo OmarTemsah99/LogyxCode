@@ -3,12 +3,14 @@ mutation GetUploadUrl(
   $mimeType: String!
   $size: Int!
   $context: UploadContext!
+  $workspaceId: String
 ) {
   getUploadUrl(
     filename: $filename
     mimeType: $mimeType
     size: $size
     context: $context
+    workspaceId: $workspaceId
   ) {
     uploadUrl
     key

@@ -26,7 +26,7 @@ export async function uploadFile(
   client: ApolloClient,
   file: File,
   context: UploadContext,
-  options?: { documentId?: string; projectId?: string },
+  options?: { documentId?: string; projectId?: string; workspaceId?: string },
 ): Promise<{ url: string; id: string }> {
   // 1. Client-side validation
   if (!ALLOWED.includes(file.type))
@@ -48,6 +48,7 @@ export async function uploadFile(
       mimeType: file.type,
       size: file.size,
       context,
+      workspaceId: options?.workspaceId,
     },
   });
 

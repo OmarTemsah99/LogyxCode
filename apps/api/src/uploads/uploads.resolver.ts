@@ -28,12 +28,14 @@ export class UploadsResolver {
     @Args('mimeType') mimeType: string,
     @Args('size', { type: () => Int }) size: number,
     @Args('context', { type: () => UploadContext }) context: UploadContext,
+    @Args('workspaceId', { nullable: true }) workspaceId?: string,
   ) {
     return this.uploadsService.getPresignedUploadUrl(session.user.id, {
       filename,
       mimeType,
       size,
       context,
+      workspaceId,
     });
   }
 

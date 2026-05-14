@@ -1,4 +1,4 @@
-import { Injectable, NestMiddleware } from '@nestjs/common';
+import { Injectable, NestMiddleware, Logger } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { ApiKeysService } from '../../api-keys/api-keys.service.js';
 
@@ -9,22 +9,23 @@ import { ApiKeysService } from '../../api-keys/api-keys.service.js';
  */
 @Injectable()
 export class ApiKeyMiddleware implements NestMiddleware {
+  private readonly logger = new Logger(ApiKeyMiddleware.name);
+
   constructor(private apiKeysService: ApiKeysService) {}
 
   async use(req: Request, res: Response, next: NextFunction) {
     const authHeader = req.headers.authorization;
-    console.log(
-      `[ApiKeyMiddleware] Incoming Auth Header: ${authHeader?.slice(0, 20)}...`,
-    );
-
     if (authHeader?.startsWith('Bearer lyx_live_')) {
+      this.logger.log(
+        `Incoming Auth Header: ${authHeader.slice(0, 20)}...`,
+      );
       const rawKey = authHeader.slice(7);
 
       try {
         const apiKey = await this.apiKeysService.verifyApiKey(rawKey);
 
         if (apiKey && apiKey.user) {
-          console.log(`[ApiKeyMiddleware] Verified user: ${apiKey.user.email}`);
+          this.logger.log(`Verified user: ${apiKey.user.email}`);
           // Check if key is expired
           if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
             return next(); // Key expired, let standard auth handle it (likely fail)
@@ -54,7 +55,7 @@ export class ApiKeyMiddleware implements NestMiddleware {
           delete req.headers.authorization;
         }
       } catch (error) {
-        console.error('API Key verification failed:', error);
+        this.logger.error('API Key verification failed:', error);
       }
     }
 

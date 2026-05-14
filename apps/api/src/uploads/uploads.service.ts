@@ -49,7 +49,7 @@ export class UploadsService {
   }
 
   async getPresignedUploadUrl(userId: string, input: GetUploadUrlInput) {
-    const { filename, mimeType, size, context } = input;
+    const { filename, mimeType, size, context, workspaceId } = input;
 
     // Validate MIME type and size based on context
     const isImage = ALLOWED_IMAGE.includes(mimeType);
@@ -82,9 +82,33 @@ export class UploadsService {
     } else if (isVideo) {
       if (size > MAX_VIDEO)
         throw new BadRequestException('Video size exceeds 5MB limit');
-    } else {
-      // For any other file types allowed (e.g. DOCUMENT_ATTACHMENT)
-      // We can apply a general limit if needed, or just let it pass
+    }
+
+    // 3. Workspace Storage Quota (50MB)
+    if (workspaceId) {
+      const QUOTA_LIMIT = 50 * 1024 * 1024; // 50MB
+
+      // Aggregate total size of active uploads in this workspace
+      const result = await this.prisma.upload.aggregate({
+        where: {
+          deletedAt: null,
+          OR: [
+            { project: { organizationId: workspaceId } },
+            { document: { project: { organizationId: workspaceId } } },
+            { folder: { project: { organizationId: workspaceId } } },
+          ],
+        },
+        _sum: {
+          size: true,
+        },
+      });
+
+      const currentSize = result._sum.size || 0;
+      if (currentSize + size > QUOTA_LIMIT) {
+        throw new ForbiddenException(
+          `Workspace storage limit reached (50MB). Currently using ${(currentSize / 1024 / 1024).toFixed(2)}MB.`,
+        );
+      }
     }
 
     const bucket = BUCKET_MAP[context];
