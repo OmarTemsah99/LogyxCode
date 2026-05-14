@@ -3,6 +3,8 @@ import { create } from 'zustand';
 interface UIState {
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
+  isShortcutsOpen: boolean;
+  setIsShortcutsOpen: (open: boolean) => void;
 }
 
 /**
@@ -12,4 +14,6 @@ interface UIState {
 export const useUIStore = create<UIState>((set) => ({
   isSearchOpen: false,
   setIsSearchOpen: (open) => set({ isSearchOpen: open }),
+  isShortcutsOpen: false,
+  setIsShortcutsOpen: (open) => set({ isShortcutsOpen: open }),
 }));

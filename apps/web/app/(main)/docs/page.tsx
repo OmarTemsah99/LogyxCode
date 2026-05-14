@@ -87,6 +87,60 @@ const DocsPage = () => {
         ))}
       </div>
 
+      {/* Cheat Sheet Section */}
+      <div className="mt-20">
+        <h2 className="text-3xl font-bold mb-8 text-center">
+          Editor Cheat Sheet
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[
+            {
+              shortcut: '[[',
+              label: 'Internal Link',
+              desc: 'Search and link another document',
+            },
+            {
+              shortcut: '>[!',
+              label: 'Tip Block',
+              desc: 'Create a highlighted callout or tip',
+            },
+            {
+              shortcut: '/',
+              label: 'Slash Menu',
+              desc: 'Browse all available block types',
+            },
+            {
+              shortcut: ':',
+              label: 'Emoji Picker',
+              desc: 'Quickly find and insert emojis',
+            },
+            {
+              shortcut: '###',
+              label: 'Heading 3',
+              desc: 'Markdown-style header formatting',
+            },
+            {
+              shortcut: '```',
+              label: 'Code Block',
+              desc: 'Insert a syntax-highlighted code block',
+            },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="p-6 rounded-xl border border-primary/10 bg-card/30 flex flex-col gap-3"
+            >
+              <code className="text-primary font-mono font-bold bg-primary/10 w-fit px-2 py-1 rounded">
+                {item.shortcut}
+              </code>
+              <div>
+                <p className="font-bold text-sm mb-1">{item.label}</p>
+                <p className="text-xs text-muted-foreground">{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="mt-20 p-8 rounded-2xl bg-primary/5 border border-primary/10 text-center">
         <h2 className="text-2xl font-bold mb-4">
           Can&apos;t find what you&apos;re looking for?

@@ -458,6 +458,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         setIsSearchOpen(true);
       }
 
+      // Ctrl + / for Shortcuts
+      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+        e.preventDefault();
+        const { setIsShortcutsOpen, isShortcutsOpen } = useUIStore.getState();
+        setIsShortcutsOpen(!isShortcutsOpen);
+      }
+
       // Alt + N for New Document
       if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();

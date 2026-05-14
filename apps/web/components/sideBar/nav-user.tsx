@@ -1,25 +1,18 @@
 'use client';
 
+import { signOut } from '@/lib/auth-client';
 import {
-  BadgeCheck,
-  Bell,
-  ChevronsUpDown,
-  CreditCard,
-  LogOut,
-  Loader2,
   AlertTriangle,
-  Settings,
+  ChevronsUpDown,
+  Keyboard,
+  Loader2,
+  LogOut,
+  User,
 } from 'lucide-react';
 import Link from 'next/link';
-import { signOut } from '@/lib/auth-client';
 import { useRouter } from 'next/navigation';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -35,15 +29,21 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
-import { useRef, useState } from 'react';
-import { useApolloClient } from '@apollo/client/react';
-import { ApolloClient } from '@apollo/client';
+import { useSession } from '@/lib/auth-client';
 import { uploadFile } from '@/lib/upload';
 import { UploadContext } from '@/src/gql/graphql';
+import { useUIStore } from '@/store/useUIStore';
+import { ApolloClient } from '@apollo/client';
+import { useApolloClient } from '@apollo/client/react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { VerificationNotice } from '../auth/verification-notice';
-import { useSession } from '@/lib/auth-client';
 
 export function NavUser({
   user,
@@ -196,16 +196,21 @@ export function NavUser({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
-                <Link href="/profile" className="flex w-full items-center gap-2">
-                  <BadgeCheck className="size-4" />
-                  <span>Account</span>
+                <Link
+                  href="/profile"
+                  className="flex w-full items-center gap-2"
+                >
+                  <User className="size-4" />
+                  <span>Profile</span>
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/profile" className="flex w-full items-center gap-2">
-                  <Settings className="size-4" />
-                  <span>Settings</span>
-                </Link>
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => useUIStore.getState().setIsShortcutsOpen(true)}
+              >
+                <Keyboard className="size-4" />
+                <span>Keyboard Shortcuts</span>
+                <DropdownMenuShortcut>⌘/</DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

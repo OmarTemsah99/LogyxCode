@@ -39,6 +39,8 @@ import { VerifiedToast } from '@/components/auth/verified-toast';
 
 import { CookieConsent } from '@/components/cookie-consent';
 
+import { ShortcutsDialog } from '@/components/shortcuts-dialog';
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -64,6 +66,7 @@ export default function RootLayout({
                   </Suspense>
                   <Toaster />
                   <CookieConsent />
+                  <ShortcutsDialog />
                 </TooltipProvider>
               </ThemeProvider>
             </WorkspaceProvider>
