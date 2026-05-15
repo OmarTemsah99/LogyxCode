@@ -107,3 +107,10 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: The Dataloader service frequently overfetches full `User` records (e.g. `include: { user: true }`) for nested relation loaders like `createAssigneesByTicketIdLoader`. This overfetch unnecessarily burdens the database with extracting full user models containing fields the frontend rarely needs (e.g. `emailVerified`, timestamps).
 **Action**: Replaced `include: { user: true }` with nested selects `include: { user: { select: { id: true, name: true, email: true, image: true } } }` for relation loaders that return User data.
+
+## 2025-05-18 — Remove Redundant TooltipProviders
+
+**Type**: bottleneck
+**File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx, apps/web/components/ThoughtsBoard/ThoughtBubbleNode.tsx
+**Learning**: Using `<TooltipProvider>` inside deeply nested components or mapped arrays (like comment lists) creates significant performance bloat. It mounts redundant context providers and sets up global event listeners per item, increasing memory use and slowing down re-renders in the browser.
+**Action**: Use a single `<TooltipProvider>` higher up in the component tree (e.g., in `RootLayout` at `app/layout.tsx`). For isolated child components that need custom delays, override it directly on the `<Tooltip delayDuration={X}>` component rather than wrapping it in a new provider.

@@ -58,7 +58,7 @@ export default function RootLayout({
                 enableSystem
                 disableTransitionOnChange
               >
-                <TooltipProvider>
+                <TooltipProvider delayDuration={300}>
                   <NotificationListener />
                   {children}
                   <Suspense fallback={null}>

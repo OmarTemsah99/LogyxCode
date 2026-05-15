@@ -23,7 +23,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
+
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -161,7 +161,7 @@ export default function ProfilePage() {
       <section className="space-y-6">
         <div className="flex flex-col md:flex-row items-center gap-6 p-6 rounded-2xl bg-card border border-primary/10 shadow-xl backdrop-blur-md">
           <div className="relative group">
-            <TooltipProvider>
+
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div
@@ -188,7 +188,7 @@ export default function ProfilePage() {
                   <p>Change profile picture</p>
                 </TooltipContent>
               </Tooltip>
-            </TooltipProvider>
+
             <input
               type="file"
               ref={fileInputRef}

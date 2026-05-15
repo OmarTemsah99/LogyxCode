@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
+
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -310,7 +310,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
       <div
         className={`flex items-center gap-1.5 px-3 border-b border-[#6155f5]/10 bg-[#6155f5]/5 transition-all duration-500 ease-in-out z-10 overflow-hidden ${isEditing ? 'opacity-100 h-10' : 'opacity-0 h-0'}`}
       >
-        <TooltipProvider delayDuration={300}>
+
           <ToolbarButton
             onClick={() => insertText('**', '**')}
             icon={<Bold className="w-4 h-4" aria-hidden="true" />}
@@ -360,7 +360,7 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </Button>
-        </TooltipProvider>
+
       </div>
 
       {/* Lock Indicator */}

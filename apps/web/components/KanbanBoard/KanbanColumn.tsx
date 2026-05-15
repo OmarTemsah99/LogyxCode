@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
+
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -101,7 +101,7 @@ export const KanbanColumn = memo(
           </h3>
           <div className="flex items-center gap-1">
             {status === TicketStatus.Completed && count > 0 && onClearAll && (
-              <TooltipProvider>
+
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -121,7 +121,7 @@ export const KanbanColumn = memo(
                     <p className="text-[10px]">Clear all completed</p>
                   </TooltipContent>
                 </Tooltip>
-              </TooltipProvider>
+
             )}
             <Button
               variant="ghost"
