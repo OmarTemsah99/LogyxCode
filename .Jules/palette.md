@@ -1,6 +1,8 @@
 # Palette Journal
-## 2025-05-14 — Add loading states and error handling to social auth buttons
+
+## 2024-05-15 — Accessible Icon-Only Edge Buttons in ReactFlow
+
 **Type**: pattern
-**File(s)**: apps/web/components/login-form.tsx, apps/web/components/signup-form.tsx
-**Learning**: Social auth buttons mapping to `signIn.social` do not inherit the default `loading` state from parent form submissions, leading to silent failures or lack of visual feedback when clicked.
-**Action**: Wrap async `signIn.social` calls in an explicit `try/catch` and manage a specific `socialProviderLoading` state. Ensure button shows an `isPending` spinner and the error is surfaced to the UI.
+**File(s)**: apps/web/components/ThoughtsBoard/RedStringEdge.tsx
+**Learning**: Custom interactive components rendered within ReactFlow (like `EdgeLabelRenderer`) often contain icon-only buttons that developers forget to label properly, breaking accessibility. Focus states (`focus-visible:ring-2`) must also be explicitly provided since they are removed from normal document flow.
+**Action**: When inspecting custom nodes or edges in canvas/graph views, prioritize adding `aria-label` and `focus-visible` styles to interactive buttons, and `aria-hidden="true"` to their internal icons.
