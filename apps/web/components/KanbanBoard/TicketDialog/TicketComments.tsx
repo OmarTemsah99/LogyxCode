@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
+
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
@@ -106,7 +106,7 @@ export function TicketComments({
                       {format(new Date(comment.createdAt), 'MMM d, h:mm a')}
                     </span>
                     {currentUserId === comment.author.id && (
-                      <TooltipProvider delayDuration={300}>
+
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
@@ -136,7 +136,7 @@ export function TicketComments({
                             <p>Delete comment</p>
                           </TooltipContent>
                         </Tooltip>
-                      </TooltipProvider>
+
                     )}
                   </div>
                 </div>

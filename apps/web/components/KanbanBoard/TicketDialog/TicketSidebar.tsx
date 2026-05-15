@@ -26,7 +26,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  TooltipProvider,
+
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -392,7 +392,7 @@ export function TicketSidebar({
                     {/* Hover overlay */}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                       <div className="flex gap-1.5">
-                        <TooltipProvider delayDuration={300}>
+
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <a
@@ -412,8 +412,8 @@ export function TicketSidebar({
                               <p>View attachment</p>
                             </TooltipContent>
                           </Tooltip>
-                        </TooltipProvider>
-                        <TooltipProvider delayDuration={300}>
+
+
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <button
@@ -436,7 +436,7 @@ export function TicketSidebar({
                               <p>Remove attachment</p>
                             </TooltipContent>
                           </Tooltip>
-                        </TooltipProvider>
+
                       </div>
                     </div>
                     {/* Filename strip */}
@@ -471,7 +471,7 @@ export function TicketSidebar({
                   </p>
                 </div>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                  <TooltipProvider delayDuration={300}>
+
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <a
@@ -488,8 +488,8 @@ export function TicketSidebar({
                         <p>View attachment</p>
                       </TooltipContent>
                     </Tooltip>
-                  </TooltipProvider>
-                  <TooltipProvider delayDuration={300}>
+
+
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
@@ -512,7 +512,7 @@ export function TicketSidebar({
                         <p>Remove attachment</p>
                       </TooltipContent>
                     </Tooltip>
-                  </TooltipProvider>
+
                 </div>
               </div>
             ))}
@@ -687,7 +687,7 @@ export function TicketSidebar({
                     </span>
                   </button>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                    <TooltipProvider delayDuration={300}>
+
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -702,8 +702,8 @@ export function TicketSidebar({
                           <p>Unlink document</p>
                         </TooltipContent>
                       </Tooltip>
-                    </TooltipProvider>
-                    <TooltipProvider delayDuration={300}>
+
+
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -721,7 +721,7 @@ export function TicketSidebar({
                           <p>Navigate to document</p>
                         </TooltipContent>
                       </Tooltip>
-                    </TooltipProvider>
+
                   </div>
                 </div>
               ))}
@@ -747,7 +747,7 @@ export function TicketSidebar({
                     </span>
                   </button>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                    <TooltipProvider delayDuration={300}>
+
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -762,8 +762,8 @@ export function TicketSidebar({
                           <p>Unlink fokera</p>
                         </TooltipContent>
                       </Tooltip>
-                    </TooltipProvider>
-                    <TooltipProvider delayDuration={300}>
+
+
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -781,7 +781,7 @@ export function TicketSidebar({
                           <p>Navigate to fokera</p>
                         </TooltipContent>
                       </Tooltip>
-                    </TooltipProvider>
+
                   </div>
                 </div>
               ))}

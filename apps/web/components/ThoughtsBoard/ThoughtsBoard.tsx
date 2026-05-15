@@ -97,7 +97,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
+
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -1511,7 +1511,7 @@ const ThoughtsBoardInner = React.memo(
                 position={isNarrow ? 'bottom-center' : 'top-center'}
                 className="thoughts-controls-panel flex gap-2 p-4"
               >
-                <TooltipProvider delayDuration={400}>
+
                   {!isReadOnly && (
                     <>
                       {isNarrow ? (
@@ -1599,7 +1599,7 @@ const ThoughtsBoardInner = React.memo(
                         </DropdownMenu>
                       ) : (
                         <>
-                          <Tooltip>
+                          <Tooltip delayDuration={400}>
                             <TooltipTrigger asChild>
                               <Button
                                 size="sm"
@@ -1620,7 +1620,7 @@ const ThoughtsBoardInner = React.memo(
                             </TooltipContent>
                           </Tooltip>
 
-                          <Tooltip>
+                          <Tooltip delayDuration={400}>
                             <TooltipTrigger asChild>
                               <Button
                                 size="sm"
@@ -1642,7 +1642,7 @@ const ThoughtsBoardInner = React.memo(
                           </Tooltip>
 
                           <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
-                          <Tooltip>
+                          <Tooltip delayDuration={400}>
                             <TooltipTrigger asChild>
                               <Button
                                 size="sm"
@@ -1722,7 +1722,7 @@ const ThoughtsBoardInner = React.memo(
                       )}
                     </>
                   )}
-                </TooltipProvider>
+
 
                 {isReadOnly && (
                   <div className="bg-background/80 backdrop-blur-md px-4 py-2 rounded-full border border-border shadow-xl text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">

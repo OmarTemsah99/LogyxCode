@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
+
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -59,7 +59,7 @@ const ThoughtBubbleNode = ({
           {data.label || 'New Thought Bubble'}
         </span>
         {!data.isReadOnly && (
-          <TooltipProvider delayDuration={300}>
+
             <>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -94,7 +94,7 @@ const ThoughtBubbleNode = ({
                 </TooltipContent>
               </Tooltip>
             </>
-          </TooltipProvider>
+
         )}
       </div>
 
