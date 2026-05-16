@@ -77,3 +77,11 @@
 **Vulnerability**: Unbounded Map growth in memory when short-lived authentication tokens are generated but never used/acknowledged. Malicious users could generate many tokens to cause Out-Of-Memory (OOM) crashes.
 **Learning**: Short-lived, in-memory stores must have active cleanup mechanisms (like `setTimeout`) in addition to passive ones (like expiration checks during retrieval) to prevent exhaustion attacks.
 **Prevention**: Always implement automatic eviction or TTL for in-memory collections that grow based on user input.
+
+## 2026-05-16 — IDOR / Data Leak in myFokeras Endpoint
+
+**Type**: pattern
+**File(s)**: apps/api/src/fokera/fokera.resolver.ts
+**Vulnerability**: The `myFokeras` GraphQL query was missing `WorkspaceGuard` protection. It only used `AuthGuard`, which meant any authenticated user could query fokeras for any arbitrary workspace (organization) by providing its `workspaceId`.
+**Learning**: Similar to the `deletedUploads` and `deletedProjects` issues, general queries that accept a `workspaceId` but fail to enforce `WorkspaceGuard` allow unauthorized access across tenants.
+**Prevention**: Always enforce `WorkspaceGuard` on endpoints that return workspace-scoped data (like `myFokeras`, `deletedProjects`, `deletedUploads`, `deletedDocuments`, etc.) to prevent IDOR and cross-tenant data leakage.
