@@ -114,3 +114,10 @@
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx, apps/web/components/ThoughtsBoard/ThoughtBubbleNode.tsx
 **Learning**: Using `<TooltipProvider>` inside deeply nested components or mapped arrays (like comment lists) creates significant performance bloat. It mounts redundant context providers and sets up global event listeners per item, increasing memory use and slowing down re-renders in the browser.
 **Action**: Use a single `<TooltipProvider>` higher up in the component tree (e.g., in `RootLayout` at `app/layout.tsx`). For isolated child components that need custom delays, override it directly on the `<Tooltip delayDuration={X}>` component rather than wrapping it in a new provider.
+
+## 2025-05-18 — Avoid Overfetching Unselected Child Records During Import
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
+**Learning**: Using `include: { fokeras: true, bubbles: true }` to load a parent board and all its nested models into memory just to filter down to a user-selected subset (`fokeraIds`, `bubbleIds`) causes massive unnecessary database payloads (especially for large fields like `content`).
+**Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch *only* those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.
