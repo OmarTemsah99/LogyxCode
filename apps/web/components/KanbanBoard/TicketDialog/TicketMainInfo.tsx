@@ -16,6 +16,7 @@ import {
   FieldLabel,
   FieldError,
 } from '@/components/ui/field';
+import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import {
   Popover,
@@ -129,7 +130,9 @@ export function TicketMainInfo({
         <div className="flex-1 min-w-0">
           <Field>
             <FieldContent>
+              <Label htmlFor="ticket-title" className="sr-only">Ticket title</Label>
               <Input
+                id="ticket-title"
                 {...register('title')}
                 placeholder="Ticket title…"
                 className="text-xl font-bold bg-transparent border-none shadow-none px-2 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/40"
@@ -160,11 +163,12 @@ export function TicketMainInfo({
               className="h-8 text-xs bg-[#6155f5] hover:bg-[#5048d9] text-white gap-1.5"
             >
               {isSaving ? (
-                <Loader2 className="size-3 animate-spin" />
+                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
               ) : (
-                <Check className="size-3" />
+                <Check className="size-3" aria-hidden="true" />
               )}
-              Update
+              <span aria-hidden="true">{isSaving ? 'Updating…' : 'Update'}</span>
+              <span className="sr-only">{isSaving ? 'Updating ticket…' : 'Update ticket'}</span>
             </Button>
           </div>
         )}
@@ -172,11 +176,12 @@ export function TicketMainInfo({
 
       {/* ── Description ───────────────────────────────────────────── */}
       <Field>
-        <FieldLabel>
+        <FieldLabel htmlFor="ticket-description">
           <SectionLabel icon={AlignLeft} label="Description" />
         </FieldLabel>
         <FieldContent>
           <Textarea
+            id="ticket-description"
             {...register('description')}
             placeholder="Add details, acceptance criteria, steps to reproduce…"
             rows={5}
@@ -483,8 +488,9 @@ export function TicketMainInfo({
             disabled={!titleValue?.trim() || isSaving}
             className="h-9 px-6 bg-[#6155f5] hover:bg-[#5048d9] text-white gap-2"
           >
-            {isSaving && <Loader2 className="size-3.5 animate-spin" />}
-            {isSaving ? 'Creating…' : 'Create Ticket'}
+            {isSaving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+            <span aria-hidden="true">{isSaving ? 'Creating…' : 'Create Ticket'}</span>
+            <span className="sr-only">{isSaving ? 'Creating ticket…' : 'Create Ticket'}</span>
           </Button>
         </div>
       )}
