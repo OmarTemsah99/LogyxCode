@@ -129,9 +129,10 @@ export class ThoughtsBoardService {
     fokeraIds?: string[],
     bubbleIds?: string[],
   ): Promise<ThoughtsBoard> {
+    // PERF: Exclude 'fokeras' and 'bubbles' from this query to avoid overfetching large `content` payloads.
+    // Instead, we fetch bubbles separately to calculate hierarchy, and fetch ONLY the selected Fokeras.
     const personalBoard = await this.prisma.thoughtsBoard.findFirst({
       where: { userId, type: BoardType.PERSONAL },
-      include: { fokeras: true, bubbles: true },
     });
 
     if (!personalBoard) throw new NotFoundException('Personal board not found');
@@ -141,6 +142,59 @@ export class ThoughtsBoardService {
     // SECURITY: Prevent IDOR by ensuring the user has edit permission for the target board's project
     await this.checkEditPermission(targetBoard.id, userId);
 
+    // Fetch all bubbles to calculate hierarchy (bubbles are small)
+    const allBubbles = await this.prisma.thoughtBubble.findMany({
+      where: { thoughtsBoardId: personalBoard.id },
+    });
+
+    // Determine the Fokera IDs to clone BEFORE fetching them
+    let selectedFokeraIdsToFetch = new Set<string>();
+    let selectedBubbleIdsToClone = new Set<string>();
+
+    const hasFilters = (fokeraIds && fokeraIds.length > 0) || (bubbleIds && bubbleIds.length > 0);
+
+    if (hasFilters) {
+      if (fokeraIds?.length) {
+        fokeraIds.forEach((id) => selectedFokeraIdsToFetch.add(id));
+      }
+
+      if (bubbleIds?.length) {
+        bubbleIds.forEach((id) => selectedBubbleIdsToClone.add(id));
+
+        // Recursively find all child bubbles for selected bubbles
+        const getDescendants = (bId: string) => {
+          allBubbles
+            .filter((b) => b.thoughtBubbleId === bId)
+            .forEach((child) => {
+              selectedBubbleIdsToClone.add(child.id);
+              getDescendants(child.id);
+            });
+        };
+        bubbleIds.forEach((id) => getDescendants(id));
+
+        // Fetch just the IDs of fokeras inside the selected bubbles (to avoid fetching content)
+        const childFokeras = await this.prisma.fokera.findMany({
+          where: {
+            thoughtsBoardId: personalBoard.id,
+            thoughtBubbleId: { in: Array.from(selectedBubbleIdsToClone) },
+          },
+          select: { id: true },
+        });
+
+        childFokeras.forEach((f) => selectedFokeraIdsToFetch.add(f.id));
+      }
+    }
+
+    // Now fetch only the required Fokeras with their full content
+    const fokerasToClone = await this.prisma.fokera.findMany({
+      where: {
+        thoughtsBoardId: personalBoard.id,
+        ...(hasFilters
+          ? { id: { in: Array.from(selectedFokeraIdsToFetch) } }
+          : {}),
+      },
+    });
+
     // Deep copy personal board content to target board
     await this.prisma.$transaction(async (tx) => {
       // 1. Create mapping for old IDs to new IDs
@@ -148,36 +202,12 @@ export class ThoughtsBoardService {
       const fokeraMap = new Map<string, string>();
 
       // 2. Filter items to clone
-      let bubblesToClone = personalBoard.bubbles as ThoughtBubble[];
-      let fokerasToClone = personalBoard.fokeras;
-
-      if (fokeraIds?.length || bubbleIds?.length) {
-        const selectedFokeraIds = new Set(fokeraIds || []);
-        const selectedBubbleIds = new Set(bubbleIds || []);
-
-        // Recursively find all child bubbles and fokeras for selected bubbles
-        const getDescendants = (bId: string) => {
-          personalBoard.bubbles
-            .filter((b) => b.thoughtBubbleId === bId)
-            .forEach((child) => {
-              selectedBubbleIds.add(child.id);
-              getDescendants(child.id);
-            });
-        };
-        bubbleIds?.forEach((id) => getDescendants(id));
-
-        bubblesToClone = personalBoard.bubbles.filter((b) =>
-          selectedBubbleIds.has(b.id),
-        );
-        fokerasToClone = personalBoard.fokeras.filter(
-          (f) =>
-            selectedFokeraIds.has(f.id) ||
-            (f.thoughtBubbleId && selectedBubbleIds.has(f.thoughtBubbleId)),
-        );
-      }
+      let bubblesToClone = hasFilters
+          ? (allBubbles || []).filter((b) => selectedBubbleIdsToClone.has(b.id))
+          : (allBubbles || []);
 
       const clonedBubbleIds = bubblesToClone.map((b) => b.id);
-      const clonedFokeraIds = fokerasToClone.map((f) => f.id);
+      const clonedFokeraIds = (fokerasToClone || []).map((f) => f.id);
 
       // 3. Fetch current strings from target board to merge
       const currentTargetBoard = await tx.thoughtsBoard.findUnique({
@@ -217,7 +247,7 @@ export class ThoughtsBoardService {
       }
 
       // 5. Clone Fokeras
-      const newFokerasData = fokerasToClone.map((fokera) => {
+      const newFokerasData = (fokerasToClone || []).map((fokera) => {
         const newId = createId();
         fokeraMap.set(fokera.id as string, newId);
 
