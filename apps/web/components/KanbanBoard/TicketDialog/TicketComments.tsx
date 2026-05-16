@@ -11,6 +11,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 import { MessageSquare, Loader2 } from 'lucide-react';
@@ -151,7 +152,9 @@ export function TicketComments({
 
       {/* Add comment */}
       <div className="space-y-2">
+        <Label htmlFor="comment-input" className="sr-only">Add comment</Label>
         <Textarea
+          id="comment-input"
           placeholder="Add a comment… (⌘↵ to post)"
           value={commentText}
           onChange={(e) => setCommentText(e.target.value)}

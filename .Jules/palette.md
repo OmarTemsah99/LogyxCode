@@ -6,3 +6,10 @@
 **File(s)**: apps/web/components/ThoughtsBoard/RedStringEdge.tsx
 **Learning**: Custom interactive components rendered within ReactFlow (like `EdgeLabelRenderer`) often contain icon-only buttons that developers forget to label properly, breaking accessibility. Focus states (`focus-visible:ring-2`) must also be explicitly provided since they are removed from normal document flow.
 **Action**: When inspecting custom nodes or edges in canvas/graph views, prioritize adding `aria-label` and `focus-visible` styles to interactive buttons, and `aria-hidden="true"` to their internal icons.
+
+## 2024-05-16 — Semantic Labels for Form Inputs and Accessible Async Button States
+
+**Type**: pattern
+**File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx
+**Learning**: Form inputs inside dynamic dialogs (like Ticket Dialogs) frequently miss explicit, visually-hidden `Label` associations (via `htmlFor` and `id`), making them completely inaccessible to screen readers. Furthermore, async buttons must use `aria-hidden="true"` on loading spinners and provide `sr-only` text (e.g., "Updating ticket...") so screen readers announce the state transition, not just the static text.
+**Action**: When implementing or fixing dialog forms, always verify `Input` and `Textarea` have associated `Label` components, even if visually hidden. Ensure async buttons provide `sr-only` alternative text during loading states.
