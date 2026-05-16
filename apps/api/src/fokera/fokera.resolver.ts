@@ -20,6 +20,7 @@ import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.
 import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
 import { PrismaService } from '../prisma.service.js';
 import { GraphQLJSON } from 'graphql-type-json';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
 @Resolver(() => Fokera)
 export class FokeraResolver {
@@ -28,7 +29,7 @@ export class FokeraResolver {
     private readonly prisma: PrismaService,
   ) {}
 
-  @UseGuards(CustomAuthGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Query(() => [Fokera], { name: 'myFokeras' })
   findMyFokeras(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
