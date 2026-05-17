@@ -13,3 +13,9 @@
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx
 **Learning**: Form inputs inside dynamic dialogs (like Ticket Dialogs) frequently miss explicit, visually-hidden `Label` associations (via `htmlFor` and `id`), making them completely inaccessible to screen readers. Furthermore, async buttons must use `aria-hidden="true"` on loading spinners and provide `sr-only` text (e.g., "Updating ticket...") so screen readers announce the state transition, not just the static text.
 **Action**: When implementing or fixing dialog forms, always verify `Input` and `Textarea` have associated `Label` components, even if visually hidden. Ensure async buttons provide `sr-only` alternative text during loading states.
+## 2026-05-17 — Add aria-hidden to decorative icons
+
+**Type**: pattern
+**File(s)**: apps/web/components/file-search-dialog.tsx
+**Learning**: Icons that are purely decorative and visually paired with text (like file type icons next to a file name) should have `aria-hidden="true"` to prevent screen readers from redundantly announcing the graphic.
+**Action**: Always check if an icon conveys unique information; if the adjacent text already describes it, hide the icon from assistive technologies using `aria-hidden="true"`.
