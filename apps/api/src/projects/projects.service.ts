@@ -106,8 +106,22 @@ export class ProjectsService {
         deletedAt: { not: null, gte: cutoff },
       },
       orderBy: { deletedAt: 'desc' },
-      include: { author: true },
+      // PERF: Avoid fetching the full User model
+      select: {
+        id: true,
+        name: true,
+        authorId: true,
+        organizationId: true,
+        createdAt: true,
+        updatedAt: true,
+        deletedAt: true,
+        position: true,
+        author: {
+          select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true },
+        },
+      },
     });
+    return projects as Project[];
   }
 
   // Purge documents older than 7 days (call from a cron job)

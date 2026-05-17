@@ -141,7 +141,19 @@ describe('ProjectsService', () => {
           deletedAt: { not: null, gte: expect.any(Date) },
         },
         orderBy: { deletedAt: 'desc' },
-        include: { author: true },
+        select: {
+          id: true,
+          name: true,
+          authorId: true,
+          organizationId: true,
+          createdAt: true,
+          updatedAt: true,
+          deletedAt: true,
+          position: true,
+          author: {
+            select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true },
+          },
+        },
       });
     });
   });

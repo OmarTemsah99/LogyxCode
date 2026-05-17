@@ -85,14 +85,28 @@ export class FoldersService {
   // Fetch soft-deleted folders scoped to a workspace
   async deletedFolders(organizationId: string): Promise<Folder[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    return this.prisma.folder.findMany({
+    const folders = await this.prisma.folder.findMany({
       where: {
         project: { organizationId },
         deletedAt: { not: null, gte: cutoff },
       },
       orderBy: { deletedAt: 'desc' },
-      include: { author: true },
+      // PERF: Avoid fetching the full User model
+      select: {
+        id: true,
+        name: true,
+        authorId: true,
+        projectId: true,
+        parentId: true,
+        createdAt: true,
+        updatedAt: true,
+        deletedAt: true,
+        author: {
+          select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true },
+        },
+      },
     });
+    return folders as Folder[];
   }
 
   // Purge documents older than 7 days (call from a cron job)

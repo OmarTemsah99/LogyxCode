@@ -121,3 +121,9 @@
 **File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
 **Learning**: Using `include: { fokeras: true, bubbles: true }` to load a parent board and all its nested models into memory just to filter down to a user-selected subset (`fokeraIds`, `bubbleIds`) causes massive unnecessary database payloads (especially for large fields like `content`).
 **Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch *only* those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.
+## 2026-05-17 — Optimize deleted folders and projects queries
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/folders/folders.service.ts, apps/api/src/projects/projects.service.ts
+**Learning**: Using a full `include: { author: true }` in Prisma queries (such as for fetching deleted records) pulls down unneeded fields (like password hashes or internal timestamps if present on the User model) when only a few fields (e.g. `id`, `name`, `email`, `image`) are required for the UI. It can also cause TypeScript issues if a top-level `select` is used instead of a nested `select` within `include`.
+**Action**: When optimizing Prisma relation queries to prevent overfetching, use a nested `select` within an `include` (e.g., `include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } }`) rather than replacing the `include` with a top-level `select`. This automatically preserves all parent model scalar fields and prevents type-safety errors and casting requirements.
