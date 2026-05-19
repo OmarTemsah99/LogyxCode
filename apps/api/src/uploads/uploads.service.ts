@@ -373,7 +373,8 @@ export class UploadsService {
         ],
       },
       orderBy: { deletedAt: 'desc' },
-      include: { user: true },
+      // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
+      include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
     });
   }
 
