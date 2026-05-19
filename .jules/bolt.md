@@ -121,3 +121,10 @@
 **File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
 **Learning**: Using `include: { fokeras: true, bubbles: true }` to load a parent board and all its nested models into memory just to filter down to a user-selected subset (`fokeraIds`, `bubbleIds`) causes massive unnecessary database payloads (especially for large fields like `content`).
 **Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch *only* those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.
+
+## $(date +%Y-%m-%d) — Optimize Author Overfetching in DocumentsService
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/documents/documents.service.ts
+**Learning**: Using `include: { author: true }` in Prisma queries within `DocumentsService` causes the database to overfetch the entire `User` object, including potentially sensitive or unnecessary fields, which inflates the database payload and memory usage across several document operations (create, update, fetch links).
+**Action**: Consistently replace `include: { author: true }` with a nested `select` pattern (e.g., `include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } }`). This preserves type safety while significantly reducing the payload size.

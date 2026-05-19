@@ -43,7 +43,7 @@ export class DocumentsService {
         ...(includeDeleted ? {} : { deletedAt: null }),
       },
       include: {
-        author: true,
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
       },
     });
   }
@@ -81,7 +81,7 @@ export class DocumentsService {
         updatedBy: true,
         deletedAt: true,
         version: true,
-        author: true,
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
       },
     });
 
@@ -130,7 +130,7 @@ export class DocumentsService {
         name,
       },
       include: {
-        author: true,
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
       },
     });
 
@@ -192,7 +192,7 @@ export class DocumentsService {
           // We still need the full document shape (with author) for callers.
           return this.prisma.document.findFirst({
             where: { ...where, deletedAt: null },
-            include: { author: true },
+            include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
           }) as Promise<Document>;
         }
       }
@@ -202,7 +202,7 @@ export class DocumentsService {
       data,
       where,
       include: {
-        author: true,
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
       },
     });
 
@@ -355,7 +355,7 @@ export class DocumentsService {
           version: dbDoc.version + 1,
           updatedBy: userId,
         },
-        include: { author: true },
+        include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
       });
     });
 
@@ -456,7 +456,7 @@ export class DocumentsService {
         updatedBy: true,
         deletedAt: true,
         version: true,
-        author: true,
+        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
       },
     });
 
@@ -594,7 +594,7 @@ export class DocumentsService {
             updatedBy: true,
             deletedAt: true,
             version: true,
-            author: true,
+            author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
           },
         },
       },
@@ -623,7 +623,7 @@ export class DocumentsService {
             updatedBy: true,
             deletedAt: true,
             version: true,
-            author: true,
+            author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
           },
         },
       },
@@ -661,7 +661,7 @@ export class DocumentsService {
   async publicDocument(shareToken: string): Promise<Document | null> {
     return this.prisma.document.findFirst({
       where: { shareToken, isPublic: true, deletedAt: null },
-      include: { author: true },
+      include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
     });
   }
 

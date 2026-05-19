@@ -1,18 +1,11 @@
-1. **Identify the optimization target:** The `documentCount` field on the `Project` type in `apps/api/src/projects/projects.resolver.ts` uses `this.projectsService.countDocuments(project.id)`, which causes an N+1 query problem when fetching a list of projects (`findMyProjects`).
-2. **Implement DataLoader for documentCount:**
-   - Update `DataloaderService` in `apps/api/src/dataloader/dataloader.service.ts` to add a new loader `createDocumentCountByProjectIdLoader`.
-   - This loader will fetch the counts for multiple project IDs using Prisma's `groupBy` or by querying the `Document` model and mapping the results to the respective project IDs to achieve O(1) query performance instead of O(N).
-3. **Update `ProjectsResolver`:**
-   - Inject `DataloaderService` into `ProjectsResolver`.
-   - Update the `@ResolveField(() => Int) async documentCount` method to use the new dataloader instead of calling `this.projectsService.countDocuments`.
-4. **Update `ProjectsModule`:**
-   - Import `DataloaderModule` in `ProjectsModule` so that `DataloaderService` can be injected.
-5. **Run tests & verification:**
-   - Run API tests: `cd apps/api && pnpm test`
-   - Run Web types & lint: `cd apps/web && pnpm lint && pnpm check-types`
-   - Verify monorepo build: `pnpm build`
-6. **Pre-commit step:**
-   - Complete pre-commit steps to ensure proper testing, verification, review, and reflection are done.
-7. **Submit the PR:**
-   - Title: `⚡ Bolt: Replace N+1 query for project documentCount with DataLoader`
-   - Description includes What, Why, Impact (reduces DB queries when fetching project list from O(N) to O(1)), and Measurement.
+1. **Identify the optimization target:** The `DocumentsService` in `apps/api/src/documents/documents.service.ts` frequently overfetches the full `User` object for the `author` relation via `include: { author: true }`. This happens in `document`, `createDocument`, `updateDocument`, `syncDocumentBlocks`, `getDocumentBacklinks`, `getDocumentOutgoingLinks`, and `publicDocument`.
+2. **Implement the optimization:** I will replace `include: { author: true }` with a nested `select` statement that retrieves only the necessary User fields (e.g., `id`, `name`, `email`, `image`, `emailVerified`, `createdAt`, `updatedAt`). This matches the existing optimization pattern used in the Kanban and Organization services, preventing the database from fetching unused or sensitive User fields and reducing the payload size.
+   - Example replacement:
+     ```typescript
+     include: {
+       author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } }
+     }
+     ```
+3. **Verify the change:** Run backend tests and type-checks to ensure the change does not introduce any regressions.
+4. **Complete pre-commit steps:** Complete pre-commit steps to ensure proper testing, verification, review, and reflection are done.
+5. **Submit the PR:** Create a PR with the title `⚡ Bolt: Optimize author relations in DocumentsService to prevent User overfetching`.
