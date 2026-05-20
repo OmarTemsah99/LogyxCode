@@ -129,7 +129,8 @@ export const KanbanTicketCard = React.memo(
                     }
                     className="text-[11px] px-1.5 py-0 gap-1"
                   >
-                    <Calendar className="size-2.5" />
+                    <Calendar className="size-2.5" aria-hidden="true" />
+                    <span className="sr-only">Due:</span>
                     {formatDueDate(ticket.dueDate)}
                   </Badge>
                 )
@@ -143,7 +144,8 @@ export const KanbanTicketCard = React.memo(
                       variant="ghost"
                       className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
                     >
-                      <MessageSquare className="size-3" />
+                      <MessageSquare className="size-3" aria-hidden="true" />
+                      <span className="sr-only">Comments:</span>
                       {ticket.commentCount}
                     </Badge>
                   )}
@@ -152,7 +154,8 @@ export const KanbanTicketCard = React.memo(
                       variant="ghost"
                       className="text-muted-foreground px-1.5 py-0 text-[11px] gap-1"
                     >
-                      <Paperclip className="size-3" />
+                      <Paperclip className="size-3" aria-hidden="true" />
+                      <span className="sr-only">Attachments:</span>
                       {ticket.attachmentCount}
                     </Badge>
                   )}
