@@ -19,3 +19,10 @@
 **File(s)**: apps/web/components/file-search-dialog.tsx
 **Learning**: Icons that are purely decorative and visually paired with text (like file type icons next to a file name) should have `aria-hidden="true"` to prevent screen readers from redundantly announcing the graphic.
 **Action**: Always check if an icon conveys unique information; if the adjacent text already describes it, hide the icon from assistive technologies using `aria-hidden="true"`.
+
+## 2024-05-18 — Semantic screen reader context for numeric badges
+
+**Type**: pattern
+**File(s)**: apps/web/components/KanbanBoard/KanbanTicketCard.tsx
+**Learning**: Numbers adjacent to decorative icons (like a paperclip followed by "3" for attachments) are confusing for screen reader users because the icon is often not read, or read literally, leaving the number without context.
+**Action**: Add `aria-hidden="true"` to purely decorative icons, and explicitly provide visually hidden semantic context for the adjacent data using a `<span className="sr-only">` element (e.g. `<span className="sr-only">Attachments:</span> 3`).
