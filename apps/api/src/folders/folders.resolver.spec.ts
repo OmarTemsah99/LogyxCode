@@ -58,10 +58,16 @@ describe('FoldersResolver', () => {
   });
 
   describe('createFolder', () => {
-    it('should create a folder', async () => {
+    it('should create a folder if user is a member of the project workspace', async () => {
       const input = { name: 'Folder 1', projectId: 'p1' };
       const session = { user: { id: 'u1' } };
       const created = { id: 'f1', ...input, authorId: 'u1' };
+
+      (prisma.project.findUnique as any).mockResolvedValue({
+        id: 'p1',
+        organizationId: 'o1',
+      });
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
       (service.createFolder as any).mockResolvedValue(created);
 
       const result = await resolver.createFolder(
@@ -69,10 +75,48 @@ describe('FoldersResolver', () => {
         session as UserSession,
       );
       expect(result).toEqual(created);
+      expect(prisma.project.findUnique).toHaveBeenCalledWith({
+        where: { id: 'p1' },
+      });
+      expect(prisma.member.findFirst).toHaveBeenCalledWith({
+        where: { organizationId: 'o1', userId: 'u1' },
+      });
       expect(service.createFolder).toHaveBeenCalledWith({
         ...input,
         authorId: 'u1',
       });
+    });
+
+    it('should throw an error if the project is not found', async () => {
+      const input = { name: 'Folder 1', projectId: 'p1' };
+      const session = { user: { id: 'u1' } };
+
+      (prisma.project.findUnique as any).mockResolvedValue(null);
+
+      await expect(
+        resolver.createFolder(
+          input as CreateFolderInput,
+          session as UserSession,
+        ),
+      ).rejects.toThrow('Project not found');
+    });
+
+    it('should throw an error if user is not a member of the workspace', async () => {
+      const input = { name: 'Folder 1', projectId: 'p1' };
+      const session = { user: { id: 'u1' } };
+
+      (prisma.project.findUnique as any).mockResolvedValue({
+        id: 'p1',
+        organizationId: 'o1',
+      });
+      (prisma.member.findFirst as any).mockResolvedValue(null);
+
+      await expect(
+        resolver.createFolder(
+          input as CreateFolderInput,
+          session as UserSession,
+        ),
+      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
     });
   });
 

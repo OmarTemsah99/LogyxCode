@@ -11,6 +11,18 @@ import { MailService } from '../mail/mail.service.js';
 
 dotenv.config();
 
+if (!process.env.BETTER_AUTH_SECRET) {
+  throw new Error(
+    'Configuration Error: BETTER_AUTH_SECRET environment variable is not defined',
+  );
+}
+
+if (!process.env.BETTER_AUTH_URL) {
+  throw new Error(
+    'Configuration Error: BETTER_AUTH_URL environment variable is not defined',
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Prisma singleton for Better Auth
 // ---------------------------------------------------------------------------
@@ -144,7 +156,7 @@ export const auth = betterAuth({
     // This is required when frontend and backend are on different domains
     // (e.g. localhost frontend + Render backend, or preview domains)
     // and third-party cookies are blocked by the browser.
-    skipStateCookieCheck: true,
+    skipStateCookieCheck: false,
   },
 
   socialProviders: {
@@ -160,8 +172,8 @@ export const auth = betterAuth({
     // sends them on cross-origin requests.
     useSecureCookies: isProd,
     defaultCookieAttributes: {
-      sameSite: 'none',
-      secure: true,
+      sameSite: isProd ? 'none' : 'lax',
+      secure: isProd,
     },
   },
 

@@ -78,6 +78,15 @@ import {
   type RequestContext,
 } from './lib/auth.js';
 
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      verifiedToken?: VerifiedToken;
+    }
+  }
+}
+
 dotenv.config();
 
 // ---------------------------------------------------------------------------
@@ -332,6 +341,39 @@ if (process.argv.includes('--stdio')) {
   app.use(limiter);
   app.use(express.json());
 
+  const authMiddleware: express.RequestHandler = async (req, res, next) => {
+    const authHeader =
+      req.headers['authorization'] || req.headers['Authorization'];
+    try {
+      if (!authHeader) {
+        res.status(401).json({
+          jsonrpc: '2.0',
+          error: {
+            code: -32099,
+            message: 'Unauthorized: Missing Authorization header',
+          },
+          id: null,
+        });
+        return;
+      }
+      const verifiedToken = await verifyBearerToken(authHeader as string);
+      req.verifiedToken = verifiedToken;
+      next();
+    } catch (error: unknown) {
+      console.error(
+        `[${new Date().toISOString()}] [AUTH] Middleware authentication failed:`,
+        error,
+      );
+      res.status(401).json({
+        jsonrpc: '2.0',
+        error: { code: -32099, message: 'Unauthorized: Invalid token' },
+        id: null,
+      });
+    }
+  };
+
+  app.use('/mcp', authMiddleware);
+
   // Structured HTTP Request Logger
   app.use((req, res, next) => {
     const start = Date.now();
@@ -421,20 +463,13 @@ if (process.argv.includes('--stdio')) {
       let sessionAuth: { token: VerifiedToken; header: string } | undefined;
       const authHeader =
         req.headers['authorization'] || req.headers['Authorization'];
+      const verifiedToken = req.verifiedToken;
 
-      if (authHeader) {
-        try {
-          const verifiedToken = await verifyBearerToken(authHeader as string);
-          sessionAuth = { token: verifiedToken, header: authHeader as string };
-          console.error(
-            `[${new Date().toISOString()}] [AUTH] Authenticated user: ${verifiedToken.userId}`,
-          );
-        } catch (e: unknown) {
-          console.error(
-            `[${new Date().toISOString()}] [AUTH] Session auth failed:`,
-            e,
-          );
-        }
+      if (verifiedToken && authHeader) {
+        sessionAuth = { token: verifiedToken, header: authHeader as string };
+        console.error(
+          `[${new Date().toISOString()}] [AUTH] Authenticated user: ${verifiedToken.userId}`,
+        );
       }
 
       const server = createMcpServer(sessionAuth);

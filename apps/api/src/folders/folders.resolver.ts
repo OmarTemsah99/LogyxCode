@@ -21,10 +21,34 @@ export class FoldersResolver {
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)
-  createFolder(
+  async createFolder(
     @Args('createFolderInput') createFolderInput: CreateFolderInput,
     @Session() session: UserSession,
   ) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: createFolderInput.projectId },
+    });
+
+    if (!project) {
+      throw new GraphQLError('Project not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
     return this.foldersService.createFolder({
       ...createFolderInput,
       authorId: session.user.id,

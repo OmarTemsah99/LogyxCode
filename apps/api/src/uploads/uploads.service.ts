@@ -13,6 +13,7 @@ import {
   CreateUploadInput,
   GetUploadUrlInput,
 } from './dto/create-upload.input.js';
+import { verifyFileSignature } from './file-signature.js';
 
 const ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const ALLOWED_VIDEO = ['video/mp4', 'video/webm', 'video/ogg'];
@@ -202,6 +203,36 @@ export class UploadsService {
     }
 
     const bucket = BUCKET_MAP[context];
+    if (!bucket) {
+      throw new BadRequestException('Invalid upload context');
+    }
+
+    const { data: fileData, error: downloadError } = await this.supabase.storage
+      .from(bucket)
+      .download(key);
+
+    if (downloadError || !fileData) {
+      throw new BadRequestException(
+        `Failed to verify uploaded file: ${downloadError?.message || 'No file data received'}`,
+      );
+    }
+
+    let buffer: Buffer;
+    try {
+      const arrayBuffer = await fileData.arrayBuffer();
+      buffer = Buffer.from(arrayBuffer);
+    } catch {
+      await this.supabase.storage.from(bucket).remove([key]);
+      throw new BadRequestException('Failed to process file data');
+    }
+
+    if (!verifyFileSignature(buffer, mimeType)) {
+      await this.supabase.storage.from(bucket).remove([key]);
+      throw new BadRequestException(
+        'File validation failed: Content does not match the declared MIME type or contains unsafe content',
+      );
+    }
+
     const { data: publicData } = this.supabase.storage
       .from(bucket)
       .getPublicUrl(key);
@@ -412,7 +443,19 @@ export class UploadsService {
       },
       orderBy: { deletedAt: 'desc' },
       // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-      include: { user: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
     });
   }
 

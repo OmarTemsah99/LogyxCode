@@ -48,6 +48,14 @@ describe('UploadsService', () => {
         createSignedUploadUrl: jest.fn(),
         remove: jest.fn(),
         getPublicUrl: jest.fn(),
+        download: (jest.fn() as any).mockResolvedValue({
+          data: {
+            arrayBuffer: (jest.fn() as any).mockResolvedValue(
+              Buffer.from([0xff, 0xd8, 0xff]),
+            ),
+          },
+          error: null,
+        }),
       },
     };
     (service as any).supabase = supabaseMock;
@@ -351,6 +359,97 @@ describe('UploadsService', () => {
             projectId: 'p1',
           }),
         ).rejects.toThrow('Project not found');
+      });
+    });
+
+    describe('signature and magic bytes validation', () => {
+      it('should succeed with valid PNG signature', async () => {
+        (supabaseMock.storage.from().download as any).mockResolvedValue({
+          data: {
+            arrayBuffer: (jest.fn() as any).mockResolvedValue(
+              Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+            ),
+          },
+          error: null,
+        });
+        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
+          data: { publicUrl: 'http://public-url' },
+        });
+
+        const result = await service.confirmUpload('user1', {
+          key: 'user1/test.png',
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'test.png',
+          mimeType: 'image/png',
+          size: 100,
+        });
+        expect(result.id).toBe('u1');
+      });
+
+      it('should throw BadRequestException if JPEG magic bytes are invalid', async () => {
+        (supabaseMock.storage.from().download as any).mockResolvedValue({
+          data: {
+            arrayBuffer: (jest.fn() as any).mockResolvedValue(
+              Buffer.from([0x00, 0x00, 0x00]),
+            ),
+          },
+          error: null,
+        });
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+          }),
+        ).rejects.toThrow(BadRequestException);
+        expect(supabaseMock.storage.from().remove).toHaveBeenCalledWith([
+          'user1/test.jpg',
+        ]);
+      });
+
+      it('should throw BadRequestException if text file contains html/script tags', async () => {
+        (supabaseMock.storage.from().download as any).mockResolvedValue({
+          data: {
+            arrayBuffer: (jest.fn() as any).mockResolvedValue(
+              Buffer.from('<script>alert(1)</script>'),
+            ),
+          },
+          error: null,
+        });
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.txt',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.txt',
+            mimeType: 'text/plain',
+            size: 100,
+          }),
+        ).rejects.toThrow(BadRequestException);
+        expect(supabaseMock.storage.from().remove).toHaveBeenCalledWith([
+          'user1/test.txt',
+        ]);
+      });
+
+      it('should throw BadRequestException if download from storage fails', async () => {
+        (supabaseMock.storage.from().download as any).mockResolvedValue({
+          data: null,
+          error: new Error('Storage error'),
+        });
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+          }),
+        ).rejects.toThrow(BadRequestException);
       });
     });
   });

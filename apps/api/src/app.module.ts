@@ -58,6 +58,42 @@ import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
           process.env.NODE_ENV === 'production'
             ? []
             : [ApolloServerPluginLandingPageLocalDefault()],
+        formatError: (error: any) => {
+          if (process.env.NODE_ENV === 'production') {
+            if (error.extensions) {
+              delete error.extensions.stackTrace;
+              delete error.extensions.exception;
+            }
+
+            const originalError =
+              error.extensions?.originalError || error.originalError;
+            const errorMessage = error.message || '';
+            const originalMessage = originalError?.message || '';
+            const errorName = originalError?.name || '';
+
+            const isPrismaOrDb =
+              errorMessage.toLowerCase().includes('prisma') ||
+              errorMessage.toLowerCase().includes('sql') ||
+              errorMessage.toLowerCase().includes('database') ||
+              originalMessage.toLowerCase().includes('prisma') ||
+              originalMessage.toLowerCase().includes('sql') ||
+              originalMessage.toLowerCase().includes('database') ||
+              errorName.toLowerCase().includes('prisma');
+
+            if (isPrismaOrDb) {
+              console.error('[DATABASE ERROR]:', originalError || error);
+              return {
+                ...error,
+                message: 'Internal Server Error',
+                extensions: {
+                  ...error.extensions,
+                  code: 'INTERNAL_SERVER_ERROR',
+                },
+              };
+            }
+          }
+          return error;
+        },
         context: ({ req, res, extra, connectionParams }) => {
           if (extra) {
             return { req: extra.request, res, connectionParams };
