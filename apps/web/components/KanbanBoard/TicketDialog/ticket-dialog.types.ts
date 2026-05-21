@@ -81,11 +81,11 @@ export interface TicketDialogProps {
   onSaved?: () => void;
   /** Mutation handler for creating a ticket. */
   onCreate: (
-    data: Omit<TicketDialogValues, 'dueDate'> & { dueDate?: Date },
+    data: Omit<TicketDialogValues, 'dueDate'> & { dueDate?: Date | null },
   ) => Promise<void>;
   /** Mutation handler for updating a ticket. */
   onUpdate: (
-    data: Omit<TicketDialogValues, 'dueDate'> & { dueDate?: Date; id: string },
+    data: Omit<TicketDialogValues, 'dueDate'> & { dueDate?: Date | null; id: string },
   ) => Promise<void>;
 }
 

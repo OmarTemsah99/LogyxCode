@@ -45,5 +45,5 @@ export class CreateTicketInput {
   @Field(() => Date, { nullable: true })
   @IsDate()
   @IsOptional()
-  dueDate?: Date;
+  dueDate?: Date | null;
 }
