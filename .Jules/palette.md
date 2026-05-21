@@ -20,6 +20,12 @@
 **Learning**: Icons that are purely decorative and visually paired with text (like file type icons next to a file name) should have `aria-hidden="true"` to prevent screen readers from redundantly announcing the graphic.
 **Action**: Always check if an icon conveys unique information; if the adjacent text already describes it, hide the icon from assistive technologies using `aria-hidden="true"`.
 
+## 2024-05-18 — Avoid Redundant aria-hidden on Visible Text
+
+**Type**: pattern
+**File(s)**: apps/web/components/ThoughtsBoard/ConfirmationDialog.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketComments.tsx
+**Learning**: Do not wrap visible button text in `<span aria-hidden="true">` alongside a redundant `<span className="sr-only">` element. This is an anti-pattern. Plain text nodes inside buttons are already perfectly accessible and announced by screen readers out of the box. Only use `aria-hidden="true"` on decorative elements like loading spinners.
+**Action**: When making async buttons accessible, only hide the loading spinner itself via `aria-hidden="true"`. Leave normal visible text alone, avoiding redundant screen-reader-only labels if the visible text already communicates the state.
 ## 2024-05-18 — Semantic screen reader context for numeric badges
 
 **Type**: pattern
