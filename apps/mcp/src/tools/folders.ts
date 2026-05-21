@@ -98,3 +98,104 @@ export const createFolderTool = {
     };
   },
 };
+
+export const renameFolderTool = {
+  name: 'rename_folder',
+  description: 'Rename an existing folder',
+  inputSchema: {
+    id: z.string().describe('The ID of the folder to rename'),
+    name: z.string().describe('The new name for the folder'),
+  },
+  handler: async (
+    args: { id: string; name: string },
+    extra: RequestContext,
+  ) => {
+    const query = `
+      mutation RenameFolder($input: RenameFolderInput!) {
+        renameFolder(renameFolderInput: $input) {
+          id
+          name
+          updatedAt
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      renameFolder: { id: string; name: string; updatedAt: string };
+    }>(query, { input: { id: args.id, name: args.name } }, extra);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Folder renamed successfully:\n${JSON.stringify(data.renameFolder, null, 2)}`,
+        },
+      ],
+    };
+  },
+};
+
+export const deleteFolderTool = {
+  name: 'delete_folder',
+  description: 'Delete (soft delete) a folder — it can be restored from trash',
+  inputSchema: {
+    id: z.string().describe('The ID of the folder to delete'),
+  },
+  handler: async (args: { id: string }, extra: RequestContext) => {
+    const query = `
+      mutation DeleteFolder($id: String!) {
+        removeFolder(id: $id) {
+          id
+          name
+          deletedAt
+        }
+      }
+    `;
+
+    await gqlRequest(query, { id: args.id }, extra);
+
+    return {
+      content: [{ type: 'text', text: 'Folder deleted successfully.' }],
+    };
+  },
+};
+
+export const moveFolderTool = {
+  name: 'move_folder',
+  description:
+    'Move a folder to a different parent folder. Set parentId to null to move to the project root.',
+  inputSchema: {
+    id: z.string().describe('The ID of the folder to move'),
+    parentId: z
+      .string()
+      .nullable()
+      .describe('The ID of the new parent folder, or null for project root'),
+  },
+  handler: async (
+    args: { id: string; parentId: string | null },
+    extra: RequestContext,
+  ) => {
+    const query = `
+      mutation MoveFolder($id: String!, $parentId: String) {
+        moveFolder(id: $id, parentId: $parentId) {
+          id
+          name
+          parentId
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      moveFolder: { id: string; name: string; parentId?: string };
+    }>(query, { id: args.id, parentId: args.parentId }, extra);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Folder moved successfully:\n${JSON.stringify(data.moveFolder, null, 2)}`,
+        },
+      ],
+    };
+  },
+};

@@ -1,0 +1,410 @@
+import { z } from 'zod';
+import { gqlRequest } from '../lib/graphql-client.js';
+import { type RequestContext } from '../lib/auth.js';
+
+export const listTicketsTool = {
+  name: 'list_tickets',
+  description: 'List all Kanban tickets in a project',
+  inputSchema: {
+    projectId: z.string().describe('The ID of the project'),
+  },
+  handler: async (args: { projectId: string }, extra: RequestContext) => {
+    const query = `
+      query ListTickets($projectId: String!) {
+        kanbanTickets(projectId: $projectId) {
+          id
+          title
+          status
+          priority
+          position
+          dueDate
+          assigneeIds
+          commentCount
+          attachmentCount
+          createdAt
+          updatedAt
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      kanbanTickets: Array<{
+        id: string;
+        title: string;
+        status: string;
+        priority: string;
+        position: number;
+        dueDate?: string;
+        assigneeIds?: string[];
+        commentCount: number;
+        attachmentCount: number;
+        createdAt: string;
+        updatedAt: string;
+      }>;
+    }>(query, { projectId: args.projectId }, extra);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(data.kanbanTickets, null, 2),
+        },
+      ],
+    };
+  },
+};
+
+export const getTicketTool = {
+  name: 'get_ticket',
+  description:
+    'Get a single Kanban ticket by ID with full details including comments, assignees, and linked documents',
+  inputSchema: {
+    id: z.string().describe('The ID of the ticket'),
+  },
+  handler: async (args: { id: string }, extra: RequestContext) => {
+    const query = `
+      query GetTicket($id: String!) {
+        kanbanTicket(id: $id) {
+          id
+          title
+          description
+          status
+          priority
+          position
+          dueDate
+          assigneeIds
+          assignees { id name email }
+          comments { id content authorId createdAt }
+          documentLinks { id documentId document { id name } }
+          fokeraLinks { id fokeraId fokera { id name } }
+          commentCount
+          attachmentCount
+          createdAt
+          updatedAt
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{ kanbanTicket: unknown }>(
+      query,
+      { id: args.id },
+      extra,
+    );
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(data.kanbanTicket, null, 2),
+        },
+      ],
+    };
+  },
+};
+
+export const createTicketTool = {
+  name: 'create_ticket',
+  description: 'Create a new Kanban ticket in a project',
+  inputSchema: {
+    title: z.string().describe('The title of the ticket'),
+    projectId: z.string().describe('The ID of the project'),
+    description: z.string().optional().describe('Optional ticket description'),
+    priority: z
+      .enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
+      .optional()
+      .describe('Ticket priority (LOW, MEDIUM, HIGH, URGENT)'),
+    assigneeIds: z
+      .array(z.string())
+      .optional()
+      .describe('Optional list of user IDs to assign'),
+    dueDate: z
+      .string()
+      .optional()
+      .describe('Optional due date in ISO 8601 format'),
+  },
+  handler: async (
+    args: {
+      title: string;
+      projectId: string;
+      description?: string;
+      priority?: string;
+      assigneeIds?: string[];
+      dueDate?: string;
+    },
+    extra: RequestContext,
+  ) => {
+    const query = `
+      mutation CreateTicket($input: CreateTicketInput!) {
+        createKanbanTicket(input: $input) {
+          id
+          title
+          status
+          priority
+          createdAt
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      createKanbanTicket: {
+        id: string;
+        title: string;
+        status: string;
+        priority: string;
+        createdAt: string;
+      };
+    }>(
+      query,
+      {
+        input: {
+          title: args.title,
+          projectId: args.projectId,
+          description: args.description,
+          priority: args.priority,
+          assigneeIds: args.assigneeIds,
+          dueDate: args.dueDate,
+        },
+      },
+      extra,
+    );
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Ticket created successfully:\n${JSON.stringify(data.createKanbanTicket, null, 2)}`,
+        },
+      ],
+    };
+  },
+};
+
+export const updateTicketTool = {
+  name: 'update_ticket',
+  description:
+    'Update an existing Kanban ticket (title, description, status, priority, assignees, dueDate)',
+  inputSchema: {
+    id: z.string().describe('The ID of the ticket to update'),
+    title: z.string().optional().describe('New title'),
+    description: z.string().optional().describe('New description'),
+    status: z
+      .enum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'])
+      .optional()
+      .describe('New status'),
+    priority: z
+      .enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
+      .optional()
+      .describe('New priority'),
+    assigneeIds: z
+      .array(z.string())
+      .optional()
+      .describe('Updated assignee user IDs'),
+    dueDate: z.string().optional().describe('Updated due date (ISO 8601)'),
+  },
+  handler: async (
+    args: {
+      id: string;
+      title?: string;
+      description?: string;
+      status?: string;
+      priority?: string;
+      assigneeIds?: string[];
+      dueDate?: string;
+    },
+    extra: RequestContext,
+  ) => {
+    const query = `
+      mutation UpdateTicket($input: UpdateTicketInput!) {
+        updateKanbanTicket(input: $input) {
+          id
+          title
+          status
+          priority
+          updatedAt
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      updateKanbanTicket: {
+        id: string;
+        title: string;
+        status: string;
+        priority: string;
+        updatedAt: string;
+      };
+    }>(
+      query,
+      {
+        input: {
+          id: args.id,
+          title: args.title,
+          description: args.description,
+          status: args.status,
+          priority: args.priority,
+          assigneeIds: args.assigneeIds,
+          dueDate: args.dueDate,
+        },
+      },
+      extra,
+    );
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Ticket updated successfully:\n${JSON.stringify(data.updateKanbanTicket, null, 2)}`,
+        },
+      ],
+    };
+  },
+};
+
+export const moveTicketTool = {
+  name: 'move_ticket',
+  description:
+    'Move a Kanban ticket to a different status column and/or position',
+  inputSchema: {
+    id: z.string().describe('The ID of the ticket to move'),
+    status: z
+      .enum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'])
+      .describe('The target status column'),
+    position: z.number().describe('The target position within the column'),
+  },
+  handler: async (
+    args: { id: string; status: string; position: number },
+    extra: RequestContext,
+  ) => {
+    const query = `
+      mutation MoveTicket($input: MoveTicketInput!) {
+        moveKanbanTicket(input: $input) {
+          id
+          title
+          status
+          position
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      moveKanbanTicket: {
+        id: string;
+        title: string;
+        status: string;
+        position: number;
+      };
+    }>(
+      query,
+      {
+        input: {
+          id: args.id,
+          status: args.status,
+          position: args.position,
+        },
+      },
+      extra,
+    );
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Ticket moved successfully:\n${JSON.stringify(data.moveKanbanTicket, null, 2)}`,
+        },
+      ],
+    };
+  },
+};
+
+export const deleteTicketTool = {
+  name: 'delete_ticket',
+  description: 'Delete a Kanban ticket',
+  inputSchema: {
+    id: z.string().describe('The ID of the ticket to delete'),
+  },
+  handler: async (args: { id: string }, extra: RequestContext) => {
+    const query = `
+      mutation DeleteTicket($id: ID!) {
+        deleteKanbanTicket(id: $id)
+      }
+    `;
+
+    await gqlRequest(query, { id: args.id }, extra);
+
+    return {
+      content: [{ type: 'text', text: 'Ticket deleted successfully.' }],
+    };
+  },
+};
+
+export const addTicketCommentTool = {
+  name: 'add_ticket_comment',
+  description: 'Add a comment to a Kanban ticket',
+  inputSchema: {
+    ticketId: z.string().describe('The ID of the ticket'),
+    content: z.string().describe('The comment text'),
+  },
+  handler: async (
+    args: { ticketId: string; content: string },
+    extra: RequestContext,
+  ) => {
+    const query = `
+      mutation AddTicketComment($input: CreateCommentInput!) {
+        addTicketComment(input: $input) {
+          id
+          content
+          authorId
+          createdAt
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      addTicketComment: {
+        id: string;
+        content: string;
+        authorId: string;
+        createdAt: string;
+      };
+    }>(
+      query,
+      {
+        input: {
+          ticketId: args.ticketId,
+          content: args.content,
+        },
+      },
+      extra,
+    );
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Comment added successfully:\n${JSON.stringify(data.addTicketComment, null, 2)}`,
+        },
+      ],
+    };
+  },
+};
+
+export const deleteTicketCommentTool = {
+  name: 'delete_ticket_comment',
+  description: 'Delete a comment from a Kanban ticket',
+  inputSchema: {
+    id: z.string().describe('The ID of the comment to delete'),
+  },
+  handler: async (args: { id: string }, extra: RequestContext) => {
+    const query = `
+      mutation DeleteTicketComment($id: ID!) {
+        deleteTicketComment(id: $id)
+      }
+    `;
+
+    await gqlRequest(query, { id: args.id }, extra);
+
+    return {
+      content: [{ type: 'text', text: 'Comment deleted successfully.' }],
+    };
+  },
+};

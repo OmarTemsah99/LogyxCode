@@ -9,10 +9,60 @@ import {
   updateDocumentTool,
   deleteDocumentTool,
   listDocumentsTool,
+  moveDocumentTool,
+  searchDocumentsTool,
+  getDocumentBacklinksTool,
+  getDocumentOutgoingLinksTool,
 } from './tools/documents.js';
 import { listWorkspacesTool } from './tools/workspaces.js';
-import { listProjectsTool, createProjectTool } from './tools/projects.js';
-import { listFoldersTool, createFolderTool } from './tools/folders.js';
+import {
+  listProjectsTool,
+  createProjectTool,
+  renameProjectTool,
+  deleteProjectTool,
+} from './tools/projects.js';
+import {
+  listFoldersTool,
+  createFolderTool,
+  renameFolderTool,
+  deleteFolderTool,
+  moveFolderTool,
+} from './tools/folders.js';
+import {
+  listTicketsTool,
+  getTicketTool,
+  createTicketTool,
+  updateTicketTool,
+  moveTicketTool,
+  deleteTicketTool,
+  addTicketCommentTool,
+  deleteTicketCommentTool,
+} from './tools/kanban.js';
+import { listBookmarksTool, toggleBookmarkTool } from './tools/bookmarks.js';
+import {
+  listNotificationsTool,
+  markNotificationReadTool,
+  markAllNotificationsReadTool,
+} from './tools/notifications.js';
+import { getCurrentUserTool, listWorkspaceMembersTool } from './tools/users.js';
+import {
+  listTrashTool,
+  restoreDocumentTool,
+  restoreFolderTool,
+  restoreProjectTool,
+  emptyTrashTool,
+} from './tools/trash.js';
+import {
+  getThoughtsBoardTool,
+  getPersonalBoardTool,
+  updateBoardStringsTool,
+} from './tools/thoughts-board.js';
+import {
+  createFokeraTool,
+  updateFokeraContentTool,
+  renameFokeraTool,
+  deleteFokeraTool,
+} from './tools/fokera.js';
 import { schemaResources } from './resources/schemas.js';
 import dotenv from 'dotenv';
 import { z } from 'zod';
@@ -131,18 +181,66 @@ function createMcpServer(sessionAuth?: {
 
   // Register Tools
   const tools: Tool[] = [
+    // Core
     graphqlQueryTool,
     healthTool,
+    // Documents
     createDocumentTool,
     getDocumentTool,
     updateDocumentTool,
     deleteDocumentTool,
     listDocumentsTool,
+    moveDocumentTool,
+    searchDocumentsTool,
+    getDocumentBacklinksTool,
+    getDocumentOutgoingLinksTool,
+    // Workspaces
     listWorkspacesTool,
+    // Projects
     listProjectsTool,
     createProjectTool,
+    renameProjectTool,
+    deleteProjectTool,
+    // Folders
     listFoldersTool,
     createFolderTool,
+    renameFolderTool,
+    deleteFolderTool,
+    moveFolderTool,
+    // Kanban
+    listTicketsTool,
+    getTicketTool,
+    createTicketTool,
+    updateTicketTool,
+    moveTicketTool,
+    deleteTicketTool,
+    addTicketCommentTool,
+    deleteTicketCommentTool,
+    // Bookmarks
+    listBookmarksTool,
+    toggleBookmarkTool,
+    // Notifications
+    listNotificationsTool,
+    markNotificationReadTool,
+    markAllNotificationsReadTool,
+    // Users
+    getCurrentUserTool,
+    listWorkspaceMembersTool,
+    // Trash
+    listTrashTool,
+    restoreDocumentTool,
+    restoreFolderTool,
+    restoreProjectTool,
+    emptyTrashTool,
+    // ThoughtsBoard
+    getThoughtsBoardTool,
+    getPersonalBoardTool,
+    updateBoardStringsTool,
+    // Fokera
+    createFokeraTool,
+    updateFokeraContentTool,
+    renameFokeraTool,
+    deleteFokeraTool,
   ] as unknown as Tool[];
 
   for (const tool of tools) {
@@ -195,7 +293,8 @@ if (process.argv.includes('--stdio')) {
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: parseInt(process.env.RATE_LIMIT_MAX || '100', 10), // Limit each IP to 100 requests per windowMs
-    message: 'Too many requests from this IP, please try again after 15 minutes',
+    message:
+      'Too many requests from this IP, please try again after 15 minutes',
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
   });

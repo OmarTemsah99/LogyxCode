@@ -94,3 +94,64 @@ export const createProjectTool = {
     };
   },
 };
+
+export const renameProjectTool = {
+  name: 'rename_project',
+  description: 'Rename an existing project',
+  inputSchema: {
+    id: z.string().describe('The ID of the project to rename'),
+    name: z.string().describe('The new name for the project'),
+  },
+  handler: async (
+    args: { id: string; name: string },
+    extra: RequestContext,
+  ) => {
+    const query = `
+      mutation RenameProject($input: RenameProjectInput!) {
+        renameProject(renameProjectInput: $input) {
+          id
+          name
+          updatedAt
+        }
+      }
+    `;
+
+    const data = await gqlRequest<{
+      renameProject: { id: string; name: string; updatedAt: string };
+    }>(query, { input: { id: args.id, name: args.name } }, extra);
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Project renamed successfully:\n${JSON.stringify(data.renameProject, null, 2)}`,
+        },
+      ],
+    };
+  },
+};
+
+export const deleteProjectTool = {
+  name: 'delete_project',
+  description: 'Delete (soft delete) a project — it can be restored from trash',
+  inputSchema: {
+    id: z.string().describe('The ID of the project to delete'),
+  },
+  handler: async (args: { id: string }, extra: RequestContext) => {
+    const query = `
+      mutation DeleteProject($id: String!) {
+        removeProject(id: $id) {
+          id
+          name
+          deletedAt
+        }
+      }
+    `;
+
+    await gqlRequest(query, { id: args.id }, extra);
+
+    return {
+      content: [{ type: 'text', text: 'Project deleted successfully.' }],
+    };
+  },
+};

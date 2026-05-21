@@ -2,11 +2,14 @@
 
 import * as React from 'react';
 import { useSession } from '@/lib/auth-client';
-import { useQuery } from '@apollo/client/react';
+import { useQuery, useMutation } from '@apollo/client/react';
 import { graphql } from '@/src/gql';
 import {
+  Key,
+  Trash2,
   Copy,
   Check,
+  Clock,
   User as UserIcon,
   Mail,
   ShieldCheck,
@@ -14,6 +17,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { format } from 'date-fns';
 
 import { useApolloClient } from '@apollo/client/react';
 import { ApolloClient } from '@apollo/client';
@@ -23,7 +27,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -35,10 +38,17 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
-
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   Dialog,
   DialogContent,
@@ -61,10 +71,27 @@ const LIST_API_KEYS = graphql(`
     }
   }
 `);
+
+const CREATE_API_KEY = graphql(`
+  mutation CreateApiKey($input: CreateApiKeyInput!) {
+    createApiKey(input: $input) {
+      id
+      name
+      key
+    }
+  }
+`);
+
+const REVOKE_API_KEY = graphql(`
+  mutation RevokeApiKey($id: String!) {
+    revokeApiKey(id: $id)
+  }
+`);
 export default function ProfilePage() {
   const { data: session, isPending: sessionLoading } = useSession();
 
-  const [generatedKey] = React.useState<string | null>(null);
+  const [newKeyName, setNewKeyName] = React.useState('');
+  const [generatedKey, setGeneratedKey] = React.useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const apolloClient = useApolloClient();
@@ -118,9 +145,40 @@ export default function ProfilePage() {
 
   const currentAvatar = optimisticAvatar || session?.user?.image;
 
-  useQuery(LIST_API_KEYS);
+  const {
+    data: keysData,
+    loading: keysLoading,
+    refetch,
+  } = useQuery(LIST_API_KEYS);
 
+  const [createKey, { loading: creatingKey }] = useMutation(CREATE_API_KEY, {
+    onCompleted: (data) => {
+      setGeneratedKey(data.createApiKey.key);
+      setIsDialogOpen(true);
+      setNewKeyName('');
+      refetch();
+      toast.success('API Key generated successfully');
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to create API key');
+    },
+  });
 
+  const [revokeKey] = useMutation(REVOKE_API_KEY, {
+    onCompleted: () => {
+      toast.success('API key revoked successfully');
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to revoke API key');
+    },
+  });
+
+  const handleCreateKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newKeyName.trim()) return;
+    createKey({ variables: { input: { name: newKeyName } } });
+  };
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -161,33 +219,32 @@ export default function ProfilePage() {
       <section className="space-y-6">
         <div className="flex flex-col md:flex-row items-center gap-6 p-6 rounded-2xl bg-card border border-primary/10 shadow-xl backdrop-blur-md">
           <div className="relative group">
-
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <div
-                    className="relative cursor-pointer overflow-hidden rounded-2xl ring-4 ring-primary/20 transition-all hover:ring-primary/40"
-                    onClick={handleAvatarClick}
-                  >
-                    <Avatar className="h-32 w-32 rounded-2xl transition-transform duration-300 group-hover:scale-110">
-                      <AvatarImage src={currentAvatar || ''} />
-                      <AvatarFallback className="text-3xl font-bold bg-primary/10 text-primary">
-                        {session.user.name?.substring(0, 2).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Camera className="h-8 w-8 text-white" />
-                    </div>
-                    {isUploading && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                      </div>
-                    )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  className="relative cursor-pointer overflow-hidden rounded-2xl ring-4 ring-primary/20 transition-all hover:ring-primary/40"
+                  onClick={handleAvatarClick}
+                >
+                  <Avatar className="h-32 w-32 rounded-2xl transition-transform duration-300 group-hover:scale-110">
+                    <AvatarImage src={currentAvatar || ''} />
+                    <AvatarFallback className="text-3xl font-bold bg-primary/10 text-primary">
+                      {session.user.name?.substring(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Camera className="h-8 w-8 text-white" />
                   </div>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Change profile picture</p>
-                </TooltipContent>
-              </Tooltip>
+                  {isUploading && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    </div>
+                  )}
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Change profile picture</p>
+              </TooltipContent>
+            </Tooltip>
 
             <input
               type="file"
@@ -268,12 +325,137 @@ export default function ProfilePage() {
         </Card>
       </section>
 
-      {/* API Keys Section - Hidden for now */}
-      {/* 
+      {/* API Keys Section */}
       <section className="space-y-6">
-        ...
-      </section> 
-      */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Key className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight">
+                MCP API Keys
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Manage keys for your LogyxCode MCP server.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <Card className="border-primary/10 bg-card/50 backdrop-blur-sm">
+          <CardHeader>
+            <CardTitle>Generate New Key</CardTitle>
+            <CardDescription>
+              Create a secure key to authenticate your MCP server tool calls.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={handleCreateKey}
+              className="flex gap-4 items-end max-w-lg"
+            >
+              <div className="grid w-full items-center gap-1.5">
+                <Label htmlFor="key-name">Key Name</Label>
+                <Input
+                  id="key-name"
+                  placeholder="e.g. Claude Code Desktop"
+                  value={newKeyName}
+                  onChange={(e) => setNewKeyName(e.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={creatingKey || !newKeyName.trim()}
+              >
+                {creatingKey ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  'Generate'
+                )}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card className="border-primary/10 bg-card/50 backdrop-blur-sm overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent border-primary/5">
+                <TableHead>Name</TableHead>
+                <TableHead>Key Prefix</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Last Used</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {keysLoading ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-24 text-center">
+                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+                  </TableCell>
+                </TableRow>
+              ) : (keysData?.apiKeys.length ?? 0) === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={5}
+                    className="h-24 text-center text-muted-foreground"
+                  >
+                    No API keys found. Generate one above.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                keysData?.apiKeys.map((key) => (
+                  <TableRow
+                    key={key.id}
+                    className="hover:bg-primary/5 border-primary/5"
+                  >
+                    <TableCell className="font-medium">{key.name}</TableCell>
+                    <TableCell>
+                      <code className="px-1.5 py-0.5 rounded bg-muted text-xs font-mono">
+                        {key.prefix}...
+                      </code>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-xs">
+                      {format(new Date(key.createdAt), 'MMM d, yyyy')}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-xs">
+                      {key.lastUsedAt ? (
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {format(new Date(key.lastUsedAt), 'MMM d, HH:mm')}
+                        </div>
+                      ) : (
+                        'Never'
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                        onClick={() => {
+                          if (
+                            confirm(
+                              'Are you sure you want to revoke this API key? This cannot be undone.',
+                            )
+                          ) {
+                            revokeKey({ variables: { id: key.id } });
+                          }
+                        }}
+                        aria-label="Revoke API key"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Card>
+      </section>
 
       {/* Generated Key Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
