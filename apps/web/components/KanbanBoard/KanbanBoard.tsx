@@ -763,7 +763,7 @@ export const KanbanBoard = ({
                     onClick={() => toggleAssigneeFilter(member.userId)}
                     aria-label={`Remove ${label} filter`}
                   >
-                    <X className="size-3" />
+                    <X className="size-3" aria-hidden="true" />
                   </button>
                 </Badge>
               );
