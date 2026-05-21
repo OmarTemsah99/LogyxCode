@@ -456,9 +456,9 @@ export function TicketSidebar({
               >
                 <div className="size-6 rounded bg-primary/5 flex items-center justify-center shrink-0">
                   {isVideoMime(att.upload?.mimeType) ? (
-                    <Film className="size-3 text-primary/60" />
+                    <Film className="size-3 text-primary/60" aria-hidden="true" />
                   ) : (
-                    <Paperclip className="size-3 text-primary/60" />
+                    <Paperclip className="size-3 text-primary/60" aria-hidden="true" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0 overflow-hidden">
