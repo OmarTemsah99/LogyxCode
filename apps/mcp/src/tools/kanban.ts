@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { gqlRequest } from '../lib/graphql-client.js';
-import { type RequestContext } from '../lib/auth.js';
+import { type RequestContext, type VerifiedToken } from '../lib/auth.js';
+import { resolveTicket, looksLikeId } from '../lib/resolver.js';
+
+type AuthenticatedContext = RequestContext & { verifiedToken?: VerifiedToken };
 
 export const listTicketsTool = {
   name: 'list_tickets',
@@ -57,11 +60,31 @@ export const listTicketsTool = {
 export const getTicketTool = {
   name: 'get_ticket',
   description:
-    'Get a single Kanban ticket by ID with full details including comments, assignees, and linked documents',
+    'Get a single Kanban ticket by ID or title with full details including comments, assignees, and linked documents.',
   inputSchema: {
-    id: z.string().describe('The ID of the ticket'),
+    id: z.string().describe('The ID or title of the ticket'),
+    projectId: z
+      .string()
+      .optional()
+      .describe('Optional project ID to narrow lookup when resolving by title'),
   },
-  handler: async (args: { id: string }, extra: RequestContext) => {
+  handler: async (
+    args: { id: string; projectId?: string },
+    extra: AuthenticatedContext,
+  ) => {
+    let ticketId = args.id;
+    const userId = extra.verifiedToken?.userId;
+
+    if (userId && !looksLikeId(ticketId)) {
+      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      if (!resolved) {
+        return {
+          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+        };
+      }
+      ticketId = resolved.id;
+    }
+
     const query = `
       query GetTicket($id: String!) {
         kanbanTicket(id: $id) {
@@ -87,7 +110,7 @@ export const getTicketTool = {
 
     const data = await gqlRequest<{ kanbanTicket: unknown }>(
       query,
-      { id: args.id },
+      { id: ticketId },
       extra,
     );
 
@@ -182,9 +205,9 @@ export const createTicketTool = {
 export const updateTicketTool = {
   name: 'update_ticket',
   description:
-    'Update an existing Kanban ticket (title, description, status, priority, assignees, dueDate)',
+    'Update an existing Kanban ticket (title, description, status, priority, assignees, dueDate). Accepts ID or title.',
   inputSchema: {
-    id: z.string().describe('The ID of the ticket to update'),
+    id: z.string().describe('The ID or title of the ticket to update'),
     title: z.string().optional().describe('New title'),
     description: z.string().optional().describe('New description'),
     status: z
@@ -200,6 +223,10 @@ export const updateTicketTool = {
       .optional()
       .describe('Updated assignee user IDs'),
     dueDate: z.string().optional().describe('Updated due date (ISO 8601)'),
+    projectId: z
+      .string()
+      .optional()
+      .describe('Optional project ID to narrow lookup when resolving by title'),
   },
   handler: async (
     args: {
@@ -210,9 +237,23 @@ export const updateTicketTool = {
       priority?: string;
       assigneeIds?: string[];
       dueDate?: string;
+      projectId?: string;
     },
-    extra: RequestContext,
+    extra: AuthenticatedContext,
   ) => {
+    let ticketId = args.id;
+    const userId = extra.verifiedToken?.userId;
+
+    if (userId && !looksLikeId(ticketId)) {
+      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      if (!resolved) {
+        return {
+          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+        };
+      }
+      ticketId = resolved.id;
+    }
+
     const query = `
       mutation UpdateTicket($input: UpdateTicketInput!) {
         updateKanbanTicket(input: $input) {
@@ -237,7 +278,7 @@ export const updateTicketTool = {
       query,
       {
         input: {
-          id: args.id,
+          id: ticketId,
           title: args.title,
           description: args.description,
           status: args.status,
@@ -263,18 +304,35 @@ export const updateTicketTool = {
 export const moveTicketTool = {
   name: 'move_ticket',
   description:
-    'Move a Kanban ticket to a different status column and/or position',
+    'Move a Kanban ticket to a different status column and/or position. Accepts ID or title.',
   inputSchema: {
-    id: z.string().describe('The ID of the ticket to move'),
+    id: z.string().describe('The ID or title of the ticket to move'),
     status: z
       .enum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'])
       .describe('The target status column'),
     position: z.number().describe('The target position within the column'),
+    projectId: z
+      .string()
+      .optional()
+      .describe('Optional project ID to narrow lookup when resolving by title'),
   },
   handler: async (
-    args: { id: string; status: string; position: number },
-    extra: RequestContext,
+    args: { id: string; status: string; position: number; projectId?: string },
+    extra: AuthenticatedContext,
   ) => {
+    let ticketId = args.id;
+    const userId = extra.verifiedToken?.userId;
+
+    if (userId && !looksLikeId(ticketId)) {
+      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      if (!resolved) {
+        return {
+          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+        };
+      }
+      ticketId = resolved.id;
+    }
+
     const query = `
       mutation MoveTicket($input: MoveTicketInput!) {
         moveKanbanTicket(input: $input) {
@@ -297,7 +355,7 @@ export const moveTicketTool = {
       query,
       {
         input: {
-          id: args.id,
+          id: ticketId,
           status: args.status,
           position: args.position,
         },
@@ -318,18 +376,38 @@ export const moveTicketTool = {
 
 export const deleteTicketTool = {
   name: 'delete_ticket',
-  description: 'Delete a Kanban ticket',
+  description: 'Delete a Kanban ticket. Accepts ID or title.',
   inputSchema: {
-    id: z.string().describe('The ID of the ticket to delete'),
+    id: z.string().describe('The ID or title of the ticket to delete'),
+    projectId: z
+      .string()
+      .optional()
+      .describe('Optional project ID to narrow lookup when resolving by title'),
   },
-  handler: async (args: { id: string }, extra: RequestContext) => {
+  handler: async (
+    args: { id: string; projectId?: string },
+    extra: AuthenticatedContext,
+  ) => {
+    let ticketId = args.id;
+    const userId = extra.verifiedToken?.userId;
+
+    if (userId && !looksLikeId(ticketId)) {
+      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      if (!resolved) {
+        return {
+          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+        };
+      }
+      ticketId = resolved.id;
+    }
+
     const query = `
       mutation DeleteTicket($id: ID!) {
         deleteKanbanTicket(id: $id)
       }
     `;
 
-    await gqlRequest(query, { id: args.id }, extra);
+    await gqlRequest(query, { id: ticketId }, extra);
 
     return {
       content: [{ type: 'text', text: 'Ticket deleted successfully.' }],
@@ -339,15 +417,32 @@ export const deleteTicketTool = {
 
 export const addTicketCommentTool = {
   name: 'add_ticket_comment',
-  description: 'Add a comment to a Kanban ticket',
+  description: 'Add a comment to a Kanban ticket. Accepts ticket ID or title.',
   inputSchema: {
-    ticketId: z.string().describe('The ID of the ticket'),
+    ticketId: z.string().describe('The ID or title of the ticket'),
     content: z.string().describe('The comment text'),
+    projectId: z
+      .string()
+      .optional()
+      .describe('Optional project ID to narrow lookup when resolving by title'),
   },
   handler: async (
-    args: { ticketId: string; content: string },
-    extra: RequestContext,
+    args: { ticketId: string; content: string; projectId?: string },
+    extra: AuthenticatedContext,
   ) => {
+    let ticketIdResolved = args.ticketId;
+    const userId = extra.verifiedToken?.userId;
+
+    if (userId && !looksLikeId(ticketIdResolved)) {
+      const resolved = await resolveTicket(ticketIdResolved, userId, args.projectId);
+      if (!resolved) {
+        return {
+          content: [{ type: 'text', text: `No ticket found matching "${ticketIdResolved}".` }],
+        };
+      }
+      ticketIdResolved = resolved.id;
+    }
+
     const query = `
       mutation AddTicketComment($input: CreateCommentInput!) {
         addTicketComment(input: $input) {
@@ -370,7 +465,7 @@ export const addTicketCommentTool = {
       query,
       {
         input: {
-          ticketId: args.ticketId,
+          ticketId: ticketIdResolved,
           content: args.content,
         },
       },

@@ -63,7 +63,9 @@ import {
   renameFokeraTool,
   deleteFokeraTool,
 } from './tools/fokera.js';
+import { searchWorkspaceTool } from './tools/search.js';
 import { schemaResources } from './resources/schemas.js';
+import { buildWorkspaceContext } from './lib/resolver.js';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 import express from 'express';
@@ -241,6 +243,8 @@ function createMcpServer(sessionAuth?: {
     updateFokeraContentTool,
     renameFokeraTool,
     deleteFokeraTool,
+    // Search (collapses tree traversal into 1 call)
+    searchWorkspaceTool,
   ] as unknown as Tool[];
 
   for (const tool of tools) {
@@ -264,6 +268,32 @@ function createMcpServer(sessionAuth?: {
       resource.uri,
       { mimeType: resource.mimeType },
       resource.handler,
+    );
+  }
+
+  // Register dynamic context resource — provides active workspace, recent items, and bookmarks
+  if (sessionAuth) {
+    server.registerResource(
+      'Workspace Context',
+      'logyxcode://context',
+      {
+        mimeType: 'application/json',
+        description:
+          'Active workspace, recent documents/tickets, and bookmarked items for the current user. ' +
+          'Read this resource FIRST to get UUIDs for common resources without tree traversal.',
+      },
+      async () => {
+        const ctx = await buildWorkspaceContext(sessionAuth.token.userId);
+        return {
+          contents: [
+            {
+              uri: 'logyxcode://context',
+              mimeType: 'application/json',
+              text: JSON.stringify(ctx, null, 2),
+            },
+          ],
+        };
+      },
     );
   }
 
