@@ -16,6 +16,7 @@ describe('ProjectsResolver', () => {
   let resolver: ProjectsResolver;
   let service: ProjectsService;
   let dataloaderService: DataloaderService;
+  let prisma: PrismaService;
 
   const mockProjectsService = {
     createProject: jest.fn(),
@@ -63,6 +64,7 @@ describe('ProjectsResolver', () => {
     resolver = module.get<ProjectsResolver>(ProjectsResolver);
     service = module.get<ProjectsService>(ProjectsService);
     dataloaderService = module.get<DataloaderService>(DataloaderService);
+    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -124,10 +126,11 @@ describe('ProjectsResolver', () => {
   });
 
   describe('updateProject / renameProject', () => {
-    it('should update the project if user is author', async () => {
+    it('should update the project if user is active member and author', async () => {
       const session = { user: { id: 'u1' } };
-      const project = { id: 'p1', authorId: 'u1' };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
       const updated = { id: 'p1', name: 'New Name' };
       (service.updateProject as any).mockResolvedValue(updated);
 
@@ -142,25 +145,56 @@ describe('ProjectsResolver', () => {
       });
     });
 
-    it('should throw an error if user is not author', async () => {
+    it('should update the project if user is active admin/owner even if not author', async () => {
       const session = { user: { id: 'u2' } };
-      const project = { id: 'p1', authorId: 'u1' };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'admin' });
+      const updated = { id: 'p1', name: 'New Name' };
+      (service.updateProject as any).mockResolvedValue(updated);
+
+      const result = await resolver.updateProject(
+        { id: 'p1', name: 'New Name' },
+        session as unknown as UserSession,
+      );
+      expect(result).toEqual(updated);
+    });
+
+    it('should throw an error if user is not a member of the workspace (offboarded)', async () => {
+      const session = { user: { id: 'u1' } };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
+      (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue(null);
 
       await expect(
         resolver.updateProject(
           { id: 'p1', name: 'New' },
           session as unknown as UserSession,
         ),
-      ).rejects.toThrow('Unauthorized');
+      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
+    });
+
+    it('should throw an error if user is active member but not author and not admin/owner', async () => {
+      const session = { user: { id: 'u2' } };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
+      (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
+
+      await expect(
+        resolver.updateProject(
+          { id: 'p1', name: 'New' },
+          session as unknown as UserSession,
+        ),
+      ).rejects.toThrow('Unauthorized: You can only update your own projects');
     });
   });
 
   describe('removeProject', () => {
-    it('should soft delete the project if user is author', async () => {
+    it('should soft delete the project if user is active member and author', async () => {
       const session = { user: { id: 'u1' } };
-      const project = { id: 'p1', authorId: 'u1' };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
       const deleted = { id: 'p1', deletedAt: new Date() };
       (service.deleteProject as any).mockResolvedValue(deleted);
 
@@ -170,6 +204,43 @@ describe('ProjectsResolver', () => {
       );
       expect(result).toEqual(deleted);
       expect(service.deleteProject).toHaveBeenCalledWith({ id: 'p1' });
+    });
+
+    it('should soft delete the project if user is active admin/owner even if not author', async () => {
+      const session = { user: { id: 'u2' } };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
+      (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'owner' });
+      const deleted = { id: 'p1', deletedAt: new Date() };
+      (service.deleteProject as any).mockResolvedValue(deleted);
+
+      const result = await resolver.removeProject(
+        'p1',
+        session as unknown as UserSession,
+      );
+      expect(result).toEqual(deleted);
+    });
+
+    it('should throw an error if user is not a member (offboarded)', async () => {
+      const session = { user: { id: 'u1' } };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
+      (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue(null);
+
+      await expect(
+        resolver.removeProject('p1', session as unknown as UserSession),
+      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
+    });
+
+    it('should throw an error if user is active member but not author and not admin/owner', async () => {
+      const session = { user: { id: 'u2' } };
+      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
+      (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
+
+      await expect(
+        resolver.removeProject('p1', session as unknown as UserSession),
+      ).rejects.toThrow('Unauthorized: You can only delete your own projects');
     });
   });
 

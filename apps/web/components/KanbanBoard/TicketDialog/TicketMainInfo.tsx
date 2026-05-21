@@ -460,6 +460,9 @@ export function TicketMainInfo({
                     disabled={(date) => {
                       const today = new Date();
                       today.setHours(0, 0, 0, 0);
+                      if (field.value && format(date, 'yyyy-MM-dd') === field.value) {
+                        return false;
+                      }
                       return date < today;
                     }}
                   />

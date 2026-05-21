@@ -101,9 +101,25 @@ export class ProjectsResolver {
       });
     }
 
-    // Owner/Admin: full access. Member: only own projects.
-    if (project.authorId !== session.user.id) {
-      // TODO: check req.workspaceMember.role for admin/owner bypass
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
+    if (
+      member.role !== 'admin' &&
+      member.role !== 'owner' &&
+      project.authorId !== session.user.id
+    ) {
       throw new GraphQLError(
         'Unauthorized: You can only update your own projects',
         { extensions: { code: 'UNAUTHORIZED' } },
@@ -126,14 +142,34 @@ export class ProjectsResolver {
       id: renameProjectInput.id,
     });
 
-    if (!project)
+    if (!project) {
       throw new GraphQLError('Project not found', {
         extensions: { code: 'NOT_FOUND' },
       });
-    if (project.authorId !== session.user.id)
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
       throw new GraphQLError('Unauthorized', {
         extensions: { code: 'UNAUTHORIZED' },
       });
+    }
+
+    if (
+      member.role !== 'admin' &&
+      member.role !== 'owner' &&
+      project.authorId !== session.user.id
+    ) {
+      throw new GraphQLError('Unauthorized', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
 
     return this.projectsService.updateProject({
       where: { id: renameProjectInput.id },
@@ -155,7 +191,25 @@ export class ProjectsResolver {
       });
     }
 
-    if (project.authorId !== session.user.id) {
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
+    if (
+      member.role !== 'admin' &&
+      member.role !== 'owner' &&
+      project.authorId !== session.user.id
+    ) {
       throw new GraphQLError(
         'Unauthorized: You can only delete your own projects',
         { extensions: { code: 'UNAUTHORIZED' } },

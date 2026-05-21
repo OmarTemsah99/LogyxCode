@@ -554,7 +554,7 @@ export const KanbanBoard = ({
       description?: string;
       priority?: TicketPriority;
       assigneeIds?: string[];
-      dueDate?: Date;
+      dueDate?: Date | null;
     }) => {
       await createTicket({
         variables: {
@@ -579,7 +579,7 @@ export const KanbanBoard = ({
       description?: string;
       priority?: TicketPriority;
       assigneeIds?: string[];
-      dueDate?: Date;
+      dueDate?: Date | null;
       status?: TicketStatus;
     }) => {
       await updateTicket({

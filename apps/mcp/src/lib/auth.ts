@@ -16,7 +16,9 @@ export async function verifyBearerToken(
   authHeader: string | undefined,
 ): Promise<VerifiedToken> {
   const timestamp = new Date().toISOString();
-  const effectiveHeader = authHeader || process.env.MCP_TOKEN;
+  const effectiveHeader =
+    authHeader ||
+    (process.argv.includes('--stdio') ? process.env.MCP_TOKEN : undefined);
 
   if (!effectiveHeader?.startsWith('Bearer ')) {
     console.error(
@@ -89,7 +91,7 @@ export function getHeaders(extra?: RequestContext) {
     extra?.authHeader ||
     extra?._meta?.headers?.authorization ||
     extra?._meta?.headers?.Authorization ||
-    process.env.MCP_TOKEN;
+    (process.argv.includes('--stdio') ? process.env.MCP_TOKEN : undefined);
 
   if (authHeader?.startsWith('Bearer ')) {
     headers['Authorization'] = authHeader;

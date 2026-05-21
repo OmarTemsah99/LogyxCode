@@ -47,7 +47,7 @@ import {
   TicketDialogProps,
 } from './TicketDialog/ticket-dialog.types';
 import {
-  ticketDialogSchema,
+  getTicketDialogSchema,
   type TicketDialogValues,
 } from './TicketDialog/ticket-dialog.schema';
 import { TicketMainInfo } from './TicketDialog/TicketMainInfo';
@@ -78,9 +78,25 @@ export const TicketDialog = ({
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  // ── Queries (Fetched early for validation context) ───────────────────
+  const { data, loading, refetch } = useQuery(GetKanbanTicketDocument, {
+    variables: { id: ticketId ?? '' },
+    skip: !ticketId || !open,
+  });
+
+  const ticket = data?.kanbanTicket;
+
+  const originalDueDate = ticket?.dueDate
+    ? new Date(String(ticket.dueDate)).toISOString().split('T')[0]
+    : '';
+
+  const resolverSchema = React.useMemo(() => {
+    return getTicketDialogSchema(originalDueDate);
+  }, [originalDueDate]);
+
   // ── Form configuration ───────────────────────────────────────────────
   const form = useForm<TicketDialogValues>({
-    resolver: zodResolver(ticketDialogSchema),
+    resolver: zodResolver(resolverSchema),
     mode: 'onBlur',
     defaultValues: {
       title: '',
@@ -105,13 +121,6 @@ export const TicketDialog = ({
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // ── Queries ───────────────────────────────────────────────────────────
-
-  const { data, loading, refetch } = useQuery(GetKanbanTicketDocument, {
-    variables: { id: ticketId ?? '' },
-    skip: !ticketId || !open,
-  });
 
   const { data: projectData } = useQuery(GetProjectDocument, {
     variables: { id: projectId },
@@ -231,7 +240,6 @@ export const TicketDialog = ({
 
   // ── Derived ───────────────────────────────────────────────────────────
 
-  const ticket = data?.kanbanTicket;
   const members = membersData?.workspaceMembers ?? [];
 
   const priorityValue = form.watch('priority');
@@ -292,7 +300,7 @@ export const TicketDialog = ({
       if (isCreateMode) {
         await onCreate({
           ...values,
-          dueDate: values.dueDate ? new Date(values.dueDate) : undefined,
+          dueDate: values.dueDate ? new Date(values.dueDate) : null,
         });
         onSaved?.();
         onClose();
@@ -300,7 +308,7 @@ export const TicketDialog = ({
         await onUpdate({
           ...values,
           id: ticket.id,
-          dueDate: values.dueDate ? new Date(values.dueDate) : undefined,
+          dueDate: values.dueDate ? new Date(values.dueDate) : null,
         });
         reset(values);
         onSaved?.();
