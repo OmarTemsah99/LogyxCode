@@ -12,6 +12,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
       BETTER_AUTH_SECRET: dummy_secret_for_ci_build_only
+      BETTER_AUTH_URL: http://localhost:5000
       NEXT_PUBLIC_API_URL: http://localhost:5000
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
