@@ -2,6 +2,10 @@ import { nestConfig } from '@repo/jest-config';
 
 // Ensure a dummy API key is present for tests to prevent MailService from crashing
 process.env.RESEND_API_KEY = process.env.RESEND_API_KEY || 're_123';
+process.env.BETTER_AUTH_SECRET =
+  process.env.BETTER_AUTH_SECRET || 'dummy-secret-at-least-32-chars-long';
+process.env.BETTER_AUTH_URL =
+  process.env.BETTER_AUTH_URL || 'http://localhost:5000';
 
 export default {
   ...nestConfig,
