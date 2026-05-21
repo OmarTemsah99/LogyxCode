@@ -4,6 +4,7 @@ import { OrganizationsService } from './organizations.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { WorkspaceGuard } from './workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -49,7 +50,7 @@ describe('OrganizationsResolver', () => {
       const orgs = [{ id: 'org1', name: 'Test Org' }];
       (service.findUserOrganizations as any).mockResolvedValue(orgs);
 
-      const result = await resolver.findMyOrganizations(session as any);
+      const result = await resolver.findMyOrganizations(session as UserSession);
       expect(result).toEqual(orgs);
       expect(service.findUserOrganizations).toHaveBeenCalledWith('user1');
     });
@@ -62,7 +63,7 @@ describe('OrganizationsResolver', () => {
       (service.findMembership as any).mockResolvedValue({ id: 'm1' });
       (service.findOne as any).mockResolvedValue(org);
 
-      const result = await resolver.findOne('org1', session as any);
+      const result = await resolver.findOne('org1', session as UserSession);
       expect(result).toEqual(org);
       expect(service.findMembership).toHaveBeenCalledWith('org1', 'user1');
       expect(service.findOne).toHaveBeenCalledWith('org1');
@@ -73,7 +74,7 @@ describe('OrganizationsResolver', () => {
       (service.findMembership as any).mockResolvedValue(null);
 
       await expect(
-        resolver.findOne('org1', session as any),
+        resolver.findOne('org1', session as UserSession),
       ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
     });
   });

@@ -143,7 +143,6 @@ export class UploadsResolver {
     return this.uploadsService.deletedUploads(workspaceId);
   }
 
-
   @UseGuards(CustomAuthGuard)
   @Query(() => [Upload], { name: 'documentAttachments' })
   async documentAttachments(

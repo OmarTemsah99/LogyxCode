@@ -121,7 +121,10 @@ describe('ProjectsResolver', () => {
       (service.project as any).mockResolvedValue(project);
       (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
 
-      const result = await resolver.findOne('p1', session as unknown as UserSession);
+      const result = await resolver.findOne(
+        'p1',
+        session as unknown as UserSession,
+      );
       expect(result).toEqual(project);
       expect(service.project).toHaveBeenCalledWith({ id: 'p1' });
       expect(prisma.member.findFirst).toHaveBeenCalledWith({
@@ -155,7 +158,10 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
+      (prisma.member.findFirst as any).mockResolvedValue({
+        id: 'm1',
+        role: 'member',
+      });
       const updated = { id: 'p1', name: 'New Name' };
       (service.updateProject as any).mockResolvedValue(updated);
 
@@ -174,7 +180,10 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'admin' });
+      (prisma.member.findFirst as any).mockResolvedValue({
+        id: 'm1',
+        role: 'admin',
+      });
       const updated = { id: 'p1', name: 'New Name' };
       (service.updateProject as any).mockResolvedValue(updated);
 
@@ -203,7 +212,10 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
+      (prisma.member.findFirst as any).mockResolvedValue({
+        id: 'm1',
+        role: 'member',
+      });
 
       await expect(
         resolver.updateProject(
@@ -219,7 +231,10 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
+      (prisma.member.findFirst as any).mockResolvedValue({
+        id: 'm1',
+        role: 'member',
+      });
       const deleted = { id: 'p1', deletedAt: new Date() };
       (service.deleteProject as any).mockResolvedValue(deleted);
 
@@ -235,7 +250,10 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'owner' });
+      (prisma.member.findFirst as any).mockResolvedValue({
+        id: 'm1',
+        role: 'owner',
+      });
       const deleted = { id: 'p1', deletedAt: new Date() };
       (service.deleteProject as any).mockResolvedValue(deleted);
 
@@ -261,7 +279,10 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1', role: 'member' });
+      (prisma.member.findFirst as any).mockResolvedValue({
+        id: 'm1',
+        role: 'member',
+      });
 
       await expect(
         resolver.removeProject('p1', session as unknown as UserSession),

@@ -361,7 +361,6 @@ describe('DocumentsResolver', () => {
     });
   });
 
-
   describe('syncDocumentLinks', () => {
     it('should sync document links', async () => {
       setupAssertCanEdit();

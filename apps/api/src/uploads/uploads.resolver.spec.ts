@@ -6,6 +6,7 @@ import { UploadContext } from '@prisma/client';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -74,7 +75,7 @@ describe('UploadsResolver', () => {
       const session = { user: { id: 'u1' } };
 
       const result = await resolver.getUploadUrl(
-        session as any,
+        session as UserSession,
         'file.txt',
         'text/plain',
         100,
@@ -96,7 +97,7 @@ describe('UploadsResolver', () => {
       (service.confirmUpload as any).mockResolvedValue(upload);
 
       const result = await resolver.confirmUpload(
-        { user: { id: 'u1' } } as any,
+        { user: { id: 'u1' } } as UserSession,
         'key',
         UploadContext.EDITOR_INLINE,
         'file.txt',
@@ -125,7 +126,7 @@ describe('UploadsResolver', () => {
       (service.updateUpload as any).mockResolvedValue(upload);
 
       const result = await resolver.updateUpload(
-        { user: { id: 'u1' } } as any,
+        { user: { id: 'u1' } } as UserSession,
         input,
       );
       expect(result).toEqual(upload);
@@ -137,7 +138,10 @@ describe('UploadsResolver', () => {
     it('should delete upload', async () => {
       (service.deleteUpload as any).mockResolvedValue(true);
       expect(
-        await resolver.deleteUpload({ user: { id: 'u1' } } as any, 'up1'),
+        await resolver.deleteUpload(
+          { user: { id: 'u1' } } as UserSession,
+          'up1',
+        ),
       ).toBe(true);
       expect(service.deleteUpload).toHaveBeenCalledWith('u1', 'up1');
     });
@@ -145,7 +149,10 @@ describe('UploadsResolver', () => {
     it('should hard delete upload', async () => {
       (service.hardDeleteUpload as any).mockResolvedValue(true);
       expect(
-        await resolver.hardDeleteUpload({ user: { id: 'u1' } } as any, 'up1'),
+        await resolver.hardDeleteUpload(
+          { user: { id: 'u1' } } as UserSession,
+          'up1',
+        ),
       ).toBe(true);
       expect(service.hardDeleteUpload).toHaveBeenCalledWith('u1', 'up1');
     });
@@ -153,7 +160,10 @@ describe('UploadsResolver', () => {
     it('should hard delete document', async () => {
       (service.hardDeleteDocument as any).mockResolvedValue(true);
       expect(
-        await resolver.hardDeleteDocument({ user: { id: 'u1' } } as any, 'd1'),
+        await resolver.hardDeleteDocument(
+          { user: { id: 'u1' } } as UserSession,
+          'd1',
+        ),
       ).toBe(true);
       expect(service.hardDeleteDocument).toHaveBeenCalledWith('u1', 'd1');
     });
@@ -161,7 +171,10 @@ describe('UploadsResolver', () => {
     it('should hard delete folder', async () => {
       (service.hardDeleteFolder as any).mockResolvedValue(true);
       expect(
-        await resolver.hardDeleteFolder({ user: { id: 'u1' } } as any, 'f1'),
+        await resolver.hardDeleteFolder(
+          { user: { id: 'u1' } } as UserSession,
+          'f1',
+        ),
       ).toBe(true);
       expect(service.hardDeleteFolder).toHaveBeenCalledWith('u1', 'f1');
     });
@@ -169,7 +182,10 @@ describe('UploadsResolver', () => {
     it('should hard delete project', async () => {
       (service.hardDeleteProject as any).mockResolvedValue(true);
       expect(
-        await resolver.hardDeleteProject({ user: { id: 'u1' } } as any, 'p1'),
+        await resolver.hardDeleteProject(
+          { user: { id: 'u1' } } as UserSession,
+          'p1',
+        ),
       ).toBe(true);
       expect(service.hardDeleteProject).toHaveBeenCalledWith('u1', 'p1');
     });
@@ -177,7 +193,10 @@ describe('UploadsResolver', () => {
     it('should empty all trash', async () => {
       (service.emptyAllTrash as any).mockResolvedValue(10);
       expect(
-        await resolver.emptyAllTrash({ user: { id: 'u1' } } as any, 'w1'),
+        await resolver.emptyAllTrash(
+          { user: { id: 'u1' } } as UserSession,
+          'w1',
+        ),
       ).toBe(10);
       expect(service.emptyAllTrash).toHaveBeenCalledWith('u1', 'w1');
     });
@@ -185,7 +204,10 @@ describe('UploadsResolver', () => {
     it('should restore upload', async () => {
       (service.restoreUpload as any).mockResolvedValue(true);
       expect(
-        await resolver.restoreUpload({ user: { id: 'u1' } } as any, 'up1'),
+        await resolver.restoreUpload(
+          { user: { id: 'u1' } } as UserSession,
+          'up1',
+        ),
       ).toBe(true);
       expect(service.restoreUpload).toHaveBeenCalledWith('u1', 'up1');
     });
@@ -210,7 +232,7 @@ describe('UploadsResolver', () => {
       (service.documentAttachments as any).mockResolvedValue(attachments);
 
       const result = await resolver.documentAttachments(
-        { user: { id: 'u1' } } as any,
+        { user: { id: 'u1' } } as UserSession,
         'd1',
       );
       expect(result).toEqual(attachments);
@@ -228,7 +250,7 @@ describe('UploadsResolver', () => {
       (service.projectAttachments as any).mockResolvedValue(attachments);
 
       const result = await resolver.projectAttachments(
-        { user: { id: 'u1' } } as any,
+        { user: { id: 'u1' } } as UserSession,
         'p1',
       );
       expect(result).toEqual(attachments);

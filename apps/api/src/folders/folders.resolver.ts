@@ -1,16 +1,16 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
-import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
-import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
-import { Session } from '@thallesp/nestjs-better-auth';
+import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { FoldersService } from './folders.service.js';
-import { Folder } from './entities/folder.entity.js';
-import { CreateFolderInput } from './dto/create-folder.input.js';
-import { UpdateFolderInput } from './dto/update-folder.input.js';
-import { RenameFolderInput } from './dto/rename-folder.input.js';
+import { Session } from '@thallesp/nestjs-better-auth';
+import { GraphQLError } from 'graphql';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { PrismaService } from '../prisma.service.js';
+import { CreateFolderInput } from './dto/create-folder.input.js';
+import { RenameFolderInput } from './dto/rename-folder.input.js';
+import { UpdateFolderInput } from './dto/update-folder.input.js';
+import { Folder } from './entities/folder.entity.js';
+import { FoldersService } from './folders.service.js';
 
 @Resolver(() => Folder)
 export class FoldersResolver {
@@ -283,7 +283,6 @@ export class FoldersResolver {
   ) {
     return this.foldersService.deletedFolders(workspaceId);
   }
-
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)

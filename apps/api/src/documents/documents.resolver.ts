@@ -339,7 +339,6 @@ export class DocumentsResolver {
     return this.documentsService.deletedDocuments(workspaceId);
   }
 
-
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
   async syncDocumentLinks(
