@@ -83,6 +83,7 @@
 **Action**: Implement a DataLoader in `DataloaderService` specifically for batching aggregate counts. Leverage Prisma's `groupBy` functionality to efficiently fetch counts for an array of parent IDs in a single database round-trip (O(1)). Update the resolver to use this loader.
 
 ## 2024-05-08 — Asynchronous File I/O Optimization in Build Script
+
 **Type**: optimization
 **File(s)**: .agents/skills/nestjs-best-practices/scripts/build-agents.ts
 **Learning**: Replacing synchronous file system calls (`fs.readFileSync`, `fs.readdirSync`) with asynchronous ones (`fs/promises`) and using `Promise.all` for concurrent file processing improves scalability and prevents event loop blocking. While sync can be faster for very small sets of local files due to lack of promise overhead, async is preferred for larger sets and non-blocking behavior.
@@ -94,6 +95,7 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Using a top-level `select` inside a DataLoader's Prisma query effectively creates a partial model (e.g., omitting `content`). However, DataLoader's type signature often expects the full model (e.g., `DataLoader<string, Fokera[]>`). In strict TypeScript configurations, returning a partial object where a full object is required causes compilation errors (`Property 'content' is missing in type...`).
 **Action**: When applying `select` optimizations inside DataLoaders or generic service methods, explicitly cast the optimized object back to the expected type (e.g., `fokera as Fokera`) to satisfy the type system, ensuring that downstream consumers handle the missing fields appropriately.
+
 ## $(date +%Y-%m-%d) — Optimize DataLoader to prevent User overfetching
 
 **Type**: bottleneck
@@ -120,4 +122,4 @@
 **Type**: bottleneck
 **File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
 **Learning**: Using `include: { fokeras: true, bubbles: true }` to load a parent board and all its nested models into memory just to filter down to a user-selected subset (`fokeraIds`, `bubbleIds`) causes massive unnecessary database payloads (especially for large fields like `content`).
-**Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch *only* those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.
+**Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch _only_ those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.

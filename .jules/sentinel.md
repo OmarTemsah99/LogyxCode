@@ -55,12 +55,13 @@
 **Vulnerability**: Missing RBAC validation. Soft-deleted projects and documents could be restored by regular members because the resolvers did not explicitly fetch and check `organizationId` and the corresponding `member.role`.
 **Learning**: The underlying service methods (`restoreDocument`, `restoreProject`) did not check user roles, only returning the data. Resolvers must fetch the relationship graph (e.g., via nested Prisma select statements) to verify that the user's role allows the mutation.
 **Prevention**: Always cross-reference user requests with `Prisma.member.findFirst` when performing administrative mutations, and verify `role === 'admin' || role === 'owner'` in the GraphQL Resolver layer.
+
 ## 2025-05-08 — IDOR in Unlink/Remove Mutations
 
 **Type**: pattern
 **File(s)**: apps/api/src/kanban/kanban.resolver.ts
 **Vulnerability**: GraphQL mutations that removed relationships (e.g., `unlinkDocumentFromTicket`, `removeTicketAttachment`) only verified user access to the parent entity (`ticketId`), missing checks for the target entities being unlinked (`documentId`, `uploadId`). This is a common pattern where developers focus on the primary object but forget to protect the associated objects during deletion/unlinking.
-**Learning**: In GraphQL mutations that link or unlink multiple entities, authorization guards must explicitly verify access to *all* target entities being linked/unlinked, not just the parent entity.
+**Learning**: In GraphQL mutations that link or unlink multiple entities, authorization guards must explicitly verify access to _all_ target entities being linked/unlinked, not just the parent entity.
 **Prevention**: Always apply `assertCanAccessX` or similar guards to every ID parameter provided to a mutation, whether it's an add, update, or remove operation.
 
 ## 2024-05-24 — Fix IDOR in ThoughtsBoard Import
@@ -72,6 +73,7 @@
 **Prevention**: Ensure authorization validation (e.g. `checkEditPermission`) is invoked on any destination object in import/export workflows.
 
 ## 2025-05-08 — Memory leak in WsAuthService token store
+
 **Type**: pattern
 **File(s)**: apps/api/src/auth/ws-auth.service.ts
 **Vulnerability**: Unbounded Map growth in memory when short-lived authentication tokens are generated but never used/acknowledged. Malicious users could generate many tokens to cause Out-Of-Memory (OOM) crashes.
@@ -85,3 +87,11 @@
 **Vulnerability**: The `myFokeras` GraphQL query was missing `WorkspaceGuard` protection. It only used `AuthGuard`, which meant any authenticated user could query fokeras for any arbitrary workspace (organization) by providing its `workspaceId`.
 **Learning**: Similar to the `deletedUploads` and `deletedProjects` issues, general queries that accept a `workspaceId` but fail to enforce `WorkspaceGuard` allow unauthorized access across tenants.
 **Prevention**: Always enforce `WorkspaceGuard` on endpoints that return workspace-scoped data (like `myFokeras`, `deletedProjects`, `deletedUploads`, `deletedDocuments`, etc.) to prevent IDOR and cross-tenant data leakage.
+
+## 2026-05-21 — IDOR in emptyAllTrash mutation
+
+**Type**: pattern
+**File(s)**: apps/api/src/uploads/uploads.service.ts
+**Vulnerability**: The `emptyAllTrash` mutation accepted an optional `workspaceId` to scope the cleanup of documents and projects. However, it did not verify if the authenticated user was actually a member of the provided `workspaceId`. This allowed a user to pass an arbitrary `workspaceId` from another organization and potentially trigger cleanup operations (even if limited by `authorId`) outside their intended tenant boundary.
+**Learning**: In multitenant applications, anytime a user provides an abstract tenant identifier (like `workspaceId`), even if it is optional, the system must assert the user's membership to that tenant before performing any scoped operations.
+**Prevention**: Always apply `WorkspaceGuard` at the resolver layer if `workspaceId` is required. If `workspaceId` is optional, enforce the membership check explicitly inside the service method using `prisma.member.findFirst` before proceeding.

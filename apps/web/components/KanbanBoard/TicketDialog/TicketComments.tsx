@@ -5,7 +5,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +15,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 import { MessageSquare, Loader2 } from 'lucide-react';
 import { ConfirmationDialog } from '@/components/ThoughtsBoard/ConfirmationDialog';
-
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -107,37 +105,35 @@ export function TicketComments({
                       {format(new Date(comment.createdAt), 'MMM d, h:mm a')}
                     </span>
                     {currentUserId === comment.author.id && (
-
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              onClick={() => setCommentToDelete(comment.id)}
-                              aria-label="Delete comment"
-                              disabled={deletingCommentId === comment.id}
-                              className={`text-[10px] text-red-500 hover:text-red-600 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity flex items-center gap-1 ${
-                                deletingCommentId === comment.id
-                                  ? 'opacity-100 cursor-not-allowed'
-                                  : 'opacity-0 group-hover:opacity-100'
-                              }`}
-                            >
-                              {deletingCommentId === comment.id ? (
-                                <>
-                                  <Loader2
-                                    className="size-3 animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                  <span className="sr-only">Deleting…</span>
-                                </>
-                              ) : (
-                                'Delete'
-                              )}
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>Delete comment</p>
-                          </TooltipContent>
-                        </Tooltip>
-
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            onClick={() => setCommentToDelete(comment.id)}
+                            aria-label="Delete comment"
+                            disabled={deletingCommentId === comment.id}
+                            className={`text-[10px] text-red-500 hover:text-red-600 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity flex items-center gap-1 ${
+                              deletingCommentId === comment.id
+                                ? 'opacity-100 cursor-not-allowed'
+                                : 'opacity-0 group-hover:opacity-100'
+                            }`}
+                          >
+                            {deletingCommentId === comment.id ? (
+                              <>
+                                <Loader2
+                                  className="size-3 animate-spin"
+                                  aria-hidden="true"
+                                />
+                                <span className="sr-only">Deleting…</span>
+                              </>
+                            ) : (
+                              'Delete'
+                            )}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Delete comment</p>
+                        </TooltipContent>
+                      </Tooltip>
                     )}
                   </div>
                 </div>
@@ -152,7 +148,9 @@ export function TicketComments({
 
       {/* Add comment */}
       <div className="space-y-2">
-        <Label htmlFor="comment-input" className="sr-only">Add comment</Label>
+        <Label htmlFor="comment-input" className="sr-only">
+          Add comment
+        </Label>
         <Textarea
           id="comment-input"
           placeholder="Add a comment… (⌘↵ to post)"

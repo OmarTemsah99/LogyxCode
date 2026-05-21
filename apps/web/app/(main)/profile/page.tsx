@@ -23,7 +23,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -120,8 +119,6 @@ export default function ProfilePage() {
 
   useQuery(LIST_API_KEYS);
 
-
-
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     setCopied(true);
@@ -161,33 +158,32 @@ export default function ProfilePage() {
       <section className="space-y-6">
         <div className="flex flex-col md:flex-row items-center gap-6 p-6 rounded-2xl bg-card border border-primary/10 shadow-xl backdrop-blur-md">
           <div className="relative group">
-
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <div
-                    className="relative cursor-pointer overflow-hidden rounded-2xl ring-4 ring-primary/20 transition-all hover:ring-primary/40"
-                    onClick={handleAvatarClick}
-                  >
-                    <Avatar className="h-32 w-32 rounded-2xl transition-transform duration-300 group-hover:scale-110">
-                      <AvatarImage src={currentAvatar || ''} />
-                      <AvatarFallback className="text-3xl font-bold bg-primary/10 text-primary">
-                        {session.user.name?.substring(0, 2).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Camera className="h-8 w-8 text-white" />
-                    </div>
-                    {isUploading && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                      </div>
-                    )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  className="relative cursor-pointer overflow-hidden rounded-2xl ring-4 ring-primary/20 transition-all hover:ring-primary/40"
+                  onClick={handleAvatarClick}
+                >
+                  <Avatar className="h-32 w-32 rounded-2xl transition-transform duration-300 group-hover:scale-110">
+                    <AvatarImage src={currentAvatar || ''} />
+                    <AvatarFallback className="text-3xl font-bold bg-primary/10 text-primary">
+                      {session.user.name?.substring(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Camera className="h-8 w-8 text-white" />
                   </div>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Change profile picture</p>
-                </TooltipContent>
-              </Tooltip>
+                  {isUploading && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    </div>
+                  )}
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Change profile picture</p>
+              </TooltipContent>
+            </Tooltip>
 
             <input
               type="file"

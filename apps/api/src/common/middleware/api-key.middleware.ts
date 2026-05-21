@@ -16,9 +16,7 @@ export class ApiKeyMiddleware implements NestMiddleware {
   async use(req: Request, res: Response, next: NextFunction) {
     const authHeader = req.headers.authorization;
     if (authHeader?.startsWith('Bearer lyx_live_')) {
-      this.logger.log(
-        `Incoming Auth Header: ${authHeader.slice(0, 20)}...`,
-      );
+      this.logger.log(`Incoming Auth Header: ${authHeader.slice(0, 20)}...`);
       const rawKey = authHeader.slice(7);
 
       try {

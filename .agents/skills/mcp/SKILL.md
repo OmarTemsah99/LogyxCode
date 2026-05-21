@@ -12,12 +12,12 @@ MCP Apps integration that serves json-render UIs as interactive MCP Apps inside 
 ### Server (Node.js)
 
 ```typescript
-import { createMcpApp } from "@json-render/mcp";
-import { defineCatalog } from "@json-render/core";
-import { schema } from "@json-render/react/schema";
-import { shadcnComponentDefinitions } from "@json-render/shadcn/catalog";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import fs from "node:fs";
+import { createMcpApp } from '@json-render/mcp';
+import { defineCatalog } from '@json-render/core';
+import { schema } from '@json-render/react/schema';
+import { shadcnComponentDefinitions } from '@json-render/shadcn/catalog';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import fs from 'node:fs';
 
 const catalog = defineCatalog(schema, {
   components: { ...shadcnComponentDefinitions },
@@ -25,10 +25,10 @@ const catalog = defineCatalog(schema, {
 });
 
 const server = createMcpApp({
-  name: "My App",
-  version: "1.0.0",
+  name: 'My App',
+  version: '1.0.0',
   catalog,
-  html: fs.readFileSync("dist/index.html", "utf-8"),
+  html: fs.readFileSync('dist/index.html', 'utf-8'),
 });
 
 await server.connect(new StdioServerTransport());
@@ -37,8 +37,8 @@ await server.connect(new StdioServerTransport());
 ### Client (React, inside iframe)
 
 ```tsx
-import { useJsonRenderApp } from "@json-render/mcp/app";
-import { JSONUIProvider, Renderer } from "@json-render/react";
+import { useJsonRenderApp } from '@json-render/mcp/app';
+import { JSONUIProvider, Renderer } from '@json-render/react';
 
 function McpAppView({ registry }) {
   const { spec, loading, error } = useJsonRenderApp();
@@ -76,13 +76,13 @@ Bundle the React app into a single self-contained HTML file using Vite + `vite-p
 
 ```typescript
 // vite.config.ts
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-import { viteSingleFile } from "vite-plugin-singlefile";
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { viteSingleFile } from 'vite-plugin-singlefile';
 
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
-  build: { outDir: "dist" },
+  build: { outDir: 'dist' },
 });
 ```
 

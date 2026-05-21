@@ -49,7 +49,8 @@ const cookieTypes: {
     cookies: [
       {
         name: 'sidebar:state',
-        purpose: 'Remembers if your navigation sidebar is collapsed or expanded',
+        purpose:
+          'Remembers if your navigation sidebar is collapsed or expanded',
         duration: '1 year',
       },
     ],
@@ -251,7 +252,8 @@ const CookiePolicyPage = () => {
                 </p>
                 <p>
                   You can also opt out of analytics tracking at any time by
-                  enabling &quot;Do Not Track&quot; in your browser, which we honour.
+                  enabling &quot;Do Not Track&quot; in your browser, which we
+                  honour.
                 </p>
               </div>
             </section>

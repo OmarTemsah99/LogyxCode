@@ -265,6 +265,16 @@ export class UploadsService {
   }
 
   async emptyAllTrash(userId: string, workspaceId: string) {
+    if (workspaceId) {
+      // SECURITY: Verify user is a member of the target workspace to prevent cross-tenant operations
+      const member = await this.prisma.member.findFirst({
+        where: { organizationId: workspaceId, userId },
+      });
+      if (!member) {
+        throw new ForbiddenException('Unauthorized access to workspace');
+      }
+    }
+
     // 1. Clean up Uploads (Storage + DB)
     const uploads = await this.prisma.upload.findMany({
       where: {

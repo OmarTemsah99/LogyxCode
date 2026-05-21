@@ -32,7 +32,9 @@ export function SignupForm({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [socialProviderLoading, setSocialProviderLoading] = useState<string | null>(null);
+  const [socialProviderLoading, setSocialProviderLoading] = useState<
+    string | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
@@ -177,7 +179,10 @@ export function SignupForm({
                     onClick={() => handleSocialLogin('github')}
                   >
                     {socialProviderLoading === 'github' ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <IoLogoGithub aria-hidden="true" />
                     )}
@@ -193,7 +198,10 @@ export function SignupForm({
                     onClick={() => handleSocialLogin('google')}
                   >
                     {socialProviderLoading === 'google' ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <IoLogoGoogle aria-hidden="true" />
                     )}
