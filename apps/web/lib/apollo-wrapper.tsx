@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect } from 'react';
 import { ApolloLink, HttpLink, split } from '@apollo/client';
+import { useApolloClient } from '@apollo/client/react';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { createClient } from 'graphql-ws';
@@ -144,9 +146,43 @@ function makeClient() {
   });
 }
 
+/**
+ * Component that refetches all active queries when the window gains focus.
+ * Useful for updating the UI when mutations occur out-of-band (e.g. via MCP tools).
+ */
+export function FocusRefetcher() {
+  const client = useApolloClient();
+
+  useEffect(() => {
+    let throttleTimeout: NodeJS.Timeout | null = null;
+
+    const handleFocus = () => {
+      if (throttleTimeout) return;
+
+      // Throttle refetches to avoid spamming the backend
+      throttleTimeout = setTimeout(() => {
+        throttleTimeout = null;
+      }, 3000);
+
+      client.refetchQueries({ include: 'active' }).catch((err: unknown) => {
+        console.error('[Apollo] Focus refetch failed:', err);
+      });
+    };
+
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      if (throttleTimeout) clearTimeout(throttleTimeout);
+    };
+  }, [client]);
+
+  return null;
+}
+
 export function ApolloWrapper({ children }: React.PropsWithChildren) {
   return (
     <ApolloNextAppProvider makeClient={makeClient}>
+      <FocusRefetcher />
       {children}
     </ApolloNextAppProvider>
   );
