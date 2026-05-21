@@ -104,6 +104,39 @@ describe('UploadsService', () => {
       const result = await service.getPresignedUploadUrl('user1', input);
       expect(result.uploadUrl).toBe('http://upload-url');
     });
+
+    it('should throw ForbiddenException if workspaceId is provided but user is not member of that workspace', async () => {
+      const input = {
+        filename: 'test.jpg',
+        mimeType: 'image/jpeg',
+        size: 1000,
+        context: UploadContext.EDITOR_INLINE,
+        workspaceId: 'org1',
+      };
+      (mockPrisma.member.findFirst as any).mockResolvedValue(null);
+
+      await expect(
+        service.getPresignedUploadUrl('user1', input),
+      ).rejects.toThrow('You are not a member of this workspace');
+    });
+
+    it('should throw ForbiddenException if quota is exceeded', async () => {
+      const input = {
+        filename: 'test.jpg',
+        mimeType: 'image/jpeg',
+        size: 4 * 1024 * 1024, // 4MB (below 5MB image limit)
+        context: UploadContext.EDITOR_INLINE,
+        workspaceId: 'org1',
+      };
+      (mockPrisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      (mockPrisma.upload.aggregate as any).mockResolvedValue({
+        _sum: { size: 47 * 1024 * 1024 }, // 47MB used (total 51MB > 50MB)
+      });
+
+      await expect(
+        service.getPresignedUploadUrl('user1', input),
+      ).rejects.toThrow('Workspace storage limit reached (50MB).');
+    });
   });
 
   describe('confirmUpload', () => {

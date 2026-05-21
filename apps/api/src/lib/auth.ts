@@ -54,11 +54,13 @@ function getAuthPrismaClient() {
 
   // SSL is enabled by default. Set DATABASE_SSL=false to disable.
   // Set DATABASE_SSL_REJECT_UNAUTHORIZED=false for self-signed certs (local dev only).
-  const sslEnabled = process.env.DATABASE_SSL !== 'false';
+  // Plaintext database connections are disallowed in production environments.
+  const isProd = process.env.NODE_ENV === 'production';
+  const sslEnabled = isProd || process.env.DATABASE_SSL !== 'false';
   const sslConfig = sslEnabled
     ? {
         rejectUnauthorized:
-          process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
+          isProd || process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
       }
     : false;
 

@@ -16,9 +16,7 @@ export class ApiKeyMiddleware implements NestMiddleware {
   async use(req: Request, res: Response, next: NextFunction) {
     const authHeader = req.headers.authorization;
     if (authHeader?.startsWith('Bearer lyx_live_')) {
-      this.logger.log(
-        `Incoming Auth Header: ${authHeader.slice(0, 20)}...`,
-      );
+      this.logger.log(`Incoming Auth Header: ${authHeader.slice(0, 20)}...`);
       const rawKey = authHeader.slice(7);
 
       try {
@@ -26,10 +24,6 @@ export class ApiKeyMiddleware implements NestMiddleware {
 
         if (apiKey && apiKey.user) {
           this.logger.log(`Verified user: ${apiKey.user.email}`);
-          // Check if key is expired
-          if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
-            return next(); // Key expired, let standard auth handle it (likely fail)
-          }
 
           // Populate req.session and req.user for compatibility with @thallesp/nestjs-better-auth
           // and other guards that expect a user session.

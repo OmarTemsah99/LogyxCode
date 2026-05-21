@@ -37,7 +37,7 @@ export class PrismaService
     let dbUrl: URL;
     try {
       dbUrl = new URL(databaseUrl);
-    } catch (error) {
+    } catch {
       Logger.error(
         'Invalid DATABASE_URL environment variable',
         'PrismaService',
@@ -52,11 +52,13 @@ export class PrismaService
     // Certificate validation (rejectUnauthorized) is enabled by default for security.
     // If using self-signed certificates (common in local Supabase or dev environments),
     // set DATABASE_SSL_REJECT_UNAUTHORIZED=false to disable validation.
-    const sslEnabled = process.env.DATABASE_SSL !== 'false';
+    // Plaintext database connections are disallowed in production environments.
+    const isProd = process.env.NODE_ENV === 'production';
+    const sslEnabled = isProd || process.env.DATABASE_SSL !== 'false';
     const sslConfig = sslEnabled
       ? {
           rejectUnauthorized:
-            process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
+            isProd || process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
         }
       : false;
 
@@ -87,7 +89,7 @@ export class PrismaService
     // Test the pool connection first
     try {
       const client = await this.pool.connect();
-      const result = await client.query('SELECT NOW()');
+      await client.query('SELECT NOW()');
       Logger.log('✅ Pool connection test success', 'PrismaService');
       client.release();
     } catch (error) {

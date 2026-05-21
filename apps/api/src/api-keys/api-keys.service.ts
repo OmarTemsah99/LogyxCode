@@ -53,7 +53,7 @@ export class ApiKeysService {
   async verifyApiKey(rawKey: string) {
     const keyHash = createHash('sha256').update(rawKey).digest('hex');
 
-    return this.prisma.apiKey.findUnique({
+    const apiKey = await this.prisma.apiKey.findUnique({
       where: { keyHash },
       include: {
         user: {
@@ -67,5 +67,15 @@ export class ApiKeysService {
         },
       },
     });
+
+    if (!apiKey) {
+      return null;
+    }
+
+    if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
+      return null;
+    }
+
+    return apiKey;
   }
 }

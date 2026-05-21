@@ -30,7 +30,11 @@
     "MCP_PORT",
     "AUTH_ISSUER",
     "API_AUDIENCE",
-    "RATE_LIMIT_MAX"
+    "RATE_LIMIT_MAX",
+    "GRAPHQL_INTROSPECTION",
+    "IS_PUBLIC_DEPLOYMENT",
+    "VERCEL",
+    "RENDER"
   ],
   "tasks": {
     "dev": {

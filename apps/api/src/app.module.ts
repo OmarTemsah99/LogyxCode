@@ -52,7 +52,12 @@ import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
         resolvers: {
           JSON: GraphQLJSON,
         },
-        introspection: process.env.NODE_ENV !== 'production',
+        introspection:
+          process.env.GRAPHQL_INTROSPECTION === 'true' ||
+          (process.env.NODE_ENV !== 'production' &&
+            process.env.IS_PUBLIC_DEPLOYMENT !== 'true' &&
+            !process.env.VERCEL &&
+            !process.env.RENDER),
         playground: false,
         plugins:
           process.env.NODE_ENV === 'production'

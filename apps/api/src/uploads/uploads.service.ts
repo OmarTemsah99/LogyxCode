@@ -87,6 +87,17 @@ export class UploadsService {
 
     // 3. Workspace Storage Quota (50MB)
     if (workspaceId) {
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId: workspaceId,
+          userId,
+        },
+      });
+
+      if (!member) {
+        throw new ForbiddenException('You are not a member of this workspace');
+      }
+
       const QUOTA_LIMIT = 50 * 1024 * 1024; // 50MB
 
       // Aggregate total size of active uploads in this workspace
@@ -106,9 +117,7 @@ export class UploadsService {
 
       const currentSize = result._sum.size || 0;
       if (currentSize + size > QUOTA_LIMIT) {
-        throw new ForbiddenException(
-          `Workspace storage limit reached (50MB). Currently using ${(currentSize / 1024 / 1024).toFixed(2)}MB.`,
-        );
+        throw new ForbiddenException('Workspace storage limit reached (50MB).');
       }
     }
 
