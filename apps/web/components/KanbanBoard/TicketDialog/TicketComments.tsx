@@ -117,7 +117,7 @@ export function TicketComments({
                               className={`text-[10px] text-red-500 hover:text-red-600 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-red-500/50 rounded-sm px-1 transition-opacity flex items-center gap-1 ${
                                 deletingCommentId === comment.id
                                   ? 'opacity-100 cursor-not-allowed'
-                                  : 'opacity-0 group-hover:opacity-100'
+                                  : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                               }`}
                             >
                               {deletingCommentId === comment.id ? (
