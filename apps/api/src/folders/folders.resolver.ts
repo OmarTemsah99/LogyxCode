@@ -70,8 +70,36 @@ export class FoldersResolver {
 
   @UseGuards(CustomAuthGuard)
   @Query(() => Folder, { name: 'folder' })
-  findOne(@Args('id', { type: () => String }) id: string) {
-    return this.foldersService.folder({ id });
+  async findOne(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    const folder = await this.prisma.folder.findFirst({
+      where: { id, deletedAt: null },
+      include: { project: { select: { organizationId: true } } },
+    });
+
+    if (!folder) {
+      throw new GraphQLError('Folder not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: folder.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
+    return folder;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -256,11 +284,6 @@ export class FoldersResolver {
     return this.foldersService.deletedFolders(workspaceId);
   }
 
-  @UseGuards(CustomAuthGuard)
-  @Mutation(() => Int)
-  async purgeExpiredFolders() {
-    return this.foldersService.purgeExpiredFolders();
-  }
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Folder)

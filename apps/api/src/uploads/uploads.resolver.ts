@@ -143,11 +143,6 @@ export class UploadsResolver {
     return this.uploadsService.deletedUploads(workspaceId);
   }
 
-  @UseGuards(CustomAuthGuard)
-  @Mutation(() => Int)
-  async purgeExpiredUploads() {
-    return this.uploadsService.purgeExpiredUploads();
-  }
 
   @UseGuards(CustomAuthGuard)
   @Query(() => [Upload], { name: 'documentAttachments' })

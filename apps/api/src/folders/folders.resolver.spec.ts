@@ -24,7 +24,6 @@ describe('FoldersResolver', () => {
     deleteFolder: jest.fn(),
     restoreFolder: jest.fn(),
     deletedFolders: jest.fn(),
-    purgeExpiredFolders: jest.fn(),
     isFolderDescendant: jest.fn(),
   };
 
@@ -112,6 +111,48 @@ describe('FoldersResolver', () => {
       await expect(
         resolver.findMyFolders('p1', { user: { id: 'u1' } } as UserSession),
       ).rejects.toThrow('Unauthorized access');
+    });
+  });
+
+  describe('findOne', () => {
+    it('should return a folder if user is member of project workspace', async () => {
+      const session = { user: { id: 'u1' } };
+      const folder = {
+        id: 'f1',
+        project: { organizationId: 'o1' },
+      };
+      (prisma.folder.findFirst as any).mockResolvedValue(folder);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+
+      const result = await resolver.findOne('f1', session as UserSession);
+      expect(result).toEqual(folder);
+      expect(prisma.folder.findFirst).toHaveBeenCalledWith({
+        where: { id: 'f1', deletedAt: null },
+        include: { project: { select: { organizationId: true } } },
+      });
+      expect(prisma.member.findFirst).toHaveBeenCalledWith({
+        where: { organizationId: 'o1', userId: 'u1' },
+      });
+    });
+
+    it('should throw an error if folder is not found', async () => {
+      (prisma.folder.findFirst as any).mockResolvedValue(null);
+      await expect(
+        resolver.findOne('f1', { user: { id: 'u1' } } as UserSession),
+      ).rejects.toThrow('Folder not found');
+    });
+
+    it('should throw an error if user is not a member', async () => {
+      const folder = {
+        id: 'f1',
+        project: { organizationId: 'o1' },
+      };
+      (prisma.folder.findFirst as any).mockResolvedValue(folder);
+      (prisma.member.findFirst as any).mockResolvedValue(null);
+
+      await expect(
+        resolver.findOne('f1', { user: { id: 'u1' } } as UserSession),
+      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
     });
   });
 

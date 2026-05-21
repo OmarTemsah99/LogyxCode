@@ -280,9 +280,6 @@ export type Mutation = {
   moveDocument: Document;
   moveFolder: Folder;
   moveKanbanTicket: KanbanTicket;
-  purgeExpiredDocuments: Scalars['Int']['output'];
-  purgeExpiredFolders: Scalars['Int']['output'];
-  purgeExpiredUploads: Scalars['Int']['output'];
   removeDocument: Document;
   removeFolder: Folder;
   removePresence: DocumentPresenceResult;

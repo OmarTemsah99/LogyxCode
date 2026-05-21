@@ -81,8 +81,32 @@ export class ProjectsResolver {
 
   @UseGuards(CustomAuthGuard)
   @Query(() => Project, { name: 'project' })
-  findOne(@Args('id', { type: () => String }) id: string) {
-    return this.projectsService.project({ id });
+  async findOne(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    const project = await this.projectsService.project({ id });
+    if (!project) {
+      throw new GraphQLError('Project not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
+    return project;
   }
 
   @UseGuards(CustomAuthGuard)

@@ -41,7 +41,6 @@ describe('DocumentsResolver', () => {
     deleteDocument: jest.fn(),
     restoreDocument: jest.fn(),
     deletedDocuments: jest.fn(),
-    purgeExpiredDocuments: jest.fn(),
     syncDocumentLinks: jest.fn(),
     getDocumentGraph: jest.fn(),
     getDocumentBacklinks: jest.fn(),
@@ -362,15 +361,6 @@ describe('DocumentsResolver', () => {
     });
   });
 
-  describe('purgeExpiredDocuments', () => {
-    it('should call purgeExpiredDocuments', async () => {
-      (service.purgeExpiredDocuments as any).mockResolvedValue(5);
-
-      const result = await resolver.purgeExpiredDocuments();
-      expect(result).toEqual(5);
-      expect(service.purgeExpiredDocuments).toHaveBeenCalled();
-    });
-  });
 
   describe('syncDocumentLinks', () => {
     it('should sync document links', async () => {

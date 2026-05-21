@@ -3,6 +3,7 @@ import { Resolver, Query, Args } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { GraphQLError } from 'graphql';
 import { OrganizationsService } from './organizations.service.js';
 import { OrganizationEntity } from './entities/organization.entity.js';
 import { MemberEntity } from './entities/member.entity.js';
@@ -24,7 +25,20 @@ export class OrganizationsResolver {
 
   @UseGuards(CustomAuthGuard)
   @Query(() => OrganizationEntity, { name: 'organization', nullable: true })
-  findOne(@Args('id', { type: () => String }) id: string) {
+  async findOne(
+    @Args('id', { type: () => String }) id: string,
+    @Session() session: UserSession,
+  ) {
+    const member = await this.organizationsService.findMembership(
+      id,
+      session.user.id,
+    );
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
     return this.organizationsService.findOne(id);
   }
 

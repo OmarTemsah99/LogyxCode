@@ -27,7 +27,6 @@ describe('UploadsResolver', () => {
     emptyAllTrash: jest.fn(),
     restoreUpload: jest.fn(),
     deletedUploads: jest.fn(),
-    purgeExpiredUploads: jest.fn(),
     documentAttachments: jest.fn(),
     projectAttachments: jest.fn(),
   };
@@ -198,11 +197,6 @@ describe('UploadsResolver', () => {
       (service.deletedUploads as any).mockResolvedValue(uploads);
       expect(await resolver.deletedUploads('workspace-1')).toEqual(uploads);
       expect(service.deletedUploads).toHaveBeenCalledWith('workspace-1');
-    });
-
-    it('should purge expired uploads', async () => {
-      (service.purgeExpiredUploads as any).mockResolvedValue(5);
-      expect(await resolver.purgeExpiredUploads()).toBe(5);
     });
   });
 

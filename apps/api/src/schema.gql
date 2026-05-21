@@ -257,9 +257,6 @@ type Mutation {
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
   moveKanbanTicket(input: MoveTicketInput!): KanbanTicket!
-  purgeExpiredDocuments: Int!
-  purgeExpiredFolders: Int!
-  purgeExpiredUploads: Int!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
   removePresence(docId: String!): DocumentPresenceResult!

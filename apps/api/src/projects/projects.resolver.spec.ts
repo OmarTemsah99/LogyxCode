@@ -115,13 +115,38 @@ describe('ProjectsResolver', () => {
   });
 
   describe('findOne', () => {
-    it('should return a project by id', async () => {
-      const project = { id: 'p1' };
+    it('should return a project by id if user is a member of the workspace', async () => {
+      const session = { user: { id: 'u1' } };
+      const project = { id: 'p1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
 
-      const result = await resolver.findOne('p1');
+      const result = await resolver.findOne('p1', session as unknown as UserSession);
       expect(result).toEqual(project);
       expect(service.project).toHaveBeenCalledWith({ id: 'p1' });
+      expect(prisma.member.findFirst).toHaveBeenCalledWith({
+        where: { organizationId: 'w1', userId: 'u1' },
+      });
+    });
+
+    it('should throw an error if the user is not a member of the workspace', async () => {
+      const session = { user: { id: 'u1' } };
+      const project = { id: 'p1', organizationId: 'w1' };
+      (service.project as any).mockResolvedValue(project);
+      (prisma.member.findFirst as any).mockResolvedValue(null);
+
+      await expect(
+        resolver.findOne('p1', session as unknown as UserSession),
+      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
+    });
+
+    it('should throw an error if project is not found', async () => {
+      const session = { user: { id: 'u1' } };
+      (service.project as any).mockResolvedValue(null);
+
+      await expect(
+        resolver.findOne('p1', session as unknown as UserSession),
+      ).rejects.toThrow('Project not found');
     });
   });
 

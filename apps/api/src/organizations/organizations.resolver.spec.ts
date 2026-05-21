@@ -17,6 +17,7 @@ describe('OrganizationsResolver', () => {
     findUserOrganizations: jest.fn(),
     findOne: jest.fn(),
     findMembers: jest.fn(),
+    findMembership: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -55,13 +56,25 @@ describe('OrganizationsResolver', () => {
   });
 
   describe('findOne', () => {
-    it('should return an organization by id', async () => {
+    it('should return an organization by id if user is a member', async () => {
       const org = { id: 'org1', name: 'Test Org' };
+      const session = { user: { id: 'user1' } };
+      (service.findMembership as any).mockResolvedValue({ id: 'm1' });
       (service.findOne as any).mockResolvedValue(org);
 
-      const result = await resolver.findOne('org1');
+      const result = await resolver.findOne('org1', session as any);
       expect(result).toEqual(org);
+      expect(service.findMembership).toHaveBeenCalledWith('org1', 'user1');
       expect(service.findOne).toHaveBeenCalledWith('org1');
+    });
+
+    it('should throw an error if the user is not a member of the organization', async () => {
+      const session = { user: { id: 'user1' } };
+      (service.findMembership as any).mockResolvedValue(null);
+
+      await expect(
+        resolver.findOne('org1', session as any),
+      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
     });
   });
 

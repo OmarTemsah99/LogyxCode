@@ -339,11 +339,6 @@ export class DocumentsResolver {
     return this.documentsService.deletedDocuments(workspaceId);
   }
 
-  @UseGuards(CustomAuthGuard)
-  @Mutation(() => Int)
-  async purgeExpiredDocuments() {
-    return this.documentsService.purgeExpiredDocuments();
-  }
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
