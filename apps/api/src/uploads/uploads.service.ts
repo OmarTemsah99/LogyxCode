@@ -147,8 +147,28 @@ export class UploadsService {
     if (documentId) {
       const doc = await this.prisma.document.findUnique({
         where: { id: documentId },
+        include: { project: { select: { organizationId: true } } },
       });
-      if (!doc || doc.authorId !== userId) {
+      if (!doc) {
+        throw new ForbiddenException('Document not found');
+      }
+
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId: doc.project.organizationId,
+          userId,
+        },
+      });
+
+      if (!member) {
+        throw new ForbiddenException('You are not a member of this workspace');
+      }
+
+      if (
+        member.role !== 'admin' &&
+        member.role !== 'owner' &&
+        doc.authorId !== userId
+      ) {
         throw new ForbiddenException('You do not own this document');
       }
     }
@@ -157,8 +177,26 @@ export class UploadsService {
       const project = await this.prisma.project.findUnique({
         where: { id: projectId },
       });
-      // Ownership check for project (assuming userId is author or has direct relation)
-      if (!project || project.authorId !== userId) {
+      if (!project) {
+        throw new ForbiddenException('Project not found');
+      }
+
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId: project.organizationId,
+          userId,
+        },
+      });
+
+      if (!member) {
+        throw new ForbiddenException('You are not a member of this workspace');
+      }
+
+      if (
+        member.role !== 'admin' &&
+        member.role !== 'owner' &&
+        project.authorId !== userId
+      ) {
         throw new ForbiddenException('You do not own this project');
       }
     }

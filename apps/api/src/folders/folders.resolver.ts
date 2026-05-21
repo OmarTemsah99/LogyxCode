@@ -80,9 +80,9 @@ export class FoldersResolver {
     @Args('updateFolderInput') updateFolderInput: UpdateFolderInput,
     @Session() session: UserSession,
   ) {
-    // Verify ownership
-    const folder = await this.foldersService.folder({
-      id: updateFolderInput.id,
+    const folder = await this.prisma.folder.findFirst({
+      where: { id: updateFolderInput.id, deletedAt: null },
+      include: { project: { select: { organizationId: true } } },
     });
 
     if (!folder) {
@@ -91,7 +91,25 @@ export class FoldersResolver {
       });
     }
 
-    if (folder.authorId !== session.user.id) {
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: folder.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
+    if (
+      member.role !== 'admin' &&
+      member.role !== 'owner' &&
+      folder.authorId !== session.user.id
+    ) {
       throw new GraphQLError(
         'Unauthorized: You can only update your own folders',
         { extensions: { code: 'UNAUTHORIZED' } },
@@ -110,18 +128,39 @@ export class FoldersResolver {
     @Args('renameFolderInput') renameFolderInput: RenameFolderInput,
     @Session() session: UserSession,
   ) {
-    const folder = await this.foldersService.folder({
-      id: renameFolderInput.id,
+    const folder = await this.prisma.folder.findFirst({
+      where: { id: renameFolderInput.id, deletedAt: null },
+      include: { project: { select: { organizationId: true } } },
     });
 
-    if (!folder)
+    if (!folder) {
       throw new GraphQLError('Folder not found', {
         extensions: { code: 'NOT_FOUND' },
       });
-    if (folder.authorId !== session.user.id)
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: folder.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
       throw new GraphQLError('Unauthorized', {
         extensions: { code: 'UNAUTHORIZED' },
       });
+    }
+
+    if (
+      member.role !== 'admin' &&
+      member.role !== 'owner' &&
+      folder.authorId !== session.user.id
+    ) {
+      throw new GraphQLError('Unauthorized', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
 
     return this.foldersService.updateFolder({
       where: { id: renameFolderInput.id },
@@ -135,8 +174,10 @@ export class FoldersResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    // Verify ownership
-    const folder = await this.foldersService.folder({ id });
+    const folder = await this.prisma.folder.findFirst({
+      where: { id, deletedAt: null },
+      include: { project: { select: { organizationId: true } } },
+    });
 
     if (!folder) {
       throw new GraphQLError('Folder not found', {
@@ -144,7 +185,25 @@ export class FoldersResolver {
       });
     }
 
-    if (folder.authorId !== session.user.id) {
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: folder.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
+    if (
+      member.role !== 'admin' &&
+      member.role !== 'owner' &&
+      folder.authorId !== session.user.id
+    ) {
       throw new GraphQLError(
         'Unauthorized: You can only delete your own folders',
         { extensions: { code: 'UNAUTHORIZED' } },
@@ -211,15 +270,39 @@ export class FoldersResolver {
     parentId: string | null,
     @Session() session: UserSession,
   ) {
-    const folder = await this.foldersService.folder({ id });
-    if (!folder)
+    const folder = await this.prisma.folder.findFirst({
+      where: { id, deletedAt: null },
+      include: { project: { select: { organizationId: true } } },
+    });
+
+    if (!folder) {
       throw new GraphQLError('Folder not found', {
         extensions: { code: 'NOT_FOUND' },
       });
-    if (folder.authorId !== session.user.id)
+    }
+
+    const member = await this.prisma.member.findFirst({
+      where: {
+        organizationId: folder.project.organizationId,
+        userId: session.user.id,
+      },
+    });
+
+    if (!member) {
       throw new GraphQLError('Unauthorized', {
         extensions: { code: 'UNAUTHORIZED' },
       });
+    }
+
+    if (
+      member.role !== 'admin' &&
+      member.role !== 'owner' &&
+      folder.authorId !== session.user.id
+    ) {
+      throw new GraphQLError('Unauthorized', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
 
     // Prevent moving a folder into itself or its own descendant
     if (parentId) {

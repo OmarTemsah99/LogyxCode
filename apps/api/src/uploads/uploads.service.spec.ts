@@ -100,19 +100,12 @@ describe('UploadsService', () => {
 
   describe('confirmUpload', () => {
     it('should confirm an upload by setting status to COMPLETED', async () => {
-      (mockPrisma.upload.findUnique as any).mockResolvedValue({
+      (mockPrisma.upload.create as any).mockResolvedValue({
         id: 'u1',
-        uploaderId: 'user1',
-        uploadedBy: 'user1',
-        bucket: 'editor-uploads',
-        path: 'test.jpg',
+        status: 'COMPLETED',
       });
       supabaseMock.storage.from().getPublicUrl.mockReturnValue({
         data: { publicUrl: 'http://public-url' },
-      });
-      (mockPrisma.upload.update as any).mockResolvedValue({
-        id: 'u1',
-        status: 'COMPLETED',
       });
 
       const result = await service.confirmUpload('user1', {
@@ -125,14 +118,7 @@ describe('UploadsService', () => {
       expect(result.id).toBe('u1');
     });
 
-    it('should throw ForbiddenException if uploaderId does not match', async () => {
-      (mockPrisma.upload.findUnique as any).mockResolvedValue({
-        id: 'u1',
-        uploaderId: 'user1',
-        uploadedBy: 'user1',
-        bucket: 'editor-uploads',
-        path: 'test.jpg',
-      });
+    it('should throw ForbiddenException if key prefix does not match userId', async () => {
       await expect(
         service.confirmUpload('user1', {
           key: 'user2/test.jpg',
@@ -142,6 +128,230 @@ describe('UploadsService', () => {
           size: 100,
         }),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    describe('with documentId context', () => {
+      it('should confirm document upload if user is active member and document owner', async () => {
+        (mockPrisma.document.findUnique as any).mockResolvedValue({
+          id: 'doc1',
+          authorId: 'user1',
+          project: { organizationId: 'o1' },
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue({
+          id: 'm1',
+          role: 'member',
+        });
+        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
+          data: { publicUrl: 'http://public-url' },
+        });
+
+        const result = await service.confirmUpload('user1', {
+          key: 'user1/test.jpg',
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 100,
+          documentId: 'doc1',
+        });
+        expect(result.id).toBe('u1');
+      });
+
+      it('should confirm document upload if user is active admin even if not document owner', async () => {
+        (mockPrisma.document.findUnique as any).mockResolvedValue({
+          id: 'doc1',
+          authorId: 'user2',
+          project: { organizationId: 'o1' },
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue({
+          id: 'm1',
+          role: 'admin',
+        });
+        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
+          data: { publicUrl: 'http://public-url' },
+        });
+
+        const result = await service.confirmUpload('user1', {
+          key: 'user1/test.jpg',
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 100,
+          documentId: 'doc1',
+        });
+        expect(result.id).toBe('u1');
+      });
+
+      it('should throw ForbiddenException if user is not member of document workspace (offboarded)', async () => {
+        (mockPrisma.document.findUnique as any).mockResolvedValue({
+          id: 'doc1',
+          authorId: 'user1',
+          project: { organizationId: 'o1' },
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue(null);
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+            documentId: 'doc1',
+          }),
+        ).rejects.toThrow('You are not a member of this workspace');
+      });
+
+      it('should throw ForbiddenException if user is member but not document owner and not admin', async () => {
+        (mockPrisma.document.findUnique as any).mockResolvedValue({
+          id: 'doc1',
+          authorId: 'user2',
+          project: { organizationId: 'o1' },
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue({
+          id: 'm1',
+          role: 'member',
+        });
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+            documentId: 'doc1',
+          }),
+        ).rejects.toThrow('You do not own this document');
+      });
+
+      it('should throw ForbiddenException if document does not exist', async () => {
+        (mockPrisma.document.findUnique as any).mockResolvedValue(null);
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+            documentId: 'doc1',
+          }),
+        ).rejects.toThrow('Document not found');
+      });
+    });
+
+    describe('with projectId context', () => {
+      it('should confirm project upload if user is active member and project owner', async () => {
+        (mockPrisma.project.findUnique as any).mockResolvedValue({
+          id: 'p1',
+          authorId: 'user1',
+          organizationId: 'o1',
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue({
+          id: 'm1',
+          role: 'member',
+        });
+        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
+          data: { publicUrl: 'http://public-url' },
+        });
+
+        const result = await service.confirmUpload('user1', {
+          key: 'user1/test.jpg',
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 100,
+          projectId: 'p1',
+        });
+        expect(result.id).toBe('u1');
+      });
+
+      it('should confirm project upload if user is active admin even if not project owner', async () => {
+        (mockPrisma.project.findUnique as any).mockResolvedValue({
+          id: 'p1',
+          authorId: 'user2',
+          organizationId: 'o1',
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue({
+          id: 'm1',
+          role: 'admin',
+        });
+        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
+          data: { publicUrl: 'http://public-url' },
+        });
+
+        const result = await service.confirmUpload('user1', {
+          key: 'user1/test.jpg',
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 100,
+          projectId: 'p1',
+        });
+        expect(result.id).toBe('u1');
+      });
+
+      it('should throw ForbiddenException if user is not member of project workspace (offboarded)', async () => {
+        (mockPrisma.project.findUnique as any).mockResolvedValue({
+          id: 'p1',
+          authorId: 'user1',
+          organizationId: 'o1',
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue(null);
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+            projectId: 'p1',
+          }),
+        ).rejects.toThrow('You are not a member of this workspace');
+      });
+
+      it('should throw ForbiddenException if user is member but not project owner and not admin', async () => {
+        (mockPrisma.project.findUnique as any).mockResolvedValue({
+          id: 'p1',
+          authorId: 'user2',
+          organizationId: 'o1',
+        });
+        (mockPrisma.member.findFirst as any).mockResolvedValue({
+          id: 'm1',
+          role: 'member',
+        });
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+            projectId: 'p1',
+          }),
+        ).rejects.toThrow('You do not own this project');
+      });
+
+      it('should throw ForbiddenException if project does not exist', async () => {
+        (mockPrisma.project.findUnique as any).mockResolvedValue(null);
+
+        await expect(
+          service.confirmUpload('user1', {
+            key: 'user1/test.jpg',
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'test.jpg',
+            mimeType: 'image/jpeg',
+            size: 100,
+            projectId: 'p1',
+          }),
+        ).rejects.toThrow('Project not found');
+      });
     });
   });
 
