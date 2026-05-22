@@ -1,14 +1,12 @@
 // auth-client.ts
 import { createAuthClient } from 'better-auth/react';
 import { organizationClient } from 'better-auth/client/plugins';
+import { getApiUrl } from './env';
 // Explicitly import types to satisfy TS2742 portability error
 import type { PathToObject, AuthQueryAtom } from 'better-auth/client';
 
 export const authClient = createAuthClient({
-  baseURL:
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/auth`
-      : 'http://localhost:3001/api/auth',
+  baseURL: `${getApiUrl()}/api/auth`,
   fetchOptions: {
     credentials: 'include', // ← critical for cross-origin cookies
   },

@@ -158,7 +158,7 @@ export const auth = betterAuth({
     // This is required when frontend and backend are on different domains
     // (e.g. localhost frontend + Render backend, or preview domains)
     // and third-party cookies are blocked by the browser.
-    skipStateCookieCheck: false,
+    skipStateCookieCheck: true,
   },
 
   socialProviders: {
