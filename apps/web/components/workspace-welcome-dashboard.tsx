@@ -311,8 +311,8 @@ export function WorkspaceWelcomeDashboard({
             💡 Tip: Upload Files Anytime
           </p>
           <p>
-            You can drop files (images, PDFs, text files) directly into the
-            sidebar to upload them to your project and link them in documents.
+            You can drop files (images, text files) directly into the sidebar to
+            upload them to your project and link them in documents.
           </p>
         </div>
       </div>

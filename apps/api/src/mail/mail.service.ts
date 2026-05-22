@@ -29,7 +29,7 @@ export class MailService {
     try {
       const from =
         process.env.NODE_ENV === 'production'
-          ? process.env.MAIL_FROM || 'logyxcode@gmail.com'
+          ? process.env.MAIL_FROM || 'noreply@logyxcode.dev'
           : 'onboarding@resend.dev';
       await this.resend.emails.send({
         from,
@@ -57,7 +57,7 @@ export class MailService {
     try {
       const from =
         process.env.NODE_ENV === 'production'
-          ? process.env.MAIL_FROM || 'logyxcode@gmail.com'
+          ? process.env.MAIL_FROM || 'noreply@logyxcode.dev'
           : 'onboarding@resend.dev';
       await this.resend.emails.send({
         from,

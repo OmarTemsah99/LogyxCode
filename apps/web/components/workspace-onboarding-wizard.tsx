@@ -4,7 +4,10 @@ import * as React from 'react';
 import { authClient, useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { useMutation } from '@apollo/client/react';
-import { CreateProjectDocument } from '@/src/gql/graphql';
+import {
+  CreateProjectDocument,
+  GetMyProjectsDocument,
+} from '@/src/gql/graphql';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -127,6 +130,12 @@ export function WorkspaceOnboardingWizard() {
             workspaceId,
           },
         },
+        refetchQueries: [
+          {
+            query: GetMyProjectsDocument,
+            variables: { workspaceId },
+          },
+        ],
       });
 
       if (data?.createProject) {
