@@ -5,8 +5,12 @@ import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ShieldCheck, Zap, Lock } from 'lucide-react';
+import Link from 'next/link';
+import { useSession } from '@/lib/auth-client';
 
 const CTASection: React.FC = () => {
+  const { data: session } = useSession();
+
   return (
     <section className="w-full">
       <motion.div
@@ -50,16 +54,19 @@ const CTASection: React.FC = () => {
 
             {/* CTA Buttons */}
             <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <Button radius="sm" size="lg" className="w-full sm:w-auto">
-                Get Started Free
+              <Button radius="sm" size="lg" className="w-full sm:w-auto" asChild>
+                <Link href={session ? '/workspace' : '/signup?callbackURL=/workspace'}>
+                  {session ? 'Go to Workspace' : 'Create your workspace now'}
+                </Link>
               </Button>
               <Button
                 radius="sm"
                 size="lg"
                 variant="bordered"
                 className="w-full sm:w-auto"
+                asChild
               >
-                View Documentation
+                <Link href="/docs">View Documentation</Link>
               </Button>
             </div>
 

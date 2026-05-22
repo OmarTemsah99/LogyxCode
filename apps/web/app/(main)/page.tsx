@@ -29,8 +29,8 @@ const HomePage = () => {
         </p>
         <div className="flex gap-4 mt-8">
           <Button radius={'sm'} size={'lg'} asChild>
-            <Link href={session ? '/workspace' : '/signup'}>
-              {session ? 'Go to Workspace' : 'Get Started Free'}
+            <Link href={session ? '/workspace' : '/signup?callbackURL=/workspace'}>
+              {session ? 'Go to Workspace' : 'Create your workspace now'}
             </Link>
           </Button>
           <Button radius={'sm'} size={'lg'} variant={'bordered'} asChild>

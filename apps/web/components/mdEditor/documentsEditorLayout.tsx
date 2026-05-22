@@ -10,14 +10,19 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable';
-import { Network, X, Brain } from 'lucide-react';
+import { Network, X, Brain, Loader2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ThoughtsBoard } from '../ThoughtsBoard/ThoughtsBoard';
 import { KanbanBoard } from '../KanbanBoard/KanbanBoard';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useWorkspace } from '@/components/workspace-context';
+import { useQuery } from '@apollo/client/react';
+import { GetMyProjectsDocument, GetMyDocumentsDocument, ProjectAttachmentsDocument } from '@/src/gql/graphql';
+import { WorkspaceOnboardingWizard } from '@/components/workspace-onboarding-wizard';
+import { WorkspaceWelcomeDashboard } from '@/components/workspace-welcome-dashboard';
 
 interface DocumentsEditorLayoutProps {
   projectId?: string;
@@ -72,6 +77,75 @@ const DocumentsEditorLayoutInner = ({
     currentParams.get('splitAttachmentId') || propSplitAttachmentId;
   const projectId = currentParams.get('projectId') || propProjectId;
   const folderId = currentParams.get('folderId') || propFolderId;
+
+  // Workspace and project details
+  const { workspaceId, loading: workspaceLoading, organizations } = useWorkspace();
+
+  const { data: projectsData, loading: projectsLoading } = useQuery(
+    GetMyProjectsDocument,
+    {
+      variables: { workspaceId: workspaceId ?? '' },
+      skip: !workspaceId,
+    },
+  );
+  const projects = projectsData?.myProjects ?? [];
+
+  // Project contents for welcome empty-state logic
+  const { data: docsData, loading: docsLoading } = useQuery(GetMyDocumentsDocument, {
+    variables: { workspaceId: workspaceId ?? '', projectId: projectId ?? '' },
+    skip: !projectId || !workspaceId,
+  });
+
+  const { data: attsData, loading: attsLoading } = useQuery(ProjectAttachmentsDocument, {
+    variables: { projectId: projectId ?? '' },
+    skip: !projectId,
+  });
+
+  const hasDocuments = (docsData?.myDocuments?.length ?? 0) > 0;
+  const hasAttachments = (attsData?.projectAttachments?.length ?? 0) > 0;
+  const isProjectEmpty = !hasDocuments && !hasAttachments;
+  const isLoadingContent = (projectId && docsLoading) || (projectId && attsLoading);
+
+  // Local-first onboarding status tracking
+  const [onboardingCompleted, setOnboardingCompleted] = useState(false);
+
+  useEffect(() => {
+    if (projectId && typeof window !== 'undefined') {
+      const completed = localStorage.getItem(`logyxcode_onboarding_completed_${projectId}`) === 'true';
+      setOnboardingCompleted(completed);
+    }
+  }, [projectId]);
+
+  const handleDismissWelcome = () => {
+    if (projectId) {
+      localStorage.setItem(`logyxcode_onboarding_completed_${projectId}`, 'true');
+      setOnboardingCompleted(true);
+    }
+  };
+
+  // Render full page loader during state resolution
+  if (workspaceLoading || (workspaceId && projectsLoading)) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+      </div>
+    );
+  }
+
+  // Step 1 & 2: Show Wizard if no workspaces or projects exist
+  if (!workspaceId || organizations.length === 0 || projects.length === 0) {
+    return <WorkspaceOnboardingWizard />;
+  }
+
+  // Step 3: Show Welcome Dashboard if project is new and empty
+  if (projectId && isProjectEmpty && !isLoadingContent && !onboardingCompleted) {
+    return (
+      <WorkspaceWelcomeDashboard
+        projectId={projectId}
+        onDismiss={handleDismissWelcome}
+      />
+    );
+  }
 
   // ── Unified close handlers ────────────────────────────────────────────────
 

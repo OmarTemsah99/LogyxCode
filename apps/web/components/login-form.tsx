@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,8 @@ export function LoginForm({
   const [socialProviderLoading, setSocialProviderLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const callbackURL = searchParams.get('callbackURL') || '/workspace';
 
   const handleSocialLogin = async (provider: 'github' | 'google') => {
     setSocialProviderLoading(provider);
@@ -41,7 +43,9 @@ export function LoginForm({
     try {
       const result = await signIn.social({
         provider,
-        callbackURL: typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001',
+        callbackURL: typeof window !== 'undefined'
+          ? `${window.location.origin}${callbackURL}`
+          : `http://localhost:3001${callbackURL}`,
       });
       if (result.error) {
         setError(result.error.message || `Failed to login with ${provider}`);
@@ -68,7 +72,7 @@ export function LoginForm({
       if (result.error) {
         setError(result.error.message || 'Login failed');
       } else {
-        router.push('/');
+        router.push(callbackURL);
         router.refresh();
       }
     } catch (err) {
