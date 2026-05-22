@@ -1,3 +1,4 @@
+/* global process */
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: false,
@@ -17,6 +18,15 @@ const nextConfig = {
         pathname: '/u/**',
       },
     ],
+  },
+  async rewrites() {
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+    return [
+      {
+        source: '/api/auth/:path*',
+        destination: `${apiUrl.replace(/\/$/, '')}/api/auth/:path*`,
+      },
+    ];
   },
 };
 
