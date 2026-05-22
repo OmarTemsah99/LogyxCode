@@ -42,7 +42,7 @@ export function SignupForm({
     try {
       const result = await signIn.social({
         provider,
-        callbackURL: 'http://localhost:3001',
+        callbackURL: typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001',
       });
       if (result.error) {
         setError(result.error.message || `Failed to signup with ${provider}`);
