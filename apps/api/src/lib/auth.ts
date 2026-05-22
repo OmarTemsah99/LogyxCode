@@ -95,6 +95,36 @@ const effectivePrisma = getAuthPrismaClient();
 const isProd = process.env.NODE_ENV === 'production';
 const mailService = new MailService();
 
+const getCookieDomain = () => {
+  if (!isProd) return undefined;
+  const frontendUrl = process.env.FRONTEND_URL;
+  if (!frontendUrl) return undefined;
+  try {
+    const url = new URL(frontendUrl);
+    // Ignore localhost or IP addresses
+    if (
+      url.hostname === 'localhost' ||
+      url.hostname.match(/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/)
+    ) {
+      return undefined;
+    }
+    // For Vercel preview URLs (e.g. *-username.vercel.app), we should not set the domain to .vercel.app
+    // since vercel.app is a public suffix and browsers will block it.
+    if (url.hostname.endsWith('.vercel.app')) {
+      return undefined; // Let the browser use host-only cookies
+    }
+
+    // Otherwise, find the parent domain. For logyxcode.dev, return .logyxcode.dev
+    const parts = url.hostname.split('.');
+    if (parts.length >= 2) {
+      return `.${parts.slice(-2).join('.')}`;
+    }
+    return `.${url.hostname}`;
+  } catch {
+    return undefined;
+  }
+};
+
 export const auth = betterAuth({
   database: prismaAdapter(effectivePrisma, {
     provider: 'postgresql',
@@ -169,13 +199,13 @@ export const auth = betterAuth({
   },
 
   advanced: {
-    // Required when the frontend and API are on different domains.
-    // Ensures the auth cookies are Secure + SameSite=None so the browser
-    // sends them on cross-origin requests.
+    // Since the frontend and API share the same registrable domain (logyxcode.dev),
+    // we can use standard sameSite 'lax' and share the session cookie across subdomains.
     useSecureCookies: isProd,
     defaultCookieAttributes: {
-      sameSite: isProd ? 'none' : 'lax',
+      sameSite: 'lax',
       secure: isProd,
+      domain: getCookieDomain(),
     },
   },
 
