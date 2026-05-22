@@ -8,13 +8,32 @@ import LogyxLoader from '@/components/Loaders/LogyxLoader';
 export function WorkspaceGuard({ children }: { children: ReactNode }) {
   const { data: session, isPending } = useSession();
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [showLoader, setShowLoader] = useState(true);
 
+  // Set mounted on client and check localStorage optimistically to avoid hydration mismatch
   useEffect(() => {
-    if (!isPending && !session) {
-      router.push('/login');
+    setMounted(true);
+    const hasSession = localStorage.getItem('logyxcode_has_session') === 'true';
+    setShowLoader(!hasSession);
+  }, []);
+
+  useEffect(() => {
+    if (!isPending) {
+      if (session) {
+        localStorage.setItem('logyxcode_has_session', 'true');
+      } else {
+        localStorage.removeItem('logyxcode_has_session');
+        router.push('/login');
+      }
     }
   }, [session, isPending, router]);
+
+  // Prevent hydration mismatch: SSR outputs null, first client render outputs null.
+  // Immediately after mounting, we read localStorage and decide whether to show children or loader.
+  if (!mounted) {
+    return null;
+  }
 
   if (showLoader) {
     return (
@@ -25,7 +44,10 @@ export function WorkspaceGuard({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!session) {
+  // If we optimistically skipped the loader but the session is still validating,
+  // we render the children immediately. If session resolves to null, useEffect will redirect.
+  // If we have resolved session as null (and isPending is false), we return null to avoid flash of content.
+  if (!session && !isPending) {
     return null;
   }
 

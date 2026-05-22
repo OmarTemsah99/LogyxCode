@@ -10,6 +10,7 @@ interface SyncEngineProps {
   initialBlocks: Block[];
   isReadOnly?: boolean;
   onSave?: () => void;
+  onSaveSuccess?: (newUpdatedAt: string) => void;
 }
 
 /**
@@ -54,6 +55,7 @@ export function useSyncEngine({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   initialBlocks: _initialBlocks,
   onSave,
+  onSaveSuccess,
 }: SyncEngineProps) {
   const [syncStatus, setSyncStatus] = useState<
     'saved' | 'saving' | 'unsaved' | 'error'
@@ -103,7 +105,7 @@ export function useSyncEngine({
     pendingBlocksRef.current = null;
 
     try {
-      await updateDocumentMutation({
+      const res = await updateDocumentMutation({
         variables: {
           updateDocumentInput: {
             id: documentId,
@@ -120,6 +122,11 @@ export function useSyncEngine({
         pendingMarkdownRef.current = null;
         setSyncStatus('saved');
         onSave?.();
+
+        const updatedDoc = res.data?.updateDocument;
+        if (updatedDoc?.updatedAt) {
+          onSaveSuccess?.(updatedDoc.updatedAt.toString());
+        }
       } else {
         setSyncStatus('unsaved');
       }
@@ -153,7 +160,7 @@ export function useSyncEngine({
 
       toast.error('Failed to save changes. Will retry.');
     }
-  }, [documentId, isReadOnly, updateDocumentMutation, onSave]);
+  }, [documentId, isReadOnly, updateDocumentMutation, onSave, onSaveSuccess]);
 
   const flushSyncRef = useRef(flushSync);
   useEffect(() => {

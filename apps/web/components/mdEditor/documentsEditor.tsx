@@ -313,6 +313,9 @@ const DocumentsEditor = ({
         }).catch((err) => console.error(err));
       }
     },
+    onSaveSuccess: (newUpdatedAt) => {
+      mountedUpdatedAtRef.current = newUpdatedAt;
+    },
   });
 
   /**
