@@ -1,4 +1,5 @@
 import { ObjectType, Field, ID, InputType } from '@nestjs/graphql';
+import { IsNotEmpty, IsString } from 'class-validator';
 
 @ObjectType()
 export class PresenceState {
@@ -48,11 +49,17 @@ export class DocumentPresenceResult {
 @InputType()
 export class UpdatePresenceInput {
   @Field(() => ID)
+  @IsString()
+  @IsNotEmpty()
   docId: string;
 
   @Field()
+  @IsString()
+  @IsNotEmpty()
   blockId: string;
 
   @Field()
+  @IsString()
+  @IsNotEmpty()
   name: string;
 }
