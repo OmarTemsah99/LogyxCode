@@ -1,7 +1,6 @@
 import { AppSidebar } from '@/components/sideBar/app-sidebar';
 import { SiteHeader } from '@/components/sideBar/site-header';
 import { SidebarProvider } from '@/components/ui/sidebar';
-import { WorkspaceGuard } from '@/components/auth/workspace-guard';
 import React from 'react';
 
 export default function EditorLayout({
@@ -10,18 +9,16 @@ export default function EditorLayout({
   children: React.ReactNode;
 }) {
   return (
-    <WorkspaceGuard>
-      <div className="h-svh overflow-hidden flex flex-col [--header-height:calc(--spacing(14))]">
-        <SidebarProvider className="flex flex-col">
-          <SiteHeader />
-          <div className="flex flex-1">
-            <AppSidebar />
-            <main className="flex-1 flex flex-col min-w-0 h-[calc(100svh-var(--header-height))] ">
-              {children}
-            </main>
-          </div>
-        </SidebarProvider>
-      </div>
-    </WorkspaceGuard>
+    <div className="h-svh overflow-hidden flex flex-col [--header-height:calc(--spacing(14))]">
+      <SidebarProvider className="flex flex-col">
+        <SiteHeader />
+        <div className="flex flex-1">
+          <AppSidebar />
+          <main className="flex-1 flex flex-col min-w-0 h-[calc(100svh-var(--header-height))] ">
+            {children}
+          </main>
+        </div>
+      </SidebarProvider>
+    </div>
   );
 }
