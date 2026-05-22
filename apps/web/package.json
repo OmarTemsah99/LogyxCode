@@ -35,6 +35,7 @@
     "@radix-ui/react-slot": "^1.2.4",
     "@repo/types": "workspace:*",
     "@tailwindcss/postcss": "^4.2.4",
+    "@vercel/analytics": "^2.0.1",
     "better-auth": "^1.6.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

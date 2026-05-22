@@ -40,6 +40,7 @@ import { VerifiedToast } from '@/components/auth/verified-toast';
 import { CookieConsent } from '@/components/cookie-consent';
 
 import { ShortcutsDialog } from '@/components/shortcuts-dialog';
+import { Analytics } from '@vercel/analytics/next';
 
 export default function RootLayout({
   children,
@@ -67,6 +68,7 @@ export default function RootLayout({
                   <Toaster />
                   <CookieConsent />
                   <ShortcutsDialog />
+                  <Analytics />
                 </TooltipProvider>
               </ThemeProvider>
             </WorkspaceProvider>
