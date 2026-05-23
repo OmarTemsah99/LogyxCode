@@ -1,4 +1,9 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 import { AuthGuard } from '@thallesp/nestjs-better-auth';
 
 /**
@@ -20,11 +25,24 @@ export class CustomAuthGuard extends AuthGuard implements CanActivate {
     // The session and user are already attached to the request — no need to
     // call Better Auth's getSession() which would overwrite them with null.
     if (request.user && request.session) {
+      if (!request.user.emailVerified) {
+        throw new ForbiddenException('EMAIL_NOT_VERIFIED');
+      }
       return true;
     }
 
     // No API key session — delegate to the standard Better Auth guard
-    return super.canActivate(context);
+    const authenticated = await super.canActivate(context);
+    if (!authenticated) {
+      return false;
+    }
+
+    // Check email verification status
+    if (request.user && !request.user.emailVerified) {
+      throw new ForbiddenException('EMAIL_NOT_VERIFIED');
+    }
+
+    return true;
   }
 
   /**

@@ -22,6 +22,9 @@ export function WorkspaceGuard({ children }: { children: ReactNode }) {
     if (!isPending) {
       if (session) {
         localStorage.setItem('logyxcode_has_session', 'true');
+        if (!session.user.emailVerified) {
+          router.push('/verify-email');
+        }
       } else {
         localStorage.removeItem('logyxcode_has_session');
         router.push('/login');
@@ -37,17 +40,14 @@ export function WorkspaceGuard({ children }: { children: ReactNode }) {
 
   if (showLoader) {
     return (
-      <LogyxLoader
-        isLoading={isPending}
-        onDone={() => setShowLoader(false)}
-      />
+      <LogyxLoader isLoading={isPending} onDone={() => setShowLoader(false)} />
     );
   }
 
   // If we optimistically skipped the loader but the session is still validating,
   // we render the children immediately. If session resolves to null, useEffect will redirect.
-  // If we have resolved session as null (and isPending is false), we return null to avoid flash of content.
-  if (!session && !isPending) {
+  // If we have resolved session as null or unverified (and isPending is false), we return null to avoid flash of content.
+  if ((!session || !session.user.emailVerified) && !isPending) {
     return null;
   }
 

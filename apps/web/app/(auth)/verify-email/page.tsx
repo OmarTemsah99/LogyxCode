@@ -41,7 +41,7 @@ function VerifyEmailContent() {
 
   useEffect(() => {
     if (!isPending && session?.user?.emailVerified) {
-      const callbackURL = searchParams.get('callbackURL') || '/dashboard';
+      const callbackURL = searchParams.get('callbackURL') || '/workspace';
       router.replace(callbackURL);
     }
   }, [isPending, session, router, searchParams]);
@@ -56,7 +56,7 @@ function VerifyEmailContent() {
             },
           });
           toast.success('Email verified successfully!');
-          const callbackURL = searchParams.get('callbackURL') || '/dashboard';
+          const callbackURL = searchParams.get('callbackURL') || '/workspace';
           router.replace(
             `${callbackURL}${callbackURL.includes('?') ? '&' : '?'}verified=true`,
           );

@@ -130,12 +130,12 @@ describe('UploadsService', () => {
       };
       (mockPrisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
       (mockPrisma.upload.aggregate as any).mockResolvedValue({
-        _sum: { size: 47 * 1024 * 1024 }, // 47MB used (total 51MB > 50MB)
+        _sum: { size: 197 * 1024 * 1024 }, // 197MB used (total 201MB > 200MB)
       });
 
       await expect(
         service.getPresignedUploadUrl('user1', input),
-      ).rejects.toThrow('Workspace storage limit reached (50MB).');
+      ).rejects.toThrow('Workspace storage limit reached (200MB).');
     });
   });
 
