@@ -10,10 +10,10 @@ import { UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { auth } from '../lib/auth.js';
 import {
-  AuthGuard,
   Session,
   AllowAnonymous,
 } from '@thallesp/nestjs-better-auth';
+import { CustomAuthGuard } from './guards/custom-auth.guard.js';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { WsAuthService } from './ws-auth.service.js';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
@@ -42,7 +42,7 @@ export class AuthResolver {
    * Authentication is handled via Better Auth REST endpoints (/api/auth/*).
    * This resolver provides a way to query user info via GraphQL.
    */
-  @UseGuards(AuthGuard, GqlThrottlerGuard)
+  @UseGuards(CustomAuthGuard, GqlThrottlerGuard)
   @Query(() => CurrentUser, {
     description: 'Get the current authenticated user',
   })
@@ -56,7 +56,7 @@ export class AuthResolver {
     };
   }
 
-  @UseGuards(AuthGuard, GqlThrottlerGuard)
+  @UseGuards(CustomAuthGuard, GqlThrottlerGuard)
   @Mutation(() => String, {
     description:
       'Generate a short-lived one-time token for WebSocket authentication',
@@ -66,7 +66,7 @@ export class AuthResolver {
   }
 
   @Mutation(() => Boolean)
-  @UseGuards(AuthGuard, GqlThrottlerGuard)
+  @UseGuards(CustomAuthGuard, GqlThrottlerGuard)
   @Throttle({ default: { limit: 3, ttl: 3600000 } })
   async resendVerificationEmail(
     @Session() session: UserSession,

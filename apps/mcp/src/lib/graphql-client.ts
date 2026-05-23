@@ -10,8 +10,6 @@ export interface GraphQLResponse<T = unknown> {
   errors?: Array<{ message: string }>;
 }
 
-const API_URL = process.env.API_URL || 'http://localhost:5000/graphql';
-
 /**
  * Centralized GraphQL request helper with built-in auth, timeout, and logging.
  */
@@ -20,11 +18,12 @@ export async function gqlRequest<T = unknown>(
   variables: Record<string, unknown> = {},
   extra: RequestContext = {},
 ): Promise<T> {
+  const apiUrl = process.env.API_URL || 'http://localhost:5000/graphql';
   const timestamp = new Date().toISOString();
   console.error(`[${timestamp}] [GRAPHQL] Executing query...`);
 
   try {
-    const response = await fetchWithTimeout(API_URL, {
+    const response = await fetchWithTimeout(apiUrl, {
       method: 'POST',
       headers: getHeaders(extra),
       body: JSON.stringify({ query, variables }),

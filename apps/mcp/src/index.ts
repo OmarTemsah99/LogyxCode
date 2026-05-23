@@ -72,6 +72,8 @@ import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { randomUUID } from 'crypto';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 import {
   verifyBearerToken,
   VerifiedToken,
@@ -87,7 +89,9 @@ declare global {
   }
 }
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+dotenv.config({ path: join(__dirname, '../.env') });
 
 // ---------------------------------------------------------------------------
 // Global Error Handlers
