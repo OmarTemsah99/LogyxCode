@@ -32,6 +32,7 @@ import { MailModule } from './mail/mail.module.js';
 import { ApiKeysModule } from './api-keys/api-keys.module.js';
 import { ApiKeyMiddleware } from './common/middleware/api-key.middleware.js';
 import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
+import { SearchModule } from './search/search.module.js';
 
 @Module({
   imports: [
@@ -145,6 +146,7 @@ import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
     NotificationsModule,
     MailModule,
     ApiKeysModule,
+    SearchModule,
   ],
   controllers: [HealthCheckController],
   providers: [

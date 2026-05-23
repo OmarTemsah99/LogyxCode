@@ -107,7 +107,9 @@ export const renameProjectTool = {
     workspaceId: z
       .string()
       .optional()
-      .describe('Optional workspace ID to narrow lookup when resolving by name'),
+      .describe(
+        'Optional workspace ID to narrow lookup when resolving by name',
+      ),
   },
   handler: async (
     args: { id: string; name: string; workspaceId?: string },
@@ -117,10 +119,17 @@ export const renameProjectTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(projectId)) {
-      const resolved = await resolveProject(projectId, userId, args.workspaceId);
+      const resolved = await resolveProject(
+        projectId,
+        userId,
+        args.workspaceId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No project found matching "${projectId}".` }],
+          content: [
+            { type: 'text', text: `No project found matching "${projectId}".` },
+          ],
         };
       }
       projectId = resolved.id;
@@ -153,13 +162,16 @@ export const renameProjectTool = {
 
 export const deleteProjectTool = {
   name: 'delete_project',
-  description: 'Delete (soft delete) a project — it can be restored from trash. Accepts ID or name.',
+  description:
+    'Delete (soft delete) a project — it can be restored from trash. Accepts ID or name.',
   inputSchema: {
     id: z.string().describe('The ID or name of the project to delete'),
     workspaceId: z
       .string()
       .optional()
-      .describe('Optional workspace ID to narrow lookup when resolving by name'),
+      .describe(
+        'Optional workspace ID to narrow lookup when resolving by name',
+      ),
   },
   handler: async (
     args: { id: string; workspaceId?: string },
@@ -169,10 +181,17 @@ export const deleteProjectTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(projectId)) {
-      const resolved = await resolveProject(projectId, userId, args.workspaceId);
+      const resolved = await resolveProject(
+        projectId,
+        userId,
+        args.workspaceId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No project found matching "${projectId}".` }],
+          content: [
+            { type: 'text', text: `No project found matching "${projectId}".` },
+          ],
         };
       }
       projectId = resolved.id;

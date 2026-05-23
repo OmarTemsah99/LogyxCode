@@ -292,7 +292,9 @@ function createMcpServer(sessionAuth?: {
           'Read this resource FIRST to get UUIDs for common resources without tree traversal.',
       },
       async () => {
-        const ctx = await buildWorkspaceContext(sessionAuth.token.userId);
+        const ctx = await buildWorkspaceContext(sessionAuth.token.userId, {
+          authHeader: sessionAuth.header,
+        });
         return {
           contents: [
             {

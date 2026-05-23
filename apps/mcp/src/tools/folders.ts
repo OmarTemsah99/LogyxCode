@@ -121,10 +121,17 @@ export const renameFolderTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(folderId)) {
-      const resolved = await resolveFolder(folderId, userId, args.projectId);
+      const resolved = await resolveFolder(
+        folderId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No folder found matching "${folderId}".` }],
+          content: [
+            { type: 'text', text: `No folder found matching "${folderId}".` },
+          ],
         };
       }
       folderId = resolved.id;
@@ -157,7 +164,8 @@ export const renameFolderTool = {
 
 export const deleteFolderTool = {
   name: 'delete_folder',
-  description: 'Delete (soft delete) a folder — it can be restored from trash. Accepts ID or name.',
+  description:
+    'Delete (soft delete) a folder — it can be restored from trash. Accepts ID or name.',
   inputSchema: {
     id: z.string().describe('The ID or name of the folder to delete'),
     projectId: z
@@ -173,10 +181,17 @@ export const deleteFolderTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(folderId)) {
-      const resolved = await resolveFolder(folderId, userId, args.projectId);
+      const resolved = await resolveFolder(
+        folderId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No folder found matching "${folderId}".` }],
+          content: [
+            { type: 'text', text: `No folder found matching "${folderId}".` },
+          ],
         };
       }
       folderId = resolved.id;
@@ -223,10 +238,17 @@ export const moveFolderTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(folderId)) {
-      const resolved = await resolveFolder(folderId, userId, args.projectId);
+      const resolved = await resolveFolder(
+        folderId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No folder found matching "${folderId}".` }],
+          content: [
+            { type: 'text', text: `No folder found matching "${folderId}".` },
+          ],
         };
       }
       folderId = resolved.id;

@@ -87,7 +87,9 @@ export const getDocumentTool = {
     projectId: z
       .string()
       .optional()
-      .describe('Optional project ID or name to narrow document lookup when resolving by name'),
+      .describe(
+        'Optional project ID or name to narrow document lookup when resolving by name',
+      ),
   },
   handler: async (
     args: { id: string; projectId?: string },
@@ -97,10 +99,17 @@ export const getDocumentTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(docId)) {
-      const resolved = await resolveDocument(docId, userId, args.projectId);
+      const resolved = await resolveDocument(
+        docId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No document found matching "${docId}".` }],
+          content: [
+            { type: 'text', text: `No document found matching "${docId}".` },
+          ],
         };
       }
       docId = resolved.id;
@@ -178,10 +187,17 @@ export const updateDocumentTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(docId)) {
-      const resolved = await resolveDocument(docId, userId, args.projectId);
+      const resolved = await resolveDocument(
+        docId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No document found matching "${docId}".` }],
+          content: [
+            { type: 'text', text: `No document found matching "${docId}".` },
+          ],
         };
       }
       docId = resolved.id;
@@ -252,10 +268,17 @@ export const deleteDocumentTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(docId)) {
-      const resolved = await resolveDocument(docId, userId, args.projectId);
+      const resolved = await resolveDocument(
+        docId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No document found matching "${docId}".` }],
+          content: [
+            { type: 'text', text: `No document found matching "${docId}".` },
+          ],
         };
       }
       docId = resolved.id;
@@ -448,10 +471,17 @@ export const getDocumentBacklinksTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(docId)) {
-      const resolved = await resolveDocument(docId, userId, args.projectId);
+      const resolved = await resolveDocument(
+        docId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No document found matching "${docId}".` }],
+          content: [
+            { type: 'text', text: `No document found matching "${docId}".` },
+          ],
         };
       }
       docId = resolved.id;
@@ -511,10 +541,17 @@ export const getDocumentOutgoingLinksTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(docId)) {
-      const resolved = await resolveDocument(docId, userId, args.projectId);
+      const resolved = await resolveDocument(
+        docId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No document found matching "${docId}".` }],
+          content: [
+            { type: 'text', text: `No document found matching "${docId}".` },
+          ],
         };
       }
       docId = resolved.id;

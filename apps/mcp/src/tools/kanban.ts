@@ -76,10 +76,17 @@ export const getTicketTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(ticketId)) {
-      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      const resolved = await resolveTicket(
+        ticketId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+          content: [
+            { type: 'text', text: `No ticket found matching "${ticketId}".` },
+          ],
         };
       }
       ticketId = resolved.id;
@@ -245,10 +252,17 @@ export const updateTicketTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(ticketId)) {
-      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      const resolved = await resolveTicket(
+        ticketId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+          content: [
+            { type: 'text', text: `No ticket found matching "${ticketId}".` },
+          ],
         };
       }
       ticketId = resolved.id;
@@ -324,10 +338,17 @@ export const moveTicketTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(ticketId)) {
-      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      const resolved = await resolveTicket(
+        ticketId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+          content: [
+            { type: 'text', text: `No ticket found matching "${ticketId}".` },
+          ],
         };
       }
       ticketId = resolved.id;
@@ -392,10 +413,17 @@ export const deleteTicketTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(ticketId)) {
-      const resolved = await resolveTicket(ticketId, userId, args.projectId);
+      const resolved = await resolveTicket(
+        ticketId,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No ticket found matching "${ticketId}".` }],
+          content: [
+            { type: 'text', text: `No ticket found matching "${ticketId}".` },
+          ],
         };
       }
       ticketId = resolved.id;
@@ -434,10 +462,20 @@ export const addTicketCommentTool = {
     const userId = extra.verifiedToken?.userId;
 
     if (userId && !looksLikeId(ticketIdResolved)) {
-      const resolved = await resolveTicket(ticketIdResolved, userId, args.projectId);
+      const resolved = await resolveTicket(
+        ticketIdResolved,
+        userId,
+        args.projectId,
+        extra,
+      );
       if (!resolved) {
         return {
-          content: [{ type: 'text', text: `No ticket found matching "${ticketIdResolved}".` }],
+          content: [
+            {
+              type: 'text',
+              text: `No ticket found matching "${ticketIdResolved}".`,
+            },
+          ],
         };
       }
       ticketIdResolved = resolved.id;

@@ -1,7 +1,12 @@
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-import { createHash } from 'crypto';
-import { User } from '@prisma/client';
-import { prisma } from './prisma.js';
+import { gqlRequest } from './graphql-client.js';
+
+export interface User {
+  id: string;
+  name: string | null;
+  email: string;
+  image: string | null;
+}
 
 export interface VerifiedToken {
   userId: string;
@@ -9,8 +14,8 @@ export interface VerifiedToken {
 }
 
 /**
- * Verifies a Bearer token as a raw API Key.
- * Look up the hash in the DB to find the associated user.
+ * Verifies a Bearer token as a raw API Key or Session token.
+ * Executes the `me` GraphQL query on the backend to authenticate the token.
  */
 export async function verifyBearerToken(
   authHeader: string | undefined,
@@ -30,45 +35,48 @@ export async function verifyBearerToken(
     );
   }
 
-  const rawKey = effectiveHeader.slice(7);
-  const keyHash = createHash('sha256').update(rawKey).digest('hex');
+  const query = `
+    query GetCurrentUser {
+      me {
+        id
+        name
+        email
+        image
+      }
+    }
+  `;
 
-  const apiKey = await prisma.apiKey.findUnique({
-    where: { keyHash },
-    include: { user: true },
-  });
+  try {
+    const data = await gqlRequest<{
+      me: {
+        id: string;
+        name?: string;
+        email: string;
+        image?: string;
+      };
+    }>(query, {}, { authHeader: effectiveHeader });
 
-  if (!apiKey) {
     console.error(
-      `[${timestamp}] [AUTH] Invalid API key hash: ${keyHash.slice(0, 8)}...`,
+      `[${timestamp}] [AUTH] Verified token for user: ${data.me.id}`,
     );
-    throw new McpError(ErrorCode.InvalidRequest, 'Invalid API key.');
-  }
 
-  if (apiKey.expiresAt && apiKey.expiresAt < new Date()) {
-    console.error(
-      `[${timestamp}] [AUTH] API key expired for user: ${apiKey.userId}`,
+    return {
+      userId: data.me.id,
+      user: {
+        id: data.me.id,
+        name: data.me.name || null,
+        email: data.me.email,
+        image: data.me.image || null,
+      },
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[${timestamp}] [AUTH] Token verification failed:`, message);
+    throw new McpError(
+      ErrorCode.InvalidRequest,
+      'Invalid API key or session token.',
     );
-    throw new McpError(ErrorCode.InvalidRequest, 'API key expired.');
   }
-
-  // Fire-and-forget usage tracking with error handling
-  prisma.apiKey
-    .update({
-      where: { id: apiKey.id },
-      data: { lastUsedAt: new Date() },
-    })
-    .catch((err) => {
-      console.error(
-        `[${new Date().toISOString()}] [AUTH] Failed to update lastUsedAt:`,
-        err,
-      );
-    });
-
-  console.error(
-    `[${timestamp}] [AUTH] Verified token for user: ${apiKey.userId}`,
-  );
-  return { userId: apiKey.userId, user: apiKey.user };
 }
 
 export interface RequestContext {
