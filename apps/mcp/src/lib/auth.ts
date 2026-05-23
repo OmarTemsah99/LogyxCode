@@ -13,6 +13,14 @@ export interface VerifiedToken {
   user: User;
 }
 
+interface CachedToken {
+  token: VerifiedToken;
+  expiresAt: number;
+}
+
+const tokenCache = new Map<string, CachedToken>();
+const CACHE_TTL_MS = 60 * 1000; // Cache for 60 seconds
+
 /**
  * Verifies a Bearer token as a raw API Key or Session token.
  * Executes the `me` GraphQL query on the backend to authenticate the token.
@@ -33,6 +41,16 @@ export async function verifyBearerToken(
       ErrorCode.InvalidRequest,
       'Authentication required: provide a Bearer token.',
     );
+  }
+
+  // Check in-memory cache to avoid redundant round-trip GraphQL requests
+  const now = Date.now();
+  const cached = tokenCache.get(effectiveHeader);
+  if (cached && cached.expiresAt > now) {
+    console.error(
+      `[${timestamp}] [AUTH] Verified token for user: ${cached.token.userId} (CACHED)`,
+    );
+    return cached.token;
   }
 
   const query = `
@@ -60,7 +78,7 @@ export async function verifyBearerToken(
       `[${timestamp}] [AUTH] Verified token for user: ${data.me.id}`,
     );
 
-    return {
+    const verified: VerifiedToken = {
       userId: data.me.id,
       user: {
         id: data.me.id,
@@ -69,6 +87,13 @@ export async function verifyBearerToken(
         image: data.me.image || null,
       },
     };
+
+    tokenCache.set(effectiveHeader, {
+      token: verified,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
+
+    return verified;
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[${timestamp}] [AUTH] Token verification failed:`, message);
