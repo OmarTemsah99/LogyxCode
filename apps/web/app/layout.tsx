@@ -19,14 +19,46 @@ const firaCode = Fira_Code({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://logyxcode.dev'),
   title: 'LogyxCode — Developer-First Knowledge System',
   description:
     'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance. Built by developers, for people who think in systems.',
+  keywords: [
+    'knowledge graph',
+    'developer tools',
+    'kanban board',
+    'local-first',
+    'model context protocol',
+    'mcp server',
+    'markdown editor',
+    'spatial planning',
+    'pkm',
+  ],
+  alternates: {
+    canonical: 'https://logyxcode.dev',
+  },
   openGraph: {
     title: 'LogyxCode — Developer-First Knowledge System',
     description:
-      'Local-first. End-to-end encrypted. AI-powered. Your knowledge, your device, your rules.',
+      'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance.',
+    url: 'https://logyxcode.dev',
+    siteName: 'LogyxCode',
+    images: [
+      {
+        url: '/app_hero_image.png',
+        width: 1200,
+        height: 630,
+        alt: 'LogyxCode workspace dashboard illustration',
+      },
+    ],
     type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'LogyxCode — Developer-First Knowledge System',
+    description:
+      'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance.',
+    images: ['/app_hero_image.png'],
   },
   icons: {
     icon: '/icon.svg',
@@ -52,9 +84,34 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'LogyxCode',
+    url: 'https://logyxcode.dev',
+    description:
+      'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance.',
+    applicationCategory: 'ProductivityApplication',
+    operatingSystem: 'All',
+    browserRequirements: 'Requires JavaScript. Requires HTML5.',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+  };
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${spaceGrotesk.variable} ${firaCode.variable}`}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLd)
+              .replace(/</g, '\\u003c')
+              .replace(/>/g, '\\u003e'),
+          }}
+        />
         <ApolloWrapper>
           <SettingsProvider>
             <WorkspaceProvider>
