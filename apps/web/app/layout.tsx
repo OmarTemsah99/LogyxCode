@@ -28,6 +28,11 @@ export const metadata: Metadata = {
       'Local-first. End-to-end encrypted. AI-powered. Your knowledge, your device, your rules.',
     type: 'website',
   },
+  icons: {
+    icon: '/icon.svg',
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
 };
 
 import { Toaster } from '@/components/ui/sonner';
