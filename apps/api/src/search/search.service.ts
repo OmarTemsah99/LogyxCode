@@ -221,23 +221,37 @@ export class SearchService {
     projectId?: string,
     workspaceId?: string,
   ): Promise<ResolvedResource | null> {
+    const userOrgIds = await this.getUserOrgIds(userId);
+
+    if (workspaceId && !userOrgIds.includes(workspaceId)) {
+      throw new GraphQLError('Unauthorized: You are not a member of this workspace', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
+    }
+
+    const targetOrgIds = workspaceId ? [workspaceId] : userOrgIds;
+
+    if (targetOrgIds.length === 0) {
+      return null;
+    }
+
     if (type === 'workspace') {
       if (looksLikeId(hint)) {
+        if (!targetOrgIds.includes(hint)) return null;
         const org = await this.prisma.organization.findUnique({
           where: { id: hint },
           select: { id: true, name: true },
         });
         return org ? { id: org.id, name: org.name } : null;
       }
-      const orgIds = await this.getUserOrgIds(userId);
       const bySlug = await this.prisma.organization.findFirst({
-        where: { id: { in: orgIds }, slug: { equals: hint, mode: 'insensitive' } },
+        where: { id: { in: targetOrgIds }, slug: { equals: hint, mode: 'insensitive' } },
         select: { id: true, name: true },
       });
       if (bySlug) return bySlug;
 
       const byName = await this.prisma.organization.findFirst({
-        where: { id: { in: orgIds }, name: { contains: hint, mode: 'insensitive' } },
+        where: { id: { in: targetOrgIds }, name: { contains: hint, mode: 'insensitive' } },
         select: { id: true, name: true },
       });
       return byName;
@@ -246,15 +260,14 @@ export class SearchService {
     if (type === 'project') {
       if (looksLikeId(hint)) {
         const project = await this.prisma.project.findFirst({
-          where: { id: hint, deletedAt: null },
+          where: { id: hint, organizationId: { in: targetOrgIds }, deletedAt: null },
           select: { id: true, name: true },
         });
         return project;
       }
-      const orgIds = workspaceId ? [workspaceId] : await this.getUserOrgIds(userId);
       const project = await this.prisma.project.findFirst({
         where: {
-          organizationId: { in: orgIds },
+          organizationId: { in: targetOrgIds },
           name: { contains: hint, mode: 'insensitive' },
           deletedAt: null,
         },
@@ -266,15 +279,14 @@ export class SearchService {
     if (type === 'document') {
       if (looksLikeId(hint)) {
         const doc = await this.prisma.document.findFirst({
-          where: { id: hint, deletedAt: null },
+          where: { id: hint, project: { organizationId: { in: targetOrgIds } }, deletedAt: null },
           select: { id: true, name: true },
         });
         return doc;
       }
-      const orgIds = await this.getUserOrgIds(userId);
       const doc = await this.prisma.document.findFirst({
         where: {
-          project: { organizationId: { in: orgIds } },
+          project: { organizationId: { in: targetOrgIds } },
           ...(projectId ? { projectId } : {}),
           name: { contains: hint, mode: 'insensitive' },
           deletedAt: null,
@@ -288,15 +300,14 @@ export class SearchService {
     if (type === 'ticket') {
       if (looksLikeId(hint)) {
         const ticket = await this.prisma.kanbanTicket.findFirst({
-          where: { id: hint },
+          where: { id: hint, project: { organizationId: { in: targetOrgIds } } },
           select: { id: true, title: true },
         });
         return ticket ? { id: ticket.id, name: ticket.title } : null;
       }
-      const orgIds = await this.getUserOrgIds(userId);
       const ticket = await this.prisma.kanbanTicket.findFirst({
         where: {
-          project: { organizationId: { in: orgIds } },
+          project: { organizationId: { in: targetOrgIds } },
           ...(projectId ? { projectId } : {}),
           title: { contains: hint, mode: 'insensitive' },
         },
@@ -309,15 +320,14 @@ export class SearchService {
     if (type === 'folder') {
       if (looksLikeId(hint)) {
         const folder = await this.prisma.folder.findFirst({
-          where: { id: hint, deletedAt: null },
+          where: { id: hint, project: { organizationId: { in: targetOrgIds } }, deletedAt: null },
           select: { id: true, name: true },
         });
         return folder;
       }
-      const orgIds = await this.getUserOrgIds(userId);
       const folder = await this.prisma.folder.findFirst({
         where: {
-          project: { organizationId: { in: orgIds } },
+          project: { organizationId: { in: targetOrgIds } },
           ...(projectId ? { projectId } : {}),
           name: { contains: hint, mode: 'insensitive' },
           deletedAt: null,
