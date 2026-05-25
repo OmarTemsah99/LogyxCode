@@ -44,3 +44,8 @@
 **File(s)**: apps/web/components/notifications-dropdown.tsx
 **Learning**: Many GraphQL mutations triggered by UI buttons lack inline loading states and success/error toasts, violating basic UX principles for async actions.
 **Action**: When interacting with `useMutation`, consistently map the destructured `loading` property to a disabled `<Button>` with a `<Loader2>` spinner and explicit screen-reader text, and wrap the call in a `try/catch` with `toast` alerts.
+## 2026-05-25 — Added aria-hidden to decorative icons
+**Type**: pattern
+**File(s)**: apps/web/components/workspace-settings-modal.tsx, apps/web/components/workspace-onboarding-wizard.tsx
+**Learning**: Decorative lucide-react icons should use aria-hidden="true" to prevent screen readers from announcing them redundantly when they are adjacent to descriptive text.
+**Action**: Continue adding aria-hidden to purely visual icons.

@@ -300,7 +300,7 @@ export function WorkspaceSettingsModal({
                               className="text-destructive focus:text-destructive gap-2"
                               onClick={() => setMemberToRemove({ id: member.id, email: member.email || '' })}
                             >
-                              <UserMinus className="h-4 w-4" />
+                              <UserMinus className="h-4 w-4" aria-hidden="true" />
                               Remove Member
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -356,7 +356,7 @@ export function WorkspaceSettingsModal({
 
             <div className="space-y-4 border border-destructive/20 p-4 rounded-lg bg-destructive/5">
               <div className="flex items-start gap-3 text-destructive">
-                <ShieldAlert className="h-5 w-5 mt-0.5" />
+                <ShieldAlert className="h-5 w-5 mt-0.5" aria-hidden="true" />
                 <div>
                   <h3 className="text-sm font-medium">Delete Workspace</h3>
                   <p className="text-xs opacity-90 mt-1">
