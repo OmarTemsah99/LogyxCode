@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Loader2 } from 'lucide-react';
 
 interface NamingDialogProps {
@@ -51,7 +52,9 @@ export const NamingDialog = ({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div className="py-4">
+          <Label htmlFor="naming-dialog-input" className="sr-only">{title}</Label>
           <Input
+            id="naming-dialog-input"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={placeholder}
@@ -72,7 +75,7 @@ export const NamingDialog = ({
           >
             {isLoading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                 Summoning...
               </>
             ) : (
