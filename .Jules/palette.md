@@ -32,3 +32,9 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanTicketCard.tsx
 **Learning**: Numbers adjacent to decorative icons (like a paperclip followed by "3" for attachments) are confusing for screen reader users because the icon is often not read, or read literally, leaving the number without context.
 **Action**: Add `aria-hidden="true"` to purely decorative icons, and explicitly provide visually hidden semantic context for the adjacent data using a `<span className="sr-only">` element (e.g. `<span className="sr-only">Attachments:</span> 3`).
+## 2026-05-23 — Add loading state to Mark All Read
+
+**Type**: pattern
+**File(s)**: apps/web/components/notifications-dropdown.tsx
+**Learning**: Many GraphQL mutations triggered by UI buttons lack inline loading states and success/error toasts, violating basic UX principles for async actions.
+**Action**: When interacting with `useMutation`, consistently map the destructured `loading` property to a disabled `<Button>` with a `<Loader2>` spinner and explicit screen-reader text, and wrap the call in a `try/catch` with `toast` alerts.
