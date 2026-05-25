@@ -25,6 +25,7 @@ import {
   ArrowRight,
   X,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { useWorkspace } from '@/components/workspace-context';
 
@@ -147,7 +148,7 @@ export function WorkspaceWelcomeDashboard({
       {/* Header section with Skip option */}
       <div className="max-w-4xl mx-auto w-full flex items-center justify-between border-b border-border pb-6 mb-10 shrink-0">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-primary animate-pulse" />
+          <Sparkles className="h-5 w-5 text-primary animate-pulse" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Onboarding Playground
           </span>
@@ -158,7 +159,7 @@ export function WorkspaceWelcomeDashboard({
           className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-full"
           onClick={onDismiss}
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
           Skip Onboarding
         </Button>
       </div>
@@ -186,7 +187,7 @@ export function WorkspaceWelcomeDashboard({
             <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-primary/15 flex items-center justify-center text-primary mb-3">
-                  <FileText className="h-5 w-5" />
+                  <FileText className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <CardTitle className="text-lg">
                   Notion-Style Block Editor
@@ -202,8 +203,18 @@ export function WorkspaceWelcomeDashboard({
                   disabled={docCreating}
                   className="w-full justify-between font-medium group"
                 >
-                  {docCreating ? 'Creating page...' : 'Create First Page'}
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  {docCreating ? (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span aria-hidden="true">Creating page...</span>
+                      </div>
+                      <span className="sr-only">Creating page...</span>
+                    </>
+                  ) : (
+                    'Create First Page'
+                  )}
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                 </Button>
               </CardContent>
             </Card>
@@ -217,7 +228,7 @@ export function WorkspaceWelcomeDashboard({
             <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-blue-500/15 flex items-center justify-center text-blue-500 mb-3">
-                  <Network className="h-5 w-5" />
+                  <Network className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <CardTitle className="text-lg">
                   Interactive Knowledge Graph
@@ -234,7 +245,7 @@ export function WorkspaceWelcomeDashboard({
                   className="w-full justify-between font-medium group"
                 >
                   Open Graph View
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                 </Button>
               </CardContent>
             </Card>
@@ -248,7 +259,7 @@ export function WorkspaceWelcomeDashboard({
             <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-green-500/15 flex items-center justify-center text-green-500 mb-3">
-                  <Kanban className="h-5 w-5" />
+                  <Kanban className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <CardTitle className="text-lg">Project Kanban Board</CardTitle>
                 <CardDescription className="text-sm text-muted-foreground">
@@ -263,7 +274,7 @@ export function WorkspaceWelcomeDashboard({
                   className="w-full justify-between font-medium group"
                 >
                   Open Kanban Board
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                 </Button>
               </CardContent>
             </Card>
@@ -277,7 +288,7 @@ export function WorkspaceWelcomeDashboard({
             <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-purple-500/15 flex items-center justify-center text-purple-500 mb-3">
-                  <Brain className="h-5 w-5" />
+                  <Brain className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <CardTitle className="text-lg">Fokera Thoughts Board</CardTitle>
                 <CardDescription className="text-sm text-muted-foreground">
@@ -292,7 +303,7 @@ export function WorkspaceWelcomeDashboard({
                   className="w-full justify-between font-medium group"
                 >
                   Open Thoughts Board
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                 </Button>
               </CardContent>
             </Card>

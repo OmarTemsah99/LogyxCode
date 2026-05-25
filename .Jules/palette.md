@@ -32,6 +32,12 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanTicketCard.tsx
 **Learning**: Numbers adjacent to decorative icons (like a paperclip followed by "3" for attachments) are confusing for screen reader users because the icon is often not read, or read literally, leaving the number without context.
 **Action**: Add `aria-hidden="true"` to purely decorative icons, and explicitly provide visually hidden semantic context for the adjacent data using a `<span className="sr-only">` element (e.g. `<span className="sr-only">Attachments:</span> 3`).
+## 2024-05-24 — Accessible Async Buttons with Flex Layout
+
+**Type**: pattern
+**File(s)**: apps/web/components/workspace-welcome-dashboard.tsx
+**Learning**: When replacing text with a loading spinner inside a button that uses `justify-between` (which separates content to the edges), wrapping the spinner and text in a flex container (`<div className="flex items-center gap-2">`) prevents visual layout degradation. Additionally, use `aria-hidden="true"` on the visible text and provide an `sr-only` span for screen readers.
+**Action**: When fixing async button states, always maintain the visual layout structure (e.g., keeping some text alongside the spinner if layout requires it) and properly separate visual decorative text from screen-reader accessible text.
 ## 2026-05-23 — Add loading state to Mark All Read
 
 **Type**: pattern
