@@ -85,3 +85,11 @@
 **Vulnerability**: The `myFokeras` GraphQL query was missing `WorkspaceGuard` protection. It only used `AuthGuard`, which meant any authenticated user could query fokeras for any arbitrary workspace (organization) by providing its `workspaceId`.
 **Learning**: Similar to the `deletedUploads` and `deletedProjects` issues, general queries that accept a `workspaceId` but fail to enforce `WorkspaceGuard` allow unauthorized access across tenants.
 **Prevention**: Always enforce `WorkspaceGuard` on endpoints that return workspace-scoped data (like `myFokeras`, `deletedProjects`, `deletedUploads`, `deletedDocuments`, etc.) to prevent IDOR and cross-tenant data leakage.
+
+## 2025-10-24 — IDOR / Data Leak in resolveResource Endpoint
+
+**Type**: pattern
+**File(s)**: apps/api/src/search/search.service.ts
+**Vulnerability**: The `resolveResource` GraphQL query was missing `WorkspaceGuard` protection and didn't check the `userId` / `orgIds` when resolving an item by its direct `id` (using `looksLikeId(hint)`). It just did a plain `prisma.project.findFirst({ where: { id: hint } })` or `prisma.document.findFirst({ where: { id: hint } })` or `prisma.organization.findUnique({ where: { id: hint } })`. This means an attacker could leak the names of projects, documents, tickets, folders, and organizations that they don't have access to, as long as they provide the ID as the hint. Furthermore, `workspaceId` was passed into `resolveResource` to scope the query and if a `workspaceId` was provided but the user wasn't a member of it, it would skip authorization checks and search within it.
+**Learning**: Unlike explicitly scoped queries (e.g. `deletedDocuments`), general queries for shared entities (`resolveResource`) can be overlooked. The `workspaceId` wasn't being validated against the user's actual `orgIds` before being used to scope the query, and `findFirst`/`findUnique` calls by ID didn't include the `organizationId: { in: orgIds }` condition.
+**Prevention**: Always validate that the user is a member of the provided `workspaceId` (or restrict to `getUserOrgIds(userId)`) and ensure that every Prisma query, even those matching by direct ID, includes the `organizationId` constraint to restrict access to allowed workspaces.
