@@ -38,3 +38,9 @@
 **File(s)**: apps/web/components/workspace-welcome-dashboard.tsx
 **Learning**: When replacing text with a loading spinner inside a button that uses `justify-between` (which separates content to the edges), wrapping the spinner and text in a flex container (`<div className="flex items-center gap-2">`) prevents visual layout degradation. Additionally, use `aria-hidden="true"` on the visible text and provide an `sr-only` span for screen readers.
 **Action**: When fixing async button states, always maintain the visual layout structure (e.g., keeping some text alongside the spinner if layout requires it) and properly separate visual decorative text from screen-reader accessible text.
+## 2026-05-23 — Add loading state to Mark All Read
+
+**Type**: pattern
+**File(s)**: apps/web/components/notifications-dropdown.tsx
+**Learning**: Many GraphQL mutations triggered by UI buttons lack inline loading states and success/error toasts, violating basic UX principles for async actions.
+**Action**: When interacting with `useMutation`, consistently map the destructured `loading` property to a disabled `<Button>` with a `<Loader2>` spinner and explicit screen-reader text, and wrap the call in a `try/catch` with `toast` alerts.
