@@ -505,11 +505,15 @@ export class DocumentsService {
 
     const existingTargetIds = existingLinks.map((link) => link.targetId);
 
+    // PERF: Replaced O(n^2) array includes with O(1) Set has for faster filtering
+    const existingTargetIdsSet = new Set(existingTargetIds);
+    const newTargetIdsSet = new Set(newTargetIds);
+
     // IDs to add
-    const toAdd = newTargetIds.filter((id) => !existingTargetIds.includes(id));
+    const toAdd = newTargetIds.filter((id) => !existingTargetIdsSet.has(id));
     // IDs to remove
     const toRemove = existingTargetIds.filter(
-      (id) => !newTargetIds.includes(id),
+      (id) => !newTargetIdsSet.has(id),
     );
 
     if (toRemove.length > 0) {

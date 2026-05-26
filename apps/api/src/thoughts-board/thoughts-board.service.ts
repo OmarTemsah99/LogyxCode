@@ -312,10 +312,12 @@ export class ThoughtsBoardService {
       }
 
       // 8. Prune stale strings on Personal Board
+      // PERF: Replaced O(n^2) array includes with O(1) Set has for faster filtering
+      const clonedFokeraIdsSet = new Set(clonedFokeraIds);
       const updatedPersonalStrings = personalStrings.filter(
         (s) =>
-          !clonedFokeraIds.includes(s.fromFokeraId) &&
-          !clonedFokeraIds.includes(s.toFokeraId),
+          !clonedFokeraIdsSet.has(s.fromFokeraId) &&
+          !clonedFokeraIdsSet.has(s.toFokeraId),
       );
 
       await tx.thoughtsBoard.update({
