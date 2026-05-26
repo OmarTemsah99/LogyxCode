@@ -128,3 +128,9 @@
 **File(s)**: apps/api/src/documents/documents.service.ts
 **Learning**: Using `include: { author: true }` in Prisma queries within `DocumentsService` causes the database to overfetch the entire `User` object, including potentially sensitive or unnecessary fields, which inflates the database payload and memory usage across several document operations (create, update, fetch links).
 **Action**: Consistently replace `include: { author: true }` with a nested `select` pattern (e.g., `include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } }`). This preserves type safety while significantly reducing the payload size.
+## $(date +%Y-%m-%d) — Optimize O(n²) array inclusion checks
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/documents/documents.service.ts, apps/api/src/thoughts-board/thoughts-board.service.ts
+**Learning**: Using `Array.prototype.includes` within `filter` loops creates an $O(n^2)$ time complexity bottleneck, especially when dealing with potentially large arrays of IDs (like document links or cloned entities).
+**Action**: Pre-compute a `Set` from the target array before the loop, and use `Set.prototype.has` for $O(1)$ lookups, reducing overall complexity to $O(n + m)$. Always look for nested array iterations masquerading as single loops via array methods.
