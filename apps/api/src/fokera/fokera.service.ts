@@ -267,12 +267,7 @@ export class FokeraService {
     }
 
     if (actorId) {
-      const uniqueBoardIds = [
-        ...new Set(fokeras.map((f) => f.thoughtsBoardId)),
-      ];
-      for (const bId of uniqueBoardIds) {
-        await this.thoughtsBoardService.checkEditPermission(bId, actorId);
-      }
+      await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
     }
 
     const invalidFokeras = fokeras.filter((f) => f.thoughtsBoardId !== boardId);
