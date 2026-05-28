@@ -49,3 +49,9 @@
 **File(s)**: apps/web/components/workspace-settings-modal.tsx, apps/web/components/workspace-onboarding-wizard.tsx
 **Learning**: Decorative lucide-react icons should use aria-hidden="true" to prevent screen readers from announcing them redundantly when they are adjacent to descriptive text.
 **Action**: Continue adding aria-hidden to purely visual icons.
+## 2026-05-28 — Clickable mentions should be semantic buttons
+
+**Type**: pattern
+**File(s)**: apps/web/lib/document-mention.tsx
+**Learning**: Inline interactive elements (like `@mentions` that open documents) often use `<span>` with `onClick`, which lacks screen reader semantics and keyboard focus (`focus-visible`).
+**Action**: Replace clickable `<span>` elements with `<button type="button">`, and add `aria-label` and `focus-visible` ring classes.

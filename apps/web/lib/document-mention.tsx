@@ -16,7 +16,8 @@ const DocumentMentionComponent = ({
   onClick?: (id: string) => void;
 }) => {
   return (
-    <span
+    <button
+      type="button"
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -25,11 +26,12 @@ const DocumentMentionComponent = ({
           onClick(documentId);
         }
       }}
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded text-sm bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-900/70 transition-colors cursor-pointer"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded text-sm bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-900/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:focus-visible:ring-indigo-400"
       contentEditable={false}
+      aria-label={`Go to document ${documentName}`}
     >
       <span className="font-medium">{documentName}</span>
-    </span>
+    </button>
   );
 };
 
