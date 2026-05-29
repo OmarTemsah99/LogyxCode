@@ -788,9 +788,19 @@ export function TicketSidebar({
 
               {!ticket?.documentLinks?.length &&
                 !ticket?.fokeraLinks?.length && (
-                  <p className="text-[11px] text-muted-foreground italic text-center py-2">
-                    No linked assets
-                  </p>
+                  <div className="flex flex-col items-center justify-center py-4 text-center gap-2">
+                    <p className="text-[11px] text-muted-foreground italic">
+                      No linked assets
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 text-[10px] px-2 text-primary hover:text-primary hover:bg-primary/10"
+                      onClick={() => setIsLinkingOpen(true)}
+                    >
+                      <Plus className="size-3 mr-1" aria-hidden="true" /> Link asset
+                    </Button>
+                  </div>
                 )}
             </div>
           </SidebarSection>
