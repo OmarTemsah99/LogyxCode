@@ -406,6 +406,7 @@ const ThoughtsBoardInner = React.memo(
       update(cache, _data, { variables: mutationVars }) {
         if (!boardData?.id) return;
         const deletedIds = mutationVars?.ids || [];
+        const deletedIdsSet = new Set(deletedIds);
         if (isPersonal) {
           const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
             query: PersonalThoughtsBoardDocument,
@@ -419,7 +420,7 @@ const ThoughtsBoardInner = React.memo(
                 personalThoughtsBoard: {
                   ...existing.personalThoughtsBoard,
                   fokeras: existing.personalThoughtsBoard.fokeras.filter(
-                    (f) => !deletedIds.includes(f.id),
+                    (f) => !deletedIdsSet.has(f.id),
                   ),
                   strings: mutationVars?.strings as RedStringInput[],
                 },
@@ -439,7 +440,7 @@ const ThoughtsBoardInner = React.memo(
                 thoughtsBoard: {
                   ...existing.thoughtsBoard,
                   fokeras: existing.thoughtsBoard.fokeras.filter(
-                    (f) => !deletedIds.includes(f.id),
+                    (f) => !deletedIdsSet.has(f.id),
                   ),
                   strings: mutationVars?.strings as RedStringInput[],
                 },
@@ -460,6 +461,7 @@ const ThoughtsBoardInner = React.memo(
       update(cache, _data, { variables: mutationVars }) {
         if (!boardData?.id) return;
         const deletedIds = mutationVars?.ids || [];
+        const deletedIdsSet = new Set(deletedIds);
         if (isPersonal) {
           const existing = cache.readQuery<PersonalThoughtsBoardQuery>({
             query: PersonalThoughtsBoardDocument,
@@ -473,15 +475,15 @@ const ThoughtsBoardInner = React.memo(
                 personalThoughtsBoard: {
                   ...existing.personalThoughtsBoard,
                   fokeras: existing.personalThoughtsBoard.fokeras.map((f) =>
-                    f.thoughtBubbleId && deletedIds.includes(f.thoughtBubbleId)
+                    f.thoughtBubbleId && deletedIdsSet.has(f.thoughtBubbleId)
                       ? { ...f, thoughtBubbleId: null }
                       : f,
                   ),
                   bubbles: existing.personalThoughtsBoard.bubbles
-                    .filter((b) => !deletedIds.includes(b.id))
+                    .filter((b) => !deletedIdsSet.has(b.id))
                     .map((b) =>
                       b.thoughtBubbleId &&
-                      deletedIds.includes(b.thoughtBubbleId)
+                      deletedIdsSet.has(b.thoughtBubbleId)
                         ? { ...b, thoughtBubbleId: null }
                         : b,
                     ),
@@ -502,15 +504,15 @@ const ThoughtsBoardInner = React.memo(
                 thoughtsBoard: {
                   ...existing.thoughtsBoard,
                   fokeras: existing.thoughtsBoard.fokeras.map((f) =>
-                    f.thoughtBubbleId && deletedIds.includes(f.thoughtBubbleId)
+                    f.thoughtBubbleId && deletedIdsSet.has(f.thoughtBubbleId)
                       ? { ...f, thoughtBubbleId: null }
                       : f,
                   ),
                   bubbles: existing.thoughtsBoard.bubbles
-                    .filter((b) => !deletedIds.includes(b.id))
+                    .filter((b) => !deletedIdsSet.has(b.id))
                     .map((b) =>
                       b.thoughtBubbleId &&
-                      deletedIds.includes(b.thoughtBubbleId)
+                      deletedIdsSet.has(b.thoughtBubbleId)
                         ? { ...b, thoughtBubbleId: null }
                         : b,
                     ),
@@ -1042,11 +1044,12 @@ const ThoughtsBoardInner = React.memo(
           if (fokeraIds.length > 0) {
             const currentStrings =
               (boardData!.strings as RedStringInput[]) || [];
+            const fokeraIdsSet = new Set(fokeraIds);
             const updatedStrings: RedStringInput[] = currentStrings
               .filter(
                 (s) =>
-                  !fokeraIds.includes(s.fromFokeraId) &&
-                  !fokeraIds.includes(s.toFokeraId),
+                  !fokeraIdsSet.has(s.fromFokeraId) &&
+                  !fokeraIdsSet.has(s.toFokeraId),
               )
               .map((s) => ({
                 id: s.id,
