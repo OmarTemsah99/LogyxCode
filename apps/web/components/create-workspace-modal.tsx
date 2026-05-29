@@ -121,8 +121,8 @@ export function CreateWorkspaceModal({
               Cancel
             </Button>
             <Button type="submit" disabled={loading || !name || !slug}>
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create Workspace
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              {loading ? 'Creating...' : 'Create Workspace'}
             </Button>
           </DialogFooter>
         </form>
