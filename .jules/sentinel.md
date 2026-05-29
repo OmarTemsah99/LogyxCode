@@ -93,3 +93,11 @@
 **Vulnerability**: The `resolveResource` GraphQL query was missing `WorkspaceGuard` protection and didn't check the `userId` / `orgIds` when resolving an item by its direct `id` (using `looksLikeId(hint)`). It just did a plain `prisma.project.findFirst({ where: { id: hint } })` or `prisma.document.findFirst({ where: { id: hint } })` or `prisma.organization.findUnique({ where: { id: hint } })`. This means an attacker could leak the names of projects, documents, tickets, folders, and organizations that they don't have access to, as long as they provide the ID as the hint. Furthermore, `workspaceId` was passed into `resolveResource` to scope the query and if a `workspaceId` was provided but the user wasn't a member of it, it would skip authorization checks and search within it.
 **Learning**: Unlike explicitly scoped queries (e.g. `deletedDocuments`), general queries for shared entities (`resolveResource`) can be overlooked. The `workspaceId` wasn't being validated against the user's actual `orgIds` before being used to scope the query, and `findFirst`/`findUnique` calls by ID didn't include the `organizationId: { in: orgIds }` condition.
 **Prevention**: Always validate that the user is a member of the provided `workspaceId` (or restrict to `getUserOrgIds(userId)`) and ensure that every Prisma query, even those matching by direct ID, includes the `organizationId` constraint to restrict access to allowed workspaces.
+
+## 2026-05-26 — IDOR in Fokera Deletion
+
+**Type**: pattern
+**File(s)**: apps/api/src/fokera/fokera.service.ts
+**Vulnerability**: An empty array bypass for Prisma `in` queries allowed skipping authorization checks when permissions were tied to the fetched array contents rather than explicitly checking the provided contextual identifiers.
+**Learning**: If a method accepts an array of identifiers AND a contextual identifier (like a board or project ID) to apply an action to, authorization must explicitly validate the contextual identifier independent of the array contents, because the array could be empty.
+**Prevention**: Always perform authorization checks against the provided target container ID directly, rather than extracting it dynamically from the items fetched via a potentially empty array.
