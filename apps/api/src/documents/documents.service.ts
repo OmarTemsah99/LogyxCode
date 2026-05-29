@@ -43,7 +43,17 @@ export class DocumentsService {
         ...(includeDeleted ? {} : { deletedAt: null }),
       },
       include: {
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
   }
@@ -81,7 +91,17 @@ export class DocumentsService {
         updatedBy: true,
         deletedAt: true,
         version: true,
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -130,7 +150,17 @@ export class DocumentsService {
         name,
       },
       include: {
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -192,7 +222,19 @@ export class DocumentsService {
           // We still need the full document shape (with author) for callers.
           return this.prisma.document.findFirst({
             where: { ...where, deletedAt: null },
-            include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+            include: {
+              author: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  image: true,
+                  emailVerified: true,
+                  createdAt: true,
+                  updatedAt: true,
+                },
+              },
+            },
           }) as Promise<Document>;
         }
       }
@@ -202,7 +244,17 @@ export class DocumentsService {
       data,
       where,
       include: {
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -355,7 +407,19 @@ export class DocumentsService {
           version: dbDoc.version + 1,
           updatedBy: userId,
         },
-        include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+        include: {
+          author: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              image: true,
+              emailVerified: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
       });
     });
 
@@ -456,7 +520,17 @@ export class DocumentsService {
         updatedBy: true,
         deletedAt: true,
         version: true,
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -512,9 +586,7 @@ export class DocumentsService {
     // IDs to add
     const toAdd = newTargetIds.filter((id) => !existingTargetIdsSet.has(id));
     // IDs to remove
-    const toRemove = existingTargetIds.filter(
-      (id) => !newTargetIdsSet.has(id),
-    );
+    const toRemove = existingTargetIds.filter((id) => !newTargetIdsSet.has(id));
 
     if (toRemove.length > 0) {
       await this.prisma.documentLink.deleteMany({
@@ -598,7 +670,17 @@ export class DocumentsService {
             updatedBy: true,
             deletedAt: true,
             version: true,
-            author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+            author: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                image: true,
+                emailVerified: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
           },
         },
       },
@@ -627,7 +709,17 @@ export class DocumentsService {
             updatedBy: true,
             deletedAt: true,
             version: true,
-            author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+            author: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                image: true,
+                emailVerified: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
           },
         },
       },
@@ -665,7 +757,19 @@ export class DocumentsService {
   async publicDocument(shareToken: string): Promise<Document | null> {
     return this.prisma.document.findFirst({
       where: { shareToken, isPublic: true, deletedAt: null },
-      include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
     });
   }
 

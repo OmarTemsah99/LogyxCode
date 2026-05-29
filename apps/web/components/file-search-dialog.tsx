@@ -117,9 +117,15 @@ export function FileSearchDialog({
               value={item.name}
             >
               {item.type === 'attachment' ? (
-                <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Paperclip
+                  className="h-4 w-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
               ) : (
-                <File className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <File
+                  className="h-4 w-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
               )}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{item.name}</p>

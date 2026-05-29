@@ -52,7 +52,10 @@ export function WorkspaceSettingsModal({
   const [isInviting, setIsInviting] = React.useState(false);
   const [updateName, setUpdateName] = React.useState('');
   const [isUpdatingOrg, setIsUpdatingOrg] = React.useState(false);
-  const [memberToRemove, setMemberToRemove] = React.useState<{ id: string; email: string } | null>(null);
+  const [memberToRemove, setMemberToRemove] = React.useState<{
+    id: string;
+    email: string;
+  } | null>(null);
   const [isRemoving, setIsRemoving] = React.useState(false);
 
   const activeOrg = organizations.find((o) => o.id === workspaceId);
@@ -205,7 +208,10 @@ export function WorkspaceSettingsModal({
                   />
                 </div>
                 <Select value={inviteRole} onValueChange={setInviteRole}>
-                  <SelectTrigger className="w-[120px]" aria-label="Role for invite">
+                  <SelectTrigger
+                    className="w-[120px]"
+                    aria-label="Role for invite"
+                  >
                     <SelectValue placeholder="Role" />
                   </SelectTrigger>
                   <SelectContent>
@@ -298,9 +304,17 @@ export function WorkspaceSettingsModal({
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
                               className="text-destructive focus:text-destructive gap-2"
-                              onClick={() => setMemberToRemove({ id: member.id, email: member.email || '' })}
+                              onClick={() =>
+                                setMemberToRemove({
+                                  id: member.id,
+                                  email: member.email || '',
+                                })
+                              }
                             >
-                              <UserMinus className="h-4 w-4" aria-hidden="true" />
+                              <UserMinus
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
                               Remove Member
                             </DropdownMenuItem>
                           </DropdownMenuContent>

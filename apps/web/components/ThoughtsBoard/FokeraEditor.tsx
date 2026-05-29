@@ -21,7 +21,6 @@ import { Button } from '@/components/ui/button';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -310,57 +309,55 @@ const FokeraEditor: React.FC<FokeraEditorProps> = ({
       <div
         className={`flex items-center gap-1.5 px-3 border-b border-[#6155f5]/10 bg-[#6155f5]/5 transition-all duration-500 ease-in-out z-10 overflow-hidden ${isEditing ? 'opacity-100 h-10' : 'opacity-0 h-0'}`}
       >
+        <ToolbarButton
+          onClick={() => insertText('**', '**')}
+          icon={<Bold className="w-4 h-4" aria-hidden="true" />}
+          label="Bold"
+          shortcut="Ctrl+B"
+        />
+        <ToolbarButton
+          onClick={() => insertText('_', '_')}
+          icon={<Italic className="w-4 h-4" aria-hidden="true" />}
+          label="Italic"
+          shortcut="Ctrl+I"
+        />
+        <ToolbarButton
+          onClick={() => insertText('~~', '~~')}
+          icon={<Strikethrough className="w-4 h-4" aria-hidden="true" />}
+          label="Strike"
+        />
+        <ToolbarButton
+          onClick={() => insertText('<u>', '</u>')}
+          icon={<UnderlineIcon className="w-4 h-4" aria-hidden="true" />}
+          label="Underline"
+          shortcut="Ctrl+U"
+        />
+        <div className="w-px h-5 bg-[#6155f5]/20 mx-1.5" />
+        <ToolbarButton
+          onClick={() => insertText('\n---\n')}
+          icon={<SeparatorHorizontal className="w-4 h-4" aria-hidden="true" />}
+          label="Divider"
+        />
+        <ToolbarButton
+          onClick={() => insertText('```\n', '\n```')}
+          icon={<Code className="w-4 h-4" aria-hidden="true" />}
+          label="Code Block"
+        />
 
-          <ToolbarButton
-            onClick={() => insertText('**', '**')}
-            icon={<Bold className="w-4 h-4" aria-hidden="true" />}
-            label="Bold"
-            shortcut="Ctrl+B"
-          />
-          <ToolbarButton
-            onClick={() => insertText('_', '_')}
-            icon={<Italic className="w-4 h-4" aria-hidden="true" />}
-            label="Italic"
-            shortcut="Ctrl+I"
-          />
-          <ToolbarButton
-            onClick={() => insertText('~~', '~~')}
-            icon={<Strikethrough className="w-4 h-4" aria-hidden="true" />}
-            label="Strike"
-          />
-          <ToolbarButton
-            onClick={() => insertText('<u>', '</u>')}
-            icon={<UnderlineIcon className="w-4 h-4" aria-hidden="true" />}
-            label="Underline"
-            shortcut="Ctrl+U"
-          />
-          <div className="w-px h-5 bg-[#6155f5]/20 mx-1.5" />
-          <ToolbarButton
-            onClick={() => insertText('\n---\n')}
-            icon={<SeparatorHorizontal className="w-4 h-4" aria-hidden="true" />}
-            label="Divider"
-          />
-          <ToolbarButton
-            onClick={() => insertText('```\n', '\n```')}
-            icon={<Code className="w-4 h-4" aria-hidden="true" />}
-            label="Code Block"
-          />
+        <div className="flex-1" />
 
-          <div className="flex-1" />
-
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close editor"
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsEditing(false);
-            }}
-            className="h-8 w-8 text-muted-foreground hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/50 rounded-xl"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </Button>
-
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close editor"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsEditing(false);
+          }}
+          className="h-8 w-8 text-muted-foreground hover:text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/50 rounded-xl"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </Button>
       </div>
 
       {/* Lock Indicator */}

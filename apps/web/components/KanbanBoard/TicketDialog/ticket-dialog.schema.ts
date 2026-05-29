@@ -42,4 +42,3 @@ export const getTicketDialogSchema = (originalDueDate?: string | null) =>
  */
 export const ticketDialogSchema = getTicketDialogSchema();
 export type TicketDialogValues = z.infer<typeof ticketDialogSchema>;
-

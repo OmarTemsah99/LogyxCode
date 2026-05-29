@@ -33,7 +33,7 @@ export async function fetchWithTimeout(
     const duration = Date.now() - start;
     const message = error instanceof Error ? error.message : String(error);
     const name = error instanceof Error ? error.name : 'UnknownError';
-    
+
     if (name === 'AbortError') {
       console.error(
         `[${new Date().toISOString()}] [FETCH] Request to ${url} timed out after ${timeoutMs}ms`,

@@ -136,8 +136,7 @@ function postProcessBlocks(blocks: any[]): any[] {
       block.content[0].type === 'text'
     ) {
       const firstText = (block.content[0] as { text: string }).text;
-      const infoRegex =
-        /^\s*\[!(info|tip|important|warning|danger)\]\s*(.*)/i;
+      const infoRegex = /^\s*\[!(info|tip|important|warning|danger)\]\s*(.*)/i;
       const match = firstText.match(infoRegex);
 
       if (match) {

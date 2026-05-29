@@ -85,7 +85,10 @@ export interface TicketDialogProps {
   ) => Promise<void>;
   /** Mutation handler for updating a ticket. */
   onUpdate: (
-    data: Omit<TicketDialogValues, 'dueDate'> & { dueDate?: Date | null; id: string },
+    data: Omit<TicketDialogValues, 'dueDate'> & {
+      dueDate?: Date | null;
+      id: string;
+    },
   ) => Promise<void>;
 }
 

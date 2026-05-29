@@ -31,7 +31,9 @@ export function LoginForm({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [socialProviderLoading, setSocialProviderLoading] = useState<string | null>(null);
+  const [socialProviderLoading, setSocialProviderLoading] = useState<
+    string | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -43,9 +45,10 @@ export function LoginForm({
     try {
       const result = await signIn.social({
         provider,
-        callbackURL: typeof window !== 'undefined'
-          ? `${window.location.origin}${callbackURL}`
-          : `http://localhost:3001${callbackURL}`,
+        callbackURL:
+          typeof window !== 'undefined'
+            ? `${window.location.origin}${callbackURL}`
+            : `http://localhost:3001${callbackURL}`,
       });
       if (result.error) {
         setError(result.error.message || `Failed to login with ${provider}`);
@@ -173,7 +176,10 @@ export function LoginForm({
                     onClick={() => handleSocialLogin('github')}
                   >
                     {socialProviderLoading === 'github' ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <IoLogoGithub aria-hidden="true" />
                     )}
@@ -189,7 +195,10 @@ export function LoginForm({
                     onClick={() => handleSocialLogin('google')}
                   >
                     {socialProviderLoading === 'google' ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <IoLogoGoogle aria-hidden="true" />
                     )}
