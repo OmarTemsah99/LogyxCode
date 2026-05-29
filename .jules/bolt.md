@@ -94,7 +94,7 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Using a top-level `select` inside a DataLoader's Prisma query effectively creates a partial model (e.g., omitting `content`). However, DataLoader's type signature often expects the full model (e.g., `DataLoader<string, Fokera[]>`). In strict TypeScript configurations, returning a partial object where a full object is required causes compilation errors (`Property 'content' is missing in type...`).
 **Action**: When applying `select` optimizations inside DataLoaders or generic service methods, explicitly cast the optimized object back to the expected type (e.g., `fokera as Fokera`) to satisfy the type system, ensuring that downstream consumers handle the missing fields appropriately.
-## $(date +%Y-%m-%d) — Optimize DataLoader to prevent User overfetching
+## 2026-05-29 — Optimize DataLoader to prevent User overfetching
 
 **Type**: bottleneck
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
@@ -122,15 +122,22 @@
 **Learning**: Using `include: { fokeras: true, bubbles: true }` to load a parent board and all its nested models into memory just to filter down to a user-selected subset (`fokeraIds`, `bubbleIds`) causes massive unnecessary database payloads (especially for large fields like `content`).
 **Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch *only* those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.
 
-## $(date +%Y-%m-%d) — Optimize Author Overfetching in DocumentsService
+## 2026-05-29 — Optimize Author Overfetching in DocumentsService
 
 **Type**: bottleneck
 **File(s)**: apps/api/src/documents/documents.service.ts
 **Learning**: Using `include: { author: true }` in Prisma queries within `DocumentsService` causes the database to overfetch the entire `User` object, including potentially sensitive or unnecessary fields, which inflates the database payload and memory usage across several document operations (create, update, fetch links).
 **Action**: Consistently replace `include: { author: true }` with a nested `select` pattern (e.g., `include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } }`). This preserves type safety while significantly reducing the payload size.
-## $(date +%Y-%m-%d) — Optimize O(n²) array inclusion checks
+## 2026-05-29 — Optimize O(n²) array inclusion checks
 
 **Type**: bottleneck
 **File(s)**: apps/api/src/documents/documents.service.ts, apps/api/src/thoughts-board/thoughts-board.service.ts
 **Learning**: Using `Array.prototype.includes` within `filter` loops creates an $O(n^2)$ time complexity bottleneck, especially when dealing with potentially large arrays of IDs (like document links or cloned entities).
 **Action**: Pre-compute a `Set` from the target array before the loop, and use `Set.prototype.has` for $O(1)$ lookups, reducing overall complexity to $O(n + m)$. Always look for nested array iterations masquerading as single loops via array methods.
+
+## 2026-05-29 — Optimize O(n²) array inclusion checks on frontend
+
+**Type**: bottleneck
+**File(s)**: apps/web/components/KanbanBoard/KanbanBoard.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
+**Learning**: Using `Array.prototype.includes` within `filter` loops inside `useMemo` hooks (like checking if a member ID is in `selectedAssigneeIds`) creates an $O(N \times M)$ time complexity bottleneck. On large boards with many members and tickets, this can cause significant UI lag during re-renders.
+**Action**: Pre-compute a `Set` from the array before the filter loop, and use `Set.prototype.has` for $O(1)$ lookups, reducing overall complexity to $O(N + M)$. Wrap the derivation in `useMemo` so the `Set` is only recomputed when the array actually changes.

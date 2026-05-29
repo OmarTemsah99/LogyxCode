@@ -1,0 +1,27 @@
+--- apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx
++++ apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx
+@@ -119,11 +119,10 @@
+   } = useFormContext<TicketDialogValues>();
+
+   const watchedAssigneeIds = watch('assigneeIds');
+-  const assigneeIds = useMemo(() => watchedAssigneeIds || [], [watchedAssigneeIds]);
+-  const selectedMembers = useMemo(() => {
+-    const assigneeSet = new Set(assigneeIds);
+-    return members.filter((m) => assigneeSet.has(m.userId));
+-  }, [members, assigneeIds]);
++  const assigneeSet = useMemo(() => new Set(watchedAssigneeIds || []), [watchedAssigneeIds]);
++  const selectedMembers = useMemo(() =>
++    members.filter((m) => assigneeSet.has(m.userId)),
++  [members, assigneeSet]);
+   const titleValue = watch('title');
+
+   return (
+@@ -371,7 +370,7 @@
+                   <CommandEmpty>No member found.</CommandEmpty>
+                   <CommandGroup>
+                     {members.map((m) => {
+-                      const isSelected = selectedMembers.some(sm => sm.userId === m.userId);
++                      const isSelected = assigneeSet.has(m.userId);
+                       return (
+                         <CommandItem
+                           key={m.userId}

@@ -47,7 +47,7 @@ import {
   Zap,
 } from 'lucide-react';
 import Image from 'next/image';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { isImageMime, isVideoMime } from './ticket-dialog.types';
 import type { TicketDialogValues } from './ticket-dialog.schema';
@@ -234,7 +234,8 @@ export function TicketSidebar({
 }: TicketSidebarProps) {
   const { watch } = useFormContext<TicketDialogValues>();
 
-  const formAssigneeIds = watch('assigneeIds') || [];
+  const watchedAssigneeIds = watch('assigneeIds');
+  const formAssigneeIds = useMemo(() => watchedAssigneeIds || [], [watchedAssigneeIds]);
   const formDueDate = watch('dueDate');
 
   const isWatching = ticket?.watchers?.some((w) => w.user.id === currentUserId);
@@ -246,13 +247,16 @@ export function TicketSidebar({
   );
 
   // Resolve current assignees from form state and member list
-  const currentAssignees = members
-    .filter((m) => formAssigneeIds.includes(m.userId))
-    .map((m) => ({
-      id: m.userId,
-      name: m.user?.name,
-      image: m.user?.image,
-    }));
+  const currentAssignees = useMemo(() => {
+    const assigneeSet = new Set(formAssigneeIds);
+    return members
+      .filter((m) => assigneeSet.has(m.userId))
+      .map((m) => ({
+        id: m.userId,
+        name: m.user?.name,
+        image: m.user?.image,
+      }));
+  }, [members, formAssigneeIds]);
 
   return (
     <div className="sm:w-[400px] xl:w-[600px] shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
