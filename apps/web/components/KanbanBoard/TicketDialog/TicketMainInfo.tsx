@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -119,8 +119,12 @@ export function TicketMainInfo({
     formState: { errors },
   } = useFormContext<TicketDialogValues>();
 
-  const assigneeIds = watch('assigneeIds') || [];
-  const selectedMembers = members.filter((m) => assigneeIds.includes(m.userId));
+  const watchedAssigneeIds = watch('assigneeIds');
+  const assigneeIds = useMemo(() => watchedAssigneeIds || [], [watchedAssigneeIds]);
+  const assigneeSet = useMemo(() => new Set(assigneeIds), [assigneeIds]);
+  const selectedMembers = useMemo(() =>
+    members.filter((m) => assigneeSet.has(m.userId)),
+  [members, assigneeSet]);
   const titleValue = watch('title');
 
   return (
@@ -368,7 +372,7 @@ export function TicketMainInfo({
                   <CommandEmpty>No member found.</CommandEmpty>
                   <CommandGroup>
                     {members.map((m) => {
-                      const isSelected = assigneeIds.includes(m.userId);
+                      const isSelected = assigneeSet.has(m.userId);
                       return (
                         <CommandItem
                           key={m.userId}

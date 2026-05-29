@@ -374,20 +374,21 @@ export const KanbanBoard = ({
   }, [localTickets, membersData?.workspaceMembers]);
 
   const selectedMembers = useMemo(
-    () =>
-      filterableMembers.filter((member) =>
-        selectedAssigneeIds.includes(member.userId),
-      ),
+    () => {
+      const selectedSet = new Set(selectedAssigneeIds);
+      return filterableMembers.filter((member) =>
+        selectedSet.has(member.userId),
+      );
+    },
     [filterableMembers, selectedAssigneeIds],
   );
 
   const visibleTickets = useMemo(() => {
     if (selectedAssigneeIds.length === 0) return localTickets;
 
+    const selectedSet = new Set(selectedAssigneeIds);
     return localTickets.filter((ticket) =>
-      selectedAssigneeIds.some((assigneeId) =>
-        ticket.assigneeIds?.includes(assigneeId),
-      ),
+      ticket.assigneeIds?.some((assigneeId) => selectedSet.has(assigneeId)),
     );
   }, [localTickets, selectedAssigneeIds]);
 
