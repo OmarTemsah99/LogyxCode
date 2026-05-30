@@ -141,3 +141,9 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanBoard.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
 **Learning**: Using `Array.prototype.includes` within `filter` loops inside `useMemo` hooks (like checking if a member ID is in `selectedAssigneeIds`) creates an $O(N \times M)$ time complexity bottleneck. On large boards with many members and tickets, this can cause significant UI lag during re-renders.
 **Action**: Pre-compute a `Set` from the array before the filter loop, and use `Set.prototype.has` for $O(1)$ lookups, reducing overall complexity to $O(N + M)$. Wrap the derivation in `useMemo` so the `Set` is only recomputed when the array actually changes.
+## 2026-05-29 — Optimize Search Service Relation Overfetching
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/search/search.service.ts
+**Learning**: Using `include: { relation: { select: ... } }` in Prisma queries (like `firstMembership` and `bookmarks` in `buildWorkspaceContext`) fetches all scalar fields of the parent model. When those parent fields are unused (e.g. only extracting the relation), this leads to unnecessary data transfer and memory overhead.
+**Action**: Replaced `include` with `select` at the top level when only the nested relation's fields are needed. For example, `select: { organization: { select: ... } }` or `select: { document: { select: ... } }`. This strictly limits the database payload to only the fields requested.
