@@ -55,3 +55,10 @@
 **File(s)**: apps/web/lib/document-mention.tsx
 **Learning**: Inline interactive elements (like `@mentions` that open documents) often use `<span>` with `onClick`, which lacks screen reader semantics and keyboard focus (`focus-visible`).
 **Action**: Replace clickable `<span>` elements with `<button type="button">`, and add `aria-label` and `focus-visible` ring classes.
+
+## 2026-05-31 — Loader2 Accessibility
+
+**Type**: pattern
+**File(s)**: apps/web/app/(main)/profile/page.tsx
+**Learning**: Loading spinners (like `Loader2`) inside buttons need `aria-hidden="true"` to avoid being announced as "graphic" or generic content by screen readers, and should be paired with a `sr-only` text span for context.
+**Action**: When replacing text with a loading spinner in a button, wrap it in a fragment, add `aria-hidden="true"` to the icon, and append a `<span className="sr-only">Actioning...</span>` element so screen readers can announce the pending state.

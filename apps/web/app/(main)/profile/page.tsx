@@ -236,7 +236,7 @@ export default function ProfilePage() {
                   </div>
                   {isUploading && (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-                      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                      <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
                     </div>
                   )}
                 </div>
@@ -369,7 +369,10 @@ export default function ProfilePage() {
                 disabled={creatingKey || !newKeyName.trim()}
               >
                 {creatingKey ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span className="sr-only">Generating...</span>
+                  </>
                 ) : (
                   'Generate'
                 )}
@@ -393,7 +396,7 @@ export default function ProfilePage() {
               {keysLoading ? (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" aria-hidden="true" />
                   </TableCell>
                 </TableRow>
               ) : (keysData?.apiKeys.length ?? 0) === 0 ? (
