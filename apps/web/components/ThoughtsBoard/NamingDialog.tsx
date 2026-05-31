@@ -76,11 +76,14 @@ export const NamingDialog = ({
             {isLoading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                Summoning...
+                <span aria-hidden="true">Summoning...</span>
               </>
             ) : (
-              'Create'
+              <span aria-hidden="true">Create</span>
             )}
+            <span className="sr-only">
+              {isLoading ? 'Summoning...' : 'Create'}
+            </span>
           </Button>
         </DialogFooter>
       </DialogContent>

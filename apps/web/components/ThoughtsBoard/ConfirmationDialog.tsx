@@ -83,11 +83,14 @@ export function ConfirmationDialog({
             {actuallyLoading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                Processing...
+                <span aria-hidden="true">Processing...</span>
               </>
             ) : (
-              confirmText
+              <span aria-hidden="true">{confirmText}</span>
             )}
+            <span className="sr-only">
+              {actuallyLoading ? 'Processing...' : confirmText}
+            </span>
           </Button>
         </DialogFooter>
       </DialogContent>
