@@ -363,7 +363,8 @@ export class SearchService {
     if (!activeWorkspace) {
       const firstMembership = await this.prisma.member.findFirst({
         where: { userId },
-        include: {
+        // PERF: Replaced `include` with `select` to prevent overfetching Member fields.
+        select: {
           organization: { select: { id: true, name: true, slug: true } },
         },
       });
@@ -416,7 +417,8 @@ export class SearchService {
 
     const bookmarks = await this.prisma.bookmark.findMany({
       where: { userId },
-      include: {
+      // PERF: Replaced `include` with `select` to prevent overfetching Bookmark fields.
+      select: {
         document: { select: { id: true, name: true, deletedAt: true } },
       },
       take: 10,
