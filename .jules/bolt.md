@@ -147,3 +147,9 @@
 **File(s)**: apps/api/src/search/search.service.ts
 **Learning**: Using `include: { relation: { select: ... } }` in Prisma queries (like `firstMembership` and `bookmarks` in `buildWorkspaceContext`) fetches all scalar fields of the parent model. When those parent fields are unused (e.g. only extracting the relation), this leads to unnecessary data transfer and memory overhead.
 **Action**: Replaced `include` with `select` at the top level when only the nested relation's fields are needed. For example, `select: { organization: { select: ... } }` or `select: { document: { select: ... } }`. This strictly limits the database payload to only the fields requested.
+## 2026-05-31 — Optimize Kanban Cleanup Cron Query
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
+**Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
+**Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
