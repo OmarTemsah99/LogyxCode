@@ -214,17 +214,13 @@ export function WorkspaceSettingsModal({
                   </SelectContent>
                 </Select>
                 <Button type="submit" disabled={isInviting || !inviteEmail}>
-                  {isInviting ? (
-                    <>
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span className="sr-only">Inviting…</span>
-                    </>
-                  ) : (
-                    'Invite'
+                  {isInviting && (
+                    <Loader2
+                      className="h-4 w-4 mr-2 animate-spin"
+                      aria-hidden="true"
+                    />
                   )}
+                  {isInviting ? 'Inviting…' : 'Invite'}
                 </Button>
               </form>
             </div>
@@ -339,17 +335,13 @@ export function WorkspaceSettingsModal({
                   type="submit"
                   disabled={isUpdatingOrg || updateName === activeOrg.name}
                 >
-                  {isUpdatingOrg ? (
-                    <>
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span className="sr-only">Saving…</span>
-                    </>
-                  ) : (
-                    'Save'
+                  {isUpdatingOrg && (
+                    <Loader2
+                      className="h-4 w-4 mr-2 animate-spin"
+                      aria-hidden="true"
+                    />
                   )}
+                  {isUpdatingOrg ? 'Saving…' : 'Save'}
                 </Button>
               </form>
             </div>
