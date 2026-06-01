@@ -153,3 +153,10 @@
 **File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
 **Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
 **Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
+
+## 2026-05-31 — Optimize Array.prototype.some lookup within .filter loop in TicketSidebar
+
+**Type**: bottleneck
+**File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
+**Learning**: Filtering an array by checking `.some()` against another array inside the `.filter()` predicate results in an $O(n \times m)$ time complexity. This causes severe re-render lag when the ticket dialog renders many documents and fokeras.
+**Action**: Wrap the extracted target IDs in a `Set` using `useMemo` so that the `.filter()` loop can perform $O(1)$ lookups via `.has()`. This ensures the complexity drops to $O(n + m)$.
