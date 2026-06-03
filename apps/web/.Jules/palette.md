@@ -13,3 +13,10 @@
 **File(s)**: apps/web/components/ThoughtsBoard/ConfirmationDialog.tsx, apps/web/components/ThoughtsBoard/NamingDialog.tsx
 **Learning**: When replacing button text with a loading spinner (e.g., `Loader2`), wrap the visible UI (both the loading spinner and the visible text) in `aria-hidden="true"` and provide a single `<span className="sr-only">` element containing the appropriate dynamic state text (e.g., 'Processing...' or 'Confirm'). This ensures screen readers announce the state cleanly without stuttering or misinterpreting the dynamic content.
 **Action**: Apply this pattern universally to all async action buttons that replace their labels with loading states.
+
+## 2024-05-18 — Avoid Redundant aria-hidden on Visible Text
+
+**Type**: pattern
+**File(s)**: apps/web/components/move-confirmation-modal.tsx
+**Learning**: Do not wrap visible button text in `<span aria-hidden="true">` alongside a redundant `<span className="sr-only">` element if the text is identical. Plain text nodes inside buttons are already perfectly accessible. Only use `aria-hidden="true"` on decorative elements like loading spinners.
+**Action**: When making async buttons accessible, only hide the loading spinner itself via `aria-hidden="true"`. Leave normal visible text alone, avoiding redundant screen-reader-only labels if the visible text already communicates the state.
