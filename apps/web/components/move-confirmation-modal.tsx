@@ -92,8 +92,7 @@ export function MoveConfirmationModal({
                 aria-hidden="true"
               />
             )}
-            <span aria-hidden="true">{loading ? 'Moving...' : 'Confirm'}</span>
-            <span className="sr-only">{loading ? 'Moving...' : 'Confirm'}</span>
+            {loading ? 'Moving...' : 'Confirm'}
           </Button>
         </DialogFooter>
       </DialogContent>
