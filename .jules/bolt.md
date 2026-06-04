@@ -153,3 +153,10 @@
 **File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
 **Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
 **Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
+
+## 2026-06-02 — Optimize Kanban Cleanup Cron Query
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
+**Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
+**Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
