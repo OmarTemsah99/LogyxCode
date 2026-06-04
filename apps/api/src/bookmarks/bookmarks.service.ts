@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { GraphQLError } from 'graphql';
 import { PrismaService } from '../prisma.service.js';
 
 @Injectable()
@@ -23,9 +24,26 @@ export class BookmarksService {
     // Fetch projectId from the document (needed for denormalization)
     const document = await this.prisma.document.findUnique({
       where: { id: documentId },
-      select: { projectId: true },
+      select: {
+        projectId: true,
+        isPublic: true,
+        project: { select: { organizationId: true } }
+      },
     });
     if (!document) throw new Error('Document not found');
+
+    if (!document.isPublic) {
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId: document.project.organizationId,
+          userId,
+        },
+      });
+
+      if (!member) {
+        throw new GraphQLError('Unauthorized');
+      }
+    }
 
     await this.prisma.bookmark.create({
       data: { userId, documentId, projectId: document.projectId },
