@@ -19,3 +19,10 @@
 **File(s)**: apps/web/components/delete-modal.tsx, apps/web/components/workspace-settings-modal.tsx
 **Learning**: For async buttons with visible loading text (e.g., 'Deleting...'), do NOT wrap the text in `aria-hidden="true"` or duplicate it with an `sr-only` span. This is an accessibility anti-pattern. Instead, only apply `aria-hidden="true"` to the decorative spinner icon (`<Loader2>`) and render the visible dynamic text normally.
 **Action**: When replacing button text with a loading spinner, just add `aria-hidden="true"` to the spinner itself. Only use `<span className="sr-only">` when the button is icon-only and lacks visible text.
+
+## 2024-05-18 — Avoid Redundant aria-hidden on Visible Text
+
+**Type**: pattern
+**File(s)**: apps/web/components/move-confirmation-modal.tsx
+**Learning**: Do not wrap visible button text in `<span aria-hidden="true">` alongside a redundant `<span className="sr-only">` element if the text is identical. Plain text nodes inside buttons are already perfectly accessible. Only use `aria-hidden="true"` on decorative elements like loading spinners.
+**Action**: When making async buttons accessible, only hide the loading spinner itself via `aria-hidden="true"`. Leave normal visible text alone, avoiding redundant screen-reader-only labels if the visible text already communicates the state.
