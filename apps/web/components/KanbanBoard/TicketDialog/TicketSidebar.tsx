@@ -246,6 +246,14 @@ export function TicketSidebar({
     (att) => !isImageMime(att.upload?.mimeType || ''),
   );
 
+  const linkedDocumentIds = useMemo(() => {
+    return new Set((ticket?.documentLinks || []).map((l) => l.document.id));
+  }, [ticket?.documentLinks]);
+
+  const linkedFokeraIds = useMemo(() => {
+    return new Set((ticket?.fokeraLinks || []).map((l) => l.fokera.id));
+  }, [ticket?.fokeraLinks]);
+
   // Resolve current assignees from form state and member list
   const currentAssignees = useMemo(() => {
     const assigneeSet = new Set(formAssigneeIds);
@@ -601,12 +609,7 @@ export function TicketSidebar({
                         <CommandGroup>
                           {activeTab === 'docs' &&
                             docsData?.myDocuments
-                              .filter(
-                                (doc) =>
-                                  !ticket?.documentLinks?.some(
-                                    (l) => l.document.id === doc.id,
-                                  ),
-                              )
+                              .filter((doc) => !linkedDocumentIds.has(doc.id))
                               .map((doc) => (
                                 <CommandItem
                                   key={doc.id}
@@ -632,12 +635,7 @@ export function TicketSidebar({
                               ))}
                           {activeTab === 'fokeras' &&
                             fokerasData?.myFokeras
-                              .filter(
-                                (f) =>
-                                  !ticket?.fokeraLinks?.some(
-                                    (l) => l.fokera.id === f.id,
-                                  ),
-                              )
+                              .filter((f) => !linkedFokeraIds.has(f.id))
                               .map((f) => (
                                 <CommandItem
                                   key={f.id}
