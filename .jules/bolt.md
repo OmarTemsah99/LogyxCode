@@ -153,3 +153,10 @@
 **File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
 **Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
 **Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
+
+## 2026-06-03 — Avoid Adding Fields to Existing Selects
+
+**Type**: rejected
+**File(s)**: apps/api/src/dataloader/dataloader.service.ts
+**Learning**: When attempting to optimize relation overfetching by replacing `include: { user: true }` with a nested `select`, first verify if a nested `select` is *already* in place. If the code is currently using a targeted `select` (e.g. `select: { id: true, name: true, email: true, image: true }`), adding additional fields like `emailVerified`, `createdAt`, or `updatedAt` just to satisfy an overly broad TypeScript generic (like `User`) is counter-productive. It increases the database payload size and defeats the purpose of the optimization.
+**Action**: If a targeted `select` is already present, do not expand it to satisfy types. Instead, address type errors by adjusting the generic type signatures or using `as unknown as Type` if necessary, keeping the database payload as small as possible.
