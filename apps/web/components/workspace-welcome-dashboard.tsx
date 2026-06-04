@@ -204,13 +204,10 @@ export function WorkspaceWelcomeDashboard({
                   className="w-full justify-between font-medium group"
                 >
                   {docCreating ? (
-                    <>
-                      <div className="flex items-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        <span aria-hidden="true">Creating page...</span>
-                      </div>
-                      <span className="sr-only">Creating page...</span>
-                    </>
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <span>Creating page...</span>
+                    </div>
                   ) : (
                     'Create First Page'
                   )}
