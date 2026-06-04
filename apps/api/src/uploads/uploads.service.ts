@@ -345,6 +345,19 @@ export class UploadsService {
   }
 
   async emptyAllTrash(userId: string, workspaceId: string) {
+    if (workspaceId) {
+      const member = await this.prisma.member.findFirst({
+        where: {
+          organizationId: workspaceId,
+          userId,
+        },
+      });
+
+      if (!member) {
+        throw new ForbiddenException('You are not a member of this workspace');
+      }
+    }
+
     // 1. Clean up Uploads (Storage + DB)
     const uploads = await this.prisma.upload.findMany({
       where: {
