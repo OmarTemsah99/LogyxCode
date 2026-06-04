@@ -78,6 +78,11 @@ describe('KanbanCleanupService', () => {
           status: 'COMPLETED',
           completedAt: { not: null },
         },
+        select: {
+          id: true,
+          completedAt: true,
+          dueDate: true,
+        },
       });
 
       expect(prisma.kanbanTicket.deleteMany).toHaveBeenCalledWith({
