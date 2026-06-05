@@ -21,6 +21,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/components/workspace-context';
 import { authClient } from '@/lib/auth-client';
 import { GetWorkspaceMembersDocument } from '@/src/gql/graphql';
@@ -367,6 +368,7 @@ export function WorkspaceSettingsModal({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span tabIndex={0} className="cursor-not-allowed ml-8">
+                  <span tabIndex={0} className="ml-8 inline-block cursor-not-allowed">
                     <Button variant="destructive" disabled className="pointer-events-none w-full">
                       Delete Workspace (Coming Soon)
                     </Button>
@@ -374,6 +376,7 @@ export function WorkspaceSettingsModal({
                 </TooltipTrigger>
                 <TooltipContent>
                   <p>This feature is currently under development.</p>
+                  <p>Workspace deletion is currently under development.</p>
                 </TooltipContent>
               </Tooltip>
             </div>
