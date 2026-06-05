@@ -172,3 +172,9 @@
 **File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
 **Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
 **Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
+## 2026-06-03 — Optimize O(n²) array inclusion checks on frontend during Drag and Drop
+
+**Type**: bottleneck
+**File(s)**: apps/web/components/KanbanBoard/KanbanColumn.tsx
+**Learning**: Using `Array.prototype.includes` within `onDragMove` callback (like `ticketIds.includes(overId)`) creates an $O(N)$ lookup on every single mouse movement frame, significantly reducing the frame rate during drag and drop operations in the Kanban board.
+**Action**: Pre-compute a `Set` from the array using `useMemo` (e.g., `const ticketIdsSet = useMemo(() => new Set(ticketIds), [ticketIds])`), and use `Set.prototype.has` for $O(1)$ lookups, drastically reducing the CPU overhead of drag and drop events.
