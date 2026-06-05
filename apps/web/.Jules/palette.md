@@ -26,3 +26,10 @@
 **File(s)**: apps/web/components/move-confirmation-modal.tsx
 **Learning**: Do not wrap visible button text in `<span aria-hidden="true">` alongside a redundant `<span className="sr-only">` element if the text is identical. Plain text nodes inside buttons are already perfectly accessible. Only use `aria-hidden="true"` on decorative elements like loading spinners.
 **Action**: When making async buttons accessible, only hide the loading spinner itself via `aria-hidden="true"`. Leave normal visible text alone, avoiding redundant screen-reader-only labels if the visible text already communicates the state.
+
+## 2026-06-04 — Add tooltip explaining disabled state on delete workspace button
+
+**Type**: pattern
+**File(s)**: apps/web/components/workspace-settings-modal.tsx
+**Learning**: Disabled buttons don't trigger hover events, so tooltips won't show. Wrapping the disabled button in a focusable `span` with `cursor-not-allowed` and adding `pointer-events-none` to the button allows the tooltip to work for both mouse and keyboard users.
+**Action**: When adding tooltips to disabled elements, always wrap them in an accessible, focusable container so the user knows *why* the action is disabled.
