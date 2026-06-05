@@ -6,3 +6,11 @@
 **Learning**: In resolvers that take an explicit `workspaceId` as an argument and allow it to be nullable, applying the `WorkspaceGuard` decorator might throw an exception on null inputs.
 **Prevention**: Always manually verify the user's workspace membership within the service method via `prisma.member.findFirst` when `workspaceId` or a document ID is provided and standard resolvers guards cannot cover all cases (e.g., when the parameter is optional).
 ## 2026-06-05 — Prevent PII leak on public document shares\n\n**Type**: pattern\n**File(s)**: apps/api/src/documents/documents.service.ts\n**Vulnerability**: The public document endpoint fetched and returned the author's private `email` and `emailVerified` fields along with the document data.\n**Learning**: Even when querying relational data using Prisma's `include` clause, always be mindful of which nested fields are fetched for public-facing queries. Blindly including relations can inadvertently leak PII.\n**Prevention**: To prevent PII data leakage in public GraphQL endpoints (e.g., those using `@AllowAnonymous()`), explicitly exclude sensitive fields like `email` and `emailVerified` from Prisma `select` or `include` clauses.
+
+## 2026-06-04 — Add IDOR protection to emptyAllTrash
+
+**Type**: pattern
+**File(s)**: apps/api/src/uploads/uploads.service.ts
+**Vulnerability**: An IDOR vulnerability existed in `emptyAllTrash` because it didn't verify the user's workspace membership before executing cross-workspace destructive operations when a workspaceId was provided.
+**Learning**: In resolvers that take an explicit `workspaceId` as an argument and allow it to be nullable, applying the `WorkspaceGuard` decorator might throw an exception on null inputs.
+**Prevention**: Always manually verify the user's workspace membership within the service method via `prisma.member.findFirst` when `workspaceId` or a document ID is provided and standard resolvers guards cannot cover all cases (e.g., when the parameter is optional).

@@ -100,14 +100,11 @@ export function DeleteModal({
                     className="mr-2 h-4 w-4 animate-spin"
                     aria-hidden="true"
                   />
-                  <span aria-hidden="true">Deleting...</span>
+                  <span>Deleting...</span>
                 </>
               ) : (
-                <span aria-hidden="true">Delete</span>
+                <span>Delete</span>
               )}
-              <span className="sr-only">
-                {isLoading ? 'Deleting...' : 'Delete'}
-              </span>
             </Button>
           </DialogFooter>
         </form>
