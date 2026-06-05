@@ -13,7 +13,7 @@ export class DataloaderService {
   public createFokerasByBubbleIdLoader() {
     return new DataLoader<string, Fokera[]>(
       async (bubbleIds: readonly string[]) => {
-        // PERF: Exclude 'content' when loading fokeras for thought bubbles to avoid unnecessary large payloads
+        // Include 'content' so cards can show and edit their content inline
         const fokeras = await this.prisma.fokera.findMany({
           where: {
             thoughtBubbleId: {
@@ -24,6 +24,7 @@ export class DataloaderService {
             id: true,
             thoughtsBoardId: true,
             name: true,
+            content: true,
             positionX: true,
             positionY: true,
             width: true,
@@ -80,7 +81,7 @@ export class DataloaderService {
   public createFokerasByBoardIdLoader() {
     return new DataLoader<string, Fokera[]>(
       async (boardIds: readonly string[]) => {
-        // PERF: Exclude 'content' when loading fokeras for boards to avoid unnecessary large payloads
+        // Include 'content' so cards can show and edit their content inline
         const fokeras = await this.prisma.fokera.findMany({
           where: {
             thoughtsBoardId: {
@@ -91,6 +92,7 @@ export class DataloaderService {
             id: true,
             thoughtsBoardId: true,
             name: true,
+            content: true,
             positionX: true,
             positionY: true,
             width: true,

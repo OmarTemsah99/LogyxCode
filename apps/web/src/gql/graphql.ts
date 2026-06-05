@@ -20,6 +20,13 @@ export type Scalars = {
   JSON: { input: any; output: any; }
 };
 
+export type ActiveWorkspace = {
+  __typename?: 'ActiveWorkspace';
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  slug: Scalars['String']['output'];
+};
+
 export type ApiKey = {
   __typename?: 'ApiKey';
   createdAt: Scalars['DateTime']['output'];
@@ -790,6 +797,13 @@ export type OrganizationEntity = {
   slug: Scalars['String']['output'];
 };
 
+export type PinnedItem = {
+  __typename?: 'PinnedItem';
+  id: Scalars['ID']['output'];
+  title: Scalars['String']['output'];
+  type: Scalars['String']['output'];
+};
+
 export type PresenceState = {
   __typename?: 'PresenceState';
   blockId: Scalars['String']['output'];
@@ -851,9 +865,12 @@ export type Query = {
   project: Project;
   projectAttachments: Array<Upload>;
   publicDocument: Maybe<Document>;
+  resolveResource: Maybe<ResolvedResource>;
+  searchWorkspace: Array<SearchResult>;
   thoughtsBoard: ThoughtsBoard;
   user: User;
   users: Array<User>;
+  workspaceContext: WorkspaceContextType;
   workspaceMembers: Array<MemberEntity>;
 };
 
@@ -981,6 +998,22 @@ export type QueryPublicDocumentArgs = {
 };
 
 
+export type QueryResolveResourceArgs = {
+  hint: Scalars['String']['input'];
+  projectId?: InputMaybe<Scalars['String']['input']>;
+  type: Scalars['String']['input'];
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QuerySearchWorkspaceArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  query: Scalars['String']['input'];
+  type?: InputMaybe<Scalars['String']['input']>;
+  workspaceId?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type QueryThoughtsBoardArgs = {
   projectId?: InputMaybe<Scalars['ID']['input']>;
   shareToken?: InputMaybe<Scalars['String']['input']>;
@@ -994,6 +1027,14 @@ export type QueryUserArgs = {
 
 export type QueryWorkspaceMembersArgs = {
   workspaceId: Scalars['String']['input'];
+};
+
+export type RecentItem = {
+  __typename?: 'RecentItem';
+  id: Scalars['ID']['output'];
+  title: Scalars['String']['output'];
+  type: Scalars['String']['output'];
+  updatedAt: Scalars['String']['output'];
 };
 
 export type RedStringInput = {
@@ -1022,6 +1063,24 @@ export type RenameProjectInput = {
 export type ReorderDocumentInput = {
   id: Scalars['String']['input'];
   order: Scalars['Int']['input'];
+};
+
+export type ResolvedResource = {
+  __typename?: 'ResolvedResource';
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type SearchResult = {
+  __typename?: 'SearchResult';
+  excerpt: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  priority: Maybe<Scalars['String']['output']>;
+  projectId: Maybe<Scalars['String']['output']>;
+  status: Maybe<Scalars['String']['output']>;
+  title: Scalars['String']['output'];
+  type: Scalars['String']['output'];
+  updatedAt: Maybe<Scalars['String']['output']>;
 };
 
 export type Subscription = {
@@ -1254,6 +1313,13 @@ export type User = {
   name: Maybe<Scalars['String']['output']>;
   /** When the user was last updated */
   updatedAt: Scalars['DateTime']['output'];
+};
+
+export type WorkspaceContextType = {
+  __typename?: 'WorkspaceContextType';
+  active_workspace: Maybe<ActiveWorkspace>;
+  pinned: Array<PinnedItem>;
+  recent: Array<RecentItem>;
 };
 
 export type ForgotPasswordMutationVariables = Exact<{
