@@ -39,6 +39,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { DeleteModal } from '@/components/delete-modal';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 export function WorkspaceSettingsModal({
   open,
@@ -362,6 +367,7 @@ export function WorkspaceSettingsModal({
               {/* Note: Delete organization requires owner privilege. Omitting the actual execution for safety, but UI is here. */}
               <Tooltip>
                 <TooltipTrigger asChild>
+                  <span tabIndex={0} className="cursor-not-allowed ml-8">
                   <span tabIndex={0} className="ml-8 inline-block cursor-not-allowed">
                     <Button variant="destructive" disabled className="pointer-events-none w-full">
                       Delete Workspace (Coming Soon)
@@ -369,6 +375,7 @@ export function WorkspaceSettingsModal({
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
+                  <p>This feature is currently under development.</p>
                   <p>Workspace deletion is currently under development.</p>
                 </TooltipContent>
               </Tooltip>
