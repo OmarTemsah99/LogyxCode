@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, memo } from 'react';
+import React, { useState, memo, useMemo } from 'react';
 import { useDroppable, useDndMonitor } from '@dnd-kit/core';
 import { Plus, Trash2 } from 'lucide-react';
 import { TicketStatus } from '@/src/gql/graphql';
@@ -51,6 +51,8 @@ export const KanbanColumn = memo(
      * pointer is physically over inside the column.
      */
     const [isDragOver, setIsDragOver] = useState(false);
+    // PERF: Replaced O(N) array includes with O(1) Set has for faster filtering during drag and drop
+    const ticketIdsSet = useMemo(() => new Set(ticketIds), [ticketIds]);
 
     useDndMonitor({
       onDragMove({ over }) {
@@ -60,7 +62,7 @@ export const KanbanColumn = memo(
         }
         const overId = over.id as string;
         setIsDragOver(
-          overId === (status as string) || ticketIds.includes(overId),
+          overId === (status as string) || ticketIdsSet.has(overId),
         );
       },
       onDragEnd() {

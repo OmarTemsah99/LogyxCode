@@ -410,6 +410,12 @@ export const KanbanBoard = ({
 
   const isFilterActive = selectedAssigneeIds.length > 0;
 
+  // PERF: Replaced O(N) array includes with O(1) Set has for faster filtering
+  const selectedAssigneesSet = useMemo(
+    () => new Set(selectedAssigneeIds),
+    [selectedAssigneeIds]
+  );
+
   const activeTicket = useMemo(
     () => localTickets.find((t: Ticket) => t.id === activeId),
     [localTickets, activeId],
@@ -680,7 +686,7 @@ export const KanbanBoard = ({
                 <CommandEmpty>No assigned members found.</CommandEmpty>
                 <CommandGroup>
                   {filterableMembers.map((member) => {
-                    const isSelected = selectedAssigneeIds.includes(
+                    const isSelected = selectedAssigneesSet.has(
                       member.userId,
                     );
                     const label =
