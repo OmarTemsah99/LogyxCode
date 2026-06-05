@@ -728,7 +728,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               folderId: parentId || null,
               name,
               rawContent: DEFAULT_DOCUMENT_CONTENT,
-              content: { rawContent: DEFAULT_DOCUMENT_CONTENT },
             },
           },
         });

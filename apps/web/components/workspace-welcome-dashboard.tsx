@@ -100,7 +100,6 @@ export function WorkspaceWelcomeDashboard({
           createDocumentInput: {
             name: 'Getting Started',
             rawContent: defaultContent,
-            content: { rawContent: defaultContent },
             projectId: projectId,
             folderId: null,
           },
@@ -148,7 +147,10 @@ export function WorkspaceWelcomeDashboard({
       {/* Header section with Skip option */}
       <div className="max-w-4xl mx-auto w-full flex items-center justify-between border-b border-border pb-6 mb-10 shrink-0">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-primary animate-pulse" aria-hidden="true" />
+          <Sparkles
+            className="h-5 w-5 text-primary animate-pulse"
+            aria-hidden="true"
+          />
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Onboarding Playground
           </span>
@@ -205,13 +207,19 @@ export function WorkspaceWelcomeDashboard({
                 >
                   {docCreating ? (
                     <div className="flex items-center gap-2">
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
                       <span>Creating page...</span>
                     </div>
                   ) : (
                     'Create First Page'
                   )}
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Button>
               </CardContent>
             </Card>
@@ -242,7 +250,10 @@ export function WorkspaceWelcomeDashboard({
                   className="w-full justify-between font-medium group"
                 >
                   Open Graph View
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Button>
               </CardContent>
             </Card>
@@ -271,7 +282,10 @@ export function WorkspaceWelcomeDashboard({
                   className="w-full justify-between font-medium group"
                 >
                   Open Kanban Board
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Button>
               </CardContent>
             </Card>
@@ -300,7 +314,10 @@ export function WorkspaceWelcomeDashboard({
                   className="w-full justify-between font-medium group"
                 >
                   Open Thoughts Board
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Button>
               </CardContent>
             </Card>

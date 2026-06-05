@@ -127,6 +127,9 @@ export async function blocksToMarkdown(blocks: Block[]): Promise<string> {
  * Identify patterns in text and convert them to custom blocks/inline content.
  */
 function postProcessBlocks(blocks: any[]): any[] {
+  if (!Array.isArray(blocks)) {
+    return [];
+  }
   return blocks.map((block) => {
     // 1. Handle Info Blocks (check if a paragraph or quote starts with [!type])
     if (
@@ -136,8 +139,7 @@ function postProcessBlocks(blocks: any[]): any[] {
       block.content[0].type === 'text'
     ) {
       const firstText = (block.content[0] as { text: string }).text;
-      const infoRegex =
-        /^\s*\[!(info|tip|important|warning|danger)\]\s*(.*)/i;
+      const infoRegex = /^\s*\[!(info|tip|important|warning|danger)\]\s*(.*)/i;
       const match = firstText.match(infoRegex);
 
       if (match) {
@@ -235,9 +237,13 @@ function processInlineContent(content: any[]): any[] {
  * Prepare blocks for markdown conversion by injecting markdown-friendly text for custom blocks.
  */
 function preProcessBlocksForMarkdown(blocks: Block[]): any[] {
+  if (!Array.isArray(blocks)) {
+    return [];
+  }
   const cloned = JSON.parse(JSON.stringify(blocks));
 
   const transform = (bs: any[]): any[] => {
+    if (!Array.isArray(bs)) return [];
     return bs.map((block) => {
       if (block.type === 'info') {
         const type = block.props.type || 'info';
@@ -285,9 +291,13 @@ function preProcessBlocksForMarkdown(blocks: Block[]): any[] {
  * Extract all unique document IDs mentioned in the blocks.
  */
 export function extractDocumentMentions(blocks: any[]): string[] {
+  if (!Array.isArray(blocks)) {
+    return [];
+  }
   const mentions = new Set<string>();
 
   const traverse = (bs: any[]) => {
+    if (!Array.isArray(bs)) return;
     for (const block of bs) {
       if (block.content && Array.isArray(block.content)) {
         for (const item of block.content) {

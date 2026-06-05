@@ -2,6 +2,12 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+type ActiveWorkspace {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
 type ApiKey {
   createdAt: DateTime!
   expiresAt: DateTime
@@ -329,6 +335,12 @@ type OrganizationEntity {
   slug: String!
 }
 
+type PinnedItem {
+  id: ID!
+  title: String!
+  type: String!
+}
+
 type PresenceState {
   blockId: String!
   lastSeen: DateTime!
@@ -387,10 +399,20 @@ type Query {
   project(id: String!): Project!
   projectAttachments(projectId: ID!): [Upload!]!
   publicDocument(shareToken: String!): Document
+  resolveResource(hint: String!, projectId: String, type: String!, workspaceId: String): ResolvedResource
+  searchWorkspace(limit: Int, query: String!, type: String, workspaceId: String): [SearchResult!]!
   thoughtsBoard(projectId: ID, shareToken: String): ThoughtsBoard!
   user(id: ID!): User!
   users: [User!]!
+  workspaceContext: WorkspaceContextType!
   workspaceMembers(workspaceId: String!): [MemberEntity!]!
+}
+
+type RecentItem {
+  id: ID!
+  title: String!
+  type: String!
+  updatedAt: String!
 }
 
 input RedStringInput {
@@ -419,6 +441,22 @@ input RenameProjectInput {
 input ReorderDocumentInput {
   id: String!
   order: Int!
+}
+
+type ResolvedResource {
+  id: ID!
+  name: String!
+}
+
+type SearchResult {
+  excerpt: String!
+  id: ID!
+  priority: String
+  projectId: String
+  status: String
+  title: String!
+  type: String!
+  updatedAt: String
 }
 
 type Subscription {
@@ -626,4 +664,10 @@ type User {
 
   """When the user was last updated"""
   updatedAt: DateTime!
+}
+
+type WorkspaceContextType {
+  active_workspace: ActiveWorkspace
+  pinned: [PinnedItem!]!
+  recent: [RecentItem!]!
 }
