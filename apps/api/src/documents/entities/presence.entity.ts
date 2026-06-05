@@ -55,7 +55,6 @@ export class UpdatePresenceInput {
 
   @Field()
   @IsString()
-  @IsNotEmpty()
   blockId: string;
 
   @Field()
