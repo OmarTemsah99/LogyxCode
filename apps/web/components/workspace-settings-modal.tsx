@@ -21,7 +21,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useWorkspace } from '@/components/workspace-context';
 import { authClient } from '@/lib/auth-client';
 import { GetWorkspaceMembersDocument } from '@/src/gql/graphql';
@@ -39,11 +43,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { DeleteModal } from '@/components/delete-modal';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 
 export function WorkspaceSettingsModal({
   open,
@@ -58,7 +57,10 @@ export function WorkspaceSettingsModal({
   const [isInviting, setIsInviting] = React.useState(false);
   const [updateName, setUpdateName] = React.useState('');
   const [isUpdatingOrg, setIsUpdatingOrg] = React.useState(false);
-  const [memberToRemove, setMemberToRemove] = React.useState<{ id: string; email: string } | null>(null);
+  const [memberToRemove, setMemberToRemove] = React.useState<{
+    id: string;
+    email: string;
+  } | null>(null);
   const [isRemoving, setIsRemoving] = React.useState(false);
 
   const activeOrg = organizations.find((o) => o.id === workspaceId);
@@ -211,7 +213,10 @@ export function WorkspaceSettingsModal({
                   />
                 </div>
                 <Select value={inviteRole} onValueChange={setInviteRole}>
-                  <SelectTrigger className="w-[120px]" aria-label="Role for invite">
+                  <SelectTrigger
+                    className="w-[120px]"
+                    aria-label="Role for invite"
+                  >
                     <SelectValue placeholder="Role" />
                   </SelectTrigger>
                   <SelectContent>
@@ -300,9 +305,17 @@ export function WorkspaceSettingsModal({
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
                               className="text-destructive focus:text-destructive gap-2"
-                              onClick={() => setMemberToRemove({ id: member.id, email: member.email || '' })}
+                              onClick={() =>
+                                setMemberToRemove({
+                                  id: member.id,
+                                  email: member.email || '',
+                                })
+                              }
                             >
-                              <UserMinus className="h-4 w-4" aria-hidden="true" />
+                              <UserMinus
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
                               Remove Member
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -367,15 +380,20 @@ export function WorkspaceSettingsModal({
               {/* Note: Delete organization requires owner privilege. Omitting the actual execution for safety, but UI is here. */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span tabIndex={0} className="cursor-not-allowed ml-8">
-                  <span tabIndex={0} className="ml-8 inline-block cursor-not-allowed">
-                    <Button variant="destructive" disabled className="pointer-events-none w-full">
+                  <span
+                    tabIndex={0}
+                    className="ml-8 inline-block cursor-not-allowed"
+                  >
+                    <Button
+                      variant="destructive"
+                      disabled
+                      className="pointer-events-none w-full"
+                    >
                       Delete Workspace (Coming Soon)
                     </Button>
                   </span>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>This feature is currently under development.</p>
                   <p>Workspace deletion is currently under development.</p>
                 </TooltipContent>
               </Tooltip>
