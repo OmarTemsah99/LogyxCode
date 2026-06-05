@@ -30,6 +30,13 @@ export class KanbanCleanupService {
         status: 'COMPLETED',
         completedAt: { not: null },
       },
+      // PERF: Add targeted select to avoid fetching entire entities (especially those with Json fields)
+      // to reduce memory pressure and prevent potential OOM crashes.
+      select: {
+        id: true,
+        completedAt: true,
+        dueDate: true,
+      },
     });
 
     const now = new Date();

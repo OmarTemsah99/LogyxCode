@@ -94,13 +94,20 @@ export function DeleteModal({
               variant="destructive"
               disabled={!isMatch || isLoading}
             >
-              {isLoading && (
-                <Loader2
-                  className="mr-2 h-4 w-4 animate-spin"
-                  aria-hidden="true"
-                />
+              {isLoading ? (
+                <>
+                  <Loader2
+                    className="mr-2 h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  <span aria-hidden="true">Deleting...</span>
+                </>
+              ) : (
+                <span aria-hidden="true">Delete</span>
               )}
-              {isLoading ? 'Deleting...' : 'Delete'}
+              <span className="sr-only">
+                {isLoading ? 'Deleting...' : 'Delete'}
+              </span>
             </Button>
           </DialogFooter>
         </form>

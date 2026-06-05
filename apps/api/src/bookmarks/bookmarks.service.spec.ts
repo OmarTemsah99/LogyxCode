@@ -17,6 +17,9 @@ describe('BookmarksService', () => {
     document: {
       findUnique: jest.fn(),
     },
+    member: {
+      findFirst: jest.fn(),
+    },
   };
 
   beforeEach(async () => {
@@ -51,6 +54,7 @@ describe('BookmarksService', () => {
       (prisma.bookmark.findUnique as any).mockResolvedValue(null);
       (prisma.document.findUnique as any).mockResolvedValue({
         projectId: 'p1',
+        isPublic: true,
       });
       (prisma.bookmark.create as any).mockResolvedValue({});
 

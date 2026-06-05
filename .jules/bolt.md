@@ -160,3 +160,15 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: When attempting to optimize relation overfetching by replacing `include: { user: true }` with a nested `select`, first verify if a nested `select` is *already* in place. If the code is currently using a targeted `select` (e.g. `select: { id: true, name: true, email: true, image: true }`), adding additional fields like `emailVerified`, `createdAt`, or `updatedAt` just to satisfy an overly broad TypeScript generic (like `User`) is counter-productive. It increases the database payload size and defeats the purpose of the optimization.
 **Action**: If a targeted `select` is already present, do not expand it to satisfy types. Instead, address type errors by adjusting the generic type signatures or using `as unknown as Type` if necessary, keeping the database payload as small as possible.
+## 2026-05-31 — Optimize Array.prototype.some lookup within .filter loop in TicketSidebar
+
+**Type**: bottleneck
+**File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
+**Learning**: Filtering an array by checking `.some()` against another array inside the `.filter()` predicate results in an $O(n \times m)$ time complexity. This causes severe re-render lag when the ticket dialog renders many documents and fokeras.
+**Action**: Wrap the extracted target IDs in a `Set` using `useMemo` so that the `.filter()` loop can perform $O(1)$ lookups via `.has()`. This ensures the complexity drops to $O(n + m)$.
+## 2026-06-02 — Optimize Kanban Cleanup Cron Query
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
+**Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
+**Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
