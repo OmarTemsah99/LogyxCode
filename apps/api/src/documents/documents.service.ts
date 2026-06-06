@@ -665,7 +665,7 @@ export class DocumentsService {
   async publicDocument(shareToken: string): Promise<Document | null> {
     return this.prisma.document.findFirst({
       where: { shareToken, isPublic: true, deletedAt: null },
-      include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+      include: { author: { select: { id: true, name: true, image: true, createdAt: true, updatedAt: true } } },
     });
   }
 
