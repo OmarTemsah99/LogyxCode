@@ -167,7 +167,7 @@ export const KanbanTicketCard = React.memo(
               {!isOverlay && (
                 <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 transition-opacity">
                   {onEdit && (
-                    <button
+                    <button type="button"
                       data-action-btn
                       aria-label="Edit ticket"
                       className="hover:text-primary focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"
@@ -180,7 +180,7 @@ export const KanbanTicketCard = React.memo(
                     </button>
                   )}
                   {onDelete && (
-                    <button
+                    <button type="button"
                       data-action-btn
                       aria-label="Delete ticket"
                       className="hover:text-destructive focus-visible:ring-2 focus-visible:outline-none transition-colors p-1 rounded"

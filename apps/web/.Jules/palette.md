@@ -39,3 +39,8 @@
 **File(s)**: apps/web/components/workspace-settings-modal.tsx
 **Learning**: Disabled buttons don't trigger hover events, so tooltips won't show. Wrapping the disabled button in a focusable `span` with `cursor-not-allowed` and adding `pointer-events-none` to the button allows the tooltip to work for both mouse and keyboard users.
 **Action**: When adding tooltips to disabled elements, always wrap them in an accessible, focusable container so the user knows *why* the action is disabled.
+## 2026-06-06 — Missing button types
+**Type**: pattern
+**File(s)**: Multiple files in apps/web/components
+**Learning**: Buttons must have an explicit type attribute to avoid unexpected form submissions or layout issues.
+**Action**: Always verify that any new <button> tags include an explicit type attribute, e.g., type="button", when they are used purely for interactions rather than form submission.

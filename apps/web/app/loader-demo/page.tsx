@@ -35,7 +35,7 @@ export default function LoaderDemo() {
         </p>
 
         <div className="grid grid-cols-1 gap-4">
-          <button
+          <button type="button"
             onClick={triggerAuto}
             className="px-6 py-4 bg-[#1a1a1a] border border-[#3d2450] hover:border-[#872eb9] transition-all rounded-xl text-left group"
           >
@@ -45,7 +45,7 @@ export default function LoaderDemo() {
             </div>
           </button>
 
-          <button
+          <button type="button"
             onClick={triggerControlled}
             className="px-6 py-4 bg-[#1a1a1a] border border-[#3d2450] hover:border-[#872eb9] transition-all rounded-xl text-left group"
           >
