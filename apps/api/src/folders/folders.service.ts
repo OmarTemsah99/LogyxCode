@@ -92,7 +92,19 @@ export class FoldersService {
       },
       orderBy: { deletedAt: 'desc' },
       // PERF: Replaced `include: { author: true }` with nested select to prevent overfetching User fields.
-      include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
     });
   }
 

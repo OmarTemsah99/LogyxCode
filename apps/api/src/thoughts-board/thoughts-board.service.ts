@@ -151,7 +151,9 @@ export class ThoughtsBoardService {
     let selectedFokeraIdsToFetch = new Set<string>();
     let selectedBubbleIdsToClone = new Set<string>();
 
-    const hasFilters = (fokeraIds && fokeraIds.length > 0) || (bubbleIds && bubbleIds.length > 0);
+    const hasFilters =
+      (fokeraIds && fokeraIds.length > 0) ||
+      (bubbleIds && bubbleIds.length > 0);
 
     if (hasFilters) {
       if (fokeraIds?.length) {
@@ -203,8 +205,8 @@ export class ThoughtsBoardService {
 
       // 2. Filter items to clone
       let bubblesToClone = hasFilters
-          ? (allBubbles || []).filter((b) => selectedBubbleIdsToClone.has(b.id))
-          : (allBubbles || []);
+        ? (allBubbles || []).filter((b) => selectedBubbleIdsToClone.has(b.id))
+        : allBubbles || [];
 
       const clonedBubbleIds = bubblesToClone.map((b) => b.id);
       const clonedFokeraIds = (fokerasToClone || []).map((f) => f.id);

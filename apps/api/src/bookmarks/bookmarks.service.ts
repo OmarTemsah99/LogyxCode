@@ -27,7 +27,7 @@ export class BookmarksService {
       select: {
         projectId: true,
         isPublic: true,
-        project: { select: { organizationId: true } }
+        project: { select: { organizationId: true } },
       },
     });
     if (!document) throw new Error('Document not found');

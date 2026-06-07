@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -103,27 +102,25 @@ export const KanbanColumn = memo(
           </h3>
           <div className="flex items-center gap-1">
             {status === TicketStatus.Completed && count > 0 && onClearAll && (
-
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-7 p-0 rounded-md text-muted-foreground hover:text-destructive transition-colors"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onClearAll(status);
-                      }}
-                      aria-label="Clear all completed"
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p className="text-[10px]">Clear all completed</p>
-                  </TooltipContent>
-                </Tooltip>
-
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 p-0 rounded-md text-muted-foreground hover:text-destructive transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onClearAll(status);
+                    }}
+                    aria-label="Clear all completed"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-[10px]">Clear all completed</p>
+                </TooltipContent>
+              </Tooltip>
             )}
             <Button
               variant="ghost"

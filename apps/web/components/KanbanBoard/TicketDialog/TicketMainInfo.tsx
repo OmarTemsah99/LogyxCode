@@ -120,11 +120,15 @@ export function TicketMainInfo({
   } = useFormContext<TicketDialogValues>();
 
   const watchedAssigneeIds = watch('assigneeIds');
-  const assigneeIds = useMemo(() => watchedAssigneeIds || [], [watchedAssigneeIds]);
+  const assigneeIds = useMemo(
+    () => watchedAssigneeIds || [],
+    [watchedAssigneeIds],
+  );
   const assigneeSet = useMemo(() => new Set(assigneeIds), [assigneeIds]);
-  const selectedMembers = useMemo(() =>
-    members.filter((m) => assigneeSet.has(m.userId)),
-  [members, assigneeSet]);
+  const selectedMembers = useMemo(
+    () => members.filter((m) => assigneeSet.has(m.userId)),
+    [members, assigneeSet],
+  );
   const titleValue = watch('title');
 
   return (
@@ -134,7 +138,9 @@ export function TicketMainInfo({
         <div className="flex-1 min-w-0">
           <Field>
             <FieldContent>
-              <Label htmlFor="ticket-title" className="sr-only">Ticket title</Label>
+              <Label htmlFor="ticket-title" className="sr-only">
+                Ticket title
+              </Label>
               <Input
                 id="ticket-title"
                 {...register('title')}
@@ -171,8 +177,12 @@ export function TicketMainInfo({
               ) : (
                 <Check className="size-3" aria-hidden="true" />
               )}
-              <span aria-hidden="true">{isSaving ? 'Updating…' : 'Update'}</span>
-              <span className="sr-only">{isSaving ? 'Updating ticket…' : 'Update ticket'}</span>
+              <span aria-hidden="true">
+                {isSaving ? 'Updating…' : 'Update'}
+              </span>
+              <span className="sr-only">
+                {isSaving ? 'Updating ticket…' : 'Update ticket'}
+              </span>
             </Button>
           </div>
         )}
@@ -464,7 +474,10 @@ export function TicketMainInfo({
                     disabled={(date) => {
                       const today = new Date();
                       today.setHours(0, 0, 0, 0);
-                      if (field.value && format(date, 'yyyy-MM-dd') === field.value) {
+                      if (
+                        field.value &&
+                        format(date, 'yyyy-MM-dd') === field.value
+                      ) {
                         return false;
                       }
                       return date < today;
@@ -495,9 +508,15 @@ export function TicketMainInfo({
             disabled={!titleValue?.trim() || isSaving}
             className="h-9 px-6 bg-[#6155f5] hover:bg-[#5048d9] text-white gap-2"
           >
-            {isSaving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-            <span aria-hidden="true">{isSaving ? 'Creating…' : 'Create Ticket'}</span>
-            <span className="sr-only">{isSaving ? 'Creating ticket…' : 'Create Ticket'}</span>
+            {isSaving && (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            )}
+            <span aria-hidden="true">
+              {isSaving ? 'Creating…' : 'Create Ticket'}
+            </span>
+            <span className="sr-only">
+              {isSaving ? 'Creating ticket…' : 'Create Ticket'}
+            </span>
           </Button>
         </div>
       )}

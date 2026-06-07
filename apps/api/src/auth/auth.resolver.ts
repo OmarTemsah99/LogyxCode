@@ -9,10 +9,7 @@ import {
 import { UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { auth } from '../lib/auth.js';
-import {
-  Session,
-  AllowAnonymous,
-} from '@thallesp/nestjs-better-auth';
+import { Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { CustomAuthGuard } from './guards/custom-auth.guard.js';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { WsAuthService } from './ws-auth.service.js';

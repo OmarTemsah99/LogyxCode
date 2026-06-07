@@ -160,8 +160,12 @@ export function ExportShareDialog({
                     aria-hidden="true"
                   />
                 )}
-                <span aria-hidden="true">{isExporting ? 'Exporting...' : 'Markdown (.md)'}</span>
-                <span className="sr-only">{isExporting ? 'Exporting document...' : 'Export Markdown'}</span>
+                <span aria-hidden="true">
+                  {isExporting ? 'Exporting...' : 'Markdown (.md)'}
+                </span>
+                <span className="sr-only">
+                  {isExporting ? 'Exporting document...' : 'Export Markdown'}
+                </span>
               </Button>
             </div>
           </div>
@@ -213,8 +217,12 @@ export function ExportShareDialog({
                   ) : (
                     <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}
-                  <span aria-hidden="true">{revoking ? 'Revoking...' : 'Revoke Link'}</span>
-                  <span className="sr-only">{revoking ? 'Revoking link...' : 'Revoke Link'}</span>
+                  <span aria-hidden="true">
+                    {revoking ? 'Revoking...' : 'Revoke Link'}
+                  </span>
+                  <span className="sr-only">
+                    {revoking ? 'Revoking link...' : 'Revoke Link'}
+                  </span>
                 </Button>
               </div>
             ) : (
@@ -238,8 +246,12 @@ export function ExportShareDialog({
                   ) : (
                     <Link className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}
-                  <span aria-hidden="true">{generating ? 'Generating...' : 'Generate Share Link'}</span>
-                  <span className="sr-only">{generating ? 'Generating link...' : 'Generate Share Link'}</span>
+                  <span aria-hidden="true">
+                    {generating ? 'Generating...' : 'Generate Share Link'}
+                  </span>
+                  <span className="sr-only">
+                    {generating ? 'Generating link...' : 'Generate Share Link'}
+                  </span>
                 </Button>
               </div>
             )}

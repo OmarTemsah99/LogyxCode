@@ -13,6 +13,7 @@
 **File(s)**: apps/web/components/ThoughtsBoard/ConfirmationDialog.tsx, apps/web/components/ThoughtsBoard/NamingDialog.tsx
 **Learning**: When replacing button text with a loading spinner (e.g., `Loader2`), wrap the visible UI (both the loading spinner and the visible text) in `aria-hidden="true"` and provide a single `<span className="sr-only">` element containing the appropriate dynamic state text (e.g., 'Processing...' or 'Confirm'). This ensures screen readers announce the state cleanly without stuttering or misinterpreting the dynamic content.
 **Action**: Apply this pattern universally to all async action buttons that replace their labels with loading states.
+
 ## 2026-06-01 — Do not duplicate visible button text for screen readers
 
 **Type**: pattern
@@ -33,9 +34,10 @@
 **File(s)**: apps/web/components/workspace-settings-modal.tsx
 **Learning**: Disabled elements natively drop pointer events and do not trigger hover states, making it impossible to trigger standard Tooltips on them.
 **Action**: Wrap the disabled button in a focusable `<span tabIndex={0}>` (with `cursor-not-allowed`) and apply `pointer-events-none` to the button. Attach the TooltipTrigger to the wrapper to ensure it functions for both mouse and keyboard users.
+
 ## 2026-06-04 — Add tooltip explaining disabled state on delete workspace button
 
 **Type**: pattern
 **File(s)**: apps/web/components/workspace-settings-modal.tsx
 **Learning**: Disabled buttons don't trigger hover events, so tooltips won't show. Wrapping the disabled button in a focusable `span` with `cursor-not-allowed` and adding `pointer-events-none` to the button allows the tooltip to work for both mouse and keyboard users.
-**Action**: When adding tooltips to disabled elements, always wrap them in an accessible, focusable container so the user knows *why* the action is disabled.
+**Action**: When adding tooltips to disabled elements, always wrap them in an accessible, focusable container so the user knows _why_ the action is disabled.

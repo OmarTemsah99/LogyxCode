@@ -83,6 +83,7 @@
 **Action**: Implement a DataLoader in `DataloaderService` specifically for batching aggregate counts. Leverage Prisma's `groupBy` functionality to efficiently fetch counts for an array of parent IDs in a single database round-trip (O(1)). Update the resolver to use this loader.
 
 ## 2024-05-08 — Asynchronous File I/O Optimization in Build Script
+
 **Type**: optimization
 **File(s)**: .agents/skills/nestjs-best-practices/scripts/build-agents.ts
 **Learning**: Replacing synchronous file system calls (`fs.readFileSync`, `fs.readdirSync`) with asynchronous ones (`fs/promises`) and using `Promise.all` for concurrent file processing improves scalability and prevents event loop blocking. While sync can be faster for very small sets of local files due to lack of promise overhead, async is preferred for larger sets and non-blocking behavior.
@@ -94,6 +95,7 @@
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
 **Learning**: Using a top-level `select` inside a DataLoader's Prisma query effectively creates a partial model (e.g., omitting `content`). However, DataLoader's type signature often expects the full model (e.g., `DataLoader<string, Fokera[]>`). In strict TypeScript configurations, returning a partial object where a full object is required causes compilation errors (`Property 'content' is missing in type...`).
 **Action**: When applying `select` optimizations inside DataLoaders or generic service methods, explicitly cast the optimized object back to the expected type (e.g., `fokera as Fokera`) to satisfy the type system, ensuring that downstream consumers handle the missing fields appropriately.
+
 ## 2026-05-29 — Optimize DataLoader to prevent User overfetching
 
 **Type**: bottleneck
@@ -120,7 +122,7 @@
 **Type**: bottleneck
 **File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
 **Learning**: Using `include: { fokeras: true, bubbles: true }` to load a parent board and all its nested models into memory just to filter down to a user-selected subset (`fokeraIds`, `bubbleIds`) causes massive unnecessary database payloads (especially for large fields like `content`).
-**Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch *only* those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.
+**Action**: Drop the relational `include`. Fetch the parent, pre-calculate the subset of required child IDs, and fetch _only_ those required records explicitly via `findMany({ where: { id: { in: ... } } })`. Be sure to gracefully fallback to fetching all if no filter subset was provided.
 
 ## 2026-05-29 — Optimize Author Overfetching in DocumentsService
 
@@ -128,6 +130,7 @@
 **File(s)**: apps/api/src/documents/documents.service.ts
 **Learning**: Using `include: { author: true }` in Prisma queries within `DocumentsService` causes the database to overfetch the entire `User` object, including potentially sensitive or unnecessary fields, which inflates the database payload and memory usage across several document operations (create, update, fetch links).
 **Action**: Consistently replace `include: { author: true }` with a nested `select` pattern (e.g., `include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } }`). This preserves type safety while significantly reducing the payload size.
+
 ## 2026-05-29 — Optimize O(n²) array inclusion checks
 
 **Type**: bottleneck
@@ -141,12 +144,14 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanBoard.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketMainInfo.tsx, apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
 **Learning**: Using `Array.prototype.includes` within `filter` loops inside `useMemo` hooks (like checking if a member ID is in `selectedAssigneeIds`) creates an $O(N \times M)$ time complexity bottleneck. On large boards with many members and tickets, this can cause significant UI lag during re-renders.
 **Action**: Pre-compute a `Set` from the array before the filter loop, and use `Set.prototype.has` for $O(1)$ lookups, reducing overall complexity to $O(N + M)$. Wrap the derivation in `useMemo` so the `Set` is only recomputed when the array actually changes.
+
 ## 2026-05-29 — Optimize Search Service Relation Overfetching
 
 **Type**: bottleneck
 **File(s)**: apps/api/src/search/search.service.ts
 **Learning**: Using `include: { relation: { select: ... } }` in Prisma queries (like `firstMembership` and `bookmarks` in `buildWorkspaceContext`) fetches all scalar fields of the parent model. When those parent fields are unused (e.g. only extracting the relation), this leads to unnecessary data transfer and memory overhead.
 **Action**: Replaced `include` with `select` at the top level when only the nested relation's fields are needed. For example, `select: { organization: { select: ... } }` or `select: { document: { select: ... } }`. This strictly limits the database payload to only the fields requested.
+
 ## 2026-05-31 — Optimize Kanban Cleanup Cron Query
 
 **Type**: bottleneck
@@ -158,20 +163,23 @@
 
 **Type**: rejected
 **File(s)**: apps/api/src/dataloader/dataloader.service.ts
-**Learning**: When attempting to optimize relation overfetching by replacing `include: { user: true }` with a nested `select`, first verify if a nested `select` is *already* in place. If the code is currently using a targeted `select` (e.g. `select: { id: true, name: true, email: true, image: true }`), adding additional fields like `emailVerified`, `createdAt`, or `updatedAt` just to satisfy an overly broad TypeScript generic (like `User`) is counter-productive. It increases the database payload size and defeats the purpose of the optimization.
+**Learning**: When attempting to optimize relation overfetching by replacing `include: { user: true }` with a nested `select`, first verify if a nested `select` is _already_ in place. If the code is currently using a targeted `select` (e.g. `select: { id: true, name: true, email: true, image: true }`), adding additional fields like `emailVerified`, `createdAt`, or `updatedAt` just to satisfy an overly broad TypeScript generic (like `User`) is counter-productive. It increases the database payload size and defeats the purpose of the optimization.
 **Action**: If a targeted `select` is already present, do not expand it to satisfy types. Instead, address type errors by adjusting the generic type signatures or using `as unknown as Type` if necessary, keeping the database payload as small as possible.
+
 ## 2026-05-31 — Optimize Array.prototype.some lookup within .filter loop in TicketSidebar
 
 **Type**: bottleneck
 **File(s)**: apps/web/components/KanbanBoard/TicketDialog/TicketSidebar.tsx
 **Learning**: Filtering an array by checking `.some()` against another array inside the `.filter()` predicate results in an $O(n \times m)$ time complexity. This causes severe re-render lag when the ticket dialog renders many documents and fokeras.
 **Action**: Wrap the extracted target IDs in a `Set` using `useMemo` so that the `.filter()` loop can perform $O(1)$ lookups via `.has()`. This ensures the complexity drops to $O(n + m)$.
+
 ## 2026-06-02 — Optimize Kanban Cleanup Cron Query
 
 **Type**: bottleneck
 **File(s)**: apps/api/src/kanban/kanban-cleanup.service.ts
 **Learning**: Fetching entire entities (especially those with `Json` fields like `KanbanTicket.description`) in background cron jobs that operate on unbounded result sets (e.g., all completed tickets) creates massive memory pressure and potential OOM crashes.
 **Action**: Always use a targeted `select` statement to fetch only the fields required for the background processing logic (e.g., `id`, `completedAt`, `dueDate`).
+
 ## 2026-06-03 — Optimize O(n²) array inclusion checks on frontend during Drag and Drop
 
 **Type**: bottleneck

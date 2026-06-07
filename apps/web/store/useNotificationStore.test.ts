@@ -1,4 +1,7 @@
-import { useNotificationStore, NotificationEvent } from './useNotificationStore';
+import {
+  useNotificationStore,
+  NotificationEvent,
+} from './useNotificationStore';
 
 const mockEvent: NotificationEvent = {
   id: '1',
@@ -73,13 +76,17 @@ describe('useNotificationStore', () => {
   });
 
   it('should mark all events as read', () => {
-    useNotificationStore.getState().addEvent({ ...mockEvent, id: '1', read: false });
-    useNotificationStore.getState().addEvent({ ...mockEvent, id: '2', read: false });
+    useNotificationStore
+      .getState()
+      .addEvent({ ...mockEvent, id: '1', read: false });
+    useNotificationStore
+      .getState()
+      .addEvent({ ...mockEvent, id: '2', read: false });
 
     useNotificationStore.getState().markAllAsRead();
 
     const events = useNotificationStore.getState().events;
-    expect(events.every(e => e.read)).toBe(true);
+    expect(events.every((e) => e.read)).toBe(true);
   });
 
   it('should clear all events', () => {

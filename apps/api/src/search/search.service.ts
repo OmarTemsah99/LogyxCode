@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { PrismaService } from '../prisma.service.js';
 import { SearchResult } from './entities/search-result.entity.js';
-import { WorkspaceContextType, ActiveWorkspace, RecentItem, PinnedItem } from './entities/workspace-context.entity.js';
+import {
+  WorkspaceContextType,
+  ActiveWorkspace,
+  RecentItem,
+  PinnedItem,
+} from './entities/workspace-context.entity.js';
 import { ResolvedResource } from './entities/resolved-resource.entity.js';
 
 const CUID_RE = /^c[a-z0-9]{24,}$/;
@@ -11,14 +16,20 @@ const UUID_RE =
 const BETTER_AUTH_ID_RE = /^[A-Za-z0-9]{24,}$/;
 
 function looksLikeId(value: string): boolean {
-  return CUID_RE.test(value) || UUID_RE.test(value) || BETTER_AUTH_ID_RE.test(value);
+  return (
+    CUID_RE.test(value) || UUID_RE.test(value) || BETTER_AUTH_ID_RE.test(value)
+  );
 }
 
 @Injectable()
 export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private excerpt(text: string | null | undefined, query: string, len = 120): string {
+  private excerpt(
+    text: string | null | undefined,
+    query: string,
+    len = 120,
+  ): string {
     if (!text) return '';
     const lower = text.toLowerCase();
     const idx = lower.indexOf(query.toLowerCase());
@@ -50,9 +61,12 @@ export class SearchService {
 
     if (workspaceId) {
       if (!orgIds.includes(workspaceId)) {
-        throw new GraphQLError('Unauthorized: You are not a member of this workspace', {
-          extensions: { code: 'UNAUTHORIZED' },
-        });
+        throw new GraphQLError(
+          'Unauthorized: You are not a member of this workspace',
+          {
+            extensions: { code: 'UNAUTHORIZED' },
+          },
+        );
       }
     }
 
@@ -151,9 +165,7 @@ export class SearchService {
       const tickets = await this.prisma.kanbanTicket.findMany({
         where: {
           project: orgFilter,
-          OR: [
-            { title: { contains: query, mode: 'insensitive' } },
-          ],
+          OR: [{ title: { contains: query, mode: 'insensitive' } }],
         },
         take: maxResults,
         orderBy: { updatedAt: 'desc' },
@@ -210,7 +222,9 @@ export class SearchService {
     }
 
     // Sort all results by updatedAt descending, then trim
-    results.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+    results.sort((a, b) =>
+      (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''),
+    );
     return results.slice(0, maxResults);
   }
 
@@ -224,9 +238,12 @@ export class SearchService {
     const userOrgIds = await this.getUserOrgIds(userId);
 
     if (workspaceId && !userOrgIds.includes(workspaceId)) {
-      throw new GraphQLError('Unauthorized: You are not a member of this workspace', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
+      throw new GraphQLError(
+        'Unauthorized: You are not a member of this workspace',
+        {
+          extensions: { code: 'UNAUTHORIZED' },
+        },
+      );
     }
 
     const targetOrgIds = workspaceId ? [workspaceId] : userOrgIds;
@@ -245,13 +262,19 @@ export class SearchService {
         return org ? { id: org.id, name: org.name } : null;
       }
       const bySlug = await this.prisma.organization.findFirst({
-        where: { id: { in: targetOrgIds }, slug: { equals: hint, mode: 'insensitive' } },
+        where: {
+          id: { in: targetOrgIds },
+          slug: { equals: hint, mode: 'insensitive' },
+        },
         select: { id: true, name: true },
       });
       if (bySlug) return bySlug;
 
       const byName = await this.prisma.organization.findFirst({
-        where: { id: { in: targetOrgIds }, name: { contains: hint, mode: 'insensitive' } },
+        where: {
+          id: { in: targetOrgIds },
+          name: { contains: hint, mode: 'insensitive' },
+        },
         select: { id: true, name: true },
       });
       return byName;
@@ -260,7 +283,11 @@ export class SearchService {
     if (type === 'project') {
       if (looksLikeId(hint)) {
         const project = await this.prisma.project.findFirst({
-          where: { id: hint, organizationId: { in: targetOrgIds }, deletedAt: null },
+          where: {
+            id: hint,
+            organizationId: { in: targetOrgIds },
+            deletedAt: null,
+          },
           select: { id: true, name: true },
         });
         return project;
@@ -279,7 +306,11 @@ export class SearchService {
     if (type === 'document') {
       if (looksLikeId(hint)) {
         const doc = await this.prisma.document.findFirst({
-          where: { id: hint, project: { organizationId: { in: targetOrgIds } }, deletedAt: null },
+          where: {
+            id: hint,
+            project: { organizationId: { in: targetOrgIds } },
+            deletedAt: null,
+          },
           select: { id: true, name: true },
         });
         return doc;
@@ -300,7 +331,10 @@ export class SearchService {
     if (type === 'ticket') {
       if (looksLikeId(hint)) {
         const ticket = await this.prisma.kanbanTicket.findFirst({
-          where: { id: hint, project: { organizationId: { in: targetOrgIds } } },
+          where: {
+            id: hint,
+            project: { organizationId: { in: targetOrgIds } },
+          },
           select: { id: true, title: true },
         });
         return ticket ? { id: ticket.id, name: ticket.title } : null;
@@ -320,7 +354,11 @@ export class SearchService {
     if (type === 'folder') {
       if (looksLikeId(hint)) {
         const folder = await this.prisma.folder.findFirst({
-          where: { id: hint, project: { organizationId: { in: targetOrgIds } }, deletedAt: null },
+          where: {
+            id: hint,
+            project: { organizationId: { in: targetOrgIds } },
+            deletedAt: null,
+          },
           select: { id: true, name: true },
         });
         return folder;
@@ -390,10 +428,7 @@ export class SearchService {
     const recentTickets = await this.prisma.kanbanTicket.findMany({
       where: {
         project: { organizationId: { in: orgIds } },
-        OR: [
-          { authorId: userId },
-          { assignees: { some: { userId } } },
-        ],
+        OR: [{ authorId: userId }, { assignees: { some: { userId } } }],
       },
       orderBy: { updatedAt: 'desc' },
       take: 10,
@@ -413,7 +448,9 @@ export class SearchService {
         title: t.title,
         updatedAt: t.updatedAt.toISOString(),
       })),
-    ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 15);
+    ]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 15);
 
     const bookmarks = await this.prisma.bookmark.findMany({
       where: { userId },

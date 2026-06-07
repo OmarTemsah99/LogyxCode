@@ -207,7 +207,10 @@ export function WorkspaceOnboardingWizard() {
         {/* Loading Overlay */}
         {isSubmitting && (
           <div className="absolute inset-0 bg-background/80 dark:bg-zinc-950/80 backdrop-blur-xs flex flex-col items-center justify-center gap-4 z-50 animate-in fade-in duration-200">
-            <Loader2 className="h-10 w-10 text-primary animate-spin" aria-hidden="true" />
+            <Loader2
+              className="h-10 w-10 text-primary animate-spin"
+              aria-hidden="true"
+            />
             <p className="text-sm font-medium text-muted-foreground">
               Setting up your experience...
             </p>
@@ -292,7 +295,10 @@ export function WorkspaceOnboardingWizard() {
           <div className="space-y-6">
             <div className="space-y-2">
               <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <LayoutGrid className="h-5 w-5 text-primary" aria-hidden="true" />
+                <LayoutGrid
+                  className="h-5 w-5 text-primary"
+                  aria-hidden="true"
+                />
                 Initialize a Project
               </h2>
               <p className="text-sm text-muted-foreground">

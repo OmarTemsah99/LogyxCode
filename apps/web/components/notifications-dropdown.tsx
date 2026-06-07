@@ -40,7 +40,9 @@ export function NotificationsDropdown() {
   const { events, markAsRead, markAllAsRead } = useNotificationStore();
 
   const [markRead] = useMutation(MarkNotificationAsReadDocument);
-  const [markAllRead, { loading: isMarkingAllRead }] = useMutation(MarkAllNotificationsAsReadDocument);
+  const [markAllRead, { loading: isMarkingAllRead }] = useMutation(
+    MarkAllNotificationsAsReadDocument,
+  );
   const [invitations, setInvitations] = React.useState<InvitationResponse[]>(
     [],
   );
@@ -177,7 +179,9 @@ export function NotificationsDropdown() {
               onClick={async () => {
                 if (session?.user?.id) {
                   try {
-                    await markAllRead({ variables: { userId: session.user.id } });
+                    await markAllRead({
+                      variables: { userId: session.user.id },
+                    });
                     markAllAsRead();
                     toast.success('All notifications marked as read');
                   } catch {
@@ -188,7 +192,10 @@ export function NotificationsDropdown() {
             >
               {isMarkingAllRead ? (
                 <>
-                  <Loader2 className="mr-1.5 h-3 w-3 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="mr-1.5 h-3 w-3 animate-spin"
+                    aria-hidden="true"
+                  />
                   Marking read...
                 </>
               ) : (

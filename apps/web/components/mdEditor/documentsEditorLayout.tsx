@@ -20,7 +20,11 @@ import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useWorkspace } from '@/components/workspace-context';
 import { useQuery } from '@apollo/client/react';
-import { GetMyProjectsDocument, GetMyDocumentsDocument, ProjectAttachmentsDocument } from '@/src/gql/graphql';
+import {
+  GetMyProjectsDocument,
+  GetMyDocumentsDocument,
+  ProjectAttachmentsDocument,
+} from '@/src/gql/graphql';
 import { WorkspaceOnboardingWizard } from '@/components/workspace-onboarding-wizard';
 import { WorkspaceWelcomeDashboard } from '@/components/workspace-welcome-dashboard';
 
@@ -79,7 +83,11 @@ const DocumentsEditorLayoutInner = ({
   const folderId = currentParams.get('folderId') || propFolderId;
 
   // Workspace and project details
-  const { workspaceId, loading: workspaceLoading, organizations } = useWorkspace();
+  const {
+    workspaceId,
+    loading: workspaceLoading,
+    organizations,
+  } = useWorkspace();
 
   const { data: projectsData, loading: projectsLoading } = useQuery(
     GetMyProjectsDocument,
@@ -91,34 +99,46 @@ const DocumentsEditorLayoutInner = ({
   const projects = projectsData?.myProjects ?? [];
 
   // Project contents for welcome empty-state logic
-  const { data: docsData, loading: docsLoading } = useQuery(GetMyDocumentsDocument, {
-    variables: { workspaceId: workspaceId ?? '', projectId: projectId ?? '' },
-    skip: !projectId || !workspaceId,
-  });
+  const { data: docsData, loading: docsLoading } = useQuery(
+    GetMyDocumentsDocument,
+    {
+      variables: { workspaceId: workspaceId ?? '', projectId: projectId ?? '' },
+      skip: !projectId || !workspaceId,
+    },
+  );
 
-  const { data: attsData, loading: attsLoading } = useQuery(ProjectAttachmentsDocument, {
-    variables: { projectId: projectId ?? '' },
-    skip: !projectId,
-  });
+  const { data: attsData, loading: attsLoading } = useQuery(
+    ProjectAttachmentsDocument,
+    {
+      variables: { projectId: projectId ?? '' },
+      skip: !projectId,
+    },
+  );
 
   const hasDocuments = (docsData?.myDocuments?.length ?? 0) > 0;
   const hasAttachments = (attsData?.projectAttachments?.length ?? 0) > 0;
   const isProjectEmpty = !hasDocuments && !hasAttachments;
-  const isLoadingContent = (projectId && docsLoading) || (projectId && attsLoading);
+  const isLoadingContent =
+    (projectId && docsLoading) || (projectId && attsLoading);
 
   // Local-first onboarding status tracking
   const [onboardingCompleted, setOnboardingCompleted] = useState(false);
 
   useEffect(() => {
     if (projectId && typeof window !== 'undefined') {
-      const completed = localStorage.getItem(`logyxcode_onboarding_completed_${projectId}`) === 'true';
+      const completed =
+        localStorage.getItem(`logyxcode_onboarding_completed_${projectId}`) ===
+        'true';
       setOnboardingCompleted(completed);
     }
   }, [projectId]);
 
   const handleDismissWelcome = () => {
     if (projectId) {
-      localStorage.setItem(`logyxcode_onboarding_completed_${projectId}`, 'true');
+      localStorage.setItem(
+        `logyxcode_onboarding_completed_${projectId}`,
+        'true',
+      );
       setOnboardingCompleted(true);
     }
   };
@@ -138,7 +158,12 @@ const DocumentsEditorLayoutInner = ({
   }
 
   // Step 3: Show Welcome Dashboard if project is new and empty
-  if (projectId && isProjectEmpty && !isLoadingContent && !onboardingCompleted) {
+  if (
+    projectId &&
+    isProjectEmpty &&
+    !isLoadingContent &&
+    !onboardingCompleted
+  ) {
     return (
       <WorkspaceWelcomeDashboard
         projectId={projectId}

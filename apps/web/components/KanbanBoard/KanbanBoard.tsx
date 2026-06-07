@@ -373,15 +373,10 @@ export const KanbanBoard = ({
       });
   }, [localTickets, membersData?.workspaceMembers]);
 
-  const selectedMembers = useMemo(
-    () => {
-      const selectedSet = new Set(selectedAssigneeIds);
-      return filterableMembers.filter((member) =>
-        selectedSet.has(member.userId),
-      );
-    },
-    [filterableMembers, selectedAssigneeIds],
-  );
+  const selectedMembers = useMemo(() => {
+    const selectedSet = new Set(selectedAssigneeIds);
+    return filterableMembers.filter((member) => selectedSet.has(member.userId));
+  }, [filterableMembers, selectedAssigneeIds]);
 
   const visibleTickets = useMemo(() => {
     if (selectedAssigneeIds.length === 0) return localTickets;
@@ -413,7 +408,7 @@ export const KanbanBoard = ({
   // PERF: Replaced O(N) array includes with O(1) Set has for faster filtering
   const selectedAssigneesSet = useMemo(
     () => new Set(selectedAssigneeIds),
-    [selectedAssigneeIds]
+    [selectedAssigneeIds],
   );
 
   const activeTicket = useMemo(
@@ -686,9 +681,7 @@ export const KanbanBoard = ({
                 <CommandEmpty>No assigned members found.</CommandEmpty>
                 <CommandGroup>
                   {filterableMembers.map((member) => {
-                    const isSelected = selectedAssigneesSet.has(
-                      member.userId,
-                    );
+                    const isSelected = selectedAssigneesSet.has(member.userId);
                     const label =
                       member.user?.name?.trim() || member.email || 'Unknown';
                     const initials = label

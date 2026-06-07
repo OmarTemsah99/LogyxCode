@@ -54,8 +54,17 @@ const CTASection: React.FC = () => {
 
             {/* CTA Buttons */}
             <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <Button radius="sm" size="lg" className="w-full sm:w-auto" asChild>
-                <Link href={session ? '/workspace' : '/signup?callbackURL=/workspace'}>
+              <Button
+                radius="sm"
+                size="lg"
+                className="w-full sm:w-auto"
+                asChild
+              >
+                <Link
+                  href={
+                    session ? '/workspace' : '/signup?callbackURL=/workspace'
+                  }
+                >
                   {session ? 'Go to Workspace' : 'Create your workspace now'}
                 </Link>
               </Button>

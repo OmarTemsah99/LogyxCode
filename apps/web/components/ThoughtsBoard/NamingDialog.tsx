@@ -52,7 +52,9 @@ export const NamingDialog = ({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div className="py-4">
-          <Label htmlFor="naming-dialog-input" className="sr-only">{title}</Label>
+          <Label htmlFor="naming-dialog-input" className="sr-only">
+            {title}
+          </Label>
           <Input
             id="naming-dialog-input"
             value={name}
@@ -75,7 +77,10 @@ export const NamingDialog = ({
           >
             {isLoading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                <Loader2
+                  className="mr-2 h-4 w-4 animate-spin"
+                  aria-hidden="true"
+                />
                 <span aria-hidden="true">Summoning...</span>
               </>
             ) : (
