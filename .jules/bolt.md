@@ -178,3 +178,9 @@
 **File(s)**: apps/web/components/KanbanBoard/KanbanColumn.tsx
 **Learning**: Using `Array.prototype.includes` within `onDragMove` callback (like `ticketIds.includes(overId)`) creates an $O(N)$ lookup on every single mouse movement frame, significantly reducing the frame rate during drag and drop operations in the Kanban board.
 **Action**: Pre-compute a `Set` from the array using `useMemo` (e.g., `const ticketIdsSet = useMemo(() => new Set(ticketIds), [ticketIds])`), and use `Set.prototype.has` for $O(1)$ lookups, drastically reducing the CPU overhead of drag and drop events.
+## 2026-06-10 — Optimize nested array filtering in tree traversal
+
+**Type**: bottleneck
+**File(s)**: apps/api/src/thoughts-board/thoughts-board.service.ts
+**Learning**: Using `.filter()` inside a recursive function creates an O(N²) bottleneck, particularly detrimental when processing unbounded or deeply nested hierarchical structures like graph/tree nodes in memory.
+**Action**: Pre-compute a parent-to-children Map (adjacency list) in O(N) time before recursion to enable O(1) lookups during traversal, significantly improving scaling performance.
