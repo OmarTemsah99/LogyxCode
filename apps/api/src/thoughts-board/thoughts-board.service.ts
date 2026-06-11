@@ -161,14 +161,27 @@ export class ThoughtsBoardService {
       if (bubbleIds?.length) {
         bubbleIds.forEach((id) => selectedBubbleIdsToClone.add(id));
 
+        // PERF: Replace O(n^2) nested `.filter` inside recursive getDescendants
+        // with an O(n) pre-computed Map lookup to prevent CPU spikes on large boards.
+        const bubblesByParentId = new Map<string, typeof allBubbles>();
+        for (const b of allBubbles) {
+          if (b.thoughtBubbleId) {
+            let children = bubblesByParentId.get(b.thoughtBubbleId);
+            if (!children) {
+              children = [];
+              bubblesByParentId.set(b.thoughtBubbleId, children);
+            }
+            children.push(b);
+          }
+        }
+
         // Recursively find all child bubbles for selected bubbles
         const getDescendants = (bId: string) => {
-          allBubbles
-            .filter((b) => b.thoughtBubbleId === bId)
-            .forEach((child) => {
-              selectedBubbleIdsToClone.add(child.id);
-              getDescendants(child.id);
-            });
+          const children = bubblesByParentId.get(bId) || [];
+          for (const child of children) {
+            selectedBubbleIdsToClone.add(child.id);
+            getDescendants(child.id);
+          }
         };
         bubbleIds.forEach((id) => getDescendants(id));
 
