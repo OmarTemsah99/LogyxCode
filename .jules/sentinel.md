@@ -20,3 +20,9 @@
 **Vulnerability**: PII (email, emailVerified) leaked on public document API via @AllowAnonymous.
 **Learning**: Using blanket select/include queries on user objects in public-facing endpoints exposes sensitive information.
 **Prevention**: Always explicitly declare a restrictive `select` clause on user objects for any resolver annotated with `@AllowAnonymous()` to omit `email`, `emailVerified`, and other PII.
+## 2026-06-09 — Prevent PII data leak in public endpoint
+**Type**: pattern
+**File(s)**: apps/api/src/documents/documents.service.ts
+**Vulnerability**: The publicDocument endpoint exposed the author's email and emailVerified fields to unauthenticated users via the generated share token.
+**Learning**: Fields mapped for inclusion using Prisma's `include` should be reviewed when returned from endpoints tagged with `@AllowAnonymous()`.
+**Prevention**: Use targeted `select` statements to explicitly exclude sensitive PII fields (like email and emailVerified) from Prisma responses on any public-facing resolver methods.

@@ -148,6 +148,7 @@ export function ExportShareDialog({
             <p className="text-sm font-medium">Export</p>
             <div className="flex gap-2">
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 className="flex-1"
@@ -160,8 +161,12 @@ export function ExportShareDialog({
                     aria-hidden="true"
                   />
                 )}
-                <span aria-hidden="true">{isExporting ? 'Exporting...' : 'Markdown (.md)'}</span>
-                <span className="sr-only">{isExporting ? 'Exporting document...' : 'Export Markdown'}</span>
+                {isExporting ? 'Exporting...' : (
+                  <>
+                    <span className="sr-only">Export </span>
+                    Markdown (.md)
+                  </>
+                )}
               </Button>
             </div>
           </div>
@@ -182,6 +187,7 @@ export function ExportShareDialog({
                     aria-label="Share Link URL"
                   />
                   <Button
+                    type="button"
                     variant="outline"
                     size="icon"
                     onClick={handleCopy}
@@ -199,6 +205,7 @@ export function ExportShareDialog({
                   </Button>
                 </div>
                 <Button
+                  type="button"
                   variant="destructive"
                   size="sm"
                   className="w-full"
@@ -213,8 +220,7 @@ export function ExportShareDialog({
                   ) : (
                     <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}
-                  <span aria-hidden="true">{revoking ? 'Revoking...' : 'Revoke Link'}</span>
-                  <span className="sr-only">{revoking ? 'Revoking link...' : 'Revoke Link'}</span>
+                  {revoking ? 'Revoking...' : 'Revoke Link'}
                 </Button>
               </div>
             ) : (
@@ -224,6 +230,7 @@ export function ExportShareDialog({
                   document without signing in.
                 </p>
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   className="w-full"
@@ -238,8 +245,7 @@ export function ExportShareDialog({
                   ) : (
                     <Link className="mr-2 h-4 w-4" aria-hidden="true" />
                   )}
-                  <span aria-hidden="true">{generating ? 'Generating...' : 'Generate Share Link'}</span>
-                  <span className="sr-only">{generating ? 'Generating link...' : 'Generate Share Link'}</span>
+                  {generating ? 'Generating...' : 'Generate Share Link'}
                 </Button>
               </div>
             )}
