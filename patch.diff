@@ -1,0 +1,62 @@
+--- apps/web/components/ThoughtsBoard/ThoughtsBoard.tsx
++++ apps/web/components/ThoughtsBoard/ThoughtsBoard.tsx
+@@ -34,6 +34,7 @@
+   Zap,
+   Share2,
+   Import,
++  Loader2,
+ } from 'lucide-react';
+ import React, { useCallback, useEffect, useMemo } from 'react';
+ import { toast } from 'sonner';
+@@ -789,8 +790,11 @@
+       },
+     );
+
++    const [exportingProjectId, setExportingProjectId] = React.useState<string | null>(null);
++
+     const handleExport = useCallback(
+       async (targetProjectId: string) => {
++        setExportingProjectId(targetProjectId);
+         const selectedNodes = nodes.filter((n) => n.selected);
+         const fokeraIds = selectedNodes
+           .filter((n) => n.type === 'fokera')
+@@ -801,14 +805,18 @@
+           .map((n) => n.id.split('-')[1])
+           .filter(Boolean) as string[];
+
+-        await importFromPersonal({
+-          variables: {
+-            projectId: targetProjectId,
+-            fokeraIds: fokeraIds.length > 0 ? fokeraIds : undefined,
+-            bubbleIds: bubbleIds.length > 0 ? bubbleIds : undefined,
+-          },
+-        });
++        try {
++          await importFromPersonal({
++            variables: {
++              projectId: targetProjectId,
++              fokeraIds: fokeraIds.length > 0 ? fokeraIds : undefined,
++              bubbleIds: bubbleIds.length > 0 ? bubbleIds : undefined,
++            },
++          });
++        } finally {
++          setExportingProjectId(null);
++        }
+       },
+       [nodes, importFromPersonal],
+     );
+@@ -1851,9 +1859,12 @@
+                       <Button
+                         key={project.id}
+                         variant="ghost"
+                         className="w-full justify-start text-left hover:bg-[#6155f5]/10"
+                         onClick={() => handleExport(project.id)}
+                         disabled={isExporting}
+                       >
+-                        {project.name}
++                        {exportingProjectId === project.id && (
++                          <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
++                        )}
++                        {project.name}
+                       </Button>
+                     ))}

@@ -34,6 +34,7 @@ import {
   Zap,
   Share2,
   Import,
+  Loader2,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
@@ -788,8 +789,11 @@ const ThoughtsBoardInner = React.memo(
       },
     );
 
+    const [exportingProjectId, setExportingProjectId] = React.useState<string | null>(null);
+
     const handleExport = useCallback(
       async (targetProjectId: string) => {
+        setExportingProjectId(targetProjectId);
         const selectedNodes = nodes.filter((n) => n.selected);
         const fokeraIds = selectedNodes
           .filter((n) => n.type === 'fokera')
@@ -800,13 +804,17 @@ const ThoughtsBoardInner = React.memo(
           .map((n) => n.id.split('-')[1])
           .filter(Boolean) as string[];
 
-        await importFromPersonal({
-          variables: {
-            projectId: targetProjectId,
-            fokeraIds: fokeraIds.length > 0 ? fokeraIds : undefined,
-            bubbleIds: bubbleIds.length > 0 ? bubbleIds : undefined,
-          },
-        });
+        try {
+          await importFromPersonal({
+            variables: {
+              projectId: targetProjectId,
+              fokeraIds: fokeraIds.length > 0 ? fokeraIds : undefined,
+              bubbleIds: bubbleIds.length > 0 ? bubbleIds : undefined,
+            },
+          });
+        } finally {
+          setExportingProjectId(null);
+        }
       },
       [nodes, importFromPersonal],
     );
@@ -1853,6 +1861,9 @@ const ThoughtsBoardInner = React.memo(
                         onClick={() => handleExport(project.id)}
                         disabled={isExporting}
                       >
+                        {exportingProjectId === project.id && (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                        )}
                         {project.name}
                       </Button>
                     ))}

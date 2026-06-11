@@ -45,3 +45,8 @@
 **File(s)**: apps/web/components/export-share-dialog.tsx
 **Learning**: Removing dual-span screen reader/visual text is good, but if the visual layout implicitly provided context (e.g., an "Export" heading above a "Markdown" button), the screen reader needs that context restored using an `sr-only` span appended to the normally rendered visual text (e.g., `<span className="sr-only">Export </span>Markdown`).
 **Action**: When fixing the hidden visible text anti-pattern, always evaluate if the visual text is descriptive enough in isolation for a screen reader, and prepend `sr-only` context if needed.
+## 2026-06-06 — Missing button types
+**Type**: pattern
+**File(s)**: Multiple files in apps/web/components
+**Learning**: Buttons must have an explicit type attribute to avoid unexpected form submissions or layout issues.
+**Action**: Always verify that any new <button> tags include an explicit type attribute, e.g., type="button", when they are used purely for interactions rather than form submission.

@@ -428,7 +428,7 @@ export function TicketSidebar({
 
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <button
+                              <button type="button"
                                 onClick={() =>
                                   ticketId &&
                                   ticket &&
@@ -504,7 +504,7 @@ export function TicketSidebar({
 
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <button
+                        <button type="button"
                           onClick={() =>
                             ticketId &&
                             ticket &&
@@ -531,7 +531,7 @@ export function TicketSidebar({
 
             {/* Empty state */}
             {(!ticket?.attachments || ticket.attachments.length === 0) && (
-              <button
+              <button type="button"
                 onClick={() => !isCreateMode && fileInputRef.current?.click()}
                 className={cn(
                   'w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none',
@@ -674,7 +674,7 @@ export function TicketSidebar({
                   key={link.id}
                   className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
                 >
-                  <button
+                  <button type="button"
                     onClick={() => onNavigateToDoc(link.document.id)}
                     className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
@@ -692,7 +692,7 @@ export function TicketSidebar({
 
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button
+                          <button type="button"
                             onClick={() => onUnlinkDoc(link.document.id)}
                             aria-label="Unlink document"
                             className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
@@ -708,7 +708,7 @@ export function TicketSidebar({
 
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button
+                          <button type="button"
                             onClick={() => onNavigateToDoc(link.document.id)}
                             aria-label="Navigate to document"
                             className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
@@ -734,7 +734,7 @@ export function TicketSidebar({
                   key={link.id}
                   className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
                 >
-                  <button
+                  <button type="button"
                     onClick={onNavigateToFokera}
                     className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
@@ -752,7 +752,7 @@ export function TicketSidebar({
 
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button
+                          <button type="button"
                             onClick={() => onUnlinkFokera(link.fokera.id)}
                             aria-label="Unlink fokera"
                             className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
@@ -768,7 +768,7 @@ export function TicketSidebar({
 
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <button
+                          <button type="button"
                             onClick={onNavigateToFokera}
                             aria-label="Navigate to fokera"
                             className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
