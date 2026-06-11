@@ -14,3 +14,9 @@
 **Vulnerability**: An IDOR vulnerability existed in `emptyAllTrash` because it didn't verify the user's workspace membership before executing cross-workspace destructive operations when a workspaceId was provided.
 **Learning**: In resolvers that take an explicit `workspaceId` as an argument and allow it to be nullable, applying the `WorkspaceGuard` decorator might throw an exception on null inputs.
 **Prevention**: Always manually verify the user's workspace membership within the service method via `prisma.member.findFirst` when `workspaceId` or a document ID is provided and standard resolvers guards cannot cover all cases (e.g., when the parameter is optional).
+## 2026-06-09 — Prevent PII data leak in public endpoint
+**Type**: pattern
+**File(s)**: apps/api/src/documents/documents.service.ts
+**Vulnerability**: The publicDocument endpoint exposed the author's email and emailVerified fields to unauthenticated users via the generated share token.
+**Learning**: Fields mapped for inclusion using Prisma's `include` should be reviewed when returned from endpoints tagged with `@AllowAnonymous()`.
+**Prevention**: Use targeted `select` statements to explicitly exclude sensitive PII fields (like email and emailVerified) from Prisma responses on any public-facing resolver methods.
