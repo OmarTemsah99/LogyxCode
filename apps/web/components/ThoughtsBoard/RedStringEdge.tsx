@@ -54,7 +54,7 @@ export default function RedStringEdge({
           className="nodrag nopan"
         >
           {!data?.isReadOnly && (
-            <button
+            <button type="button"
               onClick={(event) => {
                 event.stopPropagation();
                 data?.onDelete?.();

@@ -110,7 +110,7 @@ export function TicketComments({
 
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <button
+                            <button type="button"
                               onClick={() => setCommentToDelete(comment.id)}
                               aria-label="Delete comment"
                               disabled={deletingCommentId === comment.id}
