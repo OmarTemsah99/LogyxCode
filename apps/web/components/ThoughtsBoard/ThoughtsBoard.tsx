@@ -98,7 +98,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
@@ -483,8 +482,7 @@ const ThoughtsBoardInner = React.memo(
                   bubbles: existing.personalThoughtsBoard.bubbles
                     .filter((b) => !deletedIdsSet.has(b.id))
                     .map((b) =>
-                      b.thoughtBubbleId &&
-                      deletedIdsSet.has(b.thoughtBubbleId)
+                      b.thoughtBubbleId && deletedIdsSet.has(b.thoughtBubbleId)
                         ? { ...b, thoughtBubbleId: null }
                         : b,
                     ),
@@ -512,8 +510,7 @@ const ThoughtsBoardInner = React.memo(
                   bubbles: existing.thoughtsBoard.bubbles
                     .filter((b) => !deletedIdsSet.has(b.id))
                     .map((b) =>
-                      b.thoughtBubbleId &&
-                      deletedIdsSet.has(b.thoughtBubbleId)
+                      b.thoughtBubbleId && deletedIdsSet.has(b.thoughtBubbleId)
                         ? { ...b, thoughtBubbleId: null }
                         : b,
                     ),
@@ -789,7 +786,9 @@ const ThoughtsBoardInner = React.memo(
       },
     );
 
-    const [exportingProjectId, setExportingProjectId] = React.useState<string | null>(null);
+    const [exportingProjectId, setExportingProjectId] = React.useState<
+      string | null
+    >(null);
 
     const handleExport = useCallback(
       async (targetProjectId: string) => {
@@ -1522,218 +1521,223 @@ const ThoughtsBoardInner = React.memo(
                 position={isNarrow ? 'bottom-center' : 'top-center'}
                 className="thoughts-controls-panel flex gap-2 p-4"
               >
-
-                  {!isReadOnly && (
-                    <>
-                      {isNarrow ? (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              size="sm"
-                              variant="solid"
-                              className="h-10 px-4 rounded-full bg-[#6155f5] text-white shadow-xl hover:bg-[#6155f5]/90 flex gap-2 items-center border border-white/20 backdrop-blur-md"
-                            >
-                              <Menu className="h-4 w-4" />
-                              <span className="font-semibold tracking-wide">
-                                Board Actions
-                              </span>
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="center"
-                            side="top"
-                            className="w-56 glass-card border-border shadow-2xl p-2"
+                {!isReadOnly && (
+                  <>
+                    {isNarrow ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size="sm"
+                            variant="solid"
+                            className="h-10 px-4 rounded-full bg-[#6155f5] text-white shadow-xl hover:bg-[#6155f5]/90 flex gap-2 items-center border border-white/20 backdrop-blur-md"
                           >
-                            <DropdownMenuItem
-                              onClick={handleAddFokera}
-                              className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
-                            >
+                            <Menu className="h-4 w-4" />
+                            <span className="font-semibold tracking-wide">
+                              Board Actions
+                            </span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="center"
+                          side="top"
+                          className="w-56 glass-card border-border shadow-2xl p-2"
+                        >
+                          <DropdownMenuItem
+                            onClick={handleAddFokera}
+                            disabled={isCreatingFokera}
+                            className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                          >
+                            {isCreatingFokera ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                            ) : (
                               <Plus className="h-4 w-4 text-primary" />
-                              <span>Summon Fokera</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={handleAddBubble}
-                              className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
-                            >
+                            )}
+                            <span>Summon Fokera</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={handleAddBubble}
+                            disabled={isCreatingBubble}
+                            className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                          >
+                            {isCreatingBubble ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-[#9333ea]" />
+                            ) : (
                               <Plus className="h-4 w-4 text-[#9333ea]" />
-                              <span>Add Bubble</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator className="bg-border/50" />
+                            )}
+                            <span>Add Bubble</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="bg-border/50" />
+                          <DropdownMenuItem
+                            onClick={() => setIsSelectorMode(!isSelectorMode)}
+                            className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                          >
+                            {isSelectorMode ? (
+                              <SquareDashedMousePointer className="h-4 w-4 text-primary" />
+                            ) : (
+                              <MousePointer2 className="h-4 w-4" />
+                            )}
+                            <span>
+                              {isSelectorMode ? 'Disable Selector' : 'Selector'}
+                            </span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="bg-border/50" />
+                          {isPersonal && (
                             <DropdownMenuItem
-                              onClick={() => setIsSelectorMode(!isSelectorMode)}
+                              onClick={handleShare}
                               className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
                             >
-                              {isSelectorMode ? (
-                                <SquareDashedMousePointer className="h-4 w-4 text-primary" />
-                              ) : (
-                                <MousePointer2 className="h-4 w-4" />
-                              )}
+                              <Share2 className="h-4 w-4" />
                               <span>
-                                {isSelectorMode
-                                  ? 'Disable Selector'
-                                  : 'Selector'}
+                                {boardData?.isPublic ? 'Shared' : 'Share'}
                               </span>
                             </DropdownMenuItem>
-                            <DropdownMenuSeparator className="bg-border/50" />
-                            {isPersonal && (
-                              <DropdownMenuItem
-                                onClick={handleShare}
-                                className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
-                              >
-                                <Share2 className="h-4 w-4" />
-                                <span>
-                                  {boardData?.isPublic ? 'Shared' : 'Share'}
-                                </span>
-                              </DropdownMenuItem>
-                            )}
-                            {!isPersonal && projectId && (
-                              <DropdownMenuItem
-                                onClick={handleImport}
-                                className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
-                              >
-                                <Import className="h-4 w-4" />
-                                <span>Import Personal</span>
-                              </DropdownMenuItem>
-                            )}
-                            {isPersonal && (
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  setExportDialog({ isOpen: true })
-                                }
-                                className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
-                              >
-                                <Import className="h-4 w-4 rotate-180" />
-                                <span>Export to Team</span>
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      ) : (
-                        <>
-                          <Tooltip delayDuration={400}>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="sm"
-                                variant="bordered"
-                                onClick={handleAddFokera}
-                                aria-label="Summon Fokera (Alt+N)"
-                              >
-                                <Plus className="mr-2 h-4 w-4" /> Summon Fokera
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>
-                                Summon Fokera{' '}
-                                <span className="opacity-60 ml-1.5 font-mono text-[10px]">
-                                  Alt+N
-                                </span>
-                              </p>
-                            </TooltipContent>
-                          </Tooltip>
-
-                          <Tooltip delayDuration={400}>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="sm"
-                                variant="bordered"
-                                onClick={handleAddBubble}
-                                aria-label="Add Bubble (Ctrl+Alt+N)"
-                              >
-                                <Plus className="mr-2 h-4 w-4" /> Add Bubble
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>
-                                Add Thought Bubble{' '}
-                                <span className="opacity-60 ml-1.5 font-mono text-[10px]">
-                                  Ctrl+Alt+N
-                                </span>
-                              </p>
-                            </TooltipContent>
-                          </Tooltip>
-
-                          <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
-                          <Tooltip delayDuration={400}>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="sm"
-                                variant={isSelectorMode ? 'solid' : 'bordered'}
-                                onClick={() =>
-                                  setIsSelectorMode(!isSelectorMode)
-                                }
-                                className={
-                                  isSelectorMode
-                                    ? 'bg-[#6155f5] text-white'
-                                    : ''
-                                }
-                                aria-label={
-                                  isSelectorMode
-                                    ? 'Disable Selector'
-                                    : 'Enable Selector'
-                                }
-                              >
-                                {isSelectorMode ? (
-                                  <SquareDashedMousePointer className="mr-2 h-4 w-4" />
-                                ) : (
-                                  <MousePointer2 className="mr-2 h-4 w-4" />
-                                )}
-                                {isSelectorMode
-                                  ? 'Selector Active'
-                                  : 'Selector'}
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>
-                                {isSelectorMode
-                                  ? 'Switch to Pan Mode'
-                                  : 'Switch to Selection Mode'}
-                              </p>
-                            </TooltipContent>
-                          </Tooltip>
-
-                          <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
-                          {isPersonal && (
-                            <Button
-                              size="sm"
-                              variant={
-                                boardData?.isPublic ? 'solid' : 'bordered'
-                              }
-                              onClick={handleShare}
-                              className={
-                                boardData?.isPublic
-                                  ? 'bg-primary text-white'
-                                  : ''
-                              }
-                            >
-                              <Share2 className="mr-2 h-4 w-4" />
-                              {boardData?.isPublic ? 'Shared' : 'Share'}
-                            </Button>
                           )}
                           {!isPersonal && projectId && (
-                            <Button
-                              size="sm"
-                              variant="bordered"
+                            <DropdownMenuItem
                               onClick={handleImport}
+                              className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
                             >
-                              <Import className="mr-2 h-4 w-4" /> Import
-                              Personal
-                            </Button>
+                              <Import className="h-4 w-4" />
+                              <span>Import Personal</span>
+                            </DropdownMenuItem>
                           )}
                           {isPersonal && (
+                            <DropdownMenuItem
+                              onClick={() => setExportDialog({ isOpen: true })}
+                              className="flex gap-2 items-center p-2 cursor-pointer transition-colors"
+                            >
+                              <Import className="h-4 w-4 rotate-180" />
+                              <span>Export to Team</span>
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <>
+                        <Tooltip delayDuration={400}>
+                          <TooltipTrigger asChild>
                             <Button
                               size="sm"
                               variant="bordered"
-                              onClick={() => setExportDialog({ isOpen: true })}
+                              onClick={handleAddFokera}
+                              disabled={isCreatingFokera}
+                              aria-label="Summon Fokera (Alt+N)"
                             >
-                              <Import className="mr-2 h-4 w-4 rotate-180" />{' '}
-                              Export to Team
+                              {isCreatingFokera ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              ) : (
+                                <Plus className="mr-2 h-4 w-4" />
+                              )}
+                              Summon Fokera
                             </Button>
-                          )}
-                        </>
-                      )}
-                    </>
-                  )}
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>
+                              Summon Fokera{' '}
+                              <span className="opacity-60 ml-1.5 font-mono text-[10px]">
+                                Alt+N
+                              </span>
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
 
+                        <Tooltip delayDuration={400}>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="sm"
+                              variant="bordered"
+                              onClick={handleAddBubble}
+                              disabled={isCreatingBubble}
+                              aria-label="Add Bubble (Ctrl+Alt+N)"
+                            >
+                              {isCreatingBubble ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              ) : (
+                                <Plus className="mr-2 h-4 w-4" />
+                              )}
+                              Add Bubble
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>
+                              Add Thought Bubble{' '}
+                              <span className="opacity-60 ml-1.5 font-mono text-[10px]">
+                                Ctrl+Alt+N
+                              </span>
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+
+                        <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
+                        <Tooltip delayDuration={400}>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="sm"
+                              variant={isSelectorMode ? 'solid' : 'bordered'}
+                              onClick={() => setIsSelectorMode(!isSelectorMode)}
+                              className={
+                                isSelectorMode ? 'bg-[#6155f5] text-white' : ''
+                              }
+                              aria-label={
+                                isSelectorMode
+                                  ? 'Disable Selector'
+                                  : 'Enable Selector'
+                              }
+                            >
+                              {isSelectorMode ? (
+                                <SquareDashedMousePointer className="mr-2 h-4 w-4" />
+                              ) : (
+                                <MousePointer2 className="mr-2 h-4 w-4" />
+                              )}
+                              {isSelectorMode ? 'Selector Active' : 'Selector'}
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>
+                              {isSelectorMode
+                                ? 'Switch to Pan Mode'
+                                : 'Switch to Selection Mode'}
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+
+                        <div className="w-px h-8 bg-[#6155f5]/20 mx-2" />
+                        {isPersonal && (
+                          <Button
+                            size="sm"
+                            variant={boardData?.isPublic ? 'solid' : 'bordered'}
+                            onClick={handleShare}
+                            className={
+                              boardData?.isPublic ? 'bg-primary text-white' : ''
+                            }
+                          >
+                            <Share2 className="mr-2 h-4 w-4" />
+                            {boardData?.isPublic ? 'Shared' : 'Share'}
+                          </Button>
+                        )}
+                        {!isPersonal && projectId && (
+                          <Button
+                            size="sm"
+                            variant="bordered"
+                            onClick={handleImport}
+                          >
+                            <Import className="mr-2 h-4 w-4" /> Import Personal
+                          </Button>
+                        )}
+                        {isPersonal && (
+                          <Button
+                            size="sm"
+                            variant="bordered"
+                            onClick={() => setExportDialog({ isOpen: true })}
+                          >
+                            <Import className="mr-2 h-4 w-4 rotate-180" />{' '}
+                            Export to Team
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
 
                 {isReadOnly && (
                   <div className="bg-background/80 backdrop-blur-md px-4 py-2 rounded-full border border-border shadow-xl text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
@@ -1750,15 +1754,27 @@ const ThoughtsBoardInner = React.memo(
               <>
                 <ContextMenuItem
                   onClick={handleAddFokera}
+                  disabled={isCreatingFokera}
                   className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
                 >
-                  <Zap className="w-4 h-4" /> Summon Fokera
+                  {isCreatingFokera ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Zap className="w-4 h-4" />
+                  )}
+                  Summon Fokera
                 </ContextMenuItem>
                 <ContextMenuItem
                   onClick={handleAddBubble}
+                  disabled={isCreatingBubble}
                   className="flex items-center gap-2 font-black uppercase text-[10px] tracking-widest text-[#6155f5] hover:bg-[#6155f5]/10 rounded-xl cursor-pointer py-3 transition-all"
                 >
-                  <Plus className="w-4 h-4" /> Add Bubble
+                  {isCreatingBubble ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                  Add Bubble
                 </ContextMenuItem>
                 <ContextMenuSeparator className="bg-[#6155f5]/10 my-1" />
               </>
@@ -1862,7 +1878,10 @@ const ThoughtsBoardInner = React.memo(
                         disabled={isExporting}
                       >
                         {exportingProjectId === project.id && (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                          <Loader2
+                            className="mr-2 h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
                         )}
                         {project.name}
                       </Button>

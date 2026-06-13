@@ -968,7 +968,7 @@ function FolderTreeNode({
       <Collapsible
         open={isOpen}
         onOpenChange={setIsOpen}
-        className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90 w-full"
+        className="group/collapsible w-full"
       >
         <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>
@@ -981,7 +981,7 @@ function FolderTreeNode({
                 if (onSelectFolder) onSelectFolder(node.id);
               }}
             >
-              <ChevronRight className="transition-transform h-4 w-4" />
+              <ChevronRight className="transition-transform h-4 w-4 group-data-[state=open]/collapsible:rotate-90" />
               <FolderIcon className="h-4 w-4" />
               <span className="truncate">{node.name}</span>
               {node.id === selectedFolderId && (
