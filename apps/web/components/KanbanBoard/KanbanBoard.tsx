@@ -382,6 +382,11 @@ export const KanbanBoard = ({
     defaultStatus: '',
   });
   const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
+  const [columnToDelete, setColumnToDelete] = useState<{
+    id: string;
+    name: string;
+    ticketCount: number;
+  } | null>(null);
 
   const [isCreatingColumn, setIsCreatingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState('');
@@ -687,37 +692,29 @@ export const KanbanBoard = ({
   );
 
   const handleDeleteColumn = useCallback(
-    async (columnId: string) => {
+    (columnId: string) => {
       const ticketCount = ticketsByStatus[columnId]?.length || 0;
       const columnName =
         columns.find((c) => c.id === columnId)?.name || 'this column';
 
-      if (ticketCount > 0) {
-        if (
-          !confirm(
-            `The column "${columnName}" contains ${ticketCount} ticket(s). Deleting it will permanently delete all tickets inside. Are you sure?`,
-          )
-        ) {
-          return;
-        }
-      } else {
-        if (
-          !confirm(
-            `Are you sure you want to delete the column "${columnName}"?`,
-          )
-        ) {
-          return;
-        }
-      }
-
-      try {
-        await deleteColumn({ variables: { id: columnId } });
-      } catch {
-        toast.error('Failed to delete column');
-      }
+      setColumnToDelete({
+        id: columnId,
+        name: columnName,
+        ticketCount,
+      });
     },
-    [deleteColumn, ticketsByStatus, columns],
+    [ticketsByStatus, columns],
   );
+
+  const confirmDeleteColumn = useCallback(async () => {
+    if (!columnToDelete) return;
+    try {
+      await deleteColumn({ variables: { id: columnToDelete.id } });
+      setColumnToDelete(null);
+    } catch {
+      toast.error('Failed to delete column');
+    }
+  }, [deleteColumn, columnToDelete]);
 
   // ── Dialog handlers ──────────────────────────────────────────────────────
 
@@ -1148,6 +1145,33 @@ export const KanbanBoard = ({
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Clear All
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!columnToDelete}
+        onOpenChange={(open) => {
+          if (!open) setColumnToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {columnToDelete && columnToDelete.ticketCount > 0
+                ? `The column "${columnToDelete.name}" contains ${columnToDelete.ticketCount} ticket(s). Deleting it will permanently delete all tickets inside. This cannot be undone.`
+                : `Are you sure you want to delete the column "${columnToDelete?.name}"? This action cannot be undone.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDeleteColumn}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
