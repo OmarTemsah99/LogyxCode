@@ -78,6 +78,7 @@ input CreateTicketInput {
   dueDate: DateTime
   priority: TicketPriority
   projectId: String!
+  status: String
   title: String!
 }
 
@@ -176,6 +177,17 @@ The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://
 """
 scalar JSON
 
+type KanbanColumn {
+  color: String
+  createdAt: DateTime!
+  id: ID!
+  name: String!
+  position: Int!
+  projectId: String!
+  tickets: [KanbanTicket!]
+  updatedAt: DateTime!
+}
+
 type KanbanTicket {
   assigneeIds: [String!]
   assignees: [User!]
@@ -194,7 +206,7 @@ type KanbanTicket {
   position: Int!
   priority: TicketPriority!
   projectId: String!
-  status: TicketStatus!
+  status: String!
   title: String!
   updatedAt: DateTime!
   watchers: [TicketWatcher!]
@@ -220,7 +232,7 @@ type MemberEntity {
 input MoveTicketInput {
   id: ID!
   position: Int!
-  status: TicketStatus!
+  status: String!
 }
 
 type Mutation {
@@ -234,11 +246,13 @@ type Mutation {
   createDocument(createDocumentInput: CreateDocumentInput!): Document!
   createFokera(name: String, positionX: Float!, positionY: Float!, thoughtsBoardId: ID!): Fokera!
   createFolder(createFolderInput: CreateFolderInput!): Folder!
+  createKanbanColumn(name: String!, projectId: String!): KanbanColumn!
   createKanbanTicket(input: CreateTicketInput!): KanbanTicket!
   createProject(createProjectInput: CreateProjectInput!): Project!
   createThoughtBubble(label: String, positionX: Float!, positionY: Float!, thoughtBubbleId: ID, thoughtsBoardId: ID!): ThoughtBubble!
   deleteFokera(boardId: ID!, id: ID!, strings: [RedStringInput!]!): Boolean!
   deleteFokeras(boardId: ID!, ids: [ID!]!, strings: [RedStringInput!]!): Boolean!
+  deleteKanbanColumn(id: ID!): Boolean!
   deleteKanbanTicket(id: ID!): Boolean!
   deleteThoughtBubble(deleteFokeras: Boolean!, id: ID!): Boolean!
   deleteThoughtBubbles(deleteFokeras: Boolean!, ids: [ID!]!): Boolean!
@@ -262,6 +276,7 @@ type Mutation {
   markNotificationAsRead(id: ID!): Notification
   moveDocument(folderId: String, id: String!): Document!
   moveFolder(id: String!, parentId: String): Folder!
+  moveKanbanColumn(id: ID!, position: Int!): KanbanColumn!
   moveKanbanTicket(input: MoveTicketInput!): KanbanTicket!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
@@ -296,6 +311,7 @@ type Mutation {
   updateFokeraPosition(id: ID!, positionX: Float!, positionY: Float!, thoughtBubbleId: ID): Fokera!
   updateFokeraSize(height: Float!, id: ID!, width: Float!): Fokera!
   updateFolder(updateFolderInput: UpdateFolderInput!): Folder!
+  updateKanbanColumn(color: String, id: ID!, name: String!): KanbanColumn!
   updateKanbanTicket(input: UpdateTicketInput!): KanbanTicket!
   updatePresence(input: UpdatePresenceInput!): DocumentPresenceResult!
   updateProject(updateProjectInput: UpdateProjectInput!): Project!
@@ -383,6 +399,7 @@ type Query {
   getNotifications(userId: ID!): [Notification!]!
   hello: String!
   helloUser(name: String!): String!
+  kanbanColumns(projectId: String!): [KanbanColumn!]!
   kanbanTicket(id: String!): KanbanTicket!
   kanbanTickets(projectId: String!): [KanbanTicket!]!
 
@@ -540,13 +557,6 @@ enum TicketPriority {
   URGENT
 }
 
-enum TicketStatus {
-  COMPLETED
-  IN_PROGRESS
-  IN_REVIEW
-  TODO
-}
-
 type TicketUpdatedEvent {
   changeType: String!
   ticketId: ID!
@@ -596,7 +606,7 @@ input UpdateTicketInput {
   dueDate: DateTime
   id: ID!
   priority: TicketPriority
-  status: TicketStatus
+  status: String
   title: String
 }
 

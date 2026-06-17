@@ -9,15 +9,6 @@ import { TicketAttachment } from './ticket-attachment.entity.js';
 
 // ── Enums ───────────────────────────────────────────────────────────────────
 
-export enum TicketStatus {
-  TODO = 'TODO',
-  IN_PROGRESS = 'IN_PROGRESS',
-  IN_REVIEW = 'IN_REVIEW',
-  COMPLETED = 'COMPLETED',
-}
-
-registerEnumType(TicketStatus, { name: 'TicketStatus' });
-
 export enum TicketPriority {
   LOW = 'LOW',
   MEDIUM = 'MEDIUM',
@@ -40,8 +31,8 @@ export class KanbanTicket {
   @Field(() => GraphQLJSON, { nullable: true })
   description?: unknown;
 
-  @Field(() => TicketStatus)
-  status: TicketStatus;
+  @Field(() => String)
+  status: string;
 
   @Field(() => TicketPriority)
   priority: TicketPriority;

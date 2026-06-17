@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
@@ -31,6 +32,11 @@ describe('KanbanResolver', () => {
     addAttachment: jest.fn(),
     removeAttachment: jest.fn(),
     toggleWatcher: jest.fn(),
+    findColumnsByProject: jest.fn(),
+    createColumn: jest.fn(),
+    updateColumn: jest.fn(),
+    deleteColumn: jest.fn(),
+    moveColumn: jest.fn(),
   };
 
   let mockPrisma: any;
@@ -44,6 +50,7 @@ describe('KanbanResolver', () => {
       document: { findUnique: jest.fn() },
       fokera: { findUnique: jest.fn() },
       upload: { findUnique: jest.fn() },
+      kanbanColumn: { findUnique: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -108,7 +115,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.findTickets('p1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(tickets);
       expect(service.findTicketsByProject).toHaveBeenCalledWith(
         'p1',
@@ -119,7 +126,9 @@ describe('KanbanResolver', () => {
     it('should throw an error if user does not have access', async () => {
       setupAssertCanAccessProject(false);
       await expect(
-        resolver.findTickets('p1', { user: { id: 'u1' } } as any),
+        resolver.findTickets('p1', {
+          user: { id: 'u1' },
+        } as unknown as UserSession),
       ).rejects.toThrow(GraphQLError);
     });
   });
@@ -132,7 +141,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.findTicket('t1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(ticket);
       expect(service.findTicketById).toHaveBeenCalledWith('t1');
     });
@@ -147,7 +156,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.createKanbanTicket(input, {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(createdTicket);
       expect(service.createTicket).toHaveBeenCalledWith({
         ...input,
@@ -165,7 +174,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.updateKanbanTicket(input, {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(updatedTicket);
       expect(service.updateTicket).toHaveBeenCalledWith(
         't1',
@@ -184,7 +193,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.moveKanbanTicket(input, {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(movedTicket);
       expect(service.moveTicket).toHaveBeenCalledWith(
         't1',
@@ -202,7 +211,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.deleteKanbanTicket('t1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.deleteTicket).toHaveBeenCalledWith('t1');
     });
@@ -217,7 +226,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.addTicketComment(input, {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toEqual(comment);
       expect(service.addComment).toHaveBeenCalledWith(
         't1',
@@ -247,7 +256,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.deleteTicketComment('c1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.deleteComment).toHaveBeenCalledWith('c1');
     });
@@ -260,7 +269,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.linkDocumentToTicket('t1', 'd1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.linkDocument).toHaveBeenCalledWith('t1', 'd1', 'u1');
     });
@@ -273,7 +282,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.unlinkDocumentFromTicket('t1', 'd1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.unlinkDocument).toHaveBeenCalledWith('t1', 'd1', 'u1');
     });
@@ -286,7 +295,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.linkFokeraToTicket('t1', 'f1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.linkFokera).toHaveBeenCalledWith('t1', 'f1', 'u1');
     });
@@ -299,7 +308,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.unlinkFokeraFromTicket('t1', 'f1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.unlinkFokera).toHaveBeenCalledWith('t1', 'f1', 'u1');
     });
@@ -312,7 +321,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.addTicketAttachment('t1', 'a1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.addAttachment).toHaveBeenCalledWith('t1', 'a1', 'u1');
     });
@@ -325,7 +334,7 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.removeTicketAttachment('t1', 'a1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.removeAttachment).toHaveBeenCalledWith('t1', 'a1', 'u1');
     });
@@ -338,9 +347,101 @@ describe('KanbanResolver', () => {
 
       const result = await resolver.toggleTicketWatcher('t1', 'u1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.toggleWatcher).toHaveBeenCalledWith('t1', 'u1');
+    });
+  });
+
+  describe('columns query & mutations', () => {
+    describe('kanbanColumns', () => {
+      it('should return project columns if user has access', async () => {
+        setupAssertCanAccessProject();
+        const cols = [{ id: 'col1', name: 'Todo' }];
+        (service.findColumnsByProject as any).mockResolvedValue(cols);
+
+        const result = await resolver.findColumns('p1', {
+          user: { id: 'u1' },
+        } as unknown as UserSession);
+        expect(result).toEqual(cols);
+        expect(service.findColumnsByProject).toHaveBeenCalledWith('p1');
+      });
+    });
+
+    describe('createKanbanColumn', () => {
+      it('should create a column if user has access', async () => {
+        setupAssertCanAccessProject();
+        const col = { id: 'col1', name: 'Todo', projectId: 'p1' };
+        (service.createColumn as any).mockResolvedValue(col);
+
+        const result = await resolver.createKanbanColumn('Todo', 'p1', {
+          user: { id: 'u1' },
+        } as unknown as UserSession);
+        expect(result).toEqual(col);
+        expect(service.createColumn).toHaveBeenCalledWith('p1', 'Todo');
+      });
+    });
+
+    describe('updateKanbanColumn', () => {
+      it('should update column if user has access', async () => {
+        (prisma.kanbanColumn.findUnique as any).mockResolvedValue({
+          id: 'col1',
+          projectId: 'p1',
+        });
+        setupAssertCanAccessProject();
+        const col = { id: 'col1', name: 'New Name' };
+        (service.updateColumn as any).mockResolvedValue(col);
+
+        const result = await resolver.updateKanbanColumn(
+          'col1',
+          'New Name',
+          null,
+          {
+            user: { id: 'u1' },
+          } as unknown as UserSession,
+        );
+        expect(result).toEqual(col);
+        expect(service.updateColumn).toHaveBeenCalledWith(
+          'col1',
+          'New Name',
+          null,
+        );
+      });
+    });
+
+    describe('deleteKanbanColumn', () => {
+      it('should delete column if user has access', async () => {
+        (prisma.kanbanColumn.findUnique as any).mockResolvedValue({
+          id: 'col1',
+          projectId: 'p1',
+        });
+        setupAssertCanAccessProject();
+        (service.deleteColumn as any).mockResolvedValue(true);
+
+        const result = await resolver.deleteKanbanColumn('col1', {
+          user: { id: 'u1' },
+        } as unknown as UserSession);
+        expect(result).toBe(true);
+        expect(service.deleteColumn).toHaveBeenCalledWith('col1');
+      });
+    });
+
+    describe('moveKanbanColumn', () => {
+      it('should move column if user has access', async () => {
+        (prisma.kanbanColumn.findUnique as any).mockResolvedValue({
+          id: 'col1',
+          projectId: 'p1',
+        });
+        setupAssertCanAccessProject();
+        const col = { id: 'col1', position: 2 };
+        (service.moveColumn as any).mockResolvedValue(col);
+
+        const result = await resolver.moveKanbanColumn('col1', 2, {
+          user: { id: 'u1' },
+        } as unknown as UserSession);
+        expect(result).toEqual(col);
+        expect(service.moveColumn).toHaveBeenCalledWith('col1', 2);
+      });
     });
   });
 });

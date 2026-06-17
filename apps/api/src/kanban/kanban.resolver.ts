@@ -23,6 +23,7 @@ import { CreateTicketInput } from './dto/create-ticket.input.js';
 import { UpdateTicketInput } from './dto/update-ticket.input.js';
 import { MoveTicketInput } from './dto/move-ticket.input.js';
 import { CreateCommentInput } from './dto/create-comment.input.js';
+import { KanbanColumn } from './entities/kanban-column.entity.js';
 
 /**
  * KanbanResolver provides the GraphQL interface for Kanban board operations.
@@ -504,5 +505,88 @@ export class KanbanResolver {
     // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
     const assignees = await this.assigneesLoader.load(ticket.id);
     return assignees.map((a) => a.user);
+  }
+
+  // ── Columns ─────────────────────────────────────────────────────────────
+
+  @UseGuards(CustomAuthGuard)
+  @Query(() => [KanbanColumn], { name: 'kanbanColumns' })
+  async findColumns(
+    @Args('projectId', { type: () => String }) projectId: string,
+    @Session() session: UserSession,
+  ) {
+    await this.assertCanAccessProject(projectId, session.user.id);
+    return this.kanbanService.findColumnsByProject(projectId);
+  }
+
+  @UseGuards(CustomAuthGuard)
+  @Mutation(() => KanbanColumn)
+  async createKanbanColumn(
+    @Args('name', { type: () => String }) name: string,
+    @Args('projectId', { type: () => String }) projectId: string,
+    @Session() session: UserSession,
+  ) {
+    await this.assertCanAccessProject(projectId, session.user.id);
+    return this.kanbanService.createColumn(projectId, name);
+  }
+
+  @UseGuards(CustomAuthGuard)
+  @Mutation(() => KanbanColumn)
+  async updateKanbanColumn(
+    @Args('id', { type: () => ID }) id: string,
+    @Args('name', { type: () => String }) name: string,
+    @Args('color', { type: () => String, nullable: true }) color: string | null,
+    @Session() session: UserSession,
+  ) {
+    const column = await this.prisma.kanbanColumn.findUnique({
+      where: { id },
+      select: { projectId: true },
+    });
+    if (!column) {
+      throw new GraphQLError('Column not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+    await this.assertCanAccessProject(column.projectId, session.user.id);
+    return this.kanbanService.updateColumn(id, name, color);
+  }
+
+  @UseGuards(CustomAuthGuard)
+  @Mutation(() => Boolean)
+  async deleteKanbanColumn(
+    @Args('id', { type: () => ID }) id: string,
+    @Session() session: UserSession,
+  ) {
+    const column = await this.prisma.kanbanColumn.findUnique({
+      where: { id },
+      select: { projectId: true },
+    });
+    if (!column) {
+      throw new GraphQLError('Column not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+    await this.assertCanAccessProject(column.projectId, session.user.id);
+    return this.kanbanService.deleteColumn(id);
+  }
+
+  @UseGuards(CustomAuthGuard)
+  @Mutation(() => KanbanColumn)
+  async moveKanbanColumn(
+    @Args('id', { type: () => ID }) id: string,
+    @Args('position', { type: () => Int }) position: number,
+    @Session() session: UserSession,
+  ) {
+    const column = await this.prisma.kanbanColumn.findUnique({
+      where: { id },
+      select: { projectId: true },
+    });
+    if (!column) {
+      throw new GraphQLError('Column not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+    await this.assertCanAccessProject(column.projectId, session.user.id);
+    return this.kanbanService.moveColumn(id, position);
   }
 }

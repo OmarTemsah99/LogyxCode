@@ -110,3 +110,15 @@ query GetMyFokeras($workspaceId: String!, $projectId: String) {
     updatedAt
   }
 }
+
+query GetKanbanColumns($projectId: String!) {
+  kanbanColumns(projectId: $projectId) {
+    id
+    name
+    color
+    projectId
+    position
+    createdAt
+    updatedAt
+  }
+}

@@ -1,30 +1,50 @@
 'use client';
 
-import React, { useState, memo, useMemo } from 'react';
+import React, { useState, useEffect, memo, useMemo } from 'react';
 import { useDroppable, useDndMonitor } from '@dnd-kit/core';
-import { Plus, Trash2 } from 'lucide-react';
-import { TicketStatus } from '@/src/gql/graphql';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
+  Plus,
+  Trash2,
+  Edit2,
+  Check,
+  X,
+  GripVertical,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
 interface KanbanColumnProps {
-  status: TicketStatus;
+  status: string;
   label: string;
   statusClass: string;
   color?: string;
   count: number;
   ticketIds: string[];
-  onAddTicket: (status: TicketStatus) => void;
-  onClearAll?: (status: TicketStatus) => void;
+  onAddTicket: (status: string) => void;
+  onClearAll?: (status: string) => void;
+  onRenameColumn?: (columnId: string, newName: string, color?: string) => void;
+  onDeleteColumn?: (columnId: string) => void;
   children: React.ReactNode;
 }
+
+const COLUMN_COLORS = [
+  '#94a3b8', // Slate
+  '#3b82f6', // Blue
+  '#a855f7', // Purple
+  '#ec4899', // Pink
+  '#22c55e', // Green
+  '#f59e0b', // Orange
+  '#ef4444', // Red
+];
 
 export const KanbanColumn = memo(
   ({
@@ -36,22 +56,42 @@ export const KanbanColumn = memo(
     ticketIds,
     onAddTicket,
     onClearAll,
+    onRenameColumn,
+    onDeleteColumn,
     children,
   }: KanbanColumnProps) => {
     const { setNodeRef, isOver } = useDroppable({ id: status });
+    const [isEditingName, setIsEditingName] = useState(false);
+    const [editedName, setEditedName] = useState(label);
+    const [selectedColor, setSelectedColor] = useState(color || '#94a3b8');
 
-    /**
-     * isOver from useDroppable is only true when the pointer is directly over
-     * the droppable node — NOT when it's over a sortable child card, because the
-     * card's own droppable consumes the event first.
-     *
-     * Fix: useDndMonitor watches every onDragMove event globally and checks
-     * whether the current "over" id is either this column or any of its child
-     * ticket ids, giving us accurate hover detection regardless of what the
-     * pointer is physically over inside the column.
-     */
+    useEffect(() => {
+      if (color) {
+        setSelectedColor(color);
+      }
+    }, [color]);
+
+    const {
+      attributes,
+      listeners,
+      setNodeRef: setSortableRef,
+      transform,
+      transition,
+      isDragging,
+    } = useSortable({
+      id: status,
+      data: {
+        type: 'column',
+        columnId: status,
+      },
+    });
+
+    const style = {
+      transform: CSS.Transform.toString(transform),
+      transition,
+    };
+
     const [isDragOver, setIsDragOver] = useState(false);
-    // PERF: Replaced O(N) array includes with O(1) Set has for faster filtering during drag and drop
     const ticketIdsSet = useMemo(() => new Set(ticketIds), [ticketIds]);
 
     useDndMonitor({
@@ -61,9 +101,7 @@ export const KanbanColumn = memo(
           return;
         }
         const overId = over.id as string;
-        setIsDragOver(
-          overId === (status as string) || ticketIdsSet.has(overId),
-        );
+        setIsDragOver(overId === status || ticketIdsSet.has(overId));
       },
       onDragEnd() {
         setIsDragOver(false);
@@ -75,56 +113,191 @@ export const KanbanColumn = memo(
 
     const active = isOver || isDragOver;
 
+    const handleSaveRename = () => {
+      const trimmed = editedName.trim();
+      if (trimmed && onRenameColumn) {
+        onRenameColumn(status, trimmed, selectedColor);
+      }
+      setIsEditingName(false);
+    };
+
+    const handleCancelRename = () => {
+      setEditedName(label);
+      setSelectedColor(color || '#94a3b8');
+      setIsEditingName(false);
+    };
+
+    const startRename = () => {
+      setEditedName(label);
+      setSelectedColor(color || '#94a3b8');
+      setIsEditingName(true);
+    };
+
+    // Render title/rename input
+    const renderHeaderTitle = () => {
+      if (isEditingName) {
+        return (
+          <div className="flex flex-col gap-2 min-w-0 flex-1 mr-2">
+            <div className="flex items-center gap-1">
+              <Input
+                value={editedName}
+                onChange={(e) => setEditedName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSaveRename();
+                  if (e.key === 'Escape') handleCancelRename();
+                }}
+                className="h-7 text-xs px-1.5 py-0 flex-1 font-semibold"
+                autoFocus
+              />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-7 w-7 text-green-500 hover:text-green-600 shrink-0"
+                onClick={handleSaveRename}
+              >
+                <Check className="size-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
+                onClick={handleCancelRename}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+            <div className="flex items-center gap-1.5 px-0.5">
+              {COLUMN_COLORS.map((colHex) => (
+                <button
+                  key={colHex}
+                  type="button"
+                  className={cn(
+                    'size-4 rounded-full border border-black/10 dark:border-white/10 transition-all hover:scale-110 cursor-pointer',
+                    selectedColor === colHex && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+                  )}
+                  style={{ backgroundColor: colHex }}
+                  onClick={() => setSelectedColor(colHex)}
+                  title="Select color"
+                />
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div
+          className="flex items-center gap-2 min-w-0 flex-1 group/title cursor-pointer"
+          onDoubleClick={startRename}
+        >
+          <span
+            className={cn(
+              'kanban-status-dot size-2 rounded-full shrink-0',
+              statusClass,
+            )}
+            style={{ backgroundColor: color }}
+          />
+          <span className="truncate text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            {label}
+          </span>
+          <Badge
+            variant="secondary"
+            className="px-1.5 py-0 h-5 min-w-5 justify-center rounded-full text-[10px] font-bold shrink-0"
+          >
+            {count}
+          </Badge>
+          {onRenameColumn && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="size-5 p-0 rounded opacity-0 group-hover/title:opacity-100 transition-opacity text-muted-foreground shrink-0"
+              onClick={(e) => {
+                e.stopPropagation();
+                startRename();
+              }}
+              title="Rename column"
+            >
+              <Edit2 className="size-2.5" />
+            </Button>
+          )}
+        </div>
+      );
+    };
+
     return (
       <div
+        ref={setSortableRef}
+        style={style}
         className={cn(
-          'kanban-column flex flex-col',
+          'kanban-column flex flex-col shrink-0 flex-1 min-w-[200px]',
           active && 'column-has-drag-over shadow-xl',
+          isDragging && 'opacity-40 border-dashed border-primary/40'
         )}
       >
         <div className="kanban-column-blob" />
 
         <div className="kanban-column-header flex items-center justify-between p-4 border-b border-border/10">
-          <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            <span
-              className={cn(
-                'kanban-status-dot size-2 rounded-full',
-                statusClass,
-              )}
-              style={{ backgroundColor: color }}
-            />
-            {label}
-            <Badge
-              variant="secondary"
-              className="px-1.5 py-0 h-5 min-w-5 justify-center rounded-full text-[10px] font-bold"
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <button
+              type="button"
+              className="cursor-grab active:cursor-grabbing p-1 text-muted-foreground/30 hover:text-muted-foreground hover:bg-muted/50 rounded shrink-0 transition-colors"
+              {...attributes}
+              {...listeners}
+              title="Drag column"
             >
-              {count}
-            </Badge>
-          </h3>
-          <div className="flex items-center gap-1">
-            {status === TicketStatus.Completed && count > 0 && onClearAll && (
+              <GripVertical className="size-3.5" />
+            </button>
+            {renderHeaderTitle()}
+          </div>
 
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-7 p-0 rounded-md text-muted-foreground hover:text-destructive transition-colors"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onClearAll(status);
-                      }}
-                      aria-label="Clear all completed"
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p className="text-[10px]">Clear all completed</p>
-                  </TooltipContent>
-                </Tooltip>
-
+          <div className="flex items-center gap-0.5">
+            {/* Clear completed tickets (Only if name is "Completed" case-insensitive) */}
+            {label.toLowerCase() === 'completed' && count > 0 && onClearAll && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 p-0 rounded-md text-muted-foreground hover:text-destructive transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onClearAll(status);
+                    }}
+                    aria-label="Clear all completed"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-[10px]">Clear all completed</p>
+                </TooltipContent>
+              </Tooltip>
             )}
+
+            {/* Delete Column */}
+            {onDeleteColumn && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 p-0 rounded-md text-muted-foreground hover:text-destructive transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteColumn(status);
+                    }}
+                    aria-label="Delete column"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-[10px]">Delete column</p>
+                </TooltipContent>
+              </Tooltip>
+            )}
+
+            {/* Add Ticket */}
             <Button
               variant="ghost"
               size="icon-sm"

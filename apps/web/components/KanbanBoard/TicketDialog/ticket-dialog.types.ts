@@ -1,4 +1,4 @@
-import { TicketPriority, TicketStatus } from '@/src/gql/graphql';
+import { TicketPriority } from '@/src/gql/graphql';
 import type { TicketDialogValues } from './ticket-dialog.schema';
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -37,32 +37,6 @@ export const PRIORITY_OPTIONS: OptionType[] = [
 ];
 
 /**
- * Standard status options for tickets.
- */
-export const STATUS_OPTIONS = [
-  {
-    label: 'Todo',
-    value: TicketStatus.Todo,
-    color: getStatusColor(TicketStatus.Todo),
-  },
-  {
-    label: 'In Progress',
-    value: TicketStatus.InProgress,
-    color: getStatusColor(TicketStatus.InProgress),
-  },
-  {
-    label: 'In Review',
-    value: TicketStatus.InReview,
-    color: getStatusColor(TicketStatus.InReview),
-  },
-  {
-    label: 'Completed',
-    value: TicketStatus.Completed,
-    color: getStatusColor(TicketStatus.Completed),
-  },
-];
-
-/**
  * Props for the TicketDialog component.
  * Form state is managed internally via react-hook-form using ticketDialogSchema.
  */
@@ -74,7 +48,9 @@ export interface TicketDialogProps {
   /** Current project ID context. */
   projectId: string;
   /** Default status when creating a new ticket. */
-  defaultStatus?: TicketStatus;
+  defaultStatus?: string;
+  /** Available project columns. */
+  columns: Array<{ id: string; name: string }>;
   /** Callback to close the dialog. */
   onClose: () => void;
   /** Callback fired after a successful save. */
@@ -85,7 +61,10 @@ export interface TicketDialogProps {
   ) => Promise<void>;
   /** Mutation handler for updating a ticket. */
   onUpdate: (
-    data: Omit<TicketDialogValues, 'dueDate'> & { dueDate?: Date | null; id: string },
+    data: Omit<TicketDialogValues, 'dueDate'> & {
+      dueDate?: Date | null;
+      id: string;
+    },
   ) => Promise<void>;
 }
 
@@ -113,19 +92,24 @@ export function getPriorityColor(priority: TicketPriority | string): string {
 /**
  * Returns the hex color for a given status.
  */
-export function getStatusColor(status: TicketStatus | string): string {
-  switch (status) {
-    case TicketStatus.Todo:
-      return '#94a3b8';
-    case TicketStatus.InProgress:
-      return '#3b82f6';
-    case TicketStatus.InReview:
-      return '#a855f7';
-    case TicketStatus.Completed:
-      return '#10b981';
-    default:
-      return '#94a3b8';
-  }
+export function getStatusColor(statusName: string): string {
+  const name = statusName.toLowerCase();
+  if (name.includes('todo') || name.includes('backlog')) return '#94a3b8';
+  if (
+    name.includes('progress') ||
+    name.includes('active') ||
+    name.includes('work')
+  )
+    return '#3b82f6';
+  if (name.includes('review') || name.includes('qa') || name.includes('test'))
+    return '#a855f7';
+  if (
+    name.includes('completed') ||
+    name.includes('done') ||
+    name.includes('finish')
+  )
+    return '#10b981';
+  return '#6366f1';
 }
 
 export function isImageMime(mime: string) {

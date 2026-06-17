@@ -64,6 +64,9 @@ describe('KanbanService', () => {
 
   describe('createTicket', () => {
     it('should calculate position and create a ticket', async () => {
+      (prisma.kanbanColumn.findMany as any).mockResolvedValue([
+        { id: 'col_todo', name: 'Todo' },
+      ]);
       (prisma.kanbanTicket.aggregate as any).mockResolvedValue({
         _max: { position: 5 },
       });
@@ -88,7 +91,7 @@ describe('KanbanService', () => {
       expect(prisma.kanbanTicket.aggregate).toHaveBeenCalled();
       expect(prisma.kanbanTicket.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ position: 6 }),
+          data: expect.objectContaining({ position: 6, status: 'col_todo' }),
         }),
       );
     });
@@ -129,18 +132,22 @@ describe('KanbanService', () => {
     it('should update position and status', async () => {
       const ticket = {
         id: 't1',
-        status: 'IN_PROGRESS',
+        status: 'col_inp',
         assignees: [],
         watchers: [],
       };
+      (prisma.kanbanColumn.findUnique as any).mockResolvedValue({
+        id: 'col_inp',
+        name: 'In Progress',
+      });
       (prisma.kanbanTicket.update as any).mockResolvedValue(ticket);
       (prisma.kanbanTicket.findUnique as any).mockResolvedValue(ticket);
 
-      const result = await service.moveTicket('t1', 'IN_PROGRESS', 2, 'u1');
+      const result = await service.moveTicket('t1', 'col_inp', 2, 'u1');
       expect(result).toEqual(ticket);
       expect(prisma.kanbanTicket.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { status: 'IN_PROGRESS', position: 2, completedAt: null },
+          data: { status: 'col_inp', position: 2, completedAt: null },
         }),
       );
     });
@@ -284,6 +291,87 @@ describe('KanbanService', () => {
       expect(res).toBe(false);
       expect(prisma.ticketWatcher.delete).toHaveBeenCalledWith({
         where: { id: 'w1' },
+      });
+    });
+  });
+
+  describe('columns CRUD', () => {
+    describe('findColumnsByProject', () => {
+      it('should return existing columns if they exist', async () => {
+        const cols = [{ id: 'col1', name: 'Custom' }];
+        (prisma.kanbanColumn.findMany as any).mockResolvedValue(cols);
+
+        const res = await service.findColumnsByProject('p1');
+        expect(res).toEqual(cols);
+        expect(prisma.kanbanColumn.findMany).toHaveBeenCalledWith({
+          where: { projectId: 'p1' },
+          orderBy: { position: 'asc' },
+        });
+      });
+
+      it('should initialize 4 default columns if none exist', async () => {
+        (prisma.kanbanColumn.findMany as any)
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            { id: 'col_todo_p1', name: 'Todo', projectId: 'p1', position: 0 },
+            {
+              id: 'col_inp_p1',
+              name: 'In Progress',
+              projectId: 'p1',
+              position: 1,
+            },
+            {
+              id: 'col_rev_p1',
+              name: 'In Review',
+              projectId: 'p1',
+              position: 2,
+            },
+            {
+              id: 'col_cmp_p1',
+              name: 'Completed',
+              projectId: 'p1',
+              position: 3,
+            },
+          ]);
+
+        (prisma.$transaction as any).mockResolvedValue([]);
+
+        const res = await service.findColumnsByProject('p1');
+        expect(res.length).toBe(4);
+        expect(res[0].name).toBe('Todo');
+        expect(prisma.kanbanColumn.create).toHaveBeenCalledTimes(4);
+      });
+    });
+
+    describe('deleteColumn', () => {
+      it('should delete columns successfully', async () => {
+        (prisma.kanbanColumn.delete as any).mockResolvedValue({
+          id: 'col1',
+        });
+
+        const res = await service.deleteColumn('col1');
+        expect(res).toBe(true);
+        expect(prisma.kanbanColumn.delete).toHaveBeenCalledWith({
+          where: { id: 'col1' },
+        });
+      });
+    });
+
+    describe('updateColumn', () => {
+      it('should update columns name and color successfully', async () => {
+        (prisma.kanbanColumn.update as any).mockResolvedValue({
+          id: 'col1',
+          name: 'New Name',
+          color: '#3b82f6',
+        });
+
+        const res = await service.updateColumn('col1', 'New Name', '#3b82f6');
+        expect(res.name).toBe('New Name');
+        expect(res.color).toBe('#3b82f6');
+        expect(prisma.kanbanColumn.update).toHaveBeenCalledWith({
+          where: { id: 'col1' },
+          data: { name: 'New Name', color: '#3b82f6' },
+        });
       });
     });
   });

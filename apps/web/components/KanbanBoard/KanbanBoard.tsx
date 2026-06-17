@@ -15,6 +15,7 @@ import {
 import {
   SortableContext,
   verticalListSortingStrategy,
+  horizontalListSortingStrategy,
   arrayMove,
 } from '@dnd-kit/sortable';
 import { useQuery, useMutation } from '@apollo/client/react';
@@ -28,13 +29,27 @@ import {
   ClearCompletedTicketsDocument,
   GetProjectDocument,
   GetWorkspaceMembersDocument,
-  TicketStatus,
+  GetKanbanColumnsDocument,
+  CreateKanbanColumnDocument,
+  UpdateKanbanColumnDocument,
+  DeleteKanbanColumnDocument,
+  MoveKanbanColumnDocument,
   TicketPriority,
   GetKanbanTicketsQuery,
+  GetKanbanColumnsQuery,
   MoveKanbanTicketMutation,
 } from '@/src/gql/graphql';
-import { Kanban, Users, X, Check, FilterX } from 'lucide-react';
+import {
+  Kanban,
+  Users,
+  X,
+  Check,
+  FilterX,
+  Plus,
+  GripVertical,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import './KanbanBoard.css';
 import { KanbanColumn } from './KanbanColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
@@ -46,6 +61,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import {
   Command,
   CommandEmpty,
@@ -75,42 +95,13 @@ import { KanbanSkeleton } from './KanbanSkeleton';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
-interface ColumnConfig {
-  id: TicketStatus;
-  label: string;
-  statusClass: string;
-}
-
-const COLUMNS: ColumnConfig[] = [
-  {
-    id: TicketStatus.Todo,
-    label: 'Todo',
-    statusClass: 'status-todo',
-  },
-  {
-    id: TicketStatus.InProgress,
-    label: 'In Progress',
-    statusClass: 'status-in-progress',
-  },
-  {
-    id: TicketStatus.InReview,
-    label: 'In Review',
-    statusClass: 'status-in-review',
-  },
-  {
-    id: TicketStatus.Completed,
-    label: 'Completed',
-    statusClass: 'status-completed',
-  },
-];
-
 type Ticket = GetKanbanTicketsQuery['kanbanTickets'][number];
 
 interface DialogState {
   open: boolean;
   /** undefined = create mode */
   ticketId?: string;
-  defaultStatus: TicketStatus;
+  defaultStatus: string;
 }
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -127,7 +118,16 @@ export const KanbanBoard = ({
     skip: !projectId,
   });
 
-  const errorType = useQueryErrorType(error);
+  const {
+    data: columnsData,
+    loading: columnsLoading,
+    error: columnsError,
+  } = useQuery(GetKanbanColumnsDocument, {
+    variables: { projectId },
+    skip: !projectId,
+  });
+
+  const errorType = useQueryErrorType(error || columnsError);
 
   const { data: sessionData } = useSession();
   const { data: projectData } = useQuery(GetProjectDocument, {
@@ -140,8 +140,22 @@ export const KanbanBoard = ({
     skip: !workspaceId,
   });
 
+  const [localColumns, setLocalColumns] = useState<
+    GetKanbanColumnsQuery['kanbanColumns']
+  >([]);
+
+  useEffect(() => {
+    if (columnsData?.kanbanColumns) {
+      const sorted = [...columnsData.kanbanColumns].sort(
+        (a, b) => a.position - b.position,
+      );
+      setLocalColumns(sorted);
+    }
+  }, [columnsData?.kanbanColumns]);
+
+  const columns = localColumns;
+
   const [createTicket] = useMutation(CreateKanbanTicketDocument, {
-    // refetchQueries,
     update: (cache, { data: mutationData }) => {
       const newTicket = mutationData?.createKanbanTicket;
       if (!newTicket) return;
@@ -169,7 +183,7 @@ export const KanbanBoard = ({
         id: `temp-${Date.now()}`,
         title: vars.input.title,
         description: vars.input.description || null,
-        status: TicketStatus.Todo,
+        status: vars.input.status || columns[0]?.id || '',
         priority: vars.input.priority || TicketPriority.Medium,
         position: 0,
         projectId: vars.input.projectId,
@@ -206,7 +220,7 @@ export const KanbanBoard = ({
           __typename: 'KanbanTicket' as const,
           id: ticket.id,
           title: ticket.title,
-          status: vars.input.status as TicketStatus,
+          status: vars.input.status,
           priority: ticket.priority,
           position: vars.input.position,
           assigneeIds: ticket.assigneeIds,
@@ -253,7 +267,7 @@ export const KanbanBoard = ({
               ? vars.input.description
               : ((ticket as unknown as { description?: unknown }).description ??
                 null),
-          status: (vars.input.status as TicketStatus) ?? ticket.status,
+          status: vars.input.status ?? ticket.status,
           priority: (vars.input.priority as TicketPriority) ?? ticket.priority,
           dueDate: vars.input.dueDate
             ? new Date(vars.input.dueDate)
@@ -302,6 +316,11 @@ export const KanbanBoard = ({
       const success = mutationData?.clearCompletedTickets;
       if (!success) return;
 
+      const completedColumns = columns.filter(
+        (col) => col.name.toLowerCase() === 'completed',
+      );
+      const completedColumnIds = new Set(completedColumns.map((col) => col.id));
+
       const existingData = cache.readQuery<GetKanbanTicketsQuery>({
         query: GetKanbanTicketsDocument,
         variables: { projectId },
@@ -314,13 +333,43 @@ export const KanbanBoard = ({
           data: {
             ...existingData,
             kanbanTickets: existingData.kanbanTickets.filter(
-              (t) => t.status !== TicketStatus.Completed,
+              (t) => !completedColumnIds.has(t.status),
             ),
           },
         });
       }
     },
     onCompleted: () => toast.success('Cleared all completed tickets'),
+  });
+
+  // ── Columns Mutations ──────────────────────────────────────────────────
+
+  const [createColumn] = useMutation(CreateKanbanColumnDocument, {
+    refetchQueries: [
+      { query: GetKanbanColumnsDocument, variables: { projectId } },
+    ],
+    onCompleted: () => toast.success('Column created'),
+  });
+
+  const [updateColumn] = useMutation(UpdateKanbanColumnDocument, {
+    refetchQueries: [
+      { query: GetKanbanColumnsDocument, variables: { projectId } },
+    ],
+    onCompleted: () => toast.success('Column renamed'),
+  });
+
+  const [deleteColumn] = useMutation(DeleteKanbanColumnDocument, {
+    refetchQueries: [
+      { query: GetKanbanColumnsDocument, variables: { projectId } },
+      { query: GetKanbanTicketsDocument, variables: { projectId } },
+    ],
+    onCompleted: () => toast.success('Column deleted'),
+  });
+
+  const [moveColumn] = useMutation(MoveKanbanColumnDocument, {
+    refetchQueries: [
+      { query: GetKanbanColumnsDocument, variables: { projectId } },
+    ],
   });
 
   // ── State ──────────────────────────────────────────────────────────────
@@ -330,21 +379,33 @@ export const KanbanBoard = ({
   const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
   const [dialogState, setDialogState] = useState<DialogState>({
     open: false,
-    defaultStatus: TicketStatus.Todo,
+    defaultStatus: '',
   });
   const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
+
+  const [isCreatingColumn, setIsCreatingColumn] = useState(false);
+  const [newColumnName, setNewColumnName] = useState('');
 
   // ── Sync local state ───────────────────────────────────────────────────
 
   useEffect(() => {
     if (data?.kanbanTickets) {
-      // Sort initially by position
       const sorted = [...data.kanbanTickets].sort(
         (a, b) => a.position - b.position,
       );
       setLocalTickets(sorted);
     }
   }, [data?.kanbanTickets]);
+
+  // Set default status when columns load
+  useEffect(() => {
+    if (columns.length > 0 && !dialogState.defaultStatus) {
+      setDialogState((prev) => ({
+        ...prev,
+        defaultStatus: columns[0]?.id || '',
+      }));
+    }
+  }, [columns, dialogState.defaultStatus]);
 
   // ── Derived data ────────────────────────────────────────────────────────
 
@@ -373,15 +434,10 @@ export const KanbanBoard = ({
       });
   }, [localTickets, membersData?.workspaceMembers]);
 
-  const selectedMembers = useMemo(
-    () => {
-      const selectedSet = new Set(selectedAssigneeIds);
-      return filterableMembers.filter((member) =>
-        selectedSet.has(member.userId),
-      );
-    },
-    [filterableMembers, selectedAssigneeIds],
-  );
+  const selectedMembers = useMemo(() => {
+    const selectedSet = new Set(selectedAssigneeIds);
+    return filterableMembers.filter((member) => selectedSet.has(member.userId));
+  }, [filterableMembers, selectedAssigneeIds]);
 
   const visibleTickets = useMemo(() => {
     if (selectedAssigneeIds.length === 0) return localTickets;
@@ -393,32 +449,43 @@ export const KanbanBoard = ({
   }, [localTickets, selectedAssigneeIds]);
 
   const ticketsByStatus = useMemo(() => {
-    const grouped: Record<TicketStatus, Ticket[]> = {
-      [TicketStatus.Todo]: [],
-      [TicketStatus.InProgress]: [],
-      [TicketStatus.InReview]: [],
-      [TicketStatus.Completed]: [],
-    };
+    const grouped: Record<string, Ticket[]> = {};
+    for (const col of columns) {
+      grouped[col.id] = [];
+    }
 
     for (const ticket of visibleTickets) {
-      const s = ticket.status as TicketStatus;
-      if (grouped[s]) grouped[s].push(ticket);
+      const s = ticket.status;
+      if (grouped[s]) {
+        grouped[s]!.push(ticket);
+      } else if (columns[0]) {
+        // Fallback
+        const fallbackColId = columns[0].id;
+        if (!grouped[fallbackColId]) {
+          grouped[fallbackColId] = [];
+        }
+        grouped[fallbackColId]!.push(ticket);
+      }
     }
 
     return grouped;
-  }, [visibleTickets]);
+  }, [visibleTickets, columns]);
 
   const isFilterActive = selectedAssigneeIds.length > 0;
 
-  // PERF: Replaced O(N) array includes with O(1) Set has for faster filtering
   const selectedAssigneesSet = useMemo(
     () => new Set(selectedAssigneeIds),
-    [selectedAssigneeIds]
+    [selectedAssigneeIds],
   );
 
   const activeTicket = useMemo(
     () => localTickets.find((t: Ticket) => t.id === activeId),
     [localTickets, activeId],
+  );
+
+  const activeColumn = useMemo(
+    () => localColumns.find((c) => c.id === activeId),
+    [localColumns, activeId],
   );
 
   // ── DnD ─────────────────────────────────────────────────────────────────
@@ -446,14 +513,26 @@ export const KanbanBoard = ({
 
       if (activeId === overId) return;
 
+      const type = active.data.current?.type as 'ticket' | 'column' | undefined;
+
+      if (type === 'column') {
+        setLocalColumns((prev) => {
+          const oldIndex = prev.findIndex((c) => c.id === activeId);
+          const newIndex = prev.findIndex((c) => c.id === overId);
+          if (oldIndex !== -1 && newIndex !== -1) {
+            return arrayMove(prev, oldIndex, newIndex);
+          }
+          return prev;
+        });
+        return;
+      }
+
       const activeTicket = localTickets.find((t) => t.id === activeId);
       const overTicket = localTickets.find((t) => t.id === overId);
 
       if (!activeTicket) return;
 
-      const isOverAStatus = Object.values(TicketStatus).includes(
-        overId as TicketStatus,
-      );
+      const isOverAStatus = columns.some((c) => c.id === overId);
 
       setLocalTickets((prev) => {
         const activeIndex = prev.findIndex((t) => t.id === activeId);
@@ -474,12 +553,10 @@ export const KanbanBoard = ({
         }
 
         if (isOverAStatus) {
-          const overStatus = overId as TicketStatus;
+          const overStatus = overId as string;
           if (activeTicket.status !== overStatus) {
             const newTickets = [...prev];
             newTickets[activeIndex] = { ...activeTicket, status: overStatus };
-            // When moving to an empty column, it just stays at the end of the list
-            // but changing status is enough for ticketsByStatus to catch it.
             return newTickets;
           }
         }
@@ -487,7 +564,7 @@ export const KanbanBoard = ({
         return prev;
       });
     },
-    [isFilterActive, localTickets],
+    [isFilterActive, localTickets, columns],
   );
 
   const handleDragEnd = useCallback(
@@ -500,12 +577,45 @@ export const KanbanBoard = ({
       const { active, over } = event;
       if (!over) return;
 
+      const type = active.data.current?.type as 'ticket' | 'column' | undefined;
+
+      if (type === 'column') {
+        const activeColumnId = active.id as string;
+        const colIndex = localColumns.findIndex((c) => c.id === activeColumnId);
+        if (colIndex !== -1) {
+          const targetPosition = colIndex;
+
+          const initialColumn = columnsData?.kanbanColumns.find(
+            (c) => c.id === activeColumnId,
+          );
+          if (initialColumn?.position === targetPosition) {
+            return;
+          }
+
+          try {
+            await moveColumn({
+              variables: { id: activeColumnId, position: targetPosition },
+            });
+          } catch (err) {
+            console.error('Failed to move column:', err);
+            toast.error('Failed to move column');
+            if (columnsData?.kanbanColumns) {
+              const sorted = [...columnsData.kanbanColumns].sort(
+                (a, b) => a.position - b.position,
+              );
+              setLocalColumns(sorted);
+            }
+          }
+        }
+        return;
+      }
+
       const ticketId = active.id as string;
 
       const finalTicket = localTickets.find((t) => t.id === ticketId);
       if (!finalTicket) return;
 
-      const targetStatus = finalTicket.status as TicketStatus;
+      const targetStatus = finalTicket.status;
       const statusTickets = localTickets.filter(
         (t) => t.status === targetStatus,
       );
@@ -538,18 +648,93 @@ export const KanbanBoard = ({
         if (data?.kanbanTickets) setLocalTickets(data.kanbanTickets);
       }
     },
-    [isFilterActive, localTickets, data?.kanbanTickets, moveTicket],
+    [
+      isFilterActive,
+      localTickets,
+      localColumns,
+      columnsData?.kanbanColumns,
+      data?.kanbanTickets,
+      moveTicket,
+      moveColumn,
+    ],
+  );
+
+  // ── Columns operations handlers ──────────────────────────────────────
+
+  const handleCreateColumn = async () => {
+    const name = newColumnName.trim();
+    if (!name) return;
+    try {
+      await createColumn({ variables: { name, projectId } });
+      setNewColumnName('');
+      setIsCreatingColumn(false);
+    } catch {
+      toast.error('Failed to create column');
+    }
+  };
+
+  const handleRenameColumn = useCallback(
+    async (columnId: string, newName: string, color?: string) => {
+      try {
+        await updateColumn({
+          variables: { id: columnId, name: newName, color },
+        });
+      } catch {
+        toast.error('Failed to rename column');
+      }
+    },
+    [updateColumn],
+  );
+
+  const handleDeleteColumn = useCallback(
+    async (columnId: string) => {
+      const ticketCount = ticketsByStatus[columnId]?.length || 0;
+      const columnName =
+        columns.find((c) => c.id === columnId)?.name || 'this column';
+
+      if (ticketCount > 0) {
+        if (
+          !confirm(
+            `The column "${columnName}" contains ${ticketCount} ticket(s). Deleting it will permanently delete all tickets inside. Are you sure?`,
+          )
+        ) {
+          return;
+        }
+      } else {
+        if (
+          !confirm(
+            `Are you sure you want to delete the column "${columnName}"?`,
+          )
+        ) {
+          return;
+        }
+      }
+
+      try {
+        await deleteColumn({ variables: { id: columnId } });
+      } catch {
+        toast.error('Failed to delete column');
+      }
+    },
+    [deleteColumn, ticketsByStatus, columns],
   );
 
   // ── Dialog handlers ──────────────────────────────────────────────────────
 
-  const openCreate = useCallback((status: TicketStatus) => {
+  const openCreate = useCallback((status: string) => {
     setDialogState({ open: true, ticketId: undefined, defaultStatus: status });
   }, []);
 
-  const openView = useCallback((ticketId: string) => {
-    setDialogState({ open: true, ticketId, defaultStatus: TicketStatus.Todo });
-  }, []);
+  const openView = useCallback(
+    (ticketId: string) => {
+      setDialogState({
+        open: true,
+        ticketId,
+        defaultStatus: columns[0]?.id || '',
+      });
+    },
+    [columns],
+  );
 
   const closeDialog = useCallback(() => {
     setDialogState((prev) => ({ ...prev, open: false }));
@@ -562,6 +747,7 @@ export const KanbanBoard = ({
       priority?: TicketPriority;
       assigneeIds?: string[];
       dueDate?: Date | null;
+      status?: string;
     }) => {
       await createTicket({
         variables: {
@@ -572,11 +758,16 @@ export const KanbanBoard = ({
             priority: formData.priority,
             assigneeIds: formData.assigneeIds,
             dueDate: formData.dueDate,
+            status:
+              formData.status ||
+              dialogState.defaultStatus ||
+              columns[0]?.id ||
+              '',
           },
         },
       });
     },
-    [createTicket, projectId],
+    [createTicket, projectId, dialogState.defaultStatus, columns],
   );
 
   const handleUpdate = useCallback(
@@ -587,7 +778,7 @@ export const KanbanBoard = ({
       priority?: TicketPriority;
       assigneeIds?: string[];
       dueDate?: Date | null;
-      status?: TicketStatus;
+      status?: string;
     }) => {
       await updateTicket({
         variables: {
@@ -647,7 +838,7 @@ export const KanbanBoard = ({
 
   // ── Loading ──────────────────────────────────────────────────────────────
 
-  if (loading) return <KanbanSkeleton />;
+  if (loading || columnsLoading) return <KanbanSkeleton />;
   if (errorType === 'unauthorized') return <AccessDenied section="Kanban" />;
   if (errorType) return <ErrorFallback section="Kanban" onRetry={refetch} />;
 
@@ -686,9 +877,7 @@ export const KanbanBoard = ({
                 <CommandEmpty>No assigned members found.</CommandEmpty>
                 <CommandGroup>
                   {filterableMembers.map((member) => {
-                    const isSelected = selectedAssigneesSet.has(
-                      member.userId,
-                    );
+                    const isSelected = selectedAssigneesSet.has(member.userId);
                     const label =
                       member.user?.name?.trim() || member.email || 'Unknown';
                     const initials = label
@@ -796,55 +985,124 @@ export const KanbanBoard = ({
           onDragEnd={handleDragEnd}
         >
           <div className="kanban-board h-full">
-            {COLUMNS.map((col) => {
-              const columnTickets = ticketsByStatus[col.id] || [];
-              return (
-                <KanbanColumn
-                  key={col.id}
-                  status={col.id}
-                  label={col.label}
-                  statusClass={col.statusClass}
-                  color={getStatusColor(col.id)}
-                  count={columnTickets.length}
-                  ticketIds={columnTickets.map((t: Ticket) => t.id)}
-                  onAddTicket={openCreate}
-                  onClearAll={
-                    col.id === TicketStatus.Completed
-                      ? handleClearCompleted
-                      : undefined
-                  }
-                >
-                  <SortableContext
-                    items={columnTickets.map((t: Ticket) => t.id)}
-                    strategy={verticalListSortingStrategy}
+            <SortableContext
+              items={columns.map((col) => col.id)}
+              strategy={horizontalListSortingStrategy}
+            >
+              {columns.map((col) => {
+                const columnTickets = ticketsByStatus[col.id] || [];
+                const statusClass = `status-${col.name.toLowerCase().replace(/\s+/g, '-')}`;
+
+                return (
+                  <KanbanColumn
+                    key={col.id}
+                    status={col.id}
+                    label={col.name}
+                    statusClass={statusClass}
+                    color={col.color || getStatusColor(col.name)}
+                    count={columnTickets.length}
+                    ticketIds={columnTickets.map((t: Ticket) => t.id)}
+                    onAddTicket={openCreate}
+                    onClearAll={handleClearCompleted}
+                    onRenameColumn={handleRenameColumn}
+                    onDeleteColumn={handleDeleteColumn}
                   >
-                    {columnTickets.length === 0 && (
-                      <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground/50">
-                        <p className="text-[11px] font-medium italic">
-                          No tickets yet
-                        </p>
-                      </div>
-                    )}
-                    {columnTickets.map((ticket: Ticket) => (
-                      <KanbanTicketCard
-                        key={ticket.id}
-                        ticket={ticket}
-                        dragDisabled={isFilterActive}
-                        onClick={openView}
-                        onEdit={openView}
-                        onDelete={handleDeleteTicket}
-                      />
-                    ))}
-                  </SortableContext>
-                </KanbanColumn>
-              );
-            })}
+                    <SortableContext
+                      items={columnTickets.map((t: Ticket) => t.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      {columnTickets.length === 0 && (
+                        <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground/50">
+                          <p className="text-[11px] font-medium italic">
+                            No tickets yet
+                          </p>
+                        </div>
+                      )}
+                      {columnTickets.map((ticket: Ticket) => (
+                        <KanbanTicketCard
+                          key={ticket.id}
+                          ticket={ticket}
+                          dragDisabled={isFilterActive}
+                          onClick={openView}
+                          onEdit={openView}
+                          onDelete={handleDeleteTicket}
+                        />
+                      ))}
+                    </SortableContext>
+                  </KanbanColumn>
+                );
+              })}
+            </SortableContext>
+
+            {/* Add Column Sleek Button */}
+            <div className="shrink-0 flex items-start pt-3 pl-1 relative z-10">
+              {isCreatingColumn ? (
+                <div className="flex flex-col p-3 w-[200px] bg-background/60 backdrop-blur-md border border-dashed border-primary/20 rounded-lg shadow-xl">
+                  <Input
+                    placeholder="Column name..."
+                    value={newColumnName}
+                    onChange={(e) => setNewColumnName(e.target.value)}
+                    className="mb-2 h-8 text-xs font-medium"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleCreateColumn();
+                      if (e.key === 'Escape') setIsCreatingColumn(false);
+                    }}
+                    autoFocus
+                  />
+                  <div className="flex gap-2 justify-end">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-[11px] px-2"
+                      onClick={() => {
+                        setIsCreatingColumn(false);
+                        setNewColumnName('');
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-7 text-[11px] px-2.5 bg-[#6155f5] hover:bg-[#5048d9] text-white"
+                      onClick={handleCreateColumn}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      className="size-9 border border-dashed border-primary/20 hover:border-primary/50 flex items-center justify-center text-muted-foreground hover:text-foreground bg-background/20 hover:bg-background/40 hover:scale-105 transition-all shadow-md cursor-pointer"
+                      onClick={() => setIsCreatingColumn(true)}
+                      aria-label="Add Column"
+                    >
+                      <Plus size={16} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    <p className="text-xs">Add Column</p>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            </div>
           </div>
 
           <DragOverlay>
             {activeTicket ? (
               <div className="kanban-drag-overlay shadow-2xl">
                 <KanbanTicketCard ticket={activeTicket} isOverlay />
+              </div>
+            ) : activeColumn ? (
+              <div className="kanban-drag-overlay opacity-80 border-2 border-primary/50 rounded-lg">
+                <div className="w-[280px] bg-muted/80 backdrop-blur-md p-4 rounded-lg border border-border flex items-center gap-2">
+                  <GripVertical className="size-3.5 text-muted-foreground/30" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    {activeColumn.name}
+                  </span>
+                </div>
               </div>
             ) : null}
           </DragOverlay>
@@ -864,6 +1122,7 @@ export const KanbanBoard = ({
         ticketId={dialogState.ticketId}
         projectId={projectId}
         defaultStatus={dialogState.defaultStatus}
+        columns={columns}
         onClose={closeDialog}
         onSaved={() => {}}
         onCreate={handleCreate}
@@ -878,7 +1137,7 @@ export const KanbanBoard = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action will permanently delete all tickets in the Completed
+              This action will permanently delete all tickets in this Completed
               column. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>

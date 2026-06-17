@@ -13,6 +13,9 @@ describe('KanbanCleanupService', () => {
       findMany: jest.fn(),
       deleteMany: jest.fn(),
     },
+    kanbanColumn: {
+      findMany: jest.fn(),
+    },
   };
 
   const mockKanbanService = {};
@@ -50,32 +53,40 @@ describe('KanbanCleanupService', () => {
       const tickets = [
         {
           id: 'late_ticket',
-          status: 'COMPLETED',
+          status: 'col_cmp',
           completedAt: lateTicketDate,
           dueDate: new Date(lateTicketDate.getTime() - 86400000), // Due 1 day before completion
         },
         {
           id: 'ontime_old',
-          status: 'COMPLETED',
+          status: 'col_cmp',
           completedAt: onTimeTicketOldDate,
           dueDate: onTimeTicketOldDate,
         },
         {
           id: 'ontime_recent',
-          status: 'COMPLETED',
+          status: 'col_cmp',
           completedAt: onTimeTicketRecentDate,
           dueDate: onTimeTicketRecentDate,
         },
       ];
 
+      (prisma.kanbanColumn.findMany as any).mockResolvedValue([
+        { id: 'col_cmp' },
+      ]);
       (prisma.kanbanTicket.findMany as any).mockResolvedValue(tickets);
       (prisma.kanbanTicket.deleteMany as any).mockResolvedValue({ count: 2 });
 
       await service.handleCleanup();
 
+      expect(prisma.kanbanColumn.findMany).toHaveBeenCalledWith({
+        where: { name: { equals: 'Completed', mode: 'insensitive' } },
+        select: { id: true },
+      });
+
       expect(prisma.kanbanTicket.findMany).toHaveBeenCalledWith({
         where: {
-          status: 'COMPLETED',
+          status: { in: ['col_cmp'] },
           completedAt: { not: null },
         },
         select: {
@@ -92,8 +103,11 @@ describe('KanbanCleanupService', () => {
 
     it('should handle tickets without completedAt gracefully (should not happen due to query, but test branch)', async () => {
       const tickets = [
-        { id: 't1', status: 'COMPLETED', completedAt: null, dueDate: null },
+        { id: 't1', status: 'col_cmp', completedAt: null, dueDate: null },
       ];
+      (prisma.kanbanColumn.findMany as any).mockResolvedValue([
+        { id: 'col_cmp' },
+      ]);
       (prisma.kanbanTicket.findMany as any).mockResolvedValue(tickets);
 
       // Setup deleteMany to be monitored

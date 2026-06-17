@@ -117,6 +117,7 @@ model Project {
   uploads       Upload[]
   thoughtsBoard ThoughtsBoard?
   kanbanTickets KanbanTicket[]
+  kanbanColumns KanbanColumn[]
 
   @@index([authorId])
   @@index([organizationId])
@@ -401,11 +402,19 @@ model ThoughtBubble {
 
 // ── Kanban Board ────────────────────────────────────────────────────────────
 
-enum TicketStatus {
-  TODO
-  IN_PROGRESS
-  IN_REVIEW
-  COMPLETED
+model KanbanColumn {
+  id        String   @id @default(cuid())
+  name      String
+  color     String?
+  projectId String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tickets KanbanTicket[]
+
+  @@index([projectId])
 }
 
 enum TicketPriority {
@@ -419,7 +428,8 @@ model KanbanTicket {
   id          String         @id @default(cuid())
   title       String
   description Json?
-  status      TicketStatus   @default(TODO)
+  status      String
+  column      KanbanColumn   @relation(fields: [status], references: [id], onDelete: Cascade)
   priority    TicketPriority @default(MEDIUM)
   position    Int            @default(0)
   projectId   String

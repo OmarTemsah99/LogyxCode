@@ -100,6 +100,7 @@ export type CreateTicketInput = {
   dueDate?: InputMaybe<Scalars['DateTime']['input']>;
   priority?: InputMaybe<TicketPriority>;
   projectId: Scalars['String']['input'];
+  status?: InputMaybe<Scalars['String']['input']>;
   title: Scalars['String']['input'];
 };
 
@@ -197,6 +198,18 @@ export type Folder = {
   updatedAt: Scalars['DateTime']['output'];
 };
 
+export type KanbanColumn = {
+  __typename?: 'KanbanColumn';
+  color: Maybe<Scalars['String']['output']>;
+  createdAt: Scalars['DateTime']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  position: Scalars['Int']['output'];
+  projectId: Scalars['String']['output'];
+  tickets: Maybe<Array<KanbanTicket>>;
+  updatedAt: Scalars['DateTime']['output'];
+};
+
 export type KanbanTicket = {
   __typename?: 'KanbanTicket';
   assigneeIds: Maybe<Array<Scalars['String']['output']>>;
@@ -216,7 +229,7 @@ export type KanbanTicket = {
   position: Scalars['Int']['output'];
   priority: TicketPriority;
   projectId: Scalars['String']['output'];
-  status: TicketStatus;
+  status: Scalars['String']['output'];
   title: Scalars['String']['output'];
   updatedAt: Scalars['DateTime']['output'];
   watchers: Maybe<Array<TicketWatcher>>;
@@ -244,7 +257,7 @@ export type MemberEntity = {
 export type MoveTicketInput = {
   id: Scalars['ID']['input'];
   position: Scalars['Int']['input'];
-  status: TicketStatus;
+  status: Scalars['String']['input'];
 };
 
 export type Mutation = {
@@ -259,11 +272,13 @@ export type Mutation = {
   createDocument: Document;
   createFokera: Fokera;
   createFolder: Folder;
+  createKanbanColumn: KanbanColumn;
   createKanbanTicket: KanbanTicket;
   createProject: Project;
   createThoughtBubble: ThoughtBubble;
   deleteFokera: Scalars['Boolean']['output'];
   deleteFokeras: Scalars['Boolean']['output'];
+  deleteKanbanColumn: Scalars['Boolean']['output'];
   deleteKanbanTicket: Scalars['Boolean']['output'];
   deleteThoughtBubble: Scalars['Boolean']['output'];
   deleteThoughtBubbles: Scalars['Boolean']['output'];
@@ -286,6 +301,7 @@ export type Mutation = {
   markNotificationAsRead: Maybe<Notification>;
   moveDocument: Document;
   moveFolder: Folder;
+  moveKanbanColumn: KanbanColumn;
   moveKanbanTicket: KanbanTicket;
   removeDocument: Document;
   removeFolder: Folder;
@@ -320,6 +336,7 @@ export type Mutation = {
   updateFokeraPosition: Fokera;
   updateFokeraSize: Fokera;
   updateFolder: Folder;
+  updateKanbanColumn: KanbanColumn;
   updateKanbanTicket: KanbanTicket;
   updatePresence: DocumentPresenceResult;
   updateProject: Project;
@@ -392,6 +409,12 @@ export type MutationCreateFolderArgs = {
 };
 
 
+export type MutationCreateKanbanColumnArgs = {
+  name: Scalars['String']['input'];
+  projectId: Scalars['String']['input'];
+};
+
+
 export type MutationCreateKanbanTicketArgs = {
   input: CreateTicketInput;
 };
@@ -422,6 +445,11 @@ export type MutationDeleteFokerasArgs = {
   boardId: Scalars['ID']['input'];
   ids: Array<Scalars['ID']['input']>;
   strings: Array<RedStringInput>;
+};
+
+
+export type MutationDeleteKanbanColumnArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -534,6 +562,12 @@ export type MutationMoveDocumentArgs = {
 export type MutationMoveFolderArgs = {
   id: Scalars['String']['input'];
   parentId?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationMoveKanbanColumnArgs = {
+  id: Scalars['ID']['input'];
+  position: Scalars['Int']['input'];
 };
 
 
@@ -719,6 +753,13 @@ export type MutationUpdateFolderArgs = {
 };
 
 
+export type MutationUpdateKanbanColumnArgs = {
+  color?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+};
+
+
 export type MutationUpdateKanbanTicketArgs = {
   input: UpdateTicketInput;
 };
@@ -850,6 +891,7 @@ export type Query = {
   getNotifications: Array<Notification>;
   hello: Scalars['String']['output'];
   helloUser: Scalars['String']['output'];
+  kanbanColumns: Array<KanbanColumn>;
   kanbanTicket: KanbanTicket;
   kanbanTickets: Array<KanbanTicket>;
   /** Get the current authenticated user */
@@ -938,6 +980,11 @@ export type QueryGetNotificationsArgs = {
 
 export type QueryHelloUserArgs = {
   name: Scalars['String']['input'];
+};
+
+
+export type QueryKanbanColumnsArgs = {
+  projectId: Scalars['String']['input'];
 };
 
 
@@ -1191,13 +1238,6 @@ export enum TicketPriority {
   Urgent = 'URGENT'
 }
 
-export enum TicketStatus {
-  Completed = 'COMPLETED',
-  InProgress = 'IN_PROGRESS',
-  InReview = 'IN_REVIEW',
-  Todo = 'TODO'
-}
-
 export type TicketUpdatedEvent = {
   __typename?: 'TicketUpdatedEvent';
   changeType: Scalars['String']['output'];
@@ -1249,7 +1289,7 @@ export type UpdateTicketInput = {
   dueDate?: InputMaybe<Scalars['DateTime']['input']>;
   id: Scalars['ID']['input'];
   priority?: InputMaybe<TicketPriority>;
-  status?: InputMaybe<TicketStatus>;
+  status?: InputMaybe<Scalars['String']['input']>;
   title?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -1494,21 +1534,21 @@ export type CreateKanbanTicketMutationVariables = Exact<{
 }>;
 
 
-export type CreateKanbanTicketMutation = { __typename?: 'Mutation', createKanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, description: any | null, status: TicketStatus, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null } };
+export type CreateKanbanTicketMutation = { __typename?: 'Mutation', createKanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, description: any | null, status: string, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null } };
 
 export type UpdateKanbanTicketMutationVariables = Exact<{
   input: UpdateTicketInput;
 }>;
 
 
-export type UpdateKanbanTicketMutation = { __typename?: 'Mutation', updateKanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, description: any | null, status: TicketStatus, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null } };
+export type UpdateKanbanTicketMutation = { __typename?: 'Mutation', updateKanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, description: any | null, status: string, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null } };
 
 export type MoveKanbanTicketMutationVariables = Exact<{
   input: MoveTicketInput;
 }>;
 
 
-export type MoveKanbanTicketMutation = { __typename?: 'Mutation', moveKanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, status: TicketStatus, priority: TicketPriority, position: number, assigneeIds: Array<string> | null, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, image: string | null }> | null } };
+export type MoveKanbanTicketMutation = { __typename?: 'Mutation', moveKanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, status: string, priority: TicketPriority, position: number, assigneeIds: Array<string> | null, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, image: string | null }> | null } };
 
 export type DeleteKanbanTicketMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -1593,6 +1633,38 @@ export type ClearCompletedTicketsMutationVariables = Exact<{
 
 
 export type ClearCompletedTicketsMutation = { __typename?: 'Mutation', clearCompletedTickets: boolean };
+
+export type CreateKanbanColumnMutationVariables = Exact<{
+  name: Scalars['String']['input'];
+  projectId: Scalars['String']['input'];
+}>;
+
+
+export type CreateKanbanColumnMutation = { __typename?: 'Mutation', createKanbanColumn: { __typename?: 'KanbanColumn', id: string, name: string, color: string | null, projectId: string, position: number, createdAt: Date, updatedAt: Date } };
+
+export type UpdateKanbanColumnMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+  color?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type UpdateKanbanColumnMutation = { __typename?: 'Mutation', updateKanbanColumn: { __typename?: 'KanbanColumn', id: string, name: string, color: string | null, projectId: string, position: number, createdAt: Date, updatedAt: Date } };
+
+export type DeleteKanbanColumnMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type DeleteKanbanColumnMutation = { __typename?: 'Mutation', deleteKanbanColumn: boolean };
+
+export type MoveKanbanColumnMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  position: Scalars['Int']['input'];
+}>;
+
+
+export type MoveKanbanColumnMutation = { __typename?: 'Mutation', moveKanbanColumn: { __typename?: 'KanbanColumn', id: string, name: string, color: string | null, projectId: string, position: number, createdAt: Date, updatedAt: Date } };
 
 export type UpdatePresenceMutationVariables = Exact<{
   input: UpdatePresenceInput;
@@ -1979,14 +2051,14 @@ export type GetKanbanTicketsQueryVariables = Exact<{
 }>;
 
 
-export type GetKanbanTicketsQuery = { __typename?: 'Query', kanbanTickets: Array<{ __typename?: 'KanbanTicket', id: string, title: string, status: TicketStatus, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null }> };
+export type GetKanbanTicketsQuery = { __typename?: 'Query', kanbanTickets: Array<{ __typename?: 'KanbanTicket', id: string, title: string, status: string, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null }> };
 
 export type GetKanbanTicketQueryVariables = Exact<{
   id: Scalars['String']['input'];
 }>;
 
 
-export type GetKanbanTicketQuery = { __typename?: 'Query', kanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, description: any | null, status: TicketStatus, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null, comments: Array<{ __typename?: 'TicketComment', id: string, content: string, createdAt: Date, author: { __typename?: 'User', id: string, name: string | null, image: string | null } }> | null, attachments: Array<{ __typename?: 'TicketAttachment', id: string, upload: { __typename?: 'Upload', id: string, url: string, filename: string, mimeType: string, size: number } }> | null, documentLinks: Array<{ __typename?: 'TicketDocumentLink', id: string, document: { __typename?: 'Document', id: string, name: string, sid: number } }> | null, fokeraLinks: Array<{ __typename?: 'TicketFokeraLink', id: string, fokera: { __typename?: 'Fokera', id: string, name: string | null } }> | null, watchers: Array<{ __typename?: 'TicketWatcher', id: string, user: { __typename?: 'User', id: string, name: string | null, image: string | null } }> | null } };
+export type GetKanbanTicketQuery = { __typename?: 'Query', kanbanTicket: { __typename?: 'KanbanTicket', id: string, title: string, description: any | null, status: string, priority: TicketPriority, position: number, projectId: string, authorId: string, assigneeIds: Array<string> | null, dueDate: Date | null, createdAt: Date, updatedAt: Date, commentCount: number, attachmentCount: number, author: { __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }, assignees: Array<{ __typename?: 'User', id: string, name: string | null, email: string | null, image: string | null }> | null, comments: Array<{ __typename?: 'TicketComment', id: string, content: string, createdAt: Date, author: { __typename?: 'User', id: string, name: string | null, image: string | null } }> | null, attachments: Array<{ __typename?: 'TicketAttachment', id: string, upload: { __typename?: 'Upload', id: string, url: string, filename: string, mimeType: string, size: number } }> | null, documentLinks: Array<{ __typename?: 'TicketDocumentLink', id: string, document: { __typename?: 'Document', id: string, name: string, sid: number } }> | null, fokeraLinks: Array<{ __typename?: 'TicketFokeraLink', id: string, fokera: { __typename?: 'Fokera', id: string, name: string | null } }> | null, watchers: Array<{ __typename?: 'TicketWatcher', id: string, user: { __typename?: 'User', id: string, name: string | null, image: string | null } }> | null } };
 
 export type GetMyFokerasQueryVariables = Exact<{
   workspaceId: Scalars['String']['input'];
@@ -1995,6 +2067,13 @@ export type GetMyFokerasQueryVariables = Exact<{
 
 
 export type GetMyFokerasQuery = { __typename?: 'Query', myFokeras: Array<{ __typename?: 'Fokera', id: string, name: string | null, createdAt: Date, updatedAt: Date }> };
+
+export type GetKanbanColumnsQueryVariables = Exact<{
+  projectId: Scalars['String']['input'];
+}>;
+
+
+export type GetKanbanColumnsQuery = { __typename?: 'Query', kanbanColumns: Array<{ __typename?: 'KanbanColumn', id: string, name: string, color: string | null, projectId: string, position: number, createdAt: Date, updatedAt: Date }> };
 
 export type GetMyOrganizationsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -2144,6 +2223,10 @@ export const AddTicketAttachmentDocument = {"kind":"Document","definitions":[{"k
 export const RemoveTicketAttachmentDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"RemoveTicketAttachment"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"ticketId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"ID"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"uploadId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"ID"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"removeTicketAttachment"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"ticketId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"ticketId"}}},{"kind":"Argument","name":{"kind":"Name","value":"uploadId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"uploadId"}}}]}]}}]} as unknown as DocumentNode<RemoveTicketAttachmentMutation, RemoveTicketAttachmentMutationVariables>;
 export const ToggleTicketWatcherDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"ToggleTicketWatcher"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"ticketId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"ID"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"userId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"ID"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"toggleTicketWatcher"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"ticketId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"ticketId"}}},{"kind":"Argument","name":{"kind":"Name","value":"userId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"userId"}}}]}]}}]} as unknown as DocumentNode<ToggleTicketWatcherMutation, ToggleTicketWatcherMutationVariables>;
 export const ClearCompletedTicketsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"ClearCompletedTickets"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"clearCompletedTickets"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"projectId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}}}]}]}}]} as unknown as DocumentNode<ClearCompletedTicketsMutation, ClearCompletedTicketsMutationVariables>;
+export const CreateKanbanColumnDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"CreateKanbanColumn"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"name"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"createKanbanColumn"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"name"},"value":{"kind":"Variable","name":{"kind":"Name","value":"name"}}},{"kind":"Argument","name":{"kind":"Name","value":"projectId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"color"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"position"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<CreateKanbanColumnMutation, CreateKanbanColumnMutationVariables>;
+export const UpdateKanbanColumnDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"UpdateKanbanColumn"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"ID"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"name"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"color"}},"type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"updateKanbanColumn"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}},{"kind":"Argument","name":{"kind":"Name","value":"name"},"value":{"kind":"Variable","name":{"kind":"Name","value":"name"}}},{"kind":"Argument","name":{"kind":"Name","value":"color"},"value":{"kind":"Variable","name":{"kind":"Name","value":"color"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"color"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"position"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<UpdateKanbanColumnMutation, UpdateKanbanColumnMutationVariables>;
+export const DeleteKanbanColumnDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"DeleteKanbanColumn"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"ID"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"deleteKanbanColumn"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}]}]}}]} as unknown as DocumentNode<DeleteKanbanColumnMutation, DeleteKanbanColumnMutationVariables>;
+export const MoveKanbanColumnDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"MoveKanbanColumn"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"ID"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"position"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"moveKanbanColumn"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}},{"kind":"Argument","name":{"kind":"Name","value":"position"},"value":{"kind":"Variable","name":{"kind":"Name","value":"position"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"color"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"position"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<MoveKanbanColumnMutation, MoveKanbanColumnMutationVariables>;
 export const UpdatePresenceDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"UpdatePresence"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"input"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"UpdatePresenceInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"updatePresence"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"input"},"value":{"kind":"Variable","name":{"kind":"Name","value":"input"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"activeUsers"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"userId"}},{"kind":"Field","name":{"kind":"Name","value":"blockId"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"lastSeen"}}]}},{"kind":"Field","name":{"kind":"Name","value":"lockedBy"}},{"kind":"Field","name":{"kind":"Name","value":"lockedByName"}},{"kind":"Field","name":{"kind":"Name","value":"locks"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"blockId"}},{"kind":"Field","name":{"kind":"Name","value":"userId"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"lastSeen"}}]}}]}}]}}]} as unknown as DocumentNode<UpdatePresenceMutation, UpdatePresenceMutationVariables>;
 export const RemovePresenceDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"RemovePresence"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"docId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"removePresence"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"docId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"docId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"activeUsers"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"userId"}},{"kind":"Field","name":{"kind":"Name","value":"blockId"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"lastSeen"}}]}},{"kind":"Field","name":{"kind":"Name","value":"lockedBy"}},{"kind":"Field","name":{"kind":"Name","value":"lockedByName"}},{"kind":"Field","name":{"kind":"Name","value":"locks"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"blockId"}},{"kind":"Field","name":{"kind":"Name","value":"userId"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"lastSeen"}}]}}]}}]}}]} as unknown as DocumentNode<RemovePresenceMutation, RemovePresenceMutationVariables>;
 export const CreateProjectDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"CreateProject"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"createProjectInput"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"CreateProjectInput"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"createProject"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"createProjectInput"},"value":{"kind":"Variable","name":{"kind":"Name","value":"createProjectInput"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"authorId"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<CreateProjectMutation, CreateProjectMutationVariables>;
@@ -2195,6 +2278,7 @@ export const GetFolderDocument = {"kind":"Document","definitions":[{"kind":"Oper
 export const GetKanbanTicketsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetKanbanTickets"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"kanbanTickets"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"projectId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"status"}},{"kind":"Field","name":{"kind":"Name","value":"priority"}},{"kind":"Field","name":{"kind":"Name","value":"position"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"authorId"}},{"kind":"Field","name":{"kind":"Name","value":"assigneeIds"}},{"kind":"Field","name":{"kind":"Name","value":"dueDate"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}},{"kind":"Field","name":{"kind":"Name","value":"commentCount"}},{"kind":"Field","name":{"kind":"Name","value":"attachmentCount"}},{"kind":"Field","name":{"kind":"Name","value":"author"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"email"}},{"kind":"Field","name":{"kind":"Name","value":"image"}}]}},{"kind":"Field","name":{"kind":"Name","value":"assignees"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"email"}},{"kind":"Field","name":{"kind":"Name","value":"image"}}]}}]}}]}}]} as unknown as DocumentNode<GetKanbanTicketsQuery, GetKanbanTicketsQueryVariables>;
 export const GetKanbanTicketDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetKanbanTicket"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"kanbanTicket"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"status"}},{"kind":"Field","name":{"kind":"Name","value":"priority"}},{"kind":"Field","name":{"kind":"Name","value":"position"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"authorId"}},{"kind":"Field","name":{"kind":"Name","value":"assigneeIds"}},{"kind":"Field","name":{"kind":"Name","value":"dueDate"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}},{"kind":"Field","name":{"kind":"Name","value":"commentCount"}},{"kind":"Field","name":{"kind":"Name","value":"attachmentCount"}},{"kind":"Field","name":{"kind":"Name","value":"author"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"email"}},{"kind":"Field","name":{"kind":"Name","value":"image"}}]}},{"kind":"Field","name":{"kind":"Name","value":"assignees"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"email"}},{"kind":"Field","name":{"kind":"Name","value":"image"}}]}},{"kind":"Field","name":{"kind":"Name","value":"comments"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"content"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"author"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"image"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"attachments"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"upload"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"url"}},{"kind":"Field","name":{"kind":"Name","value":"filename"}},{"kind":"Field","name":{"kind":"Name","value":"mimeType"}},{"kind":"Field","name":{"kind":"Name","value":"size"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"documentLinks"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"document"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"sid"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"fokeraLinks"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"fokera"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"watchers"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"user"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"image"}}]}}]}}]}}]}}]} as unknown as DocumentNode<GetKanbanTicketQuery, GetKanbanTicketQueryVariables>;
 export const GetMyFokerasDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetMyFokeras"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"workspaceId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}},"type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"myFokeras"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"workspaceId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"workspaceId"}}},{"kind":"Argument","name":{"kind":"Name","value":"projectId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<GetMyFokerasQuery, GetMyFokerasQueryVariables>;
+export const GetKanbanColumnsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetKanbanColumns"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"kanbanColumns"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"projectId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"projectId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"color"}},{"kind":"Field","name":{"kind":"Name","value":"projectId"}},{"kind":"Field","name":{"kind":"Name","value":"position"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}}]}}]}}]} as unknown as DocumentNode<GetKanbanColumnsQuery, GetKanbanColumnsQueryVariables>;
 export const GetMyOrganizationsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetMyOrganizations"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"myOrganizations"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"slug"}},{"kind":"Field","name":{"kind":"Name","value":"logo"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}}]}}]}}]} as unknown as DocumentNode<GetMyOrganizationsQuery, GetMyOrganizationsQueryVariables>;
 export const GetOrganizationDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetOrganization"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"organization"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"slug"}},{"kind":"Field","name":{"kind":"Name","value":"logo"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}}]}}]}}]} as unknown as DocumentNode<GetOrganizationQuery, GetOrganizationQueryVariables>;
 export const GetWorkspaceMembersDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"GetWorkspaceMembers"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"workspaceId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"workspaceMembers"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"workspaceId"},"value":{"kind":"Variable","name":{"kind":"Name","value":"workspaceId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"organizationId"}},{"kind":"Field","name":{"kind":"Name","value":"userId"}},{"kind":"Field","name":{"kind":"Name","value":"email"}},{"kind":"Field","name":{"kind":"Name","value":"role"}},{"kind":"Field","name":{"kind":"Name","value":"createdAt"}},{"kind":"Field","name":{"kind":"Name","value":"user"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"name"}},{"kind":"Field","name":{"kind":"Name","value":"image"}}]}}]}}]}}]} as unknown as DocumentNode<GetWorkspaceMembersQuery, GetWorkspaceMembersQueryVariables>;

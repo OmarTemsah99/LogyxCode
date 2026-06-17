@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TicketPriority, TicketStatus } from '@/src/gql/graphql';
+import { TicketPriority } from '@/src/gql/graphql';
 
 /**
  * Zod schema for validating the TicketDialog form data.
@@ -18,7 +18,7 @@ export const getTicketDialogSchema = (originalDueDate?: string | null) =>
       .max(2000, 'Description must be at most 2000 characters.')
       .optional(),
     /** The current status of the ticket */
-    status: z.nativeEnum(TicketStatus),
+    status: z.string().min(1, 'Status is required.'),
     /** The priority level of the ticket */
     priority: z.nativeEnum(TicketPriority),
     /** IDs of users assigned to the ticket */
@@ -42,4 +42,3 @@ export const getTicketDialogSchema = (originalDueDate?: string | null) =>
  */
 export const ticketDialogSchema = getTicketDialogSchema();
 export type TicketDialogValues = z.infer<typeof ticketDialogSchema>;
-

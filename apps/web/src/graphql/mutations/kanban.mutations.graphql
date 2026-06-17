@@ -139,3 +139,43 @@ mutation ToggleTicketWatcher($ticketId: ID!, $userId: ID!) {
 mutation ClearCompletedTickets($projectId: String!) {
   clearCompletedTickets(projectId: $projectId)
 }
+
+mutation CreateKanbanColumn($name: String!, $projectId: String!) {
+  createKanbanColumn(name: $name, projectId: $projectId) {
+    id
+    name
+    color
+    projectId
+    position
+    createdAt
+    updatedAt
+  }
+}
+
+mutation UpdateKanbanColumn($id: ID!, $name: String!, $color: String) {
+  updateKanbanColumn(id: $id, name: $name, color: $color) {
+    id
+    name
+    color
+    projectId
+    position
+    createdAt
+    updatedAt
+  }
+}
+
+mutation DeleteKanbanColumn($id: ID!) {
+  deleteKanbanColumn(id: $id)
+}
+
+mutation MoveKanbanColumn($id: ID!, $position: Int!) {
+  moveKanbanColumn(id: $id, position: $position) {
+    id
+    name
+    color
+    projectId
+    position
+    createdAt
+    updatedAt
+  }
+}

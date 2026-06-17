@@ -25,9 +25,15 @@ export class KanbanCleanupService {
   async handleCleanup() {
     this.logger.log('Starting Kanban cleanup job...');
 
+    const completedColumns = await this.prisma.kanbanColumn.findMany({
+      where: { name: { equals: 'Completed', mode: 'insensitive' } },
+      select: { id: true },
+    });
+    const completedColumnIds = completedColumns.map((col) => col.id);
+
     const completedTickets = await this.prisma.kanbanTicket.findMany({
       where: {
-        status: 'COMPLETED',
+        status: { in: completedColumnIds },
         completedAt: { not: null },
       },
       // PERF: Add targeted select to avoid fetching entire entities (especially those with Json fields)

@@ -32,7 +32,6 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { TicketStatus } from '@/src/gql/graphql';
 import { format } from 'date-fns';
 import {
   AlignLeft,
@@ -45,7 +44,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFormContext, Controller } from 'react-hook-form';
-import { PRIORITY_OPTIONS, STATUS_OPTIONS } from './ticket-dialog.types';
+import { PRIORITY_OPTIONS, getStatusColor } from './ticket-dialog.types';
 import type { TicketDialogValues } from './ticket-dialog.schema';
 
 /**
@@ -79,7 +78,7 @@ interface TicketMainInfoProps {
   /** Whether the dialog is in creation mode */
   isCreateMode: boolean;
   /** Initial status for new tickets */
-  defaultStatus: TicketStatus;
+  defaultStatus: string;
   /** Whether the form has unsaved changes */
   isDirty: boolean;
   /** Whether a save operation is in progress */
@@ -92,6 +91,8 @@ interface TicketMainInfoProps {
   onCancel: () => void;
   /** Called when the dialog should be closed */
   onClose: () => void;
+  /** Available columns */
+  columns: Array<{ id: string; name: string }>;
 }
 
 /**
@@ -109,6 +110,7 @@ export function TicketMainInfo({
   membersLoading,
   onCancel,
   onClose,
+  columns,
 }: TicketMainInfoProps) {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const {
@@ -120,11 +122,15 @@ export function TicketMainInfo({
   } = useFormContext<TicketDialogValues>();
 
   const watchedAssigneeIds = watch('assigneeIds');
-  const assigneeIds = useMemo(() => watchedAssigneeIds || [], [watchedAssigneeIds]);
+  const assigneeIds = useMemo(
+    () => watchedAssigneeIds || [],
+    [watchedAssigneeIds],
+  );
   const assigneeSet = useMemo(() => new Set(assigneeIds), [assigneeIds]);
-  const selectedMembers = useMemo(() =>
-    members.filter((m) => assigneeSet.has(m.userId)),
-  [members, assigneeSet]);
+  const selectedMembers = useMemo(
+    () => members.filter((m) => assigneeSet.has(m.userId)),
+    [members, assigneeSet],
+  );
   const titleValue = watch('title');
 
   return (
@@ -134,7 +140,9 @@ export function TicketMainInfo({
         <div className="flex-1 min-w-0">
           <Field>
             <FieldContent>
-              <Label htmlFor="ticket-title" className="sr-only">Ticket title</Label>
+              <Label htmlFor="ticket-title" className="sr-only">
+                Ticket title
+              </Label>
               <Input
                 id="ticket-title"
                 {...register('title')}
@@ -171,8 +179,12 @@ export function TicketMainInfo({
               ) : (
                 <Check className="size-3" aria-hidden="true" />
               )}
-              <span aria-hidden="true">{isSaving ? 'Updating…' : 'Update'}</span>
-              <span className="sr-only">{isSaving ? 'Updating ticket…' : 'Update ticket'}</span>
+              <span aria-hidden="true">
+                {isSaving ? 'Updating…' : 'Update'}
+              </span>
+              <span className="sr-only">
+                {isSaving ? 'Updating ticket…' : 'Update ticket'}
+              </span>
             </Button>
           </div>
         )}
@@ -259,14 +271,14 @@ export function TicketMainInfo({
                       </div>
                     </SelectTrigger>
                     <SelectContent>
-                      {STATUS_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
+                      {columns.map((col) => (
+                        <SelectItem key={col.id} value={col.id}>
                           <span className="flex items-center gap-2">
                             <span
                               className="size-2 rounded-full shrink-0"
-                              style={{ background: opt.color }}
+                              style={{ background: getStatusColor(col.name) }}
                             />
-                            {opt.label}
+                            {col.name}
                           </span>
                         </SelectItem>
                       ))}
@@ -280,13 +292,13 @@ export function TicketMainInfo({
                 <span
                   className="size-2 rounded-full shrink-0"
                   style={{
-                    background:
-                      STATUS_OPTIONS.find((s) => s.value === defaultStatus)
-                        ?.color ?? '#94a3b8',
+                    background: getStatusColor(
+                      columns.find((s) => s.id === defaultStatus)?.name ??
+                        'Todo',
+                    ),
                   }}
                 />
-                {STATUS_OPTIONS.find((s) => s.value === defaultStatus)?.label ??
-                  defaultStatus}
+                {columns.find((s) => s.id === defaultStatus)?.name ?? 'Todo'}
               </div>
             )}
             <FieldError errors={[errors.status]} />
@@ -464,7 +476,10 @@ export function TicketMainInfo({
                     disabled={(date) => {
                       const today = new Date();
                       today.setHours(0, 0, 0, 0);
-                      if (field.value && format(date, 'yyyy-MM-dd') === field.value) {
+                      if (
+                        field.value &&
+                        format(date, 'yyyy-MM-dd') === field.value
+                      ) {
                         return false;
                       }
                       return date < today;
@@ -495,9 +510,15 @@ export function TicketMainInfo({
             disabled={!titleValue?.trim() || isSaving}
             className="h-9 px-6 bg-[#6155f5] hover:bg-[#5048d9] text-white gap-2"
           >
-            {isSaving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-            <span aria-hidden="true">{isSaving ? 'Creating…' : 'Create Ticket'}</span>
-            <span className="sr-only">{isSaving ? 'Creating ticket…' : 'Create Ticket'}</span>
+            {isSaving && (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            )}
+            <span aria-hidden="true">
+              {isSaving ? 'Creating…' : 'Create Ticket'}
+            </span>
+            <span className="sr-only">
+              {isSaving ? 'Creating ticket…' : 'Create Ticket'}
+            </span>
           </Button>
         </div>
       )}

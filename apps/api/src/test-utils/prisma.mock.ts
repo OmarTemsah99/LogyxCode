@@ -32,6 +32,7 @@ export const createPrismaMock = () => {
     member: createModelMock(),
     upload: createModelMock(),
     kanbanTicket: createModelMock(),
+    kanbanColumn: createModelMock(),
     ticketAssignee: createModelMock(),
     ticketComment: createModelMock(),
     ticketDocumentLink: createModelMock(),

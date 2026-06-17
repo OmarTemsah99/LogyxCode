@@ -24,7 +24,6 @@ import {
   OnTicketUpdatedDocument,
   RemoveTicketAttachmentDocument,
   TicketPriority,
-  TicketStatus,
   ToggleTicketWatcherDocument,
   UnlinkDocumentFromTicketDocument,
   UnlinkFokeraFromTicketDocument,
@@ -65,7 +64,8 @@ export const TicketDialog = ({
   open,
   ticketId,
   projectId,
-  defaultStatus = TicketStatus.Todo,
+  defaultStatus,
+  columns,
   onClose,
   onSaved,
   onCreate,
@@ -101,7 +101,7 @@ export const TicketDialog = ({
     defaultValues: {
       title: '',
       description: '',
-      status: defaultStatus,
+      status: defaultStatus || columns[0]?.id || '',
       priority: TicketPriority.Medium,
       assigneeIds: [],
       dueDate: '',
@@ -269,7 +269,7 @@ export const TicketDialog = ({
         reset({
           title: '',
           description: '',
-          status: defaultStatus,
+          status: defaultStatus || columns[0]?.id || '',
           priority: TicketPriority.Medium,
           assigneeIds: [],
           dueDate: '',
@@ -282,7 +282,7 @@ export const TicketDialog = ({
         description:
           typeof ticket.description === 'string' ? ticket.description : '',
         priority: (ticket.priority as TicketPriority) || TicketPriority.Medium,
-        status: (ticket.status as TicketStatus) || TicketStatus.Todo,
+        status: ticket.status || columns[0]?.id || '',
         assigneeIds: ticket.assignees?.map((a) => a.id) || [],
         dueDate: ticket.dueDate
           ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
@@ -290,7 +290,7 @@ export const TicketDialog = ({
       });
       lastResetTicketId.current = ticket.id;
     }
-  }, [open, ticket, isCreateMode, defaultStatus, reset]);
+  }, [open, ticket, isCreateMode, defaultStatus, reset, columns]);
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
@@ -333,7 +333,7 @@ export const TicketDialog = ({
         description:
           typeof ticket.description === 'string' ? ticket.description : '',
         priority: ticket.priority || TicketPriority.Medium,
-        status: ticket.status || TicketStatus.Todo,
+        status: ticket.status || columns[0]?.id || '',
         assigneeIds: ticket.assignees?.map((a) => a.id) || [],
         dueDate: ticket.dueDate
           ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
@@ -478,13 +478,14 @@ export const TicketDialog = ({
                   >
                     <TicketMainInfo
                       isCreateMode={isCreateMode}
-                      defaultStatus={defaultStatus}
+                      defaultStatus={defaultStatus || columns[0]?.id || ''}
                       isDirty={isDirty}
                       isSaving={isSaving}
                       members={members}
                       membersLoading={membersLoading}
                       onCancel={handleCancelEdit}
                       onClose={onClose}
+                      columns={columns}
                     />
 
                     {/* Comments — edit mode only */}

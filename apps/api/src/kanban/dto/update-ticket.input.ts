@@ -9,10 +9,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import {
-  TicketPriority,
-  TicketStatus,
-} from '../entities/kanban-ticket.entity.js';
+import { TicketPriority } from '../entities/kanban-ticket.entity.js';
 
 @InputType()
 export class UpdateTicketInput {
@@ -34,10 +31,10 @@ export class UpdateTicketInput {
   @MaxLength(2000)
   description?: string;
 
-  @Field(() => TicketStatus, { nullable: true })
-  @IsEnum(TicketStatus)
+  @Field(() => String, { nullable: true })
+  @IsString()
   @IsOptional()
-  status?: TicketStatus;
+  status?: string;
 
   @Field(() => TicketPriority, { nullable: true })
   @IsEnum(TicketPriority)
