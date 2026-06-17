@@ -1169,7 +1169,7 @@ export const KanbanBoard = ({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDeleteColumn}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive! text-destructive-foreground! hover:bg-destructive/90!"
             >
               Delete
             </AlertDialogAction>
