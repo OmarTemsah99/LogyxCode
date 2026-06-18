@@ -15,7 +15,12 @@ const wasmBytes = new Uint8Array(await wasmResponse.arrayBuffer());
 // Initialize ImageMagick with the fetched WASM bytes
 await initializeImageMagick(wasmBytes);
 
-const TARGET_BUCKET = 'ticket-attachment';
+const TARGET_BUCKETS = [
+  'ticket-attachment',
+  'attachments',
+  'editor-uploads',
+  'avatars',
+];
 const MAX_WIDTH = 1200;
 
 serve(async (req: Request) => {
@@ -23,10 +28,13 @@ serve(async (req: Request) => {
     const { record } = await req.json();
 
     // 1. Validate bucket and context
-    if (record?.bucket_id !== TARGET_BUCKET) {
-      return new Response(JSON.stringify({ message: 'Not a target bucket' }), {
-        status: 200,
-      });
+    if (!TARGET_BUCKETS.includes(record?.bucket_id)) {
+      return new Response(
+        JSON.stringify({
+          message: `Not a target bucket: ${record?.bucket_id}`,
+        }),
+        { status: 200 },
+      );
     }
 
     const name = record.name;
@@ -44,7 +52,9 @@ serve(async (req: Request) => {
       });
     }
 
-    console.log(`Compressing ${name} using ImageMagick (WASM)...`);
+    console.log(
+      `Compressing ${name} in bucket ${record.bucket_id} using ImageMagick (WASM)...`,
+    );
 
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -53,7 +63,7 @@ serve(async (req: Request) => {
 
     // 2. Download original
     const { data: fileData, error: downloadError } = await supabaseAdmin.storage
-      .from(TARGET_BUCKET)
+      .from(record.bucket_id)
       .download(name);
 
     if (downloadError || !fileData) {
@@ -64,7 +74,7 @@ serve(async (req: Request) => {
     const uint8Array = new Uint8Array(buffer);
 
     // 3. Process with ImageMagick
-    const compressedData = await ImageMagick.read(uint8Array, (img) => {
+    const compressedData = ImageMagick.read(uint8Array, (img) => {
       if (img.width > MAX_WIDTH) {
         img.resize(MAX_WIDTH, 0);
       }
@@ -72,20 +82,45 @@ serve(async (req: Request) => {
       img.quality = 75;
       img.strip();
 
-      return img.write((data) => data);
+      // Return a copy of the Uint8Array to prevent the underlying WASM memory from being cleared
+      // when the ImageMagick.read callback completes and disposes of the image object.
+      return img.write((data) => new Uint8Array(data));
     });
 
     // 4. Upload back (overwrite)
     const { error: uploadError } = await supabaseAdmin.storage
-      .from(TARGET_BUCKET)
+      .from(record.bucket_id)
       .upload(name, compressedData, {
         contentType: mimeType,
         upsert: true,
-        metadata: { ...record.metadata, compressed: true },
       });
 
     if (uploadError) {
       throw new Error(`Upload failed: ${uploadError.message}`);
+    }
+
+    // 5. Update the metadata directly in the storage.objects table to mark it as compressed
+    const supabaseStorageAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+      {
+        db: {
+          schema: 'storage',
+        },
+      },
+    );
+
+    const { error: updateDbError } = await supabaseStorageAdmin
+      .from('objects')
+      .update({
+        metadata: { ...record.metadata, compressed: true },
+      })
+      .eq('id', record.id);
+
+    if (updateDbError) {
+      console.error(
+        `Failed to update metadata in database: ${updateDbError.message}`,
+      );
     }
 
     return new Response(JSON.stringify({ message: 'Success', name }), {
