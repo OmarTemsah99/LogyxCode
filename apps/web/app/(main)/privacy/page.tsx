@@ -2,6 +2,9 @@ import React from 'react';
 
 export const metadata = {
   title: 'Privacy Policy | LogyxCode',
+  alternates: {
+    canonical: '/privacy',
+  },
 };
 
 const sections = [

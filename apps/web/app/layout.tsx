@@ -34,9 +34,7 @@ export const metadata: Metadata = {
     'spatial planning',
     'pkm',
   ],
-  alternates: {
-    canonical: 'https://logyxcode.dev',
-  },
+
   openGraph: {
     title: 'LogyxCode — Developer-First Knowledge System',
     description:

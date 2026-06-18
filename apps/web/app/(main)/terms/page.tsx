@@ -2,6 +2,9 @@ import React from 'react';
 
 export const metadata = {
   title: 'Terms of Service | LogyxCode',
+  alternates: {
+    canonical: '/terms',
+  },
 };
 
 const sections = [

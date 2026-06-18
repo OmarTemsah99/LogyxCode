@@ -6,6 +6,9 @@ import Link from 'next/link';
 export const metadata = {
   title: 'Documentation | LogyxCode',
   description: 'Learn how to use LogyxCode effectively.',
+  alternates: {
+    canonical: '/docs',
+  },
 };
 
 const DocsPage = () => {
