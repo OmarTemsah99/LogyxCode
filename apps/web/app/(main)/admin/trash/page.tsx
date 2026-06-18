@@ -40,6 +40,16 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   Table,
   TableBody,
   TableCell,
@@ -75,6 +85,12 @@ export default function TrashPage() {
   const [search, setSearch] = React.useState('');
   const [activeTab, setActiveTab] = React.useState('documents');
   const { workspaceId } = useWorkspace();
+  const [emptyTrashOpen, setEmptyTrashOpen] = React.useState(false);
+  const [itemToDelete, setItemToDelete] = React.useState<{
+    id: string;
+    name: string;
+    type: 'document' | 'folder' | 'project' | 'upload';
+  } | null>(null);
 
   // Queries
   const { data: docsData, loading: docsLoading } = useQuery(
@@ -200,17 +216,9 @@ export default function TrashPage() {
     }
   };
 
-  const handleHardDelete = async (
-    id: string,
-    name: string,
-    type: 'document' | 'folder' | 'project' | 'upload',
-  ) => {
-    if (
-      !confirm(
-        `Are you sure you want to permanently delete "${name}"? This cannot be undone.`,
-      )
-    )
-      return;
+  const confirmHardDelete = async () => {
+    if (!itemToDelete) return;
+    const { id, name, type } = itemToDelete;
     try {
       if (type === 'document') await hardDeleteDocument({ variables: { id } });
       else if (type === 'folder') await hardDeleteFolder({ variables: { id } });
@@ -222,16 +230,13 @@ export default function TrashPage() {
     } catch (err) {
       console.error('Error hard deleting item:', err);
       toast.error('Failed to delete item permanently');
+    } finally {
+      setItemToDelete(null);
     }
   };
 
-  const handleEmptyTrash = async () => {
-    if (
-      !confirm(
-        'Are you sure you want to empty the entire trash bin? This will permanently delete all items and cannot be undone.',
-      )
-    )
-      return;
+  const confirmEmptyTrash = async () => {
+    setEmptyTrashOpen(false);
     const toastId = toast.loading('Emptying trash...');
     try {
       const { data } = await emptyAllTrash({
@@ -356,11 +361,11 @@ export default function TrashPage() {
                       size="sm"
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors"
                       onClick={() =>
-                        handleHardDelete(
-                          item.id,
-                          item.name || item.filename || 'Item',
+                        setItemToDelete({
+                          id: item.id,
+                          name: item.name || item.filename || 'Item',
                           type,
-                        )
+                        })
                       }
                       aria-label={`Permanently delete ${item.name || item.filename || 'item'}`}
                       title="Permanently delete"
@@ -414,7 +419,7 @@ export default function TrashPage() {
           <Button
             variant="destructive"
             size="sm"
-            onClick={handleEmptyTrash}
+            onClick={() => setEmptyTrashOpen(true)}
             disabled={
               docs.length === 0 &&
               folders.length === 0 &&
@@ -530,6 +535,54 @@ export default function TrashPage() {
           {renderTable(uploadsItems, 'upload', uploadsLoading)}
         </TabsContent>
       </Tabs>
+
+      <AlertDialog open={emptyTrashOpen} onOpenChange={setEmptyTrashOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Empty Trash Bin?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to empty the entire trash bin? This will
+              permanently delete all items and cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmEmptyTrash}
+              variant="destructive"
+            >
+              Empty Trash
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!itemToDelete}
+        onOpenChange={(open) => {
+          if (!open) setItemToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Permanently delete item?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete the{' '}
+              {itemToDelete?.type} &ldquo;{itemToDelete?.name}&rdquo;? This
+              cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmHardDelete}
+              variant="destructive"
+            >
+              Delete Permanently
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
