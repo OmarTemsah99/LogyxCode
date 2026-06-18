@@ -2,18 +2,17 @@
 
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
+  Bookmark,
   Brain,
-  File,
   FileDown,
-  Trash2,
   FilePlus,
   FolderPlus,
-  Bookmark,
-  Network,
-  Zap,
   KanbanSquare,
+  Network,
+  Trash2,
+  Zap,
 } from 'lucide-react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
@@ -28,22 +27,24 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarRail,
-  SidebarHeader,
-  SidebarMenuSkeleton,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  SidebarRail,
 } from '@/components/ui/sidebar';
-import { useSession } from '@/lib/auth-client';
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useWorkspace } from '@/components/workspace-context';
+import { useSession } from '@/lib/auth-client';
+import { uploadFile } from '@/lib/upload';
 import {
   CreateDocumentDocument,
   CreateFolderDocument,
@@ -51,34 +52,33 @@ import {
   DeleteDocumentDocument,
   DeleteFolderDocument,
   DeleteProjectDocument,
-  MyBookmarksDocument,
+  DeleteUploadDocument,
   GetMyDocumentsDocument,
   GetMyFoldersDocument,
   GetMyProjectsDocument,
+  GetWorkspaceMembersDocument,
+  MyBookmarksDocument,
+  ProjectAttachmentsDocument,
   RenameDocumentDocument,
   RenameFolderDocument,
   RenameProjectDocument,
   ToggleBookmarkDocument,
-  ProjectAttachmentsDocument,
-  UploadContext,
-  DeleteUploadDocument,
   UpdateUploadDocument,
+  UploadContext,
 } from '@/src/gql/graphql';
-import { ProjectsSection } from './ProjectsSection';
+import { useNavigationStore } from '@/store/useNavigationStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { useUIStore } from '@/store/useUIStore';
 import { BlockNoteEditor } from '@blocknote/core';
-import { uploadFile } from '@/lib/upload';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DeleteModal } from '../delete-modal';
 import { ExportShareDialog } from '../export-share-dialog';
+import { FileSearchDialog } from '../file-search-dialog';
 import { Button } from '../ui/button';
-import { buildFolderTree, FileTree, RenameTargetType } from './fileTree';
+import { ProjectsSection } from './ProjectsSection';
+import { FileTree, RenameTargetType, buildFolderTree } from './fileTree';
 import { NavUser } from './nav-user';
 import { WorkspaceSwitcher } from './workspace-switcher';
-import { FileSearchDialog } from '../file-search-dialog';
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { useWorkspace } from '@/components/workspace-context';
-import { useNavigationStore } from '@/store/useNavigationStore';
-import { useUIStore } from '@/store/useUIStore';
-import { useSettingsStore } from '@/store/useSettingsStore';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -156,7 +156,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { workspaceId, loading: workspaceLoading } = useWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const pathname = usePathname();
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const apolloClient = useApolloClient();
 
@@ -190,6 +189,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       skip: !workspaceId,
     },
   );
+
+  const { data: membersData } = useQuery(GetWorkspaceMembersDocument, {
+    variables: { workspaceId: workspaceId ?? '' },
+    skip: !workspaceId,
+  });
+
+  const isOwner = useMemo(() => {
+    if (!session?.user?.id || !membersData?.workspaceMembers) return false;
+    const currentMember = membersData.workspaceMembers.find(
+      (m) => m.userId === session.user.id,
+    );
+    return currentMember?.role === 'owner';
+  }, [session?.user?.id, membersData]);
 
   const { data: foldersData, loading: foldersLoading } = useQuery(
     GetMyFoldersDocument,
@@ -1045,19 +1057,25 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 </SidebarMenuItem>
 
                 {/* Trash Link */}
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    isActive={pathname === '/admin/trash'}
-                    className="rounded relative"
-                    onClick={() => router.push('/admin/trash')}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                    <span className="truncate">Trash</span>
-                    {pathname === '/admin/trash' && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
-                    )}
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+                {isOwner && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={searchParams.get('view') === 'trash'}
+                      className="rounded relative"
+                      onClick={() => {
+                        const params = buildCurrentSearchParams(searchParams);
+                        params.set('view', 'trash');
+                        router.push(`?${params.toString()}`);
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                      <span className="truncate">Trash</span>
+                      {searchParams.get('view') === 'trash' && (
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                      )}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

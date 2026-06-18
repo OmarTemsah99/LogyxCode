@@ -15,6 +15,7 @@ import { UploadsService } from '../uploads/uploads.service.js';
 import { PrismaService } from '../prisma.service.js';
 import { extractImageUrls } from '../lib/extract-image-urls.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
 import { pubSub } from './document-events.resolver.js';
 import { PresenceService } from './presence.service.js';
 import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
@@ -319,9 +320,9 @@ export class DocumentsResolver {
       },
     });
 
-    if (!member || (member.role !== 'admin' && member.role !== 'owner')) {
+    if (!member || member.role !== 'owner') {
       throw new GraphQLError(
-        'Unauthorized: Only admins can restore documents',
+        'Unauthorized: Only workspace owners can restore documents',
         {
           extensions: { code: 'UNAUTHORIZED' },
         },
@@ -331,7 +332,7 @@ export class DocumentsResolver {
     return this.documentsService.restoreDocument({ id }, session.user.id);
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
   @Query(() => [Document], { name: 'deletedDocuments' })
   async deletedDocuments(
     @Args('workspaceId', { type: () => String }) workspaceId: string,

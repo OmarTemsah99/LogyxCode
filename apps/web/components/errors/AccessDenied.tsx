@@ -6,7 +6,7 @@ import { ShieldOff, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface AccessDeniedProps {
-  section: 'Documents' | 'Kanban' | 'Thoughts';
+  section: 'Documents' | 'Kanban' | 'Thoughts' | 'Trash Bin';
   onReturn?: () => void;
 }
 

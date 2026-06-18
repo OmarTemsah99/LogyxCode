@@ -379,18 +379,17 @@ describe('FoldersResolver', () => {
   });
 
   describe('restoreFolder', () => {
-    it('should restore folder if user is admin', async () => {
+    it('should throw error if user is admin', async () => {
       const session = { user: { id: 'u1' } };
       const folder = { id: 'f1', project: { organizationId: 'o1' } };
       const member = { role: 'admin' };
 
       (prisma.folder.findUnique as any).mockResolvedValue(folder);
       (prisma.member.findFirst as any).mockResolvedValue(member);
-      (service.restoreFolder as any).mockResolvedValue({ id: 'f1' });
 
-      const result = await resolver.restoreFolder('f1', session as UserSession);
-      expect(result).toEqual({ id: 'f1' });
-      expect(service.restoreFolder).toHaveBeenCalledWith({ id: 'f1' });
+      await expect(
+        resolver.restoreFolder('f1', session as UserSession),
+      ).rejects.toThrow('Only workspace owners can restore folders');
     });
 
     it('should restore folder if user is owner', async () => {
@@ -416,7 +415,7 @@ describe('FoldersResolver', () => {
 
       await expect(
         resolver.restoreFolder('f1', session as UserSession),
-      ).rejects.toThrow('Only admins can restore folders');
+      ).rejects.toThrow('Only workspace owners can restore folders');
     });
 
     it('should throw error if folder not found', async () => {

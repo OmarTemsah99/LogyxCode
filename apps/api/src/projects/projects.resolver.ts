@@ -18,6 +18,7 @@ import { CreateProjectInput } from './dto/create-project.input.js';
 import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { PrismaService } from '../prisma.service.js';
 
@@ -267,16 +268,19 @@ export class ProjectsResolver {
       },
     });
 
-    if (!member || (member.role !== 'admin' && member.role !== 'owner')) {
-      throw new GraphQLError('Unauthorized: Only admins can restore projects', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
+    if (!member || member.role !== 'owner') {
+      throw new GraphQLError(
+        'Unauthorized: Only workspace owners can restore projects',
+        {
+          extensions: { code: 'UNAUTHORIZED' },
+        },
+      );
     }
 
     return this.projectsService.restoreProject({ id });
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
   @Query(() => [Project], { name: 'deletedProjects' })
   async deletedProjects(
     @Args('workspaceId', { type: () => String }) workspaceId: string,

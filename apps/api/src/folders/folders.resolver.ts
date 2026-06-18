@@ -4,7 +4,7 @@ import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { GraphQLError } from 'graphql';
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
-import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
 import { PrismaService } from '../prisma.service.js';
 import { CreateFolderInput } from './dto/create-folder.input.js';
 import { RenameFolderInput } from './dto/rename-folder.input.js';
@@ -291,16 +291,19 @@ export class FoldersResolver {
       },
     });
 
-    if (!member || (member.role !== 'admin' && member.role !== 'owner')) {
-      throw new GraphQLError('Unauthorized: Only admins can restore folders', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
+    if (!member || member.role !== 'owner') {
+      throw new GraphQLError(
+        'Unauthorized: Only workspace owners can restore folders',
+        {
+          extensions: { code: 'UNAUTHORIZED' },
+        },
+      );
     }
 
     return this.foldersService.restoreFolder({ id });
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
   @Query(() => [Folder], { name: 'deletedFolders' })
   async deletedFolders(
     @Args('workspaceId', { type: () => String }) workspaceId: string,

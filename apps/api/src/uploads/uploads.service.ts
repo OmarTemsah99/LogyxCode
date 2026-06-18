@@ -319,11 +319,35 @@ export class UploadsService {
   async hardDeleteUpload(userId: string, id: string) {
     const upload = await this.prisma.upload.findUnique({
       where: { id },
+      include: {
+        project: { select: { organizationId: true } },
+        document: {
+          include: { project: { select: { organizationId: true } } },
+        },
+        folder: { include: { project: { select: { organizationId: true } } } },
+      },
     });
 
     if (!upload) throw new NotFoundException('Upload not found');
-    if (upload.uploadedBy !== userId)
-      throw new ForbiddenException('Unauthorized');
+
+    const orgId =
+      upload.project?.organizationId ||
+      upload.document?.project?.organizationId ||
+      upload.folder?.project?.organizationId;
+    if (orgId) {
+      const member = await this.prisma.member.findFirst({
+        where: { organizationId: orgId, userId },
+      });
+      if (!member || member.role !== 'owner') {
+        throw new ForbiddenException(
+          'Only workspace owners can permanently delete uploads',
+        );
+      }
+    } else {
+      if (upload.uploadedBy !== userId) {
+        throw new ForbiddenException('Unauthorized');
+      }
+    }
 
     // 1. Remove from Supabase Storage
     const bucket = BUCKET_MAP[upload.context];
@@ -353,8 +377,10 @@ export class UploadsService {
         },
       });
 
-      if (!member) {
-        throw new ForbiddenException('You are not a member of this workspace');
+      if (!member || member.role !== 'owner') {
+        throw new ForbiddenException(
+          'Only workspace owners can empty the trash',
+        );
       }
     }
 
@@ -415,36 +441,88 @@ export class UploadsService {
   }
 
   async hardDeleteDocument(userId: string, id: string) {
-    const doc = await this.prisma.document.findUnique({ where: { id } });
+    const doc = await this.prisma.document.findUnique({
+      where: { id },
+      include: { project: { select: { organizationId: true } } },
+    });
     if (!doc) throw new NotFoundException('Document not found');
-    if (doc.authorId !== userId) throw new ForbiddenException('Unauthorized');
+
+    const member = await this.prisma.member.findFirst({
+      where: { organizationId: doc.project.organizationId, userId },
+    });
+    if (!member || member.role !== 'owner') {
+      throw new ForbiddenException(
+        'Only workspace owners can permanently delete documents',
+      );
+    }
     return this.prisma.document.delete({ where: { id } });
   }
 
   async hardDeleteFolder(userId: string, id: string) {
-    const folder = await this.prisma.folder.findUnique({ where: { id } });
+    const folder = await this.prisma.folder.findUnique({
+      where: { id },
+      include: { project: { select: { organizationId: true } } },
+    });
     if (!folder) throw new NotFoundException('Folder not found');
-    if (folder.authorId !== userId)
-      throw new ForbiddenException('Unauthorized');
+
+    const member = await this.prisma.member.findFirst({
+      where: { organizationId: folder.project.organizationId, userId },
+    });
+    if (!member || member.role !== 'owner') {
+      throw new ForbiddenException(
+        'Only workspace owners can permanently delete folders',
+      );
+    }
     return this.prisma.folder.delete({ where: { id } });
   }
 
   async hardDeleteProject(userId: string, id: string) {
     const project = await this.prisma.project.findUnique({ where: { id } });
     if (!project) throw new NotFoundException('Project not found');
-    if (project.authorId !== userId)
-      throw new ForbiddenException('Unauthorized');
+
+    const member = await this.prisma.member.findFirst({
+      where: { organizationId: project.organizationId, userId },
+    });
+    if (!member || member.role !== 'owner') {
+      throw new ForbiddenException(
+        'Only workspace owners can permanently delete projects',
+      );
+    }
     return this.prisma.project.delete({ where: { id } });
   }
 
   async restoreUpload(userId: string, id: string) {
     const upload = await this.prisma.upload.findUnique({
       where: { id },
+      include: {
+        project: { select: { organizationId: true } },
+        document: {
+          include: { project: { select: { organizationId: true } } },
+        },
+        folder: { include: { project: { select: { organizationId: true } } } },
+      },
     });
 
     if (!upload) throw new NotFoundException('Upload not found');
-    if (upload.uploadedBy !== userId)
-      throw new ForbiddenException('Unauthorized');
+
+    const orgId =
+      upload.project?.organizationId ||
+      upload.document?.project?.organizationId ||
+      upload.folder?.project?.organizationId;
+    if (orgId) {
+      const member = await this.prisma.member.findFirst({
+        where: { organizationId: orgId, userId },
+      });
+      if (!member || member.role !== 'owner') {
+        throw new ForbiddenException(
+          'Only workspace owners can restore uploads',
+        );
+      }
+    } else {
+      if (upload.uploadedBy !== userId) {
+        throw new ForbiddenException('Unauthorized');
+      }
+    }
 
     await this.prisma.upload.update({
       where: { id },

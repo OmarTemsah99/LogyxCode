@@ -14,6 +14,8 @@ import {
   Film,
   FileIcon,
   UploadCloud,
+  X,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
@@ -35,6 +37,7 @@ import {
   HardDeleteFolderDocument,
   HardDeleteProjectDocument,
   EmptyAllTrashDocument,
+  GetWorkspaceMembersDocument,
 } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -60,8 +63,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/components/workspace-context';
-
-// TODO: This page should be admin locked when we start adding roles
+import { useSession } from '@/lib/auth-client';
+import { AccessDenied } from '@/components/errors/AccessDenied';
 
 interface TrashItem {
   id: string;
@@ -81,10 +84,15 @@ interface TrashItem {
   type?: string;
 }
 
-export default function TrashPage() {
+interface TrashBoardProps {
+  onClose?: () => void;
+}
+
+export function TrashBoard({ onClose }: TrashBoardProps) {
   const [search, setSearch] = React.useState('');
   const [activeTab, setActiveTab] = React.useState('documents');
-  const { workspaceId } = useWorkspace();
+  const { workspaceId, loading: workspaceLoading } = useWorkspace();
+  const { data: session, isPending: sessionLoading } = useSession();
   const [emptyTrashOpen, setEmptyTrashOpen] = React.useState(false);
   const [itemToDelete, setItemToDelete] = React.useState<{
     id: string;
@@ -92,22 +100,51 @@ export default function TrashPage() {
     type: 'document' | 'folder' | 'project' | 'upload';
   } | null>(null);
 
-  // Queries
+  // Queries for membership & role validation
+  const { data: membersData, loading: membersLoading } = useQuery(
+    GetWorkspaceMembersDocument,
+    {
+      variables: { workspaceId: workspaceId ?? '' },
+      skip: !workspaceId,
+    },
+  );
+
+  const isOwner = React.useMemo(() => {
+    if (!session?.user?.id || !membersData?.workspaceMembers) return false;
+    const currentMember = membersData.workspaceMembers.find(
+      (m) => m.userId === session.user.id,
+    );
+    return currentMember?.role === 'owner';
+  }, [session?.user?.id, membersData]);
+
+  // Trash Queries
   const { data: docsData, loading: docsLoading } = useQuery(
     GetDeletedDocumentsDocument,
-    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
+    {
+      variables: { workspaceId: workspaceId ?? '' },
+      skip: !workspaceId || !isOwner,
+    },
   );
   const { data: foldersData, loading: foldersLoading } = useQuery(
     GetDeletedFoldersDocument,
-    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
+    {
+      variables: { workspaceId: workspaceId ?? '' },
+      skip: !workspaceId || !isOwner,
+    },
   );
   const { data: projectsData, loading: projectsLoading } = useQuery(
     GetDeletedProjectsDocument,
-    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
+    {
+      variables: { workspaceId: workspaceId ?? '' },
+      skip: !workspaceId || !isOwner,
+    },
   );
   const { data: uploadsData, loading: uploadsLoading } = useQuery(
     GetDeletedUploadsDocument,
-    { variables: { workspaceId: workspaceId ?? '' }, skip: !workspaceId },
+    {
+      variables: { workspaceId: workspaceId ?? '' },
+      skip: !workspaceId || !isOwner,
+    },
   );
 
   // Mutations
@@ -399,14 +436,39 @@ export default function TrashPage() {
     );
   };
 
+  if (workspaceLoading || membersLoading || sessionLoading) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isOwner) {
+    return <AccessDenied section="Trash Bin" onReturn={onClose} />;
+  }
+
   return (
-    <div className="flex-1 space-y-6 p-8 pt-6 max-w-7xl mx-auto mt-40">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div className="flex-1 space-y-6 p-8 pt-6 max-w-7xl mx-auto overflow-y-auto w-full h-full relative">
+      {onClose && (
+        <div className="absolute top-6 right-6 z-20">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 w-9 p-0 rounded-full border border-border bg-background/80 backdrop-blur-md hover:bg-accent text-muted-foreground hover:text-foreground shadow-xl transition-all"
+            onClick={onClose}
+          >
+            <X size={18} />
+          </Button>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pr-12">
         <div className="space-y-1">
           <h2 className="text-3xl font-bold tracking-tight">Trash Bin</h2>
           <p className="text-muted-foreground">
-            Manage your recently deleted docs, folders, projects, and uploads.
-            Items are permanently purged after their retention period.
+            Manage recently deleted docs, folders, projects, and uploads. Items
+            are permanently purged after their retention period.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -514,25 +576,29 @@ export default function TrashPage() {
           value="documents"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {renderTable(docs, 'document', docsLoading)}
+          {renderTable(docs, 'document', docsLoading || membersLoading)}
         </TabsContent>
         <TabsContent
           value="folders"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {renderTable(folders, 'folder', foldersLoading)}
+          {renderTable(folders, 'folder', foldersLoading || membersLoading)}
         </TabsContent>
         <TabsContent
           value="projects"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {renderTable(projects, 'project', projectsLoading)}
+          {renderTable(projects, 'project', projectsLoading || membersLoading)}
         </TabsContent>
         <TabsContent
           value="uploads"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {renderTable(uploadsItems, 'upload', uploadsLoading)}
+          {renderTable(
+            uploadsItems,
+            'upload',
+            uploadsLoading || membersLoading,
+          )}
         </TabsContent>
       </Tabs>
 

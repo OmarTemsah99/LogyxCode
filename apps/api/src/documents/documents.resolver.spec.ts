@@ -317,12 +317,12 @@ describe('DocumentsResolver', () => {
   });
 
   describe('restoreDocument', () => {
-    it('should restore a document if user is admin', async () => {
+    it('should restore a document if user is workspace owner', async () => {
       setupAssertCanEdit();
       (prisma.member.findFirst as any).mockResolvedValue({
         userId: 'u1',
         organizationId: 'org1',
-        role: 'admin',
+        role: 'owner',
       });
       const expected = { id: 'd1', deletedAt: null };
       (service.restoreDocument as any).mockResolvedValue(expected);
@@ -334,19 +334,21 @@ describe('DocumentsResolver', () => {
       expect(service.restoreDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
     });
 
-    it('should throw an error if user is not admin', async () => {
+    it('should throw an error if user is not workspace owner', async () => {
       setupAssertCanEdit();
       (prisma.member.findFirst as any).mockResolvedValue({
         userId: 'u1',
         organizationId: 'org1',
-        role: 'member',
+        role: 'admin',
       });
 
       await expect(
         resolver.restoreDocument('d1', {
           user: { id: 'u1' },
         } as unknown as UserSession),
-      ).rejects.toThrow('Unauthorized: Only admins can restore documents');
+      ).rejects.toThrow(
+        'Unauthorized: Only workspace owners can restore documents',
+      );
     });
   });
 

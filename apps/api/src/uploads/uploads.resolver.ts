@@ -10,7 +10,7 @@ import { UploadContext } from '@prisma/client';
 
 import { Throttle } from '@nestjs/throttler';
 import { PrismaService } from '../prisma.service.js';
-import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
 
 @Resolver(() => Upload)
 export class UploadsResolver {
@@ -116,7 +116,7 @@ export class UploadsResolver {
     return this.uploadsService.hardDeleteProject(session.user.id, id);
   }
 
-  @UseGuards(CustomAuthGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
   @Mutation(() => Int)
   emptyAllTrash(
     @Session() session: UserSession,
@@ -135,7 +135,7 @@ export class UploadsResolver {
     return this.uploadsService.restoreUpload(session.user.id, id);
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
   @Query(() => [Upload], { name: 'deletedUploads' })
   async deletedUploads(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
