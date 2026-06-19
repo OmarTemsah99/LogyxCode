@@ -553,7 +553,7 @@ if (process.argv.includes('--stdio')) {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
-  const port = parseInt(process.env.MCP_PORT || '3002');
+  const port = parseInt(process.env.PORT || process.env.MCP_PORT || '3002', 10);
   app.listen(port, () => {
     console.error(
       `[${new Date().toISOString()}] [SERVER] LogyxCode MCP Server running on http://localhost:${port}`,
