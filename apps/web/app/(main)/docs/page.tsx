@@ -76,7 +76,9 @@ const DocsPage = () => {
                 {section.links.map((link) => (
                   <li key={link}>
                     <Link
-                      href="#"
+                      href={
+                        link === 'MCP Server Integration' ? '/docs/mcp' : '#'
+                      }
                       className="text-sm hover:text-primary transition-colors flex items-center gap-2"
                     >
                       <div className="h-1 w-1 rounded-full bg-primary/40" />
