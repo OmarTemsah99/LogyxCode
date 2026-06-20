@@ -297,7 +297,7 @@ describe('DocumentsResolver', () => {
 
   describe('reorderDocuments', () => {
     it('should return empty array for now', async () => {
-      const result = await resolver.reorderDocuments([]);
+      const result = await resolver.reorderDocuments('w1', []);
       expect(result).toEqual([]);
     });
   });

@@ -1,4 +1,9 @@
-import { Controller, Get, Logger } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from './prisma.service.js';
 
@@ -23,11 +28,11 @@ export class HealthCheckController {
       return { status: 'ok', timestamp: new Date().toISOString() };
     } catch (error) {
       this.logger.error('Health check failed: Database unreachable', error);
-      return {
+      throw new ServiceUnavailableException({
         status: 'error',
         message: 'Database unreachable',
         timestamp: new Date().toISOString(),
-      };
+      });
     }
   }
 }

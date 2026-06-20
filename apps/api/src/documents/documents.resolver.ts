@@ -239,9 +239,11 @@ export class DocumentsResolver {
   @UseGuards(CustomAuthGuard, WorkspaceGuard)
   @Mutation(() => [Document])
   async reorderDocuments(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
     @Args('input', { type: () => [ReorderDocumentInput] })
     _input: ReorderDocumentInput[],
   ) {
+    void workspaceId;
     void _input;
     // Admin checks or simple scope checks should happen here depending on requirements
     // For now we assume they have the right to reorder if it's in their workspace

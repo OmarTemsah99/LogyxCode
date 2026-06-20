@@ -624,6 +624,7 @@ export type MutationRenameProjectArgs = {
 
 export type MutationReorderDocumentsArgs = {
   input: Array<ReorderDocumentInput>;
+  workspaceId: Scalars['String']['input'];
 };
 
 

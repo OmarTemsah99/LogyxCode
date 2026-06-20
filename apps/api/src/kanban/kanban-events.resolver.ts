@@ -45,7 +45,6 @@ export class KanbanEventsResolver {
       throw new GraphQLError('Unauthorized');
     }
 
-    console.log(`Subscribing to updates for ticket: ${ticketId}`);
     return pubSub.asyncIterableIterator('ticketUpdated');
   }
 }

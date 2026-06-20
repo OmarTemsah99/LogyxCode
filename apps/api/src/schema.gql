@@ -287,7 +287,7 @@ type Mutation {
   renameDocument(renameDocumentInput: RenameDocumentInput!): Document!
   renameFolder(renameFolderInput: RenameFolderInput!): Folder!
   renameProject(renameProjectInput: RenameProjectInput!): Project!
-  reorderDocuments(input: [ReorderDocumentInput!]!): [Document!]!
+  reorderDocuments(input: [ReorderDocumentInput!]!, workspaceId: String!): [Document!]!
   resendVerificationEmail: Boolean!
   resetPassword(newPassword: String!, token: String!): Boolean!
   restoreDocument(id: String!): Document!
