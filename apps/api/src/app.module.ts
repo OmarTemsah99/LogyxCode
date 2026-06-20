@@ -32,6 +32,7 @@ import { MailModule } from './mail/mail.module.js';
 import { ApiKeysModule } from './api-keys/api-keys.module.js';
 import { ApiKeyMiddleware } from './common/middleware/api-key.middleware.js';
 import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
+import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
 import { SearchModule } from './search/search.module.js';
 
 @Module({
@@ -155,6 +156,10 @@ import { SearchModule } from './search/search.module.js';
     {
       provide: APP_GUARD,
       useClass: CustomAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: GqlThrottlerGuard,
     },
   ],
 })

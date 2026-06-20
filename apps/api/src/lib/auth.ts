@@ -183,14 +183,6 @@ export const auth = betterAuth({
     expiresIn: 3600, // 1 hour
   },
 
-  account: {
-    // Skips the state cookie CSRF check during OAuth callbacks.
-    // This is required when frontend and backend are on different domains
-    // (e.g. localhost frontend + Render backend, or preview domains)
-    // and third-party cookies are blocked by the browser.
-    skipStateCookieCheck: true,
-  },
-
   socialProviders: {
     github: {
       clientId: process.env.GITHUB_CLIENT_ID!,
