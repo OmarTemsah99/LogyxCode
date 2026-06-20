@@ -1,5 +1,6 @@
 'use client';
 
+import { Fragment } from 'react';
 import { SidebarIcon, Search } from 'lucide-react';
 import {
   Breadcrumb,
@@ -116,6 +117,7 @@ export function SiteHeader() {
               variant="ghost"
               size="icon"
               onClick={toggleSidebar}
+              aria-label="Toggle Sidebar"
             >
               <SidebarIcon />
             </Button>
@@ -129,12 +131,12 @@ export function SiteHeader() {
               {segments.map((seg, i) => {
                 const isLast = i === segments.length - 1;
                 return (
-                  <span key={seg.key} className="flex items-center gap-1.5">
+                  <Fragment key={seg.key}>
                     <BreadcrumbItem>
                       <BreadcrumbPage>{seg.label}</BreadcrumbPage>
                     </BreadcrumbItem>
                     {!isLast && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
-                  </span>
+                  </Fragment>
                 );
               })}
               {segments.length === 0 && (
@@ -154,6 +156,7 @@ export function SiteHeader() {
                   size="icon"
                   className="h-8 w-8 text-muted-foreground"
                   onClick={() => useUIStore.getState().setIsSearchOpen(true)}
+                  aria-label="Search Documents"
                 >
                   <Search className="h-4 w-4" />
                 </Button>

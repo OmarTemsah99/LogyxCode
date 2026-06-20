@@ -1095,25 +1095,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     </span>
                   </AccordionTrigger>
                   <AccordionContent className="pb-2">
-                    <SidebarMenu className="gap-1 px-2">
-                      {bookmarksLoading ? (
+                    {bookmarksLoading ? (
+                      <SidebarMenu className="gap-1 px-2">
                         <SidebarSkeleton />
-                      ) : bookmarksData?.myBookmarks?.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-8 px-4 text-center space-y-2">
-                          <div className="p-3 bg-muted/30 rounded-full">
-                            <Bookmark className="h-6 w-6 text-muted-foreground/40" />
-                          </div>
-                          <div className="space-y-1">
-                            <p className="text-sm font-medium text-muted-foreground">
-                              No bookmarks yet
-                            </p>
-                            <p className="text-xs text-muted-foreground/60 max-w-[160px]">
-                              Pin important documents here for quick access
-                            </p>
-                          </div>
+                      </SidebarMenu>
+                    ) : bookmarksData?.myBookmarks?.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 px-4 text-center space-y-2">
+                        <div className="p-3 bg-muted/30 rounded-full">
+                          <Bookmark className="h-6 w-6 text-muted-foreground/40" />
                         </div>
-                      ) : (
-                        bookmarksData?.myBookmarks?.map((bookmark) => (
+                        <div className="space-y-1">
+                          <p className="text-sm font-medium text-muted-foreground">
+                            No bookmarks yet
+                          </p>
+                          <p className="text-xs text-muted-foreground max-w-[160px]">
+                            Pin important documents here for quick access
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <SidebarMenu className="gap-1 px-2">
+                        {bookmarksData?.myBookmarks?.map((bookmark) => (
                           <SidebarMenuItem key={bookmark.id}>
                             <SidebarMenuButton
                               isActive={
@@ -1133,9 +1135,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               )}
                             </SidebarMenuButton>
                           </SidebarMenuItem>
-                        ))
-                      )}
-                    </SidebarMenu>
+                        ))}
+                      </SidebarMenu>
+                    )}
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>

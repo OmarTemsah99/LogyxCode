@@ -1,5 +1,5 @@
-import DocumentsEditorLayout from '@/components/mdEditor/documentsEditorLayout';
 import React, { Suspense } from 'react';
+import DocumentsEditorLayout from '@/components/mdEditor/documentsEditorLayout';
 
 export const dynamic = 'force-dynamic';
 

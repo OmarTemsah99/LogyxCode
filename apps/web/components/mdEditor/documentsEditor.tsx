@@ -616,7 +616,12 @@ const DocumentsEditor = ({
               {isSplitView && onClose && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button onClick={onClose} variant="ghost" size="icon-sm">
+                    <Button
+                      onClick={onClose}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Close Document"
+                    >
                       <X className="h-4 w-4" />
                     </Button>
                   </TooltipTrigger>

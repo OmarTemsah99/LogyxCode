@@ -362,6 +362,7 @@ export function ProjectsSection({
             <Button
               size="icon-sm"
               variant="light"
+              aria-label="New Project"
               className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
               onClick={(e) => {
                 e.stopPropagation();

@@ -141,6 +141,12 @@ export function ReadonlyEditor({ content }: ReadonlyEditorProps) {
   const editor = useCreateBlockNote({
     schema,
     initialContent: safeContent,
+    editorProps: {
+      attributes: {
+        'aria-label': 'Document Editor',
+        role: 'textbox',
+      },
+    },
   });
 
   // Set non-editable immediately — no useEffect needed, avoids

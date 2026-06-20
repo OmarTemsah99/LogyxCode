@@ -119,6 +119,12 @@ const Editor = ({
       );
       return url;
     },
+    editorProps: {
+      attributes: {
+        'aria-label': 'Document Editor',
+        role: 'textbox',
+      },
+    },
     // Custom paste handler to support Markdown
     onPaste: (event: ClipboardEvent) => {
       const markdown = event.clipboardData?.getData('text/plain');

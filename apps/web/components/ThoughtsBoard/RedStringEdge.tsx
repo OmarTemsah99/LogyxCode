@@ -54,14 +54,15 @@ export default function RedStringEdge({
           className="nodrag nopan"
         >
           {!data?.isReadOnly && (
-            <button type="button"
+            <button
+              type="button"
               onClick={(event) => {
                 event.stopPropagation();
                 data?.onDelete?.();
               }}
               title="Sever Connection"
               aria-label="Sever Connection"
-              className="w-7 h-7 bg-[#6155f5] text-white rounded-full flex items-center justify-center hover:bg-[#5044e4] transition-colors shadow-[0_0_15px_rgba(97,85,245,0.5)] border-2 border-white/20 hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none focus-visible:ring-[#6155f5]"
+              className="w-8 h-8 bg-[#6155f5] text-white rounded-full flex items-center justify-center hover:bg-[#5044e4] transition-colors shadow-[0_0_15px_rgba(97,85,245,0.5)] border-2 border-white/20 hover:scale-110 active:scale-95 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none focus-visible:ring-[#6155f5]"
             >
               <Scissors className="w-4 h-4" aria-hidden="true" />
             </button>

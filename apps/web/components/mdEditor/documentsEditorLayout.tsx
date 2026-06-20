@@ -1,7 +1,6 @@
 'use client';
 
 import BacklinksPanel from '@/components/GraphView/backlinks-panel';
-import DocumentGraphView from '@/components/GraphView/document-graph';
 import DocumentsEditor from '@/components/mdEditor/documentsEditor';
 import { FilePreview } from '@/components/file-preview';
 import { Button } from '@/components/ui/button';
@@ -14,9 +13,6 @@ import { Network, X, Brain, Loader2 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ThoughtsBoard } from '../ThoughtsBoard/ThoughtsBoard';
-import { KanbanBoard } from '../KanbanBoard/KanbanBoard';
-import { TrashBoard } from '../TrashBoard/TrashBoard';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useWorkspace } from '@/components/workspace-context';
@@ -28,6 +24,45 @@ import {
 } from '@/src/gql/graphql';
 import { WorkspaceOnboardingWizard } from '@/components/workspace-onboarding-wizard';
 import { WorkspaceWelcomeDashboard } from '@/components/workspace-welcome-dashboard';
+import { TrashBoard } from '../TrashBoard/TrashBoard';
+import dynamic from 'next/dynamic';
+
+const DocumentGraphView = dynamic(
+  () => import('@/components/GraphView/document-graph'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+      </div>
+    ),
+  },
+);
+
+const ThoughtsBoard = dynamic(
+  () =>
+    import('../ThoughtsBoard/ThoughtsBoard').then((mod) => mod.ThoughtsBoard),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+      </div>
+    ),
+  },
+);
+
+const KanbanBoard = dynamic(
+  () => import('../KanbanBoard/KanbanBoard').then((mod) => mod.KanbanBoard),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex-1 flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 text-primary animate-spin" />
+      </div>
+    ),
+  },
+);
 
 interface DocumentsEditorLayoutProps {
   projectId?: string;
