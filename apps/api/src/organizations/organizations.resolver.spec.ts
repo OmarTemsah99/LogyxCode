@@ -7,6 +7,7 @@ import {
   UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { WorkspaceGuard } from './workspace.guard.js';
+import { WorkspaceOwnerGuard } from './workspace-owner.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { PrismaService } from '../prisma.service.js';
 
@@ -19,6 +20,7 @@ describe('OrganizationsResolver', () => {
     findOne: jest.fn(),
     findMembers: jest.fn(),
     findMembership: jest.fn(),
+    deleteOrganization: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -33,6 +35,8 @@ describe('OrganizationsResolver', () => {
       .overrideGuard(AuthGuard)
       .useValue({ canActivate: () => true })
       .overrideGuard(WorkspaceGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceOwnerGuard)
       .useValue({ canActivate: () => true })
       .compile();
 
@@ -87,6 +91,17 @@ describe('OrganizationsResolver', () => {
       const result = await resolver.findMembers('org1');
       expect(result).toEqual(members);
       expect(service.findMembers).toHaveBeenCalledWith('org1');
+    });
+  });
+
+  describe('deleteOrganization', () => {
+    it('should delete an organization and return it', async () => {
+      const org = { id: 'org1', name: 'Test Org' };
+      (service.deleteOrganization as any).mockResolvedValue(org);
+
+      const result = await resolver.deleteOrganization('org1');
+      expect(result).toEqual(org);
+      expect(service.deleteOrganization).toHaveBeenCalledWith('org1');
     });
   });
 });

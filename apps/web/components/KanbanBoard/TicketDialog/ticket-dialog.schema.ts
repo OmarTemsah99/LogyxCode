@@ -7,11 +7,11 @@ import { TicketPriority } from '@/src/gql/graphql';
  */
 export const getTicketDialogSchema = (originalDueDate?: string | null) =>
   z.object({
-    /** The title of the ticket (3-100 characters) */
+    /** The title of the ticket (3-200 characters) */
     title: z
       .string()
       .min(3, 'Title must be at least 3 characters.')
-      .max(100, 'Title must be at most 100 characters.'),
+      .max(200, 'Title must be at most 200 characters.'),
     /** Optional detailed description (max 2000 characters) */
     description: z
       .string()

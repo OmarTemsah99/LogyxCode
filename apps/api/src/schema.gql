@@ -254,6 +254,7 @@ type Mutation {
   deleteFokeras(boardId: ID!, ids: [ID!]!, strings: [RedStringInput!]!): Boolean!
   deleteKanbanColumn(id: ID!): Boolean!
   deleteKanbanTicket(id: ID!): Boolean!
+  deleteOrganization(workspaceId: String!): OrganizationEntity!
   deleteThoughtBubble(deleteFokeras: Boolean!, id: ID!): Boolean!
   deleteThoughtBubbles(deleteFokeras: Boolean!, ids: [ID!]!): Boolean!
   deleteTicketComment(id: ID!): Boolean!

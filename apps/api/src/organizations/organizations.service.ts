@@ -80,4 +80,11 @@ export class OrganizationsService {
       where: { organizationId, userId },
     });
   }
+
+  /**
+   * Delete an organization by ID.
+   */
+  async deleteOrganization(id: string): Promise<Organization> {
+    return this.prisma.organization.delete({ where: { id } });
+  }
 }

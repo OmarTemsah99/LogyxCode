@@ -5,6 +5,7 @@ import { useMutation } from '@apollo/client/react';
 import {
   CreateDocumentDocument,
   GetMyDocumentsDocument,
+  GetMyProjectsDocument,
 } from '@/src/gql/graphql';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -51,6 +52,12 @@ export function WorkspaceWelcomeDashboard({
           variables: {
             workspaceId: workspaceId ?? '',
             projectId: projectId,
+          },
+        },
+        {
+          query: GetMyProjectsDocument,
+          variables: {
+            workspaceId: workspaceId ?? '',
           },
         },
       ],

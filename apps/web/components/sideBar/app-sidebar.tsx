@@ -260,6 +260,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         projectId: currentProjectId ?? '',
       },
     },
+    {
+      query: GetMyProjectsDocument,
+      variables: {
+        workspaceId: workspaceId ?? '',
+      },
+    },
   ];
 
   const [createProject] = useMutation(CreateProjectDocument, {
@@ -1082,12 +1088,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
           {currentProjectId && (
             <SidebarGroup className="p-0">
-              <Accordion
-                type="single"
-                collapsible
-                defaultValue="bookmarks"
-                className="w-full"
-              >
+              <Accordion type="single" collapsible className="w-full">
                 <AccordionItem value="bookmarks" className="border-none">
                   <AccordionTrigger className="px-4 py-2 hover:no-underline hover:bg-muted/50 transition-colors group/trigger">
                     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground group-data-[state=open]/trigger:text-foreground transition-colors">

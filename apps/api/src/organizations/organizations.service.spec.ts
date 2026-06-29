@@ -10,6 +10,7 @@ describe('OrganizationsService', () => {
   const mockPrisma = {
     organization: {
       findUnique: jest.fn(),
+      delete: jest.fn(),
     },
     member: {
       findMany: jest.fn(),
@@ -130,6 +131,19 @@ describe('OrganizationsService', () => {
       expect(result).toEqual(member);
       expect(prisma.member.findFirst).toHaveBeenCalledWith({
         where: { organizationId: 'org1', userId: 'user1' },
+      });
+    });
+  });
+
+  describe('deleteOrganization', () => {
+    it('should delete an organization by id', async () => {
+      const org = { id: 'org1', name: 'Test Org' };
+      (prisma.organization.delete as any).mockResolvedValue(org);
+
+      const result = await service.deleteOrganization('org1');
+      expect(result).toEqual(org);
+      expect(prisma.organization.delete).toHaveBeenCalledWith({
+        where: { id: 'org1' },
       });
     });
   });

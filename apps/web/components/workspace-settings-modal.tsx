@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { toast } from 'sonner';
-import { useQuery } from '@apollo/client/react';
+import { useQuery, useMutation } from '@apollo/client/react';
 import {
   Loader2,
   Mail,
@@ -27,8 +27,17 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/components/workspace-context';
-import { authClient } from '@/lib/auth-client';
+import { authClient, useSession } from '@/lib/auth-client';
 import { GetWorkspaceMembersDocument } from '@/src/gql/graphql';
+import { graphql } from '@/src/gql';
+
+const DELETE_WORKSPACE_MUTATION = graphql(`
+  mutation DeleteOrganization($workspaceId: String!) {
+    deleteOrganization(workspaceId: $workspaceId) {
+      id
+    }
+  }
+`);
 import {
   Select,
   SelectContent,
@@ -62,14 +71,15 @@ export function WorkspaceSettingsModal({
     email: string;
   } | null>(null);
   const [isRemoving, setIsRemoving] = React.useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+
+  const [deleteWorkspace, { loading: isDeletingOrg }] = useMutation(
+    DELETE_WORKSPACE_MUTATION,
+  );
+
+  const { data: session } = useSession();
 
   const activeOrg = organizations.find((o) => o.id === workspaceId);
-
-  React.useEffect(() => {
-    if (activeOrg && !updateName) {
-      setUpdateName(activeOrg.name);
-    }
-  }, [activeOrg, updateName]);
 
   const {
     data: membersData,
@@ -79,6 +89,21 @@ export function WorkspaceSettingsModal({
     variables: { workspaceId: workspaceId ?? '' },
     skip: !workspaceId || !open,
   });
+
+  const currentMember = React.useMemo(() => {
+    if (!session?.user?.id || !membersData?.workspaceMembers) return null;
+    return membersData.workspaceMembers.find(
+      (m) => m.userId === session.user.id,
+    );
+  }, [session, membersData]);
+
+  const isOwner = currentMember?.role === 'owner';
+
+  React.useEffect(() => {
+    if (activeOrg && !updateName) {
+      setUpdateName(activeOrg.name);
+    }
+  }, [activeOrg, updateName]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,6 +183,24 @@ export function WorkspaceSettingsModal({
       toast.success('Workspace updated successfully');
       // A full reload or context update would be needed to reflect name change globally immediately
       window.location.reload();
+    }
+  };
+
+  const handleDeleteWorkspace = async () => {
+    if (!workspaceId) return;
+    try {
+      await deleteWorkspace({
+        variables: { workspaceId },
+      });
+      toast.success('Workspace deleted successfully');
+      setDeleteConfirmOpen(false);
+      onOpenChange(false);
+      localStorage.removeItem('logyxcode_active_workspace');
+      window.location.href = '/';
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Failed to delete workspace';
+      toast.error(message);
     }
   };
 
@@ -377,25 +420,27 @@ export function WorkspaceSettingsModal({
                   </p>
                 </div>
               </div>
-              {/* Note: Delete organization requires owner privilege. Omitting the actual execution for safety, but UI is here. */}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span
-                    tabIndex={0}
-                    className="ml-8 inline-block cursor-not-allowed"
+                    tabIndex={isOwner ? undefined : 0}
+                    className={`ml-8 inline-block ${isOwner ? '' : 'cursor-not-allowed w-full'}`}
                   >
                     <Button
                       variant="destructive"
-                      disabled
-                      className="pointer-events-none w-full"
+                      disabled={!isOwner}
+                      onClick={() => setDeleteConfirmOpen(true)}
+                      className={isOwner ? '' : 'pointer-events-none w-full'}
                     >
-                      Delete Workspace (Coming Soon)
+                      Delete Workspace
                     </Button>
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>
-                  <p>Workspace deletion is currently under development.</p>
-                </TooltipContent>
+                {!isOwner && (
+                  <TooltipContent>
+                    <p>Only workspace owners can delete this workspace.</p>
+                  </TooltipContent>
+                )}
               </Tooltip>
             </div>
           </TabsContent>
@@ -409,6 +454,14 @@ export function WorkspaceSettingsModal({
         itemName={memberToRemove?.email || ''}
         title="Remove Member"
         isLoading={isRemoving}
+      />
+      <DeleteModal
+        isOpen={deleteConfirmOpen}
+        onClose={() => !isDeletingOrg && setDeleteConfirmOpen(false)}
+        onConfirm={handleDeleteWorkspace}
+        itemName={activeOrg.name}
+        title="Delete Workspace"
+        isLoading={isDeletingOrg}
       />
     </Dialog>
   );

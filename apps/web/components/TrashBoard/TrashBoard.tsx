@@ -158,6 +158,10 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         query: GetMyDocumentsDocument,
         variables: { workspaceId: workspaceId ?? '' },
       },
+      {
+        query: GetMyProjectsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
     ],
   });
   const [restoreFolder] = useMutation(RestoreFolderDocument, {

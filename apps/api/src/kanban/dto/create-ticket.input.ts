@@ -17,7 +17,7 @@ export class CreateTicketInput {
   @IsString()
   @IsNotEmpty()
   @MinLength(3)
-  @MaxLength(100)
+  @MaxLength(200)
   title: string;
 
   @Field(() => String)

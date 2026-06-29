@@ -27,6 +27,8 @@ import {
   DocumentBacklinksDocument,
   DocumentOutgoingLinksDocument,
   DocumentGraphDocument,
+  GetMyDocumentsDocument,
+  GetMyProjectsDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
@@ -113,7 +115,23 @@ const DocumentsEditor = ({
   const errorType = useQueryErrorType(docError);
 
   // GraphQL Mutations
-  const [createDocument] = useMutation(CreateDocumentDocument);
+  const [createDocument] = useMutation(CreateDocumentDocument, {
+    refetchQueries: [
+      {
+        query: GetMyDocumentsDocument,
+        variables: {
+          workspaceId: workspaceId ?? '',
+          projectId: projectId ?? '',
+        },
+      },
+      {
+        query: GetMyProjectsDocument,
+        variables: {
+          workspaceId: workspaceId ?? '',
+        },
+      },
+    ],
+  });
   const [renameDocument] = useMutation(RenameDocumentDocument);
   const [syncDocumentLinks] = useMutation(SyncDocumentLinksDocument, {
     refetchQueries: [

@@ -22,7 +22,7 @@ export class UpdateTicketInput {
   @IsString()
   @IsOptional()
   @MinLength(3)
-  @MaxLength(100)
+  @MaxLength(200)
   title?: string;
 
   @Field(() => String, { nullable: true })

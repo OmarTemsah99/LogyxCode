@@ -1,5 +1,5 @@
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
-import { Resolver, Query, Args } from '@nestjs/graphql';
+import { Resolver, Query, Args, Mutation } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
@@ -8,6 +8,7 @@ import { OrganizationsService } from './organizations.service.js';
 import { OrganizationEntity } from './entities/organization.entity.js';
 import { MemberEntity } from './entities/member.entity.js';
 import { WorkspaceGuard } from './workspace.guard.js';
+import { WorkspaceOwnerGuard } from './workspace-owner.guard.js';
 
 /**
  * OrganizationsResolver provides GraphQL endpoints for fetching
@@ -48,5 +49,13 @@ export class OrganizationsResolver {
     @Args('workspaceId', { type: () => String }) workspaceId: string,
   ) {
     return this.organizationsService.findMembers(workspaceId);
+  }
+
+  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
+  @Mutation(() => OrganizationEntity, { name: 'deleteOrganization' })
+  async deleteOrganization(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+  ) {
+    return this.organizationsService.deleteOrganization(workspaceId);
   }
 }
