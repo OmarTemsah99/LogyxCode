@@ -138,6 +138,10 @@ export const auth = betterAuth({
   // And http://localhost:5000 in local development.
   baseURL: process.env.BETTER_AUTH_URL,
 
+  account: {
+    encryptOAuthTokens: true,
+  },
+
   trustedOrigins: [
     process.env.FRONTEND_URL || 'http://localhost:3001',
     'http://localhost:3000',
