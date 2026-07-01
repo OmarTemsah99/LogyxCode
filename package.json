@@ -18,10 +18,10 @@
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "next": "16.2.6",
-    "prettier": "^3.8.4",
-    "turbo": "^2.10.1"
+    "prettier": "^3.9.4",
+    "turbo": "^2.10.2"
   },
-  "packageManager": "pnpm@11.0.9",
+  "packageManager": "pnpm@11.9.0",
   "engines": {
     "node": ">=18"
   },
