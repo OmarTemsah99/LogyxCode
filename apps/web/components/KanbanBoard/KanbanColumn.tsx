@@ -11,6 +11,7 @@ import {
   Check,
   X,
   GripVertical,
+  Eraser,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -173,7 +174,8 @@ export const KanbanColumn = memo(
                   type="button"
                   className={cn(
                     'size-4 rounded-full border border-black/10 dark:border-white/10 transition-all hover:scale-110 cursor-pointer',
-                    selectedColor === colHex && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+                    selectedColor === colHex &&
+                      'ring-2 ring-primary ring-offset-2 ring-offset-background',
                   )}
                   style={{ backgroundColor: colHex }}
                   onClick={() => setSelectedColor(colHex)}
@@ -224,6 +226,15 @@ export const KanbanColumn = memo(
       );
     };
 
+    const isDefaultColumn =
+      status.startsWith('col_todo_') ||
+      status.startsWith('col_inp_') ||
+      status.startsWith('col_rev_') ||
+      status.startsWith('col_cmp_') ||
+      ['todo', 'in progress', 'in review', 'completed'].includes(
+        label.toLowerCase(),
+      );
+
     return (
       <div
         ref={setSortableRef}
@@ -231,7 +242,7 @@ export const KanbanColumn = memo(
         className={cn(
           'kanban-column flex flex-col shrink-0 flex-1 min-w-[200px]',
           active && 'column-has-drag-over shadow-xl',
-          isDragging && 'opacity-40 border-dashed border-primary/40'
+          isDragging && 'opacity-40 border-dashed border-primary/40',
         )}
       >
         <div className="kanban-column-blob" />
@@ -265,7 +276,7 @@ export const KanbanColumn = memo(
                     }}
                     aria-label="Clear all completed"
                   >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    <Eraser className="size-3.5" aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -274,8 +285,8 @@ export const KanbanColumn = memo(
               </Tooltip>
             )}
 
-            {/* Delete Column */}
-            {onDeleteColumn && (
+            {/* Delete Column (Not allowed for default columns) */}
+            {onDeleteColumn && !isDefaultColumn && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

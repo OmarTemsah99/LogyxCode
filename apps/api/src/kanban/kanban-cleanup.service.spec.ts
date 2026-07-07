@@ -12,6 +12,7 @@ describe('KanbanCleanupService', () => {
     kanbanTicket: {
       findMany: jest.fn(),
       deleteMany: jest.fn(),
+      update: jest.fn(),
     },
     kanbanColumn: {
       findMany: jest.fn(),
@@ -56,18 +57,21 @@ describe('KanbanCleanupService', () => {
           status: 'col_cmp',
           completedAt: lateTicketDate,
           dueDate: new Date(lateTicketDate.getTime() - 86400000), // Due 1 day before completion
+          updatedAt: lateTicketDate,
         },
         {
           id: 'ontime_old',
           status: 'col_cmp',
           completedAt: onTimeTicketOldDate,
           dueDate: onTimeTicketOldDate,
+          updatedAt: onTimeTicketOldDate,
         },
         {
           id: 'ontime_recent',
           status: 'col_cmp',
           completedAt: onTimeTicketRecentDate,
           dueDate: onTimeTicketRecentDate,
+          updatedAt: onTimeTicketRecentDate,
         },
       ];
 
@@ -76,6 +80,7 @@ describe('KanbanCleanupService', () => {
       ]);
       (prisma.kanbanTicket.findMany as any).mockResolvedValue(tickets);
       (prisma.kanbanTicket.deleteMany as any).mockResolvedValue({ count: 2 });
+      (prisma.kanbanTicket.update as any).mockResolvedValue({});
 
       await service.handleCleanup();
 
@@ -87,12 +92,12 @@ describe('KanbanCleanupService', () => {
       expect(prisma.kanbanTicket.findMany).toHaveBeenCalledWith({
         where: {
           status: { in: ['col_cmp'] },
-          completedAt: { not: null },
         },
         select: {
           id: true,
           completedAt: true,
           dueDate: true,
+          updatedAt: true,
         },
       });
 
@@ -102,20 +107,33 @@ describe('KanbanCleanupService', () => {
     });
 
     it('should handle tickets without completedAt gracefully (should not happen due to query, but test branch)', async () => {
+      const updatedAtDate = new Date();
       const tickets = [
-        { id: 't1', status: 'col_cmp', completedAt: null, dueDate: null },
+        {
+          id: 't1',
+          status: 'col_cmp',
+          completedAt: null,
+          dueDate: null,
+          updatedAt: updatedAtDate,
+        },
       ];
       (prisma.kanbanColumn.findMany as any).mockResolvedValue([
         { id: 'col_cmp' },
       ]);
       (prisma.kanbanTicket.findMany as any).mockResolvedValue(tickets);
 
-      // Setup deleteMany to be monitored
+      // Setup deleteMany and update to be monitored
       (prisma.kanbanTicket.deleteMany as any).mockClear();
+      (prisma.kanbanTicket.update as any).mockClear();
+      (prisma.kanbanTicket.update as any).mockResolvedValue({});
 
       await service.handleCleanup();
 
       expect(prisma.kanbanTicket.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.kanbanTicket.update).toHaveBeenCalledWith({
+        where: { id: 't1' },
+        data: { completedAt: updatedAtDate },
+      });
     });
   });
 });

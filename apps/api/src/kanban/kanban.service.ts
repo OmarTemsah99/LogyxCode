@@ -297,6 +297,13 @@ export class KanbanService {
       columnId = columns[0].id;
     }
 
+    const targetColumn = await this.prisma.kanbanColumn.findUnique({
+      where: { id: columnId },
+      select: { name: true },
+    });
+    const isCompleted =
+      targetColumn && targetColumn.name.toLowerCase() === 'completed';
+
     // Calculate next position in column
     const maxPosition = await this.prisma.kanbanTicket.aggregate({
       where: { projectId: data.projectId, status: columnId },
@@ -319,6 +326,7 @@ export class KanbanService {
           : undefined,
         dueDate: data.dueDate ?? undefined,
         position,
+        completedAt: isCompleted ? new Date() : null,
       },
       include: {
         // PERF: Replaced `author: true` with select to prevent overfetching User fields.
@@ -686,16 +694,36 @@ export class KanbanService {
     if (columns.length === 0) {
       await this.prisma.$transaction([
         this.prisma.kanbanColumn.create({
-          data: { id: `col_todo_${projectId}`, name: 'Todo', projectId, position: 0 },
+          data: {
+            id: `col_todo_${projectId}`,
+            name: 'Todo',
+            projectId,
+            position: 0,
+          },
         }),
         this.prisma.kanbanColumn.create({
-          data: { id: `col_inp_${projectId}`, name: 'In Progress', projectId, position: 1 },
+          data: {
+            id: `col_inp_${projectId}`,
+            name: 'In Progress',
+            projectId,
+            position: 1,
+          },
         }),
         this.prisma.kanbanColumn.create({
-          data: { id: `col_rev_${projectId}`, name: 'In Review', projectId, position: 2 },
+          data: {
+            id: `col_rev_${projectId}`,
+            name: 'In Review',
+            projectId,
+            position: 2,
+          },
         }),
         this.prisma.kanbanColumn.create({
-          data: { id: `col_cmp_${projectId}`, name: 'Completed', projectId, position: 3 },
+          data: {
+            id: `col_cmp_${projectId}`,
+            name: 'Completed',
+            projectId,
+            position: 3,
+          },
         }),
       ]);
 

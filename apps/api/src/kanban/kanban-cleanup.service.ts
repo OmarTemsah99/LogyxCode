@@ -34,7 +34,6 @@ export class KanbanCleanupService {
     const completedTickets = await this.prisma.kanbanTicket.findMany({
       where: {
         status: { in: completedColumnIds },
-        completedAt: { not: null },
       },
       // PERF: Add targeted select to avoid fetching entire entities (especially those with Json fields)
       // to reduce memory pressure and prevent potential OOM crashes.
@@ -42,24 +41,31 @@ export class KanbanCleanupService {
         id: true,
         completedAt: true,
         dueDate: true,
+        updatedAt: true,
       },
     });
 
     const now = new Date();
     const idsToDelete: string[] = [];
+    const ticketsToBackfill: { id: string; completedAt: Date }[] = [];
 
     for (const ticket of completedTickets) {
-      const { id, completedAt, dueDate } = ticket;
-      if (!completedAt) continue;
+      const { id, completedAt, dueDate, updatedAt } = ticket;
+
+      let actualCompletedAt = completedAt;
+      if (!actualCompletedAt) {
+        actualCompletedAt = updatedAt;
+        ticketsToBackfill.push({ id, completedAt: updatedAt });
+      }
 
       let shouldDelete = false;
 
-      if (dueDate && completedAt > dueDate) {
+      if (dueDate && actualCompletedAt > dueDate) {
         // Rule: If completed past its dueDate, delete at the end of the day (next cron)
         shouldDelete = true;
       } else {
         // Rule: Delete 3 days after completion if on time
-        const deletionDate = new Date(completedAt as Date);
+        const deletionDate = new Date(actualCompletedAt);
         deletionDate.setDate(deletionDate.getDate() + 3);
         if (now >= deletionDate) {
           shouldDelete = true;
@@ -69,6 +75,24 @@ export class KanbanCleanupService {
       if (shouldDelete) {
         idsToDelete.push(id);
       }
+    }
+
+    // Perform backfill for completedAt values that were null (only for tickets NOT being deleted)
+    const activeBackfills = ticketsToBackfill.filter(
+      (tb) => !idsToDelete.includes(tb.id),
+    );
+    if (activeBackfills.length > 0) {
+      await Promise.all(
+        activeBackfills.map((tb) =>
+          this.prisma.kanbanTicket.update({
+            where: { id: tb.id },
+            data: { completedAt: tb.completedAt },
+          }),
+        ),
+      );
+      this.logger.log(
+        `Backfilled completedAt for ${activeBackfills.length} tickets.`,
+      );
     }
 
     if (idsToDelete.length > 0) {

@@ -26,7 +26,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -235,7 +234,10 @@ export function TicketSidebar({
   const { watch } = useFormContext<TicketDialogValues>();
 
   const watchedAssigneeIds = watch('assigneeIds');
-  const formAssigneeIds = useMemo(() => watchedAssigneeIds || [], [watchedAssigneeIds]);
+  const formAssigneeIds = useMemo(
+    () => watchedAssigneeIds || [],
+    [watchedAssigneeIds],
+  );
   const formDueDate = watch('dueDate');
 
   const isWatching = ticket?.watchers?.some((w) => w.user.id === currentUserId);
@@ -267,7 +269,7 @@ export function TicketSidebar({
   }, [members, formAssigneeIds]);
 
   return (
-    <div className="sm:w-[400px] xl:w-[600px] shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
+    <div className="sm:w-[400px] xl:w-[450px] 2xl:w-[600px] shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
       <ScrollArea className="flex-1">
         <div className="p-6 space-y-7">
           {/* ── People ─────────────────────────────────────────────── */}
@@ -404,51 +406,49 @@ export function TicketSidebar({
                     {/* Hover overlay */}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                       <div className="flex gap-1.5">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <a
+                              href={att.upload?.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label="View attachment"
+                              className="p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                            >
+                              <ExternalLink
+                                className="size-3"
+                                aria-hidden="true"
+                              />
+                            </a>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>View attachment</p>
+                          </TooltipContent>
+                        </Tooltip>
 
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <a
-                                href={att.upload?.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label="View attachment"
-                                className="p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                              >
-                                <ExternalLink
-                                  className="size-3"
-                                  aria-hidden="true"
-                                />
-                              </a>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>View attachment</p>
-                            </TooltipContent>
-                          </Tooltip>
-
-
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button type="button"
-                                onClick={() =>
-                                  ticketId &&
-                                  ticket &&
-                                  onRemoveAttachment({
-                                    ticketId,
-                                    uploadId: att.upload.id,
-                                    ticket,
-                                  })
-                                }
-                                aria-label="Remove attachment"
-                                className="p-1.5 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                              >
-                                <X className="size-3" aria-hidden="true" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p>Remove attachment</p>
-                            </TooltipContent>
-                          </Tooltip>
-
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                ticketId &&
+                                ticket &&
+                                onRemoveAttachment({
+                                  ticketId,
+                                  uploadId: att.upload.id,
+                                  ticket,
+                                })
+                              }
+                              aria-label="Remove attachment"
+                              className="p-1.5 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                            >
+                              <X className="size-3" aria-hidden="true" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>Remove attachment</p>
+                          </TooltipContent>
+                        </Tooltip>
                       </div>
                     </div>
                     {/* Filename strip */}
@@ -468,9 +468,15 @@ export function TicketSidebar({
               >
                 <div className="size-6 rounded bg-primary/5 flex items-center justify-center shrink-0">
                   {isVideoMime(att.upload?.mimeType) ? (
-                    <Film className="size-3 text-primary/60" aria-hidden="true" />
+                    <Film
+                      className="size-3 text-primary/60"
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <Paperclip className="size-3 text-primary/60" aria-hidden="true" />
+                    <Paperclip
+                      className="size-3 text-primary/60"
+                      aria-hidden="true"
+                    />
                   )}
                 </div>
                 <div className="flex-1 min-w-0 overflow-hidden">
@@ -483,55 +489,54 @@ export function TicketSidebar({
                   </p>
                 </div>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <a
+                        href={att.upload?.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="View attachment"
+                        className="p-1 hover:text-primary focus-visible:ring-2 focus-visible:outline-none rounded"
+                      >
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                      </a>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>View attachment</p>
+                    </TooltipContent>
+                  </Tooltip>
 
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <a
-                          href={att.upload?.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="View attachment"
-                          className="p-1 hover:text-primary focus-visible:ring-2 focus-visible:outline-none rounded"
-                        >
-                          <ExternalLink className="size-3" aria-hidden="true" />
-                        </a>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>View attachment</p>
-                      </TooltipContent>
-                    </Tooltip>
-
-
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button type="button"
-                          onClick={() =>
-                            ticketId &&
-                            ticket &&
-                            onRemoveAttachment({
-                              ticketId,
-                              uploadId: att.upload.id,
-                              ticket,
-                            })
-                          }
-                          aria-label="Remove attachment"
-                          className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Remove attachment</p>
-                      </TooltipContent>
-                    </Tooltip>
-
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          ticketId &&
+                          ticket &&
+                          onRemoveAttachment({
+                            ticketId,
+                            uploadId: att.upload.id,
+                            ticket,
+                          })
+                        }
+                        aria-label="Remove attachment"
+                        className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
+                      >
+                        <X className="size-3" aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Remove attachment</p>
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
             ))}
 
             {/* Empty state */}
             {(!ticket?.attachments || ticket.attachments.length === 0) && (
-              <button type="button"
+              <button
+                type="button"
                 onClick={() => !isCreateMode && fileInputRef.current?.click()}
                 className={cn(
                   'w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none',
@@ -674,7 +679,8 @@ export function TicketSidebar({
                   key={link.id}
                   className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
                 >
-                  <button type="button"
+                  <button
+                    type="button"
                     onClick={() => onNavigateToDoc(link.document.id)}
                     className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
@@ -689,41 +695,40 @@ export function TicketSidebar({
                     </span>
                   </button>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => onUnlinkDoc(link.document.id)}
+                          aria-label="Unlink document"
+                          className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>Unlink document</p>
+                      </TooltipContent>
+                    </Tooltip>
 
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button type="button"
-                            onClick={() => onUnlinkDoc(link.document.id)}
-                            aria-label="Unlink document"
-                            className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
-                          >
-                            <X className="size-3" aria-hidden="true" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>Unlink document</p>
-                        </TooltipContent>
-                      </Tooltip>
-
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button type="button"
-                            onClick={() => onNavigateToDoc(link.document.id)}
-                            aria-label="Navigate to document"
-                            className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
-                          >
-                            <ArrowRight
-                              className="size-3 text-muted-foreground hover:text-primary"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>Navigate to document</p>
-                        </TooltipContent>
-                      </Tooltip>
-
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => onNavigateToDoc(link.document.id)}
+                          aria-label="Navigate to document"
+                          className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
+                        >
+                          <ArrowRight
+                            className="size-3 text-muted-foreground hover:text-primary"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>Navigate to document</p>
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
                 </div>
               ))}
@@ -734,7 +739,8 @@ export function TicketSidebar({
                   key={link.id}
                   className="flex items-center gap-2 p-2 rounded-lg bg-background/50 border border-border/30 hover:border-primary/20 group"
                 >
-                  <button type="button"
+                  <button
+                    type="button"
                     onClick={onNavigateToFokera}
                     className="flex items-center gap-2 flex-1 min-w-0 hover:underline cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 rounded"
                   >
@@ -749,41 +755,40 @@ export function TicketSidebar({
                     </span>
                   </button>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => onUnlinkFokera(link.fokera.id)}
+                          aria-label="Unlink fokera"
+                          className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>Unlink fokera</p>
+                      </TooltipContent>
+                    </Tooltip>
 
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button type="button"
-                            onClick={() => onUnlinkFokera(link.fokera.id)}
-                            aria-label="Unlink fokera"
-                            className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
-                          >
-                            <X className="size-3" aria-hidden="true" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>Unlink fokera</p>
-                        </TooltipContent>
-                      </Tooltip>
-
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button type="button"
-                            onClick={onNavigateToFokera}
-                            aria-label="Navigate to fokera"
-                            className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
-                          >
-                            <ArrowRight
-                              className="size-3 text-muted-foreground hover:text-primary"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>Navigate to fokera</p>
-                        </TooltipContent>
-                      </Tooltip>
-
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={onNavigateToFokera}
+                          aria-label="Navigate to fokera"
+                          className="p-1 hover:text-primary transition-colors focus-visible:ring-2 focus-visible:outline-none rounded"
+                        >
+                          <ArrowRight
+                            className="size-3 text-muted-foreground hover:text-primary"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p>Navigate to fokera</p>
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
                 </div>
               ))}
@@ -800,7 +805,8 @@ export function TicketSidebar({
                       className="h-6 text-[10px] px-2 text-primary hover:text-primary hover:bg-primary/10"
                       onClick={() => setIsLinkingOpen(true)}
                     >
-                      <Plus className="size-3 mr-1" aria-hidden="true" /> Link asset
+                      <Plus className="size-3 mr-1" aria-hidden="true" /> Link
+                      asset
                     </Button>
                   </div>
                 )}
