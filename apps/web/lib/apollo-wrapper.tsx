@@ -151,44 +151,7 @@ function makeClient() {
  * Useful for updating the UI when mutations occur out-of-band (e.g. via MCP tools).
  */
 export function FocusRefetcher() {
-  const client = useApolloClient();
-
-  useEffect(() => {
-    let throttleTimeout: NodeJS.Timeout | null = null;
-    let lastBlurTime = Date.now();
-
-    const handleBlur = () => {
-      lastBlurTime = Date.now();
-    };
-
-    const handleFocus = () => {
-      if (throttleTimeout) return;
-
-      const timeSinceBlur = Date.now() - lastBlurTime;
-      // Only refetch if the window has been out of focus for at least 10 seconds (e.g. not a quick inspect tool toggle)
-      if (timeSinceBlur < 10000) {
-        return;
-      }
-
-      // Throttle refetches to avoid spamming the backend
-      throttleTimeout = setTimeout(() => {
-        throttleTimeout = null;
-      }, 3000);
-
-      client.refetchQueries({ include: 'active' }).catch((err: unknown) => {
-        console.error('[Apollo] Focus refetch failed:', err);
-      });
-    };
-
-    window.addEventListener('focus', handleFocus);
-    window.addEventListener('blur', handleBlur);
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-      window.removeEventListener('blur', handleBlur);
-      if (throttleTimeout) clearTimeout(throttleTimeout);
-    };
-  }, [client]);
-
+  // Automatic window focus refetching removed per user request
   return null;
 }
 
