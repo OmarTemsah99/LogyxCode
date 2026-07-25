@@ -1,17 +1,15 @@
 'use client';
 
-import { useEffect } from 'react';
 import { ApolloLink, HttpLink, split } from '@apollo/client';
-import { useApolloClient } from '@apollo/client/react';
-import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
-import { getMainDefinition } from '@apollo/client/utilities';
-import { createClient } from 'graphql-ws';
 import {
-  ApolloNextAppProvider,
   ApolloClient,
+  ApolloNextAppProvider,
   InMemoryCache,
   SSRMultipartLink,
 } from '@apollo/client-integration-nextjs';
+import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
+import { getMainDefinition } from '@apollo/client/utilities';
+import { createClient } from 'graphql-ws';
 import { authClient } from './auth-client';
 import { getApiUrl } from './env';
 
