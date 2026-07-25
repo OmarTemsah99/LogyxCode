@@ -240,7 +240,7 @@ export const KanbanColumn = memo(
         ref={setSortableRef}
         style={style}
         className={cn(
-          'kanban-column flex flex-col shrink-0 flex-1 min-w-[200px]',
+          'kanban-column flex flex-col shrink-0 flex-1 min-w-50',
           active && 'column-has-drag-over shadow-xl',
           isDragging && 'opacity-40 border-dashed border-primary/40',
         )}

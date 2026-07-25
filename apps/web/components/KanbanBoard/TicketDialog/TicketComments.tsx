@@ -5,7 +5,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Tooltip,
   TooltipContent,
-
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +15,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 import { MessageSquare, Loader2 } from 'lucide-react';
 import { ConfirmationDialog } from '@/components/ThoughtsBoard/ConfirmationDialog';
-
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -70,7 +68,7 @@ export function TicketComments({
 }: TicketCommentsProps) {
   const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 pt-4 border-t border-border/20">
       {/* Header */}
       <div className="flex items-center gap-2">
         <MessageSquare className="size-4 text-primary" />
@@ -88,29 +86,30 @@ export function TicketComments({
       </div>
 
       {/* Comment list */}
-      <ScrollArea className="h-[250px] pr-4">
-        <div className="space-y-4">
-          {comments.map((comment) => (
-            <div key={comment.id} className="flex gap-3 group">
-              <Avatar className="size-7 shrink-0 mt-0.5">
-                <AvatarImage src={comment.author.image || undefined} />
-                <AvatarFallback>{comment.author?.name?.[0]}</AvatarFallback>
-              </Avatar>
+      {comments.length > 0 && (
+        <ScrollArea className="max-h-50 pr-4">
+          <div className="space-y-4">
+            {comments.map((comment) => (
+              <div key={comment.id} className="flex gap-3 group">
+                <Avatar className="size-7 shrink-0 mt-0.5">
+                  <AvatarImage src={comment.author.image || undefined} />
+                  <AvatarFallback>{comment.author?.name?.[0]}</AvatarFallback>
+                </Avatar>
 
-              <div className="flex-1 space-y-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">
-                    {comment.author?.name}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <span className="text-[10px] text-muted-foreground">
-                      {format(new Date(comment.createdAt), 'MMM d, h:mm a')}
+                <div className="flex-1 space-y-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">
+                      {comment.author?.name}
                     </span>
-                    {currentUserId === comment.author.id && (
-
+                    <div className="flex items-center gap-3">
+                      <span className="text-[10px] text-muted-foreground">
+                        {format(new Date(comment.createdAt), 'MMM d, h:mm a')}
+                      </span>
+                      {currentUserId === comment.author.id && (
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <button type="button"
+                            <button
+                              type="button"
                               onClick={() => setCommentToDelete(comment.id)}
                               aria-label="Delete comment"
                               disabled={deletingCommentId === comment.id}
@@ -137,22 +136,24 @@ export function TicketComments({
                             <p>Delete comment</p>
                           </TooltipContent>
                         </Tooltip>
-
-                    )}
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-sm text-foreground/70 p-3 rounded-lg bg-muted/50 border border-border/20 group-hover:border-primary/20 transition-colors">
+                    {comment.content}
                   </div>
                 </div>
-                <div className="text-sm text-foreground/70 p-3 rounded-lg bg-muted/50 border border-border/20 group-hover:border-primary/20 transition-colors">
-                  {comment.content}
-                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </ScrollArea>
+            ))}
+          </div>
+        </ScrollArea>
+      )}
 
       {/* Add comment */}
-      <div className="space-y-2">
-        <Label htmlFor="comment-input" className="sr-only">Add comment</Label>
+      <div className="space-y-2 pb-6">
+        <Label htmlFor="comment-input" className="sr-only">
+          Add comment
+        </Label>
         <Textarea
           id="comment-input"
           placeholder="Add a comment… (⌘↵ to post)"
@@ -161,7 +162,7 @@ export function TicketComments({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onAddComment();
           }}
-          className="bg-background/50 border-primary/10 min-h-[80px] focus:border-primary/30 resize-none text-sm"
+          className="bg-background/50 border-primary/10 min-h-17.5 focus:border-primary/30 resize-none text-sm"
           disabled={isAddingComment}
         />
         <div className="flex justify-end">

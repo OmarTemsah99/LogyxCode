@@ -14,6 +14,7 @@ import {
   AddTicketAttachmentDocument,
   AddTicketCommentDocument,
   DeleteTicketCommentDocument,
+  DeleteUploadDocument,
   GetKanbanTicketDocument,
   GetMyDocumentsDocument,
   GetMyFokerasDocument,
@@ -36,7 +37,7 @@ import {
   useSubscription,
 } from '@apollo/client/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
@@ -121,6 +122,39 @@ export const TicketDialog = ({
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // ── Draft attachments & cleanup for create mode ─────────────────────
+  const [draftAttachments, setDraftAttachments] = useState<
+    Array<{
+      id: string;
+      upload: {
+        id: string;
+        url: string;
+        filename: string;
+        mimeType: string;
+        size: number;
+      };
+    }>
+  >([]);
+
+  const draftAttachmentsRef = useRef(draftAttachments);
+  useEffect(() => {
+    draftAttachmentsRef.current = draftAttachments;
+  }, [draftAttachments]);
+
+  const [deleteUpload] = useMutation(DeleteUploadDocument);
+
+  const cleanupDraftAttachments = useCallback(() => {
+    if (draftAttachmentsRef.current.length > 0) {
+      draftAttachmentsRef.current.forEach((att) => {
+        deleteUpload({ variables: { id: att.upload.id } }).catch((err) => {
+          console.error('Failed to cleanup draft upload:', err);
+        });
+      });
+      setDraftAttachments([]);
+      draftAttachmentsRef.current = [];
+    }
+  }, [deleteUpload]);
 
   const { data: projectData } = useQuery(GetProjectDocument, {
     variables: { id: projectId },
@@ -246,17 +280,22 @@ export const TicketDialog = ({
   const activePriorityColor =
     PRIORITY_OPTIONS.find((p) => p.value === priorityValue)?.color ?? '#f59e0b';
 
+  // Effective ticket object (combines draft attachments during creation mode)
+  const effectiveTicket = isCreateMode
+    ? { attachments: draftAttachments, projectId }
+    : ticket;
+
   // ── Effects ───────────────────────────────────────────────────────────
 
   const lastResetTicketId = useRef<string | null>(null);
 
-  // Clear the sentinel whenever the dialog closes so the next open
-  // always re-populates the form, even for the same ticketId.
+  // Clear the sentinel and cleanup draft uploads whenever the dialog closes
   useEffect(() => {
     if (!open) {
+      cleanupDraftAttachments();
       lastResetTicketId.current = null;
     }
-  }, [open]);
+  }, [open, cleanupDraftAttachments]);
 
   // Populate form with ticket data as soon as it arrives (edit mode).
   // Kept separate from the open/close effect so it fires whenever `ticket`
@@ -298,10 +337,21 @@ export const TicketDialog = ({
     setIsSaving(true);
     try {
       if (isCreateMode) {
-        await onCreate({
+        const res = (await onCreate({
           ...values,
           dueDate: values.dueDate ? new Date(values.dueDate) : null,
-        });
+        })) as { data?: { createKanbanTicket?: { id: string } } } | undefined;
+
+        const newTicketId = res?.data?.createKanbanTicket?.id;
+        if (newTicketId && draftAttachmentsRef.current.length > 0) {
+          for (const att of draftAttachmentsRef.current) {
+            await addAttachment({
+              variables: { ticketId: newTicketId, uploadId: att.upload.id },
+            });
+          }
+        }
+        setDraftAttachments([]);
+        draftAttachmentsRef.current = [];
         onSaved?.();
         onClose();
       } else if (ticket) {
@@ -324,6 +374,7 @@ export const TicketDialog = ({
 
   const handleCancelEdit = () => {
     if (isCreateMode) {
+      cleanupDraftAttachments();
       onClose();
       return;
     }
@@ -366,13 +417,27 @@ export const TicketDialog = ({
     }
     setIsUploading(true);
     try {
-      const { id: uploadId } = await uploadFile(
+      const uploadRes = await uploadFile(
         client,
         file,
         UploadContext.TicketAttachment,
-        { projectId: ticket?.projectId },
+        { projectId: ticket?.projectId || projectId },
       );
-      await addAttachment({ variables: { ticketId: ticketId!, uploadId } });
+      const { id: uploadId, url } = uploadRes;
+      const filename = file.name;
+      const mimeType = file.type;
+      const size = file.size;
+
+      if (isCreateMode) {
+        const newDraft = {
+          id: uploadId,
+          upload: { id: uploadId, url, filename, mimeType, size },
+        };
+        setDraftAttachments((prev) => [...prev, newDraft]);
+        toast.success('Attachment added');
+      } else {
+        await addAttachment({ variables: { ticketId: ticketId!, uploadId } });
+      }
     } catch (err) {
       toast.error(
         `Upload failed: ${err instanceof Error ? err.message : 'Unknown error'}`,
@@ -416,11 +481,11 @@ export const TicketDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="h-[85vh] max-h-[85vh] w-full max-w-[95vw] xl:max-w-[1200px] 2xl:max-w-[1400px] p-0 flex flex-col bg-background/95 backdrop-blur-2xl border-primary/20 overflow-hidden gap-0">
+      <DialogContent className="h-[85vh] max-h-[85vh] w-full max-w-[95vw] xl:max-w-300 2xl:max-w-350 p-0 flex flex-col bg-background/95 backdrop-blur-2xl border-primary/20 overflow-hidden gap-0">
         <FormProvider {...form}>
           {/* Priority accent stripe */}
           <div
-            className="h-[3px] w-full shrink-0 transition-colors duration-300"
+            className="h-0.75 w-full shrink-0 transition-colors duration-300"
             style={{ background: activePriorityColor }}
           />
 
@@ -469,27 +534,31 @@ export const TicketDialog = ({
           {/* ── Main layout ──────────────────────────────────────────── */}
           {(isCreateMode || ticket) && (
             <div className="flex-1 flex overflow-hidden min-h-0">
-              {/* LEFT — main content */}
-              <div className="flex-1 flex flex-col border-r border-border/30 min-w-0">
-                <ScrollArea className="flex-1">
-                  <form
-                    onSubmit={handleSubmit(onFormSubmit)}
-                    className="px-8 py-6 space-y-7"
-                  >
-                    <TicketMainInfo
-                      isCreateMode={isCreateMode}
-                      defaultStatus={defaultStatus || columns[0]?.id || ''}
-                      isDirty={isDirty}
-                      isSaving={isSaving}
-                      members={members}
-                      membersLoading={membersLoading}
-                      onCancel={handleCancelEdit}
-                      onClose={onClose}
-                      columns={columns}
-                    />
+              {/* LEFT — main content flexbox container */}
+              <div className="flex-1 flex flex-col border-r border-border/30 min-w-0 overflow-hidden">
+                <form
+                  onSubmit={handleSubmit(onFormSubmit)}
+                  className="flex-1 flex flex-col min-h-0 overflow-hidden"
+                >
+                  <ScrollArea className="flex-1 min-h-0">
+                    <div className="px-8 py-6 space-y-7">
+                      <TicketMainInfo
+                        isCreateMode={isCreateMode}
+                        defaultStatus={defaultStatus || columns[0]?.id || ''}
+                        isDirty={isDirty}
+                        isSaving={isSaving}
+                        members={members}
+                        membersLoading={membersLoading}
+                        onCancel={handleCancelEdit}
+                        onClose={onClose}
+                        columns={columns}
+                      />
+                    </div>
+                  </ScrollArea>
 
-                    {/* Comments — edit mode only */}
-                    {!isCreateMode && ticket && (
+                  {/* Comments — edit mode only */}
+                  {!isCreateMode && ticket && (
+                    <div className="px-8 pb-4 shrink-0 bg-background/30">
                       <TicketComments
                         comments={ticket.comments || []}
                         commentText={commentText}
@@ -503,15 +572,15 @@ export const TicketDialog = ({
                         isAddingComment={isAddingComment}
                         deletingCommentId={deletingCommentId}
                       />
-                    )}
-                  </form>
-                </ScrollArea>
+                    </div>
+                  )}
+                </form>
               </div>
 
               {/* RIGHT — sidebar */}
               {(isCreateMode || ticket) && (
                 <TicketSidebar
-                  ticket={ticket}
+                  ticket={effectiveTicket}
                   ticketId={ticketId}
                   isCreateMode={isCreateMode}
                   isUploading={isUploading}
@@ -527,33 +596,41 @@ export const TicketDialog = ({
                   fileInputRef={fileInputRef}
                   members={members}
                   onFileChange={handleFileUpload}
-                  onRemoveAttachment={({
-                    ticketId: tid,
-                    uploadId,
-                    ticket: t,
-                  }) =>
-                    removeAttachment({
-                      variables: { ticketId: tid, uploadId },
-                      optimisticResponse: {
-                        __typename: 'Mutation',
-                        removeTicketAttachment: true,
-                      },
-                      update: (cache) => {
-                        cache.modify({
-                          id: cache.identify(t!),
-                          fields: {
-                            attachments(existingRefs, { readField }) {
-                              return existingRefs.filter(
-                                (ref: { __ref: string }) =>
-                                  readField('id', readField('upload', ref)) !==
-                                  uploadId,
-                              );
+                  onRemoveAttachment={({ uploadId, ticket: t }) => {
+                    if (isCreateMode) {
+                      deleteUpload({ variables: { id: uploadId } }).catch(
+                        console.error,
+                      );
+                      setDraftAttachments((prev) =>
+                        prev.filter((att) => att.upload.id !== uploadId),
+                      );
+                      toast.success('Attachment removed');
+                    } else if (ticketId && t) {
+                      removeAttachment({
+                        variables: { ticketId, uploadId },
+                        optimisticResponse: {
+                          __typename: 'Mutation',
+                          removeTicketAttachment: true,
+                        },
+                        update: (cache) => {
+                          cache.modify({
+                            id: cache.identify(t!),
+                            fields: {
+                              attachments(existingRefs, { readField }) {
+                                return existingRefs.filter(
+                                  (ref: { __ref: string }) =>
+                                    readField(
+                                      'id',
+                                      readField('upload', ref),
+                                    ) !== uploadId,
+                                );
+                              },
                             },
-                          },
-                        });
-                      },
-                    })
-                  }
+                          });
+                        },
+                      });
+                    }
+                  }}
                   onLinkDoc={(documentId) =>
                     linkDoc({ variables: { ticketId: ticketId!, documentId } })
                   }

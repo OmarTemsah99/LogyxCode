@@ -746,7 +746,7 @@ export const KanbanBoard = ({
       dueDate?: Date | null;
       status?: string;
     }) => {
-      await createTicket({
+      return await createTicket({
         variables: {
           input: {
             title: formData.title,
@@ -1034,7 +1034,7 @@ export const KanbanBoard = ({
             {/* Add Column Sleek Button */}
             <div className="shrink-0 flex items-start pt-3 pl-1 relative z-10">
               {isCreatingColumn ? (
-                <div className="flex flex-col p-3 w-[200px] bg-background/60 backdrop-blur-md border border-dashed border-primary/20 rounded-lg shadow-xl">
+                <div className="flex flex-col p-3 w-50 bg-background/60 backdrop-blur-md border border-dashed border-primary/20 rounded-lg shadow-xl">
                   <Input
                     placeholder="Column name..."
                     value={newColumnName}
@@ -1094,7 +1094,7 @@ export const KanbanBoard = ({
               </div>
             ) : activeColumn ? (
               <div className="kanban-drag-overlay opacity-80 border-2 border-primary/50 rounded-lg">
-                <div className="w-[280px] bg-muted/80 backdrop-blur-md p-4 rounded-lg border border-border flex items-center gap-2">
+                <div className="w-70 bg-muted/80 backdrop-blur-md p-4 rounded-lg border border-border flex items-center gap-2">
                   <GripVertical className="size-3.5 text-muted-foreground/30" />
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     {activeColumn.name}

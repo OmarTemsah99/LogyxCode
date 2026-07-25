@@ -27,6 +27,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import {
@@ -46,7 +52,7 @@ import {
   Zap,
 } from 'lucide-react';
 import Image from 'next/image';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { isImageMime, isVideoMime } from './ticket-dialog.types';
 import type { TicketDialogValues } from './ticket-dialog.schema';
@@ -231,6 +237,10 @@ export function TicketSidebar({
   onNavigateToDoc,
   onNavigateToFokera,
 }: TicketSidebarProps) {
+  const [viewingImage, setViewingImage] = useState<{
+    url: string;
+    filename: string;
+  } | null>(null);
   const { watch } = useFormContext<TicketDialogValues>();
 
   const watchedAssigneeIds = watch('assigneeIds');
@@ -269,7 +279,7 @@ export function TicketSidebar({
   }, [members, formAssigneeIds]);
 
   return (
-    <div className="sm:w-[400px] xl:w-[450px] 2xl:w-[600px] shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
+    <div className="sm:w-100 xl:w-112.5 2xl:w-150 shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
       <ScrollArea className="flex-1">
         <div className="p-6 space-y-7">
           {/* ── People ─────────────────────────────────────────────── */}
@@ -366,8 +376,7 @@ export function TicketSidebar({
                   size="icon"
                   className="size-6 text-muted-foreground hover:text-primary"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploading || isCreateMode}
-                  title={isCreateMode ? 'Save the ticket first' : undefined}
+                  disabled={isUploading}
                   aria-label="Upload attachment"
                 >
                   {isUploading ? (
@@ -383,46 +392,52 @@ export function TicketSidebar({
               </>
             }
           >
-            {/* Image grid */}
+            {/* Image grid — Compact 3-column grid with Image Viewer Modal */}
             {imageAtts.length > 0 && (
-              <div
-                className={cn(
-                  'grid gap-2',
-                  imageAtts.length === 1 ? 'grid-cols-1' : 'grid-cols-2',
-                )}
-              >
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                 {imageAtts.map((att) => (
                   <div
                     key={att.id}
-                    className="group relative rounded-lg overflow-hidden border border-border/30 bg-muted/20 aspect-square"
+                    className="group relative rounded-lg overflow-hidden border border-border/30 bg-muted/20 aspect-square cursor-pointer hover:ring-2 hover:ring-primary/40 transition-all"
+                    onClick={() =>
+                      setViewingImage({
+                        url: att.upload?.url || '',
+                        filename: att.upload?.filename || 'Attachment',
+                      })
+                    }
                   >
                     <Image
-                      src={att.upload?.url}
+                      src={att.upload?.url || ''}
                       alt={att.upload?.filename || 'Attachment'}
                       fill
                       className="object-cover transition-transform duration-200 group-hover:scale-105"
-                      sizes="130px"
+                      sizes="100px"
                     />
                     {/* Hover overlay */}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                      <div className="flex gap-1.5">
+                      <div
+                        className="flex gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <a
-                              href={att.upload?.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label="View attachment"
-                              className="p-1.5 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setViewingImage({
+                                  url: att.upload?.url || '',
+                                  filename:
+                                    att.upload?.filename || 'Attachment',
+                                })
+                              }
+                              aria-label="View image"
+                              className="p-1 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
                             >
-                              <ExternalLink
-                                className="size-3"
-                                aria-hidden="true"
-                              />
-                            </a>
+                              <Eye className="size-3" aria-hidden="true" />
+                            </button>
                           </TooltipTrigger>
                           <TooltipContent>
-                            <p>View attachment</p>
+                            <p>View image</p>
                           </TooltipContent>
                         </Tooltip>
 
@@ -431,16 +446,14 @@ export function TicketSidebar({
                             <button
                               type="button"
                               onClick={() =>
-                                ticketId &&
-                                ticket &&
                                 onRemoveAttachment({
-                                  ticketId,
+                                  ticketId: ticketId || '',
                                   uploadId: att.upload.id,
-                                  ticket,
+                                  ticket: ticket || { attachments: [] },
                                 })
                               }
                               aria-label="Remove attachment"
-                              className="p-1.5 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                              className="p-1 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
                             >
                               <X className="size-3" aria-hidden="true" />
                             </button>
@@ -452,7 +465,7 @@ export function TicketSidebar({
                       </div>
                     </div>
                     {/* Filename strip */}
-                    <div className="absolute bottom-0 left-0 right-0 px-2 py-1 bg-black/60 text-[9px] text-white/80 truncate opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                    <div className="absolute bottom-0 left-0 right-0 px-1 py-0.5 bg-black/60 text-[8px] text-white/80 truncate opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                       {att.upload?.filename}
                     </div>
                   </div>
@@ -511,12 +524,10 @@ export function TicketSidebar({
                       <button
                         type="button"
                         onClick={() =>
-                          ticketId &&
-                          ticket &&
                           onRemoveAttachment({
-                            ticketId,
+                            ticketId: ticketId || '',
                             uploadId: att.upload.id,
-                            ticket,
+                            ticket: ticket || { attachments: [] },
                           })
                         }
                         aria-label="Remove attachment"
@@ -537,23 +548,38 @@ export function TicketSidebar({
             {(!ticket?.attachments || ticket.attachments.length === 0) && (
               <button
                 type="button"
-                onClick={() => !isCreateMode && fileInputRef.current?.click()}
-                className={cn(
-                  'w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg transition-colors focus-visible:ring-2 focus-visible:outline-none',
-                  isCreateMode
-                    ? 'cursor-not-allowed opacity-50'
-                    : 'hover:border-primary/30 hover:text-muted-foreground/60',
-                )}
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg hover:border-primary/30 hover:text-muted-foreground/60 transition-colors focus-visible:ring-2 focus-visible:outline-none"
               >
                 <ImageIcon className="size-7" aria-hidden="true" />
-                <p className="text-[11px]">
-                  {isCreateMode
-                    ? 'Save the ticket first to upload'
-                    : 'Click to upload an attachment'}
-                </p>
+                <p className="text-[11px]">Click to upload an attachment</p>
               </button>
             )}
           </SidebarSection>
+
+          {/* ── Image Viewer Dialog ─────────────────────────────────── */}
+          <Dialog
+            open={!!viewingImage}
+            onOpenChange={(open) => !open && setViewingImage(null)}
+          >
+            <DialogContent className="sm:max-w-4xl p-4 flex flex-col items-center justify-center bg-background/95 backdrop-blur-xl border-border/40">
+              <DialogHeader className="w-full flex items-center justify-between pb-2 border-b border-border/20">
+                <DialogTitle className="text-sm font-semibold truncate max-w-[85%]">
+                  {viewingImage?.filename || 'Attachment Preview'}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="relative w-full max-h-[75vh] flex items-center justify-center overflow-hidden p-2 my-2">
+                {viewingImage?.url && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={viewingImage.url}
+                    alt={viewingImage.filename || 'Attachment preview'}
+                    className="max-h-[70vh] max-w-full object-contain rounded-md shadow-lg"
+                  />
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
 
           <Separator className="bg-border/30" />
 
@@ -600,7 +626,7 @@ export function TicketSidebar({
                       />
                       <CommandList
                         onWheel={(e) => e.stopPropagation()}
-                        className="max-h-[320px] no-scrollbar"
+                        className="max-h-80 no-scrollbar"
                       >
                         <CommandEmpty>
                           {docsLoading || fokerasLoading ? (
@@ -870,7 +896,7 @@ export function TicketSidebar({
                       {(w.user.name || 'U')[0]}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="max-w-[100px] truncate">
+                  <span className="max-w-25 truncate">
                     {w.user.name || w.user.email?.split('@')[0] || 'Unknown'}
                   </span>
                 </div>
