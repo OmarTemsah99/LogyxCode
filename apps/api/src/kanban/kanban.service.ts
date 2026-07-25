@@ -17,6 +17,13 @@ export class KanbanService {
     private notificationService: NotificationService,
   ) {}
 
+  private isCompletedColumn(name?: string, id?: string): boolean {
+    if (id && id.startsWith('col_cmp_')) return true;
+    if (!name) return false;
+    const lowerName = name.trim().toLowerCase();
+    return ['completed', 'done', 'complete', 'finished'].includes(lowerName);
+  }
+
   private async publishUpdate(
     ticketId: string,
     authorId: string,
@@ -301,8 +308,7 @@ export class KanbanService {
       where: { id: columnId },
       select: { name: true },
     });
-    const isCompleted =
-      targetColumn && targetColumn.name.toLowerCase() === 'completed';
+    const isCompleted = this.isCompletedColumn(targetColumn?.name, columnId);
 
     // Calculate next position in column
     const maxPosition = await this.prisma.kanbanTicket.aggregate({
@@ -391,7 +397,7 @@ export class KanbanService {
           where: { id: restData.status },
           select: { name: true },
         });
-        if (targetColumn && targetColumn.name.toLowerCase() === 'completed') {
+        if (this.isCompletedColumn(targetColumn?.name, restData.status)) {
           completedAt = new Date();
         } else {
           completedAt = null;
@@ -468,8 +474,7 @@ export class KanbanService {
       where: { id: status },
       select: { name: true },
     });
-    const isCompleted =
-      targetColumn && targetColumn.name.toLowerCase() === 'completed';
+    const isCompleted = this.isCompletedColumn(targetColumn?.name, status);
 
     const ticket = await this.prisma.kanbanTicket.update({
       where: { id },
@@ -529,7 +534,18 @@ export class KanbanService {
 
   async clearCompletedTickets(projectId: string) {
     const completedColumns = await this.prisma.kanbanColumn.findMany({
-      where: { projectId, name: { equals: 'Completed', mode: 'insensitive' } },
+      where: {
+        projectId,
+        OR: [
+          {
+            name: {
+              in: ['Completed', 'Done', 'Complete', 'Finished'],
+              mode: 'insensitive',
+            },
+          },
+          { id: { startsWith: 'col_cmp_' } },
+        ],
+      },
       select: { id: true },
     });
     const completedColumnIds = completedColumns.map((col) => col.id);

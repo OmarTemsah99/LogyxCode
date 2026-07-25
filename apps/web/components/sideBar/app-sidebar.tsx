@@ -574,6 +574,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleSelectDocument = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
+    params.delete('view');
     const hasSplitDoc = params.has('splitDocumentId');
     const hasSplitAtt = params.has('splitAttachmentId');
     const hasSplit = hasSplitDoc || hasSplitAtt;
@@ -615,6 +616,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleOpenSplitDocument = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
+    params.delete('view');
     const hasLeft = params.has('documentId') || params.has('attachmentId');
     if (hasLeft) {
       // Place in right slot, clear opposite type
@@ -641,6 +643,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleSelectAttachment = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
+    params.delete('view');
     const hasSplitDoc = params.has('splitDocumentId');
     const hasSplitAtt = params.has('splitAttachmentId');
     const hasSplit = hasSplitDoc || hasSplitAtt;
@@ -679,6 +682,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleOpenSplitAttachment = (id: string) => {
     const params = buildCurrentSearchParams(searchParams);
+    params.delete('view');
     const hasLeft = params.has('documentId') || params.has('attachmentId');
     if (hasLeft) {
       // Place in right slot, clear opposite type
@@ -1109,7 +1113,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           <p className="text-sm font-medium text-muted-foreground">
                             No bookmarks yet
                           </p>
-                          <p className="text-xs text-muted-foreground max-w-[160px]">
+                          <p className="text-xs text-muted-foreground max-w-40">
                             Pin important documents here for quick access
                           </p>
                         </div>

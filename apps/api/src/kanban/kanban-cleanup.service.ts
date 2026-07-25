@@ -26,7 +26,17 @@ export class KanbanCleanupService {
     this.logger.log('Starting Kanban cleanup job...');
 
     const completedColumns = await this.prisma.kanbanColumn.findMany({
-      where: { name: { equals: 'Completed', mode: 'insensitive' } },
+      where: {
+        OR: [
+          {
+            name: {
+              in: ['Completed', 'Done', 'Complete', 'Finished'],
+              mode: 'insensitive',
+            },
+          },
+          { id: { startsWith: 'col_cmp_' } },
+        ],
+      },
       select: { id: true },
     });
     const completedColumnIds = completedColumns.map((col) => col.id);
@@ -60,8 +70,17 @@ export class KanbanCleanupService {
 
       let shouldDelete = false;
 
-      if (dueDate && actualCompletedAt > dueDate) {
-        // Rule: If completed past its dueDate, delete at the end of the day (next cron)
+      let isLate = false;
+      if (dueDate) {
+        const endOfDueDate = new Date(dueDate);
+        endOfDueDate.setUTCHours(23, 59, 59, 999);
+        if (actualCompletedAt > endOfDueDate) {
+          isLate = true;
+        }
+      }
+
+      if (isLate) {
+        // Rule: If completed past its dueDate, delete at next cron
         shouldDelete = true;
       } else {
         // Rule: Delete 3 days after completion if on time

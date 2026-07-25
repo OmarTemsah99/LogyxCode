@@ -1,41 +1,39 @@
 'use client';
 
 import BacklinksPanel from '@/components/GraphView/backlinks-panel';
-import DocumentsEditor from '@/components/mdEditor/documentsEditor';
+import LogyxLoader from '@/components/Loaders/LogyxLoader';
 import { FilePreview } from '@/components/file-preview';
+import DocumentsEditor from '@/components/mdEditor/documentsEditor';
 import { Button } from '@/components/ui/button';
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable';
-import { Network, X, Brain, Loader2 } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { useWorkspace } from '@/components/workspace-context';
-import { useQuery } from '@apollo/client/react';
-import {
-  GetMyProjectsDocument,
-  GetMyDocumentsDocument,
-  ProjectAttachmentsDocument,
-} from '@/src/gql/graphql';
 import { WorkspaceOnboardingWizard } from '@/components/workspace-onboarding-wizard';
 import { WorkspaceWelcomeDashboard } from '@/components/workspace-welcome-dashboard';
-import { TrashBoard } from '../TrashBoard/TrashBoard';
+import { useIsMobile } from '@/hooks/use-mobile';
+import {
+  GetMyDocumentsDocument,
+  GetMyProjectsDocument,
+  ProjectAttachmentsDocument,
+} from '@/src/gql/graphql';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { useQuery } from '@apollo/client/react';
+import { Brain, Network, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import dynamic from 'next/dynamic';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { KanbanSkeleton } from '../KanbanBoard/KanbanSkeleton';
+import { TrashBoard } from '../TrashBoard/TrashBoard';
 
 const DocumentGraphView = dynamic(
   () => import('@/components/GraphView/document-graph'),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex-1 flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 text-primary animate-spin" />
-      </div>
-    ),
+    loading: () => <LogyxLoader fullScreen={false} />,
   },
 );
 
@@ -44,11 +42,7 @@ const ThoughtsBoard = dynamic(
     import('../ThoughtsBoard/ThoughtsBoard').then((mod) => mod.ThoughtsBoard),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex-1 flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 text-primary animate-spin" />
-      </div>
-    ),
+    loading: () => <LogyxLoader fullScreen={false} />,
   },
 );
 
@@ -56,11 +50,7 @@ const KanbanBoard = dynamic(
   () => import('../KanbanBoard/KanbanBoard').then((mod) => mod.KanbanBoard),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex-1 flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 text-primary animate-spin" />
-      </div>
-    ),
+    loading: () => <KanbanSkeleton />,
   },
 );
 
@@ -179,13 +169,13 @@ const DocumentsEditorLayoutInner = ({
     }
   };
 
-  // Render full page loader during state resolution
-  if (workspaceLoading || (workspaceId && projectsLoading)) {
-    return (
-      <div className="flex-1 flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 text-primary animate-spin" />
-      </div>
-    );
+  // Render full page loader during state resolution and project switching
+  if (
+    workspaceLoading ||
+    (workspaceId && projectsLoading) ||
+    isLoadingContent
+  ) {
+    return <LogyxLoader fullScreen={false} />;
   }
 
   // Step 1 & 2: Show Wizard if no workspaces or projects exist

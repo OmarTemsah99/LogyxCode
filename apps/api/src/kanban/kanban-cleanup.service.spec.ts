@@ -85,7 +85,17 @@ describe('KanbanCleanupService', () => {
       await service.handleCleanup();
 
       expect(prisma.kanbanColumn.findMany).toHaveBeenCalledWith({
-        where: { name: { equals: 'Completed', mode: 'insensitive' } },
+        where: {
+          OR: [
+            {
+              name: {
+                in: ['Completed', 'Done', 'Complete', 'Finished'],
+                mode: 'insensitive',
+              },
+            },
+            { id: { startsWith: 'col_cmp_' } },
+          ],
+        },
         select: { id: true },
       });
 
