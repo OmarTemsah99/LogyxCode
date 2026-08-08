@@ -23,6 +23,9 @@ jest.mock('../lib/blocknote-utils.js', () => ({
   markdownToBlocks: jest.fn(() => Promise.resolve([] as any)),
   blocksToMarkdown: jest.fn(() => Promise.resolve('' as any)),
   extractDocumentMentions: jest.fn(() => [] as any),
+  sanitizeJson: jest.fn((val: any) =>
+    val === undefined || val === null ? val : JSON.parse(JSON.stringify(val)),
+  ),
 }));
 
 describe('DocumentsResolver', () => {

@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom';
+import { sanitizeJson } from './json-utils.js';
 import {
   BlockNoteEditor,
   BlockNoteSchema,
@@ -96,6 +97,8 @@ const schema = BlockNoteSchema.create({
   },
 });
 
+export { sanitizeJson } from './json-utils.js';
+
 /**
  * Converts Markdown string to BlockNote blocks.
  */
@@ -106,7 +109,8 @@ export async function markdownToBlocks(markdown: string): Promise<Block[]> {
   const blocks = editor.tryParseMarkdownToBlocks(markdown);
 
   // Post-process blocks to identify custom patterns
-  return postProcessBlocks(blocks as unknown as any[]);
+  const processed = postProcessBlocks(blocks as unknown as any[]);
+  return sanitizeJson(processed);
 }
 
 /**

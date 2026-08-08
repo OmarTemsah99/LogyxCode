@@ -9,6 +9,7 @@ import {
   markdownToBlocks,
   blocksToMarkdown,
   extractDocumentMentions,
+  sanitizeJson,
 } from '../lib/blocknote-utils.js';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
@@ -43,7 +44,17 @@ export class DocumentsService {
         ...(includeDeleted ? {} : { deletedAt: null }),
       },
       include: {
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
   }
@@ -81,7 +92,17 @@ export class DocumentsService {
         updatedBy: true,
         deletedAt: true,
         version: true,
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -124,13 +145,27 @@ export class DocumentsService {
       data.rawContent = await blocksToMarkdown(data.content as Block[]);
     }
 
+    if (data.content !== undefined && data.content !== null) {
+      data.content = sanitizeJson(data.content);
+    }
+
     const doc = await this.prisma.document.create({
       data: {
         ...data,
         name,
       },
       include: {
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -175,6 +210,10 @@ export class DocumentsService {
       data.rawContent = await blocksToMarkdown(data.content as Block[]);
     }
 
+    if (data.content !== undefined && data.content !== null) {
+      data.content = sanitizeJson(data.content);
+    }
+
     // Only do the equality check when a content payload is present — rename,
     // folder-move, and other metadata mutations should always go through.
     if (data.content !== undefined) {
@@ -192,7 +231,19 @@ export class DocumentsService {
           // We still need the full document shape (with author) for callers.
           return this.prisma.document.findFirst({
             where: { ...where, deletedAt: null },
-            include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+            include: {
+              author: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  image: true,
+                  emailVerified: true,
+                  createdAt: true,
+                  updatedAt: true,
+                },
+              },
+            },
           }) as Promise<Document>;
         }
       }
@@ -202,7 +253,17 @@ export class DocumentsService {
       data,
       where,
       include: {
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -342,8 +403,8 @@ export class DocumentsService {
           blockId: op.blockId,
           userId: op.userId,
           opType: op.opType,
-          beforeData: op.beforeData,
-          afterData: op.afterData,
+          beforeData: sanitizeJson(op.beforeData),
+          afterData: sanitizeJson(op.afterData),
         })),
       });
 
@@ -351,11 +412,23 @@ export class DocumentsService {
       return tx.document.update({
         where: { id: docId },
         data: {
-          content: finalBlocks,
+          content: sanitizeJson(finalBlocks),
           version: dbDoc.version + 1,
           updatedBy: userId,
         },
-        include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
+        include: {
+          author: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              image: true,
+              emailVerified: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
       });
     });
 
@@ -456,7 +529,17 @@ export class DocumentsService {
         updatedBy: true,
         deletedAt: true,
         version: true,
-        author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+        author: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            emailVerified: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
 
@@ -512,9 +595,7 @@ export class DocumentsService {
     // IDs to add
     const toAdd = newTargetIds.filter((id) => !existingTargetIdsSet.has(id));
     // IDs to remove
-    const toRemove = existingTargetIds.filter(
-      (id) => !newTargetIdsSet.has(id),
-    );
+    const toRemove = existingTargetIds.filter((id) => !newTargetIdsSet.has(id));
 
     if (toRemove.length > 0) {
       await this.prisma.documentLink.deleteMany({
@@ -598,7 +679,17 @@ export class DocumentsService {
             updatedBy: true,
             deletedAt: true,
             version: true,
-            author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+            author: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                image: true,
+                emailVerified: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
           },
         },
       },
@@ -627,7 +718,17 @@ export class DocumentsService {
             updatedBy: true,
             deletedAt: true,
             version: true,
-            author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } },
+            author: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                image: true,
+                emailVerified: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
           },
         },
       },
@@ -665,7 +766,17 @@ export class DocumentsService {
   async publicDocument(shareToken: string): Promise<Document | null> {
     return this.prisma.document.findFirst({
       where: { shareToken, isPublic: true, deletedAt: null },
-      include: { author: { select: { id: true, name: true, image: true, createdAt: true, updatedAt: true } } },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            image: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
     });
   }
 

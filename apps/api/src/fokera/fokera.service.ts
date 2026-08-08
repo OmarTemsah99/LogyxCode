@@ -5,6 +5,7 @@ import { Fokera } from '@prisma/client';
 import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
 import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
+import { sanitizeJson } from '../lib/json-utils.js';
 
 @Injectable()
 export class FokeraService {
@@ -72,7 +73,7 @@ export class FokeraService {
 
     const fokera = await this.prisma.fokera.update({
       where: { id },
-      data: { content },
+      data: { content: sanitizeJson(content) },
     });
 
     if (actorId) {
