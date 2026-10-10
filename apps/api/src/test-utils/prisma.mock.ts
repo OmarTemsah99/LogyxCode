@@ -57,5 +57,78 @@ export const createPrismaMock = () => {
     $executeRaw: jest.fn(),
     $queryRaw: jest.fn(),
   };
+
+  return mock;
+};
+
+export const createPrisma8Mock = () => {
+  const createChain = () => {
+    const chain: any = {};
+    chain.where = jest.fn(() => chain);
+    chain.include = jest.fn(() => chain);
+    chain.select = jest.fn(() => chain);
+    chain.orderBy = jest.fn(() => chain);
+    chain.offset = jest.fn(() => chain);
+    chain.limit = jest.fn(() => chain);
+    chain.first = jest.fn();
+    chain.all = jest.fn();
+    chain.create = jest.fn();
+    chain.createAll = jest.fn();
+    chain.update = jest.fn();
+    chain.updateAll = jest.fn();
+    chain.delete = jest.fn();
+    chain.deleteAll = jest.fn();
+    chain.count = jest.fn();
+    return chain;
+  };
+
+  const publicModels: any = {
+    User: createChain(),
+    Project: createChain(),
+    Document: createChain(),
+    Bookmark: createChain(),
+    Notification: createChain(),
+    Folder: createChain(),
+    Organization: createChain(),
+    Fokera: createChain(),
+    ThoughtBubble: createChain(),
+    ThoughtsBoard: createChain(),
+    Member: createChain(),
+    Upload: createChain(),
+    KanbanTicket: createChain(),
+    KanbanColumn: createChain(),
+    TicketAssignee: createChain(),
+    TicketComment: createChain(),
+    TicketDocumentLink: createChain(),
+    TicketFokeraLink: createChain(),
+    TicketAttachment: createChain(),
+    TicketWatcher: createChain(),
+    DocumentOperation: createChain(),
+    DocumentLink: createChain(),
+    Invitation: createChain(),
+    Verification: createChain(),
+    Account: createChain(),
+    Session: createChain(),
+    ApiKey: createChain(),
+  };
+
+  const mock: any = {
+    orm: {
+      public: publicModels,
+    },
+    client: {
+      orm: {
+        public: publicModels,
+      },
+    },
+    transaction: jest.fn(async (callback: any) => {
+      if (typeof callback === 'function') {
+        return callback(mock);
+      }
+      return Promise.all(callback as any);
+    }),
+    sql: jest.fn(),
+  };
+
   return mock;
 };

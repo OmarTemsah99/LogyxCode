@@ -11,6 +11,7 @@ import { join } from 'path';
 import { AppResolver } from './app.resolver.js';
 import { UsersModule } from './users/users.module.js';
 import { PrismaModule } from './prisma.module.js';
+import { Prisma8Module } from './prisma8.module.js';
 import { CustomAuthModule } from './auth/auth.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
@@ -132,6 +133,7 @@ import { SearchModule } from './search/search.module.js';
     }),
     UsersModule,
     PrismaModule,
+    Prisma8Module,
     AuthModule.forRoot({ auth, disableGlobalAuthGuard: true }),
     CustomAuthModule,
     DocumentsModule,
