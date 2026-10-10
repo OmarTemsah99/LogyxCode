@@ -12,9 +12,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "^1.6.9",
+    "@better-auth/oauth-provider": "^1.7.7",
     "@modelcontextprotocol/sdk": "^1.6.0",
-    "better-auth": "^1.6.9",
+    "better-auth": "^1.7.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.7",
     "express": "^5.3.0",

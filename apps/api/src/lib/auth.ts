@@ -1,4 +1,4 @@
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { organization, bearer } from 'better-auth/plugins';
 import * as dotenv from 'dotenv';
 import { pubSub } from '../pubsub.js';
@@ -155,13 +155,15 @@ export const auth = betterAuth({
   },
 
   plugins: [
+    // Better Auth 1.7.x upstream typing for DefaultOrganizationPlugin has a known
+    // variance incompatibility with BetterAuthPlugin['endpoints'] under TypeScript strict mode.
     organization({
       schema: {
         organization: { modelName: 'Organization' },
         member: { modelName: 'Member' },
         invitation: { modelName: 'Invitation' },
       },
-    }),
+    }) as unknown as BetterAuthPlugin,
     bearer(),
   ],
 
