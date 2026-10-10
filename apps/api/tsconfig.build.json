@@ -4,11 +4,13 @@
     "node_modules",
     "test",
     "dist",
+    "generated",
     "**/*spec.ts",
     ".prettierrc.mjs",
     "eslint.config.mjs",
     "jest.config.mjs",
     "jest.config.ts",
-    "prisma.config.ts"
+    "prisma.config.ts",
+    "prisma7.config.ts"
   ]
 }

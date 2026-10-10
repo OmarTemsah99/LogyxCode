@@ -12,9 +12,15 @@
     "declaration": false,
     "declarationMap": false,
     "resolveJsonModule": true,
+    "types": ["node", "jest"],
     "paths": {
       "*": ["./*"]
     }
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "generated/prisma8/**/*.d.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "generated/prisma8/**/*.d.ts",
+    "*.config.ts"
+  ]
 }
