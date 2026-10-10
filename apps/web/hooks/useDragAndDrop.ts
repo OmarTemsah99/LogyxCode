@@ -20,7 +20,11 @@ export interface PendingMove {
   oldParentName: string;
 }
 
-export function useDragAndDrop() {
+export interface UseDragAndDropOptions {
+  onMoveSuccess?: (move: PendingMove) => void;
+}
+
+export function useDragAndDrop(options?: UseDragAndDropOptions) {
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
 
   const [moveDocument, { loading: docLoading, error: docError }] = useMutation(
@@ -75,6 +79,7 @@ export function useDragAndDrop() {
 
     const move = pendingMove;
     setPendingMove(null);
+    options?.onMoveSuccess?.(move);
 
     try {
       if (move.type === 'document') {

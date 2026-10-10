@@ -94,6 +94,8 @@ export interface FolderNode {
 export interface FileTreeProps {
   treeData: (FolderNode | DocumentNode | AttachmentNode)[];
   currentDocumentId: string | null;
+  openFolderIds?: Set<string>;
+  onSetFolderOpen?: (folderId: string, open: boolean) => void;
   onSelectDocument: (id: string) => void;
   onOpenSplitDocument: (id: string) => void;
   onCreateFolder: (parentId: string) => void;
@@ -222,15 +224,15 @@ function findFolderParentPath(
   currentPath: string[] = [],
 ): string[] | null {
   for (const node of nodes) {
-    if (node.type === 'document') {
+    if (node.type === 'document' || node.type === 'attachment') {
       if (node.id === targetDocId) {
         return currentPath;
       }
     } else if (node.type === 'folder') {
-      // Search in children and documents of this folder
+      // Search in children, documents, and attachments of this folder
       const newPath = [...currentPath, node.id];
       const result = findFolderParentPath(
-        [...node.children, ...node.documents],
+        [...node.children, ...node.documents, ...node.attachments],
         targetDocId,
         newPath,
       );
@@ -245,6 +247,26 @@ function findFolderParentPath(
 // ---------------------------------------------------------------------------
 
 export function FileTree({ treeData, ...props }: FileTreeProps) {
+  const [internalOpenFolderIds, setInternalOpenFolderIds] =
+    React.useState<Set<string>>(() => new Set());
+
+  const openFolderIds = props.openFolderIds ?? internalOpenFolderIds;
+  const fallbackSetFolderOpen = React.useCallback(
+    (folderId: string, open: boolean) => {
+      setInternalOpenFolderIds((prev) => {
+        const next = new Set(prev);
+        if (open) {
+          next.add(folderId);
+        } else {
+          next.delete(folderId);
+        }
+        return next;
+      });
+    },
+    [],
+  );
+  const onSetFolderOpen = props.onSetFolderOpen ?? fallbackSetFolderOpen;
+
   const {
     handleDragEnd,
     pendingMove,
@@ -252,7 +274,13 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
     cancelMove,
     loading,
     error,
-  } = useDragAndDrop();
+  } = useDragAndDrop({
+    onMoveSuccess: (move) => {
+      if (move.newParentId) {
+        onSetFolderOpen(move.newParentId, true);
+      }
+    },
+  });
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -260,11 +288,28 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
     }),
   );
 
-  const expandedFolderIds = React.useMemo(() => {
-    if (!props.currentDocumentId) return new Set<string>();
-    const path = findFolderParentPath(treeData, props.currentDocumentId);
-    return new Set(path || []);
-  }, [treeData, props.currentDocumentId]);
+  const lastActiveDocRef = React.useRef<string | null>(null);
+
+  // Auto-expand parent folders of active document when active document changes or on mount
+  React.useEffect(() => {
+    const docId = props.currentDocumentId;
+    if (docId && docId !== lastActiveDocRef.current) {
+      lastActiveDocRef.current = docId;
+      const path = findFolderParentPath(treeData, docId);
+      if (path && path.length > 0) {
+        for (const folderId of path) {
+          onSetFolderOpen(folderId, true);
+        }
+      }
+    }
+  }, [treeData, props.currentDocumentId, onSetFolderOpen]);
+
+  // If a folder or doc is being created inside a folder, auto-expand that folder
+  React.useEffect(() => {
+    if (props.creatingParentId) {
+      onSetFolderOpen(props.creatingParentId, true);
+    }
+  }, [props.creatingParentId, onSetFolderOpen]);
 
   const rootCreateInputRef = React.useRef<HTMLInputElement>(null);
   const mountTimeRef = React.useRef<number>(0);
@@ -325,12 +370,13 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
                   </div>
                 </SidebarMenuItem>
               )}
-            {treeData.map((node, i) => (
+            {treeData.map((node) => (
               <TreeNode
-                key={`${node.id}-${i}`}
+                key={node.id}
                 node={node}
                 parentName="Root"
-                expandedFolderIds={expandedFolderIds}
+                openFolderIds={openFolderIds}
+                onSetFolderOpen={onSetFolderOpen}
                 onSelectFolder={props.onSelectFolder}
                 selectedFolderId={props.selectedFolderId}
                 activeAttachmentId={props.activeAttachmentId}
@@ -483,20 +529,23 @@ function RootDropZone({
 function TreeNode({
   node,
   parentName,
-  expandedFolderIds,
+  openFolderIds,
+  onSetFolderOpen,
   onSelectFolder,
   selectedFolderId,
   activeAttachmentId,
   splitDocumentId,
   splitAttachmentId,
   ...props
-}: TreeNodeProps & { expandedFolderIds: Set<string> }) {
+}: TreeNodeProps & {
+  openFolderIds: Set<string>;
+  onSetFolderOpen: (folderId: string, open: boolean) => void;
+}) {
   if (node.type === 'document') {
     return (
       <DocumentTreeNode
         node={node}
         parentName={parentName}
-        expandedFolderIds={expandedFolderIds}
         isActive={
           node.id === props.currentDocumentId || node.id === splitDocumentId
         }
@@ -523,7 +572,8 @@ function TreeNode({
     <FolderTreeNode
       node={node}
       parentName={parentName}
-      expandedFolderIds={expandedFolderIds}
+      openFolderIds={openFolderIds}
+      onSetFolderOpen={onSetFolderOpen}
       onSelectFolder={onSelectFolder}
       selectedFolderId={selectedFolderId}
       activeAttachmentId={activeAttachmentId}
@@ -666,7 +716,6 @@ function DocumentTreeNode({
 > & {
   node: DocumentNode;
   parentName: string;
-  expandedFolderIds: Set<string>;
   isActive?: boolean;
 }) {
   const displayName = node.name || 'Untitled';
@@ -826,7 +875,8 @@ function DocumentTreeNode({
 function FolderTreeNode({
   node,
   parentName,
-  expandedFolderIds,
+  openFolderIds,
+  onSetFolderOpen,
   onSelectFolder,
   selectedFolderId,
   activeAttachmentId,
@@ -836,7 +886,8 @@ function FolderTreeNode({
 }: Omit<TreeNodeProps, 'node'> & {
   node: FolderNode;
   parentName: string;
-  expandedFolderIds: Set<string>;
+  openFolderIds: Set<string>;
+  onSetFolderOpen: (folderId: string, open: boolean) => void;
   onSelectFolder?: (id: string | null) => void;
   selectedFolderId?: string | null;
   activeAttachmentId?: string | null;
@@ -875,19 +926,8 @@ function FolderTreeNode({
     sharedProps.onDeleteFolder(node.id, node.name);
   };
 
-  const isExpanded = expandedFolderIds.has(node.id);
-  const [isOpen, setIsOpen] = React.useState(isExpanded);
-
-  React.useEffect(() => {
-    if (isExpanded || sharedProps.creatingParentId === node.id) {
-      setIsOpen(true);
-    }
-  }, [
-    isExpanded,
-    sharedProps.currentDocumentId,
-    sharedProps.creatingParentId,
-    node.id,
-  ]);
+  const isCreating = sharedProps.creatingParentId === node.id;
+  const isOpen = openFolderIds.has(node.id) || isCreating;
 
   const renameInputRef = React.useRef<HTMLInputElement>(null);
   const createInputRef = React.useRef<HTMLInputElement>(null);
@@ -901,7 +941,6 @@ function FolderTreeNode({
     }
   }, [sharedProps.editingId, node.id]);
 
-  const isCreating = sharedProps.creatingParentId === node.id;
   const isEditing = node.id === sharedProps.editingId;
 
   React.useEffect(() => {
@@ -967,7 +1006,7 @@ function FolderTreeNode({
     >
       <Collapsible
         open={isOpen}
-        onOpenChange={setIsOpen}
+        onOpenChange={(open) => onSetFolderOpen(node.id, open)}
         className="group/collapsible w-full"
       >
         <div className="flex items-center group/item w-full gap-1">
@@ -1099,7 +1138,8 @@ function FolderTreeNode({
                   key={child.id}
                   node={child}
                   parentName={node.name}
-                  expandedFolderIds={expandedFolderIds}
+                  openFolderIds={openFolderIds}
+                  onSetFolderOpen={onSetFolderOpen}
                   onSelectFolder={onSelectFolder}
                   selectedFolderId={selectedFolderId}
                   activeAttachmentId={activeAttachmentId}
@@ -1113,7 +1153,8 @@ function FolderTreeNode({
                   key={doc.id}
                   node={doc}
                   parentName={node.name}
-                  expandedFolderIds={expandedFolderIds}
+                  openFolderIds={openFolderIds}
+                  onSetFolderOpen={onSetFolderOpen}
                   onSelectFolder={onSelectFolder}
                   selectedFolderId={selectedFolderId}
                   activeAttachmentId={activeAttachmentId}
@@ -1127,7 +1168,8 @@ function FolderTreeNode({
                   key={att.id}
                   node={att}
                   parentName={node.name}
-                  expandedFolderIds={expandedFolderIds}
+                  openFolderIds={openFolderIds}
+                  onSetFolderOpen={onSetFolderOpen}
                   onSelectFolder={onSelectFolder}
                   selectedFolderId={selectedFolderId}
                   activeAttachmentId={activeAttachmentId}

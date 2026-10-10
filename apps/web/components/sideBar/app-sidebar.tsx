@@ -165,6 +165,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
 
+  const [openFolderIds, setOpenFolderIds] = useState<Set<string>>(() => new Set());
+  const prevProjectIdRef = useRef<string | null>(currentProjectId);
+
+  useEffect(() => {
+    if (currentProjectId !== prevProjectIdRef.current) {
+      prevProjectIdRef.current = currentProjectId;
+      setOpenFolderIds(new Set());
+    }
+  }, [currentProjectId]);
+
+  const handleSetFolderOpen = useCallback((folderId: string, open: boolean) => {
+    setOpenFolderIds((prev) => {
+      const next = new Set(prev);
+      if (open) {
+        next.add(folderId);
+      } else {
+        next.delete(folderId);
+      }
+      return next;
+    });
+  }, []);
+
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -1214,6 +1236,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 ) : (
                   <FileTree
                     treeData={treeData}
+                    openFolderIds={openFolderIds}
+                    onSetFolderOpen={handleSetFolderOpen}
                     currentDocumentId={activeDocumentId || currentDocumentId}
                     editingId={editingState?.id ?? null}
                     creatingType={creatingState?.type ?? null}
@@ -1233,9 +1257,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     onCreateDocument={(folderId) =>
                       openCreateModal('document', folderId)
                     }
-                    onDeleteFolder={(id, name) =>
-                      openDeleteModal(id, name, 'folder')
-                    }
+                    onDeleteFolder={(id, name) => {
+                      handleSetFolderOpen(id, false);
+                      openDeleteModal(id, name, 'folder');
+                    }}
                     onDeleteDocument={(id, name) =>
                       openDeleteModal(id, name, 'document')
                     }
