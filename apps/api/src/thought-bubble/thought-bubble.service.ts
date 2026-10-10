@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { PrismaService } from '../prisma.service.js';
-import { ThoughtBubble } from '@prisma/client';
-
+import { Prisma8Service } from '../prisma8.service.js';
 import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+
+export type ThoughtBubbleRecord = Scalars<Models.public_ThoughtBubble>;
 
 @Injectable()
 export class ThoughtBubbleService {
   constructor(
-    private prisma: PrismaService,
+    private prisma8: Prisma8Service,
     private thoughtsBoardService: ThoughtsBoardService,
   ) {}
 
@@ -19,7 +21,7 @@ export class ThoughtBubbleService {
     actorId?: string,
     label?: string,
     thoughtBubbleId?: string,
-  ): Promise<ThoughtBubble> {
+  ): Promise<ThoughtBubbleRecord> {
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         thoughtsBoardId,
@@ -27,17 +29,15 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma.thoughtBubble.create({
-      data: {
-        thoughtsBoardId,
-        positionX,
-        positionY,
-        label,
-        thoughtBubbleId: thoughtBubbleId ?? null,
-        width: 600,
-        height: 500,
-      },
-    });
+    return this.prisma8.orm.public.ThoughtBubble.create({
+      thoughtsBoardId,
+      positionX,
+      positionY,
+      label: label ?? null,
+      thoughtBubbleId: thoughtBubbleId ?? null,
+      width: 600,
+      height: 500,
+    } as any);
   }
 
   async updateThoughtBubble(
@@ -46,9 +46,9 @@ export class ThoughtBubbleService {
     label?: string,
     color?: string,
     thoughtBubbleId?: string | null,
-  ): Promise<ThoughtBubble> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({
-      where: { id },
+  ): Promise<ThoughtBubbleRecord> {
+    const bubble = await this.prisma8.orm.public.ThoughtBubble.first({
+      id,
     });
     if (!bubble)
       throw new GraphQLError('Bubble not found', {
@@ -61,13 +61,10 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma.thoughtBubble.update({
-      where: { id },
-      data: {
-        ...(label !== undefined ? { label } : {}),
-        ...(color !== undefined ? { color } : {}),
-        ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
-      },
+    return this.prisma8.orm.public.ThoughtBubble.where({ id }).update({
+      ...(label !== undefined ? { label } : {}),
+      ...(color !== undefined ? { color } : {}),
+      ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
     });
   }
 
@@ -77,9 +74,9 @@ export class ThoughtBubbleService {
     positionY: number,
     actorId?: string,
     thoughtBubbleId?: string | null,
-  ): Promise<ThoughtBubble> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({
-      where: { id },
+  ): Promise<ThoughtBubbleRecord> {
+    const bubble = await this.prisma8.orm.public.ThoughtBubble.first({
+      id,
     });
     if (!bubble)
       throw new GraphQLError('Bubble not found', {
@@ -92,13 +89,10 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma.thoughtBubble.update({
-      where: { id },
-      data: {
-        positionX,
-        positionY,
-        ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
-      },
+    return this.prisma8.orm.public.ThoughtBubble.where({ id }).update({
+      positionX,
+      positionY,
+      ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
     });
   }
 
@@ -107,9 +101,9 @@ export class ThoughtBubbleService {
     width: number,
     height: number,
     actorId?: string,
-  ): Promise<ThoughtBubble> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({
-      where: { id },
+  ): Promise<ThoughtBubbleRecord> {
+    const bubble = await this.prisma8.orm.public.ThoughtBubble.first({
+      id,
     });
     if (!bubble)
       throw new GraphQLError('Bubble not found', {
@@ -122,9 +116,9 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma.thoughtBubble.update({
-      where: { id },
-      data: { width, height },
+    return this.prisma8.orm.public.ThoughtBubble.where({ id }).update({
+      width,
+      height,
     });
   }
 
@@ -133,8 +127,8 @@ export class ThoughtBubbleService {
     deleteFokeras: boolean,
     actorId?: string,
   ): Promise<boolean> {
-    const bubble = await this.prisma.thoughtBubble.findUnique({
-      where: { id },
+    const bubble = await this.prisma8.orm.public.ThoughtBubble.first({
+      id,
     });
     if (!bubble)
       throw new GraphQLError('Bubble not found', {
@@ -150,27 +144,21 @@ export class ThoughtBubbleService {
     // 1. Handle child fokeras
     if (!deleteFokeras) {
       // Release fokeras by setting thoughtBubbleId to null
-      await this.prisma.fokera.updateMany({
-        where: { thoughtBubbleId: id },
-        data: { thoughtBubbleId: null },
+      await this.prisma8.orm.public.Fokera.where({ thoughtBubbleId: id }).update({
+        thoughtBubbleId: null,
       });
     } else {
-      await this.prisma.fokera.deleteMany({
-        where: { thoughtBubbleId: id },
-      });
+      await this.prisma8.orm.public.Fokera.where({ thoughtBubbleId: id }).delete();
     }
 
     // 2. Handle sub-bubbles
     // We ungroup them by default when parent is deleted
-    await this.prisma.thoughtBubble.updateMany({
-      where: { thoughtBubbleId: id },
-      data: { thoughtBubbleId: null },
-    });
+    await this.prisma8.orm.public.ThoughtBubble.where({
+      thoughtBubbleId: id,
+    }).update({ thoughtBubbleId: null });
 
     // 3. Delete the bubble
-    await this.prisma.thoughtBubble.delete({
-      where: { id },
-    });
+    await this.prisma8.orm.public.ThoughtBubble.where({ id }).delete();
 
     return true;
   }
@@ -184,10 +172,9 @@ export class ThoughtBubbleService {
 
     if (actorId) {
       // SECURITY: Find all unique boards affected by the bubbles
-      const bubbles = await this.prisma.thoughtBubble.findMany({
-        where: { id: { in: ids } },
-        select: { thoughtsBoardId: true },
-      });
+      const bubbles = await this.prisma8.orm.public.ThoughtBubble.where(
+        (b: any) => b.id.in(ids),
+      ).all();
 
       const uniqueBoardIds = Array.from(
         new Set(bubbles.map((b) => b.thoughtsBoardId)),
@@ -201,31 +188,29 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return (this.prisma8 as any).transaction(async (tx: any) => {
       // 1. Handle child fokeras
       if (!deleteFokeras) {
         // Release fokeras by setting thoughtBubbleId to null
-        await tx.fokera.updateMany({
-          where: { thoughtBubbleId: { in: ids } },
-          data: { thoughtBubbleId: null },
-        });
+        await tx.orm.public.Fokera.where((f: any) =>
+          f.thoughtBubbleId.in(ids),
+        ).update({ thoughtBubbleId: null });
       } else {
-        await tx.fokera.deleteMany({
-          where: { thoughtBubbleId: { in: ids } },
-        });
+        await tx.orm.public.Fokera.where((f: any) =>
+          f.thoughtBubbleId.in(ids),
+        ).delete();
       }
 
       // 2. Handle sub-bubbles
       // We ungroup them by default when parents are deleted
-      await tx.thoughtBubble.updateMany({
-        where: { thoughtBubbleId: { in: ids } },
-        data: { thoughtBubbleId: null },
-      });
+      await tx.orm.public.ThoughtBubble.where((b: any) =>
+        b.thoughtBubbleId.in(ids),
+      ).update({ thoughtBubbleId: null });
 
       // 3. Delete the bubbles
-      await tx.thoughtBubble.deleteMany({
-        where: { id: { in: ids } },
-      });
+      await tx.orm.public.ThoughtBubble.where((b: any) =>
+        b.id.in(ids),
+      ).delete();
 
       return true;
     });

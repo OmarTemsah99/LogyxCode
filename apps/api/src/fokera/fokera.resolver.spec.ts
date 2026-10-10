@@ -1,13 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FokeraResolver } from './fokera.resolver.js';
 import { FokeraService } from './fokera.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
   UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
   pubSub: {
@@ -18,6 +19,7 @@ jest.mock('../documents/document-events.resolver.js', () => ({
 describe('FokeraResolver', () => {
   let resolver: FokeraResolver;
   let service: FokeraService;
+  let mockPrisma8: any;
 
   const mockFokeraService = {
     fokeras: jest.fn(),
@@ -32,11 +34,6 @@ describe('FokeraResolver', () => {
     deleteFokeras: jest.fn(),
   };
 
-  const mockPrisma = {
-    thoughtsBoard: { findUnique: jest.fn() },
-    thoughtBubble: { findUnique: jest.fn() },
-  };
-
   const mockSession = {
     user: { id: 'u1', name: 'User' },
     session: { id: 's1' },
@@ -44,11 +41,13 @@ describe('FokeraResolver', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FokeraResolver,
         { provide: FokeraService, useValue: mockFokeraService },
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })

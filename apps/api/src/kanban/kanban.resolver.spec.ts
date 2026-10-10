@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { KanbanResolver } from './kanban.resolver.js';
 import { KanbanService } from './kanban.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
@@ -10,11 +10,12 @@ import {
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('KanbanResolver', () => {
   let resolver: KanbanResolver;
   let service: KanbanService;
-  let prisma: PrismaService;
+  let mockPrisma8: any;
 
   const mockKanbanService = {
     findTicketsByProject: jest.fn(),
@@ -39,25 +40,14 @@ describe('KanbanResolver', () => {
     moveColumn: jest.fn(),
   };
 
-  let mockPrisma: any;
-
   beforeEach(async () => {
-    mockPrisma = {
-      project: { findUnique: jest.fn() },
-      member: { findFirst: jest.fn() },
-      kanbanTicket: { findUnique: jest.fn() },
-      ticketComment: { findUnique: jest.fn() },
-      document: { findUnique: jest.fn() },
-      fokera: { findUnique: jest.fn() },
-      upload: { findUnique: jest.fn() },
-      kanbanColumn: { findUnique: jest.fn() },
-    };
+    mockPrisma8 = createPrisma8Mock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         KanbanResolver,
         { provide: KanbanService, useValue: mockKanbanService },
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
         {
           provide: DataloaderService,
@@ -75,32 +65,38 @@ describe('KanbanResolver', () => {
 
     resolver = module.get<KanbanResolver>(KanbanResolver);
     service = module.get<KanbanService>(KanbanService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   const setupAssertCanAccessProject = (hasAccess = true) => {
-    (prisma.project.findUnique as any).mockResolvedValue({
+    mockPrisma8.orm.public.Project.first.mockResolvedValue({
       id: 'p1',
       organizationId: 'org1',
     });
-    (prisma.member.findFirst as any).mockResolvedValue(
+    mockPrisma8.orm.public.Member.first.mockResolvedValue(
       hasAccess ? { id: 'm1' } : null,
     );
   };
 
   const setupAssertCanAccessTicket = (hasAccess = true) => {
-    (prisma.kanbanTicket.findUnique as any).mockResolvedValue({
+    mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
       id: 't1',
       projectId: 'p1',
     });
     setupAssertCanAccessProject(hasAccess);
-    mockPrisma.document.findUnique.mockResolvedValue({
+    mockPrisma8.orm.public.Document.first.mockResolvedValue({
+      projectId: 'p1',
       project: { organizationId: 'org1' },
     });
-    mockPrisma.fokera.findUnique.mockResolvedValue({
+    mockPrisma8.orm.public.Fokera.first.mockResolvedValue({
+      thoughtsBoardId: 'tb1',
       thoughtsBoard: { type: 'TEAM', project: { organizationId: 'org1' } },
     });
-    mockPrisma.upload.findUnique.mockResolvedValue({ uploadedBy: 'u1' });
+    mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue({
+      id: 'tb1',
+      _type: 'TEAM',
+      projectId: 'p1',
+    });
+    mockPrisma8.orm.public.Upload.first.mockResolvedValue({ uploadedBy: 'u1' });
   };
 
   it('should be defined', () => {
@@ -238,19 +234,19 @@ describe('KanbanResolver', () => {
 
   describe('deleteTicketComment', () => {
     it('should delete comment if user has access', async () => {
-      (prisma.ticketComment.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.TicketComment.first.mockResolvedValue({
         id: 'c1',
         ticketId: 't1',
       });
-      (prisma.kanbanTicket.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
         id: 't1',
         projectId: 'p1',
       });
-      (prisma.project.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({
         id: 'p1',
         organizationId: 'org1',
       });
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
 
       (service.deleteComment as any).mockResolvedValue(true);
 
@@ -384,7 +380,7 @@ describe('KanbanResolver', () => {
 
     describe('updateKanbanColumn', () => {
       it('should update column if user has access', async () => {
-        (prisma.kanbanColumn.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.KanbanColumn.first.mockResolvedValue({
           id: 'col1',
           projectId: 'p1',
         });
@@ -411,7 +407,7 @@ describe('KanbanResolver', () => {
 
     describe('deleteKanbanColumn', () => {
       it('should delete column if user has access', async () => {
-        (prisma.kanbanColumn.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.KanbanColumn.first.mockResolvedValue({
           id: 'col1',
           projectId: 'p1',
         });
@@ -428,7 +424,7 @@ describe('KanbanResolver', () => {
 
     describe('moveKanbanColumn', () => {
       it('should move column if user has access', async () => {
-        (prisma.kanbanColumn.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.KanbanColumn.first.mockResolvedValue({
           id: 'col1',
           projectId: 'p1',
         });

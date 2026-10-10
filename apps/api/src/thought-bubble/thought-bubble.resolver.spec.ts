@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThoughtBubbleResolver } from './thought-bubble.resolver.js';
 import { ThoughtBubbleService } from './thought-bubble.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import {
   AuthGuard,
@@ -9,6 +9,7 @@ import {
   UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
   pubSub: {
@@ -19,6 +20,7 @@ jest.mock('../documents/document-events.resolver.js', () => ({
 describe('ThoughtBubbleResolver', () => {
   let resolver: ThoughtBubbleResolver;
   let service: ThoughtBubbleService;
+  let mockPrisma8: any;
 
   const mockDataloaderService = {
     createFokerasByBubbleIdLoader: jest
@@ -38,10 +40,6 @@ describe('ThoughtBubbleResolver', () => {
     deleteThoughtBubbles: jest.fn(),
   };
 
-  const mockPrisma = {
-    thoughtBubble: { findUnique: jest.fn() },
-  };
-
   const mockSession = {
     user: { id: 'u1', name: 'User' },
     session: { id: 's1' },
@@ -49,11 +47,13 @@ describe('ThoughtBubbleResolver', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ThoughtBubbleResolver,
         { provide: ThoughtBubbleService, useValue: mockThoughtBubbleService },
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: DataloaderService, useValue: mockDataloaderService },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
@@ -156,7 +156,7 @@ describe('ThoughtBubbleResolver', () => {
 
   describe('delete operations', () => {
     it('should delete a bubble and publish event', async () => {
-      (mockPrisma.thoughtBubble.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.ThoughtBubble.first.mockResolvedValue({
         thoughtsBoardId: 'b1',
       });
       (service.deleteThoughtBubble as any).mockResolvedValue(true);

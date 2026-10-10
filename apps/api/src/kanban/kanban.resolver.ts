@@ -13,7 +13,7 @@ import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { KanbanService } from './kanban.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { GraphQLError } from 'graphql';
 import { KanbanTicket } from './entities/kanban-ticket.entity.js';
@@ -36,7 +36,7 @@ export class KanbanResolver {
   >;
   constructor(
     private readonly kanbanService: KanbanService,
-    private readonly prisma: PrismaService,
+    private readonly prisma8: Prisma8Service,
     private readonly dataloaderService: DataloaderService,
   ) {
     this.assigneesLoader =
@@ -46,10 +46,11 @@ export class KanbanResolver {
   // ── Authorization Helpers ───────────────────────────────────────────────
 
   private async assertCanAccessProject(projectId: string, userId: string) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-      select: { organizationId: true },
-    });
+    const project = await this.prisma8.orm.public.Project.where({
+      id: projectId,
+    })
+      .select('organizationId')
+      .first();
 
     if (!project) {
       throw new GraphQLError('Project not found', {
@@ -57,12 +58,10 @@ export class KanbanResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: userId,
-      },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: project.organizationId,
+      userId: userId,
+    }).first();
 
     if (!member) {
       throw new GraphQLError('Unauthorized', {
@@ -72,10 +71,11 @@ export class KanbanResolver {
   }
 
   private async assertCanAccessTicket(ticketId: string, userId: string) {
-    const ticket = await this.prisma.kanbanTicket.findUnique({
-      where: { id: ticketId },
-      select: { projectId: true },
-    });
+    const ticket = await this.prisma8.orm.public.KanbanTicket.where({
+      id: ticketId,
+    })
+      .select('projectId')
+      .first();
 
     if (!ticket) {
       throw new GraphQLError('Ticket not found', {
@@ -87,10 +87,11 @@ export class KanbanResolver {
   }
 
   private async assertCanAccessComment(commentId: string, userId: string) {
-    const comment = await this.prisma.ticketComment.findUnique({
-      where: { id: commentId },
-      select: { ticketId: true },
-    });
+    const comment = await this.prisma8.orm.public.TicketComment.where({
+      id: commentId,
+    })
+      .select('ticketId')
+      .first();
 
     if (!comment) {
       throw new GraphQLError('Comment not found', {
@@ -102,10 +103,11 @@ export class KanbanResolver {
   }
 
   private async assertCanAccessDocument(documentId: string, userId: string) {
-    const document = await this.prisma.document.findUnique({
-      where: { id: documentId },
-      select: { project: { select: { organizationId: true } } },
-    });
+    const document = await this.prisma8.orm.public.Document.where({
+      id: documentId,
+    })
+      .select('projectId')
+      .first();
 
     if (!document) {
       throw new GraphQLError('Document not found', {
@@ -113,33 +115,15 @@ export class KanbanResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: document.project.organizationId,
-        userId: userId,
-      },
-    });
-
-    if (!member) {
-      throw new GraphQLError('Unauthorized', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
-    }
+    await this.assertCanAccessProject(document.projectId, userId);
   }
 
   private async assertCanAccessFokera(fokeraId: string, userId: string) {
-    const fokera = await this.prisma.fokera.findUnique({
-      where: { id: fokeraId },
-      select: {
-        thoughtsBoard: {
-          select: {
-            type: true,
-            userId: true,
-            project: { select: { organizationId: true } },
-          },
-        },
-      },
-    });
+    const fokera = await this.prisma8.orm.public.Fokera.where({
+      id: fokeraId,
+    })
+      .select('thoughtsBoardId')
+      .first();
 
     if (!fokera) {
       throw new GraphQLError('Fokera not found', {
@@ -147,25 +131,26 @@ export class KanbanResolver {
       });
     }
 
-    if (fokera.thoughtsBoard.type === 'PERSONAL') {
-      if (fokera.thoughtsBoard.userId !== userId) {
-        throw new GraphQLError('Unauthorized', {
-          extensions: { code: 'UNAUTHORIZED' },
-        });
-      }
-    } else if (fokera.thoughtsBoard.project) {
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId: fokera.thoughtsBoard.project.organizationId,
-          userId: userId,
-        },
-      });
+    const board = await this.prisma8.orm.public.ThoughtsBoard.where({
+      id: fokera.thoughtsBoardId,
+    })
+      .select('_type', 'userId', 'projectId')
+      .first();
 
-      if (!member) {
+    if (!board) {
+      throw new GraphQLError('Thoughts board not found', {
+        extensions: { code: 'NOT_FOUND' },
+      });
+    }
+
+    if (board._type === 'PERSONAL') {
+      if (board.userId !== userId) {
         throw new GraphQLError('Unauthorized', {
           extensions: { code: 'UNAUTHORIZED' },
         });
       }
+    } else if (board.projectId) {
+      await this.assertCanAccessProject(board.projectId, userId);
     } else {
       throw new GraphQLError('Unauthorized', {
         extensions: { code: 'UNAUTHORIZED' },
@@ -174,14 +159,11 @@ export class KanbanResolver {
   }
 
   private async assertCanAccessUpload(uploadId: string, userId: string) {
-    const upload = await this.prisma.upload.findUnique({
-      where: { id: uploadId },
-      select: {
-        uploadedBy: true,
-        project: { select: { organizationId: true } },
-        document: { select: { project: { select: { organizationId: true } } } },
-      },
-    });
+    const upload = await this.prisma8.orm.public.Upload.where({
+      id: uploadId,
+    })
+      .select('uploadedBy', 'projectId', 'documentId')
+      .first();
 
     if (!upload) {
       throw new GraphQLError('Upload not found', {
@@ -192,24 +174,14 @@ export class KanbanResolver {
     // Owner always has access
     if (upload.uploadedBy === userId) return;
 
-    // Check project access if it belongs to one
-    let organizationId: string | undefined;
-
-    if (upload.project) {
-      organizationId = upload.project.organizationId;
-    } else if (upload.document?.project) {
-      organizationId = upload.document.project.organizationId;
+    if (upload.projectId) {
+      await this.assertCanAccessProject(upload.projectId, userId);
+      return;
     }
 
-    if (organizationId) {
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId,
-          userId,
-        },
-      });
-
-      if (member) return;
+    if (upload.documentId) {
+      await this.assertCanAccessDocument(upload.documentId, userId);
+      return;
     }
 
     throw new GraphQLError('Unauthorized', {
@@ -538,10 +510,11 @@ export class KanbanResolver {
     @Args('color', { type: () => String, nullable: true }) color: string | null,
     @Session() session: UserSession,
   ) {
-    const column = await this.prisma.kanbanColumn.findUnique({
-      where: { id },
-      select: { projectId: true },
-    });
+    const column = await this.prisma8.orm.public.KanbanColumn.where({
+      id,
+    })
+      .select('projectId')
+      .first();
     if (!column) {
       throw new GraphQLError('Column not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -557,10 +530,11 @@ export class KanbanResolver {
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
   ) {
-    const column = await this.prisma.kanbanColumn.findUnique({
-      where: { id },
-      select: { projectId: true },
-    });
+    const column = await this.prisma8.orm.public.KanbanColumn.where({
+      id,
+    })
+      .select('projectId')
+      .first();
     if (!column) {
       throw new GraphQLError('Column not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -577,10 +551,11 @@ export class KanbanResolver {
     @Args('position', { type: () => Int }) position: number,
     @Session() session: UserSession,
   ) {
-    const column = await this.prisma.kanbanColumn.findUnique({
-      where: { id },
-      select: { projectId: true },
-    });
+    const column = await this.prisma8.orm.public.KanbanColumn.where({
+      id,
+    })
+      .select('projectId')
+      .first();
     if (!column) {
       throw new GraphQLError('Column not found', {
         extensions: { code: 'NOT_FOUND' },

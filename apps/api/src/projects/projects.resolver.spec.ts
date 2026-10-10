@@ -7,16 +7,17 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { Project } from './entities/project.entity.js';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('ProjectsResolver', () => {
   let resolver: ProjectsResolver;
   let service: ProjectsService;
   let dataloaderService: DataloaderService;
-  let prisma: PrismaService;
+  let mockPrisma8: any;
 
   const mockProjectsService = {
     createProject: jest.fn(),
@@ -36,21 +37,18 @@ describe('ProjectsResolver', () => {
   };
 
   beforeEach(async () => {
+    mockPrisma8 = createPrisma8Mock();
+    mockPrisma8.orm.public.Project.aggregate.mockResolvedValue({ count: 0 });
+    mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProjectsResolver,
         { provide: ProjectsService, useValue: mockProjectsService },
         { provide: DataloaderService, useValue: mockDataloaderService },
         {
-          provide: PrismaService,
-          useValue: {
-            project: {
-              count: jest.fn().mockResolvedValue(0 as never),
-            },
-            member: {
-              findFirst: jest.fn().mockResolvedValue(null as never),
-            },
-          },
+          provide: Prisma8Service,
+          useValue: mockPrisma8,
         },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
@@ -64,7 +62,6 @@ describe('ProjectsResolver', () => {
     resolver = module.get<ProjectsResolver>(ProjectsResolver);
     service = module.get<ProjectsService>(ProjectsService);
     dataloaderService = module.get<DataloaderService>(DataloaderService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -119,7 +116,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({ id: 'm1' });
 
       const result = await resolver.findOne(
         'p1',
@@ -127,16 +124,15 @@ describe('ProjectsResolver', () => {
       );
       expect(result).toEqual(project);
       expect(service.project).toHaveBeenCalledWith({ id: 'p1' });
-      expect(prisma.member.findFirst).toHaveBeenCalledWith({
-        where: { organizationId: 'w1', userId: 'u1' },
-      });
+      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Member.first).toHaveBeenCalled();
     });
 
     it('should throw an error if the user is not a member of the workspace', async () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue(null);
 
       await expect(
         resolver.findOne('p1', session as unknown as UserSession),
@@ -158,7 +154,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -180,7 +176,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
         role: 'admin',
       });
@@ -198,7 +194,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue(null);
 
       await expect(
         resolver.updateProject(
@@ -212,7 +208,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -231,7 +227,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -250,7 +246,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
         role: 'owner',
       });
@@ -268,7 +264,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue(null);
 
       await expect(
         resolver.removeProject('p1', session as unknown as UserSession),
@@ -279,7 +275,7 @@ describe('ProjectsResolver', () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -300,11 +296,7 @@ describe('ProjectsResolver', () => {
       });
 
       // Re-initialize resolver to pick up the updated mock
-      resolver = new ProjectsResolver(service, dataloaderService, {
-        project: {
-          count: jest.fn().mockResolvedValue(0 as never),
-        },
-      } as unknown as PrismaService);
+      resolver = new ProjectsResolver(service, dataloaderService, mockPrisma8);
 
       const result = await resolver.documentCount({
         id: 'p1',

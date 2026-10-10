@@ -16,7 +16,7 @@ import { ThoughtBubbleService } from './thought-bubble.service.js';
 import { ThoughtBubble } from './entities/thought-bubble.entity.js';
 import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
 import { Fokera } from '../fokera/entities/fokera.entity.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 
 @Resolver(() => ThoughtBubble)
@@ -25,7 +25,7 @@ export class ThoughtBubbleResolver {
   private subBubblesLoader;
   constructor(
     private readonly thoughtBubbleService: ThoughtBubbleService,
-    private readonly prisma: PrismaService,
+    private readonly prisma8: Prisma8Service,
     private readonly dataloaderService: DataloaderService,
   ) {
     this.fokerasLoader = this.dataloaderService.createFokerasByBubbleIdLoader();
@@ -159,8 +159,8 @@ export class ThoughtBubbleResolver {
     @Args('deleteFokeras', { type: () => Boolean }) deleteFokeras: boolean,
     @Session() session: UserSession,
   ) {
-    const bubble = await this.prisma.thoughtBubble.findUnique({
-      where: { id },
+    const bubble = await this.prisma8.orm.public.ThoughtBubble.first({
+      id,
     });
     const boardId = bubble?.thoughtsBoardId;
 
@@ -200,9 +200,12 @@ export class ThoughtBubbleResolver {
 
   @ResolveField(() => ThoughtsBoard)
   async thoughtsBoard(@Parent() bubble: ThoughtBubble) {
-    return this.prisma.thoughtsBoard.findUnique({
-      where: { id: bubble.thoughtsBoardId },
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      id: bubble.thoughtsBoardId,
     });
+    return board
+      ? { ...board, type: (board as any).type ?? (board as any)._type }
+      : null;
   }
 
   @ResolveField(() => [Fokera])

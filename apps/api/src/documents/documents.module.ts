@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DocumentsService } from './documents.service.js';
 import { DocumentsResolver } from './documents.resolver.js';
-import { PrismaModule } from '../prisma.module.js';
+import { Prisma8Module } from '../prisma8.module.js';
 import { DocumentEventsResolver } from './document-events.resolver.js';
 import { DocumentsScheduler } from './documents.scheduler.js';
 import { UploadsModule } from '../uploads/uploads.module.js';
@@ -12,7 +12,7 @@ import { NotificationsModule } from '../notifications/notifications.module.js';
 
 @Module({
   imports: [
-    PrismaModule,
+    Prisma8Module,
     UploadsModule,
     OrganizationsModule,
     NotificationsModule,

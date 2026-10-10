@@ -20,7 +20,7 @@ import { RenameProjectInput } from './dto/rename-project.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 
 /**
  * ProjectsResolver provides the GraphQL interface for project operations.
@@ -35,7 +35,7 @@ export class ProjectsResolver {
   constructor(
     private readonly projectsService: ProjectsService,
     private readonly dataloaderService: DataloaderService,
-    private readonly prisma: PrismaService,
+    private readonly prisma: Prisma8Service,
   ) {
     this.documentCountLoader =
       this.dataloaderService.createDocumentCountByProjectIdLoader();
@@ -47,12 +47,11 @@ export class ProjectsResolver {
     @Args('createProjectInput') createProjectInput: CreateProjectInput,
     @Session() session: UserSession,
   ) {
-    const projectCount = await this.prisma.project.count({
-      where: {
-        organizationId: createProjectInput.workspaceId,
-        deletedAt: null,
-      },
-    });
+    const projectCount = await this.prisma.orm.public.Project
+      .where((p: any) => p.organizationId.eq(createProjectInput.workspaceId))
+      .where((p: any) => p.deletedAt.isNull())
+      .aggregate((a: any) => ({ count: a.count() }))
+      .then((r: any) => r?.count ?? 0);
 
     if (projectCount >= 5) {
       throw new GraphQLError(
@@ -93,12 +92,10 @@ export class ProjectsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError(
@@ -126,12 +123,10 @@ export class ProjectsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError(
@@ -173,12 +168,10 @@ export class ProjectsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError('Unauthorized', {
@@ -216,12 +209,10 @@ export class ProjectsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError(
@@ -250,10 +241,7 @@ export class ProjectsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const project = await this.prisma.project.findUnique({
-      where: { id },
-      select: { organizationId: true },
-    });
+    const project: any = await this.prisma.orm.public.Project.first({ id });
 
     if (!project) {
       throw new GraphQLError('Project not found', {
@@ -261,12 +249,10 @@ export class ProjectsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member || member.role !== 'owner') {
       throw new GraphQLError(

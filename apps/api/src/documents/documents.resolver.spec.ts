@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DocumentsResolver } from './documents.resolver.js';
 import { DocumentsService } from './documents.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { PresenceService } from './presence.service.js';
 import {
@@ -18,6 +18,7 @@ import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
 import { RenameDocumentInput } from './dto/rename-document.input.js';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { pubSub } from './document-events.resolver.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 jest.mock('../lib/blocknote-utils.js', () => ({
   markdownToBlocks: jest.fn(() => Promise.resolve([] as any)),
@@ -31,7 +32,7 @@ jest.mock('../lib/blocknote-utils.js', () => ({
 describe('DocumentsResolver', () => {
   let resolver: DocumentsResolver;
   let service: DocumentsService;
-  let prisma: PrismaService;
+  let mockPrisma8: any;
   let presenceService: PresenceService;
   let uploadsService: UploadsService;
 
@@ -53,21 +54,17 @@ describe('DocumentsResolver', () => {
     publicDocument: jest.fn(),
   };
 
-  const mockPrisma = {
-    document: { findUnique: jest.fn() },
-    member: { findFirst: jest.fn() },
-    project: { findUnique: jest.fn() },
-  };
-
   const mockPresenceService = { getLock: jest.fn() };
   const mockUploadsService = { cleanupOrphanedEditorUploads: jest.fn() };
 
   beforeEach(async () => {
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DocumentsResolver,
         { provide: DocumentsService, useValue: mockDocumentsService },
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: UploadsService, useValue: mockUploadsService },
         { provide: PresenceService, useValue: mockPresenceService },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
@@ -85,34 +82,32 @@ describe('DocumentsResolver', () => {
 
     resolver = module.get<DocumentsResolver>(DocumentsResolver);
     service = module.get<DocumentsService>(DocumentsService);
-    prisma = module.get<PrismaService>(PrismaService);
     presenceService = module.get<PresenceService>(PresenceService);
     uploadsService = module.get<UploadsService>(UploadsService);
   });
 
   const setupAssertCanEdit = () => {
-    (prisma.document.findUnique as any).mockResolvedValue({
+    mockPrisma8.orm.public.Document.first.mockResolvedValue({
       id: 'd1',
       projectId: 'p1',
       project: { organizationId: 'org1' },
     });
-    (prisma.project.findUnique as any).mockResolvedValue({
+    mockPrisma8.orm.public.Project.first.mockResolvedValue({
       id: 'p1',
       organizationId: 'org1',
     });
-    (prisma.member.findFirst as any).mockResolvedValue({
+    mockPrisma8.orm.public.Member.first.mockResolvedValue({
       userId: 'u1',
       organizationId: 'org1',
     });
   };
 
   beforeEach(() => {
-    // Reset mocks for findUnique so they return the expected values by default
-    (prisma.project.findUnique as any).mockResolvedValue({
+    mockPrisma8.orm.public.Project.first.mockResolvedValue({
       id: 'p1',
       organizationId: 'org1',
     });
-    (prisma.member.findFirst as any).mockResolvedValue({
+    mockPrisma8.orm.public.Member.first.mockResolvedValue({
       userId: 'u1',
       organizationId: 'org1',
     });
@@ -322,7 +317,7 @@ describe('DocumentsResolver', () => {
   describe('restoreDocument', () => {
     it('should restore a document if user is workspace owner', async () => {
       setupAssertCanEdit();
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         userId: 'u1',
         organizationId: 'org1',
         role: 'owner',
@@ -339,7 +334,7 @@ describe('DocumentsResolver', () => {
 
     it('should throw an error if user is not workspace owner', async () => {
       setupAssertCanEdit();
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         userId: 'u1',
         organizationId: 'org1',
         role: 'admin',
@@ -370,7 +365,7 @@ describe('DocumentsResolver', () => {
     it('should sync document links', async () => {
       setupAssertCanEdit();
       (service.syncDocumentLinks as any).mockResolvedValue(true);
-      (prisma.document.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Document.first.mockResolvedValue({
         id: 'd1',
         projectId: 'p1',
         project: { organizationId: 'org1' },

@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UploadsResolver } from './uploads.resolver.js';
 import { UploadsService } from './uploads.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { UploadContext } from '@prisma/client';
 import {
   AuthGuard,
@@ -10,11 +10,12 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('UploadsResolver', () => {
   let resolver: UploadsResolver;
   let service: UploadsService;
-  let prisma: PrismaService;
+  let mockPrisma8: any;
 
   const mockUploadsService = {
     getPresignedUploadUrl: jest.fn(),
@@ -32,18 +33,14 @@ describe('UploadsResolver', () => {
     projectAttachments: jest.fn(),
   };
 
-  const mockPrisma = {
-    document: { findUnique: jest.fn() },
-    project: { findUnique: jest.fn() },
-    member: { findFirst: jest.fn() },
-  };
-
   beforeEach(async () => {
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UploadsResolver,
         { provide: UploadsService, useValue: mockUploadsService },
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
         { provide: 'THROTTLER:MODULE_OPTIONS', useValue: {} },
         { provide: Symbol.for('ThrottlerStorage'), useValue: {} },
@@ -57,8 +54,8 @@ describe('UploadsResolver', () => {
 
     resolver = module.get<UploadsResolver>(UploadsResolver);
     service = module.get<UploadsService>(UploadsService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
+
 
   it('should be defined', () => {
     expect(resolver).toBeDefined();
@@ -224,10 +221,10 @@ describe('UploadsResolver', () => {
 
   describe('documentAttachments', () => {
     it('should return attachments if user has access', async () => {
-      (prisma.document.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Document.first.mockResolvedValue({
         project: { organizationId: 'org1' },
       });
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
       const attachments = [{ id: 'a1' }];
       (service.documentAttachments as any).mockResolvedValue(attachments);
 
@@ -242,10 +239,10 @@ describe('UploadsResolver', () => {
 
   describe('projectAttachments', () => {
     it('should return attachments if user has access', async () => {
-      (prisma.project.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({
         organizationId: 'org1',
       });
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
       const attachments = [{ id: 'a1' }];
       (service.projectAttachments as any).mockResolvedValue(attachments);
 
@@ -258,3 +255,4 @@ describe('UploadsResolver', () => {
     });
   });
 });
+

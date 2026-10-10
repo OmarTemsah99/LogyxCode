@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UploadsService } from './uploads.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { UploadContext } from '@prisma/client';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn().mockReturnValue({
@@ -20,26 +20,24 @@ jest.mock('@supabase/supabase-js', () => ({
 
 describe('UploadsService', () => {
   let service: UploadsService;
-  let prisma: PrismaService;
+  let mockPrisma8: any;
   let supabaseMock: any;
-
-  const mockPrisma = createPrismaMock();
 
   beforeEach(async () => {
     process.env.PROJECT_URL = 'http://localhost';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'secret';
 
     jest.clearAllMocks();
+    mockPrisma8 = createPrisma8Mock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UploadsService,
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
       ],
     }).compile();
 
     service = module.get<UploadsService>(UploadsService);
-    prisma = module.get<PrismaService>(PrismaService);
 
     // Create a mock manually instead of relying on the jest.mock which behaves differently in ESM
     supabaseMock = {
@@ -60,6 +58,7 @@ describe('UploadsService', () => {
     };
     (service as any).supabase = supabaseMock;
   });
+
 
   it('should be defined', () => {
     expect(service).toBeDefined();
@@ -88,7 +87,7 @@ describe('UploadsService', () => {
         organizationId: 'org1',
       };
 
-      (mockPrisma.member.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'member1',
       });
       supabaseMock.storage.from().createSignedUploadUrl.mockResolvedValue({
@@ -99,7 +98,7 @@ describe('UploadsService', () => {
         },
         error: null,
       });
-      (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+      mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
 
       const result = await service.getPresignedUploadUrl('user1', input);
       expect(result.uploadUrl).toBe('http://upload-url');
@@ -113,7 +112,7 @@ describe('UploadsService', () => {
         context: UploadContext.EDITOR_INLINE,
         workspaceId: 'org1',
       };
-      (mockPrisma.member.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
       await expect(
         service.getPresignedUploadUrl('user1', input),
@@ -128,8 +127,9 @@ describe('UploadsService', () => {
         context: UploadContext.EDITOR_INLINE,
         workspaceId: 'org1',
       };
-      (mockPrisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
-      (mockPrisma.upload.aggregate as any).mockResolvedValue({
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Upload.aggregate.mockResolvedValue({
+        size: 197 * 1024 * 1024,
         _sum: { size: 197 * 1024 * 1024 }, // 197MB used (total 201MB > 200MB)
       });
 
@@ -141,7 +141,7 @@ describe('UploadsService', () => {
 
   describe('confirmUpload', () => {
     it('should confirm an upload by setting status to COMPLETED', async () => {
-      (mockPrisma.upload.create as any).mockResolvedValue({
+      mockPrisma8.orm.public.Upload.create.mockResolvedValue({
         id: 'u1',
         status: 'COMPLETED',
       });
@@ -173,16 +173,16 @@ describe('UploadsService', () => {
 
     describe('with documentId context', () => {
       it('should confirm document upload if user is active member and document owner', async () => {
-        (mockPrisma.document.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Document.first.mockResolvedValue({
           id: 'doc1',
           authorId: 'user1',
           project: { organizationId: 'o1' },
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue({
+        mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
           role: 'member',
         });
-        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
         supabaseMock.storage.from().getPublicUrl.mockReturnValue({
           data: { publicUrl: 'http://public-url' },
         });
@@ -199,16 +199,16 @@ describe('UploadsService', () => {
       });
 
       it('should confirm document upload if user is active admin even if not document owner', async () => {
-        (mockPrisma.document.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Document.first.mockResolvedValue({
           id: 'doc1',
           authorId: 'user2',
           project: { organizationId: 'o1' },
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue({
+        mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
           role: 'admin',
         });
-        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
         supabaseMock.storage.from().getPublicUrl.mockReturnValue({
           data: { publicUrl: 'http://public-url' },
         });
@@ -225,12 +225,12 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is not member of document workspace (offboarded)', async () => {
-        (mockPrisma.document.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Document.first.mockResolvedValue({
           id: 'doc1',
           authorId: 'user1',
           project: { organizationId: 'o1' },
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue(null);
+        mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
         await expect(
           service.confirmUpload('user1', {
@@ -245,12 +245,12 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is member but not document owner and not admin', async () => {
-        (mockPrisma.document.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Document.first.mockResolvedValue({
           id: 'doc1',
           authorId: 'user2',
           project: { organizationId: 'o1' },
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue({
+        mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
           role: 'member',
         });
@@ -268,7 +268,7 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if document does not exist', async () => {
-        (mockPrisma.document.findUnique as any).mockResolvedValue(null);
+        mockPrisma8.orm.public.Document.first.mockResolvedValue(null);
 
         await expect(
           service.confirmUpload('user1', {
@@ -283,18 +283,19 @@ describe('UploadsService', () => {
       });
     });
 
+
     describe('with projectId context', () => {
       it('should confirm project upload if user is active member and project owner', async () => {
-        (mockPrisma.project.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Project.first.mockResolvedValue({
           id: 'p1',
           authorId: 'user1',
           organizationId: 'o1',
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue({
+        mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
           role: 'member',
         });
-        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
         supabaseMock.storage.from().getPublicUrl.mockReturnValue({
           data: { publicUrl: 'http://public-url' },
         });
@@ -311,16 +312,16 @@ describe('UploadsService', () => {
       });
 
       it('should confirm project upload if user is active admin even if not project owner', async () => {
-        (mockPrisma.project.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Project.first.mockResolvedValue({
           id: 'p1',
           authorId: 'user2',
           organizationId: 'o1',
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue({
+        mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
           role: 'admin',
         });
-        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
         supabaseMock.storage.from().getPublicUrl.mockReturnValue({
           data: { publicUrl: 'http://public-url' },
         });
@@ -337,12 +338,12 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is not member of project workspace (offboarded)', async () => {
-        (mockPrisma.project.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Project.first.mockResolvedValue({
           id: 'p1',
           authorId: 'user1',
           organizationId: 'o1',
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue(null);
+        mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
         await expect(
           service.confirmUpload('user1', {
@@ -357,12 +358,12 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is member but not project owner and not admin', async () => {
-        (mockPrisma.project.findUnique as any).mockResolvedValue({
+        mockPrisma8.orm.public.Project.first.mockResolvedValue({
           id: 'p1',
           authorId: 'user2',
           organizationId: 'o1',
         });
-        (mockPrisma.member.findFirst as any).mockResolvedValue({
+        mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
           role: 'member',
         });
@@ -380,7 +381,7 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if project does not exist', async () => {
-        (mockPrisma.project.findUnique as any).mockResolvedValue(null);
+        mockPrisma8.orm.public.Project.first.mockResolvedValue(null);
 
         await expect(
           service.confirmUpload('user1', {
@@ -405,7 +406,7 @@ describe('UploadsService', () => {
           },
           error: null,
         });
-        (mockPrisma.upload.create as any).mockResolvedValue({ id: 'u1' });
+        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
         supabaseMock.storage.from().getPublicUrl.mockReturnValue({
           data: { publicUrl: 'http://public-url' },
         });
@@ -489,7 +490,7 @@ describe('UploadsService', () => {
 
   describe('deleteUpload', () => {
     it('should delete upload from storage and database', async () => {
-      (mockPrisma.upload.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Upload.first.mockResolvedValue({
         id: 'u1',
         uploaderId: 'user1',
         uploadedBy: 'user1',
@@ -497,14 +498,14 @@ describe('UploadsService', () => {
         path: 'test.jpg',
       });
       supabaseMock.storage.from().remove.mockResolvedValue({ error: null });
-      (mockPrisma.upload.update as any).mockResolvedValue({
+      mockPrisma8.orm.public.Upload.update.mockResolvedValue({
         id: 'u1',
         deletedAt: new Date(),
       });
 
       const result = await service.deleteUpload('user1', 'u1');
       expect(result).toBe(true);
-      expect(prisma.upload.update).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Upload.update).toHaveBeenCalled();
     });
   });
 
@@ -517,9 +518,9 @@ describe('UploadsService', () => {
           context: UploadContext.EDITOR_INLINE,
         },
       ];
-      (mockPrisma.upload.findMany as any).mockResolvedValue(expiredUploads);
+      mockPrisma8.orm.public.Upload.all.mockResolvedValue(expiredUploads);
       supabaseMock.storage.from().remove.mockResolvedValue({ error: null });
-      (mockPrisma.upload.deleteMany as any).mockResolvedValue({ count: 1 });
+      mockPrisma8.orm.public.Upload.deleteAll.mockResolvedValue({ count: 1 });
 
       const result = await service.purgeExpiredUploads();
       expect(result).toBe(1);
@@ -527,3 +528,4 @@ describe('UploadsService', () => {
     });
   });
 });
+

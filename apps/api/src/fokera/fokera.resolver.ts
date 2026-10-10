@@ -18,7 +18,7 @@ import { Fokera } from './entities/fokera.entity.js';
 import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
 import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
 import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { GraphQLJSON } from 'graphql-type-json';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
@@ -26,7 +26,7 @@ import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 export class FokeraResolver {
   constructor(
     private readonly fokeraService: FokeraService,
-    private readonly prisma: PrismaService,
+    private readonly prisma8: Prisma8Service,
   ) {}
 
   @UseGuards(CustomAuthGuard, WorkspaceGuard)
@@ -308,16 +308,19 @@ export class FokeraResolver {
 
   @ResolveField(() => ThoughtsBoard)
   async thoughtsBoard(@Parent() fokera: Fokera) {
-    return this.prisma.thoughtsBoard.findUnique({
-      where: { id: fokera.thoughtsBoardId },
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      id: fokera.thoughtsBoardId,
     });
+    return board
+      ? { ...board, type: (board as any).type ?? (board as any)._type }
+      : null;
   }
 
   @ResolveField(() => ThoughtBubble, { nullable: true })
   async thoughtBubble(@Parent() fokera: Fokera) {
     if (!fokera.thoughtBubbleId) return null;
-    return this.prisma.thoughtBubble.findUnique({
-      where: { id: fokera.thoughtBubbleId },
+    return this.prisma8.orm.public.ThoughtBubble.first({
+      id: fokera.thoughtBubbleId,
     });
   }
 }

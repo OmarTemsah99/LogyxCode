@@ -1,8 +1,9 @@
 import { WorkspaceGuard } from './workspace.guard.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 jest.unstable_mockModule('@nestjs/graphql', () => ({
   GqlExecutionContext: {
@@ -10,25 +11,13 @@ jest.unstable_mockModule('@nestjs/graphql', () => ({
   },
 }));
 
-// Important: when using unstable_mockModule with top-level await,
-// we need to dynamically import the module after mocking it.
-// However, since we are directly importing GqlExecutionContext above,
-// we might need to rely on the actual method mocking below instead of a full module mock,
-// or we can mock the create method directly if possible. Let's fix the mock.
-
 describe('WorkspaceGuard', () => {
   let guard: WorkspaceGuard;
-  let prisma: PrismaService;
-
-  const mockPrisma = {
-    member: {
-      findFirst: jest.fn(),
-    },
-  };
+  let mockPrisma8: any;
 
   beforeEach(() => {
-    prisma = mockPrisma as any;
-    guard = new WorkspaceGuard(prisma);
+    mockPrisma8 = createPrisma8Mock();
+    guard = new WorkspaceGuard(mockPrisma8 as unknown as Prisma8Service);
   });
 
   const createMockContext = (args: any, req: any): ExecutionContext => {
@@ -37,7 +26,9 @@ describe('WorkspaceGuard', () => {
       getContext: () => ({ req }),
     } as any;
 
-    jest.spyOn(GqlExecutionContext, 'create').mockReturnValue(ctx as any);
+    jest
+      .spyOn(GqlExecutionContext, 'create')
+      .mockReturnValue(ctx as unknown as GqlExecutionContext);
     return {} as ExecutionContext;
   };
 
@@ -60,13 +51,15 @@ describe('WorkspaceGuard', () => {
       { input: { workspaceId: 'w1' } },
       { session: { user: { id: 'u1' } } },
     );
-    (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+    mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
 
     const result = await guard.canActivate(ctx);
     expect(result).toBe(true);
-    expect(prisma.member.findFirst).toHaveBeenCalledWith({
-      where: { organizationId: 'w1', userId: 'u1' },
+    expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
+      organizationId: 'w1',
+      userId: 'u1',
     });
+    expect(mockPrisma8.orm.public.Member.first).toHaveBeenCalled();
   });
 
   it('should throw ForbiddenException if user is not a member of the workspace', async () => {
@@ -74,7 +67,7 @@ describe('WorkspaceGuard', () => {
       { workspaceId: 'w1' },
       { session: { user: { id: 'u1' } } },
     );
-    (prisma.member.findFirst as any).mockResolvedValue(null);
+    mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     await expect(guard.canActivate(ctx)).rejects.toThrow(
@@ -86,10 +79,11 @@ describe('WorkspaceGuard', () => {
     const req: any = { session: { user: { id: 'u1' } } };
     const ctx = createMockContext({ workspaceId: 'w1' }, req);
     const member = { id: 'm1', organizationId: 'w1', userId: 'u1' };
-    (prisma.member.findFirst as any).mockResolvedValue(member);
+    mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
 
     const result = await guard.canActivate(ctx);
     expect(result).toBe(true);
     expect(req.workspaceMember).toEqual(member);
   });
 });
+

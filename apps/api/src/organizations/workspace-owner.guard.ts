@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 
 /**
  * WorkspaceOwnerGuard prevents non-owner access to workspace-scoped operations.
@@ -14,7 +14,7 @@ import { PrismaService } from '../prisma.service.js';
  */
 @Injectable()
 export class WorkspaceOwnerGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma8: Prisma8Service) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const gqlCtx = GqlExecutionContext.create(context);
@@ -35,9 +35,10 @@ export class WorkspaceOwnerGuard implements CanActivate {
       );
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: { organizationId: workspaceId, userId },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: workspaceId,
+      userId,
+    }).first();
 
     if (!member || member.role !== 'owner') {
       throw new ForbiddenException(
@@ -70,3 +71,4 @@ export class WorkspaceOwnerGuard implements CanActivate {
     return null;
   }
 }
+

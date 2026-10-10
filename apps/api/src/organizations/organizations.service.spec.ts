@@ -1,35 +1,25 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { OrganizationsService } from './organizations.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('OrganizationsService', () => {
   let service: OrganizationsService;
-  let prisma: PrismaService;
-
-  const mockPrisma = {
-    organization: {
-      findUnique: jest.fn(),
-      delete: jest.fn(),
-    },
-    member: {
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-      update: jest.fn(),
-    },
-  };
+  let mockPrisma8: any;
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrganizationsService,
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
       ],
     }).compile();
 
     service = module.get<OrganizationsService>(OrganizationsService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -39,12 +29,12 @@ describe('OrganizationsService', () => {
   describe('findOne', () => {
     it('should return an organization by id', async () => {
       const org = { id: 'org1', name: 'Test Org' };
-      (prisma.organization.findUnique as any).mockResolvedValue(org);
+      mockPrisma8.orm.public.Organization.first.mockResolvedValue(org);
 
       const result = await service.findOne('org1');
       expect(result).toEqual(org);
-      expect(prisma.organization.findUnique).toHaveBeenCalledWith({
-        where: { id: 'org1' },
+      expect(mockPrisma8.orm.public.Organization.first).toHaveBeenCalledWith({
+        id: 'org1',
       });
     });
   });
@@ -60,15 +50,15 @@ describe('OrganizationsService', () => {
           organization: org,
         },
       ];
-      (prisma.member.findMany as any).mockResolvedValue(memberships);
+      mockPrisma8.orm.public.Member.all.mockResolvedValue(memberships);
 
       const result = await service.findUserOrganizations('user1');
       expect(result).toEqual([org]);
-      expect(prisma.member.findMany).toHaveBeenCalledWith({
-        where: { userId: 'user1' },
-        select: { organization: true },
-        orderBy: { createdAt: 'asc' },
+      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
+        userId: 'user1',
       });
+      expect(mockPrisma8.orm.public.Member.include).toHaveBeenCalledWith('organization');
+      expect(mockPrisma8.orm.public.Member.all).toHaveBeenCalled();
     });
   });
 
@@ -82,8 +72,8 @@ describe('OrganizationsService', () => {
         email: null,
         user,
       };
-      (prisma.member.findMany as any).mockResolvedValue([member]);
-      (prisma.member.update as any).mockResolvedValue({
+      mockPrisma8.orm.public.Member.all.mockResolvedValue([member]);
+      mockPrisma8.orm.public.Member.update.mockResolvedValue({
         ...member,
         email: 'test@example.com',
       });
@@ -91,16 +81,14 @@ describe('OrganizationsService', () => {
       const result = await service.findMembers('org1');
 
       expect(result).toEqual([{ ...member, email: 'test@example.com' }]);
-      expect(prisma.member.findMany).toHaveBeenCalledWith({
-        where: { organizationId: 'org1' },
-        include: {
-          user: { select: { id: true, name: true, email: true, image: true } },
-        },
-        orderBy: { createdAt: 'asc' },
+      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
+        organizationId: 'org1',
       });
-      expect(prisma.member.update).toHaveBeenCalledWith({
-        where: { id: 'm1' },
-        data: { email: 'test@example.com' },
+      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
+        id: 'm1',
+      });
+      expect(mockPrisma8.orm.public.Member.update).toHaveBeenCalledWith({
+        email: 'test@example.com',
       });
     });
 
@@ -113,38 +101,42 @@ describe('OrganizationsService', () => {
         email: 'existing@example.com',
         user,
       };
-      (prisma.member.findMany as any).mockResolvedValue([member]);
+      mockPrisma8.orm.public.Member.all.mockResolvedValue([member]);
 
       const result = await service.findMembers('org1');
 
       expect(result).toEqual([member]);
-      expect(prisma.member.update).not.toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Member.update).not.toHaveBeenCalled();
     });
   });
 
   describe('findMembership', () => {
     it('should return a membership record', async () => {
       const member = { id: 'm1', userId: 'user1', organizationId: 'org1' };
-      (prisma.member.findFirst as any).mockResolvedValue(member);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
 
       const result = await service.findMembership('org1', 'user1');
       expect(result).toEqual(member);
-      expect(prisma.member.findFirst).toHaveBeenCalledWith({
-        where: { organizationId: 'org1', userId: 'user1' },
+      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
+        organizationId: 'org1',
+        userId: 'user1',
       });
+      expect(mockPrisma8.orm.public.Member.first).toHaveBeenCalled();
     });
   });
 
   describe('deleteOrganization', () => {
     it('should delete an organization by id', async () => {
       const org = { id: 'org1', name: 'Test Org' };
-      (prisma.organization.delete as any).mockResolvedValue(org);
+      mockPrisma8.orm.public.Organization.delete.mockResolvedValue(org);
 
       const result = await service.deleteOrganization('org1');
       expect(result).toEqual(org);
-      expect(prisma.organization.delete).toHaveBeenCalledWith({
-        where: { id: 'org1' },
+      expect(mockPrisma8.orm.public.Organization.where).toHaveBeenCalledWith({
+        id: 'org1',
       });
+      expect(mockPrisma8.orm.public.Organization.delete).toHaveBeenCalled();
     });
   });
 });
+

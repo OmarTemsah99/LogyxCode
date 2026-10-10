@@ -71,6 +71,7 @@ export const createPrisma8Mock = () => {
     chain.offset = jest.fn(() => chain);
     chain.limit = jest.fn(() => chain);
     chain.first = jest.fn();
+    chain.firstOrThrow = jest.fn();
     chain.all = jest.fn();
     chain.create = jest.fn();
     chain.createAll = jest.fn();
@@ -79,6 +80,7 @@ export const createPrisma8Mock = () => {
     chain.delete = jest.fn();
     chain.deleteAll = jest.fn();
     chain.count = jest.fn();
+    chain.aggregate = jest.fn();
     return chain;
   };
 

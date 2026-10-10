@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { pubSub } from '../pubsub.js';
 import { createId } from '@paralleldrive/cuid2';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+
+export type NotificationRecord = Scalars<Models.public_Notification>;
 
 @Injectable()
 export class NotificationService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma8: Prisma8Service) {}
 
   async createNotification(data: {
     userId: string;
@@ -22,29 +26,30 @@ export class NotificationService {
     boardId?: string;
     metadata?: any;
   }) {
-    const actor = await this.prisma.user.findUnique({
-      where: { id: data.actorId },
-      select: { name: true, email: true },
-    });
+    const actor = await this.prisma8.orm.public.User.first({ id: data.actorId });
 
     const notificationData = {
       ...data,
+      _type: data.type,
       metadata: data.metadata || {},
     };
 
-    const notification = await this.prisma.notification.create({
-      data: notificationData,
-    });
+    const notification = await (this.prisma8.orm.public.Notification as any).create(
+      notificationData,
+    );
+
+    const formattedNotification = {
+      ...notification,
+      type: (notification as any).type ?? (notification as any)._type ?? data.type,
+      actorName: actor?.name || actor?.email || 'Unknown',
+    };
 
     // Publish real-time event
     await pubSub.publish('onNotification', {
-      onNotification: {
-        ...notification,
-        actorName: actor?.name || actor?.email || 'Unknown',
-      },
+      onNotification: formattedNotification,
     });
 
-    return notification;
+    return formattedNotification;
   }
 
   async createNotifications(
@@ -66,27 +71,22 @@ export class NotificationService {
   ) {
     if (userIds.length === 0) return [];
 
-    const actor = await this.prisma.user.findUnique({
-      where: { id: commonData.actorId },
-      select: { name: true, email: true },
-    });
-
+    const actor = await this.prisma8.orm.public.User.first({ id: commonData.actorId });
     const actorName = actor?.name || actor?.email || 'Unknown';
 
     // Generate notifications with IDs manually
     const notifications = userIds.map((userId) => ({
       id: createId(),
       ...commonData,
+      _type: commonData.type,
       userId,
       metadata: commonData.metadata || {},
-      createdAt: new Date(),
+      createdAt: new Date().toISOString() as any,
       read: false,
     }));
 
-    // Use createMany to insert all
-    await this.prisma.notification.createMany({
-      data: notifications,
-    });
+    // Use createAll to insert all
+    await (this.prisma8.orm.public.Notification as any).createAll(notifications);
 
     // Publish real-time events in parallel without re-fetching from DB
     await Promise.all(
@@ -104,28 +104,22 @@ export class NotificationService {
   }
 
   async getNotifications(userId: string) {
-    const notifications = await this.prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      include: {
-        actor: {
-          select: { name: true, email: true },
-        },
-      },
-    });
+    const notifications: any[] = await (this.prisma8.orm.public.Notification.where({ userId }) as any)
+      .orderBy((n: any) => n.createdAt.desc())
+      .limit(50)
+      .include('actor')
+      .all();
 
-    return notifications.map((n) => ({
+    return notifications.map((n: any) => ({
       ...n,
+      type: n.type ?? n._type,
       actorName: n.actor?.name || n.actor?.email || 'Unknown',
     }));
   }
 
   async markAsRead(id: string, userId: string) {
     try {
-      return await this.prisma.notification.delete({
-        where: { id, userId },
-      });
+      return await this.prisma8.orm.public.Notification.where({ id, userId }).delete();
     } catch (error) {
       // Prisma error for "Record to delete not found"
       if ((error as any).code === 'P2025') {
@@ -136,9 +130,8 @@ export class NotificationService {
   }
 
   async markAllAsRead(userId: string) {
-    await this.prisma.notification.deleteMany({
-      where: { userId },
-    });
+    await this.prisma8.orm.public.Notification.where({ userId }).deleteAll();
     return true;
   }
 }
+

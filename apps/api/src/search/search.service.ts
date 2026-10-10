@@ -1,8 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { SearchResult } from './entities/search-result.entity.js';
-import { WorkspaceContextType, ActiveWorkspace, RecentItem, PinnedItem } from './entities/workspace-context.entity.js';
+import {
+  WorkspaceContextType,
+  ActiveWorkspace,
+  RecentItem,
+  PinnedItem,
+} from './entities/workspace-context.entity.js';
 import { ResolvedResource } from './entities/resolved-resource.entity.js';
 
 const CUID_RE = /^c[a-z0-9]{24,}$/;
@@ -14,9 +19,14 @@ function looksLikeId(value: string): boolean {
   return CUID_RE.test(value) || UUID_RE.test(value) || BETTER_AUTH_ID_RE.test(value);
 }
 
+function toIsoDateString(val: any): string {
+  if (!val) return new Date().toISOString();
+  return val instanceof Date ? val.toISOString() : new Date(val).toISOString();
+}
+
 @Injectable()
 export class SearchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma8: Prisma8Service) {}
 
   private excerpt(text: string | null | undefined, query: string, len = 120): string {
     if (!text) return '';
@@ -31,11 +41,8 @@ export class SearchService {
   }
 
   async getUserOrgIds(userId: string): Promise<string[]> {
-    const memberships = await this.prisma.member.findMany({
-      where: { userId },
-      select: { organizationId: true },
-    });
-    return memberships.map((m) => m.organizationId);
+    const memberships = await this.prisma8.orm.public.Member.where({ userId }).all();
+    return memberships.map((m: any) => m.organizationId);
   }
 
   async searchWorkspace(
@@ -48,168 +55,137 @@ export class SearchService {
     const maxResults = limit ?? 20;
     const orgIds = await this.getUserOrgIds(userId);
 
-    if (workspaceId) {
-      if (!orgIds.includes(workspaceId)) {
-        throw new GraphQLError('Unauthorized: You are not a member of this workspace', {
-          extensions: { code: 'UNAUTHORIZED' },
-        });
-      }
+    if (workspaceId && !orgIds.includes(workspaceId)) {
+      throw new GraphQLError('Unauthorized: You are not a member of this workspace', {
+        extensions: { code: 'UNAUTHORIZED' },
+      });
     }
 
     const targetOrgIds = workspaceId ? [workspaceId] : orgIds;
-
     if (targetOrgIds.length === 0) {
       return [];
     }
 
-    const orgFilter = { organizationId: { in: targetOrgIds } };
     const queryLower = query.toLowerCase();
     const results: SearchResult[] = [];
 
-    // --- Projects ---
+    // Projects
     if (!type || type === 'project') {
-      const projects = await this.prisma.project.findMany({
-        where: {
-          ...orgFilter,
-          name: { contains: query, mode: 'insensitive' },
-          deletedAt: null,
-        },
-        take: maxResults,
-        select: { id: true, name: true, updatedAt: true },
-      });
+      const projects = await this.prisma8.orm.public.Project.where((p: any) =>
+        p.name.ilike(`%${query}%`).and(p.deletedAt.isNull())
+      ).limit(maxResults).all();
+
       for (const p of projects) {
-        results.push({
-          id: p.id,
-          type: 'project',
-          title: p.name,
-          excerpt: p.name,
-          updatedAt: p.updatedAt.toISOString(),
-        });
+        if (targetOrgIds.includes(p.organizationId)) {
+          results.push({
+            id: p.id,
+            type: 'project',
+            title: p.name,
+            excerpt: p.name,
+            updatedAt: toIsoDateString(p.updatedAt),
+          });
+        }
       }
     }
 
-    // --- Folders ---
+    // Folders
     if (!type || type === 'folder') {
-      const folders = await this.prisma.folder.findMany({
-        where: {
-          project: orgFilter,
-          name: { contains: query, mode: 'insensitive' },
-          deletedAt: null,
-        },
-        take: maxResults,
-        select: { id: true, name: true, projectId: true, updatedAt: true },
-      });
+      const folders: any[] = await (this.prisma8.orm.public.Folder.where((f: any) =>
+        f.name.ilike(`%${query}%`).and(f.deletedAt.isNull())
+      ) as any)
+        .include('project')
+        .limit(maxResults)
+        .all();
+
       for (const f of folders) {
-        results.push({
-          id: f.id,
-          type: 'folder',
-          title: f.name,
-          excerpt: f.name,
-          projectId: f.projectId,
-          updatedAt: f.updatedAt.toISOString(),
-        });
+        if (!f.project || targetOrgIds.includes(f.project.organizationId)) {
+          results.push({
+            id: f.id,
+            type: 'folder',
+            title: f.name,
+            excerpt: f.name,
+            projectId: f.projectId,
+            updatedAt: toIsoDateString(f.updatedAt),
+          });
+        }
       }
     }
 
-    // --- Documents ---
+    // Documents
     if (!type || type === 'document') {
-      const docs = await this.prisma.document.findMany({
-        where: {
-          project: orgFilter,
-          deletedAt: null,
-          OR: [
-            { name: { contains: query, mode: 'insensitive' } },
-            { rawContent: { contains: query, mode: 'insensitive' } },
-          ],
-        },
-        take: maxResults,
-        orderBy: { updatedAt: 'desc' },
-        select: {
-          id: true,
-          name: true,
-          rawContent: true,
-          projectId: true,
-          updatedAt: true,
-        },
-      });
+      const docs: any[] = await (this.prisma8.orm.public.Document.where((d: any) =>
+        d.deletedAt.isNull().and(
+          d.name.ilike(`%${query}%`).or(d.rawContent.ilike(`%${query}%`))
+        )
+      ) as any)
+        .include('project')
+        .orderBy((d: any) => d.updatedAt.desc())
+        .limit(maxResults)
+        .all();
+
       for (const d of docs) {
-        results.push({
-          id: d.id,
-          type: 'document',
-          title: d.name,
-          excerpt: d.name.toLowerCase().includes(queryLower)
-            ? d.name
-            : this.excerpt(d.rawContent, query),
-          projectId: d.projectId,
-          updatedAt: d.updatedAt.toISOString(),
-        });
+        if (!d.project || targetOrgIds.includes(d.project.organizationId)) {
+          results.push({
+            id: d.id,
+            type: 'document',
+            title: d.name,
+            excerpt: d.name.toLowerCase().includes(queryLower)
+              ? d.name
+              : this.excerpt(d.rawContent, query),
+            projectId: d.projectId,
+            updatedAt: toIsoDateString(d.updatedAt),
+          });
+        }
       }
     }
 
-    // --- Tickets ---
+    // Tickets
     if (!type || type === 'ticket') {
-      const tickets = await this.prisma.kanbanTicket.findMany({
-        where: {
-          project: orgFilter,
-          OR: [
-            { title: { contains: query, mode: 'insensitive' } },
-          ],
-        },
-        take: maxResults,
-        orderBy: { updatedAt: 'desc' },
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          priority: true,
-          projectId: true,
-          updatedAt: true,
-        },
-      });
+      const tickets: any[] = await (this.prisma8.orm.public.KanbanTicket.where((t: any) =>
+        t.title.ilike(`%${query}%`)
+      ) as any)
+        .include('project')
+        .orderBy((t: any) => t.updatedAt.desc())
+        .limit(maxResults)
+        .all();
+
       for (const t of tickets) {
-        results.push({
-          id: t.id,
-          type: 'ticket',
-          title: t.title,
-          excerpt: `[${t.status}] [${t.priority}] ${t.title}`,
-          projectId: t.projectId,
-          status: t.status,
-          priority: t.priority,
-          updatedAt: t.updatedAt.toISOString(),
-        });
+        if (!t.project || targetOrgIds.includes(t.project.organizationId)) {
+          results.push({
+            id: t.id,
+            type: 'ticket',
+            title: t.title,
+            excerpt: `[${t.status}] [${t.priority}] ${t.title}`,
+            projectId: t.projectId,
+            status: t.status,
+            priority: t.priority,
+            updatedAt: toIsoDateString(t.updatedAt),
+          });
+        }
       }
     }
 
-    // --- Fokeras ---
+    // Fokeras
     if (!type || type === 'fokera') {
-      const fokeras = await this.prisma.fokera.findMany({
-        where: {
-          thoughtsBoard: {
-            project: orgFilter,
-          },
-          name: { contains: query, mode: 'insensitive' },
-        },
-        take: maxResults,
-        select: {
-          id: true,
-          name: true,
-          thoughtsBoard: { select: { projectId: true } },
-          updatedAt: true,
-        },
-      });
+      const fokeras: any[] = await (this.prisma8.orm.public.Fokera.where((f: any) =>
+        f.name.ilike(`%${query}%`)
+      ) as any)
+        .include('thoughtsBoard')
+        .limit(maxResults)
+        .all();
+
       for (const f of fokeras) {
         results.push({
           id: f.id,
           type: 'fokera',
           title: f.name ?? '(untitled fokera)',
           excerpt: f.name ?? '',
-          projectId: f.thoughtsBoard.projectId ?? undefined,
-          updatedAt: f.updatedAt.toISOString(),
+          projectId: (f as any).thoughtsBoard?.projectId ?? undefined,
+          updatedAt: toIsoDateString(f.updatedAt),
         });
       }
     }
 
-    // Sort all results by updatedAt descending, then trim
     results.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
     return results.slice(0, maxResults);
   }
@@ -230,7 +206,6 @@ export class SearchService {
     }
 
     const targetOrgIds = workspaceId ? [workspaceId] : userOrgIds;
-
     if (targetOrgIds.length === 0) {
       return null;
     }
@@ -238,122 +213,117 @@ export class SearchService {
     if (type === 'workspace') {
       if (looksLikeId(hint)) {
         if (!targetOrgIds.includes(hint)) return null;
-        const org = await this.prisma.organization.findUnique({
-          where: { id: hint },
-          select: { id: true, name: true },
-        });
+        const org = await this.prisma8.orm.public.Organization.first({ id: hint });
         return org ? { id: org.id, name: org.name } : null;
       }
-      const bySlug = await this.prisma.organization.findFirst({
-        where: { id: { in: targetOrgIds }, slug: { equals: hint, mode: 'insensitive' } },
-        select: { id: true, name: true },
-      });
-      if (bySlug) return bySlug;
+      const bySlug = await this.prisma8.orm.public.Organization.where((o: any) =>
+        o.id.in(targetOrgIds).and(o.slug.ilike(hint))
+      ).first();
+      if (bySlug) return { id: bySlug.id, name: bySlug.name };
 
-      const byName = await this.prisma.organization.findFirst({
-        where: { id: { in: targetOrgIds }, name: { contains: hint, mode: 'insensitive' } },
-        select: { id: true, name: true },
-      });
-      return byName;
+      const byName = await this.prisma8.orm.public.Organization.where((o: any) =>
+        o.id.in(targetOrgIds).and(o.name.ilike(`%${hint}%`))
+      ).first();
+      return byName ? { id: byName.id, name: byName.name } : null;
     }
 
     if (type === 'project') {
       if (looksLikeId(hint)) {
-        const project = await this.prisma.project.findFirst({
-          where: { id: hint, organizationId: { in: targetOrgIds }, deletedAt: null },
-          select: { id: true, name: true },
-        });
-        return project;
+        const project = await this.prisma8.orm.public.Project.where((p: any) =>
+          p.id.eq(hint).and(p.organizationId.in(targetOrgIds)).and(p.deletedAt.isNull())
+        ).first();
+        return project ? { id: project.id, name: project.name } : null;
       }
-      const project = await this.prisma.project.findFirst({
-        where: {
-          organizationId: { in: targetOrgIds },
-          name: { contains: hint, mode: 'insensitive' },
-          deletedAt: null,
-        },
-        select: { id: true, name: true },
-      });
-      return project;
+      const project = await this.prisma8.orm.public.Project.where((p: any) =>
+        p.organizationId.in(targetOrgIds)
+          .and(p.name.ilike(`%${hint}%`))
+          .and(p.deletedAt.isNull())
+      ).first();
+      return project ? { id: project.id, name: project.name } : null;
     }
 
     if (type === 'document') {
       if (looksLikeId(hint)) {
-        const doc = await this.prisma.document.findFirst({
-          where: { id: hint, project: { organizationId: { in: targetOrgIds } }, deletedAt: null },
-          select: { id: true, name: true },
-        });
-        return doc;
+        const doc: any = await (this.prisma8.orm.public.Document.where((d: any) =>
+          d.id.eq(hint).and(d.deletedAt.isNull())
+        ) as any).include('project').first();
+        if (doc && (!doc.project || targetOrgIds.includes(doc.project.organizationId))) {
+          return { id: doc.id, name: doc.name };
+        }
+        return null;
       }
-      const doc = await this.prisma.document.findFirst({
-        where: {
-          project: { organizationId: { in: targetOrgIds } },
-          ...(projectId ? { projectId } : {}),
-          name: { contains: hint, mode: 'insensitive' },
-          deletedAt: null,
-        },
-        orderBy: { updatedAt: 'desc' },
-        select: { id: true, name: true },
-      });
-      return doc;
+      const docs: any[] = await (this.prisma8.orm.public.Document.where((d: any) =>
+        d.name.ilike(`%${hint}%`).and(d.deletedAt.isNull())
+      ) as any)
+        .include('project')
+        .orderBy((d: any) => d.updatedAt.desc())
+        .all();
+      const match = docs.find((d: any) =>
+        (!d.project || targetOrgIds.includes(d.project.organizationId)) &&
+        (!projectId || d.projectId === projectId)
+      );
+      return match ? { id: match.id, name: match.name } : null;
     }
 
     if (type === 'ticket') {
       if (looksLikeId(hint)) {
-        const ticket = await this.prisma.kanbanTicket.findFirst({
-          where: { id: hint, project: { organizationId: { in: targetOrgIds } } },
-          select: { id: true, title: true },
-        });
-        return ticket ? { id: ticket.id, name: ticket.title } : null;
+        const ticket: any = await (this.prisma8.orm.public.KanbanTicket.where({ id: hint }) as any)
+          .include('project')
+          .first();
+        if (ticket && (!ticket.project || targetOrgIds.includes(ticket.project.organizationId))) {
+          return { id: ticket.id, name: ticket.title };
+        }
+        return null;
       }
-      const ticket = await this.prisma.kanbanTicket.findFirst({
-        where: {
-          project: { organizationId: { in: targetOrgIds } },
-          ...(projectId ? { projectId } : {}),
-          title: { contains: hint, mode: 'insensitive' },
-        },
-        orderBy: { updatedAt: 'desc' },
-        select: { id: true, title: true },
-      });
-      return ticket ? { id: ticket.id, name: ticket.title } : null;
+      const tickets: any[] = await (this.prisma8.orm.public.KanbanTicket.where((t: any) =>
+        t.title.ilike(`%${hint}%`)
+      ) as any)
+        .include('project')
+        .orderBy((t: any) => t.updatedAt.desc())
+        .all();
+      const match = tickets.find((t: any) =>
+        (!t.project || targetOrgIds.includes(t.project.organizationId)) &&
+        (!projectId || t.projectId === projectId)
+      );
+      return match ? { id: match.id, name: match.title } : null;
     }
 
     if (type === 'folder') {
       if (looksLikeId(hint)) {
-        const folder = await this.prisma.folder.findFirst({
-          where: { id: hint, project: { organizationId: { in: targetOrgIds } }, deletedAt: null },
-          select: { id: true, name: true },
-        });
-        return folder;
+        const folder: any = await (this.prisma8.orm.public.Folder.where((f: any) =>
+          f.id.eq(hint).and(f.deletedAt.isNull())
+        ) as any).include('project').first();
+        if (folder && (!folder.project || targetOrgIds.includes(folder.project.organizationId))) {
+          return { id: folder.id, name: folder.name };
+        }
+        return null;
       }
-      const folder = await this.prisma.folder.findFirst({
-        where: {
-          project: { organizationId: { in: targetOrgIds } },
-          ...(projectId ? { projectId } : {}),
-          name: { contains: hint, mode: 'insensitive' },
-          deletedAt: null,
-        },
-        orderBy: { updatedAt: 'desc' },
-        select: { id: true, name: true },
-      });
-      return folder;
+      const folders: any[] = await (this.prisma8.orm.public.Folder.where((f: any) =>
+        f.name.ilike(`%${hint}%`).and(f.deletedAt.isNull())
+      ) as any)
+        .include('project')
+        .orderBy((f: any) => f.updatedAt.desc())
+        .all();
+      const match = folders.find((f: any) =>
+        (!f.project || targetOrgIds.includes(f.project.organizationId)) &&
+        (!projectId || f.projectId === projectId)
+      );
+      return match ? { id: match.id, name: match.name } : null;
     }
 
     return null;
   }
 
   async buildWorkspaceContext(userId: string): Promise<WorkspaceContextType> {
-    const latestSession = await this.prisma.session.findFirst({
-      where: { userId },
-      orderBy: { updatedAt: 'desc' },
-      select: { activeOrganizationId: true },
-    });
+    const latestSession = await this.prisma8.orm.public.Session.where({ userId })
+      .orderBy((s: any) => s.updatedAt.desc())
+      .first();
 
     let activeWorkspace: ActiveWorkspace | null = null;
 
     if (latestSession?.activeOrganizationId) {
-      const org = await this.prisma.organization.findUnique({
-        where: { id: latestSession.activeOrganizationId },
-        select: { id: true, name: true, slug: true },
+      const org = await this.prisma8.orm.public.Organization.first({
+        id: latestSession.activeOrganizationId,
       });
       if (org) {
         activeWorkspace = { id: org.id, name: org.name, slug: org.slug };
@@ -361,13 +331,9 @@ export class SearchService {
     }
 
     if (!activeWorkspace) {
-      const firstMembership = await this.prisma.member.findFirst({
-        where: { userId },
-        // PERF: Replaced `include` with `select` to prevent overfetching Member fields.
-        select: {
-          organization: { select: { id: true, name: true, slug: true } },
-        },
-      });
+      const firstMembership: any = await (this.prisma8.orm.public.Member.where({ userId }) as any)
+        .include('organization')
+        .first();
       if (firstMembership?.organization) {
         const org = firstMembership.organization;
         activeWorkspace = { id: org.id, name: org.name, slug: org.slug };
@@ -376,58 +342,54 @@ export class SearchService {
 
     const orgIds = await this.getUserOrgIds(userId);
 
-    const recentDocs = await this.prisma.document.findMany({
-      where: {
-        project: { organizationId: { in: orgIds } },
-        deletedAt: null,
-        OR: [{ authorId: userId }, { updatedBy: userId }],
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: 10,
-      select: { id: true, name: true, updatedAt: true },
-    });
+    const recentDocs: any[] = await (this.prisma8.orm.public.Document.where((d: any) =>
+      d.deletedAt.isNull().and(d.authorId.eq(userId).or(d.updatedBy.eq(userId)))
+    ) as any)
+      .include('project')
+      .orderBy((d: any) => d.updatedAt.desc())
+      .limit(10)
+      .all();
 
-    const recentTickets = await this.prisma.kanbanTicket.findMany({
-      where: {
-        project: { organizationId: { in: orgIds } },
-        OR: [
-          { authorId: userId },
-          { assignees: { some: { userId } } },
-        ],
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: 10,
-      select: { id: true, title: true, updatedAt: true },
-    });
+    const filteredDocs = recentDocs.filter((d: any) =>
+      !d.project || orgIds.includes(d.project.organizationId)
+    );
+
+    const recentTickets: any[] = await (this.prisma8.orm.public.KanbanTicket.where((t: any) =>
+      t.authorId.eq(userId)
+    ) as any)
+      .include('project')
+      .orderBy((t: any) => t.updatedAt.desc())
+      .limit(10)
+      .all();
+
+    const filteredTickets = recentTickets.filter((t: any) =>
+      !t.project || orgIds.includes(t.project.organizationId)
+    );
 
     const recent: RecentItem[] = [
-      ...recentDocs.map((d) => ({
+      ...filteredDocs.map((d: any) => ({
         id: d.id,
         type: 'document',
         title: d.name,
-        updatedAt: d.updatedAt.toISOString(),
+        updatedAt: toIsoDateString(d.updatedAt),
       })),
-      ...recentTickets.map((t) => ({
+      ...filteredTickets.map((t: any) => ({
         id: t.id,
         type: 'ticket',
         title: t.title,
-        updatedAt: t.updatedAt.toISOString(),
+        updatedAt: toIsoDateString(t.updatedAt),
       })),
     ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 15);
 
-    const bookmarks = await this.prisma.bookmark.findMany({
-      where: { userId },
-      // PERF: Replaced `include` with `select` to prevent overfetching Bookmark fields.
-      select: {
-        document: { select: { id: true, name: true, deletedAt: true } },
-      },
-      take: 10,
-      orderBy: { createdAt: 'desc' },
-    });
+    const bookmarks: any[] = await (this.prisma8.orm.public.Bookmark.where({ userId }) as any)
+      .include('document')
+      .orderBy((b: any) => b.createdAt.desc())
+      .limit(10)
+      .all();
 
     const pinned: PinnedItem[] = bookmarks
-      .filter((b) => b.document.deletedAt === null)
-      .map((b) => ({
+      .filter((b: any) => b.document && b.document.deletedAt === null)
+      .map((b: any) => ({
         id: b.document.id,
         type: 'document',
         title: b.document.name,
@@ -436,3 +398,4 @@ export class SearchService {
     return { active_workspace: activeWorkspace, recent, pinned };
   }
 }
+

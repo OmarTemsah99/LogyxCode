@@ -1,13 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThoughtsBoardResolver } from './thoughts-board.resolver.js';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
   pubSub: {
@@ -23,6 +24,7 @@ const mockDataloaderService = {
 describe('ThoughtsBoardResolver', () => {
   let resolver: ThoughtsBoardResolver;
   let service: ThoughtsBoardService;
+  let mockPrisma8: any;
 
   const mockThoughtsBoardService: Partial<
     Record<keyof ThoughtsBoardService, jest.Mock>
@@ -36,26 +38,19 @@ describe('ThoughtsBoardResolver', () => {
     clearBoard: jest.fn(),
   };
 
-  const mockPrisma = {
-    project: {
-      findUnique: (jest.fn() as any).mockResolvedValue({
-        organizationId: 'org1',
-      }),
-    },
-    member: {
-      findFirst: (jest.fn() as any).mockResolvedValue({ id: 'member1' }),
-    },
-    fokera: { findMany: jest.fn() },
-    thoughtBubble: { findMany: jest.fn() },
-  };
-
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrisma8 = createPrisma8Mock();
+    mockPrisma8.orm.public.Project.first.mockResolvedValue({
+      organizationId: 'org1',
+    });
+    mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'member1' });
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ThoughtsBoardResolver,
         { provide: ThoughtsBoardService, useValue: mockThoughtsBoardService },
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: DataloaderService, useValue: mockDataloaderService },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],

@@ -1,9 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma.service.js';
-import { TicketPriority } from '@prisma/client';
+import { Prisma8Service } from '../prisma8.service.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import { TicketPriority } from './entities/kanban-ticket.entity.js';
 import { pubSub } from '../pubsub.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
+
+export type KanbanTicketRecord = Scalars<Models.public_KanbanTicket>;
+export type KanbanColumnRecord = Scalars<Models.public_KanbanColumn>;
+export type TicketCommentRecord = Scalars<Models.public_TicketComment>;
 
 /**
  * KanbanService handles domain logic for Kanban tickets,
@@ -12,7 +18,7 @@ import { NotificationService } from '../notifications/notifications.service.js';
 @Injectable()
 export class KanbanService {
   constructor(
-    private prisma: PrismaService,
+    private prisma8: Prisma8Service,
     private uploadsService: UploadsService,
     private notificationService: NotificationService,
   ) {}
@@ -30,12 +36,13 @@ export class KanbanService {
     changeType: string,
     metadata?: any,
   ) {
-    const ticket = await this.prisma.kanbanTicket.findUnique({
-      where: { id: ticketId },
+    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({
+      id: ticketId,
+    })
       // PERF: Replaced `include: { author: true, assignees: true, watchers: true }` with a targeted `select`.
       // Removes unused `author` fetch entirely and fetches only `userId` for assignees/watchers,
       // significantly reducing database payload size on almost every Kanban mutation.
-      select: {
+      .select({
         id: true,
         title: true,
         projectId: true,
@@ -43,14 +50,15 @@ export class KanbanService {
         status: true,
         assignees: { select: { userId: true } },
         watchers: { select: { userId: true } },
-      },
-    });
+      })
+      .first();
 
     // PERF: Use `select` to avoid fetching unneeded user fields (e.g. password, metadata)
-    const user = await this.prisma.user.findUnique({
-      where: { id: authorId },
-      select: { name: true, email: true },
-    });
+    const user = await (this.prisma8.orm.public.User as any).where({
+      id: authorId,
+    })
+      .select({ name: true, email: true })
+      .first();
 
     if (ticket && user) {
       // 1. Existing ticketUpdated subscription
@@ -66,10 +74,10 @@ export class KanbanService {
 
       // 2. Persistent-style Kanban notifications
       const recipientIds = new Set<string>();
-      ticket.assignees.forEach((a: { userId: string }) =>
+      ticket.assignees?.forEach((a: { userId: string }) =>
         recipientIds.add(a.userId),
       );
-      ticket.watchers.forEach((w: { userId: string }) =>
+      ticket.watchers?.forEach((w: { userId: string }) =>
         recipientIds.add(w.userId),
       );
       recipientIds.delete(authorId);
@@ -88,10 +96,11 @@ export class KanbanService {
         message = `"${ticket.title}": added a comment`;
       } else if (changeType === 'STATUS_CHANGED') {
         const columnId = metadata?.status || ticket.status;
-        const column = await this.prisma.kanbanColumn.findUnique({
-          where: { id: columnId },
-          select: { name: true },
-        });
+        const column = await (this.prisma8.orm.public.KanbanColumn as any).where({
+          id: columnId,
+        })
+          .select({ name: true })
+          .first();
         const columnName = column?.name || 'new column';
         action = `moved to ${columnName}`;
         message = `"${ticket.title}" moved to ${columnName}`;
@@ -130,162 +139,29 @@ export class KanbanService {
 
   async findTicketsByProject(projectId: string, selectFields?: any) {
     if (selectFields) {
-      return this.prisma.kanbanTicket.findMany({
-        where: { projectId },
-        select: selectFields,
-        orderBy: [{ column: { position: 'asc' } }, { position: 'asc' }],
-      }) as any;
+      return (this.prisma8.orm.public.KanbanTicket as any).where({ projectId })
+        .select(selectFields)
+        .orderBy((t: any) => t.position.asc())
+        .all() as any;
     }
 
-    return this.prisma.kanbanTicket.findMany({
-      where: { projectId },
-      include: {
-        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-        assignees: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-        _count: { select: { comments: true, attachments: true } },
-      },
-      orderBy: [{ column: { position: 'asc' } }, { position: 'asc' }],
-    }) as any;
+    return (this.prisma8.orm.public.KanbanTicket as any).where({ projectId })
+      .include('author')
+      .include('assignees')
+      .orderBy((t: any) => t.position.asc())
+      .all() as any;
   }
 
   async findTicketById(id: string) {
-    return this.prisma.kanbanTicket.findUnique({
-      where: { id },
-      include: {
-        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-        assignees: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-        comments: {
-          include: {
-            author: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-          orderBy: { createdAt: 'asc' },
-        },
-        attachments: { include: { upload: true } },
-        documentLinks: {
-          include: {
-            document: {
-              // PERF: Exclude 'content' and 'rawContent' when fetching linked documents
-              // Reduces database payload size and transmission time
-              select: {
-                id: true,
-                sid: true,
-                name: true,
-                authorId: true,
-                projectId: true,
-                folderId: true,
-                isPublic: true,
-                shareToken: true,
-                createdAt: true,
-                updatedAt: true,
-                updatedBy: true,
-                deletedAt: true,
-                version: true,
-              },
-            },
-          },
-        },
-        fokeraLinks: {
-          include: {
-            fokera: {
-              // PERF: Exclude 'content' when fetching linked fokeras
-              // Reduces database payload size and transmission time
-              select: {
-                id: true,
-                thoughtsBoardId: true,
-                name: true,
-                positionX: true,
-                positionY: true,
-                width: true,
-                height: true,
-                color: true,
-                thoughtBubbleId: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-        watchers: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-        _count: { select: { comments: true, attachments: true } },
-      },
-    });
+    return (this.prisma8.orm.public.KanbanTicket as any).where({ id })
+      .include('author')
+      .include('assignees')
+      .include('comments')
+      .include('attachments')
+      .include('documentLinks')
+      .include('fokeraLinks')
+      .include('watchers')
+      .first();
   }
 
   async createTicket(data: {
@@ -304,67 +180,38 @@ export class KanbanService {
       columnId = columns[0].id;
     }
 
-    const targetColumn = await this.prisma.kanbanColumn.findUnique({
-      where: { id: columnId },
-      select: { name: true },
-    });
+    const targetColumn = await (this.prisma8.orm.public.KanbanColumn as any).where({
+      id: columnId,
+    })
+      .select({ name: true })
+      .first();
     const isCompleted = this.isCompletedColumn(targetColumn?.name, columnId);
 
     // Calculate next position in column
-    const maxPosition = await this.prisma.kanbanTicket.aggregate({
-      where: { projectId: data.projectId, status: columnId },
-      _max: { position: true },
-    });
-    const position = (maxPosition._max.position ?? -1) + 1;
+    const maxPosition = await (this.prisma8.orm.public.KanbanTicket as any).where({
+      projectId: data.projectId,
+      status: columnId,
+    }).aggregate((a: any) => ({ maxPosition: a.position.max() }));
+    const maxPosVal =
+      (maxPosition as any)?._max?.position ??
+      (maxPosition as any)?.maxPosition;
+    const position = (maxPosVal ?? -1) + 1;
 
-    const ticket = await this.prisma.kanbanTicket.create({
-      data: {
-        title: data.title,
-        description: data.description ?? undefined,
-        priority: data.priority ?? 'MEDIUM',
-        status: columnId,
-        projectId: data.projectId,
-        authorId: data.authorId,
-        assignees: data.assigneeIds?.length
-          ? {
-              create: data.assigneeIds.map((userId) => ({ userId })),
-            }
-          : undefined,
-        dueDate: data.dueDate ?? undefined,
-        position,
-        completedAt: isCompleted ? new Date() : null,
-      },
-      include: {
-        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-        assignees: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-        _count: { select: { comments: true, attachments: true } },
-      },
+    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).create({
+      title: data.title,
+      description: data.description ?? undefined,
+      priority: data.priority ?? 'MEDIUM',
+      status: columnId,
+      projectId: data.projectId,
+      authorId: data.authorId,
+      assignees: data.assigneeIds?.length
+        ? {
+            create: data.assigneeIds.map((userId) => ({ userId })),
+          }
+        : undefined,
+      dueDate: data.dueDate ?? undefined,
+      position,
+      completedAt: isCompleted ? new Date() : null,
     });
 
     // Real-time update and notifications for assignees/watchers
@@ -393,10 +240,11 @@ export class KanbanService {
     let completedAt: Date | null | undefined = undefined;
     if (restData.status !== undefined) {
       if (restData.status) {
-        const targetColumn = await this.prisma.kanbanColumn.findUnique({
-          where: { id: restData.status },
-          select: { name: true },
-        });
+        const targetColumn = await (this.prisma8.orm.public.KanbanColumn as any).where({
+          id: restData.status,
+        })
+          .select({ name: true })
+          .first();
         if (this.isCompletedColumn(targetColumn?.name, restData.status)) {
           completedAt = new Date();
         } else {
@@ -407,52 +255,18 @@ export class KanbanService {
       }
     }
 
-    const ticket = await this.prisma.kanbanTicket.update({
-      where: { id },
-      data: {
-        ...restData,
-        completedAt,
-        // PERF: Batch sequential assignee deletion and recreation into a single Prisma update transaction.
-        // Removes 1 DB roundtrip and ensures transactional consistency if the update fails.
-        assignees:
-          assigneeIds !== undefined
-            ? {
-                deleteMany: {},
-                create: assigneeIds.map((userId) => ({ userId })),
-              }
-            : undefined,
-      },
-      include: {
-        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-        assignees: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-        _count: { select: { comments: true, attachments: true } },
-      },
+    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).update({
+      ...restData,
+      completedAt,
+      // PERF: Batch sequential assignee deletion and recreation into a single Prisma update transaction.
+      // Removes 1 DB roundtrip and ensures transactional consistency if the update fails.
+      assignees:
+        assigneeIds !== undefined
+          ? {
+              deleteMany: {},
+              create: assigneeIds.map((userId) => ({ userId })),
+            }
+          : undefined,
     });
 
     await this.publishUpdate(id as string, userId as string, 'TICKET_UPDATED');
@@ -465,55 +279,23 @@ export class KanbanService {
     position: number,
     userId: string,
   ) {
-    const existingTicket = await this.prisma.kanbanTicket.findUnique({
-      where: { id },
-      select: { status: true },
-    });
+    const existingTicket = await (this.prisma8.orm.public.KanbanTicket as any).where({
+      id,
+    })
+      .select({ status: true })
+      .first();
 
-    const targetColumn = await this.prisma.kanbanColumn.findUnique({
-      where: { id: status },
-      select: { name: true },
-    });
+    const targetColumn = await (this.prisma8.orm.public.KanbanColumn as any).where({
+      id: status,
+    })
+      .select({ name: true })
+      .first();
     const isCompleted = this.isCompletedColumn(targetColumn?.name, status);
 
-    const ticket = await this.prisma.kanbanTicket.update({
-      where: { id },
-      data: {
-        status,
-        position,
-        completedAt: isCompleted ? new Date() : null,
-      },
-      include: {
-        // PERF: Replaced `author: true` with select to prevent overfetching User fields.
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-        // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-        assignees: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-        _count: { select: { comments: true, attachments: true } },
-      },
+    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).update({
+      status,
+      position,
+      completedAt: isCompleted ? new Date() : null,
     });
 
     const changeType =
@@ -528,55 +310,41 @@ export class KanbanService {
 
   async deleteTicket(id: string) {
     // We can't publish update for a deleted ticket easily as watchers might need the ID
-    await this.prisma.kanbanTicket.delete({ where: { id } });
+    await this.prisma8.orm.public.KanbanTicket.where({ id }).delete();
     return true;
   }
 
   async clearCompletedTickets(projectId: string) {
-    const completedColumns = await this.prisma.kanbanColumn.findMany({
-      where: {
-        projectId,
-        OR: [
-          {
-            name: {
-              in: ['Completed', 'Done', 'Complete', 'Finished'],
-              mode: 'insensitive',
-            },
+    const completedColumns = await (this.prisma8.orm.public.KanbanColumn as any).where({
+      projectId,
+      OR: [
+        {
+          name: {
+            in: ['Completed', 'Done', 'Complete', 'Finished'],
+            mode: 'insensitive',
           },
-          { id: { startsWith: 'col_cmp_' } },
-        ],
-      },
-      select: { id: true },
-    });
-    const completedColumnIds = completedColumns.map((col) => col.id);
+        },
+        { id: { startsWith: 'col_cmp_' } },
+      ],
+    })
+      .select({ id: true })
+      .all();
+    const completedColumnIds = completedColumns.map((col: any) => col.id);
 
-    await this.prisma.kanbanTicket.deleteMany({
-      where: {
-        projectId,
-        status: { in: completedColumnIds },
-      },
-    });
+    await (this.prisma8.orm.public.KanbanTicket as any).where({
+      projectId,
+      status: { in: completedColumnIds },
+    }).deleteAll();
     return true;
   }
 
   // ── Comments ──────────────────────────────────────────────────────────
 
   async addComment(ticketId: string, authorId: string, content: string) {
-    const comment = await this.prisma.ticketComment.create({
-      data: { ticketId, authorId, content },
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
+    const comment = await (this.prisma8.orm.public.TicketComment as any).create({
+      ticketId,
+      authorId,
+      content,
     });
     await this.publishUpdate(
       ticketId as string,
@@ -587,15 +355,16 @@ export class KanbanService {
   }
 
   async deleteComment(id: string) {
-    await this.prisma.ticketComment.delete({ where: { id } });
+    await this.prisma8.orm.public.TicketComment.where({ id }).delete();
     return true;
   }
 
   // ── Document Links ────────────────────────────────────────────────────
 
   async linkDocument(ticketId: string, documentId: string, userId: string) {
-    const res = await this.prisma.ticketDocumentLink.create({
-      data: { ticketId, documentId },
+    const res = await (this.prisma8.orm.public.TicketDocumentLink as any).create({
+      ticketId,
+      documentId,
     });
     await this.publishUpdate(
       ticketId as string,
@@ -606,9 +375,10 @@ export class KanbanService {
   }
 
   async unlinkDocument(ticketId: string, documentId: string, userId: string) {
-    await this.prisma.ticketDocumentLink.delete({
-      where: { ticketId_documentId: { ticketId, documentId } },
-    });
+    await this.prisma8.orm.public.TicketDocumentLink.where({
+      ticketId,
+      documentId,
+    }).delete();
     await this.publishUpdate(
       ticketId as string,
       userId as string,
@@ -620,8 +390,9 @@ export class KanbanService {
   // ── Fokera Links ──────────────────────────────────────────────────────
 
   async linkFokera(ticketId: string, fokeraId: string, userId: string) {
-    const res = await this.prisma.ticketFokeraLink.create({
-      data: { ticketId, fokeraId },
+    const res = await (this.prisma8.orm.public.TicketFokeraLink as any).create({
+      ticketId,
+      fokeraId,
     });
     await this.publishUpdate(
       ticketId as string,
@@ -632,9 +403,10 @@ export class KanbanService {
   }
 
   async unlinkFokera(ticketId: string, fokeraId: string, userId: string) {
-    await this.prisma.ticketFokeraLink.delete({
-      where: { ticketId_fokeraId: { ticketId, fokeraId } },
-    });
+    await this.prisma8.orm.public.TicketFokeraLink.where({
+      ticketId,
+      fokeraId,
+    }).delete();
     await this.publishUpdate(
       ticketId as string,
       userId as string,
@@ -646,8 +418,9 @@ export class KanbanService {
   // ── Attachments ───────────────────────────────────────────────────────
 
   async addAttachment(ticketId: string, uploadId: string, userId: string) {
-    const res = await this.prisma.ticketAttachment.create({
-      data: { ticketId, uploadId },
+    const res = await (this.prisma8.orm.public.TicketAttachment as any).create({
+      ticketId,
+      uploadId,
     });
     await this.publishUpdate(
       ticketId as string,
@@ -659,9 +432,10 @@ export class KanbanService {
 
   async removeAttachment(ticketId: string, uploadId: string, userId: string) {
     // Delete the ticket attachment link
-    await this.prisma.ticketAttachment.delete({
-      where: { ticketId_uploadId: { ticketId, uploadId } },
-    });
+    await this.prisma8.orm.public.TicketAttachment.where({
+      ticketId,
+      uploadId,
+    }).delete();
 
     // Permanently delete the upload from DB and Storage (since it's a ticket attachment)
     await this.uploadsService.hardDeleteUpload(userId, uploadId);
@@ -677,19 +451,21 @@ export class KanbanService {
   // ── Watchers ──────────────────────────────────────────────────────────
 
   async toggleWatcher(ticketId: string, userId: string) {
-    const existing = await this.prisma.ticketWatcher.findFirst({
-      where: { ticketId, userId },
-    });
+    const existing = await this.prisma8.orm.public.TicketWatcher.where({
+      ticketId,
+      userId,
+    }).first();
 
     if (existing) {
-      await this.prisma.ticketWatcher.delete({
-        where: { id: existing.id },
-      });
+      await this.prisma8.orm.public.TicketWatcher.where({
+        id: existing.id,
+      }).delete();
       return false; // removed
     }
 
-    await this.prisma.ticketWatcher.create({
-      data: { ticketId, userId },
+    await (this.prisma8.orm.public.TicketWatcher as any).create({
+      ticketId,
+      userId,
     });
     await this.publishUpdate(
       ticketId as string,
@@ -702,51 +478,47 @@ export class KanbanService {
   // ── Columns CRUD ─────────────────────────────────────────────────────────
 
   private async ensureDefaultColumns(projectId: string) {
-    const columns = await this.prisma.kanbanColumn.findMany({
-      where: { projectId },
-      orderBy: { position: 'asc' },
-    });
+    const columns = await this.prisma8.orm.public.KanbanColumn.where({
+      projectId,
+    })
+      .orderBy((c: any) => c.position.asc())
+      .all();
 
     if (columns.length === 0) {
-      await this.prisma.$transaction([
-        this.prisma.kanbanColumn.create({
-          data: {
-            id: `col_todo_${projectId}`,
-            name: 'Todo',
-            projectId,
-            position: 0,
-          },
-        }),
-        this.prisma.kanbanColumn.create({
-          data: {
-            id: `col_inp_${projectId}`,
-            name: 'In Progress',
-            projectId,
-            position: 1,
-          },
-        }),
-        this.prisma.kanbanColumn.create({
-          data: {
-            id: `col_rev_${projectId}`,
-            name: 'In Review',
-            projectId,
-            position: 2,
-          },
-        }),
-        this.prisma.kanbanColumn.create({
-          data: {
-            id: `col_cmp_${projectId}`,
-            name: 'Completed',
-            projectId,
-            position: 3,
-          },
-        }),
-      ]);
+      const txRunner = (this.prisma8 as any).transaction
+        ? (this.prisma8 as any).transaction.bind(this.prisma8)
+        : this.prisma8.client.transaction.bind(this.prisma8.client);
 
-      return this.prisma.kanbanColumn.findMany({
-        where: { projectId },
-        orderBy: { position: 'asc' },
+      await txRunner(async (tx: any) => {
+        await tx.orm.public.KanbanColumn.create({
+          id: `col_todo_${projectId}`,
+          name: 'Todo',
+          projectId,
+          position: 0,
+        });
+        await tx.orm.public.KanbanColumn.create({
+          id: `col_inp_${projectId}`,
+          name: 'In Progress',
+          projectId,
+          position: 1,
+        });
+        await tx.orm.public.KanbanColumn.create({
+          id: `col_rev_${projectId}`,
+          name: 'In Review',
+          projectId,
+          position: 2,
+        });
+        await tx.orm.public.KanbanColumn.create({
+          id: `col_cmp_${projectId}`,
+          name: 'Completed',
+          projectId,
+          position: 3,
+        });
       });
+
+      return this.prisma8.orm.public.KanbanColumn.where({ projectId })
+        .orderBy((c: any) => c.position.asc())
+        .all();
     }
 
     return columns;
@@ -757,78 +529,65 @@ export class KanbanService {
   }
 
   async createColumn(projectId: string, name: string) {
-    const maxPosition = await this.prisma.kanbanColumn.aggregate({
-      where: { projectId },
-      _max: { position: true },
-    });
-    const position = (maxPosition._max.position ?? -1) + 1;
+    const maxPosition = await this.prisma8.orm.public.KanbanColumn.where({
+      projectId,
+    }).aggregate((a: any) => ({ maxPosition: a.position.max() }));
+    const maxPosVal =
+      (maxPosition as any)?._max?.position ??
+      (maxPosition as any)?.maxPosition;
+    const position = (maxPosVal ?? -1) + 1;
 
-    return this.prisma.kanbanColumn.create({
-      data: {
-        name,
-        projectId,
-        position,
-      },
+    return (this.prisma8.orm.public.KanbanColumn as any).create({
+      name,
+      projectId,
+      position,
     });
   }
 
   async updateColumn(id: string, name: string, color?: string | null) {
-    return this.prisma.kanbanColumn.update({
-      where: { id },
-      data: {
-        name,
-        color: color !== undefined ? color : undefined,
-      },
+    return this.prisma8.orm.public.KanbanColumn.where({ id }).update({
+      name,
+      color: color !== undefined ? color : undefined,
     });
   }
 
   async deleteColumn(id: string) {
-    await this.prisma.kanbanColumn.delete({
-      where: { id },
-    });
+    await this.prisma8.orm.public.KanbanColumn.where({ id }).delete();
     return true;
   }
 
   async moveColumn(id: string, position: number) {
-    const column = await this.prisma.kanbanColumn.findUnique({
-      where: { id },
-      select: { projectId: true, position: true },
-    });
+    const column = await (this.prisma8.orm.public.KanbanColumn as any).where({ id })
+      .select({ projectId: true, position: true })
+      .first();
     if (!column) throw new Error('Column not found');
 
     const oldPosition = column.position;
     const projectId = column.projectId;
 
     if (oldPosition === position) {
-      return this.prisma.kanbanColumn.findUnique({ where: { id } });
+      return this.prisma8.orm.public.KanbanColumn.where({ id }).first();
     }
 
     // Update positions of other columns in the project
     if (oldPosition < position) {
-      await this.prisma.kanbanColumn.updateMany({
-        where: {
-          projectId,
-          position: { gt: oldPosition, lte: position },
-        },
-        data: {
-          position: { decrement: 1 },
-        },
+      await (this.prisma8.orm.public.KanbanColumn as any).where({
+        projectId,
+        position: { gt: oldPosition, lte: position },
+      }).updateAll({
+        position: { decrement: 1 },
       });
     } else {
-      await this.prisma.kanbanColumn.updateMany({
-        where: {
-          projectId,
-          position: { gte: position, lt: oldPosition },
-        },
-        data: {
-          position: { increment: 1 },
-        },
+      await (this.prisma8.orm.public.KanbanColumn as any).where({
+        projectId,
+        position: { gte: position, lt: oldPosition },
+      }).updateAll({
+        position: { increment: 1 },
       });
     }
 
-    return this.prisma.kanbanColumn.update({
-      where: { id },
-      data: { position },
+    return this.prisma8.orm.public.KanbanColumn.where({ id }).update({
+      position,
     });
   }
 }

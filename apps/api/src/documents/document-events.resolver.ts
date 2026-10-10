@@ -5,14 +5,14 @@ import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { DocumentUpdatedEvent } from './entities/document-updated.entity.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { GraphQLError } from 'graphql';
 
 export const pubSub = new PubSub();
 
 @Resolver()
 export class DocumentEventsResolver {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: Prisma8Service) {}
 
   @UseGuards(CustomAuthGuard)
   @Subscription(() => DocumentUpdatedEvent, {
@@ -28,20 +28,21 @@ export class DocumentEventsResolver {
     // Basic authorization check - verify the user has access to the document project
     let organizationId: string | null = null;
 
-    const document = await this.prisma.document.findUnique({
-      where: { id: documentId },
-      // PERF: Replace `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every event check
-      select: { project: { select: { organizationId: true } } },
-    });
+    const document: any = await (this.prisma.orm.public.Document as any).where({
+      id: documentId,
+    })
+      .include('project')
+      .first();
 
-    if (document) {
+    if (document?.project?.organizationId) {
       organizationId = document.project.organizationId;
     } else {
       // It might be a thoughts board
-      const board = await this.prisma.thoughtsBoard.findUnique({
-        where: { id: documentId },
-        select: { project: { select: { organizationId: true } }, userId: true },
-      });
+      const board: any = await (this.prisma.orm.public.ThoughtsBoard as any).where({
+        id: documentId,
+      })
+        .include('project')
+        .first();
 
       if (!board) {
         throw new GraphQLError('Unauthorized');
@@ -66,12 +67,10 @@ export class DocumentEventsResolver {
       throw new GraphQLError('Unauthorized');
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member.where({
+      organizationId,
+      userId: session.user.id,
+    }).first();
 
     if (!member) {
       throw new GraphQLError('Unauthorized');
@@ -80,3 +79,4 @@ export class DocumentEventsResolver {
     return pubSub.asyncIterableIterator('documentUpdated');
   }
 }
+

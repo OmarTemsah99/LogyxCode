@@ -1,114 +1,108 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma.service.js';
-import { Folder, Prisma } from '@prisma/client';
+import { Prisma8Service } from '../prisma8.service.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+
+export type FolderRecord = Scalars<Models.public_Folder>;
 
 @Injectable()
 export class FoldersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma8: Prisma8Service) {}
 
   async folder(
-    folderWhereUniqueInput: Prisma.FolderWhereUniqueInput,
+    folderWhereUniqueInput: { id?: string; [key: string]: any },
     includeDeleted: boolean = false,
-  ): Promise<Folder | null> {
-    return this.prisma.folder.findFirst({
-      where: {
-        ...folderWhereUniqueInput,
-        ...(includeDeleted ? {} : { deletedAt: null }),
-      },
-    });
+  ): Promise<FolderRecord | null> {
+    let query: any = this.prisma8.orm.public.Folder;
+    if (folderWhereUniqueInput.id) {
+      query = query.where((f: any) => f.id.eq(folderWhereUniqueInput.id!));
+    }
+    if (!includeDeleted) {
+      query = query.where((f: any) => f.deletedAt.isNull());
+    }
+    return query.first();
   }
 
   async folders(params: {
     skip?: number;
     take?: number;
-    cursor?: Prisma.FolderWhereUniqueInput;
-    where?: Prisma.FolderWhereInput;
-    orderBy?: Prisma.FolderOrderByWithRelationInput;
+    cursor?: { id?: string };
+    where?: { projectId?: string; [key: string]: any };
+    orderBy?: any;
     includeDeleted?: boolean;
-  }): Promise<Folder[]> {
+  }): Promise<FolderRecord[]> {
     const {
       skip,
       take,
-      cursor,
       where,
-      orderBy,
       includeDeleted = false,
     } = params;
-    return this.prisma.folder.findMany({
-      skip,
-      take,
-      cursor,
-      where: {
-        ...where,
-        ...(includeDeleted ? {} : { deletedAt: null }),
-      },
-      orderBy,
-    });
+    let query: any = this.prisma8.orm.public.Folder;
+    if (where?.projectId) {
+      query = query.where((f: any) => f.projectId.eq(where.projectId));
+    }
+    if (!includeDeleted) {
+      query = query.where((f: any) => f.deletedAt.isNull());
+    }
+    query = query.orderBy((f: any) => f.createdAt.desc());
+    if (skip !== undefined) {
+      query = query.offset(skip);
+    }
+    if (take !== undefined) {
+      query = query.limit(take);
+    }
+    return query.all();
   }
 
-  async createFolder(data: Prisma.FolderUncheckedCreateInput): Promise<Folder> {
-    return this.prisma.folder.create({
-      data,
-    });
+  async createFolder(data: any): Promise<FolderRecord> {
+    return this.prisma8.orm.public.Folder.create(data);
   }
 
   async updateFolder(params: {
-    where: Prisma.FolderWhereUniqueInput;
-    data: Prisma.FolderUncheckedUpdateInput;
-  }): Promise<Folder> {
+    where: { id: string };
+    data: any;
+  }): Promise<FolderRecord> {
     const { data, where } = params;
-    return this.prisma.folder.update({
-      data,
-      where,
-    });
+    return this.prisma8.orm.public.Folder.where({ id: where.id }).update(data);
   }
 
-  async deleteFolder(where: Prisma.FolderWhereUniqueInput): Promise<Folder> {
-    return this.prisma.folder.update({
-      where,
-      data: {
-        deletedAt: new Date(),
-      },
+  async deleteFolder(where: { id: string }): Promise<FolderRecord> {
+    return (this.prisma8.orm.public.Folder.where({ id: where.id }) as any).update({
+      deletedAt: new Date(),
     });
   }
 
   // TODO: make it for admins only (before release)
-  async restoreFolder(where: Prisma.FolderWhereUniqueInput): Promise<Folder> {
-    return this.prisma.folder.update({
-      where,
-      data: {
-        deletedAt: null,
-      },
+  async restoreFolder(where: { id: string }): Promise<FolderRecord> {
+    return (this.prisma8.orm.public.Folder.where({ id: where.id }) as any).update({
+      deletedAt: null,
     });
   }
 
   // Fetch soft-deleted folders scoped to a workspace
-  async deletedFolders(organizationId: string): Promise<Folder[]> {
+  async deletedFolders(organizationId: string): Promise<FolderRecord[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    return this.prisma.folder.findMany({
-      where: {
-        project: { organizationId },
-        deletedAt: { not: null, gte: cutoff },
-      },
-      orderBy: { deletedAt: 'desc' },
-      // PERF: Replaced `include: { author: true }` with nested select to prevent overfetching User fields.
-      include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
-    });
+    return ((this.prisma8.orm.public.Folder
+      .where((f: any) => f.project.organizationId.eq(organizationId))
+      .where((f: any) => f.deletedAt.isNotNull())
+      .where((f: any) => f.deletedAt.gte(cutoff))
+      .orderBy((f: any) => f.deletedAt.desc())) as any)
+      .include('author')
+      .all();
   }
 
   // Purge documents older than 7 days (call from a cron job)
   async purgeExpiredFolders(): Promise<number> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    const { count } = await this.prisma.folder.deleteMany({
-      where: {
-        deletedAt: {
-          lte: cutoff,
-        },
-      },
-    });
+    const result: any = await this.prisma8.orm.public.Folder
+      .where((f: any) => f.deletedAt.lte(cutoff))
+      .deleteAll();
 
-    return count;
+    if (typeof result === 'number') return result;
+    if (result && typeof result.count === 'number') return result.count;
+    if (Array.isArray(result)) return result.length;
+    return 0;
   }
 
   async isFolderDescendant(
@@ -118,10 +112,10 @@ export class FoldersService {
     let currentId: string | null = potentialDescendantId;
 
     while (currentId) {
-      const folder = await this.prisma.folder.findUnique({
-        where: { id: currentId },
-        select: { parentId: true },
-      });
+      const folder: any = await this.prisma8.orm.public.Folder
+        .where({ id: currentId })
+        .select('parentId')
+        .first();
       if (!folder) break;
       if (folder.parentId === ancestorId) return true;
       currentId = folder.parentId;

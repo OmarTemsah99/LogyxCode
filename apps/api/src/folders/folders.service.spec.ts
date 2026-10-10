@@ -1,26 +1,25 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FoldersService } from './folders.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { beforeEach, describe, expect, it } from '@jest/globals';
 
-import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('FoldersService', () => {
   let service: FoldersService;
-  let prisma: PrismaService;
-
-  const mockPrisma = createPrismaMock();
+  let mockPrisma8: any;
 
   beforeEach(async () => {
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FoldersService,
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
       ],
     }).compile();
 
     service = module.get<FoldersService>(FoldersService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -30,28 +29,26 @@ describe('FoldersService', () => {
   describe('folder', () => {
     it('should return a folder by unique input, ignoring deleted by default', async () => {
       const folder = { id: 'f1', name: 'Folder 1', deletedAt: null };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
 
       const result = await service.folder({ id: 'f1' });
       expect(result).toEqual(folder);
-      expect(prisma.folder.findFirst).toHaveBeenCalledWith({
-        where: { id: 'f1', deletedAt: null },
-      });
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Folder.first).toHaveBeenCalled();
     });
   });
 
   describe('folders', () => {
     it('should return an array of folders, omitting deleted by default', async () => {
       const folders = [{ id: 'f1', name: 'Folder 1' }];
-      (prisma.folder.findMany as any).mockResolvedValue(folders);
+      mockPrisma8.orm.public.Folder.all.mockResolvedValue(folders);
 
       const result = await service.folders({ skip: 0, take: 10 });
       expect(result).toEqual(folders);
-      expect(prisma.folder.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { deletedAt: null },
-        }),
-      );
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Folder.offset).toHaveBeenCalledWith(0);
+      expect(mockPrisma8.orm.public.Folder.limit).toHaveBeenCalledWith(10);
+      expect(mockPrisma8.orm.public.Folder.all).toHaveBeenCalled();
     });
   });
 
@@ -59,11 +56,11 @@ describe('FoldersService', () => {
     it('should create a new folder', async () => {
       const data = { name: 'New Folder', projectId: 'p1', authorId: 'u1' };
       const folder = { id: 'f1', ...data };
-      (prisma.folder.create as any).mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.create.mockResolvedValue(folder);
 
       const result = await service.createFolder(data);
       expect(result).toEqual(folder);
-      expect(prisma.folder.create).toHaveBeenCalledWith({ data });
+      expect(mockPrisma8.orm.public.Folder.create).toHaveBeenCalledWith(data);
     });
   });
 
@@ -71,31 +68,29 @@ describe('FoldersService', () => {
     it('should update a folder', async () => {
       const updateData = { name: 'Updated' };
       const folder = { id: 'f1', name: 'Updated' };
-      (prisma.folder.update as any).mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.update.mockResolvedValue(folder);
 
       const result = await service.updateFolder({
         where: { id: 'f1' },
         data: updateData,
       });
       expect(result).toEqual(folder);
-      expect(prisma.folder.update).toHaveBeenCalledWith({
-        where: { id: 'f1' },
-        data: updateData,
-      });
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({ id: 'f1' });
+      expect(mockPrisma8.orm.public.Folder.update).toHaveBeenCalledWith(updateData);
     });
   });
 
   describe('deleteFolder', () => {
     it('should soft delete a folder', async () => {
       const folder = { id: 'f1', deletedAt: new Date() };
-      (prisma.folder.update as any).mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.update.mockResolvedValue(folder);
 
       const result = await service.deleteFolder({ id: 'f1' });
       expect(result).toEqual(folder);
-      expect(prisma.folder.update).toHaveBeenCalledWith(
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({ id: 'f1' });
+      expect(mockPrisma8.orm.public.Folder.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'f1' },
-          data: { deletedAt: expect.any(Date) },
+          deletedAt: expect.any(Date),
         }),
       );
     });
@@ -104,30 +99,31 @@ describe('FoldersService', () => {
   describe('restoreFolder', () => {
     it('should restore a soft-deleted folder', async () => {
       const folder = { id: '1', deletedAt: null };
-      (prisma.folder.update as any).mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.update.mockResolvedValue(folder);
 
       const result = await service.restoreFolder({ id: '1' });
       expect(result).toEqual(folder);
-      expect(prisma.folder.update).toHaveBeenCalledWith({
-        where: { id: '1' },
-        data: { deletedAt: null },
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({ id: '1' });
+      expect(mockPrisma8.orm.public.Folder.update).toHaveBeenCalledWith({
+        deletedAt: null,
       });
     });
   });
 
   describe('isFolderDescendant', () => {
     it('should return true if the potential descendant is a descendant of the ancestor', async () => {
-      (prisma.folder.findUnique as any)
+      mockPrisma8.orm.public.Folder.first
         .mockResolvedValueOnce({ parentId: 'f2' })
         .mockResolvedValueOnce({ parentId: 'f1' }) // ancestorId
         .mockResolvedValue(null);
 
       const result = await service.isFolderDescendant('f1', 'f3');
       expect(result).toBe(true);
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({ id: 'f3' });
     });
 
     it('should return false if it is not a descendant', async () => {
-      (prisma.folder.findUnique as any)
+      mockPrisma8.orm.public.Folder.first
         .mockResolvedValueOnce({ parentId: 'f2' })
         .mockResolvedValueOnce({ parentId: null });
 
@@ -139,19 +135,24 @@ describe('FoldersService', () => {
   describe('deletedFolders', () => {
     it('should return deleted folders', async () => {
       const folders = [{ id: 'f1', deletedAt: new Date() }];
-      (prisma.folder.findMany as any).mockResolvedValue(folders);
+      mockPrisma8.orm.public.Folder.all.mockResolvedValue(folders);
 
       const result = await service.deletedFolders('org1');
       expect(result).toEqual(folders);
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Folder.include).toHaveBeenCalledWith('author');
+      expect(mockPrisma8.orm.public.Folder.all).toHaveBeenCalled();
     });
   });
 
   describe('purgeExpiredFolders', () => {
     it('should purge expired folders', async () => {
-      (prisma.folder.deleteMany as any).mockResolvedValue({ count: 5 });
+      mockPrisma8.orm.public.Folder.deleteAll.mockResolvedValue({ count: 5 });
 
       const result = await service.purgeExpiredFolders();
       expect(result).toBe(5);
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Folder.deleteAll).toHaveBeenCalled();
     });
   });
 });

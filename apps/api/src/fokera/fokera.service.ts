@@ -1,31 +1,42 @@
 import { Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { PrismaService } from '../prisma.service.js';
-import { Fokera } from '@prisma/client';
+import { Prisma8Service } from '../prisma8.service.js';
 import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
 import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import { sanitizeJson } from '../lib/json-utils.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+
+export type FokeraRecord = Scalars<Models.public_Fokera>;
 
 @Injectable()
 export class FokeraService {
   constructor(
-    private prisma: PrismaService,
+    private prisma8: Prisma8Service,
     private thoughtsBoardService: ThoughtsBoardService,
     private notificationService: NotificationService,
   ) {}
 
   async fokeras(params: {
-    where?: import('@prisma/client').Prisma.FokeraWhereInput;
-    orderBy?: import('@prisma/client').Prisma.FokeraOrderByWithRelationInput;
+    where?: any;
+    orderBy?: any;
     select?: any;
-  }): Promise<Fokera[]> {
+  }): Promise<FokeraRecord[]> {
     const { where, orderBy, select } = params;
-    return this.prisma.fokera.findMany({
-      where,
-      orderBy,
-      ...(select ? { select } : {}),
-    }) as any;
+    let query: any = this.prisma8.orm.public.Fokera;
+    if (where) {
+      query = query.where(where);
+    }
+    if (orderBy?.createdAt === 'desc') {
+      query = query.orderBy((f: any) => f.createdAt.desc());
+    } else if (orderBy?.createdAt === 'asc') {
+      query = query.orderBy((f: any) => f.createdAt.asc());
+    }
+    if (select) {
+      query = query.select(select);
+    }
+    return query.all();
   }
 
   async createFokera(
@@ -34,7 +45,7 @@ export class FokeraService {
     positionY: number,
     actorId?: string,
     name?: string,
-  ): Promise<Fokera> {
+  ): Promise<FokeraRecord> {
     if (actorId) {
       await this.thoughtsBoardService.checkEditPermission(
         thoughtsBoardId,
@@ -42,24 +53,22 @@ export class FokeraService {
       );
     }
 
-    return this.prisma.fokera.create({
-      data: {
-        thoughtsBoardId,
-        positionX,
-        positionY,
-        name,
-        width: 400,
-        height: 300,
-      },
-    });
+    return this.prisma8.orm.public.Fokera.create({
+      thoughtsBoardId,
+      positionX,
+      positionY,
+      name: name ?? null,
+      width: 400,
+      height: 300,
+    } as any);
   }
 
   async updateFokeraContent(
     id: string,
     content: any,
     actorId?: string,
-  ): Promise<Fokera> {
-    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+  ): Promise<FokeraRecord> {
+    const focus = await this.prisma8.orm.public.Fokera.first({ id });
     if (!focus)
       throw new GraphQLError('Fokera not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -71,9 +80,8 @@ export class FokeraService {
       );
     }
 
-    const fokera = await this.prisma.fokera.update({
-      where: { id },
-      data: { content: sanitizeJson(content) },
+    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).update({
+      content: sanitizeJson(content),
     });
 
     if (actorId) {
@@ -87,8 +95,8 @@ export class FokeraService {
     id: string,
     name: string,
     actorId?: string,
-  ): Promise<Fokera> {
-    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+  ): Promise<FokeraRecord> {
+    const focus = await this.prisma8.orm.public.Fokera.first({ id });
     if (!focus)
       throw new GraphQLError('Fokera not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -100,9 +108,8 @@ export class FokeraService {
       );
     }
 
-    const fokera = await this.prisma.fokera.update({
-      where: { id },
-      data: { name },
+    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).update({
+      name,
     });
 
     if (actorId) {
@@ -118,8 +125,8 @@ export class FokeraService {
     positionY: number,
     actorId?: string,
     thoughtBubbleId?: string | null,
-  ): Promise<Fokera> {
-    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+  ): Promise<FokeraRecord> {
+    const focus = await this.prisma8.orm.public.Fokera.first({ id });
     if (!focus)
       throw new GraphQLError('Fokera not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -131,13 +138,10 @@ export class FokeraService {
       );
     }
 
-    return this.prisma.fokera.update({
-      where: { id },
-      data: {
-        positionX,
-        positionY,
-        ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
-      },
+    return this.prisma8.orm.public.Fokera.where({ id }).update({
+      positionX,
+      positionY,
+      ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
     });
   }
 
@@ -146,8 +150,8 @@ export class FokeraService {
     width: number,
     height: number,
     actorId?: string,
-  ): Promise<Fokera> {
-    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+  ): Promise<FokeraRecord> {
+    const focus = await this.prisma8.orm.public.Fokera.first({ id });
     if (!focus)
       throw new GraphQLError('Fokera not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -159,9 +163,9 @@ export class FokeraService {
       );
     }
 
-    return this.prisma.fokera.update({
-      where: { id },
-      data: { width, height },
+    return this.prisma8.orm.public.Fokera.where({ id }).update({
+      width,
+      height,
     });
   }
 
@@ -169,8 +173,8 @@ export class FokeraService {
     id: string,
     color?: string,
     actorId?: string,
-  ): Promise<Fokera> {
-    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+  ): Promise<FokeraRecord> {
+    const focus = await this.prisma8.orm.public.Fokera.first({ id });
     if (!focus)
       throw new GraphQLError('Fokera not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -182,9 +186,8 @@ export class FokeraService {
       );
     }
 
-    return this.prisma.fokera.update({
-      where: { id },
-      data: { color: color ?? null },
+    return this.prisma8.orm.public.Fokera.where({ id }).update({
+      color: color ?? null,
     });
   }
 
@@ -192,8 +195,8 @@ export class FokeraService {
     id: string,
     actorId?: string,
     thoughtBubbleId?: string,
-  ): Promise<Fokera> {
-    const focus = await this.prisma.fokera.findUnique({ where: { id } });
+  ): Promise<FokeraRecord> {
+    const focus = await this.prisma8.orm.public.Fokera.first({ id });
     if (!focus)
       throw new GraphQLError('Fokera not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -205,9 +208,8 @@ export class FokeraService {
       );
     }
 
-    return this.prisma.fokera.update({
-      where: { id },
-      data: { thoughtBubbleId: thoughtBubbleId ?? null },
+    return this.prisma8.orm.public.Fokera.where({ id }).update({
+      thoughtBubbleId: thoughtBubbleId ?? null,
     });
   }
 
@@ -217,7 +219,7 @@ export class FokeraService {
     strings: RedStringInput[],
     actorId?: string,
   ): Promise<boolean> {
-    const fokera = await this.prisma.fokera.findUnique({ where: { id } });
+    const fokera = await this.prisma8.orm.public.Fokera.first({ id });
     if (!fokera) {
       throw new GraphQLError('Fokera not found', {
         extensions: { code: 'NOT_FOUND' },
@@ -237,14 +239,13 @@ export class FokeraService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return (this.prisma8 as any).transaction(async (tx: any) => {
       // 1. Delete the fokera
-      await tx.fokera.delete({ where: { id } });
+      await tx.orm.public.Fokera.where({ id }).delete();
 
       // 2. Update the board strings
-      await tx.thoughtsBoard.update({
-        where: { id: boardId },
-        data: { strings: strings as any },
+      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+        strings: strings as any,
       });
 
       return true;
@@ -257,9 +258,9 @@ export class FokeraService {
     strings: RedStringInput[],
     actorId?: string,
   ): Promise<boolean> {
-    const fokeras = await this.prisma.fokera.findMany({
-      where: { id: { in: ids } },
-    });
+    const fokeras = await this.prisma8.orm.public.Fokera.where((f: any) =>
+      f.id.in(ids),
+    ).all();
 
     if (fokeras.length !== ids.length) {
       throw new GraphQLError('One or more Fokeras not found', {
@@ -281,36 +282,34 @@ export class FokeraService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return (this.prisma8 as any).transaction(async (tx: any) => {
       // 1. Delete multiple fokeras
-      await tx.fokera.deleteMany({
-        where: { id: { in: ids } },
-      });
+      await tx.orm.public.Fokera.where((f: any) => f.id.in(ids)).delete();
 
       // 2. Update the board strings
-      await tx.thoughtsBoard.update({
-        where: { id: boardId },
-        data: { strings: strings as any },
+      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+        strings: strings as any,
       });
 
       return true;
     });
   }
 
-  private async notifyBoardChange(fokera: Fokera, actorId: string) {
-    const board = await this.prisma.thoughtsBoard.findUnique({
-      where: { id: fokera.thoughtsBoardId },
-      select: {
-        projectId: true,
-        project: { select: { organizationId: true } },
-      },
+  private async notifyBoardChange(fokera: FokeraRecord, actorId: string) {
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      id: fokera.thoughtsBoardId,
     });
+    const project = board?.projectId
+      ? ((board as any).project ??
+        (await this.prisma8.orm.public.Project.first({
+          id: board.projectId,
+        })))
+      : null;
 
-    if (board?.projectId && board.project) {
-      const members = await this.prisma.member.findMany({
-        where: { organizationId: board.project.organizationId },
-        select: { userId: true },
-      });
+    if (board?.projectId && project) {
+      const members = await this.prisma8.orm.public.Member.where({
+        organizationId: project.organizationId,
+      }).all();
 
       const recipientIds: string[] = [];
       for (const m of members) {

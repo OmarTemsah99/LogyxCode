@@ -4,10 +4,10 @@ import { ProjectsResolver } from './projects.resolver.js';
 import { ProjectsScheduler } from './projects.scheduler.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { DataloaderModule } from '../dataloader/dataloader.module.js';
-import { PrismaModule } from '../prisma.module.js';
+import { Prisma8Module } from '../prisma8.module.js';
 
 @Module({
-  imports: [OrganizationsModule, DataloaderModule, PrismaModule],
+  imports: [OrganizationsModule, DataloaderModule, Prisma8Module],
   providers: [ProjectsResolver, ProjectsService, ProjectsScheduler],
   exports: [ProjectsService],
 })

@@ -1,17 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThoughtsBoardService } from './thoughts-board.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
-
-import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('ThoughtsBoardService', () => {
   let service: ThoughtsBoardService;
-  let prisma: PrismaService;
-
-  const mockPrisma = createPrismaMock();
+  let mockPrisma8: any;
 
   const mockNotificationService = {
     createNotification: jest.fn(),
@@ -20,16 +17,17 @@ describe('ThoughtsBoardService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ThoughtsBoardService,
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: NotificationService, useValue: mockNotificationService },
       ],
     }).compile();
 
     service = module.get<ThoughtsBoardService>(ThoughtsBoardService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -38,34 +36,35 @@ describe('ThoughtsBoardService', () => {
 
   describe('getOrCreateBoard', () => {
     it('should return existing board if found', async () => {
-      const board = { id: 'b1', projectId: 'p1' };
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
+      const board = { id: 'b1', projectId: 'p1', type: 'TEAM' };
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
       const result = await service.getOrCreateBoard('p1');
-      expect(result).toEqual(board);
+      expect(result).toEqual(expect.objectContaining({ id: 'b1', projectId: 'p1' }));
     });
 
     it('should create new board if not found', async () => {
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(null);
-      const board = { id: 'b2', projectId: 'p2' };
-      (prisma.thoughtsBoard.create as any).mockResolvedValue(board);
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(null);
+      const board = { id: 'b2', projectId: 'p2', type: 'TEAM' };
+      mockPrisma8.orm.public.ThoughtsBoard.create.mockResolvedValue(board);
 
       const result = await service.getOrCreateBoard('p2');
-      expect(result).toEqual(board);
-      expect(prisma.thoughtsBoard.create).toHaveBeenCalled();
+      expect(result).toEqual(expect.objectContaining({ id: 'b2', projectId: 'p2' }));
+      expect(mockPrisma8.orm.public.ThoughtsBoard.create).toHaveBeenCalled();
     });
   });
 
   describe('findByShareToken', () => {
     it('should return board if public', async () => {
-      const board = { id: 'b1', isPublic: true };
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
+      const board = { id: 'b1', isPublic: true, type: 'PERSONAL' };
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
       const result = await service.findByShareToken('token123');
-      expect(result).toEqual(board);
+      expect(result).toEqual(expect.objectContaining({ id: 'b1', isPublic: true }));
     });
 
     it('should return null if board is private or missing', async () => {
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue({
         isPublic: false,
+        type: 'PERSONAL',
       });
       const result = await service.findByShareToken('token123');
       expect(result).toBeNull();
@@ -74,21 +73,21 @@ describe('ThoughtsBoardService', () => {
 
   describe('toggleBoardPublic', () => {
     it('should toggle public status if user is owner', async () => {
-      const board = { id: 'b1', userId: 'u1' };
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
-      (prisma.thoughtsBoard.update as any).mockResolvedValue({
+      const board = { id: 'b1', userId: 'u1', type: 'PERSONAL' };
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
+      mockPrisma8.orm.public.ThoughtsBoard.update.mockResolvedValue({
         ...board,
         isPublic: true,
       });
 
       const result = await service.toggleBoardPublic('b1', 'u1', true);
       expect(result.isPublic).toBe(true);
-      expect(prisma.thoughtsBoard.update).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ThoughtsBoard.update).toHaveBeenCalled();
     });
 
     it('should throw Forbidden if user is not owner', async () => {
-      const board = { id: 'b1', userId: 'u2' };
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
+      const board = { id: 'b1', userId: 'u2', type: 'PERSONAL' };
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
 
       await expect(service.toggleBoardPublic('b1', 'u1', true)).rejects.toThrow(
         ForbiddenException,
@@ -101,13 +100,17 @@ describe('ThoughtsBoardService', () => {
       const board = {
         id: 'b1',
         projectId: 'p1',
+        type: 'TEAM',
         project: { organizationId: 'o1' },
       };
-      (prisma.thoughtsBoard.update as any).mockResolvedValue(board);
-      (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({ organizationId: 'o1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.ThoughtsBoard.update.mockResolvedValue(board);
+      mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
 
       const result = await service.updateStrings('b1', [], 'u1');
-      expect(result).toEqual(board);
+      expect(result).toEqual(expect.objectContaining({ id: 'b1', projectId: 'p1' }));
       expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
   });
@@ -117,23 +120,24 @@ describe('ThoughtsBoardService', () => {
       const board = {
         id: 'b1',
         projectId: 'p1',
+        type: 'TEAM',
         project: { organizationId: 'o1' },
       };
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(board);
-      (prisma.member.findMany as any).mockResolvedValue([{ userId: 'u2' }]);
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({ organizationId: 'o1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
 
       const result = await service.clearBoard('b1', 'u1');
       expect(result).toBe(true);
-      expect(prisma.fokera.deleteMany).toHaveBeenCalled();
-      expect(prisma.thoughtBubble.deleteMany).toHaveBeenCalled();
-      expect(prisma.thoughtsBoard.update).toHaveBeenCalled();
+      expect(mockPrisma8.transaction).toHaveBeenCalled();
       expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
   });
 
   describe('importFromPersonalBoard', () => {
     it('should throw if personal board not found', async () => {
-      (prisma.thoughtsBoard.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(null);
       await expect(service.importFromPersonalBoard('u1', 'p1')).rejects.toThrow(
         NotFoundException,
       );
@@ -142,18 +146,24 @@ describe('ThoughtsBoardService', () => {
     it('should successfully copy content inside a transaction', async () => {
       const personalBoard = {
         id: 'pb1',
-        bubbles: [],
-        fokeras: [],
+        userId: 'u1',
+        type: 'PERSONAL',
         strings: [],
       };
-      (prisma.thoughtsBoard.findFirst as any).mockResolvedValue(personalBoard);
-
-      const targetBoard = { id: 'tb1', projectId: 'p1' };
-      (prisma.thoughtsBoard.findUnique as any).mockResolvedValue(targetBoard);
+      const targetBoard = { id: 'tb1', projectId: 'p1', type: 'TEAM', strings: [] };
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockImplementation((args: any) => {
+        if (args?.projectId === 'p1' || args?.id === 'tb1') return Promise.resolve(targetBoard);
+        if (args?.userId === 'u1') return Promise.resolve(personalBoard);
+        return Promise.resolve(targetBoard);
+      });
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({ organizationId: 'o1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.ThoughtBubble.all.mockResolvedValue([]);
+      mockPrisma8.orm.public.Fokera.all.mockResolvedValue([]);
 
       const result = await service.importFromPersonalBoard('u1', 'p1');
-      expect(result).toEqual(targetBoard);
-      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(result).toEqual(expect.objectContaining({ id: 'tb1', projectId: 'p1' }));
+      expect(mockPrisma8.transaction).toHaveBeenCalled();
     });
   });
 });

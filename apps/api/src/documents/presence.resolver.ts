@@ -10,33 +10,31 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { Throttle } from '@nestjs/throttler';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { GraphQLError } from 'graphql';
 
 @Resolver()
 export class PresenceResolver {
   constructor(
     private readonly presenceService: PresenceService,
-    private readonly prisma: PrismaService,
+    private readonly prisma: Prisma8Service,
   ) {}
 
   // SECURITY: Authorization helper to prevent IDOR vulnerabilities.
   // Ensures the user is a member of the organization that owns the project containing this document.
   private async assertCanAccessDocument(docId: string, userId: string) {
     // 1. Check if it's a regular Document
-    const document = await this.prisma.document.findUnique({
-      where: { id: docId },
-      // PERF: Replace `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every presence check
-      select: { project: { select: { organizationId: true } } },
-    });
+    const document: any = await (this.prisma.orm.public.Document as any).where({
+      id: docId,
+    })
+      .include('project')
+      .first();
 
-    if (document) {
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId: document.project.organizationId,
-          userId,
-        },
-      });
+    if (document?.project) {
+      const member = await this.prisma.orm.public.Member.where({
+        organizationId: document.project.organizationId,
+        userId,
+      }).first();
 
       if (!member) {
         throw new GraphQLError('Unauthorized');
@@ -45,14 +43,11 @@ export class PresenceResolver {
     }
 
     // 2. Check if it's a ThoughtsBoard (Team or Personal)
-    const board = await this.prisma.thoughtsBoard.findUnique({
-      where: { id: docId },
-      select: {
-        type: true,
-        userId: true,
-        project: { select: { organizationId: true } },
-      },
-    });
+    const board: any = await (this.prisma.orm.public.ThoughtsBoard as any).where({
+      id: docId,
+    })
+      .include('project')
+      .first();
 
     if (board) {
       // Personal Thoughts: Only the owner can have presence
@@ -65,12 +60,10 @@ export class PresenceResolver {
 
       // Team Thoughts: Any organization member (admin, owner, member) can have presence
       if (board.type === 'TEAM' && board.project) {
-        const member = await this.prisma.member.findFirst({
-          where: {
-            organizationId: board.project.organizationId,
-            userId,
-          },
-        });
+        const member = await this.prisma.orm.public.Member.where({
+          organizationId: board.project.organizationId,
+          userId,
+        }).first();
 
         if (!member) {
           throw new GraphQLError('Unauthorized');

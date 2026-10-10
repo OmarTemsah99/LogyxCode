@@ -1,26 +1,25 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { beforeEach, describe, expect, it } from '@jest/globals';
 
-import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('UsersService', () => {
   let service: UsersService;
-  let prisma: PrismaService;
-
-  const mockPrisma = createPrismaMock();
+  let mockPrisma8: any;
 
   beforeEach(async () => {
+    mockPrisma8 = createPrisma8Mock();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
       ],
     }).compile();
 
     service = module.get<UsersService>(UsersService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -30,17 +29,17 @@ describe('UsersService', () => {
   describe('user', () => {
     it('should return a user by unique identifier', async () => {
       const user = { id: '1', name: 'John Doe' };
-      (prisma.user.findUnique as any).mockResolvedValue(user);
+      mockPrisma8.orm.public.User.first.mockResolvedValue(user);
 
       const result = await service.user({ id: '1' });
       expect(result).toEqual(user);
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: '1' },
+      expect(mockPrisma8.orm.public.User.first).toHaveBeenCalledWith({
+        id: '1',
       });
     });
 
     it('should return null if user not found', async () => {
-      (prisma.user.findUnique as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.User.first.mockResolvedValue(null);
 
       const result = await service.user({ id: '1' });
       expect(result).toBeNull();
@@ -53,17 +52,13 @@ describe('UsersService', () => {
         { id: '1', name: 'John Doe' },
         { id: '2', name: 'Jane Doe' },
       ];
-      (prisma.user.findMany as any).mockResolvedValue(users);
+      mockPrisma8.orm.public.User.all.mockResolvedValue(users);
 
       const result = await service.users({ skip: 0, take: 10 });
       expect(result).toEqual(users);
-      expect(prisma.user.findMany).toHaveBeenCalledWith({
-        skip: 0,
-        take: 10,
-        cursor: undefined,
-        where: undefined,
-        orderBy: undefined,
-      });
+      expect(mockPrisma8.orm.public.User.offset).toHaveBeenCalledWith(0);
+      expect(mockPrisma8.orm.public.User.limit).toHaveBeenCalledWith(10);
+      expect(mockPrisma8.orm.public.User.all).toHaveBeenCalled();
     });
   });
 
@@ -71,11 +66,11 @@ describe('UsersService', () => {
     it('should create a user', async () => {
       const userData = { id: '2', email: 'new@example.com', name: 'New User' };
       const createdUser = { ...userData };
-      (prisma.user.create as any).mockResolvedValue(createdUser);
+      mockPrisma8.orm.public.User.create.mockResolvedValue(createdUser);
 
       const result = await service.createUser(userData);
       expect(result).toEqual(createdUser);
-      expect(prisma.user.create).toHaveBeenCalledWith({ data: userData });
+      expect(mockPrisma8.orm.public.User.create).toHaveBeenCalledWith(userData);
     });
   });
 
@@ -83,28 +78,27 @@ describe('UsersService', () => {
     it('should update a user', async () => {
       const user = { id: '1', name: 'Jane Doe' };
       const updateData = { name: 'Jane Doe' };
-      (prisma.user.update as any).mockResolvedValue(user);
+      mockPrisma8.orm.public.User.update.mockResolvedValue(user);
 
       const result = await service.updateUser({
         where: { id: '1' },
         data: updateData,
       });
       expect(result).toEqual(user);
-      expect(prisma.user.update).toHaveBeenCalledWith({
-        where: { id: '1' },
-        data: updateData,
-      });
+      expect(mockPrisma8.orm.public.User.where).toHaveBeenCalledWith({ id: '1' });
+      expect(mockPrisma8.orm.public.User.update).toHaveBeenCalledWith(updateData);
     });
   });
 
   describe('deleteUser', () => {
     it('should delete a user', async () => {
       const user = { id: '1', name: 'John Doe' };
-      (prisma.user.delete as any).mockResolvedValue(user);
+      mockPrisma8.orm.public.User.delete.mockResolvedValue(user);
 
       const result = await service.deleteUser({ id: '1' });
       expect(result).toEqual(user);
-      expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: '1' } });
+      expect(mockPrisma8.orm.public.User.where).toHaveBeenCalledWith({ id: '1' });
+      expect(mockPrisma8.orm.public.User.delete).toHaveBeenCalled();
     });
   });
 });

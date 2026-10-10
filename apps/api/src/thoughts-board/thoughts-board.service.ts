@@ -4,91 +4,113 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createId } from '@paralleldrive/cuid2';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
-import {
-  ThoughtsBoard,
-  BoardType,
-  ThoughtBubble,
-  Prisma,
-} from '@prisma/client';
+import { BoardType } from '@prisma/client';
 import { RedStringInput } from './dto/red-string.input.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+
+export type ThoughtsBoardRecord = Scalars<Models.public_ThoughtsBoard> & {
+  type: BoardType;
+};
+export type ThoughtBubbleRecord = Scalars<Models.public_ThoughtBubble>;
+export type FokeraRecord = Scalars<Models.public_Fokera>;
+
+export function toBoardRecord(record: any): ThoughtsBoardRecord {
+  if (!record) return record;
+  return {
+    ...record,
+    type: (record.type || record._type) as BoardType,
+    updatedAt: record.updatedAt ? new Date(record.updatedAt) : record.updatedAt,
+  };
+}
 
 @Injectable()
 export class ThoughtsBoardService {
   constructor(
-    private prisma: PrismaService,
+    private prisma8: Prisma8Service,
     private notificationService: NotificationService,
   ) {}
 
-  async getOrCreateBoard(projectId: string): Promise<ThoughtsBoard> {
-    const existing = await this.prisma.thoughtsBoard.findUnique({
-      where: { projectId },
+  async getOrCreateBoard(projectId: string): Promise<ThoughtsBoardRecord> {
+    const existing = await this.prisma8.orm.public.ThoughtsBoard.first({
+      projectId,
     });
-    if (existing) return existing;
+    if (existing) return toBoardRecord(existing);
 
-    return this.prisma.thoughtsBoard.create({
-      data: {
-        projectId,
-        type: BoardType.TEAM,
-      },
-    });
+    const created = await this.prisma8.orm.public.ThoughtsBoard.create({
+      projectId,
+      _type: BoardType.TEAM,
+    } as any);
+    return toBoardRecord(created);
   }
 
-  async getOrCreatePersonalBoard(userId: string): Promise<ThoughtsBoard> {
-    const existing = await this.prisma.thoughtsBoard.findFirst({
-      where: { userId, type: BoardType.PERSONAL },
-    });
-    if (existing) return existing;
+  async getOrCreatePersonalBoard(
+    userId: string,
+  ): Promise<ThoughtsBoardRecord> {
+    const existing = await this.prisma8.orm.public.ThoughtsBoard.where({
+      userId,
+      _type: BoardType.PERSONAL,
+    } as any).first();
+    if (existing) return toBoardRecord(existing);
 
-    return this.prisma.thoughtsBoard.create({
-      data: {
-        userId,
-        type: BoardType.PERSONAL,
-      },
-    });
+    const created = await this.prisma8.orm.public.ThoughtsBoard.create({
+      userId,
+      _type: BoardType.PERSONAL,
+    } as any);
+    return toBoardRecord(created);
   }
 
-  async findByShareToken(shareToken: string): Promise<ThoughtsBoard | null> {
-    const board = await this.prisma.thoughtsBoard.findUnique({
-      where: { shareToken },
+  async findByShareToken(
+    shareToken: string,
+  ): Promise<ThoughtsBoardRecord | null> {
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      shareToken,
     });
     if (!board || !board.isPublic) return null;
-    return board;
+    return toBoardRecord(board);
   }
 
-  public async checkEditPermission(boardId: string, userId: string) {
-    const board = await this.prisma.thoughtsBoard.findUnique({
-      where: { id: boardId },
-      // PERF: Replacing `include: { project: true }` with `select` to avoid fetching multi-megabyte payload like `strings` on every authorization check.
-      select: {
-        id: true,
-        type: true,
-        userId: true,
-        projectId: true,
-        project: { select: { organizationId: true } },
-      },
+  public async checkEditPermission(
+    boardId: string,
+    userId: string,
+  ): Promise<void> {
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      id: boardId,
     });
 
     if (!board) throw new NotFoundException('Board not found');
 
-    if (board.type === BoardType.PERSONAL) {
+    const boardType = (board as any).type ?? (board as any)._type;
+
+    if (boardType === BoardType.PERSONAL) {
       if (board.userId !== userId) {
         throw new ForbiddenException('Only the owner can modify this board');
       }
-    } else if (board.type === BoardType.TEAM) {
-      if (!board.projectId || !board.project) {
+    } else if (boardType === BoardType.TEAM) {
+      if (!board.projectId) {
         throw new ForbiddenException(
           'Internal error: Team board missing project',
         );
       }
 
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId: board.project.organizationId,
-          userId: userId,
-        },
-      });
+      const project =
+        (board as any).project ??
+        (await this.prisma8.orm.public.Project.first({
+          id: board.projectId,
+        }));
+
+      if (!project) {
+        throw new ForbiddenException(
+          'Internal error: Team board missing project',
+        );
+      }
+
+      const member = await this.prisma8.orm.public.Member.where({
+        organizationId: project.organizationId,
+        userId: userId,
+      }).first();
 
       if (!member) {
         throw new ForbiddenException(
@@ -102,14 +124,15 @@ export class ThoughtsBoardService {
     boardId: string,
     userId: string,
     isPublic: boolean,
-  ): Promise<ThoughtsBoard> {
-    const board = await this.prisma.thoughtsBoard.findUnique({
-      where: { id: boardId },
+  ): Promise<ThoughtsBoardRecord> {
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      id: boardId,
     });
 
     if (!board) throw new NotFoundException('Board not found');
 
-    if (board.type === BoardType.TEAM) {
+    const boardType = (board as any).type ?? (board as any)._type;
+    if (boardType === BoardType.TEAM) {
       throw new ForbiddenException('Team boards cannot be shared publicly');
     }
 
@@ -117,10 +140,11 @@ export class ThoughtsBoardService {
       throw new ForbiddenException('Only the owner can share this board');
     }
 
-    return this.prisma.thoughtsBoard.update({
-      where: { id: boardId },
-      data: { isPublic },
-    });
+    const updated = await this.prisma8.orm.public.ThoughtsBoard.where({
+      id: boardId,
+    }).update({ isPublic });
+
+    return toBoardRecord(updated);
   }
 
   async importFromPersonalBoard(
@@ -128,30 +152,28 @@ export class ThoughtsBoardService {
     targetProjectId: string,
     fokeraIds?: string[],
     bubbleIds?: string[],
-  ): Promise<ThoughtsBoard> {
-    // PERF: Exclude 'fokeras' and 'bubbles' from this query to avoid overfetching large `content` payloads.
-    // Instead, we fetch bubbles separately to calculate hierarchy, and fetch ONLY the selected Fokeras.
-    const personalBoard = await this.prisma.thoughtsBoard.findFirst({
-      where: { userId, type: BoardType.PERSONAL },
-    });
+  ): Promise<ThoughtsBoardRecord> {
+    const personalBoard = await this.prisma8.orm.public.ThoughtsBoard.where({
+      userId,
+      _type: BoardType.PERSONAL,
+    } as any).first();
 
     if (!personalBoard) throw new NotFoundException('Personal board not found');
 
     const targetBoard = await this.getOrCreateBoard(targetProjectId);
 
-    // SECURITY: Prevent IDOR by ensuring the user has edit permission for the target board's project
     await this.checkEditPermission(targetBoard.id, userId);
 
-    // Fetch all bubbles to calculate hierarchy (bubbles are small)
-    const allBubbles = await this.prisma.thoughtBubble.findMany({
-      where: { thoughtsBoardId: personalBoard.id },
-    });
+    const allBubbles = (await this.prisma8.orm.public.ThoughtBubble.where({
+      thoughtsBoardId: personalBoard.id,
+    }).all()) as unknown as ThoughtBubbleRecord[];
 
-    // Determine the Fokera IDs to clone BEFORE fetching them
-    let selectedFokeraIdsToFetch = new Set<string>();
-    let selectedBubbleIdsToClone = new Set<string>();
+    const selectedFokeraIdsToFetch = new Set<string>();
+    const selectedBubbleIdsToClone = new Set<string>();
 
-    const hasFilters = (fokeraIds && fokeraIds.length > 0) || (bubbleIds && bubbleIds.length > 0);
+    const hasFilters =
+      (fokeraIds && fokeraIds.length > 0) ||
+      (bubbleIds && bubbleIds.length > 0);
 
     if (hasFilters) {
       if (fokeraIds?.length) {
@@ -161,9 +183,7 @@ export class ThoughtsBoardService {
       if (bubbleIds?.length) {
         bubbleIds.forEach((id) => selectedBubbleIdsToClone.add(id));
 
-        // PERF: Replace O(n^2) nested `.filter` inside recursive getDescendants
-        // with an O(n) pre-computed Map lookup to prevent CPU spikes on large boards.
-        const bubblesByParentId = new Map<string, typeof allBubbles>();
+        const bubblesByParentId = new Map<string, ThoughtBubbleRecord[]>();
         for (const b of allBubbles) {
           if (b.thoughtBubbleId) {
             let children = bubblesByParentId.get(b.thoughtBubbleId);
@@ -175,7 +195,6 @@ export class ThoughtsBoardService {
           }
         }
 
-        // Recursively find all child bubbles for selected bubbles
         const getDescendants = (bId: string) => {
           const children = bubblesByParentId.get(bId) || [];
           for (const child of children) {
@@ -185,52 +204,45 @@ export class ThoughtsBoardService {
         };
         bubbleIds.forEach((id) => getDescendants(id));
 
-        // Fetch just the IDs of fokeras inside the selected bubbles (to avoid fetching content)
-        const childFokeras = await this.prisma.fokera.findMany({
-          where: {
-            thoughtsBoardId: personalBoard.id,
-            thoughtBubbleId: { in: Array.from(selectedBubbleIdsToClone) },
-          },
-          select: { id: true },
-        });
+        const childFokeras = (await this.prisma8.orm.public.Fokera.where({
+          thoughtsBoardId: personalBoard.id,
+        }).all()) as unknown as FokeraRecord[];
 
-        childFokeras.forEach((f) => selectedFokeraIdsToFetch.add(f.id));
+        childFokeras
+          .filter(
+            (f) =>
+              f.thoughtBubbleId &&
+              selectedBubbleIdsToClone.has(f.thoughtBubbleId),
+          )
+          .forEach((f) => selectedFokeraIdsToFetch.add(f.id));
       }
     }
 
-    // Now fetch only the required Fokeras with their full content
-    const fokerasToClone = await this.prisma.fokera.findMany({
-      where: {
-        thoughtsBoardId: personalBoard.id,
-        ...(hasFilters
-          ? { id: { in: Array.from(selectedFokeraIdsToFetch) } }
-          : {}),
-      },
-    });
+    const allPersonalFokeras = (await this.prisma8.orm.public.Fokera.where({
+      thoughtsBoardId: personalBoard.id,
+    }).all()) as unknown as FokeraRecord[];
 
-    // Deep copy personal board content to target board
-    await this.prisma.$transaction(async (tx) => {
-      // 1. Create mapping for old IDs to new IDs
+    const fokerasToClone = hasFilters
+      ? allPersonalFokeras.filter((f) => selectedFokeraIdsToFetch.has(f.id))
+      : allPersonalFokeras;
+
+    await (this.prisma8 as any).transaction(async (tx: any) => {
       const bubbleMap = new Map<string, string>();
       const fokeraMap = new Map<string, string>();
 
-      // 2. Filter items to clone
-      let bubblesToClone = hasFilters
-          ? (allBubbles || []).filter((b) => selectedBubbleIdsToClone.has(b.id))
-          : (allBubbles || []);
+      const bubblesToClone = hasFilters
+        ? (allBubbles || []).filter((b) => selectedBubbleIdsToClone.has(b.id))
+        : allBubbles || [];
 
       const clonedBubbleIds = bubblesToClone.map((b) => b.id);
       const clonedFokeraIds = (fokerasToClone || []).map((f) => f.id);
 
-      // 3. Fetch current strings from target board to merge
-      const currentTargetBoard = await tx.thoughtsBoard.findUnique({
-        where: { id: targetBoard.id },
-        select: { strings: true },
+      const currentTargetBoard = await tx.orm.public.ThoughtsBoard.first({
+        id: targetBoard.id,
       });
       const existingStrings =
-        (currentTargetBoard?.strings as unknown as RedStringInput[]) || [];
+        ((currentTargetBoard?.strings ?? targetBoard.strings) as unknown as RedStringInput[]) || [];
 
-      // 4. Clone Bubbles (handle hierarchy)
       const sortedBubbles = this.sortBubblesByHierarchy(bubblesToClone);
       const newBubblesData = sortedBubbles.map((bubble) => {
         const newId = createId();
@@ -254,12 +266,9 @@ export class ThoughtsBoardService {
       });
 
       if (newBubblesData.length > 0) {
-        await tx.thoughtBubble.createMany({
-          data: newBubblesData,
-        });
+        await tx.orm.public.ThoughtBubble.createAll(newBubblesData);
       }
 
-      // 5. Clone Fokeras
       const newFokerasData = (fokerasToClone || []).map((fokera) => {
         const newId = createId();
         fokeraMap.set(fokera.id as string, newId);
@@ -268,7 +277,7 @@ export class ThoughtsBoardService {
           id: newId,
           thoughtsBoardId: targetBoard.id,
           name: fokera.name,
-          content: fokera.content as Prisma.InputJsonValue,
+          content: fokera.content as any,
           positionX: fokera.positionX,
           positionY: fokera.positionY,
           width: fokera.width,
@@ -281,12 +290,9 @@ export class ThoughtsBoardService {
       });
 
       if (newFokerasData.length > 0) {
-        await tx.fokera.createMany({
-          data: newFokerasData,
-        });
+        await tx.orm.public.Fokera.createAll(newFokerasData);
       }
 
-      // 6. Update strings (edges) with new Fokera IDs and merge with existing
       const personalStrings =
         (personalBoard.strings as unknown as RedStringInput[]) || [];
       const clonedStrings = personalStrings
@@ -307,25 +313,21 @@ export class ThoughtsBoardService {
 
       const mergedStrings = [...existingStrings, ...clonedStrings];
 
-      await tx.thoughtsBoard.update({
-        where: { id: targetBoard.id },
-        data: { strings: mergedStrings as unknown as Prisma.InputJsonValue },
+      await tx.orm.public.ThoughtsBoard.where({ id: targetBoard.id }).update({
+        strings: mergedStrings as any,
       });
 
-      // 7. Cleanup source: Delete successfully cloned items from Personal Board
       if (clonedFokeraIds.length > 0) {
-        await tx.fokera.deleteMany({
-          where: { id: { in: clonedFokeraIds } },
-        });
+        await tx.orm.public.Fokera.where((f: any) =>
+          f.id.in(clonedFokeraIds),
+        ).delete();
       }
       if (clonedBubbleIds.length > 0) {
-        await tx.thoughtBubble.deleteMany({
-          where: { id: { in: clonedBubbleIds } },
-        });
+        await tx.orm.public.ThoughtBubble.where((b: any) =>
+          b.id.in(clonedBubbleIds),
+        ).delete();
       }
 
-      // 8. Prune stale strings on Personal Board
-      // PERF: Replaced O(n^2) array includes with O(1) Set has for faster filtering
       const clonedFokeraIdsSet = new Set(clonedFokeraIds);
       const updatedPersonalStrings = personalStrings.filter(
         (s) =>
@@ -333,26 +335,26 @@ export class ThoughtsBoardService {
           !clonedFokeraIdsSet.has(s.toFokeraId),
       );
 
-      await tx.thoughtsBoard.update({
-        where: { id: personalBoard.id },
-        data: {
-          strings: updatedPersonalStrings as unknown as Prisma.InputJsonValue,
-        },
+      await tx.orm.public.ThoughtsBoard.where({ id: personalBoard.id }).update({
+        strings: updatedPersonalStrings as any,
       });
     });
 
-    // PERF: Exclude 'fokeras' and 'bubbles' from this payload.
-    // They are fetched dynamically via GraphQL @ResolveField handlers when requested,
-    // so fetching them here duplicates database work and creates large unnecessary payloads.
-    return (await this.prisma.thoughtsBoard.findUnique({
-      where: { id: targetBoard.id },
-    })) as ThoughtsBoard;
+    const refreshedTargetBoard =
+      await this.prisma8.orm.public.ThoughtsBoard.first({
+        id: targetBoard.id,
+      });
+    return toBoardRecord(refreshedTargetBoard ?? targetBoard);
   }
 
-  private sortBubblesByHierarchy(bubbles: ThoughtBubble[]): ThoughtBubble[] {
-    const sorted: ThoughtBubble[] = [];
+  private sortBubblesByHierarchy(
+    bubbles: ThoughtBubbleRecord[],
+  ): ThoughtBubbleRecord[] {
+    const sorted: ThoughtBubbleRecord[] = [];
     const visited = new Set<string>();
-    const map = new Map<string, ThoughtBubble>(bubbles.map((b) => [b.id, b]));
+    const map = new Map<string, ThoughtBubbleRecord>(
+      bubbles.map((b) => [b.id, b]),
+    );
 
     const visit = (id: string) => {
       if (visited.has(id)) return;
@@ -367,41 +369,40 @@ export class ThoughtsBoardService {
     return sorted;
   }
 
-  async getBoardByProject(projectId: string): Promise<ThoughtsBoard | null> {
-    // PERF: Exclude 'fokeras' and 'bubbles' from this payload.
-    // They are fetched dynamically via GraphQL @ResolveField handlers when requested.
-    return this.prisma.thoughtsBoard.findUnique({
-      where: { projectId },
+  async getBoardByProject(
+    projectId: string,
+  ): Promise<ThoughtsBoardRecord | null> {
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      projectId,
     });
+    return board ? toBoardRecord(board) : null;
   }
 
   async updateStrings(
     boardId: string,
     strings: RedStringInput[],
     actorId?: string,
-  ): Promise<ThoughtsBoard> {
+  ): Promise<ThoughtsBoardRecord> {
     if (!actorId) throw new ForbiddenException('Authentication required');
     await this.checkEditPermission(boardId, actorId);
 
-    // PERF: Exclude 'fokeras' and 'bubbles' from the include payload.
-    // They are fetched dynamically via GraphQL @ResolveField handlers when requested.
-    // Including them here causes an unnecessary database hit and payload bloat on every string update.
-    const updatedBoard = await this.prisma.thoughtsBoard.update({
-      where: { id: boardId },
-      data: { strings: strings as unknown as Prisma.InputJsonValue },
-      include: {
-        project: { select: { organizationId: true } },
-      },
-    });
+    const updatedBoard = await this.prisma8.orm.public.ThoughtsBoard.where({
+      id: boardId,
+    }).update({ strings: strings as any });
 
-    if (actorId && updatedBoard.projectId && updatedBoard.project) {
-      const members = await this.prisma.member.findMany({
-        where: { organizationId: updatedBoard.project.organizationId },
-        select: { userId: true },
-      });
+    const project =
+      (updatedBoard as any).project ??
+      (updatedBoard.projectId
+        ? await this.prisma8.orm.public.Project.first({
+            id: updatedBoard.projectId,
+          })
+        : null);
 
-      // PERF: Replaced chained `.map().filter()` with a single `for...of` loop.
-      // Avoids intermediate array allocations.
+    if (actorId && updatedBoard.projectId && project) {
+      const members = await this.prisma8.orm.public.Member.where({
+        organizationId: project.organizationId,
+      }).all();
+
       const recipientIds: string[] = [];
       for (const m of members) {
         if (m.userId !== actorId) {
@@ -422,40 +423,39 @@ export class ThoughtsBoardService {
       );
     }
 
-    return updatedBoard;
+    return toBoardRecord(updatedBoard);
   }
 
   async clearBoard(boardId: string, actorId?: string): Promise<boolean> {
     if (!actorId) throw new ForbiddenException('Authentication required');
     await this.checkEditPermission(boardId, actorId);
 
-    const board = await this.prisma.thoughtsBoard.findUnique({
-      where: { id: boardId },
-      select: {
-        projectId: true,
-        project: { select: { organizationId: true } },
-      },
+    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
+      id: boardId,
     });
 
-    await this.prisma.$transaction([
-      this.prisma.fokera.deleteMany({ where: { thoughtsBoardId: boardId } }),
-      this.prisma.thoughtBubble.deleteMany({
-        where: { thoughtsBoardId: boardId },
-      }),
-      this.prisma.thoughtsBoard.update({
-        where: { id: boardId },
-        data: { strings: [] },
-      }),
-    ]);
+    const project = board?.projectId
+      ? (board as any).project ??
+        (await this.prisma8.orm.public.Project.first({
+          id: board.projectId,
+        }))
+      : null;
 
-    if (actorId && board?.projectId && board.project) {
-      const members = await this.prisma.member.findMany({
-        where: { organizationId: board.project.organizationId },
-        select: { userId: true },
+    await (this.prisma8 as any).transaction(async (tx: any) => {
+      await tx.orm.public.Fokera.where({ thoughtsBoardId: boardId }).delete();
+      await tx.orm.public.ThoughtBubble.where({
+        thoughtsBoardId: boardId,
+      }).delete();
+      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+        strings: [],
       });
+    });
 
-      // PERF: Replaced chained `.map().filter()` with a single `for...of` loop.
-      // Avoids intermediate array allocations.
+    if (actorId && board?.projectId && project) {
+      const members = await this.prisma8.orm.public.Member.where({
+        organizationId: project.organizationId,
+      }).all();
+
       const recipientIds: string[] = [];
       for (const m of members) {
         if (m.userId !== actorId) {

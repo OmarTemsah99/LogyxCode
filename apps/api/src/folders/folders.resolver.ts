@@ -5,7 +5,7 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { GraphQLError } from 'graphql';
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { CreateFolderInput } from './dto/create-folder.input.js';
 import { RenameFolderInput } from './dto/rename-folder.input.js';
 import { UpdateFolderInput } from './dto/update-folder.input.js';
@@ -16,7 +16,7 @@ import { FoldersService } from './folders.service.js';
 export class FoldersResolver {
   constructor(
     private readonly foldersService: FoldersService,
-    private readonly prisma: PrismaService,
+    private readonly prisma: Prisma8Service,
   ) {}
 
   @UseGuards(CustomAuthGuard)
@@ -25,9 +25,9 @@ export class FoldersResolver {
     @Args('createFolderInput') createFolderInput: CreateFolderInput,
     @Session() session: UserSession,
   ) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: createFolderInput.projectId },
-    });
+    const project: any = await this.prisma.orm.public.Project.where({
+      id: createFolderInput.projectId,
+    }).first();
 
     if (!project) {
       throw new GraphQLError('Project not found', {
@@ -35,12 +35,10 @@ export class FoldersResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member.where({
+      organizationId: project.organizationId,
+      userId: session.user.id,
+    }).first();
 
     if (!member) {
       throw new GraphQLError(
@@ -61,9 +59,9 @@ export class FoldersResolver {
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
   ) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-    });
+    const project: any = await this.prisma.orm.public.Project.where({
+      id: projectId,
+    }).first();
 
     if (!project) {
       throw new GraphQLError('Project not found', {
@@ -71,12 +69,10 @@ export class FoldersResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member.where({
+      organizationId: project.organizationId,
+      userId: session.user.id,
+    }).first();
 
     if (!member) {
       throw new GraphQLError('Unauthorized access to project folders', {
@@ -98,10 +94,12 @@ export class FoldersResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const folder = await this.prisma.folder.findFirst({
-      where: { id, deletedAt: null },
-      include: { project: { select: { organizationId: true } } },
-    });
+    const folder: any = await (this.prisma.orm.public.Folder as any).where({
+      id,
+      deletedAt: null,
+    })
+      .include('project')
+      .first();
 
     if (!folder) {
       throw new GraphQLError('Folder not found', {
@@ -109,12 +107,10 @@ export class FoldersResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: folder.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member.where({
+      organizationId: folder.project.organizationId,
+      userId: session.user.id,
+    }).first();
 
     if (!member) {
       throw new GraphQLError(
@@ -132,10 +128,10 @@ export class FoldersResolver {
     @Args('updateFolderInput') updateFolderInput: UpdateFolderInput,
     @Session() session: UserSession,
   ) {
-    const folder = await this.prisma.folder.findFirst({
-      where: { id: updateFolderInput.id, deletedAt: null },
-      include: { project: { select: { organizationId: true } } },
-    });
+    const folder: any = await (this.prisma.orm.public.Folder as any)
+      .where({ id: updateFolderInput.id, deletedAt: null })
+      .include('project')
+      .first();
 
     if (!folder) {
       throw new GraphQLError('Folder not found', {
@@ -143,12 +139,10 @@ export class FoldersResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: folder.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(folder.project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError(
@@ -180,10 +174,10 @@ export class FoldersResolver {
     @Args('renameFolderInput') renameFolderInput: RenameFolderInput,
     @Session() session: UserSession,
   ) {
-    const folder = await this.prisma.folder.findFirst({
-      where: { id: renameFolderInput.id, deletedAt: null },
-      include: { project: { select: { organizationId: true } } },
-    });
+    const folder: any = await (this.prisma.orm.public.Folder as any)
+      .where({ id: renameFolderInput.id, deletedAt: null })
+      .include('project')
+      .first();
 
     if (!folder) {
       throw new GraphQLError('Folder not found', {
@@ -191,12 +185,10 @@ export class FoldersResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: folder.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(folder.project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError('Unauthorized', {
@@ -226,10 +218,10 @@ export class FoldersResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const folder = await this.prisma.folder.findFirst({
-      where: { id, deletedAt: null },
-      include: { project: { select: { organizationId: true } } },
-    });
+    const folder: any = await (this.prisma.orm.public.Folder as any)
+      .where({ id, deletedAt: null })
+      .include('project')
+      .first();
 
     if (!folder) {
       throw new GraphQLError('Folder not found', {
@@ -237,12 +229,10 @@ export class FoldersResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: folder.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(folder.project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError(
@@ -271,25 +261,20 @@ export class FoldersResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const folder = await this.prisma.folder.findUnique({
-      where: { id },
-      // PERF: Replace `include: { project: true }` with `select` to avoid fetching all project fields
-      include: {
-        project: { select: { organizationId: true } },
-      },
-    });
+    const folder: any = await (this.prisma.orm.public.Folder as any)
+      .where({ id })
+      .include('project')
+      .first();
 
     if (!folder)
       throw new GraphQLError('Folder not found', {
         extensions: { code: 'NOT_FOUND' },
       });
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: folder.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(folder.project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member || member.role !== 'owner') {
       throw new GraphQLError(
@@ -319,10 +304,10 @@ export class FoldersResolver {
     parentId: string | null,
     @Session() session: UserSession,
   ) {
-    const folder = await this.prisma.folder.findFirst({
-      where: { id, deletedAt: null },
-      include: { project: { select: { organizationId: true } } },
-    });
+    const folder: any = await (this.prisma.orm.public.Folder as any)
+      .where({ id, deletedAt: null })
+      .include('project')
+      .first();
 
     if (!folder) {
       throw new GraphQLError('Folder not found', {
@@ -330,12 +315,10 @@ export class FoldersResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: folder.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member
+      .where((m: any) => m.organizationId.eq(folder.project.organizationId))
+      .where((m: any) => m.userId.eq(session.user.id))
+      .first();
 
     if (!member) {
       throw new GraphQLError('Unauthorized', {

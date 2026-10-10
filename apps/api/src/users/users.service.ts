@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma.service.js';
-import { User, Prisma } from '@prisma/client';
+import { Prisma8Service } from '../prisma8.service.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+
+export type UserRecord = Scalars<Models.public_User>;
 
 /**
  * UsersService provides basic CRUD operations for User entities.
@@ -8,53 +11,59 @@ import { User, Prisma } from '@prisma/client';
  */
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma8: Prisma8Service) {}
 
-  async user(
-    userWhereUniqueInput: Prisma.UserWhereUniqueInput,
-  ): Promise<User | null> {
-    return this.prisma.user.findUnique({
-      where: userWhereUniqueInput,
-    });
+  async user(where: { id?: string; email?: string }): Promise<UserRecord | null> {
+    if (where.id) {
+      return this.prisma8.orm.public.User.first({ id: where.id });
+    }
+    if (where.email) {
+      return this.prisma8.orm.public.User.where((u) => u.email.eq(where.email!)).first();
+    }
+    return null;
   }
 
   async users(params: {
     skip?: number;
     take?: number;
-    cursor?: Prisma.UserWhereUniqueInput;
-    where?: Prisma.UserWhereInput;
-    orderBy?: Prisma.UserOrderByWithRelationInput;
-  }): Promise<User[]> {
-    const { skip, take, cursor, where, orderBy } = params;
-    return this.prisma.user.findMany({
-      skip,
-      take,
-      cursor,
-      where,
-      orderBy,
-    });
+    where?: { id?: string; email?: string; name?: string };
+    orderBy?: { createdAt?: 'asc' | 'desc' };
+  }): Promise<UserRecord[]> {
+    const { skip, take, where, orderBy } = params;
+    let query: any = this.prisma8.orm.public.User;
+    if (where?.id) {
+      query = query.where((u: any) => u.id.eq(where.id!));
+    }
+    if (where?.email) {
+      query = query.where((u: any) => u.email.eq(where.email!));
+    }
+    if (orderBy?.createdAt === 'asc') {
+      query = query.orderBy((u: any) => u.createdAt.asc());
+    } else if (orderBy?.createdAt === 'desc') {
+      query = query.orderBy((u: any) => u.createdAt.desc());
+    }
+    if (skip !== undefined) {
+      query = query.offset(skip);
+    }
+    if (take !== undefined) {
+      query = query.limit(take);
+    }
+    return query.all();
   }
 
-  async createUser(data: Prisma.UserCreateInput): Promise<User> {
-    return this.prisma.user.create({
-      data,
-    });
+  async createUser(data: any): Promise<UserRecord> {
+    return this.prisma8.orm.public.User.create(data);
   }
 
   async updateUser(params: {
-    where: Prisma.UserWhereUniqueInput;
-    data: Prisma.UserUpdateInput;
-  }): Promise<User> {
+    where: { id: string };
+    data: any;
+  }): Promise<UserRecord> {
     const { where, data } = params;
-    return this.prisma.user.update({
-      data,
-      where,
-    });
+    return this.prisma8.orm.public.User.where({ id: where.id }).update(data);
   }
 
-  async deleteUser(where: Prisma.UserWhereUniqueInput): Promise<User> {
-    return this.prisma.user.delete({
-      where,
-    });
+  async deleteUser(where: { id: string }): Promise<UserRecord> {
+    return this.prisma8.orm.public.User.where({ id: where.id }).delete();
   }
 }

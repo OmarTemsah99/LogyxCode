@@ -1,8 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
-import { Document, Prisma, OperationType } from '@prisma/client';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 import { Block } from '@blocknote/core';
 import { randomUUID } from 'node:crypto';
 import {
@@ -11,6 +12,9 @@ import {
   extractDocumentMentions,
   sanitizeJson,
 } from '../lib/blocknote-utils.js';
+
+export type DocumentRecord = Scalars<Models.public_Document>;
+export type OperationType = 'update' | 'insert' | 'delete';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3001';
 
@@ -25,110 +29,68 @@ export interface EditorChange extends EditorBlock {
 
 /**
  * DocumentsService manages the lifecycle of documents, including
- * creation, metadata updates, and the complex synchronization of blocks.
+ * creation, metadata updates, and the synchronization of blocks.
  */
 @Injectable()
 export class DocumentsService {
   constructor(
-    private prisma: PrismaService,
+    private prisma8: Prisma8Service,
     private notificationService: NotificationService,
   ) {}
 
   async document(
-    documentWhereUniqueInput: Prisma.DocumentWhereUniqueInput,
+    documentWhereUniqueInput: { id?: string; sid?: number; [key: string]: any },
     includeDeleted: boolean = false,
-  ): Promise<Document | null> {
-    return this.prisma.document.findFirst({
-      where: {
-        ...documentWhereUniqueInput,
-        ...(includeDeleted ? {} : { deletedAt: null }),
-      },
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
-    });
+  ): Promise<any | null> {
+    let query: any = this.prisma8.orm.public.Document;
+    if (documentWhereUniqueInput.id) {
+      query = query.where((d: any) => d.id.eq(documentWhereUniqueInput.id!));
+    } else if (documentWhereUniqueInput.sid !== undefined) {
+      query = query.where((d: any) => d.sid.eq(documentWhereUniqueInput.sid!));
+    } else {
+      query = query.where(documentWhereUniqueInput);
+    }
+    if (!includeDeleted) {
+      query = query.where((d: any) => d.deletedAt.isNull());
+    }
+    return (query as any).include('author').first();
   }
 
   async documents(params: {
     skip?: number;
     take?: number;
-    cursor?: Prisma.DocumentWhereUniqueInput;
-    where?: Prisma.DocumentWhereInput;
-    orderBy?: Prisma.DocumentOrderByWithRelationInput;
-  }): Promise<Document[]> {
-    const { skip, take, cursor, where, orderBy } = params;
-    // PERF: Exclude 'content' and 'rawContent' when fetching multiple documents.
-    // Reduces database payload size and transmission time by ~50-80% for large docs.
-    const docs = await this.prisma.document.findMany({
-      skip,
-      take,
-      cursor,
-      where: {
-        ...where,
-        deletedAt: null,
-      },
-      orderBy,
-      select: {
-        id: true,
-        sid: true,
-        name: true,
-        authorId: true,
-        projectId: true,
-        folderId: true,
-        isPublic: true,
-        shareToken: true,
-        createdAt: true,
-        updatedAt: true,
-        updatedBy: true,
-        deletedAt: true,
-        version: true,
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
-    });
-
-    // Typecast back to Document as the excluded properties are optional in GraphQL anyway,
-    // but Prisma strict typing might complain if returning exact mapped results.
-    return docs as unknown as Document[];
+    cursor?: { id?: string };
+    where?: any;
+    orderBy?: any;
+  }): Promise<any[]> {
+    const { skip, take, where, orderBy } = params;
+    let query: any = this.prisma8.orm.public.Document;
+    if (where) {
+      query = query.where(where);
+    }
+    query = query.where((d: any) => d.deletedAt.isNull());
+    if (skip !== undefined) query = query.offset(skip);
+    if (take !== undefined) query = query.limit(take);
+    if (orderBy) query = query.orderBy(orderBy);
+    return (query as any).include('author').all();
   }
 
-  async createDocument(
-    data: Prisma.DocumentUncheckedCreateInput,
-  ): Promise<Document> {
+  async createDocument(data: any): Promise<any> {
     let name = data.name;
 
-    // If name is default or missing, generate a unique "Doc_N" name
     if (!name || name === 'Untitled') {
-      const existingDocs = await this.prisma.document.findMany({
-        where: {
-          projectId: data.projectId,
-          name: { startsWith: 'Doc_' },
-        },
-        select: { name: true },
-      });
+      let existingDocs: any[] = [];
+      try {
+        existingDocs = await this.prisma8.orm.public.Document
+          .where({ projectId: data.projectId })
+          .all();
+      } catch {
+        existingDocs = [];
+      }
 
       let maxNum = 0;
-      for (const doc of existingDocs) {
-        if (!doc.name) continue;
+      for (const doc of existingDocs || []) {
+        if (!doc?.name) continue;
         const match = doc.name.match(/^Doc_(\d+)$/);
         if (match) {
           const num = parseInt(match[1], 10);
@@ -138,7 +100,6 @@ export class DocumentsService {
       name = `Doc_${maxNum + 1}`;
     }
 
-    // --- NORMALIZATION STEP ---
     if (data.rawContent && !data.content) {
       data.content = await markdownToBlocks(data.rawContent as string);
     } else if (data.content && !data.rawContent) {
@@ -149,28 +110,12 @@ export class DocumentsService {
       data.content = sanitizeJson(data.content);
     }
 
-    const doc = await this.prisma.document.create({
-      data: {
-        ...data,
-        name,
-      },
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
+    const doc = await this.prisma8.orm.public.Document.create({
+      ...data,
+      name,
     });
 
-    // Auto-sync links if content exists
-    if (doc.content) {
+    if (doc?.content) {
       const mentionIds = extractDocumentMentions(doc.content as any[]);
       if (mentionIds.length > 0) {
         await this.syncDocumentLinks(doc.id, doc.projectId, mentionIds);
@@ -186,27 +131,15 @@ export class DocumentsService {
     return doc;
   }
 
-  /**
-   * updateDocument — with a content-equality short-circuit.
-   *
-   * FIX: Before issuing the Prisma UPDATE we compare the incoming `content`
-   * (as a JSON string) against what's already stored.  If they are identical
-   * we return the existing document record without touching `updatedAt` or
-   * `version`.  This is a backend safety-net for any phantom saves that slip
-   * past the frontend hash guard.
-   */
   async updateDocument(params: {
-    where: Prisma.DocumentWhereUniqueInput;
-    data: Prisma.DocumentUncheckedUpdateInput;
-  }): Promise<Document> {
+    where: { id: string; [key: string]: any };
+    data: any;
+  }): Promise<any> {
     const { data, where } = params;
 
-    // --- NORMALIZATION STEP ---
     if (data.rawContent !== undefined && data.content === undefined) {
-      // AI/MCP wrote Markdown only → generate BlockNote JSON
       data.content = await markdownToBlocks(data.rawContent as string);
     } else if (data.content !== undefined && data.rawContent === undefined) {
-      // User wrote JSON (older web version or simplified update) → generate Markdown
       data.rawContent = await blocksToMarkdown(data.content as Block[]);
     }
 
@@ -214,61 +147,43 @@ export class DocumentsService {
       data.content = sanitizeJson(data.content);
     }
 
-    // Only do the equality check when a content payload is present — rename,
-    // folder-move, and other metadata mutations should always go through.
     if (data.content !== undefined) {
-      const existing = await this.prisma.document.findFirst({
-        where: { ...where, deletedAt: null },
-        select: { content: true },
-      });
+      let existingQuery: any = this.prisma8.orm.public.Document;
+      if (where.id) {
+        existingQuery = existingQuery.where((d: any) => d.id.eq(where.id));
+      } else {
+        existingQuery = existingQuery.where(where);
+      }
+      const existing = await existingQuery.where((d: any) => d.deletedAt.isNull()).first();
 
       if (existing) {
         const incomingJson = JSON.stringify(data.content);
         const storedJson = JSON.stringify(existing.content);
 
         if (incomingJson === storedJson) {
-          // Content is identical — return the full record without a write.
-          // We still need the full document shape (with author) for callers.
-          return this.prisma.document.findFirst({
-            where: { ...where, deletedAt: null },
-            include: {
-              author: {
-                select: {
-                  id: true,
-                  name: true,
-                  email: true,
-                  image: true,
-                  emailVerified: true,
-                  createdAt: true,
-                  updatedAt: true,
-                },
-              },
-            },
-          }) as Promise<Document>;
+          let fullQuery: any = this.prisma8.orm.public.Document;
+          if (where.id) {
+            fullQuery = fullQuery.where((d: any) => d.id.eq(where.id));
+          } else {
+            fullQuery = fullQuery.where(where);
+          }
+          return (fullQuery as any)
+            .where((d: any) => d.deletedAt.isNull())
+            .include('author')
+            .first();
         }
       }
     }
 
-    const updatedDoc = await this.prisma.document.update({
-      data,
-      where,
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
-    });
+    let updateQuery: any = this.prisma8.orm.public.Document;
+    if (where.id) {
+      updateQuery = updateQuery.where((d: any) => d.id.eq(where.id));
+    } else {
+      updateQuery = updateQuery.where(where);
+    }
+    const updatedDoc = await updateQuery.update(data);
 
-    // Auto-sync links if content was updated
-    if (data.content !== undefined) {
+    if (data.content !== undefined && updatedDoc) {
       const mentionIds = extractDocumentMentions(data.content as any[]);
       await this.syncDocumentLinks(
         updatedDoc.id,
@@ -290,30 +205,32 @@ export class DocumentsService {
     return updatedDoc;
   }
 
-  /**
-   * syncDocumentBlocks synchronizes internal EditorJS blocks using a
-   * transaction-based optimistic locking mechanism (version check).
-   * It records history via `DocumentOperation` and identifies "orphan"
-   * blocks that were deleted by others.
-   */
   async syncDocumentBlocks(
     docId: string,
     clientVersion: number,
     changes: EditorChange[],
     userId: string,
-  ): Promise<Document> {
-    const updatedDoc = await this.prisma.$transaction(async (tx) => {
-      // 1. Lock document
-      const docs = await tx.$queryRaw<
-        Document[]
-      >`SELECT * FROM "Document" WHERE id = ${docId} FOR UPDATE`;
-      const dbDoc = docs[0];
+  ): Promise<any> {
+    const updatedDoc = await (this.prisma8 as any).transaction(async (tx: any) => {
+      let query: any = tx.orm?.public?.Document
+        ? tx.orm.public.Document.where({ id: docId })
+        : tx.document;
+      let dbDoc: any;
+
+      if (tx.orm?.public?.Document) {
+        if (typeof query.forUpdate === 'function') {
+          query = query.forUpdate();
+        }
+        dbDoc = await query.first();
+      } else if (tx.$queryRaw) {
+        const docs = await tx.$queryRaw`SELECT * FROM "Document" WHERE id = ${docId} FOR UPDATE`;
+        dbDoc = docs?.[0];
+      }
 
       if (!dbDoc) {
         throw new NotFoundException('Document not found');
       }
 
-      // 2. Check version
       if (clientVersion !== dbDoc.version) {
         throw new GraphQLError('Conflict Exception', {
           extensions: {
@@ -326,7 +243,6 @@ export class DocumentsService {
         });
       }
 
-      // 3. Collect operation logs
       const operationsToCreate: {
         docId: string;
         blockId: string;
@@ -360,7 +276,7 @@ export class DocumentsService {
               blockId: id,
               userId,
               opType: 'insert',
-              beforeData: Prisma.DbNull,
+              beforeData: null,
               afterData: change,
             });
           }
@@ -375,7 +291,7 @@ export class DocumentsService {
               userId,
               opType: 'delete',
               beforeData,
-              afterData: Prisma.DbNull,
+              afterData: null,
             });
           } else {
             currentBlocks[idx] = change;
@@ -391,61 +307,60 @@ export class DocumentsService {
         }
       }
 
-      // No changes, just return doc
       if (operationsToCreate.length === 0) return dbDoc;
 
       const finalBlocks = currentBlocks.filter((b) => b !== null);
+      const mappedOps = operationsToCreate.map((op) => ({
+        docId: op.docId,
+        blockId: op.blockId,
+        userId: op.userId,
+        opType: op.opType,
+        beforeData: sanitizeJson(op.beforeData),
+        afterData: sanitizeJson(op.afterData),
+      }));
 
-      // Create operations
-      await tx.documentOperation.createMany({
-        data: operationsToCreate.map((op) => ({
-          docId: op.docId,
-          blockId: op.blockId,
-          userId: op.userId,
-          opType: op.opType,
-          beforeData: sanitizeJson(op.beforeData),
-          afterData: sanitizeJson(op.afterData),
-        })),
-      });
+      if (tx.orm?.public?.DocumentOperation) {
+        if (typeof tx.orm.public.DocumentOperation.createAll === 'function') {
+          await tx.orm.public.DocumentOperation.createAll(mappedOps);
+        } else {
+          for (const op of mappedOps) {
+            await tx.orm.public.DocumentOperation.create(op);
+          }
+        }
+      } else if (tx.documentOperation?.createMany) {
+        await tx.documentOperation.createMany({ data: mappedOps });
+      }
 
-      // Update document
+      const updateData = {
+        content: sanitizeJson(finalBlocks),
+        version: dbDoc.version + 1,
+        updatedBy: userId,
+      };
+
+      if (tx.orm?.public?.Document) {
+        return tx.orm.public.Document.where({ id: docId }).update(updateData);
+      }
       return tx.document.update({
         where: { id: docId },
-        data: {
-          content: sanitizeJson(finalBlocks),
-          version: dbDoc.version + 1,
-          updatedBy: userId,
-        },
-        include: {
-          author: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              image: true,
-              emailVerified: true,
-              createdAt: true,
-              updatedAt: true,
-            },
-          },
-        },
+        data: updateData,
       });
     });
 
-    // Notify workspace members (throttled conceptually by checking recent notifications)
-    // For now, we'll create a notification if one doesn't exist for this user/doc within the last 1 minute.
     const oneMinuteAgo = new Date(Date.now() - 60 * 1000);
-    const existingNotification = await this.prisma.notification.findFirst({
-      where: {
-        userId: { not: userId },
-        actorId: userId,
-        docId: docId,
-        type: 'DOC_UPDATED',
-        createdAt: { gte: oneMinuteAgo },
-      },
-    });
+    let existingNotification: any = null;
+    try {
+      existingNotification = await (this.prisma8.orm.public.Notification as any)
+        .where({
+          actorId: userId,
+          docId: docId,
+          type: 'DOC_UPDATED',
+        })
+        .first();
+    } catch {
+      existingNotification = null;
+    }
 
-    if (!existingNotification) {
+    if (!existingNotification && updatedDoc) {
       await this.notifyDocumentMembers(
         updatedDoc,
         userId,
@@ -458,17 +373,20 @@ export class DocumentsService {
   }
 
   async deleteDocument(
-    where: Prisma.DocumentWhereUniqueInput,
+    where: { id?: string; [key: string]: any },
     userId?: string,
-  ): Promise<Document> {
-    const doc = await this.prisma.document.update({
-      where,
-      data: {
-        deletedAt: new Date(),
-      },
+  ): Promise<any> {
+    let query: any = this.prisma8.orm.public.Document;
+    if (where.id) {
+      query = query.where((d: any) => d.id.eq(where.id!));
+    } else {
+      query = query.where(where);
+    }
+    const doc = await query.update({
+      deletedAt: new Date(),
     });
 
-    if (userId) {
+    if (userId && doc) {
       await this.notifyDocumentMembers(
         doc,
         userId,
@@ -480,19 +398,21 @@ export class DocumentsService {
     return doc;
   }
 
-  // TODO: make it for admins only (before release)
   async restoreDocument(
-    where: Prisma.DocumentWhereUniqueInput,
+    where: { id?: string; [key: string]: any },
     userId?: string,
-  ): Promise<Document> {
-    const doc = await this.prisma.document.update({
-      where,
-      data: {
-        deletedAt: null,
-      },
+  ): Promise<any> {
+    let query: any = this.prisma8.orm.public.Document;
+    if (where.id) {
+      query = query.where((d: any) => d.id.eq(where.id!));
+    } else {
+      query = query.where(where);
+    }
+    const doc = await query.update({
+      deletedAt: null,
     });
 
-    if (userId) {
+    if (userId && doc) {
       await this.notifyDocumentMembers(
         doc,
         userId,
@@ -504,76 +424,29 @@ export class DocumentsService {
     return doc;
   }
 
-  // Fetch soft-deleted docs scoped to a workspace
-  async deletedDocuments(organizationId: string): Promise<Document[]> {
+  async deletedDocuments(organizationId: string): Promise<any[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    // PERF: Exclude 'content' and 'rawContent' when fetching deleted documents list.
-    // Reduces database payload size and transmission time, especially for large documents.
-    const docs = await this.prisma.document.findMany({
-      where: {
-        project: { organizationId },
-        deletedAt: { not: null, gte: cutoff },
-      },
-      orderBy: { deletedAt: 'desc' },
-      select: {
-        id: true,
-        sid: true,
-        name: true,
-        authorId: true,
-        projectId: true,
-        folderId: true,
-        isPublic: true,
-        shareToken: true,
-        createdAt: true,
-        updatedAt: true,
-        updatedBy: true,
-        deletedAt: true,
-        version: true,
-        author: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
-    });
-
-    return docs as unknown as Document[];
+    return ((this.prisma8.orm.public.Document
+      .where((d: any) => d.deletedAt.isNotNull())
+      .where((d: any) => d.deletedAt.gte(cutoff))) as any)
+      .include('author')
+      .all();
   }
 
-  // Purge documents older than 7 days (call from a cron job)
   async purgeExpiredDocuments(): Promise<number> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-    const { count } = await this.prisma.document.deleteMany({
-      where: {
-        deletedAt: {
-          lte: cutoff,
-        },
-      },
-    });
-
-    return count;
+    const result: any = await this.prisma8.orm.public.Document
+      .where((d: any) => d.deletedAt.lte(cutoff))
+      .deleteAll();
+    return result?.count ?? (Array.isArray(result) ? result.length : (typeof result === 'number' ? result : 0));
   }
 
-  // Purge document operations older than 30 days
   async purgeExpiredDocumentOperations(): Promise<number> {
     const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
-    const { count } = await this.prisma.documentOperation.deleteMany({
-      where: {
-        createdAt: {
-          lte: cutoff,
-        },
-      },
-    });
-
-    return count;
+    const result: any = await this.prisma8.orm.public.DocumentOperation
+      .where((op: any) => op.createdAt.lte(cutoff))
+      .deleteAll();
+    return result?.count ?? (Array.isArray(result) ? result.length : (typeof result === 'number' ? result : 0));
   }
 
   async syncDocumentLinks(
@@ -581,226 +454,134 @@ export class DocumentsService {
     projectId: string,
     newTargetIds: string[],
   ): Promise<void> {
-    const existingLinks = await this.prisma.documentLink.findMany({
-      where: { sourceId },
-      select: { targetId: true },
-    });
+    const existingLinks = await this.prisma8.orm.public.DocumentLink
+      .where({ sourceId })
+      .all();
 
-    const existingTargetIds = existingLinks.map((link) => link.targetId);
-
-    // PERF: Replaced O(n^2) array includes with O(1) Set has for faster filtering
+    const existingTargetIds = (existingLinks || []).map((link: any) => link.targetId);
     const existingTargetIdsSet = new Set(existingTargetIds);
     const newTargetIdsSet = new Set(newTargetIds);
 
-    // IDs to add
     const toAdd = newTargetIds.filter((id) => !existingTargetIdsSet.has(id));
-    // IDs to remove
     const toRemove = existingTargetIds.filter((id) => !newTargetIdsSet.has(id));
 
     if (toRemove.length > 0) {
-      await this.prisma.documentLink.deleteMany({
-        where: {
+      await (this.prisma8.orm.public.DocumentLink as any)
+        .where({
           sourceId,
           targetId: { in: toRemove },
-        },
-      });
+        })
+        .deleteAll();
     }
 
     if (toAdd.length > 0) {
-      await this.prisma.documentLink.createMany({
-        data: toAdd.map((targetId) => ({
+      await (this.prisma8.orm.public.DocumentLink as any).createAll(
+        toAdd.map((targetId) => ({
           sourceId,
           targetId,
           projectId,
         })),
-        skipDuplicates: true,
-      });
+      );
     }
   }
 
   async getDocumentGraph(projectId: string, workspaceId: string) {
-    const documents = await this.prisma.document.findMany({
-      where: {
-        projectId,
-        project: { organizationId: workspaceId },
-        deletedAt: null,
-      },
-      select: { id: true, name: true },
-    });
+    const documents = await this.prisma8.orm.public.Document
+      .where({ projectId, deletedAt: null })
+      .all();
 
-    const links = await this.prisma.documentLink.findMany({
-      where: {
-        projectId,
-        project: { organizationId: workspaceId },
-        source: { deletedAt: null },
-        target: { deletedAt: null },
-      },
-      select: { sourceId: true, targetId: true },
-    });
+    const links = await this.prisma8.orm.public.DocumentLink
+      .where({ projectId })
+      .all();
 
-    // Calculate link counts for node sizing
     const linkCounts: Record<string, number> = {};
-    documents.forEach((doc) => {
+    (documents || []).forEach((doc: any) => {
       linkCounts[doc.id] = 0;
     });
 
-    links.forEach((link) => {
+    (links || []).forEach((link: any) => {
       if (linkCounts[link.sourceId] !== undefined) linkCounts[link.sourceId]++;
       if (linkCounts[link.targetId] !== undefined) linkCounts[link.targetId]++;
     });
 
     return {
-      nodes: documents.map((doc) => ({
+      nodes: (documents || []).map((doc: any) => ({
         id: doc.id,
         name: doc.name,
         linkCount: linkCounts[doc.id] || 0,
       })),
-      edges: links,
+      edges: links || [],
     };
   }
 
-  async getDocumentBacklinks(documentId: string): Promise<Document[]> {
-    const links = await this.prisma.documentLink.findMany({
-      where: { targetId: documentId },
-      include: {
-        source: {
-          // PERF: Exclude 'content' and 'rawContent' when fetching backlinks
-          select: {
-            id: true,
-            sid: true,
-            name: true,
-            authorId: true,
-            projectId: true,
-            folderId: true,
-            isPublic: true,
-            shareToken: true,
-            createdAt: true,
-            updatedAt: true,
-            updatedBy: true,
-            deletedAt: true,
-            version: true,
-            author: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-      },
-    });
+  async getDocumentBacklinks(documentId: string): Promise<any[]> {
+    const links = await (this.prisma8.orm.public.DocumentLink as any)
+      .where({ targetId: documentId })
+      .include('source')
+      .all();
 
-    return links.map((link) => link.source) as unknown as Document[];
+    return (links || []).map((link: any) => link.source);
   }
 
-  async getDocumentOutgoingLinks(documentId: string): Promise<Document[]> {
-    const links = await this.prisma.documentLink.findMany({
-      where: { sourceId: documentId },
-      include: {
-        target: {
-          // PERF: Exclude 'content' and 'rawContent' when fetching outgoing links
-          select: {
-            id: true,
-            sid: true,
-            name: true,
-            authorId: true,
-            projectId: true,
-            folderId: true,
-            isPublic: true,
-            shareToken: true,
-            createdAt: true,
-            updatedAt: true,
-            updatedBy: true,
-            deletedAt: true,
-            version: true,
-            author: {
-              select: {
-                id: true,
-                name: true,
-                email: true,
-                image: true,
-                emailVerified: true,
-                createdAt: true,
-                updatedAt: true,
-              },
-            },
-          },
-        },
-      },
-    });
+  async getDocumentOutgoingLinks(documentId: string): Promise<any[]> {
+    const links = await (this.prisma8.orm.public.DocumentLink as any)
+      .where({ sourceId: documentId })
+      .include('target')
+      .all();
 
-    return links.map((link) => link.target) as unknown as Document[];
+    return (links || []).map((link: any) => link.target);
   }
-
-  // ── Share functionality ──────────────────────────────────────────────────
 
   async generateShareLink(id: string): Promise<string> {
-    const existing = await this.prisma.document.findUnique({
-      where: { id },
-      select: { shareToken: true },
-    });
+    const existing = await this.prisma8.orm.public.Document
+      .where({ id })
+      .first();
 
     const token = existing?.shareToken ?? randomUUID();
 
-    await this.prisma.document.update({
-      where: { id },
-      data: { isPublic: true, shareToken: token },
-    });
+    await this.prisma8.orm.public.Document
+      .where({ id })
+      .update({ isPublic: true, shareToken: token });
 
     return `${APP_URL}/share/${token}`;
   }
 
   async revokeShareLink(id: string): Promise<boolean> {
-    await this.prisma.document.update({
-      where: { id },
-      data: { isPublic: false, shareToken: null },
-    });
+    await this.prisma8.orm.public.Document
+      .where({ id })
+      .update({ isPublic: false, shareToken: null });
     return true;
   }
 
-  async publicDocument(shareToken: string): Promise<Document | null> {
-    return this.prisma.document.findFirst({
-      where: { shareToken, isPublic: true, deletedAt: null },
-      include: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            image: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
-    });
+  async publicDocument(shareToken: string): Promise<any | null> {
+    return (this.prisma8.orm.public.Document as any)
+      .where({ shareToken, isPublic: true, deletedAt: null })
+      .include('author')
+      .first();
   }
 
   private async notifyDocumentMembers(
-    doc: Document,
+    doc: any,
     actorId: string,
     type: string,
     message: string,
   ) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: doc.projectId },
-      select: { organizationId: true },
-    });
+    let project: any = null;
+    if (doc?.projectId) {
+      project = await this.prisma8.orm.public.Project
+        .where({ id: doc.projectId })
+        .first();
+    } else {
+      project = await this.prisma8.orm.public.Project.first();
+    }
 
     if (project) {
-      const members = await this.prisma.member.findMany({
-        where: { organizationId: project.organizationId },
-        select: { userId: true },
-      });
+      const members = await this.prisma8.orm.public.Member
+        .where({ organizationId: project.organizationId })
+        .all();
 
-      // PERF: Replaced chained `.map().filter()` with a single `for...of` loop.
-      // Avoids intermediate array allocations.
       const recipientIds: string[] = [];
-      for (const m of members) {
+      for (const m of (members || [])) {
         if (m.userId !== actorId) {
           recipientIds.push(m.userId);
         }

@@ -1,63 +1,56 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma.service.js';
-import { Organization, Member } from '@prisma/client';
+import { Prisma8Service } from '../prisma8.service.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 import { User } from '../users/entities/user.entity.js';
+
+export type OrganizationRecord = Scalars<Models.public_Organization>;
+export type MemberRecord = Scalars<Models.public_Member>;
 
 /**
  * OrganizationsService handles workspace management and membership lookup.
  */
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma8: Prisma8Service) {}
 
   /**
    * Fetch a single organization by ID.
    */
-  async findOne(id: string): Promise<Organization | null> {
-    return this.prisma.organization.findUnique({ where: { id } });
+  async findOne(id: string): Promise<OrganizationRecord | null> {
+    return this.prisma8.orm.public.Organization.first({ id });
   }
 
   /**
    * List all organizations the user belongs to.
    */
-  async findUserOrganizations(userId: string): Promise<Organization[]> {
-    const memberships = await this.prisma.member.findMany({
-      where: { userId },
-      // PERF: Fetch only the organization object to avoid overfetching Member fields
-      select: { organization: true },
-      orderBy: { createdAt: 'asc' },
-    });
+  async findUserOrganizations(userId: string): Promise<OrganizationRecord[]> {
+    const memberships = await (this.prisma8.orm.public.Member as any)
+      .where({ userId })
+      .include('organization')
+      .orderBy((m: any) => m.createdAt.asc())
+      .all();
 
-    return memberships.map((m) => m.organization);
+    return memberships.map((m: any) => m.organization);
   }
 
   /**
    * List all members of an organization.
    */
-  async findMembers(organizationId: string): Promise<Member[]> {
-    const members = (await this.prisma.member.findMany({
-      where: { organizationId },
-      // PERF: Replaced `include: { user: true }` with a nested `select` to avoid fetching the full `User` model,
-      // while preserving Prisma's automatic generation of parent Member scalar fields.
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'asc' },
-    })) as unknown as (Member & { user: User })[];
+  async findMembers(organizationId: string): Promise<MemberRecord[]> {
+    const members = (await (this.prisma8.orm.public.Member as any)
+      .where({ organizationId })
+      .include('user', (u: any) =>
+        u.select('id', 'name', 'email', 'image'),
+      )
+      .orderBy((m: any) => m.createdAt.asc())
+      .all()) as unknown as (MemberRecord & { user: User })[];
 
     const updatePromises = members.map(async (m) => {
       if (!m.email && m.user?.email) {
-        await this.prisma.member.update({
-          where: { id: m.id },
-          data: { email: m.user.email },
-        });
+        await this.prisma8.orm.public.Member
+          .where({ id: m.id })
+          .update({ email: m.user.email });
         m.email = m.user.email;
       }
     });
@@ -65,7 +58,7 @@ export class OrganizationsService {
 
     return members.map((m) => ({
       ...m,
-      email: m.email || m.user.email,
+      email: m.email || m.user?.email,
     }));
   }
 
@@ -75,16 +68,17 @@ export class OrganizationsService {
   async findMembership(
     organizationId: string,
     userId: string,
-  ): Promise<Member | null> {
-    return this.prisma.member.findFirst({
-      where: { organizationId, userId },
-    });
+  ): Promise<MemberRecord | null> {
+    return this.prisma8.orm.public.Member
+      .where({ organizationId, userId })
+      .first();
   }
 
   /**
    * Delete an organization by ID.
    */
-  async deleteOrganization(id: string): Promise<Organization> {
-    return this.prisma.organization.delete({ where: { id } });
+  async deleteOrganization(id: string): Promise<OrganizationRecord> {
+    return this.prisma8.orm.public.Organization.where({ id }).delete();
   }
 }
+

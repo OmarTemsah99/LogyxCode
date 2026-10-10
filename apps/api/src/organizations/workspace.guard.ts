@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 
 /**
  * WorkspaceGuard prevents cross-workspace data access.
@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma.service.js';
  */
 @Injectable()
 export class WorkspaceGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma8: Prisma8Service) {}
 
   /**
    * Determines if the current user can activate the route based on workspace membership.
@@ -44,9 +44,10 @@ export class WorkspaceGuard implements CanActivate {
       );
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: { organizationId: workspaceId, userId },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: workspaceId,
+      userId,
+    }).first();
 
     if (!member) {
       throw new ForbiddenException('You are not a member of this workspace');
@@ -79,3 +80,4 @@ export class WorkspaceGuard implements CanActivate {
     return null;
   }
 }
+

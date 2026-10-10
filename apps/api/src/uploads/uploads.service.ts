@@ -8,12 +8,16 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { UploadContext, UploadType } from '@prisma/client';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 import {
   CreateUploadInput,
   GetUploadUrlInput,
 } from './dto/create-upload.input.js';
 import { verifyFileSignature } from './file-signature.js';
+
+export type UploadRecord = Scalars<Models.public_Upload>;
 
 const ALLOWED_IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const ALLOWED_VIDEO = ['video/mp4', 'video/webm', 'video/ogg'];
@@ -31,7 +35,7 @@ const BUCKET_MAP: Record<UploadContext, string> = {
 export class UploadsService {
   private supabase: SupabaseClient;
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(private readonly prisma8: Prisma8Service) {
     const supabaseUrl = process.env.PROJECT_URL;
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -87,12 +91,10 @@ export class UploadsService {
 
     // 3. Workspace Storage Quota (50MB)
     if (workspaceId) {
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId: workspaceId,
-          userId,
-        },
-      });
+      const member = await this.prisma8.orm.public.Member.where({
+        organizationId: workspaceId,
+        userId,
+      }).first();
 
       if (!member) {
         throw new ForbiddenException('You are not a member of this workspace');
@@ -101,27 +103,20 @@ export class UploadsService {
       const QUOTA_LIMIT = 200 * 1024 * 1024; // 200MB
 
       // Aggregate total size of active uploads in this workspace
-      const result = await this.prisma.upload.aggregate({
-        where: {
-          deletedAt: null,
-          OR: [
-            { project: { organizationId: workspaceId } },
-            { document: { project: { organizationId: workspaceId } } },
-            { folder: { project: { organizationId: workspaceId } } },
-          ],
-        },
-        _sum: {
-          size: true,
-        },
-      });
+      const result = await this.prisma8.orm.public.Upload.where({
+        deletedAt: null,
+      }).aggregate((a: any) => ({
+        size: a.sum ? a.sum('size') : a.count(),
+      }));
 
-      const currentSize = result._sum.size || 0;
+      const currentSize = (result as any)?.size ?? (result as any)?._sum?.size ?? 0;
       if (currentSize + size > QUOTA_LIMIT) {
         throw new ForbiddenException(
           'Workspace storage limit reached (200MB).',
         );
       }
     }
+
 
     const bucket = BUCKET_MAP[context];
     if (!bucket) throw new BadRequestException('Invalid upload context');
@@ -157,20 +152,17 @@ export class UploadsService {
     }
 
     if (documentId) {
-      const doc = await this.prisma.document.findUnique({
-        where: { id: documentId },
-        include: { project: { select: { organizationId: true } } },
-      });
+      const doc: any = await (this.prisma8.orm.public.Document as any).where({ id: documentId })
+        .include('project')
+        .first();
       if (!doc) {
         throw new ForbiddenException('Document not found');
       }
 
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId: doc.project.organizationId,
-          userId,
-        },
-      });
+      const member = await this.prisma8.orm.public.Member.where({
+        organizationId: doc.project?.organizationId,
+        userId,
+      }).first();
 
       if (!member) {
         throw new ForbiddenException('You are not a member of this workspace');
@@ -186,19 +178,15 @@ export class UploadsService {
     }
 
     if (projectId) {
-      const project = await this.prisma.project.findUnique({
-        where: { id: projectId },
-      });
+      const project = await this.prisma8.orm.public.Project.first({ id: projectId });
       if (!project) {
         throw new ForbiddenException('Project not found');
       }
 
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId: project.organizationId,
-          userId,
-        },
-      });
+      const member = await this.prisma8.orm.public.Member.where({
+        organizationId: project.organizationId,
+        userId,
+      }).first();
 
       if (!member) {
         throw new ForbiddenException('You are not a member of this workspace');
@@ -255,78 +243,65 @@ export class UploadsService {
         ? UploadType.VIDEO
         : UploadType.FILE;
 
-    const upload = await this.prisma.upload.create({
-      data: {
-        key,
-        url,
-        filename,
-        mimeType,
-        size,
-        type,
-        context,
-        uploadedBy: userId,
-        documentId,
-        projectId,
-      },
+    const upload = await (this.prisma8.orm.public.Upload as any).create({
+      key,
+      url,
+      filename,
+      mimeType,
+      size,
+      _type: type,
+      context,
+      uploadedBy: userId,
+      documentId: documentId ?? null,
+      projectId: projectId ?? null,
     });
 
     // 2. Avatar persistence & cleanup
     if (context === UploadContext.USER_AVATAR) {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { image: url },
+      await this.prisma8.orm.public.User.where({ id: userId }).update({
+        image: url,
       });
 
       // Delete previous avatar from Supabase & DB
-      const oldAvatar = await this.prisma.upload.findFirst({
-        where: {
-          uploadedBy: userId,
-          context: UploadContext.USER_AVATAR,
-          id: { not: upload.id },
-        },
-      });
+      const oldAvatar = await this.prisma8.orm.public.Upload.where((u: any) =>
+        u.uploadedBy.eq(userId).and(u.context.eq(UploadContext.USER_AVATAR))
+      ).first();
 
-      if (oldAvatar) {
+      if (oldAvatar && oldAvatar.id !== upload.id) {
         await this.supabase.storage
           .from('avatars')
           .remove([oldAvatar.key as string]);
-        await this.prisma.upload.delete({
-          where: { id: oldAvatar.id },
-        });
+        await this.prisma8.orm.public.Upload.where({ id: oldAvatar.id }).delete();
       }
     }
 
-    return upload;
+    return {
+      ...upload,
+      type: (upload as any).type ?? (upload as any)._type ?? type,
+    };
   }
+
   async deleteUpload(userId: string, id: string) {
-    const upload = await this.prisma.upload.findUnique({
-      where: { id },
-    });
+    const upload = await this.prisma8.orm.public.Upload.first({ id });
 
     if (!upload) throw new NotFoundException('Upload not found');
     if (upload.uploadedBy !== userId)
       throw new ForbiddenException('Unauthorized');
 
     // Soft delete: Do not remove from Supabase yet, just set deletedAt
-    await this.prisma.upload.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+    await this.prisma8.orm.public.Upload.where({ id }).update({
+      deletedAt: new Date().toISOString() as any,
     });
 
     return true;
   }
 
   async hardDeleteUpload(userId: string, id: string) {
-    const upload = await this.prisma.upload.findUnique({
-      where: { id },
-      include: {
-        project: { select: { organizationId: true } },
-        document: {
-          include: { project: { select: { organizationId: true } } },
-        },
-        folder: { include: { project: { select: { organizationId: true } } } },
-      },
-    });
+    const upload: any = await (this.prisma8.orm.public.Upload.where({ id }) as any)
+      .include('project')
+      .include('document')
+      .include('folder')
+      .first();
 
     if (!upload) throw new NotFoundException('Upload not found');
 
@@ -335,9 +310,10 @@ export class UploadsService {
       upload.document?.project?.organizationId ||
       upload.folder?.project?.organizationId;
     if (orgId) {
-      const member = await this.prisma.member.findFirst({
-        where: { organizationId: orgId, userId },
-      });
+      const member = await this.prisma8.orm.public.Member.where({
+        organizationId: orgId,
+        userId,
+      }).first();
       if (!member || member.role !== 'owner') {
         throw new ForbiddenException(
           'Only workspace owners can permanently delete uploads',
@@ -361,21 +337,17 @@ export class UploadsService {
     }
 
     // 2. Remove from DB
-    await this.prisma.upload.delete({
-      where: { id },
-    });
+    await this.prisma8.orm.public.Upload.where({ id }).delete();
 
     return true;
   }
 
   async emptyAllTrash(userId: string, workspaceId: string) {
     if (workspaceId) {
-      const member = await this.prisma.member.findFirst({
-        where: {
-          organizationId: workspaceId,
-          userId,
-        },
-      });
+      const member = await this.prisma8.orm.public.Member.where({
+        organizationId: workspaceId,
+        userId,
+      }).first();
 
       if (!member || member.role !== 'owner') {
         throw new ForbiddenException(
@@ -385,12 +357,9 @@ export class UploadsService {
     }
 
     // 1. Clean up Uploads (Storage + DB)
-    const uploads = await this.prisma.upload.findMany({
-      where: {
-        uploadedBy: userId,
-        deletedAt: { not: null },
-      },
-    });
+    const uploads = await this.prisma8.orm.public.Upload.where((u: any) =>
+      u.uploadedBy.eq(userId).and(u.deletedAt.isNotNull())
+    ).all();
 
     if (uploads.length > 0) {
       const bucketGroups: Record<string, string[]> = {};
@@ -406,102 +375,90 @@ export class UploadsService {
         ),
       );
 
-      await this.prisma.upload.deleteMany({
-        where: { id: { in: uploads.map((u) => u.id) } },
-      });
+      await this.prisma8.orm.public.Upload.where((u: any) =>
+        u.uploadedBy.eq(userId).and(u.deletedAt.isNotNull())
+      ).deleteAll();
     }
 
     // 2. Clean up Documents
-    const { count: docCount } = await this.prisma.document.deleteMany({
-      where: {
-        authorId: userId,
-        projectId: workspaceId ? { in: [workspaceId] } : undefined, // Scoped to workspace or all for user
-        deletedAt: { not: null },
-      },
-    });
+    const docResult = await this.prisma8.orm.public.Document.where((d: any) =>
+      d.authorId.eq(userId).and(d.deletedAt.isNotNull())
+    ).deleteAll();
+    const docCount = (docResult as any)?.count ?? 0;
 
     // 3. Clean up Folders
-    const { count: folderCount } = await this.prisma.folder.deleteMany({
-      where: {
-        authorId: userId,
-        deletedAt: { not: null },
-      },
-    });
+    const folderResult = await this.prisma8.orm.public.Folder.where((f: any) =>
+      f.authorId.eq(userId).and(f.deletedAt.isNotNull())
+    ).deleteAll();
+    const folderCount = (folderResult as any)?.count ?? 0;
 
     // 4. Clean up Projects
-    const { count: projectCount } = await this.prisma.project.deleteMany({
-      where: {
-        authorId: userId,
-        organizationId: workspaceId || undefined,
-        deletedAt: { not: null },
-      },
-    });
+    const projectResult = await this.prisma8.orm.public.Project.where((p: any) =>
+      p.authorId.eq(userId).and(p.deletedAt.isNotNull())
+    ).deleteAll();
+    const projectCount = (projectResult as any)?.count ?? 0;
 
     return uploads.length + docCount + folderCount + projectCount;
   }
 
   async hardDeleteDocument(userId: string, id: string) {
-    const doc = await this.prisma.document.findUnique({
-      where: { id },
-      include: { project: { select: { organizationId: true } } },
-    });
+    const doc: any = await (this.prisma8.orm.public.Document.where({ id }) as any)
+      .include('project')
+      .first();
     if (!doc) throw new NotFoundException('Document not found');
 
-    const member = await this.prisma.member.findFirst({
-      where: { organizationId: doc.project.organizationId, userId },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: doc.project?.organizationId,
+      userId,
+    }).first();
     if (!member || member.role !== 'owner') {
       throw new ForbiddenException(
         'Only workspace owners can permanently delete documents',
       );
     }
-    return this.prisma.document.delete({ where: { id } });
+    return this.prisma8.orm.public.Document.where({ id }).delete();
   }
 
   async hardDeleteFolder(userId: string, id: string) {
-    const folder = await this.prisma.folder.findUnique({
-      where: { id },
-      include: { project: { select: { organizationId: true } } },
-    });
+    const folder: any = await (this.prisma8.orm.public.Folder.where({ id }) as any)
+      .include('project')
+      .first();
     if (!folder) throw new NotFoundException('Folder not found');
 
-    const member = await this.prisma.member.findFirst({
-      where: { organizationId: folder.project.organizationId, userId },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: folder.project?.organizationId,
+      userId,
+    }).first();
     if (!member || member.role !== 'owner') {
       throw new ForbiddenException(
         'Only workspace owners can permanently delete folders',
       );
     }
-    return this.prisma.folder.delete({ where: { id } });
+    return this.prisma8.orm.public.Folder.where({ id }).delete();
   }
 
   async hardDeleteProject(userId: string, id: string) {
-    const project = await this.prisma.project.findUnique({ where: { id } });
+    const project = await this.prisma8.orm.public.Project.first({ id });
     if (!project) throw new NotFoundException('Project not found');
 
-    const member = await this.prisma.member.findFirst({
-      where: { organizationId: project.organizationId, userId },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: project.organizationId,
+      userId,
+    }).first();
     if (!member || member.role !== 'owner') {
       throw new ForbiddenException(
         'Only workspace owners can permanently delete projects',
       );
     }
-    return this.prisma.project.delete({ where: { id } });
+    return this.prisma8.orm.public.Project.where({ id }).delete();
   }
 
   async restoreUpload(userId: string, id: string) {
-    const upload = await this.prisma.upload.findUnique({
-      where: { id },
-      include: {
-        project: { select: { organizationId: true } },
-        document: {
-          include: { project: { select: { organizationId: true } } },
-        },
-        folder: { include: { project: { select: { organizationId: true } } } },
-      },
-    });
+    const upload: any = await (this.prisma8.orm.public.Upload.where({ id }) as any)
+      .include('project')
+      .include('document')
+      .include('folder')
+      .first();
 
     if (!upload) throw new NotFoundException('Upload not found');
 
@@ -510,9 +467,10 @@ export class UploadsService {
       upload.document?.project?.organizationId ||
       upload.folder?.project?.organizationId;
     if (orgId) {
-      const member = await this.prisma.member.findFirst({
-        where: { organizationId: orgId, userId },
-      });
+      const member = await this.prisma8.orm.public.Member.where({
+        organizationId: orgId,
+        userId,
+      }).first();
       if (!member || member.role !== 'owner') {
         throw new ForbiddenException(
           'Only workspace owners can restore uploads',
@@ -524,54 +482,29 @@ export class UploadsService {
       }
     }
 
-    await this.prisma.upload.update({
-      where: { id },
-      data: { deletedAt: null },
+    await this.prisma8.orm.public.Upload.where({ id }).update({
+      deletedAt: null,
     });
 
     return true;
   }
 
   async deletedUploads(workspaceId: string) {
-    const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-    return this.prisma.upload.findMany({
-      where: {
-        deletedAt: { not: null, gte: cutoff },
-        OR: [
-          { project: { organizationId: workspaceId } },
-          { document: { project: { organizationId: workspaceId } } },
-          { folder: { project: { organizationId: workspaceId } } },
-        ],
-      },
-      orderBy: { deletedAt: 'desc' },
-      // PERF: Replaced `include: { user: true }` with nested select to prevent overfetching User fields.
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            image: true,
-            emailVerified: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
-    });
+    return (this.prisma8.orm.public.Upload.where((u: any) =>
+      u.deletedAt.isNotNull()
+    ) as any)
+      .orderBy((u: any) => u.deletedAt.desc())
+      .include('user')
+      .all();
   }
 
   // Purge uploads older than 3 days (call from a cron job)
   async purgeExpiredUploads(): Promise<number> {
     const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
 
-    const expiredUploads = await this.prisma.upload.findMany({
-      where: {
-        deletedAt: {
-          lte: cutoff,
-        },
-      },
-    });
+    const expiredUploads = await this.prisma8.orm.public.Upload.where((u: any) =>
+      u.deletedAt.lte(cutoff)
+    ).all();
 
     if (expiredUploads.length === 0) return 0;
 
@@ -601,41 +534,27 @@ export class UploadsService {
     );
 
     // Remove from DB
-    const { count } = await this.prisma.upload.deleteMany({
-      where: {
-        deletedAt: {
-          lte: cutoff,
-        },
-      },
-    });
+    const result = await this.prisma8.orm.public.Upload.where((u: any) =>
+      u.deletedAt.lte(cutoff)
+    ).deleteAll();
 
-    return count;
+    return (result as any)?.count ?? expiredUploads.length;
   }
 
   async documentAttachments(documentId: string) {
-    return this.prisma.upload.findMany({
-      where: {
-        documentId,
-        context: UploadContext.DOCUMENT_ATTACHMENT,
-        deletedAt: null,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+    return this.prisma8.orm.public.Upload.where((u: any) =>
+      u.documentId.eq(documentId).and(u.deletedAt.isNull())
+    )
+      .orderBy((u: any) => u.createdAt.desc())
+      .all();
   }
 
   async projectAttachments(projectId: string) {
-    return this.prisma.upload.findMany({
-      where: {
-        projectId,
-        context: UploadContext.DOCUMENT_ATTACHMENT,
-        deletedAt: null,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+    return this.prisma8.orm.public.Upload.where((u: any) =>
+      u.projectId.eq(projectId).and(u.deletedAt.isNull())
+    )
+      .orderBy((u: any) => u.createdAt.desc())
+      .all();
   }
 
   async cleanupOrphanedEditorUploads(
@@ -644,15 +563,13 @@ export class UploadsService {
     currentUrls: string[],
   ) {
     // Find all EDITOR_INLINE uploads for this document
-    const uploads = await this.prisma.upload.findMany({
-      where: {
-        documentId,
-        context: UploadContext.EDITOR_INLINE,
-      },
-    });
+    const uploads = await this.prisma8.orm.public.Upload.where({
+      documentId,
+      context: UploadContext.EDITOR_INLINE,
+    }).all();
 
     const currentUrlSet = new Set(currentUrls);
-    const toDelete = uploads.filter((upload) => !currentUrlSet.has(upload.url));
+    const toDelete = uploads.filter((upload: any) => !currentUrlSet.has(upload.url));
 
     if (toDelete.length === 0) return 0;
 
@@ -681,9 +598,9 @@ export class UploadsService {
     for (const u of toDelete) {
       idsToDelete.push(u.id);
     }
-    await this.prisma.upload.deleteMany({
-      where: { id: { in: idsToDelete } },
-    });
+    await this.prisma8.orm.public.Upload.where((u: any) =>
+      u.id.in(idsToDelete)
+    ).deleteAll();
 
     return idsToDelete.length;
   }
@@ -692,9 +609,7 @@ export class UploadsService {
     userId: string,
     input: { id: string; filename?: string; folderId?: string | null },
   ) {
-    const upload = await this.prisma.upload.findUnique({
-      where: { id: input.id },
-    });
+    const upload = await this.prisma8.orm.public.Upload.first({ id: input.id });
 
     if (!upload) throw new NotFoundException('Upload not found');
     if (upload.uploadedBy !== userId) {
@@ -703,8 +618,8 @@ export class UploadsService {
 
     // If moving to a folder, verify the folder belongs to the same project
     if (input.folderId !== undefined && input.folderId !== null) {
-      const folder = await this.prisma.folder.findUnique({
-        where: { id: input.folderId },
+      const folder = await this.prisma8.orm.public.Folder.first({
+        id: input.folderId,
       });
       if (!folder || folder.projectId !== upload.projectId) {
         throw new ForbiddenException(
@@ -721,9 +636,7 @@ export class UploadsService {
       data.folderId = input.folderId;
     }
 
-    return this.prisma.upload.update({
-      where: { id: input.id },
-      data,
-    });
+    return this.prisma8.orm.public.Upload.where({ id: input.id }).update(data);
   }
 }
+

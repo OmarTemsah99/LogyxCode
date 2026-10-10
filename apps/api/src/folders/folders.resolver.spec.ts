@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FoldersResolver } from './folders.resolver.js';
 import { FoldersService } from './folders.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
@@ -10,11 +10,12 @@ import {
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { CreateFolderInput } from './dto/create-folder.input.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('FoldersResolver', () => {
   let resolver: FoldersResolver;
   let service: FoldersService;
-  let prisma: PrismaService;
+  let mockPrisma8: any;
 
   const mockFoldersService = {
     createFolder: jest.fn(),
@@ -27,18 +28,17 @@ describe('FoldersResolver', () => {
     isFolderDescendant: jest.fn(),
   };
 
-  const mockPrisma = {
-    project: { findUnique: jest.fn() },
-    member: { findFirst: jest.fn() },
-    folder: { findUnique: jest.fn(), findFirst: jest.fn() },
-  };
-
   beforeEach(async () => {
+    mockPrisma8 = createPrisma8Mock();
+    mockPrisma8.orm.public.Folder.first.mockResolvedValue(null);
+    mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
+    mockPrisma8.orm.public.Project.first.mockResolvedValue(null);
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FoldersResolver,
         { provide: FoldersService, useValue: mockFoldersService },
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })
@@ -50,7 +50,6 @@ describe('FoldersResolver', () => {
 
     resolver = module.get<FoldersResolver>(FoldersResolver);
     service = module.get<FoldersService>(FoldersService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -63,11 +62,11 @@ describe('FoldersResolver', () => {
       const session = { user: { id: 'u1' } };
       const created = { id: 'f1', ...input, authorId: 'u1' };
 
-      (prisma.project.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({
         id: 'p1',
         organizationId: 'o1',
       });
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
       (service.createFolder as any).mockResolvedValue(created);
 
       const result = await resolver.createFolder(
@@ -75,11 +74,10 @@ describe('FoldersResolver', () => {
         session as UserSession,
       );
       expect(result).toEqual(created);
-      expect(prisma.project.findUnique).toHaveBeenCalledWith({
-        where: { id: 'p1' },
-      });
-      expect(prisma.member.findFirst).toHaveBeenCalledWith({
-        where: { organizationId: 'o1', userId: 'u1' },
+      expect(mockPrisma8.orm.public.Project.where).toHaveBeenCalledWith({ id: 'p1' });
+      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
+        organizationId: 'o1',
+        userId: 'u1',
       });
       expect(service.createFolder).toHaveBeenCalledWith({
         ...input,
@@ -91,7 +89,7 @@ describe('FoldersResolver', () => {
       const input = { name: 'Folder 1', projectId: 'p1' };
       const session = { user: { id: 'u1' } };
 
-      (prisma.project.findUnique as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Project.first.mockResolvedValue(null);
 
       await expect(
         resolver.createFolder(
@@ -105,11 +103,11 @@ describe('FoldersResolver', () => {
       const input = { name: 'Folder 1', projectId: 'p1' };
       const session = { user: { id: 'u1' } };
 
-      (prisma.project.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({
         id: 'p1',
         organizationId: 'o1',
       });
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
       await expect(
         resolver.createFolder(
@@ -124,11 +122,11 @@ describe('FoldersResolver', () => {
     it('should return folders if user is member of project workspace', async () => {
       const session = { user: { id: 'u1' } };
       const folders = [{ id: 'f1' }];
-      (prisma.project.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({
         id: 'p1',
         organizationId: 'o1',
       });
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
       (service.folders as any).mockResolvedValue(folders);
 
       const result = await resolver.findMyFolders('p1', session as UserSession);
@@ -140,18 +138,18 @@ describe('FoldersResolver', () => {
     });
 
     it('should throw an error if project is not found', async () => {
-      (prisma.project.findUnique as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Project.first.mockResolvedValue(null);
       await expect(
         resolver.findMyFolders('p1', { user: { id: 'u1' } } as UserSession),
       ).rejects.toThrow('Project not found');
     });
 
     it('should throw an error if user is not a member', async () => {
-      (prisma.project.findUnique as any).mockResolvedValue({
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({
         id: 'p1',
         organizationId: 'o1',
       });
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
       await expect(
         resolver.findMyFolders('p1', { user: { id: 'u1' } } as UserSession),
       ).rejects.toThrow('Unauthorized access');
@@ -165,22 +163,23 @@ describe('FoldersResolver', () => {
         id: 'f1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
 
       const result = await resolver.findOne('f1', session as UserSession);
       expect(result).toEqual(folder);
-      expect(prisma.folder.findFirst).toHaveBeenCalledWith({
-        where: { id: 'f1', deletedAt: null },
-        include: { project: { select: { organizationId: true } } },
+      expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({
+        id: 'f1',
+        deletedAt: null,
       });
-      expect(prisma.member.findFirst).toHaveBeenCalledWith({
-        where: { organizationId: 'o1', userId: 'u1' },
+      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
+        organizationId: 'o1',
+        userId: 'u1',
       });
     });
 
     it('should throw an error if folder is not found', async () => {
-      (prisma.folder.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(null);
       await expect(
         resolver.findOne('f1', { user: { id: 'u1' } } as UserSession),
       ).rejects.toThrow('Folder not found');
@@ -191,8 +190,8 @@ describe('FoldersResolver', () => {
         id: 'f1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
       await expect(
         resolver.findOne('f1', { user: { id: 'u1' } } as UserSession),
@@ -208,8 +207,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -234,8 +233,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'admin',
       });
@@ -250,7 +249,7 @@ describe('FoldersResolver', () => {
     });
 
     it('should throw error if folder not found', async () => {
-      (prisma.folder.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(null);
       await expect(
         resolver.updateFolder({ id: 'f1', name: 'New' }, {
           user: { id: 'u1' },
@@ -265,8 +264,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
       await expect(
         resolver.updateFolder(
@@ -283,8 +282,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -306,8 +305,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -328,8 +327,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -351,8 +350,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -369,8 +368,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
       await expect(
         resolver.removeFolder('f1', session as UserSession),
@@ -384,8 +383,8 @@ describe('FoldersResolver', () => {
       const folder = { id: 'f1', project: { organizationId: 'o1' } };
       const member = { role: 'admin' };
 
-      (prisma.folder.findUnique as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue(member);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
 
       await expect(
         resolver.restoreFolder('f1', session as UserSession),
@@ -397,8 +396,8 @@ describe('FoldersResolver', () => {
       const folder = { id: 'f1', project: { organizationId: 'o1' } };
       const member = { role: 'owner' };
 
-      (prisma.folder.findUnique as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue(member);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
       (service.restoreFolder as any).mockResolvedValue({ id: 'f1' });
 
       const result = await resolver.restoreFolder('f1', session as UserSession);
@@ -410,8 +409,8 @@ describe('FoldersResolver', () => {
       const folder = { id: 'f1', project: { organizationId: 'o1' } };
       const member = { role: 'member' };
 
-      (prisma.folder.findUnique as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue(member);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
 
       await expect(
         resolver.restoreFolder('f1', session as UserSession),
@@ -419,7 +418,7 @@ describe('FoldersResolver', () => {
     });
 
     it('should throw error if folder not found', async () => {
-      (prisma.folder.findUnique as any).mockResolvedValue(null);
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(null);
       await expect(
         resolver.restoreFolder('f1', { user: { id: 'u1' } } as UserSession),
       ).rejects.toThrow('Folder not found');
@@ -434,8 +433,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -462,8 +461,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -480,8 +479,8 @@ describe('FoldersResolver', () => {
         authorId: 'u1',
         project: { organizationId: 'o1' },
       };
-      (prisma.folder.findFirst as any).mockResolvedValue(folder);
-      (prisma.member.findFirst as any).mockResolvedValue({
+      mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
         role: 'member',
       });
@@ -493,3 +492,4 @@ describe('FoldersResolver', () => {
     });
   });
 });
+

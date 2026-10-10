@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { SearchService } from './search.service.js';
 import { SearchResolver } from './search.resolver.js';
-import { PrismaModule } from '../prisma.module.js';
+import { Prisma8Module } from '../prisma8.module.js';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [Prisma8Module],
   providers: [SearchResolver, SearchService],
   exports: [SearchService],
 })
 export class SearchModule {}
+

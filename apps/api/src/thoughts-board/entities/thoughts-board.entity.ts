@@ -2,6 +2,8 @@ import { ObjectType, Field, ID, registerEnumType } from '@nestjs/graphql';
 import { GraphQLJSON } from 'graphql-type-json';
 import { BoardType } from '@prisma/client';
 
+export { BoardType };
+
 registerEnumType(BoardType, { name: 'BoardType' });
 
 @ObjectType()

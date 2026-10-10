@@ -9,14 +9,14 @@ import { UpdateUploadInput } from './dto/update-upload.input.js';
 import { UploadContext } from '@prisma/client';
 
 import { Throttle } from '@nestjs/throttler';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
 
 @Resolver(() => Upload)
 export class UploadsResolver {
   constructor(
     private readonly uploadsService: UploadsService,
-    private readonly prisma: PrismaService,
+    private readonly prisma8: Prisma8Service,
   ) {}
 
   @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -149,22 +149,19 @@ export class UploadsResolver {
     @Session() session: UserSession,
     @Args('documentId', { type: () => ID }) documentId: string,
   ) {
-    const doc = await this.prisma.document.findUnique({
-      where: { id: documentId },
-      // PERF: Replace `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every attachment check
-      select: { project: { select: { organizationId: true } } },
-    });
+    const doc: any = await (this.prisma8.orm.public.Document as any)
+      .where({ id: documentId })
+      .include('project')
+      .first();
 
     if (!doc) {
       throw new ForbiddenException('Document not found');
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: doc.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: doc.project?.organizationId,
+      userId: session.user.id,
+    }).first();
 
     if (!member) {
       throw new ForbiddenException('Unauthorized access to document');
@@ -178,20 +175,16 @@ export class UploadsResolver {
     @Session() session: UserSession,
     @Args('projectId', { type: () => ID }) projectId: string,
   ) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-    });
+    const project = await this.prisma8.orm.public.Project.first({ id: projectId });
 
     if (!project) {
       throw new ForbiddenException('Project not found');
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: project.organizationId,
+      userId: session.user.id,
+    }).first();
 
     if (!member) {
       throw new ForbiddenException('Unauthorized access to project');
@@ -199,3 +192,4 @@ export class UploadsResolver {
     return this.uploadsService.projectAttachments(projectId);
   }
 }
+

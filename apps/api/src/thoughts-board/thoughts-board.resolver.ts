@@ -17,7 +17,7 @@ import { ThoughtsBoard } from './entities/thoughts-board.entity.js';
 import { RedStringInput } from './dto/red-string.input.js';
 import { Fokera } from '../fokera/entities/fokera.entity.js';
 import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { pubSub } from '../documents/document-events.resolver.js';
 
@@ -27,7 +27,7 @@ export class ThoughtsBoardResolver {
   private bubblesLoader;
   constructor(
     private readonly thoughtsBoardService: ThoughtsBoardService,
-    private readonly prisma: PrismaService,
+    private readonly prisma8: Prisma8Service,
     private readonly dataloaderService: DataloaderService,
   ) {
     this.fokerasLoader = this.dataloaderService.createFokerasByBoardIdLoader();
@@ -37,9 +37,8 @@ export class ThoughtsBoardResolver {
   // ── Authorization Helpers ───────────────────────────────────────────────
 
   private async assertCanAccessProject(projectId: string, userId: string) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-      select: { organizationId: true },
+    const project = await this.prisma8.orm.public.Project.first({
+      id: projectId,
     });
 
     if (!project) {
@@ -48,12 +47,10 @@ export class ThoughtsBoardResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: userId,
-      },
-    });
+    const member = await this.prisma8.orm.public.Member.where({
+      organizationId: project.organizationId,
+      userId: userId,
+    }).first();
 
     if (!member) {
       throw new GraphQLError(

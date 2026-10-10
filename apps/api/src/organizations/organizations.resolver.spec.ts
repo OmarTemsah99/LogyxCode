@@ -9,7 +9,7 @@ import {
 import { WorkspaceGuard } from './workspace.guard.js';
 import { WorkspaceOwnerGuard } from './workspace-owner.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 
 describe('OrganizationsResolver', () => {
   let resolver: OrganizationsResolver;
@@ -28,7 +28,7 @@ describe('OrganizationsResolver', () => {
       providers: [
         OrganizationsResolver,
         { provide: OrganizationsService, useValue: mockOrganizationsService },
-        { provide: PrismaService, useValue: {} },
+        { provide: Prisma8Service, useValue: {} },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })

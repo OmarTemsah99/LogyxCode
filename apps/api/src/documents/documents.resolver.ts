@@ -12,7 +12,7 @@ import { UpdateDocumentInput } from './dto/update-document.input.js';
 import { RenameDocumentInput } from './dto/rename-document.input.js';
 import { ReorderDocumentInput } from './dto/reorder-document.input.js';
 import { UploadsService } from '../uploads/uploads.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { extractImageUrls } from '../lib/extract-image-urls.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
@@ -32,15 +32,14 @@ export class DocumentsResolver {
   constructor(
     private readonly documentsService: DocumentsService,
     private readonly uploadsService: UploadsService,
-    private readonly prisma: PrismaService,
+    private readonly prisma: Prisma8Service,
     private readonly presenceService: PresenceService,
   ) {}
 
   private async assertCanAccessProject(projectId: string, userId: string) {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-      select: { organizationId: true },
-    });
+    const project: any = await this.prisma.orm.public.Project.where({
+      id: projectId,
+    }).first();
 
     if (!project) {
       throw new GraphQLError('Project not found', {
@@ -48,12 +47,10 @@ export class DocumentsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: project.organizationId,
-        userId: userId,
-      },
-    });
+    const member = await this.prisma.orm.public.Member.where({
+      organizationId: project.organizationId,
+      userId: userId,
+    }).first();
 
     if (!member) {
       throw new GraphQLError(
@@ -251,16 +248,11 @@ export class DocumentsResolver {
   }
 
   private async assertCanAccessDocument(documentId: string, userId: string) {
-    const document = await this.prisma.document.findUnique({
-      where: { id: documentId },
-      // PERF: Replacing `include: { project: true }` with `select` to avoid fetching multi-megabyte `content` and `rawContent` fields on every document authorization check.
-      // Reduces payload size significantly.
-      select: {
-        id: true,
-        projectId: true,
-        project: { select: { organizationId: true } },
-      },
-    });
+    const document: any = await (this.prisma.orm.public.Document as any).where({
+      id: documentId,
+    })
+      .include('project')
+      .first();
 
     if (!document) {
       throw new GraphQLError('Document not found', {
@@ -268,12 +260,10 @@ export class DocumentsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: document.project.organizationId,
-        userId: userId,
-      },
-    });
+    const member = await this.prisma.orm.public.Member.where({
+      organizationId: document.project.organizationId,
+      userId: userId,
+    }).first();
 
     if (!member) {
       throw new GraphQLError(
@@ -302,12 +292,11 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const document = await this.prisma.document.findUnique({
-      where: { id },
-      select: {
-        project: { select: { organizationId: true } },
-      },
-    });
+    const document: any = await (this.prisma.orm.public.Document as any).where({
+      id,
+    })
+      .include('project')
+      .first();
 
     if (!document) {
       throw new GraphQLError('Document not found', {
@@ -315,12 +304,10 @@ export class DocumentsResolver {
       });
     }
 
-    const member = await this.prisma.member.findFirst({
-      where: {
-        organizationId: document.project.organizationId,
-        userId: session.user.id,
-      },
-    });
+    const member = await this.prisma.orm.public.Member.where({
+      organizationId: document.project.organizationId,
+      userId: session.user.id,
+    }).first();
 
     if (!member || member.role !== 'owner') {
       throw new GraphQLError(

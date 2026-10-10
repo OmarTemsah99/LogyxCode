@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma.service.js';
-import { Project, Prisma } from '@prisma/client';
+import { Prisma8Service } from '../prisma8.service.js';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+
+export type ProjectRecord = Scalars<Models.public_Project>;
 
 /**
  * ProjectsService handles core domain logic for projects, including
@@ -8,107 +11,97 @@ import { Project, Prisma } from '@prisma/client';
  */
 @Injectable()
 export class ProjectsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma8: Prisma8Service) {}
 
   /**
    * Fetches a single project by a unique input (e.g., id).
    * By default, it ignores soft-deleted projects.
    */
   async project(
-    projectWhereUniqueInput: Prisma.ProjectWhereUniqueInput,
+    projectWhereUniqueInput: { id?: string; [key: string]: any },
     includeDeleted: boolean = false,
-  ): Promise<Project | null> {
-    return this.prisma.project.findFirst({
-      where: {
-        ...projectWhereUniqueInput,
-        ...(includeDeleted ? {} : { deletedAt: null }),
-      },
-    });
+  ): Promise<ProjectRecord | null> {
+    let query: any = this.prisma8.orm.public.Project;
+    if (projectWhereUniqueInput.id) {
+      query = query.where((p: any) => p.id.eq(projectWhereUniqueInput.id!));
+    }
+    if (!includeDeleted) {
+      query = query.where((p: any) => p.deletedAt.isNull());
+    }
+    return query.first();
   }
 
   async projects(params: {
     skip?: number;
     take?: number;
-    cursor?: Prisma.ProjectWhereUniqueInput;
-    where?: Prisma.ProjectWhereInput;
-    orderBy?:
-      | Prisma.ProjectOrderByWithRelationInput
-      | Prisma.ProjectOrderByWithRelationInput[];
+    cursor?: { id?: string };
+    where?: { organizationId?: string; [key: string]: any };
+    orderBy?: any;
     includeDeleted?: boolean;
     userId?: string;
-  }): Promise<Project[]> {
-    const { skip, take, cursor, where, includeDeleted = false } = params;
+  }): Promise<ProjectRecord[]> {
+    const { skip, take, where, includeDeleted = false } = params;
 
-    const baseWhere = {
-      ...where,
-      ...(includeDeleted ? {} : { deletedAt: null }),
-    };
-
-    return this.prisma.project.findMany({
-      skip,
-      take,
-      cursor,
-      where: baseWhere,
-      orderBy: params.orderBy || { createdAt: 'desc' },
-    });
+    let query: any = this.prisma8.orm.public.Project;
+    if (where?.organizationId) {
+      query = query.where((p: any) => p.organizationId.eq(where.organizationId));
+    }
+    if (!includeDeleted) {
+      query = query.where((p: any) => p.deletedAt.isNull());
+    }
+    query = query.orderBy((p: any) => p.createdAt.desc());
+    if (skip !== undefined) {
+      query = query.offset(skip);
+    }
+    if (take !== undefined) {
+      query = query.limit(take);
+    }
+    return query.all();
   }
 
   async createProject(
-    data: Prisma.ProjectUncheckedCreateInput,
-  ): Promise<Project> {
-    return this.prisma.project.create({
-      data,
-    });
+    data: any,
+  ): Promise<ProjectRecord> {
+    return this.prisma8.orm.public.Project.create(data);
   }
 
   async updateProject(params: {
-    where: Prisma.ProjectWhereUniqueInput;
-    data: Prisma.ProjectUncheckedUpdateInput;
-  }): Promise<Project> {
+    where: { id: string };
+    data: any;
+  }): Promise<ProjectRecord> {
     const { data, where } = params;
-    return this.prisma.project.update({
-      data,
-      where,
-    });
+    return this.prisma8.orm.public.Project.where({ id: where.id }).update(data);
   }
 
   /**
    * Performs a soft-delete by setting the `deletedAt` timestamp.
    * Soft-deleted projects are hidden from main queries but can be restored.
    */
-  async deleteProject(where: Prisma.ProjectWhereUniqueInput): Promise<Project> {
-    return this.prisma.project.update({
-      where,
-      data: {
-        deletedAt: new Date(),
-      },
+  async deleteProject(where: { id: string }): Promise<ProjectRecord> {
+    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).update({
+      deletedAt: new Date(),
     });
   }
 
   // TODO: make it for admins only (before release)
   async restoreProject(
-    where: Prisma.ProjectWhereUniqueInput,
-  ): Promise<Project> {
-    return this.prisma.project.update({
-      where,
-      data: {
-        deletedAt: null,
-      },
+    where: { id: string },
+  ): Promise<ProjectRecord> {
+    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).update({
+      deletedAt: null,
     });
   }
 
   // Fetch soft-deleted projects (admin panel)
-  async deletedProjects(organizationId: string): Promise<Project[]> {
+  async deletedProjects(organizationId: string): Promise<ProjectRecord[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    return this.prisma.project.findMany({
-      where: {
-        organizationId,
-        deletedAt: { not: null, gte: cutoff },
-      },
-      orderBy: { deletedAt: 'desc' },
-      // PERF: Replaced `include: { author: true }` with nested select to prevent overfetching User fields.
-      include: { author: { select: { id: true, name: true, email: true, image: true, emailVerified: true, createdAt: true, updatedAt: true } } },
-    });
+    return ((this.prisma8.orm.public.Project
+      .where((p: any) => p.organizationId.eq(organizationId))
+      .where((p: any) => p.deletedAt.isNotNull())
+      .where((p: any) => p.deletedAt.gte(cutoff))
+      .orderBy((p: any) => p.deletedAt.desc())) as any)
+      .include('author')
+      .all();
   }
 
   // Purge documents older than 7 days (call from a cron job)
@@ -119,23 +112,21 @@ export class ProjectsService {
   async purgeExpiredProjects(): Promise<number> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    const { count } = await this.prisma.project.deleteMany({
-      where: {
-        deletedAt: {
-          lte: cutoff,
-        },
-      },
-    });
+    const result: any = await this.prisma8.orm.public.Project
+      .where((p: any) => p.deletedAt.lte(cutoff))
+      .deleteAll();
 
-    return count;
+    if (typeof result === 'number') return result;
+    if (result && typeof result.count === 'number') return result.count;
+    if (Array.isArray(result)) return result.length;
+    return 0;
   }
 
   async countDocuments(projectId: string): Promise<number> {
-    return this.prisma.document.count({
-      where: {
-        projectId,
-        deletedAt: null,
-      },
-    });
+    return this.prisma8.orm.public.Document
+      .where((d: any) => d.projectId.eq(projectId))
+      .where((d: any) => d.deletedAt.isNull())
+      .aggregate((a: any) => ({ count: a.count() }))
+      .then((r: any) => r?.count ?? 0);
   }
 }

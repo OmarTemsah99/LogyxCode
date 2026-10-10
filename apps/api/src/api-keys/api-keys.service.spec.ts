@@ -1,35 +1,26 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ApiKeysService } from './api-keys.service.js';
-import { PrismaService } from '../prisma.service.js';
+import { Prisma8Service } from '../prisma8.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrismaMock } from '../test-utils/prisma.mock.js';
+import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('ApiKeysService', () => {
   let service: ApiKeysService;
-  let prisma: PrismaService;
-  let mockPrisma: any;
+  let mockPrisma8: any;
 
   beforeEach(async () => {
     jest.clearAllMocks();
 
-    mockPrisma = createPrismaMock();
-    mockPrisma.apiKey = {
-      create: jest.fn(),
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-      findUnique: jest.fn(),
-      delete: jest.fn(),
-    };
+    mockPrisma8 = createPrisma8Mock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ApiKeysService,
-        { provide: PrismaService, useValue: mockPrisma },
+        { provide: Prisma8Service, useValue: mockPrisma8 },
       ],
     }).compile();
 
     service = module.get<ApiKeysService>(ApiKeysService);
-    prisma = module.get<PrismaService>(PrismaService);
   });
 
   it('should be defined', () => {
@@ -46,12 +37,12 @@ describe('ApiKeysService', () => {
         createdAt: new Date(),
         expiresAt: null,
       };
-      mockPrisma.apiKey.create.mockResolvedValue(mockResult);
+      mockPrisma8.orm.public.ApiKey.create.mockResolvedValue(mockResult);
 
       const result = await service.createApiKey('user1', 'Test Key');
       expect(result).toBeDefined();
       expect(result.key).toContain('lyx_live_');
-      expect(mockPrisma.apiKey.create).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ApiKey.create).toHaveBeenCalled();
     });
   });
 
@@ -61,42 +52,44 @@ describe('ApiKeysService', () => {
         { id: 'key1', name: 'Test Key 1' },
         { id: 'key2', name: 'Test Key 2' },
       ];
-      mockPrisma.apiKey.findMany.mockResolvedValue(mockResult);
+      mockPrisma8.orm.public.ApiKey.all.mockResolvedValue(mockResult);
 
       const result = await service.listApiKeys('user1');
       expect(result).toHaveLength(2);
-      expect(mockPrisma.apiKey.findMany).toHaveBeenCalledWith({
-        where: { userId: 'user1' },
-        orderBy: { createdAt: 'desc' },
+      expect(mockPrisma8.orm.public.ApiKey.where).toHaveBeenCalledWith({
+        userId: 'user1',
       });
+      expect(mockPrisma8.orm.public.ApiKey.all).toHaveBeenCalled();
     });
   });
 
   describe('revokeApiKey', () => {
     it('should delete the key if it exists and belongs to the user', async () => {
-      mockPrisma.apiKey.findFirst.mockResolvedValue({
+      mockPrisma8.orm.public.ApiKey.first.mockResolvedValue({
         id: 'key1',
         userId: 'user1',
       });
-      mockPrisma.apiKey.delete.mockResolvedValue({ id: 'key1' });
+      mockPrisma8.orm.public.ApiKey.delete.mockResolvedValue({ id: 'key1' });
 
       const result = await service.revokeApiKey('user1', 'key1');
       expect(result).toBe(true);
-      expect(mockPrisma.apiKey.findFirst).toHaveBeenCalledWith({
-        where: { id: 'key1', userId: 'user1' },
+      expect(mockPrisma8.orm.public.ApiKey.where).toHaveBeenCalledWith({
+        id: 'key1',
+        userId: 'user1',
       });
-      expect(mockPrisma.apiKey.delete).toHaveBeenCalledWith({
-        where: { id: 'key1' },
+      expect(mockPrisma8.orm.public.ApiKey.where).toHaveBeenCalledWith({
+        id: 'key1',
       });
+      expect(mockPrisma8.orm.public.ApiKey.delete).toHaveBeenCalled();
     });
 
     it('should throw an error if the key does not exist or user mismatch', async () => {
-      mockPrisma.apiKey.findFirst.mockResolvedValue(null);
+      mockPrisma8.orm.public.ApiKey.first.mockResolvedValue(null);
 
       await expect(service.revokeApiKey('user1', 'key1')).rejects.toThrow(
         'API Key not found',
       );
-      expect(mockPrisma.apiKey.delete).not.toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ApiKey.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -108,14 +101,18 @@ describe('ApiKeysService', () => {
         expiresAt: null,
         user: { id: 'user1', email: 'test@example.com' },
       };
-      mockPrisma.apiKey.findUnique.mockResolvedValue(mockResult);
+      mockPrisma8.orm.public.ApiKey.first.mockResolvedValue(mockResult);
 
       const result = await service.verifyApiKey('lyx_live_some-raw-key');
       expect(result).toEqual(mockResult);
+      expect(mockPrisma8.orm.public.ApiKey.where).toHaveBeenCalledWith({
+        keyHash: expect.any(String),
+      });
+      expect(mockPrisma8.orm.public.ApiKey.first).toHaveBeenCalled();
     });
 
     it('should return null if key does not exist', async () => {
-      mockPrisma.apiKey.findUnique.mockResolvedValue(null);
+      mockPrisma8.orm.public.ApiKey.first.mockResolvedValue(null);
 
       const result = await service.verifyApiKey('lyx_live_some-raw-key');
       expect(result).toBeNull();
@@ -129,7 +126,7 @@ describe('ApiKeysService', () => {
         expiresAt: pastDate,
         user: { id: 'user1', email: 'test@example.com' },
       };
-      mockPrisma.apiKey.findUnique.mockResolvedValue(mockResult);
+      mockPrisma8.orm.public.ApiKey.first.mockResolvedValue(mockResult);
 
       const result = await service.verifyApiKey('lyx_live_some-raw-key');
       expect(result).toBeNull();
