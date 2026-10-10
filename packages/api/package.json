@@ -34,9 +34,9 @@
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^22.10.7",
-    "eslint": "^9.39.2",
+    "eslint": "^9.39.4",
     "ts-loader": "^9.6.2",
     "ts-node": "^10.9.2",
-    "typescript": "5.5.4"
+    "typescript": "5.9.3"
   }
 }

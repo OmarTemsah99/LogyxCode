@@ -306,7 +306,7 @@ importers:
         version: 7.3.1
       ts-jest:
         specifier: ^29.4.14
-        version: 29.4.14(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.7))(esbuild@0.28.1)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.19.21)(ts-node@10.9.2(@types/node@22.19.21)(typescript@5.9.3)))(typescript@5.9.3)
+        version: 29.4.14(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.7))(esbuild@0.28.1)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.19.21))(typescript@5.9.3)
       ts-loader:
         specifier: ^9.6.2
         version: 9.6.2(typescript@5.9.3)(webpack@5.106.2(esbuild@0.28.1))
@@ -394,7 +394,7 @@ importers:
         version: 0.14.5(@apollo/client@4.3.3(graphql-ws@6.3.0(graphql@16.14.2)(ws@8.22.0))(graphql@16.14.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rxjs@7.8.2)(subscriptions-transport-ws@0.11.0(graphql@16.14.2)))(@types/react@19.3.0)(graphql@16.14.2)(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rxjs@7.8.2)
       '@better-auth/oauth-provider':
         specifier: 1.7.7
-        version: 1.7.7(7173a049bd7fcc1582fbeeaeea33ba13)
+        version: 1.7.7(d111405b10364f446bec2171f2b95588)
       '@blocknote/code-block':
         specifier: ^0.55.0
         version: 0.55.0(@blocknote/core@0.55.0(@types/hast@3.0.5)(y-prosemirror@1.3.7(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.31))(yjs@13.6.31))(y-protocols@1.0.7(yjs@13.6.31))(yjs@13.6.31))
@@ -418,7 +418,7 @@ importers:
         version: 3.2.2(react@19.3.0)
       '@hookform/resolvers':
         specifier: ^5.9.1
-        version: 5.9.1(@sinclair/typebox@0.27.10)(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.20.0))(ajv@8.20.0)(arktype@2.2.8)(class-transformer@0.5.1)(class-validator@0.15.1)(react-hook-form@7.89.0(@types/react@19.3.0)(react@19.3.0))(typanion@3.14.0)(valibot@1.5.0(typescript@5.8.2))(zod@4.6.5)
+        version: 5.9.1(@sinclair/typebox@0.27.10)(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.20.0))(ajv@8.20.0)(arktype@2.2.8)(class-transformer@0.5.1)(class-validator@0.15.1)(react-hook-form@7.89.0(@types/react@19.3.0)(react@19.3.0))(typanion@3.14.0)(valibot@1.5.0(typescript@5.9.3))(zod@4.6.5)
       '@radix-ui/react-avatar':
         specifier: ^1.2.7
         version: 1.2.7(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -451,7 +451,7 @@ importers:
         version: 2.0.1(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       better-auth:
         specifier: 1.7.7
-        version: 1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
+        version: 1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -536,7 +536,7 @@ importers:
     devDependencies:
       '@graphql-codegen/cli':
         specifier: ^6.3.1
-        version: 6.3.1(@parcel/watcher@2.6.0)(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.8.2)
+        version: 6.3.1(@parcel/watcher@2.6.0)(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.9.3)
       '@graphql-codegen/client-preset':
         specifier: ^5.3.0
         version: 5.3.0(graphql@16.14.2)
@@ -595,11 +595,11 @@ importers:
         specifier: ^9.39.4
         version: 9.39.4(jiti@2.7.0)
       graphql-codegen-typescript-validation-schema:
-        specifier: ^0.18.1
-        version: 0.18.1(graphql@16.14.2)(zod@4.6.5)
+        specifier: ^0.19.0
+        version: 0.19.0(graphql@16.14.2)(zod@4.6.5)
       graphql-config:
         specifier: ^5.1.8
-        version: 5.1.8(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.8.2)
+        version: 5.1.8(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.9.3)
       graphql-ws:
         specifier: ^6.3.0
         version: 6.3.0(graphql@16.14.2)(ws@8.22.0)
@@ -620,13 +620,13 @@ importers:
         version: 4.21.4
       ts-jest:
         specifier: ^29.4.14
-        version: 29.4.14(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.7))(esbuild@0.28.1)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.19.21))(typescript@5.8.2)
+        version: 29.4.14(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.7))(esbuild@0.28.1)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.19.21))(typescript@5.9.3)
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
       typescript:
-        specifier: 5.8.2
-        version: 5.8.2
+        specifier: 5.9.3
+        version: 5.9.3
 
   packages/api:
     dependencies:
@@ -644,17 +644,17 @@ importers:
         specifier: ^22.10.7
         version: 22.19.19
       eslint:
-        specifier: ^9.39.2
+        specifier: ^9.39.4
         version: 9.39.4(jiti@2.7.0)
       ts-loader:
         specifier: ^9.6.2
-        version: 9.6.2(typescript@5.5.4)(webpack@5.106.2)
+        version: 9.6.2(typescript@5.9.3)(webpack@5.106.2)
       ts-node:
         specifier: ^10.9.2
-        version: 10.9.2(@types/node@22.19.19)(typescript@5.5.4)
+        version: 10.9.2(@types/node@22.19.19)(typescript@5.9.3)
       typescript:
-        specifier: 5.5.4
-        version: 5.5.4
+        specifier: 5.9.3
+        version: 5.9.3
 
   packages/eslint-config:
     devDependencies:
@@ -720,8 +720,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       typescript:
-        specifier: 5.5.4
-        version: 5.5.4
+        specifier: 5.9.3
+        version: 5.9.3
 
   packages/typescript-config: {}
 
@@ -1962,12 +1962,6 @@ packages:
 
   '@graphql-codegen/plugin-helpers@6.3.0':
     resolution: {integrity: sha512-Auc+/B7okDx9+pVgLVliZtZLYh6iltWXlnzzM+bRE+zh1T4r3hKbnr8xAmtT937ArfSgk5GHcQHr8LfPYnrRBg==}
-    engines: {node: '>=16'}
-    peerDependencies:
-      graphql: ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0
-
-  '@graphql-codegen/schema-ast@5.0.0':
-    resolution: {integrity: sha512-jn7Q3PKQc0FxXjbpo9trxzlz/GSFQWxL042l0iC8iSbM/Ar+M7uyBwMtXPsev/3Razk+osQyreghIz0d2+6F7Q==}
     engines: {node: '>=16'}
     peerDependencies:
       graphql: ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0
@@ -7162,8 +7156,8 @@ packages:
   graphmatch@1.1.1:
     resolution: {integrity: sha512-5ykVn/EXM1hF0XCaWh05VbYvEiOL2lY1kBxZtaYsyvjp7cmWOU1XsAdfQBwClraEofXDT197lFbXOEVMHpvQOg==}
 
-  graphql-codegen-typescript-validation-schema@0.18.1:
-    resolution: {integrity: sha512-c6e1Bm3NjUgCaDVQgOpa2mVzmqPjd1FHrmt0jgtQtctnU2mrIYn7TkLVA9qWBwduk2Vz8vqx0uUxStGCpAmEPw==}
+  graphql-codegen-typescript-validation-schema@0.19.0:
+    resolution: {integrity: sha512-tBlCoXWbe+74Codc8Ig1mDMa4MWlxmBKbeyE/DdimmcTXmtXL/nc9rKR5bZxUwg6i1lGLuf/CyO6XDTrGre0sg==}
     peerDependencies:
       graphql: ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0
       zod: ^3.25.0 || ^4.0.0
@@ -10015,9 +10009,6 @@ packages:
     resolution: {integrity: sha512-NoZ4roiN7LnbKn9QqE1amc9DJfzvZXxF4xDavcOWt1BPkdx+m+0gJuPM+S0vCe7zTJMYUP0R8pO2XMr+Y8oLIg==}
     engines: {node: '>=6'}
 
-  tslib@2.6.3:
-    resolution: {integrity: sha512-xNvxJEOUiWPGhUuUdQgAJPKOOJfGnIyKySOc09XkKsgdUV/3E2zvwZYdejjmRgPCgcym1juLH3226yA7sEFJKQ==}
-
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
 
@@ -10085,16 +10076,6 @@ packages:
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
-
-  typescript@5.5.4:
-    resolution: {integrity: sha512-Mtq29sKDAEYP7aljRgtPOpTvOfbwRWlS6dPRzwjdE+C0R4brX/GUyhHSecbHMFLNBLcJIPt9nl9yG5TZ1weH+Q==}
-    engines: {node: '>=14.17'}
-    hasBin: true
-
-  typescript@5.8.2:
-    resolution: {integrity: sha512-aJn6wq13/afZp/jT9QZmwEjDqqvSGp1VT5GVg+f/t6/oVyrgXM6BY1h9BRh/O5p3PlUPAe+WuiEZOmb/49RqoQ==}
-    engines: {node: '>=14.17'}
-    hasBin: true
 
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
@@ -10716,28 +10697,6 @@ snapshots:
     optionalDependencies:
       rolldown: 1.2.5
       vite: 8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
-    transitivePeerDependencies:
-      - '@types/node'
-      - proxy-agent
-      - typescript
-    optional: true
-
-  '@alchemy.run/cloudflare-runtime@2.0.0-beta.78(@distilled.cloud/cloudflare@1.0.0-rc.12(effect@4.0.0-rc.115))(@types/node@22.19.21)(effect@4.0.0-rc.115)(rolldown@1.2.5)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
-    dependencies:
-      '@alchemy.run/node-utils': 2.0.0-beta.78
-      '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20260901.1)
-      '@distilled.cloud/cloudflare': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@puppeteer/browsers': 3.2.4(yauzl@3.4.0)
-      capnp-es: 0.0.16(typescript@5.8.2)
-      effect: 4.0.0-rc.115
-      magic-string: 0.30.21
-      sharp: 0.35.5(@types/node@22.19.21)
-      unenv: 2.0.0-rc.24
-      workerd: 1.20260901.1
-      yauzl: 3.4.0
-    optionalDependencies:
-      rolldown: 1.2.5
-      vite: 8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
     transitivePeerDependencies:
       - '@types/node'
       - proxy-agent
@@ -11507,22 +11466,22 @@ snapshots:
       jose: 6.2.12
       zod: 4.6.5
 
-  '@better-auth/oauth-provider@1.7.7(7173a049bd7fcc1582fbeeaeea33ba13)':
-    dependencies:
-      '@better-auth/core': 1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0)
-      '@better-auth/utils': 0.4.2
-      '@better-fetch/fetch': 1.3.2
-      better-auth: 1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
-      better-call: 1.4.0(zod@4.6.5)
-      jose: 6.2.12
-      zod: 4.6.5
-
   '@better-auth/oauth-provider@1.7.7(c5432163c3356013d3c95336830abe10)':
     dependencies:
       '@better-auth/core': 1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0)
       '@better-auth/utils': 0.4.2
       '@better-fetch/fetch': 1.3.2
       better-auth: 1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
+      better-call: 1.4.0(zod@4.6.5)
+      jose: 6.2.12
+      zod: 4.6.5
+
+  '@better-auth/oauth-provider@1.7.7(d111405b10364f446bec2171f2b95588)':
+    dependencies:
+      '@better-auth/core': 1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0)
+      '@better-auth/utils': 0.4.2
+      '@better-fetch/fetch': 1.3.2
+      better-auth: 1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
       better-call: 1.4.0(zod@4.6.5)
       jose: 6.2.12
       zod: 4.6.5
@@ -12135,7 +12094,7 @@ snapshots:
       graphql: 16.14.2
       tslib: 2.8.1
 
-  '@graphql-codegen/cli@6.3.1(@parcel/watcher@2.6.0)(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.8.2)':
+  '@graphql-codegen/cli@6.3.1(@parcel/watcher@2.6.0)(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.9.3)':
     dependencies:
       '@babel/generator': 7.29.7
       '@babel/template': 7.29.7
@@ -12156,11 +12115,11 @@ snapshots:
       '@inquirer/prompts': 7.10.1(@types/node@22.19.21)
       '@whatwg-node/fetch': 0.10.13
       chalk: 4.1.2
-      cosmiconfig: 9.0.2(typescript@5.8.2)
+      cosmiconfig: 9.0.2(typescript@5.9.3)
       debounce: 2.2.0
       detect-indent: 6.1.0
       graphql: 16.14.2
-      graphql-config: 5.1.8(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.8.2)
+      graphql-config: 5.1.8(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.9.3)
       is-glob: 4.0.3
       jiti: 2.7.0
       json-to-pretty-yaml: 1.2.2
@@ -12235,13 +12194,6 @@ snapshots:
       graphql: 16.14.2
       import-from: 4.0.0
       tslib: 2.8.1
-
-  '@graphql-codegen/schema-ast@5.0.0(graphql@16.14.2)':
-    dependencies:
-      '@graphql-codegen/plugin-helpers': 6.3.0(graphql@16.14.2)
-      '@graphql-tools/utils': 12.0.3(graphql@16.14.2)
-      graphql: 16.14.2
-      tslib: 2.6.3
 
   '@graphql-codegen/schema-ast@5.0.2(graphql@16.14.2)':
     dependencies:
@@ -12682,7 +12634,7 @@ snapshots:
     dependencies:
       hono: 4.13.13
 
-  '@hookform/resolvers@5.9.1(@sinclair/typebox@0.27.10)(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.20.0))(ajv@8.20.0)(arktype@2.2.8)(class-transformer@0.5.1)(class-validator@0.15.1)(react-hook-form@7.89.0(@types/react@19.3.0)(react@19.3.0))(typanion@3.14.0)(valibot@1.5.0(typescript@5.8.2))(zod@4.6.5)':
+  '@hookform/resolvers@5.9.1(@sinclair/typebox@0.27.10)(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.20.0))(ajv@8.20.0)(arktype@2.2.8)(class-transformer@0.5.1)(class-validator@0.15.1)(react-hook-form@7.89.0(@types/react@19.3.0)(react@19.3.0))(typanion@3.14.0)(valibot@1.5.0(typescript@5.9.3))(zod@4.6.5)':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.89.0(@types/react@19.3.0)(react@19.3.0)
@@ -12695,7 +12647,7 @@ snapshots:
       class-transformer: 0.5.1
       class-validator: 0.15.1
       typanion: 3.14.0
-      valibot: 1.5.0(typescript@5.8.2)
+      valibot: 1.5.0(typescript@5.9.3)
       zod: 4.6.5
 
   '@humanfs/core@0.19.2':
@@ -13831,39 +13783,6 @@ snapshots:
       - ws
     optional: true
 
-  '@prisma/composer-cli@0.29.1(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)':
-    dependencies:
-      '@prisma/cli-engine': 0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5)
-      '@prisma/composer': 0.29.1(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
-      alchemy: 2.0.0-beta.78(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
-      cross-spawn: 7.0.6
-      effect: 4.0.0-rc.115
-      esbuild: 0.28.1
-    transitivePeerDependencies:
-      - '@alchemy.run/frontend-frameworks'
-      - '@aws/durable-execution-sdk-js'
-      - '@effect/platform-bun'
-      - '@effect/platform-node'
-      - '@effect/sql-mysql2'
-      - '@effect/sql-pg'
-      - '@types/node'
-      - '@types/react'
-      - '@vercel/nft'
-      - bufferutil
-      - drizzle-kit
-      - drizzle-orm
-      - mongodb
-      - mysql2
-      - pg
-      - proxy-agent
-      - react-devtools-core
-      - typescript
-      - utf-8-validate
-      - vite
-      - vitest
-      - ws
-    optional: true
-
   '@prisma/composer-cli@0.29.1(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)':
     dependencies:
       '@prisma/cli-engine': 0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5)
@@ -13896,15 +13815,11 @@ snapshots:
       - vitest
       - ws
 
-  '@prisma/composer@0.29.1(@types/node@22.19.19)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.19))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.19)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))':
+  '@prisma/composer-cli@0.29.1(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)':
     dependencies:
-      '@effect/sql-d1': 4.0.0-rc.115(effect@4.0.0-rc.115)
-      '@effect/sql-sqlite-do': 4.0.0-rc.115(effect@4.0.0-rc.115)
-      '@effect/vitest': 4.0.0-rc.115(effect@4.0.0-rc.115)(vitest@5.0.3(@types/node@22.19.19)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
-      '@prisma/management-api-sdk': 1.80.0
-      '@standard-schema/spec': 1.1.0
-      alchemy: 2.0.0-beta.78(@types/node@22.19.19)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.19))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.19)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
-      arktype: 2.2.8
+      '@prisma/cli-engine': 0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5)
+      '@prisma/composer': 0.29.1(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
+      alchemy: 2.0.0-beta.78(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
       cross-spawn: 7.0.6
       effect: 4.0.0-rc.115
       esbuild: 0.28.1
@@ -13933,14 +13848,14 @@ snapshots:
       - ws
     optional: true
 
-  '@prisma/composer@0.29.1(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)':
+  '@prisma/composer@0.29.1(@types/node@22.19.19)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.19))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.19)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))':
     dependencies:
       '@effect/sql-d1': 4.0.0-rc.115(effect@4.0.0-rc.115)
       '@effect/sql-sqlite-do': 4.0.0-rc.115(effect@4.0.0-rc.115)
-      '@effect/vitest': 4.0.0-rc.115(effect@4.0.0-rc.115)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
+      '@effect/vitest': 4.0.0-rc.115(effect@4.0.0-rc.115)(vitest@5.0.3(@types/node@22.19.19)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
       '@prisma/management-api-sdk': 1.80.0
       '@standard-schema/spec': 1.1.0
-      alchemy: 2.0.0-beta.78(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
+      alchemy: 2.0.0-beta.78(@types/node@22.19.19)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.19))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.19)(jsdom@29.1.1(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
       arktype: 2.2.8
       cross-spawn: 7.0.6
       effect: 4.0.0-rc.115
@@ -14006,6 +13921,43 @@ snapshots:
       - vitest
       - ws
 
+  '@prisma/composer@0.29.1(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)':
+    dependencies:
+      '@effect/sql-d1': 4.0.0-rc.115(effect@4.0.0-rc.115)
+      '@effect/sql-sqlite-do': 4.0.0-rc.115(effect@4.0.0-rc.115)
+      '@effect/vitest': 4.0.0-rc.115(effect@4.0.0-rc.115)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
+      '@prisma/management-api-sdk': 1.80.0
+      '@standard-schema/spec': 1.1.0
+      alchemy: 2.0.0-beta.78(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
+      arktype: 2.2.8
+      cross-spawn: 7.0.6
+      effect: 4.0.0-rc.115
+      esbuild: 0.28.1
+    transitivePeerDependencies:
+      - '@alchemy.run/frontend-frameworks'
+      - '@aws/durable-execution-sdk-js'
+      - '@effect/platform-bun'
+      - '@effect/platform-node'
+      - '@effect/sql-mysql2'
+      - '@effect/sql-pg'
+      - '@types/node'
+      - '@types/react'
+      - '@vercel/nft'
+      - bufferutil
+      - drizzle-kit
+      - drizzle-orm
+      - mongodb
+      - mysql2
+      - pg
+      - proxy-agent
+      - react-devtools-core
+      - typescript
+      - utf-8-validate
+      - vite
+      - vitest
+      - ws
+    optional: true
+
   '@prisma/compute-sdk@0.43.0(@prisma/management-api-sdk@1.80.0)':
     dependencies:
       '@prisma/management-api-sdk': 1.80.0
@@ -14029,29 +13981,6 @@ snapshots:
       - utf-8-validate
 
   '@prisma/debug@7.2.0': {}
-
-  '@prisma/dev@0.20.0(typescript@5.8.2)':
-    dependencies:
-      '@electric-sql/pglite': 0.3.15
-      '@electric-sql/pglite-socket': 0.0.20(@electric-sql/pglite@0.3.15)
-      '@electric-sql/pglite-tools': 0.2.20(@electric-sql/pglite@0.3.15)
-      '@hono/node-server': 1.19.17(hono@4.13.13)
-      '@mrleebo/prisma-ast': 0.13.1
-      '@prisma/get-platform': 7.2.0
-      '@prisma/query-plan-executor': 7.2.0
-      foreground-child: 3.3.1
-      get-port-please: 3.2.0
-      hono: 4.13.13
-      http-status-codes: 2.3.0
-      pathe: 2.0.3
-      proper-lockfile: 4.1.2
-      remeda: 2.33.4
-      std-env: 3.10.0
-      valibot: 1.5.0(typescript@5.8.2)
-      zeptomatch: 2.1.0
-    transitivePeerDependencies:
-      - typescript
-    optional: true
 
   '@prisma/dev@0.20.0(typescript@5.9.3)':
     dependencies:
@@ -14100,17 +14029,6 @@ snapshots:
       - magicast
       - typanion
       - vite
-
-  '@prisma/orm-framework@8.0.0-rc.17(typescript@5.8.2)':
-    dependencies:
-      '@standard-schema/spec': 1.1.0
-      arktype: 2.2.8
-      pathe: 2.0.3
-      tinyglobby: 0.2.17
-      uniku: 0.5.0
-    optionalDependencies:
-      typescript: 5.8.2
-    optional: true
 
   '@prisma/orm-framework@8.0.0-rc.17(typescript@5.9.3)':
     dependencies:
@@ -14166,36 +14084,6 @@ snapshots:
       - pg-native
       - typanion
       - vite
-
-  '@prisma/orm-toolchain@8.0.0-rc.17(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(magicast@0.5.5)(typanion@3.14.0)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
-    dependencies:
-      '@prisma/cli-engine': 0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5)
-      '@prisma/orm-framework': 8.0.0-rc.17(typescript@5.8.2)
-      '@vercel/detect-agent': 1.2.5
-      arktype: 2.2.8
-      c12: 3.3.4(magicast@0.5.5)
-      ci-info: 4.4.0
-      clipanion: 4.0.0-rc.4(typanion@3.14.0)
-      closest-match: 1.3.3
-      colorette: 2.0.20
-      esbuild: 0.28.1
-      jsonc-parser: 3.3.1
-      package-manager-detector: 1.9.0
-      pathe: 2.0.3
-      prettier: 3.9.10
-      string-width: 8.3.0
-      strip-ansi: 7.2.0
-      tinyglobby: 0.2.17
-      vscode-languageserver: 10.1.0
-      vscode-languageserver-textdocument: 1.0.12
-      wrap-ansi: 10.0.2
-    optionalDependencies:
-      typescript: 5.8.2
-      vite: 8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
-    transitivePeerDependencies:
-      - magicast
-      - typanion
-    optional: true
 
   '@prisma/orm-toolchain@8.0.0-rc.17(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(magicast@0.5.5)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.19)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
@@ -16410,60 +16298,6 @@ snapshots:
       - vitest
     optional: true
 
-  alchemy@2.0.0-beta.78(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0):
-    dependencies:
-      '@alchemy.run/cloudflare-runtime': 2.0.0-beta.78(@distilled.cloud/cloudflare@1.0.0-rc.12(effect@4.0.0-rc.115))(@types/node@22.19.21)(effect@4.0.0-rc.115)(rolldown@1.2.5)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
-      '@alchemy.run/floci': 2.0.0-beta.78(effect@4.0.0-rc.115)
-      '@alchemy.run/node-utils': 2.0.0-beta.78
-      '@alchemy.run/sigil': 0.0.0-alpha.11(@types/react@19.3.0)
-      '@aws-sdk/credential-providers': 3.1148.0
-      '@distilled.cloud/aws': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/axiom': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/cloudflare': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/core': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/fly-io': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/hetzner': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/neon': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/planetscale': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/prisma': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/railway': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@distilled.cloud/stripe': 1.0.0-rc.12(effect@4.0.0-rc.115)
-      '@effect/sql-d1': 4.0.2(effect@4.0.0-rc.115)
-      '@effect/sql-sqlite-do': 4.0.2(effect@4.0.0-rc.115)
-      '@effect/vitest': 4.0.2(effect@4.0.0-rc.115)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
-      '@libsql/client': 0.17.4
-      '@octokit/rest': 22.0.1
-      '@octokit/webhooks': 14.2.0
-      '@prisma/dev': 0.20.0(typescript@5.8.2)
-      '@types/aws-lambda': 8.10.164
-      aws4fetch: 1.0.20
-      capnweb: 0.12.0
-      effect: 4.0.0-rc.115
-      fflate: 0.8.3
-      libsodium-wrappers: 0.8.4
-      pathe: 2.0.3
-      picomatch: 4.0.7
-      rolldown: 1.2.5
-      tinyglobby: 0.2.17
-      undici: 7.30.0
-      yaml: 2.9.0
-    optionalDependencies:
-      '@vercel/nft': 1.11.0
-      mysql2: 3.24.5(@types/node@22.19.21)
-      pg: 8.23.1
-      vite: 8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
-      ws: 8.22.0
-    transitivePeerDependencies:
-      - '@types/node'
-      - '@types/react'
-      - bufferutil
-      - proxy-agent
-      - react-devtools-core
-      - typescript
-      - utf-8-validate
-      - vitest
-    optional: true
-
   alchemy@2.0.0-beta.78(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0):
     dependencies:
       '@alchemy.run/cloudflare-runtime': 2.0.0-beta.78(@distilled.cloud/cloudflare@1.0.0-rc.12(effect@4.0.0-rc.115))(@types/node@22.19.21)(effect@4.0.0-rc.115)(rolldown@1.2.5)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -16516,6 +16350,60 @@ snapshots:
       - typescript
       - utf-8-validate
       - vitest
+
+  alchemy@2.0.0-beta.78(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(effect@4.0.0-rc.115)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0):
+    dependencies:
+      '@alchemy.run/cloudflare-runtime': 2.0.0-beta.78(@distilled.cloud/cloudflare@1.0.0-rc.12(effect@4.0.0-rc.115))(@types/node@22.19.21)(effect@4.0.0-rc.115)(rolldown@1.2.5)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@alchemy.run/floci': 2.0.0-beta.78(effect@4.0.0-rc.115)
+      '@alchemy.run/node-utils': 2.0.0-beta.78
+      '@alchemy.run/sigil': 0.0.0-alpha.11(@types/react@19.3.0)
+      '@aws-sdk/credential-providers': 3.1148.0
+      '@distilled.cloud/aws': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/axiom': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/cloudflare': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/core': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/fly-io': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/hetzner': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/neon': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/planetscale': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/prisma': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/railway': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@distilled.cloud/stripe': 1.0.0-rc.12(effect@4.0.0-rc.115)
+      '@effect/sql-d1': 4.0.2(effect@4.0.0-rc.115)
+      '@effect/sql-sqlite-do': 4.0.2(effect@4.0.0-rc.115)
+      '@effect/vitest': 4.0.2(effect@4.0.0-rc.115)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))
+      '@libsql/client': 0.17.4
+      '@octokit/rest': 22.0.1
+      '@octokit/webhooks': 14.2.0
+      '@prisma/dev': 0.20.0(typescript@5.9.3)
+      '@types/aws-lambda': 8.10.164
+      aws4fetch: 1.0.20
+      capnweb: 0.12.0
+      effect: 4.0.0-rc.115
+      fflate: 0.8.3
+      libsodium-wrappers: 0.8.4
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      rolldown: 1.2.5
+      tinyglobby: 0.2.17
+      undici: 7.30.0
+      yaml: 2.9.0
+    optionalDependencies:
+      '@vercel/nft': 1.11.0
+      mysql2: 3.24.5(@types/node@22.19.21)
+      pg: 8.23.1
+      vite: 8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      ws: 8.22.0
+    transitivePeerDependencies:
+      - '@types/node'
+      - '@types/react'
+      - bufferutil
+      - proxy-agent
+      - react-devtools-core
+      - typescript
+      - utf-8-validate
+      - vitest
+    optional: true
 
   ansi-colors@4.1.3: {}
 
@@ -16796,35 +16684,6 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  better-auth@1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))):
-    dependencies:
-      '@better-auth/core': 1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0)
-      '@better-auth/drizzle-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)
-      '@better-auth/kysely-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)(kysely@0.29.2)
-      '@better-auth/memory-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)
-      '@better-auth/mongo-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)
-      '@better-auth/telemetry': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)
-      '@better-auth/utils': 0.4.2
-      '@better-fetch/fetch': 1.3.2
-      '@noble/ciphers': 2.2.0
-      '@noble/hashes': 2.2.0
-      better-call: 1.4.0(zod@4.6.5)
-      defu: 6.1.7
-      jose: 6.2.12
-      kysely: 0.29.2
-      nanostores: 1.3.0
-      zod: 4.6.5
-    optionalDependencies:
-      mysql2: 3.24.5(@types/node@22.19.21)
-      next: 16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      pg: 8.23.1
-      prisma: 8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
-      react: 19.3.0
-      react-dom: 19.3.0(react@19.3.0)
-      vitest: 5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-
   better-auth@1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))):
     dependencies:
       '@better-auth/core': 1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0)
@@ -16851,6 +16710,35 @@ snapshots:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
       vitest: 5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+
+  better-auth@1.7.7(mysql2@3.24.5(@types/node@22.19.21))(next@16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))):
+    dependencies:
+      '@better-auth/core': 1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0)
+      '@better-auth/drizzle-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)
+      '@better-auth/kysely-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)(kysely@0.29.2)
+      '@better-auth/memory-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)
+      '@better-auth/mongo-adapter': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)
+      '@better-auth/telemetry': 1.7.7(@better-auth/core@1.7.7(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-call@1.4.0(zod@4.6.5))(jose@6.2.12)(kysely@0.29.2)(nanostores@1.3.0))(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)
+      '@better-auth/utils': 0.4.2
+      '@better-fetch/fetch': 1.3.2
+      '@noble/ciphers': 2.2.0
+      '@noble/hashes': 2.2.0
+      better-call: 1.4.0(zod@4.6.5)
+      defu: 6.1.7
+      jose: 6.2.12
+      kysely: 0.29.2
+      nanostores: 1.3.0
+      zod: 4.6.5
+    optionalDependencies:
+      mysql2: 3.24.5(@types/node@22.19.21)
+      next: 16.4.0(@babel/core@7.29.7)(@types/node@22.19.21)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      pg: 8.23.1
+      prisma: 8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
+      vitest: 5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
@@ -16990,11 +16878,6 @@ snapshots:
       no-case: 3.0.4
       tslib: 2.8.1
       upper-case-first: 2.0.2
-
-  capnp-es@0.0.16(typescript@5.8.2):
-    optionalDependencies:
-      typescript: 5.8.2
-    optional: true
 
   capnp-es@0.0.16(typescript@5.9.3):
     optionalDependencies:
@@ -17246,15 +17129,6 @@ snapshots:
       object-assign: 4.1.1
       vary: 1.1.2
 
-  cosmiconfig@8.3.6(typescript@5.8.2):
-    dependencies:
-      import-fresh: 3.3.1
-      js-yaml: 4.3.2
-      parse-json: 5.2.0
-      path-type: 4.0.0
-    optionalDependencies:
-      typescript: 5.8.2
-
   cosmiconfig@8.3.6(typescript@5.9.3):
     dependencies:
       import-fresh: 3.3.1
@@ -17263,16 +17137,15 @@ snapshots:
       path-type: 4.0.0
     optionalDependencies:
       typescript: 5.9.3
-    optional: true
 
-  cosmiconfig@9.0.2(typescript@5.8.2):
+  cosmiconfig@9.0.2(typescript@5.9.3):
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
       js-yaml: 4.3.2
       parse-json: 5.2.0
     optionalDependencies:
-      typescript: 5.8.2
+      typescript: 5.9.3
 
   create-jest@29.7.0(@types/node@22.19.21)(ts-node@10.9.2(@types/node@22.19.21)(typescript@5.9.3)):
     dependencies:
@@ -18383,17 +18256,17 @@ snapshots:
 
   graphmatch@1.1.1: {}
 
-  graphql-codegen-typescript-validation-schema@0.18.1(graphql@16.14.2)(zod@4.6.5):
+  graphql-codegen-typescript-validation-schema@0.19.0(graphql@16.14.2)(zod@4.6.5):
     dependencies:
       '@graphql-codegen/plugin-helpers': 6.3.0(graphql@16.14.2)
-      '@graphql-codegen/schema-ast': 5.0.0(graphql@16.14.2)
+      '@graphql-codegen/schema-ast': 5.0.2(graphql@16.14.2)
       '@graphql-codegen/visitor-plugin-common': 6.3.0(graphql@16.14.2)
       '@graphql-tools/utils': 12.0.3(graphql@16.14.2)
       graphlib: 2.1.8
       graphql: 16.14.2
       zod: 4.6.5
 
-  graphql-config@5.1.8(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.8.2):
+  graphql-config@5.1.8(@types/node@22.19.21)(graphql@16.14.2)(typescript@5.9.3):
     dependencies:
       '@graphql-tools/graphql-file-loader': 8.1.22(graphql@16.14.2)
       '@graphql-tools/json-file-loader': 8.0.36(graphql@16.14.2)
@@ -18401,7 +18274,7 @@ snapshots:
       '@graphql-tools/merge': 9.2.6(graphql@16.14.2)
       '@graphql-tools/url-loader': 9.1.12(@types/node@22.19.21)(graphql@16.14.2)
       '@graphql-tools/utils': 12.0.3(graphql@16.14.2)
-      cosmiconfig: 8.3.6(typescript@5.8.2)
+      cosmiconfig: 8.3.6(typescript@5.9.3)
       graphql: 16.14.2
       jiti: 2.7.0
       minimatch: 10.2.6
@@ -20403,53 +20276,6 @@ snapshots:
       - ws
     optional: true
 
-  prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0):
-    dependencies:
-      '@manypkg/tools': 2.1.2
-      '@prisma/cli-engine': 0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5)
-      '@prisma/composer-cli': 0.29.1(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
-      '@prisma/compute-sdk': 0.43.0(@prisma/management-api-sdk@1.80.0)
-      '@prisma/management-api-sdk': 1.80.0
-      '@prisma/orm-toolchain': 8.0.0-rc.17(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(magicast@0.5.5)(typanion@3.14.0)(typescript@5.8.2)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
-      '@vercel/detect-agent': 1.2.5
-      better-result: 2.9.2
-      cross-spawn: 7.0.6
-      dotenv: 17.4.2
-      execa: 9.6.1
-      open: 11.0.0
-    transitivePeerDependencies:
-      - '@alchemy.run/frontend-frameworks'
-      - '@aws/durable-execution-sdk-js'
-      - '@effect/platform-bun'
-      - '@effect/platform-node'
-      - '@effect/sql-mysql2'
-      - '@effect/sql-pg'
-      - '@types/node'
-      - '@types/react'
-      - '@vercel/nft'
-      - bare-abort-controller
-      - bare-buffer
-      - bufferutil
-      - drizzle-kit
-      - drizzle-orm
-      - encoding
-      - magicast
-      - mongodb
-      - mysql2
-      - pg
-      - proxy-agent
-      - react-devtools-core
-      - react-native-b4a
-      - rollup
-      - supports-color
-      - typanion
-      - typescript
-      - utf-8-validate
-      - vite
-      - vitest
-      - ws
-    optional: true
-
   prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@26.1.0)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0):
     dependencies:
       '@manypkg/tools': 2.1.2
@@ -20495,6 +20321,53 @@ snapshots:
       - vite
       - vitest
       - ws
+
+  prisma@8.0.0-rc.22(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(magicast@0.5.5)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0):
+    dependencies:
+      '@manypkg/tools': 2.1.2
+      '@prisma/cli-engine': 0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5)
+      '@prisma/composer-cli': 0.29.1(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(@types/node@22.19.21)(@types/react@19.3.0)(@vercel/nft@1.11.0)(mysql2@3.24.5(@types/node@22.19.21))(pg@8.23.1)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.0.3(@types/node@22.19.21)(jsdom@29.0.2(@noble/hashes@2.2.0))(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.22.0)
+      '@prisma/compute-sdk': 0.43.0(@prisma/management-api-sdk@1.80.0)
+      '@prisma/management-api-sdk': 1.80.0
+      '@prisma/orm-toolchain': 8.0.0-rc.17(@prisma/cli-engine@0.7.0(@prisma/management-api-sdk@1.80.0)(magicast@0.5.5))(magicast@0.5.5)(typanion@3.14.0)(typescript@5.9.3)(vite@8.3.4(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@vercel/detect-agent': 1.2.5
+      better-result: 2.9.2
+      cross-spawn: 7.0.6
+      dotenv: 17.4.2
+      execa: 9.6.1
+      open: 11.0.0
+    transitivePeerDependencies:
+      - '@alchemy.run/frontend-frameworks'
+      - '@aws/durable-execution-sdk-js'
+      - '@effect/platform-bun'
+      - '@effect/platform-node'
+      - '@effect/sql-mysql2'
+      - '@effect/sql-pg'
+      - '@types/node'
+      - '@types/react'
+      - '@vercel/nft'
+      - bare-abort-controller
+      - bare-buffer
+      - bufferutil
+      - drizzle-kit
+      - drizzle-orm
+      - encoding
+      - magicast
+      - mongodb
+      - mysql2
+      - pg
+      - proxy-agent
+      - react-devtools-core
+      - react-native-b4a
+      - rollup
+      - supports-color
+      - typanion
+      - typescript
+      - utf-8-validate
+      - vite
+      - vitest
+      - ws
+    optional: true
 
   promise-limit@2.7.0: {}
 
@@ -20579,7 +20452,7 @@ snapshots:
   prosemirror-state@1.4.4:
     dependencies:
       prosemirror-model: 1.25.12
-      prosemirror-transform: 1.12.0
+      prosemirror-transform: 1.12.2
       prosemirror-view: 1.42.6
 
   prosemirror-tables@1.8.5:
@@ -20602,7 +20475,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.25.12
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.12.0
+      prosemirror-transform: 1.12.2
 
   proxy-addr@2.0.8:
     dependencies:
@@ -21716,7 +21589,7 @@ snapshots:
     dependencies:
       typescript: 5.9.3
 
-  ts-jest@29.4.14(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.7))(esbuild@0.28.1)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.19.21)(ts-node@10.9.2(@types/node@22.19.21)(typescript@5.9.3)))(typescript@5.9.3):
+  ts-jest@29.4.14(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.7))(esbuild@0.28.1)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.19.21))(typescript@5.9.3):
     dependencies:
       bs-logger: 0.2.6
       fast-json-stable-stringify: 2.1.0
@@ -21736,35 +21609,6 @@ snapshots:
       babel-jest: 29.7.0(@babel/core@7.29.7)
       esbuild: 0.28.1
       jest-util: 29.7.0
-
-  ts-jest@29.4.14(@babel/core@7.29.7)(@jest/transform@29.7.0)(@jest/types@29.6.3)(babel-jest@29.7.0(@babel/core@7.29.7))(esbuild@0.28.1)(jest-util@29.7.0)(jest@29.7.0(@types/node@22.19.21))(typescript@5.8.2):
-    dependencies:
-      bs-logger: 0.2.6
-      fast-json-stable-stringify: 2.1.0
-      handlebars: 4.7.10
-      jest: 29.7.0(@types/node@22.19.21)(ts-node@10.9.2(@types/node@22.19.21)(typescript@5.9.3))
-      json5: 2.2.3
-      lodash.memoize: 4.1.2
-      make-error: 1.3.6
-      semver: 7.8.5
-      type-fest: 4.41.0
-      typescript: 5.8.2
-      yargs-parser: 21.1.1
-    optionalDependencies:
-      '@babel/core': 7.29.7
-      '@jest/transform': 29.7.0
-      '@jest/types': 29.6.3
-      babel-jest: 29.7.0(@babel/core@7.29.7)
-      esbuild: 0.28.1
-      jest-util: 29.7.0
-
-  ts-loader@9.6.2(typescript@5.5.4)(webpack@5.106.2):
-    dependencies:
-      chalk: 4.1.2
-      picomatch: 4.0.7
-      source-map: 0.7.6
-      typescript: 5.5.4
-      webpack: 5.106.2
 
   ts-loader@9.6.2(typescript@5.9.3)(webpack@5.106.2(esbuild@0.28.1)):
     dependencies:
@@ -21774,6 +21618,14 @@ snapshots:
       typescript: 5.9.3
       webpack: 5.106.2(esbuild@0.28.1)
 
+  ts-loader@9.6.2(typescript@5.9.3)(webpack@5.106.2):
+    dependencies:
+      chalk: 4.1.2
+      picomatch: 4.0.7
+      source-map: 0.7.6
+      typescript: 5.9.3
+      webpack: 5.106.2
+
   ts-log@2.2.7: {}
 
   ts-morph@26.0.0:
@@ -21781,7 +21633,7 @@ snapshots:
       '@ts-morph/common': 0.27.0
       code-block-writer: 13.0.3
 
-  ts-node@10.9.2(@types/node@22.19.19)(typescript@5.5.4):
+  ts-node@10.9.2(@types/node@22.19.19)(typescript@5.9.3):
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
       '@tsconfig/node10': 1.0.12
@@ -21795,7 +21647,7 @@ snapshots:
       create-require: 1.1.1
       diff: 4.0.4
       make-error: 1.3.6
-      typescript: 5.5.4
+      typescript: 5.9.3
       v8-compile-cache-lib: 3.0.1
       yn: 3.1.1
 
@@ -21832,8 +21684,6 @@ snapshots:
       json5: 2.2.3
       minimist: 1.2.8
       strip-bom: 3.0.0
-
-  tslib@2.6.3: {}
 
   tslib@2.8.1: {}
 
@@ -21922,10 +21772,6 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
-
-  typescript@5.5.4: {}
-
-  typescript@5.8.2: {}
 
   typescript@5.9.3: {}
 
@@ -22063,11 +21909,6 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@types/istanbul-lib-coverage': 2.0.6
       convert-source-map: 2.0.0
-
-  valibot@1.5.0(typescript@5.8.2):
-    optionalDependencies:
-      typescript: 5.8.2
-    optional: true
 
   valibot@1.5.0(typescript@5.9.3):
     optionalDependencies:
