@@ -9,8 +9,12 @@ process.env.BETTER_AUTH_URL =
 
 export default {
   ...nestConfig,
+  transformIgnorePatterns: [
+    'node_modules/(?!(.pnpm/.*)?(@paralleldrive/cuid2|@better-auth|@nestjs)/)',
+  ],
   moduleNameMapper: {
     ...nestConfig.moduleNameMapper,
+    '^@nestjs/throttler$': '<rootDir>/../test/mocks/nestjs-throttler.ts',
     '^@thallesp/nestjs-better-auth$':
       '<rootDir>/../test/mocks/nestjs-better-auth.ts',
     '^better-auth$': '<rootDir>/../test/mocks/better-auth.ts',
