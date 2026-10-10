@@ -35,6 +35,7 @@ import { ApiKeyMiddleware } from './common/middleware/api-key.middleware.js';
 import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
 import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
 import { SearchModule } from './search/search.module.js';
+import { DateTimeScalar } from './common/scalars/date-time.scalar.js';
 
 @Module({
   imports: [
@@ -155,6 +156,7 @@ import { SearchModule } from './search/search.module.js';
   providers: [
     AppService,
     AppResolver,
+    DateTimeScalar,
     {
       provide: APP_GUARD,
       useClass: CustomAuthGuard,

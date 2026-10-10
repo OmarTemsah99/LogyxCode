@@ -90,7 +90,7 @@ type CurrentUser {
 }
 
 """
-A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+DateTime custom scalar type supporting Date objects and ISO timestamp strings
 """
 scalar DateTime
 
