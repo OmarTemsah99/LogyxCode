@@ -10,7 +10,6 @@ import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin
 import { join } from 'path';
 import { AppResolver } from './app.resolver.js';
 import { UsersModule } from './users/users.module.js';
-import { PrismaModule } from './prisma.module.js';
 import { Prisma8Module } from './prisma8.module.js';
 import { CustomAuthModule } from './auth/auth.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
@@ -133,7 +132,6 @@ import { DateTimeScalar } from './common/scalars/date-time.scalar.js';
       }),
     }),
     UsersModule,
-    PrismaModule,
     Prisma8Module,
     AuthModule.forRoot({ auth, disableGlobalAuthGuard: true }),
     CustomAuthModule,

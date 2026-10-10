@@ -10,7 +10,7 @@ import {
 } from '@jest/globals';
 import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
-import { PrismaService } from './../src/prisma.service.js';
+import { Prisma8Service } from './../src/prisma8.service.js';
 
 describe('AppResolver (e2e)', () => {
   let app: INestApplication;
@@ -29,7 +29,7 @@ describe('AppResolver (e2e)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
-      .overrideProvider(PrismaService)
+      .overrideProvider(Prisma8Service)
       .useValue({
         onModuleInit: jest.fn(),
         onModuleDestroy: jest.fn(),

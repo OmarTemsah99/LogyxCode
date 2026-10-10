@@ -1,19 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { HealthCheckController } from './health-check.controller.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { PrismaService } from './prisma.service.js';
+import { Prisma8Service } from './prisma8.service.js';
 
 describe('HealthCheckController', () => {
   let controller: HealthCheckController;
 
   beforeEach(async () => {
+    const all = jest.fn().mockResolvedValue([] as never);
     const module: TestingModule = await Test.createTestingModule({
       controllers: [HealthCheckController],
       providers: [
         {
-          provide: PrismaService,
+          provide: Prisma8Service,
           useValue: {
-            $queryRaw: jest.fn().mockResolvedValue([{ 1: 1 }] as never),
+            orm: { public: { User: { limit: () => ({ all }) } } },
           },
         },
       ],

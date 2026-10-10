@@ -5,7 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { PrismaService } from './prisma.service.js';
+import { Prisma8Service } from './prisma8.service.js';
 
 /**
  * Controller for application health checks.
@@ -15,7 +15,7 @@ import { PrismaService } from './prisma.service.js';
 export class HealthCheckController {
   private readonly logger = new Logger(HealthCheckController.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma8: Prisma8Service) {}
 
   /**
    * Health check endpoint that verifies database connectivity.
@@ -24,7 +24,7 @@ export class HealthCheckController {
   @Get()
   async check() {
     try {
-      await this.prisma.$queryRaw`SELECT 1`;
+      await this.prisma8.orm.public.User.limit(1).all();
       return { status: 'ok', timestamp: new Date().toISOString() };
     } catch (error) {
       this.logger.error('Health check failed: Database unreachable', error);
