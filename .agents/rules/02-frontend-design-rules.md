@@ -88,13 +88,13 @@ trigger: always_on
 > [!WARNING]
 > Never run web commands from the repository root. Always execute with working directory set to `apps/web`.
 
-| Action | Command (Cwd: `apps/web`) |
-| :--- | :--- |
-| Development Server | `pnpm dev` (port 3001) |
-| Build Web App | `pnpm build` |
-| Type Check | `pnpm check-types` |
-| Run Tests | `pnpm test` |
-| Run Test Watch | `pnpm test:watch` |
-| Run Linter | `pnpm lint` |
-| Run Codegen | `pnpm codegen` |
-| Watch Codegen | `pnpm codegen:watch` |
+| Action             | Command (Cwd: `apps/web`)                |
+| :----------------- | :--------------------------------------- |
+| Development Server | `pnpm dev` (port 3001, API on port 8000) |
+| Build Web App      | `pnpm build`                             |
+| Type Check         | `pnpm check-types`                       |
+| Run Tests          | `pnpm test`                              |
+| Run Test Watch     | `pnpm test:watch`                        |
+| Run Linter         | `pnpm lint`                              |
+| Run Codegen        | `pnpm codegen`                           |
+| Watch Codegen      | `pnpm codegen:watch`                     |

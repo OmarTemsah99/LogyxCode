@@ -14,10 +14,10 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 │   ├── 00-core-authority.md   # Non-overridables, change thresholds, clarification protocol, git contracts
 │   ├── 01-api-rules.md        # NestJS 12, GraphQL, ESM .js imports, architecture
 │   ├── 02-frontend-design-rules.md # Next.js 16, React 19, Tailwind v4, ShadCN, Zustand, Apollo Client
-│   ├── 03-mcp-rules.md        # Model Context Protocol, Zod 3, Jose, Express 5, rate limits
+│   ├── 03-mcp-rules.md        # Model Context Protocol, Zod 4, Jose, Express 5, rate limits
 │   ├── 04-database-rules.md   # Prisma 8 contract, schema safety, soft deletes, indexing
 │   ├── 05-auth-rules.md       # Better Auth exclusive, organization & bearer plugins, guards
-│   └── 06-code-quality-testing.md # TypeScript strict, limits, testing standards, conventions
+│   └── 06-code-quality-testing.md # TypeScript 5.9.3 strict, limits, testing standards, conventions
 └── skills/                    # Discovered & installed skills
     ├── prisma-client-api/     # Prisma client API patterns & queries
     ├── graphql-schema/        # Apollo GraphQL schema design & best practices
@@ -32,12 +32,12 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 
 ## Quick Reference Links
 
-- **Root Guide**: [`AGENTS.md`](file:///C:/Users/shine/WebProjects/LogyxCode/AGENTS.md)
-- **Domain Ontology**: [`ONTOLOGY.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/ONTOLOGY.md)
-- **Core Rules**: [`00-core-authority.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/rules/00-core-authority.md)
-- **API Rules**: [`01-api-rules.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/rules/01-api-rules.md)
-- **Frontend & Design**: [`02-frontend-design-rules.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/rules/02-frontend-design-rules.md)
-- **MCP Rules**: [`03-mcp-rules.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/rules/03-mcp-rules.md)
-- **Database Rules**: [`04-database-rules.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/rules/04-database-rules.md)
-- **Auth Rules**: [`05-auth-rules.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/rules/05-auth-rules.md)
-- **Quality & Testing**: [`06-code-quality-testing.md`](file:///C:/Users/shine/WebProjects/LogyxCode/.agents/rules/06-code-quality-testing.md)
+- **Root Guide**: [`AGENTS.md`](../AGENTS.md)
+- **Domain Ontology**: [`ONTOLOGY.md`](ONTOLOGY.md)
+- **Core Rules**: [`00-core-authority.md`](rules/00-core-authority.md)
+- **API Rules**: [`01-api-rules.md`](rules/01-api-rules.md)
+- **Frontend & Design**: [`02-frontend-design-rules.md`](rules/02-frontend-design-rules.md)
+- **MCP Rules**: [`03-mcp-rules.md`](rules/03-mcp-rules.md)
+- **Database Rules**: [`04-database-rules.md`](rules/04-database-rules.md)
+- **Auth Rules**: [`05-auth-rules.md`](rules/05-auth-rules.md)
+- **Quality & Testing**: [`06-code-quality-testing.md`](rules/06-code-quality-testing.md)

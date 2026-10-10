@@ -8,7 +8,7 @@ trigger: always_on
 
 - **SDK**: `@modelcontextprotocol/sdk` (TypeScript).
 - **Runtime**: Node.js ES Modules with Express 5.x.
-- **Validation**: Zod 3.x (strictly locked to Zod 3.x; Zod 4 syntax is forbidden).
+- **Validation**: Zod 4.x (`^4.6.5`).
 - **Authentication**: `jose` (JWT verification) against Better Auth public keys / sessions, and SHA-256 hashed API Keys (`lyx_live_...`).
 - **Protection**: `express-rate-limit` on all exposed endpoints.
 
@@ -19,6 +19,7 @@ trigger: always_on
 The MCP server provides an interface for AI agents, external IDEs (Claude Code, Antigravity, Cursor), and tooling to safely interact with LogyxCode workspaces, documents, boards, and tickets.
 
 ### Core Exposed Capabilities
+
 1. **Documents**: Read, create, update, delete, search, link graph inspection.
 2. **Thoughts Board & Fokeras**: Read boards, query nodes/fokeras, create canvas ideas.
 3. **Kanban & Tickets**: Query tickets by column/priority, create work items, add comments.
@@ -34,13 +35,18 @@ The MCP server provides an interface for AI agents, external IDEs (Claude Code, 
      server.tool(
        'create_document',
        {
-         projectId: z.string().describe('ID of the project to create the document in'),
+         projectId: z
+           .string()
+           .describe('ID of the project to create the document in'),
          name: z.string().min(1).describe('Title of the document'),
-         content: z.string().optional().describe('Initial markdown or plain text content'),
+         content: z
+           .string()
+           .optional()
+           .describe('Initial markdown or plain text content'),
        },
        async ({ projectId, name, content }, extra) => {
          // Tool execution logic
-       }
+       },
      );
      ```
 2. **Error Handling & Protocol Compliance**:
@@ -48,7 +54,9 @@ The MCP server provides an interface for AI agents, external IDEs (Claude Code, 
      ```typescript
      return {
        isError: true,
-       content: [{ type: 'text', text: `Failed to create document: ${error.message}` }],
+       content: [
+         { type: 'text', text: `Failed to create document: ${error.message}` },
+       ],
      };
      ```
 3. **Transport Integrity**:
@@ -71,9 +79,9 @@ The MCP server provides an interface for AI agents, external IDEs (Claude Code, 
 > [!WARNING]
 > Always execute MCP commands with working directory set to `apps/mcp`.
 
-| Action | Command (Cwd: `apps/mcp`) |
-| :--- | :--- |
-| Development Server | `pnpm dev` |
-| Build (TypeScript compile) | `pnpm build` |
-| Type Check | `pnpm check-types` |
-| Run Linter | `pnpm lint` |
+| Action                     | Command (Cwd: `apps/mcp`) |
+| :------------------------- | :------------------------ |
+| Development Server         | `pnpm dev`                |
+| Build (TypeScript compile) | `pnpm build`              |
+| Type Check                 | `pnpm check-types`        |
+| Run Linter                 | `pnpm lint`               |

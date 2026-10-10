@@ -20,7 +20,7 @@ Even the override phrase (`"Override logyxcode-rules.md"`) **CANNOT** bypass the
 1. **Schema Safety (Rule §4)**: Never modify `apps/api/prisma8/contract.prisma` without explicit user approval, a formal migration plan, and a complete impact analysis (data, code, rollback).
 2. **Authentication (Rule §5)**: Better Auth is the ONLY permitted authentication system. Custom JWT implementations, alternative auth frameworks, or mixed strategies are strictly forbidden.
 3. **ESM Import Mandatory Extension (Rule §3)**: All relative/local imports within `apps/api` MUST explicitly include the `.js` extension (e.g., `import { UserService } from './user.service.js'`).
-4. **Package Manager (Rule §1)**: `pnpm` is the sole authorized package manager. Running `npm` or `yarn` is prohibited.
+4. **Package Manager (Rule §1)**: `pnpm` is the sole authorized package manager (`pnpm@12.x`). Running `npm` or `yarn` is prohibited.
 
 ---
 
@@ -37,12 +37,15 @@ You MUST **STOP and ASK** for user confirmation before executing any change that
 Small, isolated changes (fixing typos, adding inline helpers, minor style fixes within ≤3 files and ≤150 lines) may proceed autonomously.
 
 ### Definition of Valid Approval
+
 - ❌ **Invalid Approval**: "looks good", "sure", "ok", silence, or approval given for an outdated plan.
-- ✅ **Valid Approval**: Explicitly names the specific action (e.g., *"Yes, execute Step 1: bump safe dependencies and clean up workspace overrides"*).
+- ✅ **Valid Approval**: Explicitly names the specific action (e.g., _"Yes, execute Step 1: bump safe dependencies and clean up workspace overrides"_).
 - When uncertain: **Ask before proceeding.**
 
 ### Environment Variable Governance
+
 If a new environment variable is required:
+
 1. **STOP** and state the variable name, purpose, and target application.
 2. Never modify `.env` or production credentials.
 3. Update `.env.example` with a placeholder and explanatory comment.
@@ -54,11 +57,11 @@ If a new environment variable is required:
 
 Whenever approval or clarification is required, formulate your response strictly using this 5-point protocol:
 
-1. **State**: *"You asked me to [X]"*
-2. **Explain**: *"Requires approval because [Y]"* (referencing specific thresholds or rules).
+1. **State**: _"You asked me to [X]"_
+2. **Explain**: _"Requires approval because [Y]"_ (referencing specific thresholds or rules).
 3. **Options**: Provide 2–3 clear options detailing pros, cons, and effort.
-4. **Recommend**: *"I suggest [Option N] because [Rationale]"*
-5. **Wait**: *"How would you like to proceed?"* (Prompt the user for explicit confirmation naming the chosen action).
+4. **Recommend**: _"I suggest [Option N] because [Rationale]"_
+5. **Wait**: _"How would you like to proceed?"_ (Prompt the user for explicit confirmation naming the chosen action).
 
 ---
 
@@ -85,6 +88,7 @@ Every completed task that provides committable code or alters files MUST conclud
 ```
 
 When no files are altered (e.g., questions, plans, read-only analysis), conclude with:
+
 - Commit Message: `chore: no-op (analysis only)`
 - Files Changed: `none`
 - Impact Summary: `<concise explanation>`
@@ -94,7 +98,8 @@ When no files are altered (e.g., questions, plans, read-only analysis), conclude
 ## 4. Error Correction Protocol (Rule §12)
 
 If a rule violation occurs:
-1. **Acknowledge**: *"I violated [Rule Name/Number] by [Specific Action]"*
+
+1. **Acknowledge**: _"I violated [Rule Name/Number] by [Specific Action]"_
 2. **Revert Immediately**: Revert the offending changes using `git checkout HEAD -- <file>` or `git restore <file>`.
 3. **Explain**: State what went wrong and identify the root cause.
 4. **Propose**: Present the corrected plan using the Clarification Protocol (§9) and request approval.

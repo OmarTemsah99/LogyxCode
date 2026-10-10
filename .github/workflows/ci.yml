@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
 
 jobs:
@@ -12,13 +12,15 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/postgres
       BETTER_AUTH_SECRET: dummy_secret_for_ci_build_only
-      BETTER_AUTH_URL: http://localhost:5000
-      NEXT_PUBLIC_API_URL: http://localhost:5000
+      BETTER_AUTH_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: http://localhost:8000
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
 
       - uses: actions/setup-node@v4
         with:
@@ -26,7 +28,7 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build, Lint, Type-Check, and Test
         run: pnpm turbo run build lint check-types test

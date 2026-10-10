@@ -7,6 +7,7 @@ trigger: always_on
 ## 1. Technology Boundaries (Rule §3)
 
 - **Framework**: NestJS 12.x.
+- **Port**: Default listener is strictly **Port 8000** (`PORT=8000`).
 - **API Paradigm**: **GraphQL ONLY** (Apollo Server / `@nestjs/apollo` code-first). REST endpoints are strictly forbidden.
 - **Database Access**: Prisma 8.x via `@prisma/orm-postgres`. Direct raw SQL queries bypassing Prisma are forbidden unless pre-approved for specific read optimizations or Better Auth pool management.
 - **Module System**: Node.js ECMAScript Modules (`"type": "module"`).
@@ -31,7 +32,7 @@ trigger: always_on
   import { User } from './entities/user.entity';
   ```
 
-*External package imports (e.g., `@nestjs/common`, `better-auth`) are imported by package name as standard.*
+_External package imports (e.g., `@nestjs/common`, `better-auth`) are imported by package name as standard._
 
 ---
 
@@ -99,14 +100,14 @@ Prisma Service / Adapters (Database layer)
 > [!WARNING]
 > Never run API commands from the repository root. Always execute with working directory set to `apps/api`.
 
-| Action | Command (Cwd: `apps/api`) |
-| :--- | :--- |
-| Development Server | `pnpm dev` |
-| Build API | `pnpm build` |
-| Type Check | `pnpm check-types` |
-| Run Tests | `pnpm test` |
-| Run Test Watch | `pnpm test:watch` |
-| Run E2E Tests | `pnpm test:e2e` |
-| Run Linter | `pnpm lint` |
-| Generate Prisma Contract/Client | `pnpm db:generate` |
-| Apply Migrations | `pnpm db:migrate` |
+| Action                          | Command (Cwd: `apps/api`) |
+| :------------------------------ | :------------------------ |
+| Development Server              | `pnpm dev`                |
+| Build API                       | `pnpm build`              |
+| Type Check                      | `pnpm check-types`        |
+| Run Tests                       | `pnpm test`               |
+| Run Test Watch                  | `pnpm test:watch`         |
+| Run E2E Tests                   | `pnpm test:e2e`           |
+| Run Linter                      | `pnpm lint`               |
+| Generate Prisma Contract/Client | `pnpm db:generate`        |
+| Apply Migrations                | `pnpm db:migrate`         |

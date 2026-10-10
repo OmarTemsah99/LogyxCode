@@ -7,6 +7,7 @@ trigger: always_on
 ## 1. Engineering Philosophy
 
 > **Prefer boring over clever.**
+>
 > - `filter().map()` ✅ — Recursive reduce, chained ternaries, bitwise operations ❌
 > - Clear and explicit code > magical one-liners.
 > - Single Responsibility Principle: each module, service, and component should have one well-defined purpose.
@@ -17,19 +18,19 @@ trigger: always_on
 
 Whenever a file or function exceeds these limits, **STOP and refactor**:
 
-| Metric | Hard Limit | Action if Exceeded |
-| :--- | :--- | :--- |
-| **File Length** | **300 lines** | Extract sub-components, services, or helper modules. |
-| **Function Length** | **50 lines** | Split into smaller, pure, single-purpose helper functions. |
-| **Cyclomatic Complexity** | **10** | Simplify branching, replace nested ifs with early returns. |
-| **Nesting Depth** | **3 levels** | Invert conditions, guard clauses, extract inner blocks. |
-| **Class Methods** | **10 methods** | Separate into focused sub-services or repositories. |
+| Metric                    | Hard Limit     | Action if Exceeded                                         |
+| :------------------------ | :------------- | :--------------------------------------------------------- |
+| **File Length**           | **300 lines**  | Extract sub-components, services, or helper modules.       |
+| **Function Length**       | **50 lines**   | Split into smaller, pure, single-purpose helper functions. |
+| **Cyclomatic Complexity** | **10**         | Simplify branching, replace nested ifs with early returns. |
+| **Nesting Depth**         | **3 levels**   | Invert conditions, guard clauses, extract inner blocks.    |
+| **Class Methods**         | **10 methods** | Separate into focused sub-services or repositories.        |
 
 ---
 
 ## 3. TypeScript Strictness & Type Safety
 
-- **Strict Mode**: TypeScript strict mode is enabled across the monorepo (`@repo/typescript-config`).
+- **Strict Mode**: TypeScript strict mode is enabled across the monorepo (`@repo/typescript-config`). TypeScript is strictly unified to **5.9.3** across all workspace projects.
 - **No Unjustified `any`**:
   - The use of `any` is strictly prohibited.
   - If a 3rd-party library genuinely requires `any` or lacks types, provide explicit inline documentation explaining why, or cast using `unknown` with a type guard.
