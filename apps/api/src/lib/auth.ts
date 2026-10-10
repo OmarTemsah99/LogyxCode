@@ -1,13 +1,9 @@
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { Pool } from 'pg';
 import { betterAuth } from 'better-auth';
 import { organization, bearer } from 'better-auth/plugins';
-import { prismaAdapter } from 'better-auth/adapters/prisma';
 import * as dotenv from 'dotenv';
 import { pubSub } from '../pubsub.js';
-import { Logger } from '@nestjs/common';
 import { MailService } from '../mail/mail.service.js';
+import { countOwnedWorkspaces, findAuthUser, getAuthPool } from './auth-db.js';
 
 dotenv.config();
 
@@ -23,70 +19,19 @@ if (!process.env.BETTER_AUTH_URL) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Prisma singleton for Better Auth
-// ---------------------------------------------------------------------------
+const authDb = getAuthPool();
 
-let authPrismaClient: PrismaClient | null = null;
-
-function getAuthPrismaClient() {
-  if (authPrismaClient) {
-    return authPrismaClient;
-  }
-
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    Logger.error('DATABASE_URL environment variable is not defined', 'AuthLib');
-    throw new Error(
-      'Configuration Error: Database connection string is missing',
-    );
-  }
-
-  let dbUrl: URL;
-  try {
-    dbUrl = new URL(databaseUrl);
-  } catch {
-    Logger.error('Invalid DATABASE_URL environment variable', 'AuthLib');
-    throw new Error(
-      'Configuration Error: Database connection string is malformed',
-    );
-  }
-
-  // SSL is enabled by default. Set DATABASE_SSL=false to disable.
-  // Set DATABASE_SSL_REJECT_UNAUTHORIZED=false for self-signed certs.
-  // Plaintext database connections are disallowed in production environments.
-  const isProd = process.env.NODE_ENV === 'production';
-  const sslEnabled = isProd || process.env.DATABASE_SSL !== 'false';
-  const sslConfig = sslEnabled
-    ? {
-        rejectUnauthorized:
-          process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
-      }
-    : false;
-
-  const pool = new Pool({
-    user: dbUrl.username,
-    password: dbUrl.password,
-    host: dbUrl.hostname,
-    port: parseInt(dbUrl.port || '5432'),
-    database: dbUrl.pathname.slice(1),
-    ssl: sslConfig,
-    max: parseInt(process.env.DATABASE_POOL_MAX || '20'),
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
-  });
-
-  const adapter = new PrismaPg(pool);
-
-  authPrismaClient = new PrismaClient({
-    adapter,
-    log: ['error', 'warn'],
-  });
-
-  return authPrismaClient;
+interface InvitationHookData {
+  id: string;
+  inviterId: string;
+  email: string;
+  organizationId: string;
 }
 
-const effectivePrisma = getAuthPrismaClient();
+interface MemberHookData {
+  userId: string;
+  role: string;
+}
 
 // ---------------------------------------------------------------------------
 // Better Auth config
@@ -126,9 +71,13 @@ const getCookieDomain = () => {
 };
 
 export const auth = betterAuth({
-  database: prismaAdapter(effectivePrisma, {
-    provider: 'postgresql',
-  }),
+  // Built-in Kysely/pg path. Tables are PascalCase (see prisma8/contract.prisma),
+  // so model names are mapped explicitly below.
+  database: authDb,
+
+  session: { modelName: 'Session' },
+  account: { modelName: 'Account', encryptOAuthTokens: true },
+  verification: { modelName: 'Verification' },
 
   // BETTER_AUTH_SECRET: long random string, never commit to source control
   secret: process.env.BETTER_AUTH_SECRET,
@@ -137,10 +86,6 @@ export const auth = betterAuth({
   //   https://logyxcode-api.onrender.com
   // And http://localhost:5000 in local development.
   baseURL: process.env.BETTER_AUTH_URL,
-
-  account: {
-    encryptOAuthTokens: true,
-  },
 
   trustedOrigins: [
     process.env.FRONTEND_URL || 'http://localhost:3001',
@@ -209,9 +154,19 @@ export const auth = betterAuth({
     },
   },
 
-  plugins: [organization(), bearer()],
+  plugins: [
+    organization({
+      schema: {
+        organization: { modelName: 'Organization' },
+        member: { modelName: 'Member' },
+        invitation: { modelName: 'Invitation' },
+      },
+    }),
+    bearer(),
+  ],
 
   user: {
+    modelName: 'User',
     additionalFields: {
       settings: {
         type: 'string',
@@ -226,33 +181,21 @@ export const auth = betterAuth({
     // @ts-expect-error Better Auth plugin databaseHooks are not strongly typed for organizations yet
     invitation: {
       create: {
-        before: async (invitation: any) => {
-          const user = await effectivePrisma.user.findUnique({
-            where: { id: invitation.inviterId },
-            select: { emailVerified: true },
-          });
+        before: async (invitation: InvitationHookData) => {
+          const user = await findAuthUser('id', invitation.inviterId);
           if (!user?.emailVerified) {
             throw new Error('EMAIL_NOT_VERIFIED');
           }
         },
-        after: async (invitation: any) => {
+        after: async (invitation: InvitationHookData) => {
           let actorName = 'Someone';
           if (invitation.inviterId) {
-            const user = await effectivePrisma.user.findUnique({
-              where: { id: invitation.inviterId },
-              select: { name: true, email: true },
-            });
+            const user = await findAuthUser('id', invitation.inviterId);
             actorName = user?.name || user?.email || 'Someone';
           }
 
-          let userId = '';
-          const invitedUser = await effectivePrisma.user.findUnique({
-            where: { email: invitation.email },
-            select: { id: true },
-          });
-          if (invitedUser) {
-            userId = invitedUser.id;
-          }
+          const invitedUser = await findAuthUser('email', invitation.email);
+          const userId = invitedUser?.id ?? '';
 
           if (userId) {
             await pubSub.publish('onNotification', {
@@ -274,23 +217,15 @@ export const auth = betterAuth({
     },
     member: {
       create: {
-        before: async (member: any) => {
-          const user = await effectivePrisma.user.findUnique({
-            where: { id: member.userId },
-            select: { emailVerified: true },
-          });
+        before: async (member: MemberHookData) => {
+          const user = await findAuthUser('id', member.userId);
           if (!user?.emailVerified) {
             throw new Error('EMAIL_NOT_VERIFIED');
           }
 
           // Enforce max 2 owned workspaces
           if (member.role === 'owner') {
-            const ownedCount = await effectivePrisma.member.count({
-              where: {
-                userId: member.userId,
-                role: 'owner',
-              },
-            });
+            const ownedCount = await countOwnedWorkspaces(member.userId);
             if (ownedCount >= 2) {
               throw new Error('MAX_WORKSPACES_REACHED');
             }
