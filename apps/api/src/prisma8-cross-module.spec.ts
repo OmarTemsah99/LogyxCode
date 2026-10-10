@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll } from '@jest/globals';
 import { and, or } from '@prisma/orm-postgres/orm-client';
 import { prisma8 } from './lib/prisma8.js';
-import { UploadContext } from '@prisma/client';
+import { UploadContext } from './common/enums/db-enums.js';
 
 describe('Prisma 8 Cross-Module Integration & Query Builder Verification', () => {
   afterAll(async () => {

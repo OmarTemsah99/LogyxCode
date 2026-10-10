@@ -6,7 +6,7 @@ import {
 import { createId } from '@paralleldrive/cuid2';
 import { Prisma8Service } from '../prisma8.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
-import { BoardType } from '@prisma/client';
+import { BoardType } from '../common/enums/db-enums.js';
 import { RedStringInput } from './dto/red-string.input.js';
 import type { Models } from '../../generated/prisma8/contract.js';
 import type { Scalars } from '@prisma/orm-postgres/family-contract/types';

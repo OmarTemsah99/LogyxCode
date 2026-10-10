@@ -7,7 +7,7 @@ import {
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
-import { UploadContext, UploadType } from '@prisma/client';
+import { UploadContext, UploadType } from '../common/enums/db-enums.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { and } from '@prisma/orm-postgres/orm-client';
 import type { Models } from '../../generated/prisma8/contract.js';

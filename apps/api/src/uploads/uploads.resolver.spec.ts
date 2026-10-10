@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UploadsResolver } from './uploads.resolver.js';
 import { UploadsService } from './uploads.service.js';
 import { Prisma8Service } from '../prisma8.service.js';
-import { UploadContext } from '@prisma/client';
+import { UploadContext } from '../common/enums/db-enums.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,

@@ -2,9 +2,13 @@ import { Injectable, Scope } from '@nestjs/common';
 import DataLoader from 'dataloader';
 import { Prisma8Service } from '../prisma8.service.js';
 import { and } from '@prisma/orm-postgres/orm-client';
-import { Fokera, TicketAssignee } from '@prisma/client';
-import { ThoughtBubble } from '@prisma/client';
+import type { Models } from '../../generated/prisma8/contract.js';
+import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 import { User } from '../users/entities/user.entity.js';
+
+type Fokera = Scalars<Models.public_Fokera>;
+type ThoughtBubble = Scalars<Models.public_ThoughtBubble>;
+type TicketAssignee = Scalars<Models.public_TicketAssignee>;
 
 @Injectable({ scope: Scope.REQUEST })
 export class DataloaderService {

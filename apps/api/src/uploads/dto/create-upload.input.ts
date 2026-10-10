@@ -1,5 +1,5 @@
 import { registerEnumType, InputType, Field, Int } from '@nestjs/graphql';
-import { UploadContext } from '@prisma/client';
+import { UploadContext } from '../../common/enums/db-enums.js';
 import {
   IsEnum,
   IsNotEmpty,

@@ -1,5 +1,5 @@
 import { ObjectType, Field, ID, Int, registerEnumType } from '@nestjs/graphql';
-import { UploadType, UploadContext } from '@prisma/client';
+import { UploadType, UploadContext } from '../../common/enums/db-enums.js';
 import { User } from '../../users/entities/user.entity.js';
 
 registerEnumType(UploadType, { name: 'UploadType' });

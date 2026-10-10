@@ -6,7 +6,7 @@ import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { UploadsService } from './uploads.service.js';
 import { Upload, PresignedUploadResult } from './entities/upload.entity.js';
 import { UpdateUploadInput } from './dto/update-upload.input.js';
-import { UploadContext } from '@prisma/client';
+import { UploadContext } from '../common/enums/db-enums.js';
 
 import { Throttle } from '@nestjs/throttler';
 import { Prisma8Service } from '../prisma8.service.js';

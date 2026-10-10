@@ -1,6 +1,6 @@
 import { ObjectType, Field, ID, registerEnumType } from '@nestjs/graphql';
 import { GraphQLJSON } from 'graphql-type-json';
-import { BoardType } from '@prisma/client';
+import { BoardType } from '../../common/enums/db-enums.js';
 
 export { BoardType };
 

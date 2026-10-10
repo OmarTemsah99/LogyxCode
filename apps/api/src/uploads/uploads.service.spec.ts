@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UploadsService } from './uploads.service.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { UploadContext } from '@prisma/client';
+import { UploadContext } from '../common/enums/db-enums.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
