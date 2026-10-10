@@ -12,7 +12,7 @@ export function getApiUrl(): string {
           'This environment variable is required in production to connect to the backend API.',
       );
     }
-    return 'http://localhost:5000';
+    return 'http://localhost:8000';
   }
 
   // Remove trailing slashes to prevent double slashes in concatenated URLs

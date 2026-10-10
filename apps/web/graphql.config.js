@@ -1,5 +1,5 @@
 export default {
-  schema: 'http://localhost:5000/graphql',
+  schema: 'http://localhost:8000/graphql',
   ignoreNoDocuments: true,
   documents: ['src/graphql/**/*.graphql'],
   generates: {

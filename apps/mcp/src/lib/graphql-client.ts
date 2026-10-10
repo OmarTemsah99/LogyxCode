@@ -18,7 +18,7 @@ export async function gqlRequest<T = unknown>(
   variables: Record<string, unknown> = {},
   extra: RequestContext = {},
 ): Promise<T> {
-  const apiUrl = process.env.API_URL || 'http://localhost:5000/graphql';
+  const apiUrl = process.env.API_URL || 'http://localhost:8000/graphql';
   const timestamp = new Date().toISOString();
   console.error(`[${timestamp}] [GRAPHQL] Executing query...`);
 

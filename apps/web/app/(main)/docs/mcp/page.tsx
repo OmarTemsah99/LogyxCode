@@ -124,14 +124,14 @@ export default function McpDocsPage() {
       ],
       "env": {
         "MCP_TOKEN": "Bearer lyx_live_YOUR_API_KEY",
-        "API_URL": "http://localhost:5000/graphql"
+        "API_URL": "http://localhost:8000/graphql"
       }
     }
   }
 }`;
 
-  const localCursorWindowsCommand = `cmd /C "set MCP_TOKEN=Bearer lyx_live_YOUR_API_KEY&& set API_URL=http://localhost:5000/graphql&& node C:/Users/shine/WebProjects/LogyxCode/apps/mcp/dist/index.js --stdio"`;
-  const localCursorUnixCommand = `env MCP_TOKEN="Bearer lyx_live_YOUR_API_KEY" API_URL="http://localhost:5000/graphql" node /absolute/path/to/LogyxCode/apps/mcp/dist/index.js --stdio`;
+  const localCursorWindowsCommand = `cmd /C "set MCP_TOKEN=Bearer lyx_live_YOUR_API_KEY&& set API_URL=http://localhost:8000/graphql&& node C:/Users/shine/WebProjects/LogyxCode/apps/mcp/dist/index.js --stdio"`;
+  const localCursorUnixCommand = `env MCP_TOKEN="Bearer lyx_live_YOUR_API_KEY" API_URL="http://localhost:8000/graphql" node /absolute/path/to/LogyxCode/apps/mcp/dist/index.js --stdio`;
 
   return (
     <div className="container mx-auto py-20 px-6 max-w-5xl">
