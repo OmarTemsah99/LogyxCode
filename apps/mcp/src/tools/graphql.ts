@@ -8,7 +8,7 @@ export const graphqlQueryTool = {
   inputSchema: {
     query: z.string().describe('The GraphQL query or mutation string'),
     variables: z
-      .record(z.unknown())
+      .record(z.string(), z.unknown())
       .optional()
       .describe('Optional variables for the query'),
   },
