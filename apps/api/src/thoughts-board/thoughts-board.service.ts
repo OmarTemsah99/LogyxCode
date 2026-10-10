@@ -22,7 +22,7 @@ export function toBoardRecord(record: any): ThoughtsBoardRecord {
   return {
     ...record,
     type: (record.type || record._type) as BoardType,
-    updatedAt: record.updatedAt ? new Date(record.updatedAt) : record.updatedAt,
+    updatedAt: record.updatedAt ? new Date(record.updatedAt as string | number | Date) : record.updatedAt,
   };
 }
 
@@ -39,26 +39,26 @@ export class ThoughtsBoardService {
     });
     if (existing) return toBoardRecord(existing);
 
-    const created = await this.prisma8.orm.public.ThoughtsBoard.create({
+    const created = await (this.prisma8.orm.public.ThoughtsBoard as any).create({
       projectId,
       _type: BoardType.TEAM,
-    } as any);
+    });
     return toBoardRecord(created);
   }
 
   async getOrCreatePersonalBoard(
     userId: string,
   ): Promise<ThoughtsBoardRecord> {
-    const existing = await this.prisma8.orm.public.ThoughtsBoard.where({
+    const existing = await (this.prisma8.orm.public.ThoughtsBoard as any).where({
       userId,
       _type: BoardType.PERSONAL,
-    } as any).first();
+    }).first();
     if (existing) return toBoardRecord(existing);
 
-    const created = await this.prisma8.orm.public.ThoughtsBoard.create({
+    const created = await (this.prisma8.orm.public.ThoughtsBoard as any).create({
       userId,
       _type: BoardType.PERSONAL,
-    } as any);
+    });
     return toBoardRecord(created);
   }
 
@@ -153,10 +153,10 @@ export class ThoughtsBoardService {
     fokeraIds?: string[],
     bubbleIds?: string[],
   ): Promise<ThoughtsBoardRecord> {
-    const personalBoard = await this.prisma8.orm.public.ThoughtsBoard.where({
+    const personalBoard = await (this.prisma8.orm.public.ThoughtsBoard as any).where({
       userId,
       _type: BoardType.PERSONAL,
-    } as any).first();
+    }).first();
 
     if (!personalBoard) throw new NotFoundException('Personal board not found');
 

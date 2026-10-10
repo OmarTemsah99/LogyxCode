@@ -34,7 +34,14 @@ export class FokeraService {
       query = query.orderBy((f: any) => f.createdAt.asc());
     }
     if (select) {
-      query = query.select(select);
+      if (Array.isArray(select)) {
+        query = query.select(...select);
+      } else if (typeof select === 'object') {
+        const fields = Object.keys(select as object).filter((k) => (select as Record<string, unknown>)[k]);
+        query = query.select(...fields);
+      } else {
+        query = query.select(select);
+      }
     }
     return query.all();
   }
@@ -53,14 +60,14 @@ export class FokeraService {
       );
     }
 
-    return this.prisma8.orm.public.Fokera.create({
+    return (this.prisma8.orm.public.Fokera as any).create({
       thoughtsBoardId,
       positionX,
       positionY,
       name: name ?? null,
       width: 400,
       height: 300,
-    } as any);
+    });
   }
 
   async updateFokeraContent(

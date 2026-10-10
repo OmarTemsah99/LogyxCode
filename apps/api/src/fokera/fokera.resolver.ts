@@ -19,6 +19,7 @@ import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
 import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
 import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
 import { Prisma8Service } from '../prisma8.service.js';
+import { and } from '@prisma/orm-postgres/orm-client';
 import { GraphQLJSON } from 'graphql-type-json';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 
@@ -39,28 +40,33 @@ export class FokeraResolver {
     // PERF: Exclude 'content' (Json) when fetching multiple fokeras in a list.
     // Reduces database payload size and transmission time.
     return this.fokeraService.fokeras({
-      where: {
-        thoughtsBoard: {
-          project: {
-            organizationId: workspaceId,
-          },
-          projectId: projectId || undefined,
-        },
+      where: (f: any) => {
+        const orgCondition = f.thoughtsBoard.is((tb: any) =>
+          tb.project.is((p: any) => p.organizationId.eq(workspaceId)),
+        );
+        if (projectId) {
+          return and(
+            orgCondition as unknown as Parameters<typeof and>[0],
+            f.thoughtsBoard.is((tb: any) => tb.projectId.eq(projectId)) as unknown as Parameters<typeof and>[0],
+          );
+        }
+        return orgCondition;
       },
       orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        thoughtsBoardId: true,
-        name: true,
-        positionX: true,
-        positionY: true,
-        width: true,
-        height: true,
-        color: true,
-        thoughtBubbleId: true,
-        createdAt: true,
-        updatedAt: true,
-      },
+      select: [
+        'id',
+        'thoughtsBoardId',
+        'name',
+        'positionX',
+        'positionY',
+        'width',
+        'height',
+        'color',
+        'thoughtBubbleId',
+        'authorId',
+        'createdAt',
+        'updatedAt',
+      ],
     });
   }
 

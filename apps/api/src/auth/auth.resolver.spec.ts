@@ -4,6 +4,7 @@ import { WsAuthService } from './ws-auth.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -38,7 +39,7 @@ describe('AuthResolver', () => {
     const session = {
       user: { id: 'u1', email: 'test@test.com', name: 'Test', image: 'url' },
     };
-    const result = await resolver.me(session as any);
+    const result = await resolver.me(session as unknown as UserSession);
     expect(result).toEqual({
       id: 'u1',
       email: 'test@test.com',
@@ -51,7 +52,7 @@ describe('AuthResolver', () => {
     const session = { user: { id: 'u1' } };
     (service.generateToken as any).mockReturnValue('token123');
 
-    const result = await resolver.generateWsToken(session as any);
+    const result = await resolver.generateWsToken(session as unknown as UserSession);
     expect(result).toBe('token123');
     expect(service.generateToken).toHaveBeenCalledWith(session);
   });

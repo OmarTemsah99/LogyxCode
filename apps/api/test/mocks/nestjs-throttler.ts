@@ -10,12 +10,15 @@ export class ThrottlerGuard {
     return true;
   }
   getRequestResponse(_context: any): any {
+    void _context;
     return { req: {}, res: {} };
   }
   protected async throwThrottlingException(
     _context: any,
     _throttlerLimitDetail: any,
   ): Promise<void> {
+    void _context;
+    void _throttlerLimitDetail;
     throw new ThrottlerException();
   }
 }

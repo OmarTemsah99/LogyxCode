@@ -91,8 +91,8 @@ export class DocumentsService {
       let maxNum = 0;
       for (const doc of existingDocs || []) {
         if (!doc?.name) continue;
-        const match = doc.name.match(/^Doc_(\d+)$/);
-        if (match) {
+        const match = (doc.name as string).match(/^Doc_(\d+)$/);
+        if (match && match[1]) {
           const num = parseInt(match[1], 10);
           if (num > maxNum) maxNum = num;
         }
@@ -110,7 +110,7 @@ export class DocumentsService {
       data.content = sanitizeJson(data.content);
     }
 
-    const doc = await this.prisma8.orm.public.Document.create({
+    const doc = await (this.prisma8.orm.public.Document as any).create({
       ...data,
       name,
     });
@@ -118,13 +118,17 @@ export class DocumentsService {
     if (doc?.content) {
       const mentionIds = extractDocumentMentions(doc.content as any[]);
       if (mentionIds.length > 0) {
-        await this.syncDocumentLinks(doc.id, doc.projectId, mentionIds);
+        await this.syncDocumentLinks(
+          doc.id as string,
+          doc.projectId as string,
+          mentionIds,
+        );
       }
     }
 
     await this.notifyDocumentMembers(
       doc,
-      doc.authorId,
+      doc.authorId as string,
       'DOC_CREATED',
       `created ${doc.name}`,
     );
@@ -186,8 +190,8 @@ export class DocumentsService {
     if (data.content !== undefined && updatedDoc) {
       const mentionIds = extractDocumentMentions(data.content as any[]);
       await this.syncDocumentLinks(
-        updatedDoc.id,
-        updatedDoc.projectId,
+        updatedDoc.id as string,
+        updatedDoc.projectId as string,
         mentionIds,
       );
     }
@@ -346,7 +350,6 @@ export class DocumentsService {
       });
     });
 
-    const oneMinuteAgo = new Date(Date.now() - 60 * 1000);
     let existingNotification: any = null;
     try {
       existingNotification = await (this.prisma8.orm.public.Notification as any)
@@ -425,6 +428,7 @@ export class DocumentsService {
   }
 
   async deletedDocuments(organizationId: string): Promise<any[]> {
+    void organizationId;
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     return ((this.prisma8.orm.public.Document
       .where((d: any) => d.deletedAt.isNotNull())
@@ -458,7 +462,7 @@ export class DocumentsService {
       .where({ sourceId })
       .all();
 
-    const existingTargetIds = (existingLinks || []).map((link: any) => link.targetId);
+    const existingTargetIds: string[] = (existingLinks || []).map((link: any) => link.targetId as string);
     const existingTargetIdsSet = new Set(existingTargetIds);
     const newTargetIdsSet = new Set(newTargetIds);
 
@@ -486,6 +490,7 @@ export class DocumentsService {
   }
 
   async getDocumentGraph(projectId: string, workspaceId: string) {
+    void workspaceId;
     const documents = await this.prisma8.orm.public.Document
       .where({ projectId, deletedAt: null })
       .all();

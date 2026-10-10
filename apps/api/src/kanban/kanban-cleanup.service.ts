@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma8Service } from '../prisma8.service.js';
+import { or } from '@prisma/orm-postgres/orm-client';
 import { KanbanService } from './kanban.service.js';
 
 /**
@@ -25,32 +26,32 @@ export class KanbanCleanupService {
   async handleCleanup() {
     this.logger.log('Starting Kanban cleanup job...');
 
-    const completedColumns = await (this.prisma8.orm.public.KanbanColumn as any).where({
-      OR: [
-        {
-          name: {
-            in: ['Completed', 'Done', 'Complete', 'Finished'],
-            mode: 'insensitive',
-          },
-        },
-        { id: { startsWith: 'col_cmp_' } },
-      ],
-    })
-      .select({ id: true })
+    const completedColumns = await this.prisma8.orm.public.KanbanColumn.where(
+      (col) =>
+        or(
+          col.name.in([
+            'Completed',
+            'Done',
+            'Complete',
+            'Finished',
+            'completed',
+            'done',
+            'complete',
+            'finished',
+          ]),
+          col.id.like('col_cmp_%'),
+        ),
+    )
+      .select('id')
       .all();
     const completedColumnIds = completedColumns.map((col: any) => col.id);
 
-    const completedTickets = await (this.prisma8.orm.public.KanbanTicket as any).where({
-      status: { in: completedColumnIds },
-    })
+    const completedTickets = await this.prisma8.orm.public.KanbanTicket.where(
+      (t) => t.status.in(completedColumnIds),
+    )
       // PERF: Add targeted select to avoid fetching entire entities (especially those with Json fields)
       // to reduce memory pressure and prevent potential OOM crashes.
-      .select({
-        id: true,
-        completedAt: true,
-        dueDate: true,
-        updatedAt: true,
-      })
+      .select('id', 'completedAt', 'dueDate', 'updatedAt')
       .all();
 
     const now = new Date();
@@ -60,7 +61,7 @@ export class KanbanCleanupService {
     for (const ticket of completedTickets) {
       const { id, completedAt, dueDate, updatedAt } = ticket;
 
-      let actualCompletedAt = completedAt ? new Date(completedAt) : new Date(updatedAt);
+      const actualCompletedAt = completedAt ? new Date(completedAt) : new Date(updatedAt);
       if (!completedAt) {
         ticketsToBackfill.push({ id, completedAt: actualCompletedAt });
       }
@@ -100,8 +101,10 @@ export class KanbanCleanupService {
     if (activeBackfills.length > 0) {
       await Promise.all(
         activeBackfills.map((tb) =>
-          (this.prisma8.orm.public.KanbanTicket as any).where({ id: tb.id }).update({
-            completedAt: tb.completedAt,
+          this.prisma8.orm.public.KanbanTicket.where((t) =>
+            t.id.eq(tb.id),
+          ).update({
+            completedAt: tb.completedAt.toISOString() as any,
           }),
         ),
       );
@@ -111,9 +114,9 @@ export class KanbanCleanupService {
     }
 
     if (idsToDelete.length > 0) {
-      await (this.prisma8.orm.public.KanbanTicket as any).where({
-        id: { in: idsToDelete },
-      }).deleteAll();
+      await this.prisma8.orm.public.KanbanTicket.where((t) =>
+        t.id.in(idsToDelete),
+      ).deleteAll();
     }
 
     this.logger.log(

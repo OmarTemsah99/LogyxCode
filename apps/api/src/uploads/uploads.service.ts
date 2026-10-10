@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { UploadContext, UploadType } from '@prisma/client';
 import { Prisma8Service } from '../prisma8.service.js';
+import { and } from '@prisma/orm-postgres/orm-client';
 import type { Models } from '../../generated/prisma8/contract.js';
 import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 import {
@@ -109,14 +110,14 @@ export class UploadsService {
         size: a.sum ? a.sum('size') : a.count(),
       }));
 
-      const currentSize = (result as any)?.size ?? (result as any)?._sum?.size ?? 0;
+      const currentSize =
+        (result as any)?.size ?? (result as any)?._sum?.size ?? 0;
       if (currentSize + size > QUOTA_LIMIT) {
         throw new ForbiddenException(
           'Workspace storage limit reached (200MB).',
         );
       }
     }
-
 
     const bucket = BUCKET_MAP[context];
     if (!bucket) throw new BadRequestException('Invalid upload context');
@@ -152,7 +153,8 @@ export class UploadsService {
     }
 
     if (documentId) {
-      const doc: any = await (this.prisma8.orm.public.Document as any).where({ id: documentId })
+      const doc: any = await (this.prisma8.orm.public.Document as any)
+        .where({ id: documentId })
         .include('project')
         .first();
       if (!doc) {
@@ -178,7 +180,9 @@ export class UploadsService {
     }
 
     if (projectId) {
-      const project = await this.prisma8.orm.public.Project.first({ id: projectId });
+      const project = await this.prisma8.orm.public.Project.first({
+        id: projectId,
+      });
       if (!project) {
         throw new ForbiddenException('Project not found');
       }
@@ -263,15 +267,17 @@ export class UploadsService {
       });
 
       // Delete previous avatar from Supabase & DB
-      const oldAvatar = await this.prisma8.orm.public.Upload.where((u: any) =>
-        u.uploadedBy.eq(userId).and(u.context.eq(UploadContext.USER_AVATAR))
+      const oldAvatar = await this.prisma8.orm.public.Upload.where((u) =>
+        and(u.uploadedBy.eq(userId), u.context.eq(UploadContext.USER_AVATAR)),
       ).first();
 
       if (oldAvatar && oldAvatar.id !== upload.id) {
         await this.supabase.storage
           .from('avatars')
           .remove([oldAvatar.key as string]);
-        await this.prisma8.orm.public.Upload.where({ id: oldAvatar.id }).delete();
+        await this.prisma8.orm.public.Upload.where({
+          id: oldAvatar.id,
+        }).delete();
       }
     }
 
@@ -297,7 +303,9 @@ export class UploadsService {
   }
 
   async hardDeleteUpload(userId: string, id: string) {
-    const upload: any = await (this.prisma8.orm.public.Upload.where({ id }) as any)
+    const upload: any = await (
+      this.prisma8.orm.public.Upload.where({ id }) as any
+    )
       .include('project')
       .include('document')
       .include('folder')
@@ -326,14 +334,17 @@ export class UploadsService {
     }
 
     // 1. Remove from Supabase Storage
-    const bucket = BUCKET_MAP[upload.context];
-    const { error } = await this.supabase.storage
-      .from(bucket)
-      .remove([upload.key]);
+    const bucket = BUCKET_MAP[upload.context as UploadContext];
+    if (bucket && typeof upload.key === 'string') {
+      const key: string = upload.key;
+      const { error } = await this.supabase.storage
+        .from(bucket)
+        .remove([key]);
 
-    if (error) {
-      console.error('Failed to remove file from storage:', error);
-      // We continue to delete the DB record anyway to stay in sync
+      if (error) {
+        console.error('Failed to remove file from storage:', error);
+        // We continue to delete the DB record anyway to stay in sync
+      }
     }
 
     // 2. Remove from DB
@@ -357,16 +368,18 @@ export class UploadsService {
     }
 
     // 1. Clean up Uploads (Storage + DB)
-    const uploads = await this.prisma8.orm.public.Upload.where((u: any) =>
-      u.uploadedBy.eq(userId).and(u.deletedAt.isNotNull())
+    const uploads = await this.prisma8.orm.public.Upload.where((u) =>
+      and(u.uploadedBy.eq(userId), u.deletedAt.isNotNull()),
     ).all();
 
     if (uploads.length > 0) {
       const bucketGroups: Record<string, string[]> = {};
       for (const u of uploads) {
         const bucket = BUCKET_MAP[u.context];
-        if (!bucketGroups[bucket]) bucketGroups[bucket] = [];
-        bucketGroups[bucket].push(u.key);
+        if (bucket) {
+          if (!bucketGroups[bucket]) bucketGroups[bucket] = [];
+          bucketGroups[bucket].push(u.key);
+        }
       }
 
       await Promise.all(
@@ -375,26 +388,26 @@ export class UploadsService {
         ),
       );
 
-      await this.prisma8.orm.public.Upload.where((u: any) =>
-        u.uploadedBy.eq(userId).and(u.deletedAt.isNotNull())
+      await this.prisma8.orm.public.Upload.where((u) =>
+        and(u.uploadedBy.eq(userId), u.deletedAt.isNotNull()),
       ).deleteAll();
     }
 
     // 2. Clean up Documents
-    const docResult = await this.prisma8.orm.public.Document.where((d: any) =>
-      d.authorId.eq(userId).and(d.deletedAt.isNotNull())
+    const docResult = await this.prisma8.orm.public.Document.where((d) =>
+      and(d.authorId.eq(userId), d.deletedAt.isNotNull()),
     ).deleteAll();
     const docCount = (docResult as any)?.count ?? 0;
 
     // 3. Clean up Folders
-    const folderResult = await this.prisma8.orm.public.Folder.where((f: any) =>
-      f.authorId.eq(userId).and(f.deletedAt.isNotNull())
+    const folderResult = await this.prisma8.orm.public.Folder.where((f) =>
+      and(f.authorId.eq(userId), f.deletedAt.isNotNull()),
     ).deleteAll();
     const folderCount = (folderResult as any)?.count ?? 0;
 
     // 4. Clean up Projects
-    const projectResult = await this.prisma8.orm.public.Project.where((p: any) =>
-      p.authorId.eq(userId).and(p.deletedAt.isNotNull())
+    const projectResult = await this.prisma8.orm.public.Project.where((p) =>
+      and(p.authorId.eq(userId), p.deletedAt.isNotNull()),
     ).deleteAll();
     const projectCount = (projectResult as any)?.count ?? 0;
 
@@ -402,7 +415,9 @@ export class UploadsService {
   }
 
   async hardDeleteDocument(userId: string, id: string) {
-    const doc: any = await (this.prisma8.orm.public.Document.where({ id }) as any)
+    const doc: any = await (
+      this.prisma8.orm.public.Document.where({ id }) as any
+    )
       .include('project')
       .first();
     if (!doc) throw new NotFoundException('Document not found');
@@ -420,7 +435,9 @@ export class UploadsService {
   }
 
   async hardDeleteFolder(userId: string, id: string) {
-    const folder: any = await (this.prisma8.orm.public.Folder.where({ id }) as any)
+    const folder: any = await (
+      this.prisma8.orm.public.Folder.where({ id }) as any
+    )
       .include('project')
       .first();
     if (!folder) throw new NotFoundException('Folder not found');
@@ -454,7 +471,9 @@ export class UploadsService {
   }
 
   async restoreUpload(userId: string, id: string) {
-    const upload: any = await (this.prisma8.orm.public.Upload.where({ id }) as any)
+    const upload: any = await (
+      this.prisma8.orm.public.Upload.where({ id }) as any
+    )
       .include('project')
       .include('document')
       .include('folder')
@@ -490,20 +509,35 @@ export class UploadsService {
   }
 
   async deletedUploads(workspaceId: string) {
-    return (this.prisma8.orm.public.Upload.where((u: any) =>
-      u.deletedAt.isNotNull()
-    ) as any)
+    const uploads = (await (
+      this.prisma8.orm.public.Upload.where((u) =>
+        u.deletedAt.isNotNull(),
+      ) as any
+    )
       .orderBy((u: any) => u.deletedAt.desc())
       .include('user')
-      .all();
+      .include('project')
+      .include('document', (d: any) => d.include('project'))
+      .include('folder', (f: any) => f.include('project'))
+      .all()) as any[];
+
+    return uploads.filter((u: any) => {
+      const orgId =
+        u.project?.organizationId ||
+        u.document?.project?.organizationId ||
+        u.folder?.project?.organizationId;
+      return !workspaceId || orgId === workspaceId;
+    });
   }
 
   // Purge uploads older than 3 days (call from a cron job)
   async purgeExpiredUploads(): Promise<number> {
     const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
 
-    const expiredUploads = await this.prisma8.orm.public.Upload.where((u: any) =>
-      u.deletedAt.lte(cutoff)
+    const expiredUploads = await (
+      this.prisma8.orm.public.Upload.where(
+        (u: any) => u.deletedAt.lte(cutoff),
+      ) as any
     ).all();
 
     if (expiredUploads.length === 0) return 0;
@@ -516,7 +550,7 @@ export class UploadsService {
         const bucket = BUCKET_MAP[upload.context];
         if (bucket) {
           if (!bucketGroups[bucket]) bucketGroups[bucket] = [];
-          bucketGroups[bucket].push(upload.key);
+          bucketGroups[bucket].push(upload.key as string);
         }
       }
     }
@@ -534,24 +568,26 @@ export class UploadsService {
     );
 
     // Remove from DB
-    const result = await this.prisma8.orm.public.Upload.where((u: any) =>
-      u.deletedAt.lte(cutoff)
+    const result = await (
+      this.prisma8.orm.public.Upload.where(
+        (u: any) => u.deletedAt.lte(cutoff),
+      ) as any
     ).deleteAll();
 
     return (result as any)?.count ?? expiredUploads.length;
   }
 
   async documentAttachments(documentId: string) {
-    return this.prisma8.orm.public.Upload.where((u: any) =>
-      u.documentId.eq(documentId).and(u.deletedAt.isNull())
+    return this.prisma8.orm.public.Upload.where((u) =>
+      and(u.documentId.eq(documentId), u.deletedAt.isNull()),
     )
       .orderBy((u: any) => u.createdAt.desc())
       .all();
   }
 
   async projectAttachments(projectId: string) {
-    return this.prisma8.orm.public.Upload.where((u: any) =>
-      u.projectId.eq(projectId).and(u.deletedAt.isNull())
+    return this.prisma8.orm.public.Upload.where((u) =>
+      and(u.projectId.eq(projectId), u.deletedAt.isNull()),
     )
       .orderBy((u: any) => u.createdAt.desc())
       .all();
@@ -569,7 +605,9 @@ export class UploadsService {
     }).all();
 
     const currentUrlSet = new Set(currentUrls);
-    const toDelete = uploads.filter((upload: any) => !currentUrlSet.has(upload.url));
+    const toDelete = uploads.filter(
+      (upload) => !currentUrlSet.has(upload.url as string),
+    );
 
     if (toDelete.length === 0) return 0;
 
@@ -599,7 +637,7 @@ export class UploadsService {
       idsToDelete.push(u.id);
     }
     await this.prisma8.orm.public.Upload.where((u: any) =>
-      u.id.in(idsToDelete)
+      u.id.in(idsToDelete),
     ).deleteAll();
 
     return idsToDelete.length;
@@ -639,4 +677,3 @@ export class UploadsService {
     return this.prisma8.orm.public.Upload.where({ id: input.id }).update(data);
   }
 }
-

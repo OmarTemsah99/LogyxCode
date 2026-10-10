@@ -13,6 +13,7 @@ import { RenameDocumentInput } from './dto/rename-document.input.js';
 import { ReorderDocumentInput } from './dto/reorder-document.input.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { Prisma8Service } from '../prisma8.service.js';
+import { and } from '@prisma/orm-postgres/orm-client';
 import { extractImageUrls } from '../lib/extract-image-urls.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
@@ -87,11 +88,19 @@ export class DocumentsResolver {
     projectId: string,
   ) {
     return this.documentsService.documents({
-      where: {
-        project: { organizationId: workspaceId },
-        projectId: projectId || undefined,
+      where: (d: any) => {
+        const orgCondition = d.project.is((p: any) =>
+          p.organizationId.eq(workspaceId),
+        );
+        if (projectId) {
+          return and(
+            orgCondition as unknown as Parameters<typeof and>[0],
+            d.projectId.eq(projectId) as unknown as Parameters<typeof and>[0],
+          );
+        }
+        return orgCondition;
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: (d: any) => d.createdAt.desc(),
     });
   }
 
@@ -117,7 +126,7 @@ export class DocumentsResolver {
         extensions: { code: 'NOT_FOUND' },
       });
     }
-    await this.assertCanAccessDocument(document.id, session.user.id);
+    await this.assertCanAccessDocument(document.id as string, session.user.id);
     return document;
   }
 
@@ -153,7 +162,7 @@ export class DocumentsResolver {
       const currentUrls = extractImageUrls(updateDocumentInput.content);
       await this.uploadsService.cleanupOrphanedEditorUploads(
         session.user.id,
-        updatedDocument.id,
+        updatedDocument.id as string,
         currentUrls,
       );
     }

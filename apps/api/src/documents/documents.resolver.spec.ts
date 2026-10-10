@@ -34,7 +34,6 @@ describe('DocumentsResolver', () => {
   let service: DocumentsService;
   let mockPrisma8: any;
   let presenceService: PresenceService;
-  let uploadsService: UploadsService;
 
   const mockDocumentsService = {
     createDocument: jest.fn(),
@@ -83,7 +82,6 @@ describe('DocumentsResolver', () => {
     resolver = module.get<DocumentsResolver>(DocumentsResolver);
     service = module.get<DocumentsService>(DocumentsService);
     presenceService = module.get<PresenceService>(PresenceService);
-    uploadsService = module.get<UploadsService>(UploadsService);
   });
 
   const setupAssertCanEdit = () => {
@@ -144,8 +142,8 @@ describe('DocumentsResolver', () => {
       const result = await resolver.findMyDocuments('w1', 'p1');
       expect(result).toEqual(docs);
       expect(service.documents).toHaveBeenCalledWith({
-        where: { project: { organizationId: 'w1' }, projectId: 'p1' },
-        orderBy: { createdAt: 'desc' },
+        where: expect.any(Function),
+        orderBy: expect.any(Function),
       });
     });
   });

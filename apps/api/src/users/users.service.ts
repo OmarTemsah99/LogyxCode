@@ -52,7 +52,7 @@ export class UsersService {
   }
 
   async createUser(data: any): Promise<UserRecord> {
-    return this.prisma8.orm.public.User.create(data);
+    return (this.prisma8.orm.public.User as any).create(data);
   }
 
   async updateUser(params: {
@@ -60,7 +60,7 @@ export class UsersService {
     data: any;
   }): Promise<UserRecord> {
     const { where, data } = params;
-    return this.prisma8.orm.public.User.where({ id: where.id }).update(data);
+    return (this.prisma8.orm.public.User.where({ id: where.id }) as any).update(data);
   }
 
   async deleteUser(where: { id: string }): Promise<UserRecord> {

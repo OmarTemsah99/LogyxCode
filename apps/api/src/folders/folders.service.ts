@@ -55,7 +55,7 @@ export class FoldersService {
   }
 
   async createFolder(data: any): Promise<FolderRecord> {
-    return this.prisma8.orm.public.Folder.create(data);
+    return (this.prisma8.orm.public.Folder as any).create(data);
   }
 
   async updateFolder(params: {
@@ -63,7 +63,7 @@ export class FoldersService {
     data: any;
   }): Promise<FolderRecord> {
     const { data, where } = params;
-    return this.prisma8.orm.public.Folder.where({ id: where.id }).update(data);
+    return (this.prisma8.orm.public.Folder.where({ id: where.id }) as any).update(data);
   }
 
   async deleteFolder(where: { id: string }): Promise<FolderRecord> {

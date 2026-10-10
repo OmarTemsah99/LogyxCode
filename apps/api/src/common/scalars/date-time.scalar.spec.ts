@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { DateTimeScalar } from './date-time.scalar.js';
-import { Kind } from 'graphql';
+import { Kind, type ValueNode } from 'graphql';
 
 describe('DateTimeScalar', () => {
   const scalar = new DateTimeScalar();
@@ -51,13 +51,13 @@ describe('DateTimeScalar', () => {
       const ast = {
         kind: Kind.STRING,
         value: '2026-06-17T12:25:15.871Z',
-      } as any;
+      } as unknown as ValueNode;
       const parsed = scalar.parseLiteral(ast);
       expect(parsed).toBeInstanceOf(Date);
     });
 
     it('should return null for non-string/int ast node', () => {
-      const ast = { kind: Kind.BOOLEAN, value: true } as any;
+      const ast = { kind: Kind.BOOLEAN, value: true } as unknown as ValueNode;
       expect(scalar.parseLiteral(ast)).toBeNull();
     });
   });

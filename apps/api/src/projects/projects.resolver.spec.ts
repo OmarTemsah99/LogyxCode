@@ -296,7 +296,11 @@ describe('ProjectsResolver', () => {
       });
 
       // Re-initialize resolver to pick up the updated mock
-      resolver = new ProjectsResolver(service, dataloaderService, mockPrisma8);
+      resolver = new ProjectsResolver(
+        service,
+        dataloaderService,
+        mockPrisma8 as unknown as Prisma8Service,
+      );
 
       const result = await resolver.documentCount({
         id: 'p1',

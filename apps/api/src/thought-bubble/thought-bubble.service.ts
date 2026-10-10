@@ -29,7 +29,7 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma8.orm.public.ThoughtBubble.create({
+    return (this.prisma8.orm.public.ThoughtBubble as any).create({
       thoughtsBoardId,
       positionX,
       positionY,
@@ -37,7 +37,7 @@ export class ThoughtBubbleService {
       thoughtBubbleId: thoughtBubbleId ?? null,
       width: 600,
       height: 500,
-    } as any);
+    });
   }
 
   async updateThoughtBubble(

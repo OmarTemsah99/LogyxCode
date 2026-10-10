@@ -4,6 +4,7 @@ import { BookmarksService } from './bookmarks.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
@@ -41,7 +42,7 @@ describe('BookmarksResolver', () => {
       const session = { user: { id: 'u1' } };
       (service.toggleBookmark as any).mockResolvedValue({ bookmarked: true });
 
-      const result = await resolver.toggleBookmark('d1', session as any);
+      const result = await resolver.toggleBookmark('d1', session as unknown as UserSession);
       expect(result).toBe(true);
       expect(service.toggleBookmark).toHaveBeenCalledWith('u1', 'd1');
     });
@@ -53,7 +54,7 @@ describe('BookmarksResolver', () => {
       const bookmarks = [{ id: 'b1' }];
       (service.myBookmarks as any).mockResolvedValue(bookmarks);
 
-      const result = await resolver.myBookmarks('p1', session as any);
+      const result = await resolver.myBookmarks('p1', session as unknown as UserSession);
       expect(result).toEqual(bookmarks);
       expect(service.myBookmarks).toHaveBeenCalledWith('u1', 'p1');
     });

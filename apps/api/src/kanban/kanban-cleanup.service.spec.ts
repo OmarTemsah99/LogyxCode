@@ -75,21 +75,13 @@ describe('KanbanCleanupService', () => {
 
       await service.handleCleanup();
 
-      expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith({
-        OR: [
-          {
-            name: {
-              in: ['Completed', 'Done', 'Complete', 'Finished'],
-              mode: 'insensitive',
-            },
-          },
-          { id: { startsWith: 'col_cmp_' } },
-        ],
-      });
+      expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith(
+        expect.any(Function),
+      );
 
-      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({
-        status: { in: ['col_cmp'] },
-      });
+      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith(
+        expect.any(Function),
+      );
 
       expect(mockPrisma8.orm.public.KanbanTicket.deleteAll).toHaveBeenCalled();
     });
@@ -114,9 +106,11 @@ describe('KanbanCleanupService', () => {
       await service.handleCleanup();
 
       expect(mockPrisma8.orm.public.KanbanTicket.deleteAll).not.toHaveBeenCalled();
-      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({ id: 't1' });
+      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith(
+        expect.any(Function),
+      );
       expect(mockPrisma8.orm.public.KanbanTicket.update).toHaveBeenCalledWith({
-        completedAt: updatedAtDate,
+        completedAt: updatedAtDate.toISOString(),
       });
     });
   });

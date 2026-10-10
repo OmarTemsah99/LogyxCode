@@ -4,6 +4,7 @@ import { Prisma8Service } from '../prisma8.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
@@ -50,7 +51,7 @@ describe('KanbanEventsResolver', () => {
 
       const result = await resolver.ticketUpdated('t1', {
         user: { id: 'u1' },
-      } as any);
+      } as unknown as UserSession);
       expect(result).toBeDefined();
       expect((pubSub as any).asyncIterableIterator).toHaveBeenCalledWith(
         'ticketUpdated',
@@ -61,7 +62,7 @@ describe('KanbanEventsResolver', () => {
       mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(null);
 
       await expect(
-        resolver.ticketUpdated('t1', { user: { id: 'u1' } } as any),
+        resolver.ticketUpdated('t1', { user: { id: 'u1' } } as unknown as UserSession),
       ).rejects.toThrow(GraphQLError);
     });
 
@@ -73,7 +74,7 @@ describe('KanbanEventsResolver', () => {
       mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
 
       await expect(
-        resolver.ticketUpdated('t1', { user: { id: 'u1' } } as any),
+        resolver.ticketUpdated('t1', { user: { id: 'u1' } } as unknown as UserSession),
       ).rejects.toThrow(GraphQLError);
     });
   });

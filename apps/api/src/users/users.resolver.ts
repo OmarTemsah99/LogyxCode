@@ -28,6 +28,7 @@ export class UsersResolver {
   @UseGuards(CustomAuthGuard)
   @Query(() => User, { name: 'user' })
   findOne(@Args('id', { type: () => ID }) id: string) {
+    void id;
     throw new GraphQLError('Direct user lookup is restricted.', {
       extensions: { code: 'FORBIDDEN' },
     });

@@ -62,7 +62,7 @@ export class ProjectsService {
   async createProject(
     data: any,
   ): Promise<ProjectRecord> {
-    return this.prisma8.orm.public.Project.create(data);
+    return (this.prisma8.orm.public.Project as any).create(data);
   }
 
   async updateProject(params: {
@@ -70,7 +70,7 @@ export class ProjectsService {
     data: any;
   }): Promise<ProjectRecord> {
     const { data, where } = params;
-    return this.prisma8.orm.public.Project.where({ id: where.id }).update(data);
+    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).update(data);
   }
 
   /**

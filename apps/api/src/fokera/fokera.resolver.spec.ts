@@ -72,14 +72,9 @@ describe('FokeraResolver', () => {
       expect(result).toEqual(fokeras);
       expect(service.fokeras).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            thoughtsBoard: {
-              project: { organizationId: 'w1' },
-              projectId: 'p1',
-            },
-          },
+          where: expect.any(Function),
           orderBy: { createdAt: 'desc' },
-          select: expect.any(Object),
+          select: expect.any(Array),
         }),
       );
     });

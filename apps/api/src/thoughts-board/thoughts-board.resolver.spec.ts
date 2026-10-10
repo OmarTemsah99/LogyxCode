@@ -6,6 +6,7 @@ import { DataloaderService } from '../dataloader/dataloader.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
@@ -73,7 +74,7 @@ describe('ThoughtsBoardResolver', () => {
       (service.findByShareToken as any).mockResolvedValue(board);
 
       const result = await resolver.thoughtsBoard(
-        {} as any,
+        {} as unknown as UserSession,
         undefined,
         'token',
       );
@@ -90,7 +91,7 @@ describe('ThoughtsBoardResolver', () => {
         .mockResolvedValue(undefined);
 
       const result = await resolver.thoughtsBoard(
-        mockSession as any,
+        mockSession as unknown as UserSession,
         'p1',
         undefined,
       );
@@ -103,7 +104,7 @@ describe('ThoughtsBoardResolver', () => {
     });
 
     it('should throw error if neither provided', async () => {
-      await expect(resolver.thoughtsBoard({} as any)).rejects.toThrow(
+      await expect(resolver.thoughtsBoard({} as unknown as UserSession)).rejects.toThrow(
         'Either projectId or shareToken must be provided',
       );
     });
@@ -115,7 +116,7 @@ describe('ThoughtsBoardResolver', () => {
       (service.getOrCreatePersonalBoard as any).mockResolvedValue(board);
       const session = { user: { id: 'u1' } };
 
-      const result = await resolver.personalThoughtsBoard(session as any);
+      const result = await resolver.personalThoughtsBoard(session as unknown as UserSession);
       expect(result).toEqual(board);
       expect(service.getOrCreatePersonalBoard).toHaveBeenCalledWith('u1');
     });
@@ -130,7 +131,7 @@ describe('ThoughtsBoardResolver', () => {
       const result = await resolver.updateBoardStrings(
         'b1',
         [],
-        session as any,
+        session as unknown as UserSession,
       );
       expect(result).toEqual(board);
     });
@@ -141,7 +142,7 @@ describe('ThoughtsBoardResolver', () => {
       const result = await resolver.toggleBoardPublic(
         'b1',
         true,
-        session as any,
+        session as unknown as UserSession,
       );
       expect(result).toEqual(board);
     });
@@ -150,7 +151,7 @@ describe('ThoughtsBoardResolver', () => {
       const board = { id: 'b1' };
       (service.importFromPersonalBoard as any).mockResolvedValue(board);
       const result = await resolver.importFromPersonalBoard(
-        session as any,
+        session as unknown as UserSession,
         'p1',
         [],
         [],
@@ -160,7 +161,7 @@ describe('ThoughtsBoardResolver', () => {
 
     it('clearBoard should call service and publish', async () => {
       (service.clearBoard as any).mockResolvedValue(true);
-      const result = await resolver.clearBoard('b1', session as any);
+      const result = await resolver.clearBoard('b1', session as unknown as UserSession);
       expect(result).toBe(true);
     });
   });

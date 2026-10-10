@@ -3,10 +3,11 @@ import { GqlThrottlerGuard } from './gql-throttler.guard.js';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { describe, expect, it, jest } from '@jest/globals';
 import { Reflector } from '@nestjs/core';
+import type { ThrottlerModuleOptions, ThrottlerStorage } from '@nestjs/throttler';
 
 describe('GqlThrottlerGuard', () => {
-  const mockOptions = {} as any;
-  const mockStorage = {} as any;
+  const mockOptions = {} as unknown as ThrottlerModuleOptions;
+  const mockStorage = {} as unknown as ThrottlerStorage;
   const mockReflector = new Reflector();
   const guard = new GqlThrottlerGuard(mockOptions, mockStorage, mockReflector);
 

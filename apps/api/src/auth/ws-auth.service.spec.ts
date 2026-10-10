@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { WsAuthService } from './ws-auth.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 describe('WsAuthService', () => {
   let service: WsAuthService;
@@ -18,7 +19,7 @@ describe('WsAuthService', () => {
   });
 
   it('should generate and acknowledge a token', () => {
-    const session = { user: { id: '1' } } as any;
+    const session = { user: { id: '1' } } as unknown as UserSession;
     const token = service.generateToken(session);
 
     expect(token).toBeDefined();
@@ -38,7 +39,7 @@ describe('WsAuthService', () => {
 
   it('should expire tokens after 60 seconds', () => {
     jest.useFakeTimers();
-    const session = { user: { id: '1' } } as any;
+    const session = { user: { id: '1' } } as unknown as UserSession;
     const token = service.generateToken(session);
 
     jest.advanceTimersByTime(60001);
@@ -50,8 +51,8 @@ describe('WsAuthService', () => {
 
   it('should remove expired tokens from the store automatically', () => {
     jest.useFakeTimers();
-    const session = { user: { id: '1' } } as any;
-    const token = service.generateToken(session);
+    const session = { user: { id: '1' } } as unknown as UserSession;
+    service.generateToken(session);
 
     expect((service as any).tokens.size).toBe(1);
 

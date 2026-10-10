@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UsersResolver } from './users.resolver.js';
 import { UsersService } from './users.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
 
 describe('UsersResolver', () => {
   let resolver: UsersResolver;
@@ -54,7 +55,7 @@ describe('UsersResolver', () => {
         name: 'Updated Name',
         email: 'test@example.com',
       };
-      const mockSession: any = { user: { id: '1' } };
+      const mockSession = { user: { id: '1' } } as unknown as UserSession;
       (service.updateUser as any).mockResolvedValue(updatedUser);
 
       const result = await resolver.updateUser(updateUserInput, mockSession);
@@ -65,9 +66,9 @@ describe('UsersResolver', () => {
       });
     });
 
-    it('should throw Unauthorized if updating another users profile', async () => {
+    it('should throw Unauthorized if updating another users profile', () => {
       const updateUserInput = { id: '2', name: 'Updated Name' };
-      const mockSession: any = { user: { id: '1' } };
+      const mockSession = { user: { id: '1' } } as unknown as UserSession;
 
       expect(() => resolver.updateUser(updateUserInput, mockSession)).toThrow(
         'Unauthorized: You can only update your own user profile',
@@ -78,7 +79,7 @@ describe('UsersResolver', () => {
   describe('removeUser', () => {
     it('should call usersService.deleteUser with the correct id', async () => {
       const deletedUser = { id: '1', name: 'Deleted User' };
-      const mockSession: any = { user: { id: '1' } };
+      const mockSession = { user: { id: '1' } } as unknown as UserSession;
       (service.deleteUser as any).mockResolvedValue(deletedUser);
 
       const result = await resolver.removeUser('1', mockSession);
@@ -86,8 +87,8 @@ describe('UsersResolver', () => {
       expect(service.deleteUser).toHaveBeenCalledWith({ id: '1' });
     });
 
-    it('should throw Unauthorized if removing another users profile', async () => {
-      const mockSession: any = { user: { id: '1' } };
+    it('should throw Unauthorized if removing another users profile', () => {
+      const mockSession = { user: { id: '1' } } as unknown as UserSession;
 
       expect(() => resolver.removeUser('2', mockSession)).toThrow(
         'Unauthorized: You can only delete your own user profile',
