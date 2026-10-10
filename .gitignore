@@ -41,6 +41,9 @@ dist
 *.launch
 .settings/
 *.sublime-workspace
+.cursor
+.claude
+.devin
 
 # IDE - VSCode
 .vscode/*
