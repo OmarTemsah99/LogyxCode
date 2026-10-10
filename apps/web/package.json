@@ -45,7 +45,7 @@
     "dompurify": "^3.4.16",
     "graphql": "^16.14.2",
     "input-otp": "^1.5.0",
-    "isomorphic-dompurify": "^3.18.0",
+    "isomorphic-dompurify": "^4.5.0",
     "lucide-react": "^0.562.0",
     "motion": "^14.1.0",
     "next": "16.4.0",
