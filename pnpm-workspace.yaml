@@ -12,6 +12,8 @@ allowBuilds:
   msw: true
   prisma: true
   sharp: true
+  workerd: false
+  '@prisma/prisma7': true
 
 minimumReleaseAgeExclude:
   - '@turbo/darwin-64@2.10.2 || 2.11.7'

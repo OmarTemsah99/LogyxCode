@@ -1,0 +1,599 @@
+// use prisma-8
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+
+namespace public {
+  model User {
+    id                        String              @id(map: "User_pkey")
+    name                      String?
+    email                     String
+    emailVerified             Boolean             @default(false)
+    image                     String?
+    createdAt                 TimestampString(3)  @default(now())
+    updatedAt                 TimestampString(3)
+    settings                  String?             @default("{}")
+    accounts                  Account[]
+    apiKeys                   ApiKey[]
+    bookmarks                 Bookmark[]
+    documentOperations        DocumentOperation[]
+    folders                   Folder[]
+    invitations               Invitation[]
+    kanbanTickets             KanbanTicket[]
+    members                   Member[]
+    projects                  Project[]
+    sessions                  Session[]
+    thoughtsBoards            ThoughtsBoard[]
+    ticketAssignees           TicketAssignee[]
+    ticketComments            TicketComment[]
+    ticketWatchers            TicketWatcher[]
+    uploads                   Upload[]
+    documents                 Document[]          @relation(name: "Document_authorId_fkey")
+    documentsDocument         Document[]          @relation(name: "Document_updatedBy_fkey")
+    notifications             Notification[]      @relation(name: "Notification_actorId_fkey")
+    notificationsNotification Notification[]      @relation(name: "Notification_userId_fkey")
+
+    @@index([email], map: "User_email_key", unique: true)
+    @@rls
+  }
+
+  model Account {
+    id                    String              @id(map: "Account_pkey")
+    accountId             String
+    providerId            String
+    userId                String
+    accessToken           String?
+    refreshToken          String?
+    idToken               String?
+    accessTokenExpiresAt  TimestampString(3)?
+    refreshTokenExpiresAt TimestampString(3)?
+    scope                 String?
+    password              String?
+    createdAt             TimestampString(3)  @default(now())
+    updatedAt             TimestampString(3)
+    user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Account_userId_fkey")
+
+    @@index([userId], map: "Account_userId_idx")
+  }
+
+  model ApiKey {
+    id         String              @id(map: "ApiKey_pkey")
+    name       String
+    keyHash    String
+    prefix     String
+    userId     String
+    lastUsedAt TimestampString(3)?
+    createdAt  TimestampString(3)  @default(now())
+    expiresAt  TimestampString(3)?
+    user       User                @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "ApiKey_userId_fkey")
+
+    @@index([keyHash], map: "ApiKey_keyHash_idx")
+    @@index([keyHash], map: "ApiKey_keyHash_key", unique: true)
+    @@index([userId], map: "ApiKey_userId_idx")
+  }
+
+  model Organization {
+    id          String             @id(map: "Organization_pkey")
+    name        String
+    slug        String
+    logo        String?
+    metadata    String?
+    createdAt   TimestampString(3) @default(now())
+    invitations Invitation[]
+    members     Member[]
+    projects    Project[]
+
+    @@index([slug], map: "Organization_slug_key", unique: true)
+  }
+
+  model Project {
+    id             String              @id(map: "Project_pkey")
+    name           String
+    authorId       String
+    createdAt      TimestampString(3)  @default(now())
+    updatedAt      TimestampString(3)
+    deletedAt      TimestampString(3)?
+    organizationId String
+    position       Int                 @default(0)
+    bookmarks      Bookmark[]
+    documents      Document[]
+    documentLinks  DocumentLink[]
+    folders        Folder[]
+    kanbanColumns  KanbanColumn[]
+    kanbanTickets  KanbanTicket[]
+    thoughtsBoard  ThoughtsBoard?
+    uploads        Upload[]
+    author         User                @relation(fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Project_authorId_fkey")
+    organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Project_organizationId_fkey")
+
+    @@index([authorId], map: "Project_authorId_idx")
+    @@index([organizationId], map: "Project_organizationId_idx")
+    @@rls
+  }
+
+  model Folder {
+    id        String              @id(map: "Folder_pkey")
+    name      String
+    authorId  String
+    projectId String
+    parentId  String?
+    createdAt TimestampString(3)  @default(now())
+    updatedAt TimestampString(3)
+    deletedAt TimestampString(3)?
+    documents Document[]
+    uploads   Upload[]
+    author    User                @relation(fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Folder_authorId_fkey")
+    parent    Folder?             @relation(name: "Folder_parentId_fkey", fields: [parentId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Folder_parentId_fkey")
+    folders   Folder[]            @relation(name: "Folder_parentId_fkey")
+    project   Project             @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Folder_projectId_fkey")
+
+    @@index([authorId], map: "Folder_authorId_idx")
+    @@index([parentId], map: "Folder_parentId_idx")
+    @@index([projectId], map: "Folder_projectId_idx")
+    @@rls
+  }
+
+  model Document {
+    id                        String               @id(map: "Document_pkey")
+    sid                       Int                  @default(autoincrement())
+    content                   Jsonb?
+    rawContent                String?
+    authorId                  String
+    createdAt                 TimestampString(3)   @default(now())
+    updatedAt                 TimestampString(3)
+    folderId                  String?
+    projectId                 String
+    name                      String               @default("New Document")
+    deletedAt                 TimestampString(3)?
+    isPublic                  Boolean              @default(false)
+    shareToken                String?
+    updatedBy                 String?
+    version                   Int                  @default(1)
+    bookmarks                 Bookmark[]
+    documentOperations        DocumentOperation[]
+    ticketDocumentLinks       TicketDocumentLink[]
+    uploads                   Upload[]
+    author                    User                 @relation(name: "Document_authorId_fkey", fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Document_authorId_fkey")
+    folder                    Folder?              @relation(fields: [folderId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Document_folderId_fkey")
+    project                   Project              @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Document_projectId_fkey")
+    user                      User?                @relation(name: "Document_updatedBy_fkey", fields: [updatedBy], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Document_updatedBy_fkey", index: false)
+    documentLinks             DocumentLink[]       @relation(name: "DocumentLink_sourceId_fkey")
+    documentLinksDocumentLink DocumentLink[]       @relation(name: "DocumentLink_targetId_fkey")
+
+    @@index([authorId], map: "Document_authorId_idx")
+    @@index([createdAt], map: "Document_createdAt_idx")
+    @@index([folderId], map: "Document_folderId_idx")
+    @@index([projectId], map: "Document_projectId_idx")
+    @@index([shareToken], map: "Document_shareToken_key", unique: true)
+    @@index([sid], map: "Document_sid_idx")
+    @@index([sid], map: "Document_sid_key", unique: true)
+    @@rls
+  }
+
+  model Bookmark {
+    id         String             @id(map: "Bookmark_pkey")
+    userId     String
+    documentId String
+    projectId  String
+    createdAt  TimestampString(3) @default(now())
+    document   Document           @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Bookmark_documentId_fkey")
+    project    Project            @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Bookmark_projectId_fkey", index: false)
+    user       User               @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Bookmark_userId_fkey", index: "Bookmark_userId_documentId_key")
+
+    @@index([documentId], map: "Bookmark_documentId_idx")
+    @@index([userId, documentId], map: "Bookmark_userId_documentId_key", unique: true)
+    @@index([userId, projectId], map: "Bookmark_userId_projectId_idx")
+    @@rls
+  }
+
+  model DocumentLink {
+    id        String             @id(map: "DocumentLink_pkey")
+    sourceId  String
+    targetId  String
+    projectId String
+    createdAt TimestampString(3) @default(now())
+    project   Project            @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DocumentLink_projectId_fkey")
+    source    Document           @relation(name: "DocumentLink_sourceId_fkey", fields: [sourceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DocumentLink_sourceId_fkey")
+    target    Document           @relation(name: "DocumentLink_targetId_fkey", fields: [targetId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DocumentLink_targetId_fkey")
+
+    @@index([projectId], map: "DocumentLink_projectId_idx")
+    @@index([sourceId], map: "DocumentLink_sourceId_idx")
+    @@index([sourceId, targetId], map: "DocumentLink_sourceId_targetId_key", unique: true)
+    @@index([targetId], map: "DocumentLink_targetId_idx")
+  }
+
+  model DocumentOperation {
+    id         String                 @id(map: "DocumentOperation_pkey")
+    docId      String
+    blockId    String
+    userId     String
+    opType     pg.enum(OperationType)
+    beforeData Jsonb?
+    afterData  Jsonb?
+    createdAt  TimestampString(3)     @default(now())
+    doc        Document               @relation(fields: [docId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DocumentOperation_docId_fkey", index: "DocumentOperation_docId_createdAt_idx")
+    user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DocumentOperation_userId_fkey", index: false)
+
+    @@index([blockId, createdAt], map: "DocumentOperation_blockId_createdAt_idx")
+    @@index([docId, createdAt], map: "DocumentOperation_docId_createdAt_idx")
+  }
+
+  model ThoughtsBoard {
+    id             String             @id(map: "ThoughtsBoard_pkey")
+    projectId      String?
+    strings        Jsonb              @default(json`[]`)
+    updatedAt      TimestampString(3)
+    isPublic       Boolean            @default(false)
+    shareToken     String?
+    _type          pg.enum(BoardType) @default("TEAM") @map("type")
+    userId         String?
+    fokeras        Fokera[]
+    thoughtBubbles ThoughtBubble[]
+    project        Project?           @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "ThoughtsBoard_projectId_fkey")
+    user           User?              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "ThoughtsBoard_userId_fkey")
+
+    @@index([projectId], map: "ThoughtsBoard_projectId_key", unique: true)
+    @@index([shareToken], map: "ThoughtsBoard_shareToken_idx")
+    @@index([shareToken], map: "ThoughtsBoard_shareToken_key", unique: true)
+    @@index([userId], map: "ThoughtsBoard_userId_idx")
+    @@rls
+  }
+
+  model ThoughtBubble {
+    id              String             @id(map: "ThoughtBubble_pkey")
+    thoughtsBoardId String
+    label           String?
+    color           String?
+    positionX       Float
+    positionY       Float
+    width           Float              @default(600)
+    height          Float              @default(500)
+    createdAt       TimestampString(3) @default(now())
+    updatedAt       TimestampString(3)
+    thoughtBubbleId String?
+    fokeras         Fokera[]
+    thoughtBubble   ThoughtBubble?     @relation(name: "ThoughtBubble_thoughtBubbleId_fkey", fields: [thoughtBubbleId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "ThoughtBubble_thoughtBubbleId_fkey", index: false)
+    thoughtBubbles  ThoughtBubble[]    @relation(name: "ThoughtBubble_thoughtBubbleId_fkey")
+    thoughtsBoard   ThoughtsBoard      @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "ThoughtBubble_thoughtsBoardId_fkey")
+
+    @@index([thoughtsBoardId], map: "ThoughtBubble_thoughtsBoardId_idx")
+    @@rls
+  }
+
+  model Fokera {
+    id                String             @id(map: "Fokera_pkey")
+    thoughtsBoardId   String
+    content           Jsonb?
+    positionX         Float
+    positionY         Float
+    width             Float              @default(400)
+    height            Float              @default(300)
+    color             String?
+    thoughtBubbleId   String?
+    createdAt         TimestampString(3) @default(now())
+    updatedAt         TimestampString(3)
+    name              String?
+    ticketFokeraLinks TicketFokeraLink[]
+    thoughtBubble     ThoughtBubble?     @relation(fields: [thoughtBubbleId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Fokera_thoughtBubbleId_fkey", index: false)
+    thoughtsBoard     ThoughtsBoard      @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Fokera_thoughtsBoardId_fkey")
+
+    @@index([thoughtsBoardId], map: "Fokera_thoughtsBoardId_idx")
+    @@rls
+  }
+
+  model Invitation {
+    id             String             @id(map: "Invitation_pkey")
+    organizationId String
+    email          String
+    role           String
+    status         String
+    expiresAt      TimestampString(3)
+    inviterId      String
+    createdAt      TimestampString(3) @default(now())
+    inviter        User               @relation(fields: [inviterId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Invitation_inviterId_fkey", index: false)
+    organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Invitation_organizationId_fkey")
+
+    @@index([email], map: "Invitation_email_idx")
+    @@index([organizationId], map: "Invitation_organizationId_idx")
+  }
+
+  model KanbanColumn {
+    id            String             @id(map: "KanbanColumn_pkey")
+    name          String
+    projectId     String
+    position      Int                @default(0)
+    createdAt     TimestampString(3) @default(now())
+    updatedAt     TimestampString(3)
+    color         String?
+    kanbanTickets KanbanTicket[]
+    project       Project            @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "KanbanColumn_projectId_fkey")
+
+    @@index([projectId], map: "KanbanColumn_projectId_idx")
+  }
+
+  model KanbanTicket {
+    id                  String                  @id(map: "KanbanTicket_pkey")
+    title               String
+    description         Jsonb?
+    priority            pg.enum(TicketPriority) @default("MEDIUM")
+    position            Int                     @default(0)
+    projectId           String
+    authorId            String
+    dueDate             TimestampString(3)?
+    createdAt           TimestampString(3)      @default(now())
+    updatedAt           TimestampString(3)
+    completedAt         TimestampString(3)?
+    status              String
+    ticketAssignees     TicketAssignee[]
+    ticketAttachments   TicketAttachment[]
+    ticketComments      TicketComment[]
+    ticketDocumentLinks TicketDocumentLink[]
+    ticketFokeraLinks   TicketFokeraLink[]
+    ticketWatchers      TicketWatcher[]
+    author              User                    @relation(fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "KanbanTicket_authorId_fkey")
+    project             Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "KanbanTicket_projectId_fkey")
+    kanbanColumn        KanbanColumn            @relation(fields: [status], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "KanbanTicket_status_fkey")
+
+    @@index([authorId], map: "KanbanTicket_authorId_idx")
+    @@index([projectId], map: "KanbanTicket_projectId_idx")
+    @@index([status], map: "KanbanTicket_status_idx")
+  }
+
+  model Member {
+    id             String             @id(map: "Member_pkey")
+    organizationId String
+    userId         String
+    email          String?
+    role           String
+    createdAt      TimestampString(3) @default(now())
+    organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Member_organizationId_fkey")
+    user           User               @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Member_userId_fkey")
+
+    @@index([organizationId], map: "Member_organizationId_idx")
+    @@index([userId], map: "Member_userId_idx")
+  }
+
+  model Notification {
+    id          String             @id(map: "Notification_pkey")
+    userId      String
+    actorId     String
+    _type       String             @map("type")
+    projectId   String?
+    ticketId    String?
+    docId       String?
+    boardId     String?
+    message     String
+    action      String
+    priority    String?
+    metadata    Jsonb?
+    read        Boolean            @default(false)
+    createdAt   TimestampString(3) @default(now())
+    docName     String?
+    ticketTitle String?
+    actor       User               @relation(name: "Notification_actorId_fkey", fields: [actorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Notification_actorId_fkey", index: false)
+    user        User               @relation(name: "Notification_userId_fkey", fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Notification_userId_fkey")
+
+    @@index([createdAt], map: "Notification_createdAt_idx")
+    @@index([userId, createdAt], map: "Notification_userId_createdAt_idx")
+    @@index([userId], map: "Notification_userId_idx")
+  }
+
+
+  model Session {
+    id                   String             @id(map: "Session_pkey")
+    expiresAt            TimestampString(3)
+    token                String
+    createdAt            TimestampString(3) @default(now())
+    updatedAt            TimestampString(3)
+    ipAddress            String?
+    userAgent            String?
+    userId               String
+    activeOrganizationId String?
+    user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Session_userId_fkey")
+
+    @@index([token], map: "Session_token_key", unique: true)
+    @@index([userId], map: "Session_userId_idx")
+  }
+
+  model TicketAssignee {
+    id       String       @id(map: "TicketAssignee_pkey")
+    ticketId String
+    userId   String
+    ticket   KanbanTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketAssignee_ticketId_fkey")
+    user     User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketAssignee_userId_fkey")
+
+    @@index([ticketId], map: "TicketAssignee_ticketId_idx")
+    @@index([ticketId, userId], map: "TicketAssignee_ticketId_userId_key", unique: true)
+    @@index([userId], map: "TicketAssignee_userId_idx")
+  }
+
+  model Upload {
+    id                String                 @id(map: "Upload_pkey")
+    key               String
+    url               String
+    filename          String
+    mimeType          String
+    size              Int
+    _type             pg.enum(UploadType)    @map("type")
+    context           pg.enum(UploadContext)
+    uploadedBy        String
+    documentId        String?
+    projectId         String?
+    createdAt         TimestampString(3)     @default(now())
+    folderId          String?
+    deletedAt         TimestampString(3)?
+    ticketAttachments TicketAttachment[]
+    document          Document?              @relation(fields: [documentId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Upload_documentId_fkey")
+    folder            Folder?                @relation(fields: [folderId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Upload_folderId_fkey")
+    project           Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Upload_projectId_fkey")
+    user              User                   @relation(fields: [uploadedBy], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Upload_uploadedBy_fkey")
+
+    @@index([documentId], map: "Upload_documentId_idx")
+    @@index([folderId], map: "Upload_folderId_idx")
+    @@index([key], map: "Upload_key_key", unique: true)
+    @@index([projectId], map: "Upload_projectId_idx")
+    @@index([uploadedBy], map: "Upload_uploadedBy_idx")
+  }
+
+  model TicketAttachment {
+    id       String       @id(map: "TicketAttachment_pkey")
+    ticketId String
+    uploadId String
+    ticket   KanbanTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketAttachment_ticketId_fkey")
+    upload   Upload       @relation(fields: [uploadId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketAttachment_uploadId_fkey")
+
+    @@index([ticketId], map: "TicketAttachment_ticketId_idx")
+    @@index([ticketId, uploadId], map: "TicketAttachment_ticketId_uploadId_key", unique: true)
+    @@index([uploadId], map: "TicketAttachment_uploadId_idx")
+  }
+
+  model TicketComment {
+    id        String             @id(map: "TicketComment_pkey")
+    content   String
+    ticketId  String
+    authorId  String
+    createdAt TimestampString(3) @default(now())
+    updatedAt TimestampString(3)
+    author    User               @relation(fields: [authorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketComment_authorId_fkey")
+    ticket    KanbanTicket       @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketComment_ticketId_fkey")
+
+    @@index([authorId], map: "TicketComment_authorId_idx")
+    @@index([ticketId], map: "TicketComment_ticketId_idx")
+  }
+
+  model TicketDocumentLink {
+    id         String       @id(map: "TicketDocumentLink_pkey")
+    ticketId   String
+    documentId String
+    document   Document     @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketDocumentLink_documentId_fkey")
+    ticket     KanbanTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketDocumentLink_ticketId_fkey")
+
+    @@index([documentId], map: "TicketDocumentLink_documentId_idx")
+    @@index([ticketId, documentId], map: "TicketDocumentLink_ticketId_documentId_key", unique: true)
+    @@index([ticketId], map: "TicketDocumentLink_ticketId_idx")
+  }
+
+  model TicketFokeraLink {
+    id       String       @id(map: "TicketFokeraLink_pkey")
+    ticketId String
+    fokeraId String
+    fokera   Fokera       @relation(fields: [fokeraId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketFokeraLink_fokeraId_fkey")
+    ticket   KanbanTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketFokeraLink_ticketId_fkey")
+
+    @@index([fokeraId], map: "TicketFokeraLink_fokeraId_idx")
+    @@index([ticketId, fokeraId], map: "TicketFokeraLink_ticketId_fokeraId_key", unique: true)
+    @@index([ticketId], map: "TicketFokeraLink_ticketId_idx")
+  }
+
+  model TicketWatcher {
+    id       String       @id(map: "TicketWatcher_pkey")
+    ticketId String
+    userId   String
+    ticket   KanbanTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketWatcher_ticketId_fkey")
+    user     User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "TicketWatcher_userId_fkey")
+
+    @@index([ticketId], map: "TicketWatcher_ticketId_idx")
+    @@index([userId], map: "TicketWatcher_userId_idx")
+  }
+
+  model Verification {
+    id         String             @id(map: "Verification_pkey")
+    identifier String
+    value      String
+    expiresAt  TimestampString(3)
+    createdAt  TimestampString(3) @default(now())
+    updatedAt  TimestampString(3)
+
+    @@index([identifier], map: "Verification_identifier_idx")
+  }
+
+  native_enum BoardType {
+    PERSONAL = "PERSONAL"
+    TEAM = "TEAM"
+  }
+
+  native_enum OperationType {
+    update = "update"
+    insert = "insert"
+    delete = "delete"
+  }
+
+  native_enum TicketPriority {
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    URGENT = "URGENT"
+  }
+
+  native_enum UploadContext {
+    EDITOR_INLINE = "EDITOR_INLINE"
+    DOCUMENT_ATTACHMENT = "DOCUMENT_ATTACHMENT"
+    USER_AVATAR = "USER_AVATAR"
+    TICKET_ATTACHMENT = "TICKET_ATTACHMENT"
+  }
+
+  native_enum UploadType {
+    IMAGE = "IMAGE"
+    VIDEO = "VIDEO"
+    FILE = "FILE"
+  }
+
+  policy_all Members_can_manage_Bookmark {
+    target = Bookmark
+    roles = [public]
+    using = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Bookmark\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    withCheck = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Bookmark\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    @@map("Members can manage Bookmark")
+  }
+
+  policy_all Members_can_manage_Fokera {
+    target = Fokera
+    roles = [public]
+    using = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"Fokera\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    withCheck = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"Fokera\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    @@map("Members can manage Fokera")
+  }
+
+  policy_all Members_can_manage_ThoughtBubble {
+    target = ThoughtBubble
+    roles = [public]
+    using = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"ThoughtBubble\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    withCheck = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"ThoughtBubble\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    @@map("Members can manage ThoughtBubble")
+  }
+
+  policy_all Members_can_manage_ThoughtsBoard {
+    target = ThoughtsBoard
+    roles = [public]
+    using = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"ThoughtsBoard\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    withCheck = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"ThoughtsBoard\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    @@map("Members can manage ThoughtsBoard")
+  }
+
+  policy_all Members_can_manage_workspace_documents {
+    target = Document
+    roles = [public]
+    using = "((\"isPublic\" = true) OR (EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Document\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text)))))"
+    @@map("Members can manage workspace documents")
+  }
+
+  policy_all Members_can_manage_workspace_folders {
+    target = Folder
+    roles = [public]
+    using = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Folder\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    @@map("Members can manage workspace folders")
+  }
+
+  policy_all Members_can_manage_workspace_projects {
+    target = Project
+    roles = [public]
+    using = "(EXISTS ( SELECT 1\n   FROM \"Member\"\n  WHERE ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    @@map("Members can manage workspace projects")
+  }
+
+  policy_all Users_can_manage_their_own_profile {
+    target = User
+    roles = [public]
+    using = "((auth.uid())::text = id)"
+    withCheck = "((auth.uid())::text = id)"
+    @@map("Users can manage their own profile")
+  }
+}

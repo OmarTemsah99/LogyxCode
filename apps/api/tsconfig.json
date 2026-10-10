@@ -11,8 +11,10 @@
     "experimentalDecorators": true,
     "declaration": false,
     "declarationMap": false,
+    "resolveJsonModule": true,
     "paths": {
       "*": ["./*"]
     }
-  }
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "generated/prisma8/**/*.d.ts"]
 }
