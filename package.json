@@ -17,7 +17,7 @@
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "next": "16.2.6",
+    "next": "16.4.0",
     "prettier": "^3.9.4",
     "turbo": "^2.10.2"
   },
