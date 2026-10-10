@@ -8,14 +8,14 @@ trigger: always_on
 
 > [!CRITICAL]
 > **Rule §4 is Non-Overridable:**
-> `apps/api/prisma/schema.prisma` is the sole source of truth for the database structure.
-> You must **NEVER** modify `schema.prisma` silently, without prior explicit approval, a detailed migration plan, and an impact analysis.
+> `apps/api/prisma8/contract.prisma` is the sole source of truth for the database structure.
+> You must **NEVER** modify `contract.prisma` silently, without prior explicit approval, a detailed migration plan, and an impact analysis.
 
 ---
 
 ## 2. Schema Change Protocol
 
-Any proposed database schema change is treated as a high-risk breaking change. Before touching `schema.prisma`, you MUST present:
+Any proposed database schema change is treated as a high-risk breaking change. Before touching `contract.prisma`, you MUST present:
 
 1. **Change Motivation**: Clear explanation of why the change is required and what feature it supports.
 2. **Data Impact Analysis**:
@@ -23,7 +23,7 @@ Any proposed database schema change is treated as a high-risk breaking change. B
    - Will backfill migrations or data conversions be needed?
 3. **Code Impact Analysis**:
    - Which services, resolvers, DTOs, and frontend queries will be affected?
-   - What needs to be updated after `prisma generate` and `pnpm codegen`?
+   - What needs to be updated after `prisma contract emit` and `pnpm codegen`?
 4. **Rollback Plan**:
    - Exact SQL or migration steps to revert the database safely without data loss if issues occur.
 
@@ -56,7 +56,6 @@ Any proposed database schema change is treated as a high-risk breaking change. B
 
 | Action | Command (Cwd: `apps/api`) | Notes |
 | :--- | :--- | :--- |
-| Generate Client | `pnpm db:generate` | Runs `prisma generate`. Run after any schema edit. |
-| Development Migration | `pnpm db:migrate` | Runs `prisma migrate dev`. Prompts for migration name. |
-| Production Deploy | `pnpm db:migrate:prod` | Runs `prisma migrate deploy`. |
-| Push Schema (No Migration) | `pnpm db:push` | Use only for prototyping; prohibited in production. |
+| Generate Contract / Client | `pnpm db:generate` | Runs `prisma contract emit`. Run after any schema/contract edit. |
+| Development Migration Plan | `pnpm db:migrate` | Runs `prisma migration plan`. |
+| Production Migration Deploy | `pnpm db:migrate:prod` | Runs `prisma db migrate --advance-ref db`. |

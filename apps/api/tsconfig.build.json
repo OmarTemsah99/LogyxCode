@@ -10,7 +10,6 @@
     "eslint.config.mjs",
     "jest.config.mjs",
     "jest.config.ts",
-    "prisma.config.ts",
-    "prisma7.config.ts"
+    "prisma.config.ts"
   ]
 }

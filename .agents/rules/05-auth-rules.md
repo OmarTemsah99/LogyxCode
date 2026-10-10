@@ -19,7 +19,7 @@ trigger: always_on
 ## 2. Server-Side Configuration (`apps/api/src/lib/auth.ts`)
 
 1. **Adapter**:
-   - Uses Better Auth Prisma adapter bound to the central Prisma client.
+   - Uses Better Auth PostgreSQL adapter (`pool` from `pg`) bound to the shared database pool with schema-mapped model tables.
 2. **Plugins**:
    - **`organization()`**: Multi-tenant organizations, memberships, invitations, and role management (`owner`, `admin`, `member`).
    - **`bearer()`**: Enables Bearer token authentication for API requests, mobile clients, and external tools (MCP server).

@@ -17,7 +17,7 @@ trigger: always_on
 
 Even the override phrase (`"Override logyxcode-rules.md"`) **CANNOT** bypass these four foundational invariants:
 
-1. **Schema Safety (Rule §4)**: Never modify `apps/api/prisma/schema.prisma` without explicit user approval, a formal migration plan, and a complete impact analysis (data, code, rollback).
+1. **Schema Safety (Rule §4)**: Never modify `apps/api/prisma8/contract.prisma` without explicit user approval, a formal migration plan, and a complete impact analysis (data, code, rollback).
 2. **Authentication (Rule §5)**: Better Auth is the ONLY permitted authentication system. Custom JWT implementations, alternative auth frameworks, or mixed strategies are strictly forbidden.
 3. **ESM Import Mandatory Extension (Rule §3)**: All relative/local imports within `apps/api` MUST explicitly include the `.js` extension (e.g., `import { UserService } from './user.service.js'`).
 4. **Package Manager (Rule §1)**: `pnpm` is the sole authorized package manager. Running `npm` or `yarn` is prohibited.

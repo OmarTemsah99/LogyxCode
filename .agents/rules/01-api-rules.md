@@ -6,9 +6,9 @@ trigger: always_on
 
 ## 1. Technology Boundaries (Rule §3)
 
-- **Framework**: NestJS 11.x (strictly locked to NestJS 11.x; NestJS 12 is out of scope).
+- **Framework**: NestJS 12.x.
 - **API Paradigm**: **GraphQL ONLY** (Apollo Server / `@nestjs/apollo` code-first). REST endpoints are strictly forbidden.
-- **Database Access**: Prisma 7.x via Prisma Client and `@prisma/adapter-pg`. Direct raw SQL queries bypassing Prisma are forbidden unless pre-approved for specific read optimizations.
+- **Database Access**: Prisma 8.x via `@prisma/orm-postgres`. Direct raw SQL queries bypassing Prisma are forbidden unless pre-approved for specific read optimizations or Better Auth pool management.
 - **Module System**: Node.js ECMAScript Modules (`"type": "module"`).
 
 ---
@@ -108,5 +108,5 @@ Prisma Service / Adapters (Database layer)
 | Run Test Watch | `pnpm test:watch` |
 | Run E2E Tests | `pnpm test:e2e` |
 | Run Linter | `pnpm lint` |
-| Generate Prisma Client | `pnpm db:generate` |
+| Generate Prisma Contract/Client | `pnpm db:generate` |
 | Apply Migrations | `pnpm db:migrate` |

@@ -12,10 +12,10 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 ├── ONTOLOGY.md                # Comprehensive application domain ontology
 ├── rules/                     # Modular, domain-specific rule files
 │   ├── 00-core-authority.md   # Non-overridables, change thresholds, clarification protocol, git contracts
-│   ├── 01-api-rules.md        # NestJS 11, GraphQL, ESM .js imports, architecture
+│   ├── 01-api-rules.md        # NestJS 12, GraphQL, ESM .js imports, architecture
 │   ├── 02-frontend-design-rules.md # Next.js 16, React 19, Tailwind v4, ShadCN, Zustand, Apollo Client
 │   ├── 03-mcp-rules.md        # Model Context Protocol, Zod 3, Jose, Express 5, rate limits
-│   ├── 04-database-rules.md   # Prisma 7, schema safety, soft deletes, indexing
+│   ├── 04-database-rules.md   # Prisma 8 contract, schema safety, soft deletes, indexing
 │   ├── 05-auth-rules.md       # Better Auth exclusive, organization & bearer plugins, guards
 │   └── 06-code-quality-testing.md # TypeScript strict, limits, testing standards, conventions
 └── skills/                    # Discovered & installed skills
