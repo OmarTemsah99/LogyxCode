@@ -356,7 +356,7 @@ export class DocumentsService {
         .where({
           actorId: userId,
           docId: docId,
-          type: 'DOC_UPDATED',
+          _type: 'DOC_UPDATED',
         })
         .first();
     } catch {
