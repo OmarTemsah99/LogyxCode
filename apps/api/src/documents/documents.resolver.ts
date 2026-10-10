@@ -89,7 +89,7 @@ export class DocumentsResolver {
   ) {
     return this.documentsService.documents({
       where: (d: any) => {
-        const orgCondition = d.project.is((p: any) =>
+        const orgCondition = d.project.some((p: any) =>
           p.organizationId.eq(workspaceId),
         );
         if (projectId) {
@@ -257,9 +257,10 @@ export class DocumentsResolver {
   }
 
   private async assertCanAccessDocument(documentId: string, userId: string) {
-    const document: any = await (this.prisma.orm.public.Document as any).where({
-      id: documentId,
-    })
+    const document: any = await (this.prisma.orm.public.Document as any)
+      .where({
+        id: documentId,
+      })
       .include('project')
       .first();
 
@@ -301,9 +302,10 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    const document: any = await (this.prisma.orm.public.Document as any).where({
-      id,
-    })
+    const document: any = await (this.prisma.orm.public.Document as any)
+      .where({
+        id,
+      })
       .include('project')
       .first();
 

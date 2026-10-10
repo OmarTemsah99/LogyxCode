@@ -31,12 +31,7 @@ export class FoldersService {
     orderBy?: any;
     includeDeleted?: boolean;
   }): Promise<FolderRecord[]> {
-    const {
-      skip,
-      take,
-      where,
-      includeDeleted = false,
-    } = params;
+    const { skip, take, where, includeDeleted = false } = params;
     let query: any = this.prisma8.orm.public.Folder;
     if (where?.projectId) {
       query = query.where((f: any) => f.projectId.eq(where.projectId));
@@ -63,18 +58,24 @@ export class FoldersService {
     data: any;
   }): Promise<FolderRecord> {
     const { data, where } = params;
-    return (this.prisma8.orm.public.Folder.where({ id: where.id }) as any).update(data);
+    return (
+      this.prisma8.orm.public.Folder.where({ id: where.id }) as any
+    ).update(data);
   }
 
   async deleteFolder(where: { id: string }): Promise<FolderRecord> {
-    return (this.prisma8.orm.public.Folder.where({ id: where.id }) as any).update({
+    return (
+      this.prisma8.orm.public.Folder.where({ id: where.id }) as any
+    ).update({
       deletedAt: new Date(),
     });
   }
 
   // TODO: make it for admins only (before release)
   async restoreFolder(where: { id: string }): Promise<FolderRecord> {
-    return (this.prisma8.orm.public.Folder.where({ id: where.id }) as any).update({
+    return (
+      this.prisma8.orm.public.Folder.where({ id: where.id }) as any
+    ).update({
       deletedAt: null,
     });
   }
@@ -82,11 +83,14 @@ export class FoldersService {
   // Fetch soft-deleted folders scoped to a workspace
   async deletedFolders(organizationId: string): Promise<FolderRecord[]> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    return ((this.prisma8.orm.public.Folder
-      .where((f: any) => f.project.organizationId.eq(organizationId))
-      .where((f: any) => f.deletedAt.isNotNull())
-      .where((f: any) => f.deletedAt.gte(cutoff))
-      .orderBy((f: any) => f.deletedAt.desc())) as any)
+    return (
+      this.prisma8.orm.public.Folder.where((f: any) =>
+        f.project.some((p: any) => p.organizationId.eq(organizationId)),
+      )
+        .where((f: any) => f.deletedAt.isNotNull())
+        .where((f: any) => f.deletedAt.gte(cutoff))
+        .orderBy((f: any) => f.deletedAt.desc()) as any
+    )
       .include('author')
       .all();
   }
@@ -95,9 +99,9 @@ export class FoldersService {
   async purgeExpiredFolders(): Promise<number> {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-    const result: any = await this.prisma8.orm.public.Folder
-      .where((f: any) => f.deletedAt.lte(cutoff))
-      .deleteAll();
+    const result: any = await this.prisma8.orm.public.Folder.where((f: any) =>
+      f.deletedAt.lte(cutoff),
+    ).deleteAll();
 
     if (typeof result === 'number') return result;
     if (result && typeof result.count === 'number') return result.count;
@@ -112,8 +116,9 @@ export class FoldersService {
     let currentId: string | null = potentialDescendantId;
 
     while (currentId) {
-      const folder: any = await this.prisma8.orm.public.Folder
-        .where({ id: currentId })
+      const folder: any = await this.prisma8.orm.public.Folder.where({
+        id: currentId,
+      })
         .select('parentId')
         .first();
       if (!folder) break;

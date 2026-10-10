@@ -41,13 +41,13 @@ export class FokeraResolver {
     // Reduces database payload size and transmission time.
     return this.fokeraService.fokeras({
       where: (f: any) => {
-        const orgCondition = f.thoughtsBoard.is((tb: any) =>
-          tb.project.is((p: any) => p.organizationId.eq(workspaceId)),
+        const orgCondition = f.thoughtsBoard.some((tb: any) =>
+          tb.project.some((p: any) => p.organizationId.eq(workspaceId)),
         );
         if (projectId) {
           return and(
             orgCondition as unknown as Parameters<typeof and>[0],
-            f.thoughtsBoard.is((tb: any) => tb.projectId.eq(projectId)) as unknown as Parameters<typeof and>[0],
+            f.thoughtsBoard.some((tb: any) => tb.projectId.eq(projectId)) as unknown as Parameters<typeof and>[0],
           );
         }
         return orgCondition;

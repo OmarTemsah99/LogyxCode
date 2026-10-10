@@ -439,6 +439,16 @@ export class KanbanResolver {
 
   // ── Resolved Fields ───────────────────────────────────────────────────
 
+  @ResolveField(() => User)
+  async author(
+    @Parent() ticket: KanbanTicket & { author?: User },
+  ): Promise<User | null> {
+    if (ticket.author) return ticket.author;
+    return (await this.prisma8.orm.public.User.where({
+      id: ticket.authorId,
+    }).first()) as unknown as User | null;
+  }
+
   @ResolveField(() => Int)
   commentCount(
     @Parent() ticket: KanbanTicket & { _count?: { comments: number } },

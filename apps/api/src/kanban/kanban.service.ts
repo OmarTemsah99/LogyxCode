@@ -130,15 +130,25 @@ export class KanbanService {
 
   async findTicketsByProject(projectId: string, selectFields?: any) {
     if (selectFields) {
-      const fields = Array.isArray(selectFields)
+      const keys: string[] = Array.isArray(selectFields)
         ? selectFields
         : typeof selectFields === 'object'
-          ? Object.keys(selectFields as object).filter((k) => (selectFields as Record<string, unknown>)[k])
+          ? Object.keys(selectFields as object).filter(
+              (k) => (selectFields as Record<string, unknown>)[k],
+            )
           : [selectFields];
-      return (this.prisma8.orm.public.KanbanTicket as any).where({ projectId })
-        .select(...fields)
+      // Prisma 8 .select() accepts scalar columns only: relations use
+      // include() and _count is computed with separate queries.
+      const relations = ['author'];
+      const fields = keys.filter((k) => k !== '_count' && !relations.includes(k));
+      let query: any = (this.prisma8.orm.public.KanbanTicket as any)
+        .where({ projectId })
+        .select(...fields);
+      if (keys.includes('author')) query = query.include('author');
+      const rows: any[] = await query
         .orderBy((t: any) => t.position.asc())
-        .all() as any;
+        .all();
+      return keys.includes('_count') ? this.withTicketCounts(rows) : rows;
     }
 
     const tickets: any[] = await (this.prisma8.orm.public.KanbanTicket as any).where({ projectId })
@@ -150,6 +160,38 @@ export class KanbanService {
     return tickets.map((t) => ({
       ...t,
       assignees: t.ticketAssignees,
+    }));
+  }
+
+  private async withTicketCounts(rows: any[]): Promise<any[]> {
+    if (rows.length === 0) return rows;
+    const ids: string[] = rows.map((r) => r.id as string);
+    const [comments, attachments]: any[][] = await Promise.all([
+      (this.prisma8.orm.public.TicketComment as any)
+        .where((c: any) => c.ticketId.in(ids))
+        .select('ticketId')
+        .all(),
+      (this.prisma8.orm.public.TicketAttachment as any)
+        .where((a: any) => a.ticketId.in(ids))
+        .select('ticketId')
+        .all(),
+    ]);
+    const tally = (list: any[]): Map<string, number> => {
+      const counts = new Map<string, number>();
+      for (const item of list) {
+        const id = item.ticketId as string;
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+      return counts;
+    };
+    const commentCounts = tally(comments);
+    const attachmentCounts = tally(attachments);
+    return rows.map((r) => ({
+      ...r,
+      _count: {
+        comments: commentCounts.get(r.id as string) ?? 0,
+        attachments: attachmentCounts.get(r.id as string) ?? 0,
+      },
     }));
   }
 

@@ -51,7 +51,7 @@ export class PresenceResolver {
 
     if (board) {
       // Personal Thoughts: Only the owner can have presence
-      if (board.type === 'PERSONAL') {
+      if (board._type === 'PERSONAL') {
         if (board.userId !== userId) {
           throw new GraphQLError('Unauthorized');
         }
@@ -59,7 +59,7 @@ export class PresenceResolver {
       }
 
       // Team Thoughts: Any organization member (admin, owner, member) can have presence
-      if (board.type === 'TEAM' && board.project) {
+      if (board._type === 'TEAM' && board.project) {
         const member = await this.prisma.orm.public.Member.where({
           organizationId: board.project.organizationId,
           userId,
