@@ -145,7 +145,8 @@ const DocumentsEditorLayoutInner = ({
   const hasAttachments = (attsData?.projectAttachments?.length ?? 0) > 0;
   const isProjectEmpty = !hasDocuments && !hasAttachments;
   const isLoadingContent =
-    (projectId && docsLoading) || (projectId && attsLoading);
+    (projectId && docsLoading && !docsData) ||
+    (projectId && attsLoading && !attsData);
 
   // Local-first onboarding status tracking
   const [onboardingCompleted, setOnboardingCompleted] = useState(false);
@@ -169,10 +170,10 @@ const DocumentsEditorLayoutInner = ({
     }
   };
 
-  // Render full page loader during state resolution and project switching
+  // Render full page loader during initial state resolution and project switching without cached data
   if (
-    workspaceLoading ||
-    (workspaceId && projectsLoading) ||
+    (!workspaceId && workspaceLoading) ||
+    (workspaceId && projectsLoading && !projectsData) ||
     isLoadingContent
   ) {
     return <LogyxLoader fullScreen={false} />;

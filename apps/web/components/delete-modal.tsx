@@ -3,6 +3,7 @@
 import * as React from 'react';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -53,11 +54,11 @@ export function DeleteModal({
       onOpenChange={(open) => !open && !isLoading && onClose()}
     >
       <DialogContent className="sm:max-w-fit">
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <DialogHeader>
             <DialogTitle className="text-destructive">{title}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
+          <DialogBody className="grid gap-4 py-4">
             <div className="flex flex-col gap-4">
               <Label
                 htmlFor="confirmName"
@@ -79,8 +80,8 @@ export function DeleteModal({
                 autoFocus
               />
             </div>
-          </div>
-          <DialogFooter>
+          </DialogBody>
+          <DialogFooter className="pt-2">
             <Button
               type="button"
               variant="outline"

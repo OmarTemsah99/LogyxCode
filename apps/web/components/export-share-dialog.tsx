@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -142,7 +143,7 @@ export function ExportShareDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-6 py-2">
+        <DialogBody className="space-y-6 py-2">
           {/* Export section */}
           <div className="space-y-3">
             <p className="text-sm font-medium">Export</p>
@@ -250,7 +251,7 @@ export function ExportShareDialog({
               </div>
             )}
           </div>
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

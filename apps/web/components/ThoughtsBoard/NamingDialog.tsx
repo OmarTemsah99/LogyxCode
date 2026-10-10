@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -47,11 +48,11 @@ export const NamingDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="py-4">
+        <DialogBody className="py-4">
           <Label htmlFor="naming-dialog-input" className="sr-only">{title}</Label>
           <Input
             id="naming-dialog-input"
@@ -63,7 +64,7 @@ export const NamingDialog = ({
               if (e.key === 'Enter') handleConfirm();
             }}
           />
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             Cancel

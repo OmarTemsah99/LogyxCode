@@ -13,6 +13,7 @@ import {
 
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -210,7 +211,7 @@ export function WorkspaceSettingsModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             Workspace Settings
@@ -220,13 +221,14 @@ export function WorkspaceSettingsModal({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="members" className="w-full mt-4">
-          <TabsList className="grid w-full grid-cols-2 max-w-[400px]">
+        <Tabs defaultValue="members" className="w-full flex flex-col flex-1 min-h-0 mt-2">
+          <TabsList className="grid w-full grid-cols-2 sm:max-w-[400px] shrink-0">
             <TabsTrigger value="members">Members</TabsTrigger>
             <TabsTrigger value="general">General</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="members" className="mt-4 space-y-6">
+          <DialogBody className="mt-4">
+            <TabsContent value="members" className="mt-0 space-y-6">
             {/* Invite Form */}
             <div className="bg-muted/50 p-4 rounded-lg border">
               <label
@@ -384,7 +386,7 @@ export function WorkspaceSettingsModal({
                   This is your workspace&apos;s visible name across the app.
                 </p>
               </div>
-              <form onSubmit={handleUpdateOrg} className="flex gap-4 max-w-sm">
+              <form onSubmit={handleUpdateOrg} className="flex gap-4 sm:max-w-sm">
                 <Input
                   id="workspace-name"
                   value={updateName}
@@ -444,6 +446,7 @@ export function WorkspaceSettingsModal({
               </Tooltip>
             </div>
           </TabsContent>
+          </DialogBody>
         </Tabs>
       </DialogContent>
 

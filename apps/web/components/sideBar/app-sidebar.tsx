@@ -1207,7 +1207,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               </div>
 
               <SidebarGroupContent>
-                {documentsLoading || foldersLoading || workspaceLoading ? (
+                {(!documentsData && documentsLoading) ||
+                (!foldersData && foldersLoading) ||
+                (!workspaceId && workspaceLoading) ? (
                   <SidebarSkeleton />
                 ) : (
                   <FileTree

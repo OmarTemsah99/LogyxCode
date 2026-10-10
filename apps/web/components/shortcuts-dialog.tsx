@@ -3,7 +3,9 @@
 import React from 'react';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -55,7 +57,7 @@ export function ShortcutsDialog() {
 
   return (
     <Dialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen}>
-      <DialogContent className="max-w-2xl bg-card/95 backdrop-blur-xl border-primary/20">
+      <DialogContent className="sm:max-w-2xl bg-card/95 backdrop-blur-xl border-primary/20">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-2xl font-bold">
             <Keyboard className="h-6 w-6 text-primary" />
@@ -63,47 +65,49 @@ export function ShortcutsDialog() {
           </DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-4">
-          {SHORTCUTS.map((group) => (
-            <div key={group.category} className="space-y-4">
-              <h3 className="text-xs font-semibold uppercase tracking-widest text-primary/60 px-1">
-                {group.category}
-              </h3>
-              <div className="space-y-3">
-                {group.items.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between group hover:bg-primary/5 p-1 rounded-lg transition-colors"
-                  >
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium">{item.label}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {item.desc}
-                      </span>
+        <DialogBody>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-2">
+            {SHORTCUTS.map((group) => (
+              <div key={group.category} className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-widest text-primary/60 px-1">
+                  {group.category}
+                </h3>
+                <div className="space-y-3">
+                  {group.items.map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between group hover:bg-primary/5 p-1 rounded-lg transition-colors"
+                    >
+                      <div className="flex flex-col">
+                        <span className="text-sm font-medium">{item.label}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {item.desc}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {item.keys.map((key, i) => (
+                          <kbd
+                            key={`${item.label}-${key}-${i}`}
+                            className="min-w-[24px] h-6 px-1.5 flex items-center justify-center rounded border border-primary/30 bg-primary/10 text-[10px] font-mono font-bold text-primary shadow-[0_2px_0_rgba(var(--primary),0.2)]"
+                          >
+                            {key}
+                          </kbd>
+                        ))}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      {item.keys.map((key, i) => (
-                        <kbd
-                          key={`${item.label}-${key}-${i}`}
-                          className="min-w-[24px] h-6 px-1.5 flex items-center justify-center rounded border border-primary/30 bg-primary/10 text-[10px] font-mono font-bold text-primary shadow-[0_2px_0_rgba(var(--primary),0.2)]"
-                        >
-                          {key}
-                        </kbd>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </DialogBody>
 
-        <div className="mt-4 pt-4 border-t border-primary/10 text-center">
+        <DialogFooter className="mt-2 pt-3 border-t border-primary/10 sm:justify-center">
           <p className="text-xs text-muted-foreground flex items-center justify-center gap-2">
             <Command className="h-3 w-3" />
             Most shortcuts work anywhere in the workspace.
           </p>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

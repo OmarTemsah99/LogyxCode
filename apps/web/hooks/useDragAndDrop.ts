@@ -2,10 +2,13 @@ import {
   MoveDocumentDocument,
   MoveFolderDocument,
   UpdateUploadDocument,
+  UploadContext,
+  UploadType,
 } from '@/src/gql/graphql';
 import { useMutation } from '@apollo/client/react';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 export interface PendingMove {
   id: string;
@@ -70,33 +73,99 @@ export function useDragAndDrop() {
   const confirmMove = async () => {
     if (!pendingMove) return;
 
+    const move = pendingMove;
+    setPendingMove(null);
+
     try {
-      if (pendingMove.type === 'document') {
+      if (move.type === 'document') {
         await moveDocument({
           variables: {
-            id: pendingMove.id,
-            folderId: pendingMove.newParentId,
+            id: move.id,
+            folderId: move.newParentId,
+          },
+          optimisticResponse: {
+            __typename: 'Mutation',
+            moveDocument: {
+              __typename: 'Document',
+              id: move.id,
+              folderId: move.newParentId,
+            },
+          },
+          update(cache, { data }) {
+            if (!data?.moveDocument) return;
+            cache.modify({
+              id: cache.identify({ __typename: 'Document', id: move.id }),
+              fields: {
+                folderId() {
+                  return data.moveDocument.folderId;
+                },
+              },
+            });
           },
         });
-      } else if (pendingMove.type === 'attachment') {
+      } else if (move.type === 'attachment') {
         await updateUpload({
           variables: {
             input: {
-              id: pendingMove.id,
-              folderId: pendingMove.newParentId,
+              id: move.id,
+              folderId: move.newParentId,
             },
+          },
+          optimisticResponse: {
+            __typename: 'Mutation',
+            updateUpload: {
+              __typename: 'Upload',
+              id: move.id,
+              folderId: move.newParentId,
+              filename: move.name,
+              url: '',
+              mimeType: '',
+              size: 0,
+              type: UploadType.File,
+              context: UploadContext.DocumentAttachment,
+            },
+          },
+          update(cache, { data }) {
+            if (!data?.updateUpload) return;
+            cache.modify({
+              id: cache.identify({ __typename: 'Upload', id: move.id }),
+              fields: {
+                folderId() {
+                  return data.updateUpload.folderId;
+                },
+              },
+            });
           },
         });
       } else {
         await moveFolder({
           variables: {
-            id: pendingMove.id,
-            parentId: pendingMove.newParentId,
+            id: move.id,
+            parentId: move.newParentId,
+          },
+          optimisticResponse: {
+            __typename: 'Mutation',
+            moveFolder: {
+              __typename: 'Folder',
+              id: move.id,
+              parentId: move.newParentId,
+            },
+          },
+          update(cache, { data }) {
+            if (!data?.moveFolder) return;
+            cache.modify({
+              id: cache.identify({ __typename: 'Folder', id: move.id }),
+              fields: {
+                parentId() {
+                  return data.moveFolder.parentId;
+                },
+              },
+            });
           },
         });
       }
-    } finally {
-      setPendingMove(null);
+    } catch {
+      toast.error(`Failed to move ${move.type}. Restoring original position.`);
     }
   };
 

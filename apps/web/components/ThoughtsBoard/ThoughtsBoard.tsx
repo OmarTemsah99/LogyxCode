@@ -89,6 +89,7 @@ import { useNotificationStore } from '@/store/useNotificationStore';
 import { useSession } from '@/lib/auth-client';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogHeader,
   DialogTitle,
@@ -1850,7 +1851,7 @@ const ThoughtsBoardInner = React.memo(
                 Export to Team Board
               </DialogTitle>
             </DialogHeader>
-            <div className="py-4">
+            <DialogBody className="py-4">
               <p className="text-sm text-muted-foreground mb-4">
                 Select a project to export the{' '}
                 {nodes.filter((n) => n.selected).length > 0
@@ -1889,7 +1890,7 @@ const ThoughtsBoardInner = React.memo(
                   </div>
                 )}
               </ScrollArea>
-            </div>
+            </DialogBody>
             <DialogFooter>
               <Button
                 variant="bordered"

@@ -481,7 +481,7 @@ export const TicketDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="h-[85vh] max-h-[85vh] w-full max-w-[95vw] xl:max-w-300 2xl:max-w-350 p-0 flex flex-col bg-background/95 backdrop-blur-2xl border-primary/20 overflow-hidden gap-0">
+      <DialogContent className="h-[85vh] max-h-[85vh] w-full sm:max-w-[95vw] xl:max-w-300 2xl:max-w-350 p-0 flex flex-col bg-background/95 backdrop-blur-2xl border-primary/20 overflow-hidden gap-0">
         <FormProvider {...form}>
           {/* Priority accent stripe */}
           <div

@@ -3,6 +3,7 @@
 import * as React from 'react';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -88,31 +89,33 @@ export function CreateWorkspaceModal({
             Workspaces are where you and your team collaborate on projects.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-6 pt-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Workspace Name</Label>
-            <Input
-              id="name"
-              placeholder="Acme Inc."
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="slug">Slug</Label>
-            <Input
-              id="slug"
-              placeholder="acme-inc"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              required
-            />
-            <p className="text-[0.8rem] text-muted-foreground">
-              The slug is used in your workspace URL and unique identifier.
-            </p>
-          </div>
-          <DialogFooter>
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <DialogBody className="space-y-6 pt-2">
+            <div className="space-y-2">
+              <Label htmlFor="name">Workspace Name</Label>
+              <Input
+                id="name"
+                placeholder="Acme Inc."
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="slug">Slug</Label>
+              <Input
+                id="slug"
+                placeholder="acme-inc"
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                required
+              />
+              <p className="text-[0.8rem] text-muted-foreground">
+                The slug is used in your workspace URL and unique identifier.
+              </p>
+            </div>
+          </DialogBody>
+          <DialogFooter className="pt-4">
             <Button
               type="button"
               variant="outline"

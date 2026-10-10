@@ -51,6 +51,7 @@ import {
 } from '@/components/ui/table';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -470,32 +471,34 @@ export default function ProfilePage() {
               <strong>You won&apos;t be able to see it again!</strong>
             </DialogDescription>
           </DialogHeader>
-          <div className="flex items-center space-x-2 bg-muted p-4 rounded-lg border border-primary/10">
-            <code className="flex-1 font-mono text-sm break-all select-all">
-              {generatedKey}
-            </code>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={() => generatedKey && copyToClipboard(generatedKey)}
-              aria-label="Copy API key to clipboard"
-            >
-              {copied ? (
-                <Check className="h-4 w-4 text-green-500" aria-hidden="true" />
-              ) : (
-                <Copy className="h-4 w-4" aria-hidden="true" />
-              )}
-            </Button>
-          </div>
-          <div className="space-y-4 pt-4">
-            <div className="p-3 rounded bg-blue-500/10 border border-blue-500/20 text-xs text-blue-500">
-              <strong>How to use:</strong> Add this key to your MCP config
-              headers as{' '}
-              <code className="font-bold">
-                &quot;Authorization&quot;: &quot;Bearer lyx_live_...&quot;
+          <DialogBody className="space-y-4 py-2">
+            <div className="flex items-center space-x-2 bg-muted p-4 rounded-lg border border-primary/10">
+              <code className="flex-1 font-mono text-sm break-all select-all">
+                {generatedKey}
               </code>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => generatedKey && copyToClipboard(generatedKey)}
+                aria-label="Copy API key to clipboard"
+              >
+                {copied ? (
+                  <Check className="h-4 w-4 text-green-500" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
             </div>
-          </div>
+            <div className="space-y-4 pt-2">
+              <div className="p-3 rounded bg-blue-500/10 border border-blue-500/20 text-xs text-blue-500">
+                <strong>How to use:</strong> Add this key to your MCP config
+                headers as{' '}
+                <code className="font-bold">
+                  &quot;Authorization&quot;: &quot;Bearer lyx_live_...&quot;
+                </code>
+              </div>
+            </div>
+          </DialogBody>
           <DialogFooter className="sm:justify-start">
             <Button
               type="button"
