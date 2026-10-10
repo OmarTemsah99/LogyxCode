@@ -2,18 +2,24 @@ packages:
   - apps/*
   - packages/*
 
+peerDependencyRules:
+  ignoreMissing:
+    - '@prisma/client'
+    - prisma
+  allowedVersions:
+    prisma: '*'
+
 allowBuilds:
   '@apollo/protobufjs': true
   '@nestjs/core': true
   '@parcel/watcher': true
-  '@prisma/engines': true
+  '@prisma/engines': set this to true or false
   bcrypt: true
   esbuild: true
   msw: true
   prisma: true
   sharp: true
   workerd: false
-  '@prisma/prisma7': true
 
 minimumReleaseAgeExclude:
   - '@turbo/darwin-64@2.10.2 || 2.11.7'
@@ -59,6 +65,9 @@ minimumReleaseAgeExclude:
   - prettier@3.9.10
 
 overrides:
+  '@better-auth/prisma-adapter': '-'
+  '@prisma/client': '-'
+  prisma: 8.0.0-rc.22
   next: 16.4.0
   '@tootallnate/once': 2.0.1
   uuid: 11.1.1
