@@ -11,6 +11,10 @@ export function subtractPoints(a: Point, b: Point): Point {
   return { x: a.x - b.x, y: a.y - b.y };
 }
 
+export function midpointBetween(a: Point, b: Point): Point {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
 export function distanceBetween(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
@@ -126,6 +130,48 @@ export function distanceToSegment(p: Point, a: Point, b: Point): number {
   });
 }
 
+export function computeBezierControlPointForMidpoint(
+  start: Point,
+  end: Point,
+  curveMidpoint: Point,
+): Point {
+  return {
+    x: 2 * curveMidpoint.x - 0.5 * (start.x + end.x),
+    y: 2 * curveMidpoint.y - 0.5 * (start.y + end.y),
+  };
+}
+
+export function evaluateQuadraticBezier(
+  p0: Point,
+  control: Point,
+  p2: Point,
+  t: number,
+): Point {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * p0.x + 2 * mt * t * control.x + t * t * p2.x,
+    y: mt * mt * p0.y + 2 * mt * t * control.y + t * t * p2.y,
+  };
+}
+
+export function distanceToQuadraticBezier(
+  point: Point,
+  p0: Point,
+  control: Point,
+  p2: Point,
+  steps = 16,
+): number {
+  let minDistance = Infinity;
+  let prev = p0;
+  for (let i = 1; i <= steps; i += 1) {
+    const next = evaluateQuadraticBezier(p0, control, p2, i / steps);
+    const dist = distanceToSegment(point, prev, next);
+    if (dist < minDistance) minDistance = dist;
+    prev = next;
+  }
+  return minDistance;
+}
+
 export function screenToWorld(screenPoint: Point, camera: Camera): Point {
   return {
     x: (screenPoint.x - camera.scrollX) / camera.zoom,
@@ -170,4 +216,40 @@ export function getRectBorderIntersection(bounds: Bounds, toward: Point): Point 
     x: center.x + dx * scale,
     y: center.y + dy * scale,
   };
+}
+
+export function getShapeBorderIntersection(
+  element: CanvasElement,
+  toward: Point,
+): Point {
+  const bounds = getElementBounds(element);
+  const center = getElementCenter(bounds);
+  const dx = toward.x - center.x;
+  const dy = toward.y - center.y;
+  if (dx === 0 && dy === 0) {
+    return { x: center.x, y: bounds.y };
+  }
+
+  const rx = Math.max(bounds.width / 2, 1);
+  const ry = Math.max(bounds.height / 2, 1);
+
+  if (element.type === 'ellipse') {
+    const angle = Math.atan2(dy, dx);
+    const denom = Math.hypot(ry * Math.cos(angle), rx * Math.sin(angle));
+    const r = (rx * ry) / Math.max(denom, 1e-6);
+    return {
+      x: center.x + r * Math.cos(angle),
+      y: center.y + r * Math.sin(angle),
+    };
+  }
+
+  if (element.type === 'diamond') {
+    const t = 1 / (Math.abs(dx) / rx + Math.abs(dy) / ry);
+    return {
+      x: center.x + dx * t,
+      y: center.y + dy * t,
+    };
+  }
+
+  return getRectBorderIntersection(bounds, toward);
 }

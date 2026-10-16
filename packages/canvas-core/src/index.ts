@@ -3,6 +3,7 @@ export * from './geometry/math.js';
 export * from './ordering/fractionalIndex.js';
 export * from './hierarchy/hierarchy.js';
 export * from './history/history.js';
+export * from './render/rough.js';
 export * from './sync/reconcile.js';
 export * from './adapters/interfaces.js';
 export * from './store/sceneMutations.js';

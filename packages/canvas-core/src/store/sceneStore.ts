@@ -3,6 +3,7 @@ import { HistoryStack, type ElementOp } from '../history/history.js';
 import type { Camera, CanvasElement, Point } from '../model/types.js';
 import { reconcileElements, type ReconcileResult } from '../sync/reconcile.js';
 import {
+  computeContainerAdoptionOps,
   computeDeleteOps,
   computeMoveOps,
   computeToggleCollapseOp,
@@ -32,21 +33,21 @@ export class SceneStore {
     for (const el of initialElements) {
       this.elements.set(el.id, el);
     }
-    this.cachedState = this.buildState();
-  }
-
-  private buildState(): SceneStoreState {
-    return {
+    this.cachedState = {
       elements: new Map(this.elements),
       visibleElements: projectVisibleElements(this.elements),
       selectedIds: new Set(this.selectedIds),
       camera: this.camera,
-      canUndo: this.history.canUndo,
-      canRedo: this.history.canRedo,
+      canUndo: false,
+      canRedo: false,
     };
   }
 
-  private commitOps(ops: readonly ElementOp[], recordHistory: boolean, label = 'Edit'): void {
+  private commitOps(
+    ops: readonly ElementOp[],
+    recordHistory: boolean,
+    label = 'Edit',
+  ): void {
     if (ops.length === 0) return;
     for (const op of ops) {
       this.elements.set(op.elementId, op.after);
@@ -58,7 +59,14 @@ export class SceneStore {
   }
 
   private emit(): void {
-    this.cachedState = this.buildState();
+    this.cachedState = {
+      elements: new Map(this.elements),
+      visibleElements: projectVisibleElements(this.elements),
+      selectedIds: new Set(this.selectedIds),
+      camera: this.camera,
+      canUndo: this.history.canUndo,
+      canRedo: this.history.canRedo,
+    };
     for (const listener of this.listeners) {
       listener();
     }
@@ -101,9 +109,27 @@ export class SceneStore {
     return stored;
   }
 
-  public moveElements(ids: readonly string[], delta: Point): void {
-    const ops = computeMoveOps(this.elements, ids, delta);
-    this.commitOps(ops, true, 'Move elements');
+  public moveElements(
+    ids: readonly string[],
+    delta: Point,
+    options?: { readonly adoptContainers?: boolean; readonly recordHistory?: boolean },
+  ): void {
+    const moveOps = computeMoveOps(this.elements, ids, delta);
+    for (const op of moveOps) {
+      this.elements.set(op.elementId, op.after);
+    }
+    const adoptOps = options?.adoptContainers
+      ? computeContainerAdoptionOps(this.elements, ids)
+      : [];
+    for (const op of adoptOps) {
+      this.elements.set(op.elementId, op.after);
+    }
+    const allOps = [...moveOps, ...adoptOps];
+    if (allOps.length === 0) return;
+    if (options?.recordHistory ?? true) {
+      this.history.push(allOps, 'Move elements');
+    }
+    this.emit();
   }
 
   public toggleContainerCollapse(containerId: string): boolean {

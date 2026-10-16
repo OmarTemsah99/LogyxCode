@@ -1,8 +1,13 @@
-import { canSetParent, getSubtreeIds } from '../hierarchy/hierarchy.js';
+import {
+  canSetParent,
+  findContainingContainer,
+  getSubtreeIds,
+} from '../hierarchy/hierarchy.js';
 import type { ElementOp } from '../history/history.js';
 import {
   COMPACT_CONTAINER_SIZE,
   generateNonce,
+  type ArrowElement,
   type CanvasElement,
   type ContainerElement,
   type Point,
@@ -109,6 +114,39 @@ export function computeReparentOp(
   }
   const after = bumpElementVersion(current, { parentId: newParentId });
   return { elementId, before: current, after };
+}
+
+export function computeContainerAdoptionOps(
+  elements: ReadonlyMap<string, CanvasElement>,
+  ids: readonly string[],
+): ElementOp[] {
+  const ops: ElementOp[] = [];
+  for (const id of ids) {
+    const el = elements.get(id);
+    if (!el || el.isDeleted || el.locked) continue;
+    if (el.type === 'arrow' || el.type === 'line' || el.type === 'draw') continue;
+    const containing = findContainingContainer(elements, el);
+    const op = computeReparentOp(elements, id, containing?.id ?? null);
+    if (op) ops.push(op);
+  }
+  return ops;
+}
+
+export function computeArrowControlPointOp(
+  elements: ReadonlyMap<string, CanvasElement>,
+  arrowId: string,
+  controlPoint: Point | null,
+): ElementOp | null {
+  const target = elements.get(arrowId);
+  if (!target || target.isDeleted || target.type !== 'arrow') {
+    return null;
+  }
+  const arrow = target as ArrowElement;
+  const after = bumpElementVersion<ArrowElement>(arrow, {
+    controlPoint,
+    routing: 'curved',
+  });
+  return { elementId: arrowId, before: arrow, after };
 }
 
 export function computeDeleteOps(

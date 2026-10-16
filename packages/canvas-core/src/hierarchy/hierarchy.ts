@@ -1,8 +1,11 @@
 import {
+  addPoints,
+  computeBezierControlPointForMidpoint,
   getElementBounds,
   getElementCenter,
-  getRectBorderIntersection,
+  getShapeBorderIntersection,
   isBoundsContainedIn,
+  midpointBetween,
 } from '../geometry/math.js';
 import type { ArrowElement, CanvasElement, ContainerElement, Point } from '../model/types.js';
 import { compareFractionalIndex } from '../ordering/fractionalIndex.js';
@@ -17,6 +20,8 @@ export interface SubtreeSummary {
 export interface ResolvedArrowEndpoints {
   readonly startPoint: Point;
   readonly endPoint: Point;
+  readonly curveMidpoint: Point;
+  readonly bezierControlPoint: Point;
   readonly startElementId: string | null;
   readonly endElementId: string | null;
   readonly isStartProxied: boolean;
@@ -194,23 +199,43 @@ export function resolveArrowEndpoints(
     return null;
   }
 
-  const endFocusPoint = endTarget
-    ? getElementCenter(getElementBounds(endTarget))
-    : rawEndPoint;
-  const startFocusPoint = startTarget
+  const startCenter = startTarget
     ? getElementCenter(getElementBounds(startTarget))
     : rawStartPoint;
+  const endCenter = endTarget
+    ? getElementCenter(getElementBounds(endTarget))
+    : rawEndPoint;
+
+  const baseMid = midpointBetween(startCenter, endCenter);
+  const customControlOffset = arrow.controlPoint ?? { x: 0, y: 0 };
+  const aimPoint = addPoints(baseMid, customControlOffset);
 
   const startPoint = startTarget
-    ? getRectBorderIntersection(getElementBounds(startTarget), endFocusPoint)
+    ? getShapeBorderIntersection(
+        startTarget,
+        arrow.controlPoint ? aimPoint : endCenter,
+      )
     : rawStartPoint;
   const endPoint = endTarget
-    ? getRectBorderIntersection(getElementBounds(endTarget), startFocusPoint)
+    ? getShapeBorderIntersection(
+        endTarget,
+        arrow.controlPoint ? aimPoint : startCenter,
+      )
     : rawEndPoint;
+
+  const chordMid = midpointBetween(startPoint, endPoint);
+  const curveMidpoint = addPoints(chordMid, customControlOffset);
+  const bezierControlPoint = computeBezierControlPointForMidpoint(
+    startPoint,
+    endPoint,
+    curveMidpoint,
+  );
 
   return {
     startPoint,
     endPoint,
+    curveMidpoint,
+    bezierControlPoint,
     startElementId: startTarget?.id ?? null,
     endElementId: endTarget?.id ?? null,
     isStartProxied,
@@ -222,7 +247,9 @@ export function findContainingContainer(
   elements: ReadonlyMap<string, CanvasElement>,
   target: CanvasElement,
 ): ContainerElement | null {
-  if (target.type === 'arrow' || target.type === 'line') return null;
+  if (target.type === 'arrow' || target.type === 'line' || target.type === 'draw') {
+    return null;
+  }
   const targetBounds = getElementBounds(target);
   let bestCandidate: ContainerElement | null = null;
   let smallestArea = Infinity;
