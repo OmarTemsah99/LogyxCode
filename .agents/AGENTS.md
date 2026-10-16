@@ -18,6 +18,8 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 │   ├── 04-database-rules.md   # Prisma 8 contract, schema safety, soft deletes, indexing
 │   ├── 05-auth-rules.md       # Better Auth exclusive, organization & bearer plugins, guards
 │   └── 06-code-quality-testing.md # TypeScript 5.9.3 strict, limits, testing standards, conventions
+├── plans/                     # Living feature plans (status + progress log)
+│   └── thoughts-board-canvas-engine.md # Custom Excalidraw-style canvas engine for Thoughts Board
 └── skills/                    # Discovered & installed skills
     ├── prisma-client-api/     # Prisma client API patterns & queries
     ├── graphql-schema/        # Apollo GraphQL schema design & best practices
@@ -41,3 +43,4 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 - **Database Rules**: [`04-database-rules.md`](rules/04-database-rules.md)
 - **Auth Rules**: [`05-auth-rules.md`](rules/05-auth-rules.md)
 - **Quality & Testing**: [`06-code-quality-testing.md`](rules/06-code-quality-testing.md)
+- **Plan – Thoughts Board Canvas Engine**: [`thoughts-board-canvas-engine.md`](plans/thoughts-board-canvas-engine.md)
