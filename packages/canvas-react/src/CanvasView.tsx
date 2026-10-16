@@ -5,6 +5,7 @@ import {
   zoomCameraAtPoint,
   type ArrowElement,
   type CanvasElement,
+  type ElementStyle,
   type Point,
   type SceneStore,
   type ToolType,
@@ -20,7 +21,8 @@ import {
   HandDrawnLayer,
   type DraftCreationPreview,
 } from './HandDrawnLayer.js';
-import { HandDrawnNode } from './HandDrawnNode.js';
+import { HandDrawnNode, type ResizeHandle } from './HandDrawnNode.js';
+import { StyleIsland } from './StyleIsland.js';
 import { useSceneState } from './useSceneStore.js';
 
 export interface CanvasViewProps {
@@ -43,6 +45,7 @@ export function CanvasView({
   const state = useSceneState(store);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const [session, setSession] = useState<ActiveSession | null>(null);
+  const [activeStyle, setActiveStyle] = useState<Partial<ElementStyle>>({});
 
   const getLocalScreenPoint = useCallback(
     (e: React.PointerEvent | React.WheelEvent): Point => {
@@ -67,6 +70,7 @@ export function CanvasView({
       freehandPoints: [worldPt],
       startTarget,
       hoveredTargetId: null,
+      defaultStyle: activeStyle,
     });
   };
 
@@ -115,6 +119,25 @@ export function CanvasView({
       lastWorld: worldPt,
       targetIds: nextSelected,
       moved: false,
+      initialElements: state.elements,
+    });
+  };
+
+  const handleStartResize = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    element: CanvasElement,
+    handle: ResizeHandle,
+  ): void => {
+    e.stopPropagation();
+    const screenPt = getLocalScreenPoint(e);
+    const worldPt = screenToWorld(screenPt, state.camera);
+    setSession({
+      mode: 'resize',
+      handle,
+      elementId: element.id,
+      startWorld: worldPt,
+      initialElement: element,
+      initialElements: state.elements,
     });
   };
 
@@ -155,7 +178,20 @@ export function CanvasView({
           freehandPoints: session.freehandPoints,
         }
       : null;
-  const hoveredLinkTargetId = session?.mode === 'create' ? session.hoveredTargetId : null;
+  const hoveredLinkTargetId =
+    session?.mode === 'create' || session?.mode === 'arrow-endpoint'
+      ? session.hoveredTargetId
+      : null;
+
+  const selectedElements: CanvasElement[] = [];
+  for (const id of state.selectedIds) {
+    const found = state.elements.get(id);
+    if (found && !found.isDeleted) selectedElements.push(found);
+  }
+  const showStyleIsland =
+    !readOnly &&
+    (selectedElements.length > 0 ||
+      (activeTool !== 'select' && activeTool !== 'hand' && activeTool !== 'eraser'));
 
   return (
     <div
@@ -179,6 +215,15 @@ export function CanvasView({
           activeTool === 'hand' ? 'grab' : activeTool === 'select' ? 'default' : 'crosshair',
       }}
     >
+      {showStyleIsland && (
+        <StyleIsland
+          store={store}
+          selectedElements={selectedElements}
+          activeStyle={activeStyle}
+          onChangeActiveStyle={(patch) => setActiveStyle((prev) => ({ ...prev, ...patch }))}
+        />
+      )}
+
       <div
         style={{
           position: 'absolute',
@@ -205,7 +250,24 @@ export function CanvasView({
           onStartCurveDrag={(e, arrow, chordMidpoint) => {
             e.stopPropagation();
             store.setSelection([arrow.id]);
-            setSession({ mode: 'curve', arrow, chordMidpoint });
+            setSession({
+              mode: 'curve',
+              arrow,
+              chordMidpoint,
+              initialElements: state.elements,
+            });
+          }}
+          onStartEndpointDrag={(e, arrow, endpoint, fixedOppositePoint) => {
+            e.stopPropagation();
+            store.setSelection([arrow.id]);
+            setSession({
+              mode: 'arrow-endpoint',
+              endpoint,
+              arrow,
+              fixedOppositePoint,
+              initialElements: state.elements,
+              hoveredTargetId: null,
+            });
           }}
           onResetArrowCurve={(arrow) => {
             const reset = bumpElementVersion<ArrowElement>(arrow, { controlPoint: null });
@@ -222,12 +284,11 @@ export function CanvasView({
             isLinkTarget={hoveredLinkTargetId === el.id}
             readOnly={readOnly}
             onPointerDown={handleElementPointerDown}
-            onStartQuickLink={(e, sourceEl) => {
+            onStartQuickLink={(e, sourceEl, anchorWorld) => {
               e.stopPropagation();
-              const screenPt = getLocalScreenPoint(e);
-              const worldPt = screenToWorld(screenPt, state.camera);
-              startCreationSession('arrow', worldPt, sourceEl);
+              startCreationSession('arrow', anchorWorld, sourceEl);
             }}
+            onStartResize={handleStartResize}
           />
         ))}
       </div>

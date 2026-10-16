@@ -21,6 +21,20 @@ export interface SceneStoreState {
 
 export type SceneStoreListener = () => void;
 
+function buildDiffOpsFromSnapshot(
+  beforeMap: ReadonlyMap<string, CanvasElement>,
+  afterMap: ReadonlyMap<string, CanvasElement>,
+): ElementOp[] {
+  const ops: ElementOp[] = [];
+  for (const [id, after] of afterMap) {
+    const before = beforeMap.get(id) ?? null;
+    if (before !== after) {
+      ops.push({ elementId: id, before, after });
+    }
+  }
+  return ops;
+}
+
 export class SceneStore {
   private elements = new Map<string, CanvasElement>();
   private selectedIds = new Set<string>();
@@ -85,20 +99,27 @@ export class SceneStore {
 
   public upsertElements(
     incoming: readonly CanvasElement[],
-    options?: { readonly recordHistory?: boolean; readonly label?: string },
+    options?: {
+      readonly recordHistory?: boolean;
+      readonly label?: string;
+      readonly beforeMap?: ReadonlyMap<string, CanvasElement>;
+    },
   ): CanvasElement[] {
     const recordHistory = options?.recordHistory ?? true;
     const ops: ElementOp[] = [];
     const stored: CanvasElement[] = [];
 
     for (const item of incoming) {
-      const before = this.elements.get(item.id) ?? null;
+      const existing = this.elements.get(item.id) ?? null;
+      const before = options?.beforeMap ? (options.beforeMap.get(item.id) ?? null) : existing;
       const withIndex =
-        before === null && item.index === 'a0' && this.elements.size > 0
+        existing === null && item.index === 'a0' && this.elements.size > 0
           ? { ...item, index: getNextTopIndex(this.elements) }
           : item;
       this.elements.set(withIndex.id, withIndex);
-      ops.push({ elementId: withIndex.id, before, after: withIndex });
+      if (before !== withIndex) {
+        ops.push({ elementId: withIndex.id, before, after: withIndex });
+      }
       stored.push(withIndex);
     }
 
@@ -112,9 +133,14 @@ export class SceneStore {
   public moveElements(
     ids: readonly string[],
     delta: Point,
-    options?: { readonly adoptContainers?: boolean; readonly recordHistory?: boolean },
+    options?: {
+      readonly adoptContainers?: boolean;
+      readonly recordHistory?: boolean;
+      readonly beforeMap?: ReadonlyMap<string, CanvasElement>;
+    },
   ): void {
-    const moveOps = computeMoveOps(this.elements, ids, delta);
+    const moveOps =
+      delta.x !== 0 || delta.y !== 0 ? computeMoveOps(this.elements, ids, delta) : [];
     for (const op of moveOps) {
       this.elements.set(op.elementId, op.after);
     }
@@ -124,10 +150,12 @@ export class SceneStore {
     for (const op of adoptOps) {
       this.elements.set(op.elementId, op.after);
     }
-    const allOps = [...moveOps, ...adoptOps];
-    if (allOps.length === 0) return;
-    if (options?.recordHistory ?? true) {
-      this.history.push(allOps, 'Move elements');
+    const historyOps = options?.beforeMap
+      ? buildDiffOpsFromSnapshot(options.beforeMap, this.elements)
+      : [...moveOps, ...adoptOps];
+    if (moveOps.length === 0 && adoptOps.length === 0 && historyOps.length === 0) return;
+    if ((options?.recordHistory ?? true) && historyOps.length > 0) {
+      this.history.push(historyOps, 'Move elements');
     }
     this.emit();
   }

@@ -35,6 +35,12 @@ export interface HandDrawnLayerProps {
     arrow: ArrowElement,
     chordMidpoint: Point,
   ) => void;
+  readonly onStartEndpointDrag: (
+    e: React.PointerEvent<SVGCircleElement>,
+    arrow: ArrowElement,
+    endpoint: 'start' | 'end',
+    fixedOppositePoint: Point,
+  ) => void;
   readonly onResetArrowCurve: (arrow: ArrowElement) => void;
 }
 
@@ -46,17 +52,12 @@ export function HandDrawnLayer({
   draftPreview,
   onSelectArrow,
   onStartCurveDrag,
+  onStartEndpointDrag,
   onResetArrowCurve,
 }: HandDrawnLayerProps): React.ReactElement {
-  const arrows = visibleElements.filter(
-    (el): el is ArrowElement => el.type === 'arrow',
-  );
-  const lines = visibleElements.filter(
-    (el): el is LineElement => el.type === 'line',
-  );
-  const draws = visibleElements.filter(
-    (el): el is DrawElement => el.type === 'draw',
-  );
+  const arrows = visibleElements.filter((el): el is ArrowElement => el.type === 'arrow');
+  const lines = visibleElements.filter((el): el is LineElement => el.type === 'line');
+  const draws = visibleElements.filter((el): el is DrawElement => el.type === 'draw');
 
   return (
     <svg
@@ -70,12 +71,8 @@ export function HandDrawnLayer({
         pointerEvents: 'none',
       }}
     >
-      {/* Freehand strokes */}
       {draws.map((draw) => {
-        const worldPoints = draw.points.map((pt) => ({
-          x: draw.x + pt.x,
-          y: draw.y + pt.y,
-        }));
+        const worldPoints = draw.points.map((pt) => ({ x: draw.x + pt.x, y: draw.y + pt.y }));
         const d = sketchFreehandPath(worldPoints);
         const isSelected = selectedIds.has(draw.id);
         return (
@@ -103,7 +100,6 @@ export function HandDrawnLayer({
         );
       })}
 
-      {/* Sketchy lines */}
       {lines.map((line) => {
         const first = line.points[0] ?? { x: 0, y: 0 };
         const last = line.points[line.points.length - 1] ?? { x: line.width, y: line.height };
@@ -135,7 +131,6 @@ export function HandDrawnLayer({
         );
       })}
 
-      {/* Hand-drawn curved arrows with draggable midpoint control handle */}
       {arrows.map((arrow) => {
         const resolved = resolveArrowEndpoints(arrow, elements);
         if (!resolved) return null;
@@ -160,7 +155,6 @@ export function HandDrawnLayer({
 
         return (
           <g key={arrow.id} data-arrow-id={arrow.id}>
-            {/* Wide invisible hit target for easy clicking */}
             <path
               d={`M ${resolved.startPoint.x} ${resolved.startPoint.y} Q ${resolved.bezierControlPoint.x} ${resolved.bezierControlPoint.y} ${resolved.endPoint.x} ${resolved.endPoint.y}`}
               fill="none"
@@ -187,35 +181,62 @@ export function HandDrawnLayer({
               strokeLinecap="round"
             />
 
-            {/* Draggable curve control handle at the curve's midpoint apex */}
             {!readOnly && (
-              <circle
-                cx={resolved.curveMidpoint.x}
-                cy={resolved.curveMidpoint.y}
-                r={isSelected ? 7 : 5}
-                data-testid={`arrow-curve-handle-${arrow.id}`}
-                fill={isSelected ? '#6155f5' : '#ef4444'}
-                stroke="#ffffff"
-                strokeWidth={2}
-                style={{
-                  pointerEvents: 'all',
-                  cursor: 'grab',
-                  opacity: isSelected ? 1 : 0.75,
-                }}
-                onPointerDown={(e) => onStartCurveDrag(e, arrow, chordMid)}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  onResetArrowCurve(arrow);
-                }}
-              >
-                <title>Drag to bend arrow curve (double-click to straighten)</title>
-              </circle>
+              <>
+                {/* 1. Start endpoint handle (connect/re-bind start of arrow) */}
+                <circle
+                  cx={resolved.startPoint.x}
+                  cy={resolved.startPoint.y}
+                  r={isSelected ? 6.5 : 4.5}
+                  data-testid={`arrow-start-handle-${arrow.id}`}
+                  fill={arrow.startBinding ? '#22c55e' : '#ffffff'}
+                  stroke={isSelected ? '#6155f5' : arrow.style.stroke}
+                  strokeWidth={2}
+                  style={{ pointerEvents: 'all', cursor: 'crosshair', opacity: isSelected ? 1 : 0.7 }}
+                  onPointerDown={(e) => onStartEndpointDrag(e, arrow, 'start', resolved.endPoint)}
+                >
+                  <title>Drag start point to move or connect to a shape</title>
+                </circle>
+
+                {/* 2. Middle curve control handle (bend quadratic curve tail) */}
+                <circle
+                  cx={resolved.curveMidpoint.x}
+                  cy={resolved.curveMidpoint.y}
+                  r={isSelected ? 7 : 5}
+                  data-testid={`arrow-curve-handle-${arrow.id}`}
+                  fill={isSelected ? '#6155f5' : arrow.style.stroke}
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                  style={{ pointerEvents: 'all', cursor: 'grab', opacity: isSelected ? 1 : 0.8 }}
+                  onPointerDown={(e) => onStartCurveDrag(e, arrow, chordMid)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onResetArrowCurve(arrow);
+                  }}
+                >
+                  <title>Drag middle point to bend curve (double-click to straighten)</title>
+                </circle>
+
+                {/* 3. End endpoint handle (connect/re-bind arrowhead end of arrow) */}
+                <circle
+                  cx={resolved.endPoint.x}
+                  cy={resolved.endPoint.y}
+                  r={isSelected ? 6.5 : 4.5}
+                  data-testid={`arrow-end-handle-${arrow.id}`}
+                  fill={arrow.endBinding ? '#22c55e' : '#ffffff'}
+                  stroke={isSelected ? '#6155f5' : arrow.style.stroke}
+                  strokeWidth={2}
+                  style={{ pointerEvents: 'all', cursor: 'crosshair', opacity: isSelected ? 1 : 0.7 }}
+                  onPointerDown={(e) => onStartEndpointDrag(e, arrow, 'end', resolved.startPoint)}
+                >
+                  <title>Drag end point to move or connect to a shape</title>
+                </circle>
+              </>
             )}
           </g>
         );
       })}
 
-      {/* Live draft preview while dragging to create */}
       {draftPreview && renderDraftPreview(draftPreview)}
     </svg>
   );
@@ -234,11 +255,9 @@ function renderDraftPreview(draft: DraftCreationPreview): React.ReactElement | n
       />
     );
   }
-
   if (tool === 'arrow' || tool === 'line') {
     const lineD = sketchLinePath(startWorld, currentWorld, 99, 1.2);
-    const headD =
-      tool === 'arrow' ? sketchArrowheadPath(currentWorld, startWorld, 99, 1.2) : '';
+    const headD = tool === 'arrow' ? sketchArrowheadPath(currentWorld, startWorld, 99, 1.2) : '';
     return (
       <path
         d={`${lineD} ${headD}`}
@@ -249,12 +268,10 @@ function renderDraftPreview(draft: DraftCreationPreview): React.ReactElement | n
       />
     );
   }
-
   const x = Math.min(startWorld.x, currentWorld.x);
   const y = Math.min(startWorld.y, currentWorld.y);
   const w = Math.max(8, Math.abs(currentWorld.x - startWorld.x));
   const h = Math.max(8, Math.abs(currentWorld.y - startWorld.y));
-
   const sketch =
     tool === 'diamond'
       ? sketchDiamondPath(w, h, 77, 1.3)

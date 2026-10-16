@@ -184,8 +184,8 @@ export const RED_STRING_STYLE: ElementStyle = {
 };
 
 export const COMPACT_CONTAINER_SIZE: Size = {
-  width: 260,
-  height: 68,
+  width: 290,
+  height: 88,
 };
 
 export function generateNonce(): number {

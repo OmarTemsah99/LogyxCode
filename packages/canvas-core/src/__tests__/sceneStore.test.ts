@@ -135,4 +135,32 @@ describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
     store.stepHistory('undo');
     expect(store.getState().visibleElements).toHaveLength(2);
   });
+
+  it('should coalesce a multi-step drag gesture into a single undo entry when beforeMap is provided on pointer-up', () => {
+    const card = createCardElement({ id: 'card-drag', x: 100, y: 100 });
+    const store = new SceneStore([card]);
+    const initialSnapshot = store.getState().elements;
+
+    // Simulate 10 pointermove frames without recording intermediate history
+    for (let i = 0; i < 10; i += 1) {
+      store.moveElements(['card-drag'], { x: 15, y: 10 }, { recordHistory: false });
+    }
+    expect(store.getState().elements.get('card-drag')?.x).toBe(250);
+    expect(store.getState().elements.get('card-drag')?.y).toBe(200);
+    expect(store.getState().canUndo).toBe(false);
+
+    // Finalize drag on pointerup with beforeMap
+    store.moveElements(['card-drag'], { x: 0, y: 0 }, {
+      adoptContainers: true,
+      recordHistory: true,
+      beforeMap: initialSnapshot,
+    });
+    expect(store.getState().canUndo).toBe(true);
+
+    // A single undo reverts all 10 movement steps back to (100, 100)
+    store.stepHistory('undo');
+    expect(store.getState().elements.get('card-drag')?.x).toBe(100);
+    expect(store.getState().elements.get('card-drag')?.y).toBe(100);
+    expect(store.getState().canUndo).toBe(false);
+  });
 });

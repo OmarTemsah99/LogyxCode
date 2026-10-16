@@ -1,6 +1,12 @@
 import { distanceBetween } from '../geometry/math.js';
 import type { Point } from '../model/types.js';
 
+export interface SketchShapePaths {
+  readonly fillPath: string;
+  readonly hachurePath: string;
+  readonly strokePath: string;
+}
+
 function createSeededRandom(seed: number): () => number {
   let state = seed >>> 0 || 1;
   return () => {
@@ -26,14 +32,19 @@ function singleSketchSegment(
   roughness: number,
 ): string {
   const len = distanceBetween(a, b);
-  const amp = Math.min(2.8, Math.max(0.4, len * 0.012)) * roughness;
-  const midX = (a.x + b.x) / 2 + jitter(rand, amp * 1.4);
-  const midY = (a.y + b.y) / 2 + jitter(rand, amp * 1.4);
-  const sx = a.x + jitter(rand, amp * 0.5);
-  const sy = a.y + jitter(rand, amp * 0.5);
-  const ex = b.x + jitter(rand, amp * 0.5);
-  const ey = b.y + jitter(rand, amp * 0.5);
-  return `M ${fmt(sx)} ${fmt(sy)} Q ${fmt(midX)} ${fmt(midY)} ${fmt(ex)} ${fmt(ey)}`;
+  const amp = Math.min(3.2, Math.max(0.5, len * 0.015)) * roughness;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const bowing = jitter(rand, amp * 1.1);
+  const c1x = a.x + dx * 0.33 + bowing + jitter(rand, amp * 0.7);
+  const c1y = a.y + dy * 0.33 - bowing + jitter(rand, amp * 0.7);
+  const c2x = a.x + dx * 0.68 - bowing * 0.5 + jitter(rand, amp * 0.7);
+  const c2y = a.y + dy * 0.68 + bowing * 0.5 + jitter(rand, amp * 0.7);
+  const sx = a.x + jitter(rand, amp * 0.45);
+  const sy = a.y + jitter(rand, amp * 0.45);
+  const ex = b.x + jitter(rand, amp * 0.45);
+  const ey = b.y + jitter(rand, amp * 0.45);
+  return `M ${fmt(sx)} ${fmt(sy)} C ${fmt(c1x)} ${fmt(c1y)}, ${fmt(c2x)} ${fmt(c2y)}, ${fmt(ex)} ${fmt(ey)}`;
 }
 
 export function sketchLinePath(
@@ -47,8 +58,30 @@ export function sketchLinePath(
     return `M ${fmt(a.x)} ${fmt(a.y)} L ${fmt(b.x)} ${fmt(b.y)}`;
   }
   const pass1 = singleSketchSegment(a, b, rand, roughness);
-  const pass2 = singleSketchSegment(a, b, rand, roughness * 0.65);
+  const pass2 = singleSketchSegment(a, b, rand, roughness * 0.7);
   return `${pass1} ${pass2}`;
+}
+
+export function sketchRectHachurePath(
+  width: number,
+  height: number,
+  seed: number,
+  roughness = 1.2,
+  gap = 11,
+): string {
+  const rand = createSeededRandom(seed + 101);
+  const lines: string[] = [];
+  const total = width + height;
+  for (let d = gap; d < total - gap; d += gap) {
+    const x1 = Math.max(4, d - (height - 4));
+    const y1 = Math.min(height - 4, d - 4);
+    const x2 = Math.min(width - 4, d - 4);
+    const y2 = Math.max(4, d - (width - 4));
+    if (x2 > x1 && y1 > y2) {
+      lines.push(singleSketchSegment({ x: x1, y: y1 }, { x: x2, y: y2 }, rand, roughness * 0.65));
+    }
+  }
+  return lines.join(' ');
 }
 
 export function sketchQuadraticCurvePath(
@@ -63,17 +96,17 @@ export function sketchQuadraticCurvePath(
     return `M ${fmt(p0.x)} ${fmt(p0.y)} Q ${fmt(control.x)} ${fmt(control.y)} ${fmt(p2.x)} ${fmt(p2.y)}`;
   }
   const span = distanceBetween(p0, p2);
-  const amp = Math.min(3.2, Math.max(0.5, span * 0.01)) * roughness;
+  const amp = Math.min(3.5, Math.max(0.6, span * 0.012)) * roughness;
 
-  const c1x = control.x + jitter(rand, amp * 1.3);
-  const c1y = control.y + jitter(rand, amp * 1.3);
-  const c2x = control.x + jitter(rand, amp * 0.8);
-  const c2y = control.y + jitter(rand, amp * 0.8);
+  const c1x = control.x + jitter(rand, amp * 1.4);
+  const c1y = control.y + jitter(rand, amp * 1.4);
+  const c2x = control.x + jitter(rand, amp * 0.85);
+  const c2y = control.y + jitter(rand, amp * 0.85);
 
-  const p0x = p0.x + jitter(rand, amp * 0.35);
-  const p0y = p0.y + jitter(rand, amp * 0.35);
-  const p2x = p2.x + jitter(rand, amp * 0.35);
-  const p2y = p2.y + jitter(rand, amp * 0.35);
+  const p0x = p0.x + jitter(rand, amp * 0.4);
+  const p0y = p0.y + jitter(rand, amp * 0.4);
+  const p2x = p2.x + jitter(rand, amp * 0.4);
+  const p2y = p2.y + jitter(rand, amp * 0.4);
 
   return (
     `M ${fmt(p0.x)} ${fmt(p0.y)} Q ${fmt(c1x)} ${fmt(c1y)} ${fmt(p2.x)} ${fmt(p2.y)} ` +
@@ -86,10 +119,10 @@ export function sketchArrowheadPath(
   tangentOrigin: Point,
   seed: number,
   roughness = 1.2,
-  headLength = 15,
+  headLength = 16,
 ): string {
   const angle = Math.atan2(tip.y - tangentOrigin.y, tip.x - tangentOrigin.x);
-  const spread = Math.PI / 6.2;
+  const spread = Math.PI / 5.8;
   const wing1: Point = {
     x: tip.x - headLength * Math.cos(angle - spread),
     y: tip.y - headLength * Math.sin(angle - spread),
@@ -108,9 +141,9 @@ export function sketchPolygonPath(
   vertices: readonly Point[],
   seed: number,
   roughness = 1.4,
-): { readonly fillPath: string; readonly strokePath: string } {
+): SketchShapePaths {
   if (vertices.length === 0) {
-    return { fillPath: '', strokePath: '' };
+    return { fillPath: '', hachurePath: '', strokePath: '' };
   }
   const fillParts = vertices.map(
     (pt, idx) => `${idx === 0 ? 'M' : 'L'} ${fmt(pt.x)} ${fmt(pt.y)}`,
@@ -123,7 +156,7 @@ export function sketchPolygonPath(
     const b = vertices[(i + 1) % vertices.length]!;
     strokeParts.push(sketchLinePath(a, b, seed + i * 19, roughness));
   }
-  return { fillPath, strokePath: strokeParts.join(' ') };
+  return { fillPath, hachurePath: '', strokePath: strokeParts.join(' ') };
 }
 
 export function sketchRectPath(
@@ -131,8 +164,8 @@ export function sketchRectPath(
   height: number,
   seed: number,
   roughness = 1.4,
-): { readonly fillPath: string; readonly strokePath: string } {
-  return sketchPolygonPath(
+): SketchShapePaths {
+  const poly = sketchPolygonPath(
     [
       { x: 0, y: 0 },
       { x: width, y: 0 },
@@ -142,6 +175,46 @@ export function sketchRectPath(
     seed,
     roughness,
   );
+  return {
+    ...poly,
+    hachurePath: sketchRectHachurePath(width, height, seed, roughness, 12),
+  };
+}
+
+export function sketchCollapsedDeckPath(
+  width: number,
+  height: number,
+  seed: number,
+  roughness = 1.4,
+): string {
+  const card2 = [
+    sketchLinePath({ x: 8, y: height }, { x: 8, y: height + 6 }, seed + 41, roughness),
+    sketchLinePath({ x: 8, y: height + 6 }, { x: width + 6, y: height + 6 }, seed + 43, roughness),
+    sketchLinePath({ x: width + 6, y: 8 }, { x: width + 6, y: height + 6 }, seed + 47, roughness),
+    sketchLinePath({ x: width, y: 8 }, { x: width + 6, y: 8 }, seed + 53, roughness),
+  ].join(' ');
+  const card3 = [
+    sketchLinePath({ x: 16, y: height + 6 }, { x: 16, y: height + 12 }, seed + 59, roughness),
+    sketchLinePath(
+      { x: 16, y: height + 12 },
+      { x: width + 12, y: height + 12 },
+      seed + 61,
+      roughness,
+    ),
+    sketchLinePath(
+      { x: width + 12, y: 16 },
+      { x: width + 12, y: height + 12 },
+      seed + 67,
+      roughness,
+    ),
+    sketchLinePath({ x: width + 6, y: 16 }, { x: width + 12, y: 16 }, seed + 71, roughness),
+  ].join(' ');
+  const tab = [
+    sketchLinePath({ x: 14, y: 0 }, { x: 22, y: -9 }, seed + 73, roughness),
+    sketchLinePath({ x: 22, y: -9 }, { x: 88, y: -9 }, seed + 79, roughness),
+    sketchLinePath({ x: 88, y: -9 }, { x: 96, y: 0 }, seed + 83, roughness),
+  ].join(' ');
+  return `${tab} ${card2} ${card3}`;
 }
 
 export function sketchDiamondPath(
@@ -149,10 +222,10 @@ export function sketchDiamondPath(
   height: number,
   seed: number,
   roughness = 1.4,
-): { readonly fillPath: string; readonly strokePath: string } {
+): SketchShapePaths {
   const hw = width / 2;
   const hh = height / 2;
-  return sketchPolygonPath(
+  const poly = sketchPolygonPath(
     [
       { x: hw, y: 0 },
       { x: width, y: hh },
@@ -162,6 +235,10 @@ export function sketchDiamondPath(
     seed,
     roughness,
   );
+  return {
+    ...poly,
+    hachurePath: sketchRectHachurePath(width * 0.5, height * 0.5, seed, roughness, 10),
+  };
 }
 
 export function sketchEllipsePath(
@@ -169,34 +246,36 @@ export function sketchEllipsePath(
   height: number,
   seed: number,
   roughness = 1.4,
-): { readonly fillPath: string; readonly strokePath: string } {
+): SketchShapePaths {
   const rand = createSeededRandom(seed);
   const cx = width / 2;
   const cy = height / 2;
   const rx = Math.max(width / 2, 2);
   const ry = Math.max(height / 2, 2);
-  const steps = 20;
-  const amp = Math.min(2.4, Math.max(0.4, Math.min(rx, ry) * 0.03)) * roughness;
+  const steps = 24;
+  const amp = Math.min(2.6, Math.max(0.4, Math.min(rx, ry) * 0.032)) * roughness;
 
-  const buildLoop = (jitterScale: number): string => {
+  const buildLoop = (jitterScale: number, phaseOffset = 0): string => {
     const pts: Point[] = [];
     for (let i = 0; i < steps; i += 1) {
-      const theta = (i / steps) * Math.PI * 2;
+      const theta = (i / steps) * Math.PI * 2 + phaseOffset;
       pts.push({
         x: cx + rx * Math.cos(theta) + jitter(rand, amp * jitterScale),
         y: cy + ry * Math.sin(theta) + jitter(rand, amp * jitterScale),
       });
     }
-    const commands = pts.map(
-      (pt, idx) => `${idx === 0 ? 'M' : 'L'} ${fmt(pt.x)} ${fmt(pt.y)}`,
-    );
+    const commands = pts.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${fmt(pt.x)} ${fmt(pt.y)}`);
     return `${commands.join(' ')} Z`;
   };
 
-  const fillPath = buildLoop(0.35);
-  const pass1 = buildLoop(1.0);
-  const pass2 = roughness > 0 ? buildLoop(0.6) : '';
-  return { fillPath, strokePath: `${pass1} ${pass2}`.trim() };
+  const fillPath = buildLoop(0.3);
+  const pass1 = buildLoop(1.0, 0);
+  const pass2 = roughness > 0 ? buildLoop(0.65, 0.18) : '';
+  return {
+    fillPath,
+    hachurePath: sketchRectHachurePath(width * 0.65, height * 0.65, seed, roughness, 11),
+    strokePath: `${pass1} ${pass2}`.trim(),
+  };
 }
 
 export function sketchFreehandPath(points: readonly Point[]): string {
