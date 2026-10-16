@@ -1,0 +1,138 @@
+import { describe, expect, it } from '@jest/globals';
+import {
+  COMPACT_CONTAINER_SIZE,
+  createCardElement,
+  createContainerElement,
+  type ContainerElement,
+} from '../model/types.js';
+import { computeReparentOp } from '../store/sceneMutations.js';
+import { SceneStore } from '../store/sceneStore.js';
+
+describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
+  it('should upsert elements, move a container with all its descendants, and undo/redo locally', () => {
+    const bubble = createContainerElement({
+      id: 'bubble-1',
+      x: 100,
+      y: 100,
+      width: 600,
+      height: 450,
+    });
+    const childCard = createCardElement({
+      id: 'fokera-1',
+      x: 150,
+      y: 160,
+      parentId: 'bubble-1',
+      title: 'Architecture Note',
+    });
+
+    const store = new SceneStore([bubble, childCard]);
+    expect(store.getState().visibleElements).toHaveLength(2);
+
+    store.moveElements(['bubble-1'], { x: 50, y: -20 });
+    expect(store.getState().elements.get('bubble-1')?.x).toBe(150);
+    expect(store.getState().elements.get('fokera-1')?.x).toBe(200);
+    expect(store.getState().elements.get('fokera-1')?.y).toBe(140);
+    expect(store.getState().canUndo).toBe(true);
+
+    store.stepHistory('undo');
+    expect(store.getState().elements.get('bubble-1')?.x).toBe(100);
+    expect(store.getState().elements.get('fokera-1')?.x).toBe(150);
+    expect(store.getState().canRedo).toBe(true);
+
+    store.stepHistory('redo');
+    expect(store.getState().elements.get('bubble-1')?.x).toBe(150);
+    expect(store.getState().elements.get('fokera-1')?.x).toBe(200);
+  });
+
+  it('should collapse and expand a parent bubble while preserving expandedSize and moving hidden descendants', () => {
+    const bubble = createContainerElement({
+      id: 'bubble-main',
+      x: 50,
+      y: 50,
+      width: 700,
+      height: 500,
+    });
+    const subBubble = createContainerElement({
+      id: 'bubble-sub',
+      x: 100,
+      y: 100,
+      width: 350,
+      height: 250,
+      parentId: 'bubble-main',
+    });
+    const fokera = createCardElement({
+      id: 'fokera-deep',
+      x: 120,
+      y: 120,
+      parentId: 'bubble-sub',
+    });
+
+    const store = new SceneStore([bubble, subBubble, fokera]);
+    expect(store.getState().visibleElements).toHaveLength(3);
+
+    const toggled = store.toggleContainerCollapse('bubble-main');
+    expect(toggled).toBe(true);
+
+    const collapsedState = store.getState();
+    expect(collapsedState.visibleElements.map((e) => e.id)).toEqual(['bubble-main']);
+    const collapsedBubble = collapsedState.elements.get('bubble-main') as ContainerElement;
+    expect(collapsedBubble.collapsed).toBe(true);
+    expect(collapsedBubble.width).toBe(COMPACT_CONTAINER_SIZE.width);
+    expect(collapsedBubble.expandedSize).toEqual({ width: 700, height: 500 });
+
+    store.moveElements(['bubble-main'], { x: 100, y: 200 });
+    expect(store.getState().elements.get('fokera-deep')?.x).toBe(220);
+    expect(store.getState().elements.get('fokera-deep')?.y).toBe(320);
+
+    store.toggleContainerCollapse('bubble-main');
+    const expandedState = store.getState();
+    expect(expandedState.visibleElements).toHaveLength(3);
+    const restoredBubble = expandedState.elements.get('bubble-main') as ContainerElement;
+    expect(restoredBubble.collapsed).toBe(false);
+    expect(restoredBubble.width).toBe(700);
+    expect(restoredBubble.height).toBe(500);
+  });
+
+  it('should reconcile remote elements using LWW (version, versionNonce) without polluting local undo history', () => {
+    const localCard = {
+      ...createCardElement({ id: 'card-sync', x: 10, y: 10, title: 'Local v2' }),
+      version: 2,
+      versionNonce: 500,
+    };
+    const store = new SceneStore([localCard]);
+
+    const staleRemote = { ...localCard, title: 'Stale v1', version: 1, versionNonce: 100 };
+    const losingTieRemote = { ...localCard, title: 'Tie loser', version: 2, versionNonce: 900 };
+    const winningTieRemote = { ...localCard, title: 'Tie winner', version: 2, versionNonce: 200 };
+
+    expect(store.applyRemoteElements([staleRemote]).accepted).toHaveLength(0);
+    expect(store.applyRemoteElements([losingTieRemote]).accepted).toHaveLength(0);
+
+    const acceptedResult = store.applyRemoteElements([winningTieRemote]);
+    expect(acceptedResult.accepted).toHaveLength(1);
+    expect(store.getState().elements.get('card-sync')).toMatchObject({
+      title: 'Tie winner',
+    });
+    expect(store.getState().canUndo).toBe(false);
+  });
+
+  it('should tombstone deleted subtrees, update selection/camera, and compute reparent ops', () => {
+    const bubble = createContainerElement({ id: 'b-del', x: 0, y: 0 });
+    const card = createCardElement({ id: 'c-del', x: 20, y: 20, parentId: 'b-del' });
+    const store = new SceneStore();
+    store.upsertElements([bubble, card]);
+    store.setSelection(['b-del', 'c-del']);
+    store.setCamera({ scrollX: 40, scrollY: 60, zoom: 1.5 });
+    expect(store.getState().camera.zoom).toBe(1.5);
+
+    const reparentOp = computeReparentOp(store.getState().elements, 'c-del', null);
+    expect(reparentOp?.after.parentId).toBeNull();
+
+    store.deleteElements(['b-del']);
+    expect(store.getState().visibleElements).toHaveLength(0);
+    expect(store.getState().selectedIds.size).toBe(0);
+
+    store.stepHistory('undo');
+    expect(store.getState().visibleElements).toHaveLength(2);
+  });
+});

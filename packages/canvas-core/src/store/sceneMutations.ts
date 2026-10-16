@@ -1,0 +1,138 @@
+import { canSetParent, getSubtreeIds } from '../hierarchy/hierarchy.js';
+import type { ElementOp } from '../history/history.js';
+import {
+  COMPACT_CONTAINER_SIZE,
+  generateNonce,
+  type CanvasElement,
+  type ContainerElement,
+  type Point,
+} from '../model/types.js';
+import { compareFractionalIndex, generateKeyBetween } from '../ordering/fractionalIndex.js';
+
+export function bumpElementVersion<T extends CanvasElement>(
+  element: T,
+  patch: Partial<T>,
+): T {
+  return {
+    ...element,
+    ...patch,
+    version: element.version + 1,
+    versionNonce: generateNonce(),
+    updatedAt: Date.now(),
+  };
+}
+
+export function getNextTopIndex(elements: ReadonlyMap<string, CanvasElement>): string {
+  let highest: string | null = null;
+  for (const el of elements.values()) {
+    if (el.isDeleted) continue;
+    if (highest === null || compareFractionalIndex(el.index, highest) > 0) {
+      highest = el.index;
+    }
+  }
+  return generateKeyBetween(highest, null);
+}
+
+export function computeMoveOps(
+  elements: ReadonlyMap<string, CanvasElement>,
+  ids: readonly string[],
+  delta: Point,
+): ElementOp[] {
+  if (delta.x === 0 && delta.y === 0) return [];
+  const moveSet = new Set<string>();
+  for (const id of ids) {
+    const el = elements.get(id);
+    if (!el || el.isDeleted || el.locked) continue;
+    moveSet.add(id);
+    if (el.type === 'container') {
+      for (const childId of getSubtreeIds(elements, id)) {
+        moveSet.add(childId);
+      }
+    }
+  }
+
+  const ops: ElementOp[] = [];
+  for (const id of moveSet) {
+    const before = elements.get(id);
+    if (!before || before.isDeleted) continue;
+    const after = bumpElementVersion(before, {
+      x: before.x + delta.x,
+      y: before.y + delta.y,
+    });
+    ops.push({ elementId: id, before, after });
+  }
+  return ops;
+}
+
+export function computeToggleCollapseOp(
+  elements: ReadonlyMap<string, CanvasElement>,
+  containerId: string,
+): ElementOp | null {
+  const target = elements.get(containerId);
+  if (!target || target.isDeleted || target.type !== 'container') {
+    return null;
+  }
+
+  const container = target as ContainerElement;
+  const nextCollapsed = !container.collapsed;
+  const nextWidth = nextCollapsed
+    ? COMPACT_CONTAINER_SIZE.width
+    : (container.expandedSize?.width ?? 560);
+  const nextHeight = nextCollapsed
+    ? COMPACT_CONTAINER_SIZE.height
+    : (container.expandedSize?.height ?? 420);
+  const nextExpandedSize = nextCollapsed
+    ? { width: container.width, height: container.height }
+    : null;
+
+  const after = bumpElementVersion<ContainerElement>(container, {
+    collapsed: nextCollapsed,
+    width: nextWidth,
+    height: nextHeight,
+    expandedSize: nextExpandedSize,
+  });
+
+  return { elementId: containerId, before: container, after };
+}
+
+export function computeReparentOp(
+  elements: ReadonlyMap<string, CanvasElement>,
+  elementId: string,
+  newParentId: string | null,
+): ElementOp | null {
+  const current = elements.get(elementId);
+  if (!current || current.isDeleted || current.parentId === newParentId) {
+    return null;
+  }
+  if (!canSetParent(elements, elementId, newParentId)) {
+    return null;
+  }
+  const after = bumpElementVersion(current, { parentId: newParentId });
+  return { elementId, before: current, after };
+}
+
+export function computeDeleteOps(
+  elements: ReadonlyMap<string, CanvasElement>,
+  ids: readonly string[],
+): ElementOp[] {
+  const deleteSet = new Set<string>();
+  for (const id of ids) {
+    const el = elements.get(id);
+    if (!el || el.isDeleted) continue;
+    deleteSet.add(id);
+    if (el.type === 'container') {
+      for (const childId of getSubtreeIds(elements, id)) {
+        deleteSet.add(childId);
+      }
+    }
+  }
+
+  const ops: ElementOp[] = [];
+  for (const id of deleteSet) {
+    const before = elements.get(id);
+    if (!before || before.isDeleted) continue;
+    const after = bumpElementVersion(before, { isDeleted: true });
+    ops.push({ elementId: id, before, after });
+  }
+  return ops;
+}

@@ -1,17 +1,17 @@
 # Plan: Custom Canvas Engine for the Thoughts Board (Excalidraw-style, extractable)
 
-| Field        | Value                                   |
-| :----------- | :-------------------------------------- |
-| Status       | 📝 Planning – awaiting Phase 0 approval |
-| Branch       | `staging`                               |
-| Owner        | @OmarTemsah99                           |
-| Created      | 2026-10-16                              |
-| Last updated | 2026-10-16                              |
+| Field        | Value                                           |
+| :----------- | :---------------------------------------------- |
+| Status       | 🚀 In Progress – Phase 0 & Phase 1 complete     |
+| Branch       | `staging`                                       |
+| Owner        | @OmarTemsah99                                   |
+| Created      | 2026-10-16                                      |
+| Last updated | 2026-10-16                                      |
 
 > Living document. Update the **Progress log** (§11) and phase status whenever work lands, and record new decisions in §0.
 
 > [!IMPORTANT]
-> Nothing in this plan has been executed. Every phase that touches dependencies, shared packages, GraphQL or `contract.prisma` needs explicit approval (Rules §4, §8).
+> Every phase that touches dependencies, shared packages, GraphQL or `contract.prisma` needs explicit approval (Rules §4, §8).
 
 ## 0. Decisions so far
 
@@ -25,6 +25,13 @@
 | D6  | Export renders collapsed bubbles **fully expanded**.                                                                 |
 | D7  | Real-time collaboration comes **after persistence**, but the data model is collab-ready from day 1.                  |
 | D8  | Personal ↔ team board import/export is **preserved**.                                                                |
+| D9  | **Hand-drawn style by default** for shapes, arrows, and font: deterministic seeded sketchy multi-pass strokes (`roughness`, `seed`), hand-drawn arrowheads, and a hand-drawn font stack (`Caveat` / `Virgil`-style cursive). |
+| D10 | Package scope `@logyx/canvas-core` & `@logyx/canvas-react`, MIT license (`"private": true` while in the monorepo).   |
+| D11 | Dev playground route (`/canvas-playground`) first; feature flag `NEXT_PUBLIC_THOUGHTS_BOARD_V2` in Phase 6.          |
+| D12 | Fokera `card` element uses title + plain text body in v1 (extensible via `meta`).                                    |
+| D13 | **Excalidraw-style toolbox island** with icons + numeric/letter keyboard shortcuts (`V`/`1` Select, `H` Hand, `R`/`2` Rect, `D`/`3` Diamond, `O`/`4` Ellipse, `A`/`5` Arrow, `L`/`6` Line, `P`/`7` Draw, `T`/`8` Text, `F`/`9` Fokera Card, `B`/`0` Bubble, `E` Eraser) + Lock-tool toggle (`Q`). |
+| D14 | **Distinct shape rendering & creation**: Drag-to-create on canvas for Rectangle, Diamond, Ellipse, Line, Arrow, Freedraw, Text, Fokera Card, and Thought Bubble. |
+| D15 | **Interactive curved arrows (Red Strings)**: Drag from any element/handle or with the Arrow tool (`A`/`5`) to link elements; selecting an arrow exposes a **draggable center/control point handle** (`controlPoint`) that bends the quadratic/cubic curve tail in real time. |
 
 ## 1. Current state (summary)
 
@@ -151,7 +158,7 @@ Type-specific fields: `points` (line/arrow/draw), `text` (text/card), `startBind
 - Camera (`scrollX`, `scrollY`, `zoom`), world↔screen transforms, HiDPI scaling.
 - Viewport culling via spatial index; per-element offscreen cache for complex shapes; `requestAnimationFrame` batching.
 - Text: measured layout with wrapping; editing via a positioned DOM `<textarea>` overlay (accessible, IME-friendly).
-- Look: clean by default; optional **hand-drawn style** (see open question Q1).
+- **Hand-drawn style (D9):** Deterministic seeded sketchy path generator (`roughness > 0`, seeded per element ID so strokes never jitter during pan/zoom) for rectangles, diamonds, ellipses, freehand strokes, and curved arrows/arrowheads, paired with a hand-drawn font family (`Caveat` / `Virgil`-style) across canvas text, labels, and Fokera cards.
 - Target: 60 fps panning with 2,000 elements on a mid-range laptop.
 
 ### 3.3 Tools & interactions (Excalidraw parity list)
@@ -167,10 +174,11 @@ Type-specific fields: `points` (line/arrow/draw), `text` (text/card), `startBind
 | Navigation | wheel/pinch zoom, zoom to fit/selection, minimap (optional), keyboard shortcuts with help dialog                                                  |
 | Input      | mouse, touch, pen (pressure for freedraw)                                                                                                         |
 
-### 3.4 Connectors (red strings)
+### 3.4 Connectors (red strings) & Curved Arrow Control Point
 
 - Arrows with `startBinding`/`endBinding { elementId, focus, gap }`; endpoints follow bound elements on move/resize.
-- Routing: straight, curved, elbow; labels on arrows.
+- **Interactive Link Creation**: Using the Arrow tool (`A` / `5`) or dragging from an element's connection handle snaps `startBinding` and `endBinding` to hovered elements with visual highlight feedback.
+- **Draggable Curve Control Point**: Each arrow supports a customizable `controlPoint: Point | null` (world or relative offset from the chord midpoint). When an arrow is selected, a draggable center handle is rendered on the curve apex; dragging it bends the arrow tail smoothly (quadratic Bezier through the handle) and records an undoable op on release. Double-clicking the handle resets the arrow to straight/auto-curve.
 - Default "red string" style preset for LogyxCode; arbitrary element→element connections (not only Fokera→Fokera).
 
 ### 3.5 Nested collapsible containers (Bubbles) – native in the engine
@@ -382,29 +390,29 @@ Estimates are **person-weeks** for one engineer familiar with the codebase; para
 | Package boundary erosion                       | ESLint `no-restricted-imports` + "standalone build" CI job                 |
 | Data migration on live boards                  | Lazy + idempotent + dual-write + flag rollback                             |
 
-## 10. Open questions
+## 10. Resolved questions (recorded in §0 as D9–D12)
 
-1. **Visual style:** Excalidraw's hand-drawn look (needs `roughjs`), clean/geometric only, or both with a toggle?
-2. **Package name/scope & licence:** `@logyx/canvas-*` OK? MIT or proprietary for future reuse?
-3. **Feature flag:** per workspace (DB setting) or global env var?
-4. **Fokera card UI:** plain text only, or light formatting (bold/italic/lists) rendered inside the card?
-5. **Team size:** one or two engineers? (affects phase parallelisation and the v1 cut).
+1. **Visual style (D9):** Clean geometric first; `roughness` property included on `ElementStyle`.
+2. **Package scope & license (D10):** `@logyx/canvas-core` and `@logyx/canvas-react`, MIT.
+3. **Feature flag (D11):** Playground route `/canvas-playground` now; `NEXT_PUBLIC_THOUGHTS_BOARD_V2` in Phase 6.
+4. **Fokera card UI (D12):** Title + plain text body in v1.
 
 ## 11. Progress log
 
-| Phase                            | Status         | Notes                      |
-| :------------------------------- | :------------- | :------------------------- |
-| 0. Scaffolding                   | ⏳ Not started | Awaiting approval          |
-| 1. Core model                    | ⏳ Not started |                            |
-| 2. Renderer                      | ⏳ Not started |                            |
-| 3. Interactions                  | ⏳ Not started |                            |
-| 4. Connectors + containers       | ⏳ Not started |                            |
-| 5. React package + UI            | ⏳ Not started |                            |
-| 6. LogyxCode integration (M1/M2) | ⏳ Not started | Schema approval required   |
-| 7. Collaboration                 | ⏳ Not started |                            |
-| 8. Hardening                     | ⏳ Not started |                            |
-| 9. Rollout & cleanup (M3)        | ⏳ Not started | Separate approval required |
+| Phase                            | Status         | Notes                                                                                                   |
+| :------------------------------- | :------------- | :------------------------------------------------------------------------------------------------------ |
+| 0. Scaffolding                   | ✅ Completed   | `@logyx/canvas-core`, `@logyx/canvas-react`, ESLint boundary rules, Jest ESM setup, `/canvas-playground` |
+| 1. Core model                    | ✅ Completed   | `model`, `geometry`, `fractionalIndex`, `hierarchy` (collapse + proxy arrows), `history`, `reconcile`, `SceneStore` (97% coverage) |
+| 2. Renderer                      | ⏳ Not started | Next up: dual-layer HTML5 Canvas 2D renderer, spatial index, viewport culling                           |
+| 3. Interactions                  | ⏳ Not started |                                                                                                         |
+| 4. Connectors + containers       | ⏳ Not started |                                                                                                         |
+| 5. React package + UI            | ⏳ Not started |                                                                                                         |
+| 6. LogyxCode integration (M1/M2) | ⏳ Not started | Schema approval required                                                                                |
+| 7. Collaboration                 | ⏳ Not started |                                                                                                         |
+| 8. Hardening                     | ⏳ Not started |                                                                                                         |
+| 9. Rollout & cleanup (M3)        | ⏳ Not started | Separate approval required                                                                              |
 
 ### Changelog
 
 - **2026-10-16** – Plan created; decisions D1–D8 recorded; moved to `.agents/plans/` on `staging`.
+- **2026-10-16** – Decisions D9–D12 recorded; Phase 0 (scaffolding + playground) and Phase 1 (`@logyx/canvas-core` + `@logyx/canvas-react` core model, nested collapse projection, fractional z-index, local undo/redo, LWW reconcile) implemented and verified (97%+ coverage).

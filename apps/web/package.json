@@ -34,6 +34,8 @@
     "@radix-ui/react-navigation-menu": "^1.3.0",
     "@radix-ui/react-separator": "^1.1.16",
     "@radix-ui/react-slot": "^1.4.0",
+    "@logyx/canvas-core": "workspace:*",
+    "@logyx/canvas-react": "workspace:*",
     "@repo/types": "workspace:*",
     "@tailwindcss/postcss": "^4.3.3",
     "@vercel/analytics": "^2.0.1",

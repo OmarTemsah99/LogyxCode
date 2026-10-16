@@ -1,0 +1,173 @@
+import type { Bounds, Camera, CanvasElement, Point } from '../model/types.js';
+
+export const MIN_ZOOM = 0.1;
+export const MAX_ZOOM = 5.0;
+
+export function addPoints(a: Point, b: Point): Point {
+  return { x: a.x + b.x, y: a.y + b.y };
+}
+
+export function subtractPoints(a: Point, b: Point): Point {
+  return { x: a.x - b.x, y: a.y - b.y };
+}
+
+export function distanceBetween(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+export function snapToGrid(value: number, gridSize: number): number {
+  if (gridSize <= 0) return value;
+  return Math.round(value / gridSize) * gridSize;
+}
+
+export function rotatePoint(point: Point, center: Point, angleRadians: number): Point {
+  if (angleRadians === 0) return point;
+  const cos = Math.cos(angleRadians);
+  const sin = Math.sin(angleRadians);
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
+}
+
+export function getElementBounds(element: CanvasElement): Bounds {
+  if (
+    (element.type === 'arrow' || element.type === 'line' || element.type === 'draw') &&
+    element.points.length > 0
+  ) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const pt of element.points) {
+      const wx = element.x + pt.x;
+      const wy = element.y + pt.y;
+      if (wx < minX) minX = wx;
+      if (wy < minY) minY = wy;
+      if (wx > maxX) maxX = wx;
+      if (wy > maxY) maxY = wy;
+    }
+    return {
+      x: minX,
+      y: minY,
+      width: Math.max(1, maxX - minX),
+      height: Math.max(1, maxY - minY),
+    };
+  }
+  return {
+    x: element.x,
+    y: element.y,
+    width: element.width,
+    height: element.height,
+  };
+}
+
+export function getElementCenter(bounds: Bounds): Point {
+  return {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+}
+
+export function isPointInBounds(
+  point: Point,
+  bounds: Bounds,
+  angleRadians = 0,
+  padding = 0,
+): boolean {
+  const local =
+    angleRadians === 0
+      ? point
+      : rotatePoint(point, getElementCenter(bounds), -angleRadians);
+
+  return (
+    local.x >= bounds.x - padding &&
+    local.x <= bounds.x + bounds.width + padding &&
+    local.y >= bounds.y - padding &&
+    local.y <= bounds.y + bounds.height + padding
+  );
+}
+
+export function isBoundsContainedIn(inner: Bounds, outer: Bounds): boolean {
+  return (
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  );
+}
+
+export function doBoundsIntersect(a: Bounds, b: Bounds): boolean {
+  return !(
+    a.x + a.width < b.x ||
+    b.x + b.width < a.x ||
+    a.y + a.height < b.y ||
+    b.y + b.height < a.y
+  );
+}
+
+export function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  if (l2 === 0) return distanceBetween(p, a);
+  const t = clamp(
+    ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2,
+    0,
+    1,
+  );
+  return distanceBetween(p, {
+    x: a.x + t * (b.x - a.x),
+    y: a.y + t * (b.y - a.y),
+  });
+}
+
+export function screenToWorld(screenPoint: Point, camera: Camera): Point {
+  return {
+    x: (screenPoint.x - camera.scrollX) / camera.zoom,
+    y: (screenPoint.y - camera.scrollY) / camera.zoom,
+  };
+}
+
+export function worldToScreen(worldPoint: Point, camera: Camera): Point {
+  return {
+    x: worldPoint.x * camera.zoom + camera.scrollX,
+    y: worldPoint.y * camera.zoom + camera.scrollY,
+  };
+}
+
+export function zoomCameraAtPoint(
+  camera: Camera,
+  nextZoom: number,
+  screenAnchor: Point,
+): Camera {
+  const clampedZoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
+  const worldBefore = screenToWorld(screenAnchor, camera);
+  return {
+    zoom: clampedZoom,
+    scrollX: screenAnchor.x - worldBefore.x * clampedZoom,
+    scrollY: screenAnchor.y - worldBefore.y * clampedZoom,
+  };
+}
+
+export function getRectBorderIntersection(bounds: Bounds, toward: Point): Point {
+  const center = getElementCenter(bounds);
+  const dx = toward.x - center.x;
+  const dy = toward.y - center.y;
+  if (dx === 0 && dy === 0) {
+    return { x: center.x, y: bounds.y };
+  }
+  const halfW = bounds.width / 2;
+  const halfH = bounds.height / 2;
+  const scaleX = halfW / Math.max(Math.abs(dx), 1e-6);
+  const scaleY = halfH / Math.max(Math.abs(dy), 1e-6);
+  const scale = Math.min(scaleX, scaleY);
+  return {
+    x: center.x + dx * scale,
+    y: center.y + dy * scale,
+  };
+}
