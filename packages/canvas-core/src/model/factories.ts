@@ -5,6 +5,7 @@ import {
   type BaseElement,
   COMPACT_CONTAINER_SIZE,
   type ContainerElement,
+  DEFAULT_CONTAINER_STYLE,
   DEFAULT_ELEMENT_STYLE,
   type DrawElement,
   type ElementStyle,
@@ -21,6 +22,7 @@ import {
   type TextElement,
   type CardElement,
 } from './types.js';
+
 
 export interface CreateElementInit {
   readonly id?: string;
@@ -93,7 +95,12 @@ export function createContainerElement(
     readonly collapsed?: boolean;
   },
 ): ContainerElement {
-  const base = buildBase('container', init, 560, 420);
+  const base = buildBase(
+    'container',
+    { ...init, style: { ...DEFAULT_CONTAINER_STYLE, ...init.style } },
+    560,
+    420,
+  );
   const collapsed = init.collapsed ?? false;
   return {
     ...base,
@@ -105,6 +112,7 @@ export function createContainerElement(
     expandedSize: collapsed ? { width: base.width, height: base.height } : null,
   };
 }
+
 
 export function createArrowElement(
   init: CreateElementInit & {

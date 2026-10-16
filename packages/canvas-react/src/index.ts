@@ -1,5 +1,13 @@
 export { CanvasView, type CanvasViewProps } from './CanvasView.js';
 export {
+  CANVAS_BG_PRESETS,
+  CanvasSettingsBar,
+  computeCanvasBackgroundStyle,
+  type CanvasBgPreset,
+  type CanvasSettingsBarProps,
+  type GridMode,
+} from './CanvasSettingsBar.js';
+export {
   EXCALIDRAW_TOOLS,
   ToolboxIsland,
   type ToolboxIslandProps,

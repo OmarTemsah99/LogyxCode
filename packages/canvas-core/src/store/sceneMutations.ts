@@ -174,3 +174,71 @@ export function computeDeleteOps(
   }
   return ops;
 }
+
+export type LayerOrderAction = 'front' | 'back' | 'forward' | 'backward';
+
+function computeTargetIndexRange(
+  sorted: readonly CanvasElement[],
+  targetSet: ReadonlySet<string>,
+  action: LayerOrderAction,
+): { readonly lower: string | null; readonly upper: string | null } {
+  const nonTargets = sorted.filter((el) => !targetSet.has(el.id));
+  if (nonTargets.length === 0) return { lower: null, upper: null };
+  if (action === 'front') {
+    return { lower: nonTargets[nonTargets.length - 1]!.index, upper: null };
+  }
+  if (action === 'back') {
+    return { lower: null, upper: nonTargets[0]!.index };
+  }
+  if (action === 'forward') {
+    let lastTargetIdx = -1;
+    for (let i = 0; i < sorted.length; i += 1) {
+      if (targetSet.has(sorted[i]!.id)) lastTargetIdx = i;
+    }
+    const nextAbove = sorted.slice(lastTargetIdx + 1).find((el) => !targetSet.has(el.id));
+    if (!nextAbove) return { lower: nonTargets[nonTargets.length - 1]!.index, upper: null };
+    const abovePos = nonTargets.findIndex((el) => el.id === nextAbove.id);
+    const upper = nonTargets.slice(abovePos + 1).find((el) => el.index > nextAbove.index)?.index ?? null;
+    return { lower: nextAbove.index, upper };
+  }
+  const firstTargetIdx = sorted.findIndex((el) => targetSet.has(el.id));
+  const prevBelow = [...sorted.slice(0, Math.max(0, firstTargetIdx))]
+    .reverse()
+    .find((el) => !targetSet.has(el.id));
+  if (!prevBelow) return { lower: null, upper: nonTargets[0]!.index };
+  const belowPos = nonTargets.findIndex((el) => el.id === prevBelow.id);
+  const lower = [...nonTargets.slice(0, belowPos)]
+    .reverse()
+    .find((el) => el.index < prevBelow.index)?.index ?? null;
+  return { lower, upper: prevBelow.index };
+}
+
+export function computeLayerOrderOps(
+  elements: ReadonlyMap<string, CanvasElement>,
+  ids: readonly string[],
+  action: LayerOrderAction,
+): ElementOp[] {
+  const sorted = Array.from(elements.values())
+    .filter((el) => !el.isDeleted)
+    .sort((a, b) => compareFractionalIndex(a.index, b.index) || a.id.localeCompare(b.id));
+  const targetSet = new Set(ids);
+  const targets = sorted.filter((el) => targetSet.has(el.id) && !el.locked);
+  if (targets.length === 0) return [];
+
+  const { lower, upper } = computeTargetIndexRange(sorted, targetSet, action);
+  let cursor = lower;
+  const ops: ElementOp[] = [];
+  for (const target of targets) {
+    const nextIndex = generateKeyBetween(cursor, upper);
+    cursor = nextIndex;
+    if (nextIndex !== target.index) {
+      ops.push({
+        elementId: target.id,
+        before: target,
+        after: bumpElementVersion(target, { index: nextIndex }),
+      });
+    }
+  }
+  return ops;
+}
+

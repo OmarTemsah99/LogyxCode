@@ -1,5 +1,6 @@
-import type { ToolType } from '@logyx/canvas-core';
-import React, { useEffect } from 'react';
+import type { CanvasTheme, ToolType } from '@logyx/canvas-core';
+import React, { useEffect, useState } from 'react';
+
 
 export interface ToolDefinition {
   readonly type: ToolType;
@@ -68,24 +69,46 @@ const TOOL_SVG_PATHS: Readonly<Record<ToolType, readonly string[]>> = {
 
 function renderToolIcon(type: ToolType): React.ReactElement {
   return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
+    <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {TOOL_SVG_PATHS[type].map((d, idx) => (
-        <path
-          key={idx}
-          d={d}
-          strokeDasharray={type === 'container' && idx === 0 ? '4 3' : undefined}
-        />
+        <path key={idx} d={d} strokeDasharray={type === 'container' && idx === 0 ? '4 3' : undefined} />
       ))}
     </svg>
+  );
+}
+
+function renderTooltipPill(label: string, keys: readonly string[], isDark: boolean): React.ReactElement {
+  return (
+    <div
+      role="tooltip"
+      style={{
+        position: 'absolute', top: 'calc(100% + 10px)', left: '50%', transform: 'translateX(-50%)',
+        display: 'flex', alignItems: 'center', gap: 6, padding: '5px 9px', borderRadius: '8px',
+        border: isDark ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(15, 23, 42, 0.14)',
+        background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+        color: isDark ? '#f8fafc' : '#0f172a',
+        fontSize: 12, fontFamily: 'system-ui, -apple-system, sans-serif', whiteSpace: 'nowrap',
+        boxShadow: isDark ? '0 6px 20px rgba(0, 0, 0, 0.35)' : '0 6px 20px rgba(15, 23, 42, 0.12)',
+        pointerEvents: 'none', zIndex: 40,
+      }}
+    >
+      <span>{label}</span>
+      <span style={{ display: 'flex', gap: 3 }}>
+        {keys.map((k) => (
+          <kbd
+            key={k}
+            style={{
+              padding: '1px 5px', borderRadius: '4px',
+              border: isDark ? '1px solid rgba(148, 163, 184, 0.35)' : '1px solid rgba(15, 23, 42, 0.2)',
+              background: isDark ? 'rgba(30, 41, 59, 0.9)' : 'rgba(241, 245, 249, 0.95)',
+              color: isDark ? '#cbd5e1' : '#334155', fontSize: 10, fontFamily: 'monospace',
+            }}
+          >
+            {k}
+          </kbd>
+        ))}
+      </span>
+    </div>
   );
 }
 
@@ -97,6 +120,7 @@ export interface ToolboxIslandProps {
   readonly onUndo?: () => void;
   readonly onRedo?: () => void;
   readonly onDeleteSelected?: () => void;
+  readonly theme?: CanvasTheme;
 }
 
 function useToolboxShortcuts({
@@ -105,7 +129,7 @@ function useToolboxShortcuts({
   onUndo,
   onRedo,
   onDeleteSelected,
-}: Omit<ToolboxIslandProps, 'activeTool' | 'toolLocked'>): void {
+}: Omit<ToolboxIslandProps, 'activeTool' | 'toolLocked' | 'theme'>): void {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement | null;
@@ -146,7 +170,12 @@ function useToolboxShortcuts({
 }
 
 export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
-  const { activeTool, onSelectTool, toolLocked, onToggleToolLock } = props;
+  const { activeTool, onSelectTool, toolLocked, onToggleToolLock, theme = 'dark' } = props;
+  const [hoveredId, setHoveredId] = useState<'lock' | ToolType | null>(null);
+  const isDark = theme === 'dark';
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
+  const hoverBg = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.08)';
+  const idleIconColor = isDark ? '#e2e8f0' : '#1e293b';
   useToolboxShortcuts(props);
 
   return (
@@ -154,89 +183,79 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
       role="toolbar"
       aria-label="Canvas drawing tools"
       style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '4px',
-        padding: '5px 8px',
-        borderRadius: '12px',
-        border: '1px solid rgba(148, 163, 184, 0.25)',
-        background: 'rgba(15, 23, 42, 0.88)',
-        color: '#f8fafc',
-        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.28)',
+        display: 'flex', alignItems: 'center', gap: '4px', padding: '5px 8px', borderRadius: '12px',
+        border: `1px solid ${borderColor}`,
+        background: isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+        color: isDark ? '#f8fafc' : '#0f172a',
+        boxShadow: isDark ? '0 8px 30px rgba(0, 0, 0, 0.28)' : '0 8px 30px rgba(15, 23, 42, 0.1)',
         backdropFilter: 'blur(12px)',
       }}
     >
-      <button
-        type="button"
-        title="Keep selected tool active after drawing (Q)"
-        aria-label="Lock selected tool (Q)"
-        aria-pressed={toolLocked}
-        onClick={onToggleToolLock}
-        style={{
-          position: 'relative',
-          width: 36,
-          height: 36,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: '8px',
-          border: 'none',
-          background: toolLocked ? 'rgba(97, 85, 245, 0.32)' : 'transparent',
-          color: toolLocked ? '#a5b4fc' : '#cbd5e1',
-          cursor: 'pointer',
-        }}
+      <div
+        style={{ position: 'relative' }}
+        onMouseEnter={() => setHoveredId('lock')}
+        onMouseLeave={() => setHoveredId((prev) => (prev === 'lock' ? null : prev))}
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-        <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, opacity: 0.65 }}>Q</span>
-      </button>
+        <button
+          type="button"
+          aria-label="Lock selected tool (Q)"
+          aria-pressed={toolLocked}
+          onClick={onToggleToolLock}
+          style={{
+            position: 'relative', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center',
+            borderRadius: '8px', border: toolLocked ? '1px solid #10b981' : '1px solid transparent',
+            background: toolLocked ? 'rgba(16, 185, 129, 0.22)' : hoveredId === 'lock' ? hoverBg : 'transparent',
+            color: toolLocked ? '#10b981' : idleIconColor, cursor: 'pointer', transition: 'background 120ms ease, color 120ms ease',
+          }}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, opacity: 0.65, fontFamily: 'monospace' }}>Q</span>
+        </button>
+        {hoveredId === 'lock' && renderTooltipPill('Keep selected tool active', ['Q'], isDark)}
+      </div>
 
-      <div style={{ width: 1, height: 22, background: 'rgba(148, 163, 184, 0.25)', margin: '0 2px' }} />
+      <div style={{ width: 1, height: 22, background: borderColor, margin: '0 2px' }} />
 
       {EXCALIDRAW_TOOLS.map((tool) => {
         const isActive = activeTool === tool.type;
+        const isHovered = hoveredId === tool.type;
         const badge = tool.numberBadge ?? tool.shortcutKey;
+        const keys = tool.numberBadge ? [tool.shortcutKey, tool.numberBadge] : [tool.shortcutKey];
+        const activeBg = isDark ? '#f8fafc' : '#0f172a';
+        const activeColor = isDark ? '#0f172a' : '#ffffff';
         return (
-          <button
+          <div
             key={tool.type}
-            type="button"
-            title={`${tool.label} — ${tool.shortcutKey}${tool.numberBadge ? ` or ${tool.numberBadge}` : ''}`}
-            aria-label={tool.label}
-            aria-pressed={isActive}
-            onClick={() => onSelectTool(tool.type)}
-            style={{
-              position: 'relative',
-              width: 36,
-              height: 36,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '8px',
-              border: 'none',
-              background: isActive ? '#6155f5' : 'transparent',
-              color: isActive ? '#ffffff' : '#e2e8f0',
-              cursor: 'pointer',
-            }}
+            style={{ position: 'relative' }}
+            onMouseEnter={() => setHoveredId(tool.type)}
+            onMouseLeave={() => setHoveredId((prev) => (prev === tool.type ? null : prev))}
           >
-            {renderToolIcon(tool.type)}
-            <span
+            <button
+              type="button"
+              aria-label={tool.label}
+              aria-pressed={isActive}
+              onClick={() => onSelectTool(tool.type)}
               style={{
-                position: 'absolute',
-                right: 3,
-                bottom: 2,
-                fontSize: 9,
-                lineHeight: 1,
-                opacity: isActive ? 0.9 : 0.6,
-                fontFamily: 'monospace',
+                position: 'relative', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                borderRadius: '8px', border: isActive ? `1px solid ${activeBg}` : '1px solid transparent',
+                background: isActive ? activeBg : isHovered ? hoverBg : 'transparent',
+                color: isActive ? activeColor : idleIconColor,
+                cursor: 'pointer', transition: 'background 120ms ease, color 120ms ease',
               }}
             >
-              {badge}
-            </span>
-          </button>
+              {renderToolIcon(tool.type)}
+              <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, lineHeight: 1, opacity: isActive ? 0.92 : 0.62, fontFamily: 'monospace' }}>
+                {badge}
+              </span>
+            </button>
+            {isHovered && renderTooltipPill(tool.label, keys, isDark)}
+          </div>
         );
       })}
     </div>
   );
 }
+

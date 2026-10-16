@@ -7,6 +7,7 @@ import {
   createShapeElement,
   SceneStore,
   type CanvasElement,
+  type CanvasTheme,
   type ToolType,
 } from '@logyx/canvas-core';
 import {
@@ -18,6 +19,7 @@ import {
   useVisibleElements,
 } from '@logyx/canvas-react';
 import React, { useMemo, useState } from 'react';
+
 
 function buildInitialDemoElements(): CanvasElement[] {
   const parentBubble = createContainerElement({
@@ -109,6 +111,7 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
   const store = useMemo(() => new SceneStore(buildInitialDemoElements()), []);
   const [activeTool, setActiveTool] = useState<ToolType>('select');
   const [toolLocked, setToolLocked] = useState(false);
+  const [theme, setTheme] = useState<CanvasTheme>('dark');
 
   const visibleElements = useVisibleElements(store);
   const selectedIds = useSelectedIds(store);
@@ -121,14 +124,16 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
   };
 
   return (
-    <div className="relative h-svh w-screen overflow-hidden bg-background text-foreground">
+    <div className="relative h-svh w-screen overflow-hidden">
       {/* Full-viewport interactive hand-drawn canvas */}
       <CanvasView
         store={store}
         activeTool={activeTool}
         onToolChange={setActiveTool}
         toolLocked={toolLocked}
-        className="h-full w-full bg-[radial-gradient(rgba(97,85,245,0.14)_1px,transparent_1px)] [background-size:24px_24px]"
+        theme={theme}
+        onThemeChange={setTheme}
+        className="h-full w-full"
       />
 
       {/* Excalidraw-style floating toolbox island with keyboard shortcuts */}
@@ -141,11 +146,19 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
           onUndo={() => history.undo()}
           onRedo={() => history.redo()}
           onDeleteSelected={handleDeleteSelected}
+          theme={theme}
         />
       </div>
 
       {/* Excalidraw-style bottom-left zoom & undo/redo island */}
-      <div className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-xl border bg-background/90 px-3 py-1.5 font-mono text-xs text-muted-foreground shadow-lg backdrop-blur-md">
+      <div
+        style={{
+          background: theme === 'dark' ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+          color: theme === 'dark' ? '#cbd5e1' : '#334155',
+          borderColor: theme === 'dark' ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)',
+        }}
+        className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-xl border px-3 py-1.5 font-mono text-xs shadow-lg backdrop-blur-md"
+      >
         <button
           type="button"
           onClick={() =>
@@ -154,7 +167,7 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
               zoom: Math.max(0.1, Number((camera.zoom - 0.1).toFixed(2))),
             })
           }
-          className="px-1.5 hover:text-foreground"
+          className="px-1.5 opacity-80 hover:opacity-100"
           aria-label="Zoom out"
         >
           -
@@ -162,7 +175,7 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
         <button
           type="button"
           onClick={() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })}
-          className="px-1 hover:text-foreground"
+          className="px-1 opacity-80 hover:opacity-100"
           aria-label="Reset zoom"
         >
           {Math.round(camera.zoom * 100)}%
@@ -175,17 +188,17 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
               zoom: Math.min(5, Number((camera.zoom + 0.1).toFixed(2))),
             })
           }
-          className="px-1.5 hover:text-foreground"
+          className="px-1.5 opacity-80 hover:opacity-100"
           aria-label="Zoom in"
         >
           +
         </button>
-        <span className="text-border">|</span>
+        <span className="opacity-30">|</span>
         <button
           type="button"
           onClick={() => history.undo()}
           disabled={!history.canUndo}
-          className="px-1.5 hover:text-foreground disabled:opacity-40"
+          className="px-1.5 opacity-80 hover:opacity-100 disabled:opacity-40"
           aria-label="Undo"
         >
           Undo
@@ -194,18 +207,19 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
           type="button"
           onClick={() => history.redo()}
           disabled={!history.canRedo}
-          className="px-1.5 hover:text-foreground disabled:opacity-40"
+          className="px-1.5 opacity-80 hover:opacity-100 disabled:opacity-40"
           aria-label="Redo"
         >
           Redo
         </button>
-        <span className="text-border">|</span>
+        <span className="opacity-30">|</span>
         <span>
-          Tool: <strong className="text-foreground">{activeTool}</strong>
+          Tool: <strong>{activeTool}</strong>
         </span>
-        <span className="text-border">|</span>
+        <span className="opacity-30">|</span>
         <span>Items: {visibleElements.length}</span>
       </div>
     </div>
   );
 }
+

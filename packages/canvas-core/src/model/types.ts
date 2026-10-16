@@ -66,10 +66,13 @@ export interface ElementStyle {
   readonly roundness: number;
 }
 
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
+
 export interface ArrowBinding {
   readonly elementId: string;
   readonly focus: number;
   readonly gap: number;
+  readonly side?: AnchorSide;
 }
 
 export interface BaseElement {
@@ -158,12 +161,19 @@ export interface SceneSnapshot {
   readonly camera: Camera;
 }
 
+export type CanvasTheme = 'dark' | 'light';
+
+export const DARK_THEME_STROKE = '#f8fafc';
+export const LIGHT_THEME_STROKE = '#1e293b';
+export const CONTAINER_DEFAULT_STROKE = '#10b981';
+export const CONTAINER_DEFAULT_FILL = 'rgba(16, 185, 129, 0.08)';
+
 export const HAND_DRAWN_FONT_FAMILY =
   'var(--font-hand-drawn), "Caveat", "Segoe Print", "Bradley Hand", cursive';
 
 export const DEFAULT_ELEMENT_STYLE: ElementStyle = {
-  stroke: '#6155f5',
-  fill: 'rgba(97, 85, 245, 0.08)',
+  stroke: DARK_THEME_STROKE,
+  fill: 'transparent',
   strokeWidth: 2,
   strokeStyle: 'solid',
   roughness: 1.4,
@@ -176,17 +186,39 @@ export const DEFAULT_ELEMENT_STYLE: ElementStyle = {
 
 export const RED_STRING_STYLE: ElementStyle = {
   ...DEFAULT_ELEMENT_STYLE,
-  stroke: '#ef4444',
+  stroke: DARK_THEME_STROKE,
   fill: 'transparent',
-  strokeWidth: 2.5,
+  strokeWidth: 2.2,
   roughness: 1.2,
   roundness: 0,
 };
 
-export const COMPACT_CONTAINER_SIZE: Size = {
-  width: 290,
-  height: 88,
+export const DEFAULT_CONTAINER_STYLE: ElementStyle = {
+  ...DEFAULT_ELEMENT_STYLE,
+  stroke: CONTAINER_DEFAULT_STROKE,
+  fill: CONTAINER_DEFAULT_FILL,
 };
+
+export function resolveThemeStrokeColor(stroke: string, theme: CanvasTheme): string {
+  const lower = stroke.trim().toLowerCase();
+  const isMonochrome =
+    lower === '#f8fafc' ||
+    lower === '#ffffff' ||
+    lower === '#e2e8f0' ||
+    lower === '#1e293b' ||
+    lower === '#0f172a' ||
+    lower === '#111827' ||
+    lower === '#000000';
+  if (!isMonochrome) return stroke;
+  return theme === 'dark' ? DARK_THEME_STROKE : LIGHT_THEME_STROKE;
+}
+
+export const COMPACT_CONTAINER_SIZE: Size = {
+  width: 360,
+  height: 116,
+};
+
+
 
 export function generateNonce(): number {
   return Math.floor(Math.random() * 2_147_483_647) + 1;

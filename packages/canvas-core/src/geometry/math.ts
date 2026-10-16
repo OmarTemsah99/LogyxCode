@@ -1,4 +1,4 @@
-import type { Bounds, Camera, CanvasElement, Point } from '../model/types.js';
+import type { AnchorSide, Bounds, Camera, CanvasElement, Point } from '../model/types.js';
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 5.0;
@@ -26,6 +26,14 @@ export function clamp(value: number, min: number, max: number): number {
 export function snapToGrid(value: number, gridSize: number): number {
   if (gridSize <= 0) return value;
   return Math.round(value / gridSize) * gridSize;
+}
+
+export function snapPointToGrid(point: Point, gridSize: number): Point {
+  if (gridSize <= 0) return point;
+  return {
+    x: snapToGrid(point.x, gridSize),
+    y: snapToGrid(point.y, gridSize),
+  };
 }
 
 export function rotatePoint(point: Point, center: Point, angleRadians: number): Point {
@@ -252,4 +260,33 @@ export function getShapeBorderIntersection(
   }
 
   return getRectBorderIntersection(bounds, toward);
+}
+
+export function getElementSidePoint(
+  element: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'>,
+  side: AnchorSide,
+  gap = 0,
+): Point {
+  if (side === 'top') return { x: element.x + element.width / 2, y: element.y - gap };
+  if (side === 'right') return { x: element.x + element.width + gap, y: element.y + element.height / 2 };
+  if (side === 'bottom') return { x: element.x + element.width / 2, y: element.y + element.height + gap };
+  return { x: element.x - gap, y: element.y + element.height / 2 };
+}
+
+export function getClosestElementSide(
+  element: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'>,
+  worldPoint: Point,
+): AnchorSide {
+  const sides: readonly AnchorSide[] = ['top', 'right', 'bottom', 'left'];
+  let bestSide: AnchorSide = 'right';
+  let bestDist = Infinity;
+  for (const side of sides) {
+    const pt = getElementSidePoint(element, side, 0);
+    const dist = distanceBetween(worldPoint, pt);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestSide = side;
+    }
+  }
+  return bestSide;
 }

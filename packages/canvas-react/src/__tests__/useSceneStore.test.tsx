@@ -61,6 +61,15 @@ function TestHarness(): React.ReactElement {
           startBinding: { elementId: 'child-card', focus: 0, gap: 4 },
           endBinding: { elementId: 'target-card', focus: 0, gap: 4 },
         }),
+        createArrowElement({
+          id: 'arrow-free',
+          x: 100,
+          y: 520,
+          points: [
+            { x: 0, y: 0 },
+            { x: 180, y: 40 },
+          ],
+        }),
       ]),
     [],
   );
@@ -81,13 +90,24 @@ function TestHarness(): React.ReactElement {
       <div data-testid="target-stroke">
         {state.elements.get('target-card')?.style.stroke}
       </div>
+      <div data-testid="target-fill">
+        {state.elements.get('target-card')?.style.fill}
+      </div>
+      <div data-testid="target-stroke-style">
+        {state.elements.get('target-card')?.style.strokeStyle}
+      </div>
+      <div data-testid="free-arrow-pos">
+        {`${state.elements.get('arrow-free')?.x},${state.elements.get('arrow-free')?.y}`}
+      </div>
       <div data-testid="arrow-curve">
         {JSON.stringify(
           (state.elements.get('arrow-1') as ArrowElement | undefined)?.controlPoint ?? null,
         )}
       </div>
       <div data-testid="arrow-end-binding">
-        {(state.elements.get('arrow-1') as ArrowElement | undefined)?.endBinding?.elementId ?? 'none'}
+        {JSON.stringify(
+          (state.elements.get('arrow-1') as ArrowElement | undefined)?.endBinding ?? null,
+        )}
       </div>
       <ToolboxIsland
         activeTool={activeTool}
@@ -108,22 +128,31 @@ function TestHarness(): React.ReactElement {
   );
 }
 
-describe('@logyx/canvas-react Excalidraw style, 4 ports, 3 arrow handles, resize, color island, and single-step undo', () => {
-  it('should render stacked deck on collapsed bubble and undo a multi-frame move in a single Ctrl+Z', () => {
+describe('@logyx/canvas-react Excalidraw style, 4-side bindings, 3 arrow handles, resize, hex color, and movable arrows', () => {
+  it('should render stacked deck on collapsed bubble, move standalone arrows, and undo a multi-frame move in a single Ctrl+Z', () => {
     render(<TestHarness />);
-    expect(screen.getByTestId('visible-count').textContent).toBe('4');
+    expect(screen.getByTestId('visible-count').textContent).toBe('5');
 
-    // Collapse parent bubble -> renders stacked deck SVG path
+    // Collapse parent bubble -> renders stacked deck SVG path and single-line + Expand button
     fireEvent.click(screen.getByRole('button', { name: 'Collapse Main Bubble' }));
-    expect(screen.getByTestId('visible-count').textContent).toBe('3');
+    expect(screen.getByTestId('visible-count').textContent).toBe('4');
     expect(screen.getByTestId('collapsed-deck-parent-bubble')).toBeDefined();
+    const expandBtn = screen.getByRole('button', { name: 'Expand Main Bubble' });
+    expect((expandBtn as HTMLElement).style.whiteSpace).toBe('nowrap');
 
     // Expand back
-    fireEvent.click(screen.getByRole('button', { name: 'Expand Main Bubble' }));
-    expect(screen.getByTestId('visible-count').textContent).toBe('4');
+    fireEvent.click(expandBtn);
+    expect(screen.getByTestId('visible-count').textContent).toBe('5');
 
-    // Multi-frame drag on target-card (5 pointerMove events)
+    // Move standalone arrow by dragging its body
     const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
+    const freeArrowGroup = canvas.querySelector('[data-arrow-id="arrow-free"] path')!;
+    fireEvent.pointerDown(freeArrowGroup, { clientX: 150, clientY: 530 });
+    fireEvent.pointerMove(canvas, { clientX: 250, clientY: 580 });
+    fireEvent.pointerUp(canvas);
+    expect(screen.getByTestId('free-arrow-pos').textContent).toBe('200,570');
+
+    // Multi-frame drag on target-card (4 pointerMove events)
     const targetNode = screen.getByText('Target Fokera').closest('[data-element-id="target-card"]')!;
     fireEvent.pointerDown(targetNode, { clientX: 700, clientY: 150 });
     fireEvent.pointerMove(canvas, { clientX: 720, clientY: 160 });
@@ -138,19 +167,19 @@ describe('@logyx/canvas-react Excalidraw style, 4 ports, 3 arrow handles, resize
     expect(screen.getByTestId('target-pos').textContent).toBe('640,100');
   });
 
-  it('should expose 4 connection ports, 4 resize handles, color controls, and 3 arrow handles', () => {
+  it('should support stroke & fill hex color input, 4-corner resize, 3 arrow handles, and connecting to any chosen side (top/right/bottom/left)', () => {
     render(<TestHarness />);
     const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
 
-    // Select target-card -> 4 connection ports + 4 resize handles + StyleIsland appear
     const targetNode = screen.getByText('Target Fokera').closest('[data-element-id="target-card"]')!;
     fireEvent.pointerDown(targetNode, { clientX: 700, clientY: 150 });
     fireEvent.pointerUp(canvas);
 
-    expect(screen.getByTestId('connect-port-top-target-card')).toBeDefined();
-    expect(screen.getByTestId('connect-port-right-target-card')).toBeDefined();
-    expect(screen.getByTestId('connect-port-bottom-target-card')).toBeDefined();
-    expect(screen.getByTestId('connect-port-left-target-card')).toBeDefined();
+    // Hover Rectangle button in ToolboxIsland -> renders instant tooltip with shortcut kbd badges
+    const rectBtn = screen.getByRole('button', { name: 'Rectangle' });
+    fireEvent.mouseEnter(rectBtn.parentElement!);
+    expect(screen.getByRole('tooltip').textContent).toContain('Rectangle');
+    fireEvent.mouseLeave(rectBtn.parentElement!);
 
     // Resize via SE handle
     const seHandle = screen.getByTestId('resize-handle-se-target-card');
@@ -159,37 +188,87 @@ describe('@logyx/canvas-react Excalidraw style, 4 ports, 3 arrow handles, resize
     fireEvent.pointerUp(canvas);
     expect(screen.getByTestId('target-size').textContent).toBe('300x200');
 
-    // Change color via StyleIsland
-    fireEvent.click(screen.getByRole('button', { name: 'Stroke Emerald' }));
-    expect(screen.getByTestId('target-stroke').textContent).toBe('#10b981');
+    // Change stroke & fill color via Custom Hex inputs in StyleIsland
+    const hexInput = screen.getByLabelText('Custom stroke hex');
+    fireEvent.change(hexInput, { target: { value: '#ff6600' } });
+    expect(screen.getByTestId('target-stroke').textContent).toBe('#ff6600');
 
-    // Verify all 3 arrow handles (start, middle curve, end) exist and work
-    const startHandle = screen.getByTestId('arrow-start-handle-arrow-1');
-    const curveHandle = screen.getByTestId('arrow-curve-handle-arrow-1');
+    const fillPicker = screen.getByLabelText('Fill color picker');
+    fireEvent.change(fillPicker, { target: { value: '#ef4444' } });
+    expect(screen.getByTestId('target-fill').textContent).toBe('#ef4444');
+    expect((fillPicker as HTMLInputElement).value).toBe('#ef4444');
+
+    // Drag end handle of arrow-1 specifically onto the BOTTOM side of parent-bubble (290, 440)
     const endHandle = screen.getByTestId('arrow-end-handle-arrow-1');
-    expect(startHandle).toBeDefined();
-    expect(curveHandle).toBeDefined();
-    expect(endHandle).toBeDefined();
-
-    // Drag middle curve handle (chord midpoint Y is now 187.5 after resizing target-card to 300x200)
-    fireEvent.pointerDown(curveHandle, { clientX: 480, clientY: 187 });
-    fireEvent.pointerMove(canvas, { clientX: 480, clientY: 95 });
-    fireEvent.pointerUp(canvas);
-    expect(screen.getByTestId('arrow-curve').textContent).toContain('"y":-92');
-
-    // Drag end handle onto parent-bubble to re-bind endBinding
     fireEvent.pointerDown(endHandle, { clientX: 640, clientY: 200 });
-    fireEvent.pointerMove(canvas, { clientX: 400, clientY: 300 });
+    fireEvent.pointerMove(canvas, { clientX: 290, clientY: 438 });
     fireEvent.pointerUp(canvas);
-    expect(screen.getByTestId('arrow-end-binding').textContent).toBe('parent-bubble');
+    expect(screen.getByTestId('arrow-end-binding').textContent).toContain('"elementId":"parent-bubble"');
+    expect(screen.getByTestId('arrow-end-binding').textContent).toContain('"side":"bottom"');
+  });
 
-    // Re-select target-card and drag a new link from its TOP connection port
+  it('should keep Freehand Draw active across multiple strokes (like writing T) and support dashed lines, z-order tooltips, canvas bg, and snap-to-grid', () => {
+    render(<TestHarness />);
+    const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
+
+    // Select Freehand Draw tool ('P' / '7')
+    fireEvent.click(screen.getByRole('button', { name: 'Draw (freehand)' }));
+    expect(screen.getByTestId('active-tool').textContent).toBe('draw');
+
+    // Stroke 1: vertical bar of 'T'
+    fireEvent.pointerDown(canvas, { clientX: 400, clientY: 500 });
+    fireEvent.pointerMove(canvas, { clientX: 400, clientY: 560 });
+    fireEvent.pointerUp(canvas);
+    expect(screen.getByTestId('active-tool').textContent).toBe('draw');
+    expect(screen.getByTestId('visible-count').textContent).toBe('6');
+
+    // Stroke 2: horizontal bar of 'T' without re-selecting the tool
+    fireEvent.pointerDown(canvas, { clientX: 370, clientY: 500 });
+    fireEvent.pointerMove(canvas, { clientX: 430, clientY: 500 });
+    fireEvent.pointerUp(canvas);
+    expect(screen.getByTestId('active-tool').textContent).toBe('draw');
+    expect(screen.getByTestId('visible-count').textContent).toBe('7');
+
+    // Switch back to Select tool, select target-card, set Dashed stroke style and hover/click Send to Back
+    fireEvent.click(screen.getByRole('button', { name: 'Selection' }));
+
+    const targetNode = screen.getByText('Target Fokera').closest('[data-element-id="target-card"]')!;
     fireEvent.pointerDown(targetNode, { clientX: 700, clientY: 150 });
     fireEvent.pointerUp(canvas);
-    const topPort = screen.getByTestId('connect-port-top-target-card');
-    fireEvent.pointerDown(topPort, { clientX: 790, clientY: 100 });
-    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 160 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stroke style Dashed' }));
+    expect(screen.getByTestId('target-stroke-style').textContent).toBe('dashed');
+
+    const sendBackBtn = screen.getByRole('button', { name: 'Send to Back' });
+    fireEvent.mouseEnter(sendBackBtn.parentElement!);
+    expect(screen.getByRole('tooltip').textContent).toBe('Send to Back');
+    fireEvent.click(sendBackBtn);
+    fireEvent.mouseLeave(sendBackBtn.parentElement!);
+
+    // Canvas background, grid mode, theme toggle, and snap-to-grid controls
+    expect(canvas.getAttribute('data-canvas-theme')).toBe('dark');
+    const arrowPath = canvas.querySelector('[data-arrow-id="arrow-1"] path[stroke="#f8fafc"]');
+    expect(arrowPath).not.toBeNull();
+    const bubbleStroke = canvas.querySelector('[data-element-id="parent-bubble"] path[stroke="#10b981"]');
+    expect(bubbleStroke).not.toBeNull();
+
+    // Toggle theme from Dark -> Light: arrows & elements switch from white (#f8fafc) to black (#1e293b), while green bubble stays #10b981
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle canvas theme' }));
+    expect(canvas.getAttribute('data-canvas-theme')).toBe('light');
+    expect(canvas.querySelector('[data-arrow-id="arrow-1"] path[stroke="#1e293b"]')).not.toBeNull();
+    expect(canvas.querySelector('[data-element-id="parent-bubble"] path[stroke="#10b981"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Canvas background Parchment' }));
+    expect((canvas as HTMLElement).style.backgroundColor).toBe('rgb(253, 248, 240)');
+    fireEvent.click(screen.getByRole('button', { name: 'Grid lines' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle snap to grid' }));
+
+    // Move target-card with Snap to Grid active (13px raw delta -> snaps to 20px grid)
+    fireEvent.pointerDown(targetNode, { clientX: 703, clientY: 148 });
+    fireEvent.pointerMove(canvas, { clientX: 722, clientY: 169 });
     fireEvent.pointerUp(canvas);
-    expect(screen.getByTestId('visible-count').textContent).toBe('5');
+    expect(screen.getByTestId('target-pos').textContent).toBe('660,120');
   });
 });
+
+

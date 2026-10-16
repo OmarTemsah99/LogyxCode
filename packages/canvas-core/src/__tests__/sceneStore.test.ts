@@ -1,12 +1,15 @@
 import { describe, expect, it } from '@jest/globals';
+import { snapPointToGrid } from '../geometry/math.js';
 import {
   COMPACT_CONTAINER_SIZE,
   createCardElement,
   createContainerElement,
   type ContainerElement,
 } from '../model/types.js';
-import { computeReparentOp } from '../store/sceneMutations.js';
+import { getStrokeDasharray } from '../render/rough.js';
+import { computeLayerOrderOps, computeReparentOp } from '../store/sceneMutations.js';
 import { SceneStore } from '../store/sceneStore.js';
+
 
 describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
   it('should upsert elements, move a container with all its descendants, and undo/redo locally', () => {
@@ -163,4 +166,37 @@ describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
     expect(store.getState().elements.get('card-drag')?.y).toBe(100);
     expect(store.getState().canUndo).toBe(false);
   });
+
+  it('should compute z-order layer operations (front, back, forward, backward), dasharrays, and grid snapping', () => {
+    const c1 = createCardElement({ id: 'c1', index: 'a0' });
+    const c2 = createCardElement({ id: 'c2', index: 'a1' });
+    const c3 = createCardElement({ id: 'c3', index: 'a2' });
+    const store = new SceneStore([c1, c2, c3]);
+
+    // Bring c1 to front -> order becomes c2, c3, c1
+    const frontOps = computeLayerOrderOps(store.getState().elements, ['c1'], 'front');
+    store.upsertElements(frontOps.map((o) => o.after));
+    expect(store.getState().visibleElements.map((e) => e.id)).toEqual(['c2', 'c3', 'c1']);
+
+    // Send c1 backward one step -> order becomes c2, c1, c3
+    const backStepOps = computeLayerOrderOps(store.getState().elements, ['c1'], 'backward');
+    store.upsertElements(backStepOps.map((o) => o.after));
+    expect(store.getState().visibleElements.map((e) => e.id)).toEqual(['c2', 'c1', 'c3']);
+
+    // Send c3 to back -> order becomes c3, c2, c1
+    const backOps = computeLayerOrderOps(store.getState().elements, ['c3'], 'back');
+    store.upsertElements(backOps.map((o) => o.after));
+    expect(store.getState().visibleElements.map((e) => e.id)).toEqual(['c3', 'c2', 'c1']);
+
+    // Bring c3 forward one step -> order becomes c2, c3, c1
+    const forwardOps = computeLayerOrderOps(store.getState().elements, ['c3'], 'forward');
+    store.upsertElements(forwardOps.map((o) => o.after));
+    expect(store.getState().visibleElements.map((e) => e.id)).toEqual(['c2', 'c3', 'c1']);
+
+    expect(getStrokeDasharray('solid', 2)).toBeUndefined();
+    expect(getStrokeDasharray('dashed', 2)).toBe('11 7');
+    expect(getStrokeDasharray('dotted', 2)).toBe('2 8');
+    expect(snapPointToGrid({ x: 33, y: 47 }, 20)).toEqual({ x: 40, y: 40 });
+  });
 });
+

@@ -1,7 +1,8 @@
 import { distanceBetween } from '../geometry/math.js';
-import type { Point } from '../model/types.js';
+import type { Point, StrokeStyle } from '../model/types.js';
 
 export interface SketchShapePaths {
+
   readonly fillPath: string;
   readonly hachurePath: string;
   readonly strokePath: string;
@@ -225,7 +226,7 @@ export function sketchDiamondPath(
 ): SketchShapePaths {
   const hw = width / 2;
   const hh = height / 2;
-  const poly = sketchPolygonPath(
+  return sketchPolygonPath(
     [
       { x: hw, y: 0 },
       { x: width, y: hh },
@@ -235,10 +236,6 @@ export function sketchDiamondPath(
     seed,
     roughness,
   );
-  return {
-    ...poly,
-    hachurePath: sketchRectHachurePath(width * 0.5, height * 0.5, seed, roughness, 10),
-  };
 }
 
 export function sketchEllipsePath(
@@ -252,29 +249,24 @@ export function sketchEllipsePath(
   const cy = height / 2;
   const rx = Math.max(width / 2, 2);
   const ry = Math.max(height / 2, 2);
-  const steps = 24;
-  const amp = Math.min(2.6, Math.max(0.4, Math.min(rx, ry) * 0.032)) * roughness;
+  const steps = 28;
+  const amp = Math.min(1.4, Math.max(0.25, Math.min(rx, ry) * 0.015)) * roughness;
 
-  const buildLoop = (jitterScale: number, phaseOffset = 0): string => {
-    const pts: Point[] = [];
-    for (let i = 0; i < steps; i += 1) {
-      const theta = (i / steps) * Math.PI * 2 + phaseOffset;
-      pts.push({
-        x: cx + rx * Math.cos(theta) + jitter(rand, amp * jitterScale),
-        y: cy + ry * Math.sin(theta) + jitter(rand, amp * jitterScale),
-      });
-    }
-    const commands = pts.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${fmt(pt.x)} ${fmt(pt.y)}`);
-    return `${commands.join(' ')} Z`;
-  };
-
-  const fillPath = buildLoop(0.3);
-  const pass1 = buildLoop(1.0, 0);
-  const pass2 = roughness > 0 ? buildLoop(0.65, 0.18) : '';
+  const loopPts: Point[] = [];
+  for (let i = 0; i <= steps + 1; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const radialJitter = roughness > 0 ? jitter(rand, amp) : 0;
+    loopPts.push({
+      x: cx + (rx + radialJitter) * Math.cos(theta),
+      y: cy + (ry + radialJitter) * Math.sin(theta),
+    });
+  }
+  const strokePath = sketchFreehandPath(loopPts);
+  const fillPath = `${strokePath} Z`;
   return {
     fillPath,
-    hachurePath: sketchRectHachurePath(width * 0.65, height * 0.65, seed, roughness, 11),
-    strokePath: `${pass1} ${pass2}`.trim(),
+    hachurePath: '',
+    strokePath,
   };
 }
 
@@ -296,3 +288,13 @@ export function sketchFreehandPath(points: readonly Point[]): string {
   parts.push(`L ${fmt(last.x)} ${fmt(last.y)}`);
   return parts.join(' ');
 }
+
+export function getStrokeDasharray(
+  strokeStyle: StrokeStyle,
+  strokeWidth = 2,
+): string | undefined {
+  if (strokeStyle === 'dashed') return `${Math.round(strokeWidth * 4 + 3)} ${Math.round(strokeWidth * 2.5 + 2)}`;
+  if (strokeStyle === 'dotted') return `${Math.max(2, Math.round(strokeWidth))} ${Math.round(strokeWidth * 2.5 + 3)}`;
+  return undefined;
+}
+

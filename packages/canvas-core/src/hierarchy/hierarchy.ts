@@ -3,6 +3,7 @@ import {
   computeBezierControlPointForMidpoint,
   getElementBounds,
   getElementCenter,
+  getElementSidePoint,
   getShapeBorderIntersection,
   isBoundsContainedIn,
   midpointBetween,
@@ -211,16 +212,20 @@ export function resolveArrowEndpoints(
   const aimPoint = addPoints(baseMid, customControlOffset);
 
   const startPoint = startTarget
-    ? getShapeBorderIntersection(
-        startTarget,
-        arrow.controlPoint ? aimPoint : endCenter,
-      )
+    ? !isStartProxied && arrow.startBinding?.side
+      ? getElementSidePoint(startTarget, arrow.startBinding.side, arrow.startBinding.gap)
+      : getShapeBorderIntersection(
+          startTarget,
+          arrow.controlPoint ? aimPoint : endCenter,
+        )
     : rawStartPoint;
   const endPoint = endTarget
-    ? getShapeBorderIntersection(
-        endTarget,
-        arrow.controlPoint ? aimPoint : startCenter,
-      )
+    ? !isEndProxied && arrow.endBinding?.side
+      ? getElementSidePoint(endTarget, arrow.endBinding.side, arrow.endBinding.gap)
+      : getShapeBorderIntersection(
+          endTarget,
+          arrow.controlPoint ? aimPoint : startCenter,
+        )
     : rawEndPoint;
 
   const chordMid = midpointBetween(startPoint, endPoint);
