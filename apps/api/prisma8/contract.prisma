@@ -22,6 +22,7 @@ namespace public {
     projects                  Project[]
     sessions                  Session[]
     thoughtsBoards            ThoughtsBoard[]
+    boardElements             BoardElement[]
     ticketAssignees           TicketAssignee[]
     ticketComments            TicketComment[]
     ticketWatchers            TicketWatcher[]
@@ -220,6 +221,8 @@ namespace public {
     id             String             @id(map: "ThoughtsBoard_pkey")
     projectId      String?
     strings        Jsonb              @default(json`[]`)
+    seq            Int                @default(0)
+    engineVersion  Int                @default(1)
     updatedAt      TimestampString(3)
     isPublic       Boolean            @default(false)
     shareToken     String?
@@ -227,6 +230,7 @@ namespace public {
     userId         String?
     fokeras        Fokera[]
     thoughtBubbles ThoughtBubble[]
+    boardElements  BoardElement[]
     project        Project?           @relation(fields: [projectId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "ThoughtsBoard_projectId_fkey")
     user           User?              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "ThoughtsBoard_userId_fkey")
 
@@ -234,6 +238,32 @@ namespace public {
     @@index([shareToken], map: "ThoughtsBoard_shareToken_idx")
     @@index([shareToken], map: "ThoughtsBoard_shareToken_key", unique: true)
     @@index([userId], map: "ThoughtsBoard_userId_idx")
+    @@rls
+  }
+
+  model BoardElement {
+    id              String             @id(map: "BoardElement_pkey")
+    thoughtsBoardId String
+    type            String
+    parentId        String?
+    index           String
+    data            Jsonb              @default(json`{}`)
+    version         Int                @default(1)
+    versionNonce    Int                @default(0)
+    seq             Int                @default(0)
+    isDeleted       Boolean            @default(false)
+    createdById     String?
+    createdAt       TimestampString(3) @default(now())
+    updatedAt       TimestampString(3) @default(now())
+    thoughtsBoard   ThoughtsBoard      @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "BoardElement_thoughtsBoardId_fkey")
+    parent          BoardElement?      @relation(name: "BoardElement_parentId_fkey", fields: [parentId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "BoardElement_parentId_fkey", index: false)
+    children        BoardElement[]     @relation(name: "BoardElement_parentId_fkey")
+    createdBy       User?              @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "BoardElement_createdById_fkey", index: false)
+
+    @@index([thoughtsBoardId], map: "BoardElement_thoughtsBoardId_idx")
+    @@index([thoughtsBoardId, seq], map: "BoardElement_thoughtsBoardId_seq_idx")
+    @@index([parentId], map: "BoardElement_parentId_idx")
+    @@index([createdById], map: "BoardElement_createdById_idx")
     @@rls
   }
 
@@ -261,6 +291,7 @@ namespace public {
   model Fokera {
     id                String             @id(map: "Fokera_pkey")
     thoughtsBoardId   String
+    elementId         String?
     content           Jsonb?
     positionX         Float
     positionY         Float
@@ -275,6 +306,7 @@ namespace public {
     thoughtBubble     ThoughtBubble?     @relation(fields: [thoughtBubbleId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Fokera_thoughtBubbleId_fkey", index: false)
     thoughtsBoard     ThoughtsBoard      @relation(fields: [thoughtsBoardId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Fokera_thoughtsBoardId_fkey")
 
+    @@index([elementId], map: "Fokera_elementId_key", unique: true)
     @@index([thoughtsBoardId], map: "Fokera_thoughtsBoardId_idx")
     @@rls
   }
@@ -528,12 +560,20 @@ namespace public {
     DOCUMENT_ATTACHMENT = "DOCUMENT_ATTACHMENT"
     USER_AVATAR = "USER_AVATAR"
     TICKET_ATTACHMENT = "TICKET_ATTACHMENT"
+    BOARD_IMAGE = "BOARD_IMAGE"
   }
 
   native_enum UploadType {
     IMAGE = "IMAGE"
     VIDEO = "VIDEO"
     FILE = "FILE"
+  }
+
+  policy_all Members_can_manage_BoardElement {
+    target = BoardElement
+    roles = [public]
+    using = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"BoardElement\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    withCheck = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"BoardElement\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
   }
 
   policy_all Members_can_manage_Bookmark {

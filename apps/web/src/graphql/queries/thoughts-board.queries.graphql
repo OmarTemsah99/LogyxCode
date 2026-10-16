@@ -6,9 +6,12 @@ query ThoughtsBoard($projectId: ID, $shareToken: String) {
     isPublic
     shareToken
     strings
+    seq
+    engineVersion
     updatedAt
     fokeras {
       id
+      elementId
       content
       positionX
       positionY
@@ -38,9 +41,12 @@ query PersonalThoughtsBoard {
     isPublic
     shareToken
     strings
+    seq
+    engineVersion
     updatedAt
     fokeras {
       id
+      elementId
       content
       positionX
       positionY
@@ -62,3 +68,22 @@ query PersonalThoughtsBoard {
     }
   }
 }
+
+query BoardElements($boardId: ID!, $sinceSeq: Int, $shareToken: String) {
+  boardElements(boardId: $boardId, sinceSeq: $sinceSeq, shareToken: $shareToken) {
+    id
+    thoughtsBoardId
+    type
+    parentId
+    index
+    data
+    version
+    versionNonce
+    seq
+    isDeleted
+    createdById
+    createdAt
+    updatedAt
+  }
+}
+

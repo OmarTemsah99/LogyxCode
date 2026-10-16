@@ -30,6 +30,7 @@ const BUCKET_MAP: Record<UploadContext, string> = {
   DOCUMENT_ATTACHMENT: 'attachments',
   USER_AVATAR: 'avatars',
   TICKET_ATTACHMENT: 'ticket-attachment',
+  BOARD_IMAGE: 'editor-uploads',
 };
 
 @Injectable()

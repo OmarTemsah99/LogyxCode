@@ -10,6 +10,9 @@ export class Fokera {
   thoughtsBoardId: string;
 
   @Field(() => String, { nullable: true })
+  elementId?: string;
+
+  @Field(() => String, { nullable: true })
   name?: string;
 
   @Field(() => GraphQLJSON, { nullable: true })

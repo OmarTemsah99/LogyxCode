@@ -23,6 +23,7 @@ import { UploadsModule } from './uploads/uploads.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
 import { WsAuthService } from './auth/ws-auth.service.js';
 import { ThoughtsBoardModule } from './thoughts-board/thoughts-board.module.js';
+import { BoardElementsModule } from './board-elements/board-elements.module.js';
 import { FokeraModule } from './fokera/fokera.module.js';
 import { ThoughtBubbleModule } from './thought-bubble/thought-bubble.module.js';
 import { KanbanModule } from './kanban/kanban.module.js';
@@ -142,6 +143,7 @@ import { DateTimeScalar } from './common/scalars/date-time.scalar.js';
     UploadsModule,
     OrganizationsModule,
     ThoughtsBoardModule,
+    BoardElementsModule,
     FokeraModule,
     ThoughtBubbleModule,
     KanbanModule,

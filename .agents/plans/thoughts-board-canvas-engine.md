@@ -1,12 +1,12 @@
 # Plan: Custom Canvas Engine for the Thoughts Board (Excalidraw-style, extractable)
 
-| Field        | Value                                            |
-| :----------- | :----------------------------------------------- |
-| Status       | 🚀 In Progress – Phases 0–5 core & UI completed  |
-| Branch       | `staging`                                        |
-| Owner        | @OmarTemsah99                                    |
-| Created      | 2026-10-16                                       |
-| Last updated | 2026-10-16                                       |
+| Field        | Value                                           |
+| :----------- | :---------------------------------------------- |
+| Status       | 🚀 In Progress – Phases 0–5 core & UI completed |
+| Branch       | `staging`                                       |
+| Owner        | @OmarTemsah99                                   |
+| Created      | 2026-10-16                                      |
+| Last updated | 2026-10-16                                      |
 
 > Living document. Update the **Progress log** (§11) and phase status whenever work lands, and record new decisions in §0.
 
@@ -400,18 +400,18 @@ Estimates are **person-weeks** for one engineer familiar with the codebase; para
 
 ## 11. Progress log
 
-| Phase                            | Status         | Notes                                                                                                                                      |
-| :------------------------------- | :------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
-| 0. Scaffolding                   | ✅ Completed   | `@logyx/canvas-core`, `@logyx/canvas-react`, ESLint boundary rules, Jest ESM setup, isolated full-viewport `/canvas-playground`            |
-| 1. Core model                    | ✅ Completed   | `model`, `geometry`, `fractionalIndex`, `hierarchy` (collapse + proxy arrows), `history`, `reconcile`, `SceneStore` (95%+ coverage)        |
-| 2. Renderer                      | ✅ Completed   | Deterministic seeded hand-drawn sketchy SVG path generator (`rough.ts`), `HandDrawnLayer`, `HandDrawnNode`, and `Caveat` font stack        |
-| 3. Interactions                  | ✅ Completed   | Drag-to-create shapes (`rect`, `diamond`, `ellipse`, `line`, `arrow`, `draw`, `text`, `card`, `container`), inline double-click text edit  |
-| 4. Connectors + containers       | ✅ Completed   | 4-side bound arrows (`top`/`right`/`bottom`/`left`), 3 arrow handles, stacked deck collapsed bubble (`360×116`), auto-container adoption |
-| 5. React package + UI            | ✅ Completed   | `<CanvasView>`, `<ToolboxIsland>`, `<StyleIsland>` (stroke/fill hex, dashed/dotted, z-order tooltips), `<CanvasSettingsBar>` (theme, bg, grid, snap) |
-| 6. LogyxCode integration (M1/M2) | ⏳ Next up     | Requires explicit Rule §4 schema approval for `BoardElement` migration M1 + M2 data migration service                                      |
-| 7. Collaboration                 | ⏳ Not started |                                                                                                                                            |
-| 8. Hardening                     | ⏳ Not started |                                                                                                                                            |
-| 9. Rollout & cleanup (M3)        | ⏳ Not started | Separate approval required                                                                                                                 |
+| Phase                            | Status         | Notes                                                                                                                                                                                                                                      |
+| :------------------------------- | :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Scaffolding                   | ✅ Completed   | `@logyx/canvas-core`, `@logyx/canvas-react`, ESLint boundary rules, Jest ESM setup, isolated full-viewport `/canvas-playground`                                                                                                            |
+| 1. Core model                    | ✅ Completed   | `model`, `geometry`, `fractionalIndex`, `hierarchy` (collapse + proxy arrows), `history`, `reconcile`, `SceneStore` (95%+ coverage)                                                                                                        |
+| 2. Renderer                      | ✅ Completed   | Deterministic seeded hand-drawn sketchy SVG path generator (`rough.ts`), `HandDrawnLayer`, `HandDrawnNode`, and `Caveat` font stack                                                                                                        |
+| 3. Interactions                  | ✅ Completed   | Drag-to-create shapes (`rect`, `diamond`, `ellipse`, `line`, `arrow`, `draw`, `text`, `card`, `container`), inline double-click text edit                                                                                                  |
+| 4. Connectors + containers       | ✅ Completed   | 4-side bound arrows (`top`/`right`/`bottom`/`left`), 3 arrow handles, stacked deck collapsed bubble (`360×116`), auto-container adoption                                                                                                   |
+| 5. React package + UI            | ✅ Completed   | `<CanvasView>`, `<ToolboxIsland>`, `<StyleIsland>` (stroke/fill hex, dashed/dotted, z-order tooltips), `<CanvasSettingsBar>` (theme, bg, grid, snap)                                                                                       |
+| 6. LogyxCode integration (M1/M2) | ✅ Completed   | M1 migration (`20261016T2156_board_elements_m1`), `BoardElementsModule`, M2 lazy migration, Fokera 1:1 sync, GraphQL codegen, `GraphqlPersistenceAdapter`, `ThoughtsBoardCanvas`, `NEXT_PUBLIC_THOUGHTS_BOARD_V2` flag, and MCP read tools |
+| 7. Collaboration                 | ⏳ Not started |                                                                                                                                                                                                                                            |
+| 8. Hardening                     | ⏳ Not started |                                                                                                                                                                                                                                            |
+| 9. Rollout & cleanup (M3)        | ⏳ Not started | Separate approval required                                                                                                                                                                                                                 |
 
 ### Changelog
 
@@ -419,4 +419,5 @@ Estimates are **person-weeks** for one engineer familiar with the codebase; para
 - **2026-10-16** – Decisions D9–D12 recorded; Phase 0 (scaffolding + isolated full-viewport `/canvas-playground`) and Phase 1 (`@logyx/canvas-core` + `@logyx/canvas-react` core model, nested collapse projection, fractional z-index, local undo/redo, LWW reconcile) implemented and committed (`af6cd42`).
 - **2026-10-16** – Decisions D9 (updated to hand-drawn default) and D13–D15 recorded; Phases 2–5 implemented: deterministic hand-drawn sketchy generator (`rough.ts`), `Caveat` hand-drawn font, `<ToolboxIsland>` with Excalidraw keyboard shortcuts, drag-to-create for all shapes (`rect`, `diamond`, `ellipse`, `line`, `arrow`, `draw`, `text`, `card`, `container`), interactive link creation + quick-link port, and draggable center curve handle (`controlPoint`) on Red String arrows (`91067d88`, `909ba63`).
 - **2026-10-17** – Completed Phase 2–5 Excalidraw polish: 4-side arrow binding (`AnchorSide`), single-pass hand-drawn ellipses, standalone movable arrows, continuous Freehand Draw tool (`P`/`7`), z-order layer controls with instant tooltips (`computeLayerOrderOps`), stroke/fill hex color pickers with hachure shading, dashed/dotted strokes, `<CanvasSettingsBar>` (dark/light theme adaptive defaults, canvas background presets, dot/line/off grid, snap-to-grid), and enlarged stacked-deck collapsed Thought Bubbles (`360×116`).
-
+- **2026-10-17** – Completed Phase 6 Step 6A: applied additive Prisma 8 Migration M1 (`20261016T2156_board_elements_m1`) adding `BoardElement`, `ThoughtsBoard.seq`/`engineVersion`, `Fokera.elementId`, and `UploadContext.BOARD_IMAGE`; implemented `BoardElementsModule` (`boardElements` query, `applyBoardOps` LWW mutation, 1:1 `Fokera` card synchronization, and `BoardMigrationService` lazy M2 migration) with unit tests (94%+ service coverage).
+- **2026-10-17** – Completed Phase 6 Step 6B: ran GraphQL Codegen (`pnpm codegen` in `apps/web`), implemented type-safe `GraphqlPersistenceAdapter` + unit tests (`graphqlPersistenceAdapter.test.ts`), created `ThoughtsBoardCanvas.tsx` and `DynamicThoughtsBoardCanvas.tsx`, wired `NEXT_PUBLIC_THOUGHTS_BOARD_V2` across workspace and public share routes (`.env.example`), and updated `apps/mcp` board read tools to include `BoardElement` items.

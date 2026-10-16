@@ -29,6 +29,39 @@ type ApiKeyWithPlaintext {
   userId: String!
 }
 
+type ApplyBoardOpsResult {
+  accepted: [BoardElement!]!
+  rejected: [BoardElement!]!
+  seq: Int!
+}
+
+type BoardElement {
+  createdAt: DateTime!
+  createdById: String
+  data: JSON!
+  id: ID!
+  index: String!
+  isDeleted: Boolean!
+  parentId: String
+  seq: Int!
+  thoughtsBoardId: String!
+  type: String!
+  updatedAt: DateTime!
+  version: Int!
+  versionNonce: Int!
+}
+
+input BoardElementOpInput {
+  data: JSON!
+  id: ID!
+  index: String!
+  isDeleted: Boolean! = false
+  parentId: String
+  type: String!
+  version: Int!
+  versionNonce: Int!
+}
+
 enum BoardType {
   PERSONAL
   TEAM
@@ -147,6 +180,7 @@ type Fokera {
   color: String
   content: JSON
   createdAt: DateTime!
+  elementId: String
   height: Float!
   id: ID!
   name: String
@@ -238,6 +272,7 @@ input MoveTicketInput {
 type Mutation {
   addTicketAttachment(ticketId: ID!, uploadId: ID!): Boolean!
   addTicketComment(input: CreateCommentInput!): TicketComment!
+  applyBoardOps(boardId: ID!, ops: [BoardElementOpInput!]!): ApplyBoardOpsResult!
   assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
   clearBoard(boardId: ID!): Boolean!
   clearCompletedTickets(projectId: String!): Boolean!
@@ -386,6 +421,7 @@ type Project {
 
 type Query {
   apiKeys: [ApiKey!]!
+  boardElements(boardId: ID!, shareToken: String, sinceSeq: Int): [BoardElement!]!
   deletedDocuments(workspaceId: String!): [Document!]!
   deletedFolders(workspaceId: String!): [Folder!]!
   deletedProjects(workspaceId: String!): [Project!]!
@@ -509,10 +545,12 @@ type ThoughtBubble {
 
 type ThoughtsBoard {
   bubbles: [ThoughtBubble!]!
+  engineVersion: Int!
   fokeras: [Fokera!]!
   id: ID!
   isPublic: Boolean!
   projectId: String
+  seq: Int!
   shareToken: String
   strings: JSON!
   type: BoardType!
@@ -642,6 +680,7 @@ type Upload {
 }
 
 enum UploadContext {
+  BOARD_IMAGE
   DOCUMENT_ATTACHMENT
   EDITOR_INLINE
   TICKET_ATTACHMENT

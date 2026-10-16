@@ -17,6 +17,7 @@ export const UploadContext = {
   DOCUMENT_ATTACHMENT: 'DOCUMENT_ATTACHMENT',
   USER_AVATAR: 'USER_AVATAR',
   TICKET_ATTACHMENT: 'TICKET_ATTACHMENT',
+  BOARD_IMAGE: 'BOARD_IMAGE',
 } as const;
 export type UploadContext = (typeof UploadContext)[keyof typeof UploadContext];
 

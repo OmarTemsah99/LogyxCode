@@ -39,7 +39,11 @@ const DocumentGraphView = dynamic(
 
 const ThoughtsBoard = dynamic(
   () =>
-    import('../ThoughtsBoard/ThoughtsBoard').then((mod) => mod.ThoughtsBoard),
+    process.env.NEXT_PUBLIC_THOUGHTS_BOARD_V2 === 'false'
+      ? import('../ThoughtsBoard/ThoughtsBoard').then((mod) => mod.ThoughtsBoard)
+      : import('../ThoughtsBoard/v2/ThoughtsBoardCanvas').then(
+          (mod) => mod.ThoughtsBoardCanvas,
+        ),
   {
     ssr: false,
     loading: () => <LogyxLoader fullScreen={false} />,

@@ -1,0 +1,621 @@
+[
+  {
+    "id": "addNativeEnumValue.UploadContext.BOARD_IMAGE",
+    "label": "Add value \"BOARD_IMAGE\" to enum type \"UploadContext\"",
+    "summary": "Adds value \"BOARD_IMAGE\" to enum type \"UploadContext\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "UploadContext"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"UploadContext\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UploadContext",
+          "e"
+        ]
+      },
+      {
+        "description": "ensure value \"BOARD_IMAGE\" is absent from enum type \"UploadContext\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UploadContext",
+          "BOARD_IMAGE"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"BOARD_IMAGE\" to enum type \"UploadContext\"",
+        "sql": "ALTER TYPE \"public\".\"UploadContext\" ADD VALUE 'BOARD_IMAGE'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"BOARD_IMAGE\" exists on enum type \"UploadContext\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UploadContext",
+          "BOARD_IMAGE"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.BoardElement",
+    "label": "Create table \"BoardElement\"",
+    "summary": "Creates table \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"BoardElement\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"BoardElement\"",
+        "sql": "CREATE TABLE \"public\".\"BoardElement\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"createdById\" text,\n  \"data\" jsonb DEFAULT '{}'::jsonb NOT NULL,\n  \"id\" text NOT NULL,\n  \"index\" text NOT NULL,\n  \"isDeleted\" bool DEFAULT false NOT NULL,\n  \"parentId\" text,\n  \"seq\" int4 DEFAULT 0 NOT NULL,\n  \"thoughtsBoardId\" text NOT NULL,\n  \"type\" text NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"version\" int4 DEFAULT 1 NOT NULL,\n  \"versionNonce\" int4 DEFAULT 0 NOT NULL,\n  CONSTRAINT \"BoardElement_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"BoardElement\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Fokera.elementId",
+    "label": "Add column \"elementId\" to \"Fokera\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "elementId",
+        "table": "Fokera"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"elementId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Fokera",
+          "elementId"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"elementId\"",
+        "sql": "ALTER TABLE \"public\".\"Fokera\" ADD COLUMN \"elementId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"elementId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Fokera",
+          "elementId"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ThoughtsBoard.engineVersion",
+    "label": "Add column \"engineVersion\" to \"ThoughtsBoard\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "engineVersion",
+        "table": "ThoughtsBoard"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"engineVersion\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ThoughtsBoard",
+          "engineVersion"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"engineVersion\"",
+        "sql": "ALTER TABLE \"public\".\"ThoughtsBoard\" ADD COLUMN \"engineVersion\" int4 DEFAULT 1 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"engineVersion\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ThoughtsBoard",
+          "engineVersion"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ThoughtsBoard.seq",
+    "label": "Add column \"seq\" to \"ThoughtsBoard\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "seq",
+        "table": "ThoughtsBoard"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"seq\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ThoughtsBoard",
+          "seq"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"seq\"",
+        "sql": "ALTER TABLE \"public\".\"ThoughtsBoard\" ADD COLUMN \"seq\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"seq\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ThoughtsBoard",
+          "seq"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BoardElement.BoardElement_createdById_idx",
+    "label": "Create index \"BoardElement_createdById_idx\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BoardElement_createdById_idx",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BoardElement_createdById_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_createdById_idx\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BoardElement_createdById_idx\"",
+        "sql": "CREATE INDEX \"BoardElement_createdById_idx\" ON \"public\".\"BoardElement\" (\"createdById\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BoardElement_createdById_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_createdById_idx\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BoardElement.BoardElement_parentId_idx",
+    "label": "Create index \"BoardElement_parentId_idx\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BoardElement_parentId_idx",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BoardElement_parentId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_parentId_idx\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BoardElement_parentId_idx\"",
+        "sql": "CREATE INDEX \"BoardElement_parentId_idx\" ON \"public\".\"BoardElement\" (\"parentId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BoardElement_parentId_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_parentId_idx\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BoardElement.BoardElement_thoughtsBoardId_idx",
+    "label": "Create index \"BoardElement_thoughtsBoardId_idx\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BoardElement_thoughtsBoardId_idx",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BoardElement_thoughtsBoardId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_thoughtsBoardId_idx\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BoardElement_thoughtsBoardId_idx\"",
+        "sql": "CREATE INDEX \"BoardElement_thoughtsBoardId_idx\" ON \"public\".\"BoardElement\" (\"thoughtsBoardId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BoardElement_thoughtsBoardId_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_thoughtsBoardId_idx\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.BoardElement.BoardElement_thoughtsBoardId_seq_idx",
+    "label": "Create index \"BoardElement_thoughtsBoardId_seq_idx\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "BoardElement_thoughtsBoardId_seq_idx",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"BoardElement_thoughtsBoardId_seq_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_thoughtsBoardId_seq_idx\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"BoardElement_thoughtsBoardId_seq_idx\"",
+        "sql": "CREATE INDEX \"BoardElement_thoughtsBoardId_seq_idx\" ON \"public\".\"BoardElement\" (\"thoughtsBoardId\", \"seq\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"BoardElement_thoughtsBoardId_seq_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"BoardElement_thoughtsBoardId_seq_idx\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Fokera.Fokera_elementId_key",
+    "label": "Create index \"Fokera_elementId_key\" on \"Fokera\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Fokera_elementId_key",
+        "table": "Fokera"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Fokera_elementId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Fokera_elementId_key\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Fokera_elementId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"Fokera_elementId_key\" ON \"public\".\"Fokera\" (\"elementId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Fokera_elementId_key\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Fokera_elementId_key\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.BoardElement.BoardElement_thoughtsBoardId_fkey",
+    "label": "Add foreign key \"BoardElement_thoughtsBoardId_fkey\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "BoardElement_thoughtsBoardId_fkey",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"BoardElement_thoughtsBoardId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BoardElement_thoughtsBoardId_fkey",
+          "public",
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"BoardElement_thoughtsBoardId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"BoardElement\"\nADD CONSTRAINT \"BoardElement_thoughtsBoardId_fkey\"\nFOREIGN KEY (\"thoughtsBoardId\")\nREFERENCES \"public\".\"ThoughtsBoard\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"BoardElement_thoughtsBoardId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BoardElement_thoughtsBoardId_fkey",
+          "public",
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.BoardElement.BoardElement_parentId_fkey",
+    "label": "Add foreign key \"BoardElement_parentId_fkey\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "BoardElement_parentId_fkey",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"BoardElement_parentId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BoardElement_parentId_fkey",
+          "public",
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"BoardElement_parentId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"BoardElement\"\nADD CONSTRAINT \"BoardElement_parentId_fkey\"\nFOREIGN KEY (\"parentId\")\nREFERENCES \"public\".\"BoardElement\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"BoardElement_parentId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BoardElement_parentId_fkey",
+          "public",
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.BoardElement.BoardElement_createdById_fkey",
+    "label": "Add foreign key \"BoardElement_createdById_fkey\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "BoardElement_createdById_fkey",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"BoardElement_createdById_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BoardElement_createdById_fkey",
+          "public",
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"BoardElement_createdById_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"BoardElement\"\nADD CONSTRAINT \"BoardElement_createdById_fkey\"\nFOREIGN KEY (\"createdById\")\nREFERENCES \"public\".\"User\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"BoardElement_createdById_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "BoardElement_createdById_fkey",
+          "public",
+          "\"public\".\"BoardElement\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rowLevelSecurity.public.BoardElement",
+    "label": "Enable row-level security on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rowLevelSecurity",
+        "name": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "check RLS is not already enabled on \"BoardElement\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND NOT (\"c\".\"relrowsecurity\"))) AS \"result\"",
+        "params": [
+          "public",
+          "BoardElement"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "enable row-level security on \"BoardElement\"",
+        "sql": "ALTER TABLE \"public\".\"BoardElement\" ENABLE ROW LEVEL SECURITY"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify row-level security is enabled on \"BoardElement\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"c\".\"relrowsecurity\")) AS \"result\"",
+        "params": [
+          "public",
+          "BoardElement"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rlsPolicy.public.BoardElement.Members_can_manage_BoardElement_480a0d77",
+    "label": "Create RLS policy \"Members_can_manage_BoardElement_480a0d77\" on \"BoardElement\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "rlsPolicy",
+        "name": "Members_can_manage_BoardElement_480a0d77",
+        "table": "BoardElement"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure RLS policy \"Members_can_manage_BoardElement_480a0d77\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "BoardElement",
+          "Members_can_manage_BoardElement_480a0d77"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create RLS policy \"Members_can_manage_BoardElement_480a0d77\"",
+        "sql": "CREATE POLICY \"Members_can_manage_BoardElement_480a0d77\" ON \"public\".\"BoardElement\" AS PERMISSIVE FOR ALL TO public USING ((EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"BoardElement\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))) WITH CHECK ((EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"BoardElement\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text)))))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify RLS policy \"Members_can_manage_BoardElement_480a0d77\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_policies\" WHERE (\"schemaname\" = $1 AND \"tablename\" = $2 AND \"policyname\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "BoardElement",
+          "Members_can_manage_BoardElement_480a0d77"
+        ]
+      }
+    ]
+  }
+]

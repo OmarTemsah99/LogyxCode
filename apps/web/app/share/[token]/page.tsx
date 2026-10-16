@@ -10,6 +10,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ReadonlyEditorWrapper } from '@/components/mdEditor/readOnlyEditorWrapper';
 import { ThoughtsBoard } from '@/components/ThoughtsBoard/ThoughtsBoard';
+import { DynamicThoughtsBoardCanvas } from '@/components/ThoughtsBoard/v2/DynamicThoughtsBoardCanvas';
 import { getGraphqlUrl } from '@/lib/env';
 
 const GRAPHQL_URL = getGraphqlUrl();
@@ -143,10 +144,21 @@ export default async function SharePage({
           </>
         ) : (
           <div className="w-full h-full relative">
-            <ThoughtsBoard
-              shareToken={token}
-              initialData={content.type === 'board' ? content.data : undefined}
-            />
+            {process.env.NEXT_PUBLIC_THOUGHTS_BOARD_V2 === 'false' ? (
+              <ThoughtsBoard
+                shareToken={token}
+                initialData={
+                  content.type === 'board' ? content.data : undefined
+                }
+              />
+            ) : (
+              <DynamicThoughtsBoardCanvas
+                shareToken={token}
+                initialData={
+                  content.type === 'board' ? content.data : undefined
+                }
+              />
+            )}
           </div>
         )}
       </div>

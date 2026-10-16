@@ -2,10 +2,88 @@ import { z } from 'zod';
 import { gqlRequest } from '../lib/graphql-client.js';
 import { type RequestContext } from '../lib/auth.js';
 
+interface McpBoardSummary {
+  readonly id: string;
+  readonly type: string;
+  readonly isPublic: boolean;
+  readonly seq: number;
+  readonly engineVersion: number;
+  readonly strings: unknown;
+  readonly updatedAt: string;
+  readonly bubbles: unknown[];
+  readonly fokeras: unknown[];
+}
+
+const BOARD_FIELDS_SELECTION = `
+  id
+  type
+  isPublic
+  seq
+  engineVersion
+  strings
+  updatedAt
+  bubbles {
+    id
+    label
+    color
+    positionX
+    positionY
+    width
+    height
+    thoughtBubbleId
+    fokeras { id name }
+  }
+  fokeras {
+    id
+    elementId
+    name
+    color
+    content
+    positionX
+    positionY
+    width
+    height
+    thoughtBubbleId
+  }
+`;
+
+const BOARD_ELEMENTS_QUERY = `
+  query GetBoardElements($boardId: ID!) {
+    boardElements(boardId: $boardId) {
+      id
+      type
+      parentId
+      index
+      version
+      versionNonce
+      seq
+      isDeleted
+      data
+      updatedAt
+    }
+  }
+`;
+
+async function attachBoardElements(
+  board: McpBoardSummary | null | undefined,
+  extra: RequestContext,
+): Promise<Record<string, unknown> | null> {
+  if (!board) return null;
+  const elementsData = await gqlRequest<{ boardElements: unknown[] }>(
+    BOARD_ELEMENTS_QUERY,
+    { boardId: board.id },
+    extra,
+  );
+  return {
+    ...board,
+    elements: elementsData.boardElements ?? [],
+  };
+}
+
 export const getThoughtsBoardTool = {
   name: 'get_thoughts_board',
   description:
-    "Get a project's thoughts board with all bubbles, fokeras (note cards), and red string connections",
+    "Get a project's thoughts board with all canvas elements, bubbles, fokeras (note cards), and connections",
   inputSchema: {
     projectId: z.string().describe('The ID of the project'),
   },
@@ -13,48 +91,23 @@ export const getThoughtsBoardTool = {
     const query = `
       query GetThoughtsBoard($projectId: ID) {
         thoughtsBoard(projectId: $projectId) {
-          id
-          type
-          isPublic
-          strings
-          updatedAt
-          bubbles {
-            id
-            label
-            color
-            positionX
-            positionY
-            width
-            height
-            thoughtBubbleId
-            fokeras { id name }
-          }
-          fokeras {
-            id
-            name
-            color
-            content
-            positionX
-            positionY
-            width
-            height
-            thoughtBubbleId
-          }
+          ${BOARD_FIELDS_SELECTION}
         }
       }
     `;
 
-    const data = await gqlRequest<{ thoughtsBoard: unknown }>(
+    const data = await gqlRequest<{ thoughtsBoard: McpBoardSummary | null }>(
       query,
       { projectId: args.projectId },
       extra,
     );
+    const enriched = await attachBoardElements(data.thoughtsBoard, extra);
 
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify(data.thoughtsBoard, null, 2),
+          text: JSON.stringify(enriched, null, 2),
         },
       ],
     };
@@ -64,46 +117,22 @@ export const getThoughtsBoardTool = {
 export const getPersonalBoardTool = {
   name: 'get_personal_board',
   description:
-    "Get the current user's personal thoughts board with all bubbles, fokeras, and red string connections",
+    "Get the current user's personal thoughts board with all canvas elements, bubbles, fokeras, and connections",
   inputSchema: {},
   handler: async (_args: Record<string, never>, extra: RequestContext) => {
     const query = `
       query GetPersonalBoard {
         personalThoughtsBoard {
-          id
-          type
-          isPublic
-          strings
-          updatedAt
-          bubbles {
-            id
-            label
-            color
-            positionX
-            positionY
-            width
-            height
-            thoughtBubbleId
-            fokeras { id name }
-          }
-          fokeras {
-            id
-            name
-            color
-            content
-            positionX
-            positionY
-            width
-            height
-            thoughtBubbleId
-          }
+          ${BOARD_FIELDS_SELECTION}
         }
       }
     `;
 
-    const data = await gqlRequest<{ personalThoughtsBoard: unknown }>(
-      query,
-      {},
+    const data = await gqlRequest<{
+      personalThoughtsBoard: McpBoardSummary | null;
+    }>(query, {}, extra);
+    const enriched = await attachBoardElements(
+      data.personalThoughtsBoard,
       extra,
     );
 
@@ -111,7 +140,7 @@ export const getPersonalBoardTool = {
       content: [
         {
           type: 'text',
-          text: JSON.stringify(data.personalThoughtsBoard, null, 2),
+          text: JSON.stringify(enriched, null, 2),
         },
       ],
     };

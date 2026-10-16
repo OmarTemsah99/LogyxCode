@@ -21,6 +21,7 @@
     "src/**/*.ts",
     "test/**/*.ts",
     "generated/prisma8/**/*.d.ts",
+    "migrations/app/**/*.ts",
     "*.config.ts"
   ]
 }

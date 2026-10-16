@@ -1,4 +1,4 @@
-import { ObjectType, Field, ID, registerEnumType } from '@nestjs/graphql';
+import { ObjectType, Field, ID, Int, registerEnumType } from '@nestjs/graphql';
 import { GraphQLJSON } from 'graphql-type-json';
 import { BoardType } from '../../common/enums/db-enums.js';
 
@@ -27,7 +27,13 @@ export class ThoughtsBoard {
   shareToken?: string;
 
   @Field(() => GraphQLJSON)
-  strings: any;
+  strings: unknown;
+
+  @Field(() => Int, { defaultValue: 0 })
+  seq: number;
+
+  @Field(() => Int, { defaultValue: 1 })
+  engineVersion: number;
 
   @Field(() => Date)
   updatedAt: Date;

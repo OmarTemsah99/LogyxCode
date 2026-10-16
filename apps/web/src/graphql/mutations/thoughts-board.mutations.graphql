@@ -101,6 +101,7 @@ mutation CreateFokera(
     name: $name
   ) {
     id
+    elementId
     content
     positionX
     positionY
@@ -184,6 +185,7 @@ mutation ImportFromPersonalBoard(
     strings
     fokeras {
       id
+      elementId
       content
       positionX
       positionY
@@ -205,3 +207,40 @@ mutation ImportFromPersonalBoard(
     }
   }
 }
+
+mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!) {
+  applyBoardOps(boardId: $boardId, ops: $ops) {
+    seq
+    accepted {
+      id
+      thoughtsBoardId
+      type
+      parentId
+      index
+      data
+      version
+      versionNonce
+      seq
+      isDeleted
+      createdById
+      createdAt
+      updatedAt
+    }
+    rejected {
+      id
+      thoughtsBoardId
+      type
+      parentId
+      index
+      data
+      version
+      versionNonce
+      seq
+      isDeleted
+      createdById
+      createdAt
+      updatedAt
+    }
+  }
+}
+
