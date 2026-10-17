@@ -136,7 +136,7 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
         className="h-full w-full"
       />
 
-      {/* Excalidraw-style floating toolbox island with keyboard shortcuts */}
+      {/* Floating toolbox island with keyboard shortcuts */}
       <div className="pointer-events-auto absolute top-4 left-1/2 z-20 -translate-x-1/2">
         <ToolboxIsland
           activeTool={activeTool}
@@ -150,7 +150,7 @@ export default function CanvasPlaygroundSurface(): React.ReactElement {
         />
       </div>
 
-      {/* Excalidraw-style bottom-left zoom & undo/redo island */}
+      {/* Bottom-left zoom & undo/redo island */}
       <div
         style={{
           background: theme === 'dark' ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',

@@ -128,7 +128,7 @@ function TestHarness(): React.ReactElement {
   );
 }
 
-describe('@logyx/canvas-react Excalidraw style, 4-side bindings, 3 arrow handles, resize, hex color, and movable arrows', () => {
+describe('@logyx/canvas-react hand-drawn style, 4-side bindings, 3 arrow handles, resize, hex color, and movable arrows', () => {
   it('should render stacked deck on collapsed bubble, move standalone arrows, and undo a multi-frame move in a single Ctrl+Z', () => {
     render(<TestHarness />);
     expect(screen.getByTestId('visible-count').textContent).toBe('5');

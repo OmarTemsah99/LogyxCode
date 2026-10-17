@@ -5,7 +5,11 @@ import {
   type ElementStyle, type Point, type SceneStore, type ToolType,
 } from '@logyx/canvas-core';
 import React, { useCallback, useRef, useState } from 'react';
-import { CanvasContextMenu, useCanvasClipboardShortcuts } from './CanvasContextMenu.js';
+import {
+  CanvasContextMenu,
+  useCanvasClipboardShortcuts,
+  type CanvasMenuActionItem,
+} from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
 import {
   computeLassoBounds, ERASER_CURSOR_STYLE, eraseElementsAtWorldPoint,
@@ -29,6 +33,7 @@ export interface CanvasViewProps {
   readonly defaultBackgroundColor?: string;
   readonly defaultGridMode?: GridMode;
   readonly defaultSnapToGrid?: boolean;
+  readonly contextMenuActions?: readonly CanvasMenuActionItem[];
 }
 
 const GRID_SNAP_SIZE = 20;
@@ -43,7 +48,7 @@ interface ContextMenuState {
 export function CanvasView({
   store, className = '', readOnly = false, activeTool = 'select', onToolChange, toolLocked = false,
   theme: controlledTheme, defaultTheme = 'dark', onThemeChange, defaultBackgroundColor,
-  defaultGridMode = 'dots', defaultSnapToGrid = false,
+  defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions,
 }: CanvasViewProps): React.ReactElement {
   const state = useSceneState(store);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -241,7 +246,8 @@ export function CanvasView({
           targetElement={contextMenu.targetId ? (state.elements.get(contextMenu.targetId) ?? null) : null}
           selectedElements={selectedElements} store={store} theme={activeTheme} snapToGrid={snapToGrid}
           onToggleSnapToGrid={() => setSnapToGrid((prev) => !prev)} hasClipboard={clipboard.length > 0}
-          onCopy={copySelection} onPaste={pasteClipboard} onClose={() => setContextMenu(null)}
+          onCopy={copySelection} onPaste={pasteClipboard} extraActions={contextMenuActions}
+          onClose={() => setContextMenu(null)}
         />
       )}
 

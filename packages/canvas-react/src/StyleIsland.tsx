@@ -19,7 +19,7 @@ export interface ColorOption {
   readonly fill: string;
 }
 
-export const EXCALIDRAW_PALETTE: readonly ColorOption[] = [
+export const CANVAS_PALETTE: readonly ColorOption[] = [
   { label: 'Chalk', stroke: '#f8fafc', fill: '#f8fafc' },
   { label: 'Ink', stroke: '#1e293b', fill: '#1e293b' },
   { label: 'Emerald', stroke: '#10b981', fill: '#10b981' },
@@ -177,7 +177,7 @@ export function StyleIsland({
       <div>
         <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
-          {EXCALIDRAW_PALETTE.map((swatch) => {
+          {CANVAS_PALETTE.map((swatch) => {
             const active = currentStroke.toLowerCase() === swatch.stroke.toLowerCase();
             return (
               <button key={swatch.label} type="button" aria-label={`Stroke ${swatch.label}`} title={`Stroke: ${swatch.label}`} onClick={() => applyStylePatch({ stroke: swatch.stroke }, `Set stroke ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.stroke, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />
@@ -198,7 +198,7 @@ export function StyleIsland({
               <circle cx="12" cy="12" r="9" /><line x1="6" y1="18" x2="18" y2="6" />
             </svg>
           </button>
-          {EXCALIDRAW_PALETTE.slice(1).map((swatch) => {
+          {CANVAS_PALETTE.slice(1).map((swatch) => {
             const active = currentFill.toLowerCase() === swatch.fill.toLowerCase();
             return (
               <button key={swatch.label} type="button" aria-label={`Fill ${swatch.label}`} title={`Fill: ${swatch.label}`} onClick={() => applyStylePatch({ fill: swatch.fill }, `Set fill ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.fill, opacity: 0.65, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />

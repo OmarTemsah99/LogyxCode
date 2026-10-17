@@ -17,7 +17,7 @@ export const ThoughtsSkeleton = (): React.ReactElement => {
         }}
       />
 
-      {/* Top-center Excalidraw-style ToolboxIsland skeleton */}
+      {/* Top-center ToolboxIsland skeleton */}
       <div className="pointer-events-none absolute top-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-md border border-border/70 bg-card/90 p-1 shadow-sm backdrop-blur-md">
         <Skeleton className="h-8 w-8 rounded-sm" />
         <div className="mx-0.5 h-5 w-px bg-border/60" />

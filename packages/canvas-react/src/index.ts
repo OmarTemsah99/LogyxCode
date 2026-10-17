@@ -8,13 +8,13 @@ export {
   type GridMode,
 } from './CanvasSettingsBar.js';
 export {
-  EXCALIDRAW_TOOLS,
+  CANVAS_TOOLS,
   ToolboxIsland,
   type ToolboxIslandProps,
   type ToolDefinition,
 } from './ToolboxIsland.js';
 export {
-  EXCALIDRAW_PALETTE,
+  CANVAS_PALETTE,
   StyleIsland,
   type ColorOption,
   type StyleIslandProps,
@@ -26,6 +26,7 @@ export {
 export {
   CanvasContextMenu,
   type CanvasContextMenuProps,
+  type CanvasMenuActionItem,
 } from './CanvasContextMenu.js';
 export { type ConnectionSide, type ResizeHandle } from './HandDrawnNode.js';
 export * from './useSceneStore.js';

@@ -81,6 +81,8 @@ function FeatureHarness(): React.ReactElement {
   const state = useSceneState(store);
   const [activeTool, setActiveTool] = useState<ToolType>('select');
   const [toolLocked, setToolLocked] = useState(false);
+  const [exportedCount, setExportedCount] = useState(0);
+  const extraActions = [{ id: 'export', label: 'Export to Team Board', onSelect: () => setExportedCount((c) => c + 1) }];
 
   const squareEl = state.elements.get('square-1');
 
@@ -88,29 +90,14 @@ function FeatureHarness(): React.ReactElement {
     <div>
       <div data-testid="selected-ids">{Array.from(state.selectedIds).sort().join(',')}</div>
       <div data-testid="active-tool">{activeTool}</div>
-      <div data-testid="fokera-inside-size">
-        {`${state.elements.get('fokera-inside')?.width}x${state.elements.get('fokera-inside')?.height}`}
-      </div>
+      <div data-testid="exported-count">{exportedCount}</div>
+      <div data-testid="fokera-inside-size">{`${state.elements.get('fokera-inside')?.width}x${state.elements.get('fokera-inside')?.height}`}</div>
       <div data-testid="square-text-info">
-        {squareEl && squareEl.type === 'rect'
-          ? `${squareEl.style.textAlign}:${squareEl.width}x${squareEl.height}:${squareEl.style.fontSize}:${squareEl.label ?? ''}`
-          : 'none'}
+        {squareEl && squareEl.type === 'rect' ? `${squareEl.style.textAlign}:${squareEl.width}x${squareEl.height}:${squareEl.style.fontSize}:${squareEl.label ?? ''}` : 'none'}
       </div>
-      <div data-testid="card-b-pos">
-        {`${state.elements.get('card-b')?.x},${state.elements.get('card-b')?.y}`}
-      </div>
-      <ToolboxIsland
-        activeTool={activeTool}
-        onSelectTool={setActiveTool}
-        toolLocked={toolLocked}
-        onToggleToolLock={() => setToolLocked((v) => !v)}
-      />
-      <CanvasView
-        store={store}
-        activeTool={activeTool}
-        onToolChange={setActiveTool}
-        toolLocked={toolLocked}
-      />
+      <div data-testid="card-b-pos">{`${state.elements.get('card-b')?.x},${state.elements.get('card-b')?.y}`}</div>
+      <ToolboxIsland activeTool={activeTool} onSelectTool={setActiveTool} toolLocked={toolLocked} onToggleToolLock={() => setToolLocked((v) => !v)} extraActions={extraActions} />
+      <CanvasView store={store} activeTool={activeTool} onToolChange={setActiveTool} toolLocked={toolLocked} contextMenuActions={extraActions} />
     </div>
   );
 }
@@ -214,6 +201,14 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
     // Right-click on empty canvas and Paste
     fireEvent.contextMenu(canvas, { clientX: 850, clientY: 200 });
     fireEvent.click(screen.getByRole('menuitem', { name: /Paste/ }));
+
+    // Trigger Export to Team Board from both Context Menu and ToolboxIsland More tools
+    fireEvent.contextMenu(canvas, { clientX: 550, clientY: 140 });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Export to Team Board' }));
+    expect(screen.getByTestId('exported-count').textContent).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Export to Team Board' }));
+    expect(screen.getByTestId('exported-count').textContent).toBe('2');
   });
 
   it('should support multi-element Ctrl+C/Ctrl+V copy-paste, swipe-to-erase, laser trail decay when movement stops, and Escape tool reset', () => {
@@ -234,7 +229,7 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
       expect(screen.getByRole('tooltip').textContent).toBe('Align Left');
       fireEvent.mouseLeave(alignLeftBtn);
 
-      // Test Edges and Opacity controls in Excalidraw panel
+      // Test Edges and Opacity controls in style panel
       fireEvent.click(screen.getByRole('button', { name: 'Edges Round' }));
       fireEvent.click(screen.getByRole('button', { name: 'Edges Sharp' }));
       fireEvent.change(screen.getByRole('slider', { name: 'Element opacity' }), {

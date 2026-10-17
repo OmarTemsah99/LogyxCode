@@ -5,7 +5,17 @@ import {
   isShapeSupportingBoundText, type AlignMode, type CanvasElement, type CanvasTheme,
   type DistributeMode, type LayerOrderAction, type Point, type SceneStore,
 } from '@logyx/canvas-core';
+import { Popover } from 'radix-ui';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+
+export interface CanvasMenuActionItem {
+  readonly id: string;
+  readonly label: string;
+  readonly shortcut?: string;
+  readonly destructive?: boolean;
+  readonly disabled?: boolean;
+  readonly onSelect: () => void;
+}
 
 export interface CanvasClipboardApi {
   readonly clipboard: readonly CanvasElement[];
@@ -16,17 +26,10 @@ export interface CanvasClipboardApi {
 }
 
 const ARROW_DELTAS: Readonly<Record<string, Point>> = {
-  ArrowUp: { x: 0, y: -1 },
-  ArrowDown: { x: 0, y: 1 },
-  ArrowLeft: { x: -1, y: 0 },
-  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
 };
 
-export function useCanvasClipboardShortcuts(
-  store: SceneStore,
-  readOnly: boolean,
-  onEscape?: () => void,
-): CanvasClipboardApi {
+export function useCanvasClipboardShortcuts(store: SceneStore, readOnly: boolean, onEscape?: () => void): CanvasClipboardApi {
   const [clipboard, setClipboard] = useState<readonly CanvasElement[]>([]);
   const [spacePressed, setSpacePressed] = useState(false);
   const clipboardRef = useRef<readonly CanvasElement[]>([]);
@@ -35,39 +38,25 @@ export function useCanvasClipboardShortcuts(
   const copySelection = useCallback((): void => {
     const { elements, selectedIds } = store.getState();
     const copied = collectClipboardElements(elements, Array.from(selectedIds));
-    if (copied.length > 0) {
-      clipboardRef.current = copied;
-      pasteStepRef.current = 0;
-      setClipboard(copied);
-    }
+    if (copied.length > 0) { clipboardRef.current = copied; pasteStepRef.current = 0; setClipboard(copied); }
   }, [store]);
 
-  const pasteClipboard = useCallback(
-    (targetWorldPoint?: Point): void => {
-      const currentClipboard = clipboardRef.current;
-      if (currentClipboard.length === 0) return;
-      pasteStepRef.current += 1;
-      const step = pasteStepRef.current;
-      const clones = buildPastedElements(
-        store.getState().elements,
-        currentClipboard,
-        targetWorldPoint ? { targetWorldPoint } : { offset: { x: 24 * step, y: 24 * step } },
-      );
-      if (clones.length > 0) {
-        store.upsertElements(clones, { label: 'Paste elements' });
-        store.setSelection(clones.map((c) => c.id));
-      }
-    },
-    [store],
-  );
+  const pasteClipboard = useCallback((targetWorldPoint?: Point): void => {
+    const currentClipboard = clipboardRef.current;
+    if (currentClipboard.length === 0) return;
+    pasteStepRef.current += 1;
+    const step = pasteStepRef.current;
+    const clones = buildPastedElements(
+      store.getState().elements, currentClipboard,
+      targetWorldPoint ? { targetWorldPoint } : { offset: { x: 24 * step, y: 24 * step } },
+    );
+    if (clones.length > 0) { store.upsertElements(clones, { label: 'Paste elements' }); store.setSelection(clones.map((c) => c.id)); }
+  }, [store]);
 
   const duplicateSelection = useCallback((): void => {
     const { elements, selectedIds } = store.getState();
     const clones = buildDuplicatedElements(elements, Array.from(selectedIds));
-    if (clones.length > 0) {
-      store.upsertElements(clones, { label: 'Duplicate elements' });
-      store.setSelection(clones.map((c) => c.id));
-    }
+    if (clones.length > 0) { store.upsertElements(clones, { label: 'Duplicate elements' }); store.setSelection(clones.map((c) => c.id)); }
   }, [store]);
 
   useEffect(() => {
@@ -120,51 +109,35 @@ export interface CanvasContextMenuProps {
   readonly hasClipboard?: boolean;
   readonly onCopy?: () => void;
   readonly onPaste?: (targetWorldPoint?: Point) => void;
+  readonly extraActions?: readonly CanvasMenuActionItem[];
   readonly onClose: () => void;
 }
 
 export function CanvasContextMenu({
   x, y, worldPoint, targetElement, selectedElements, store, theme,
-  snapToGrid, onToggleSnapToGrid, hasClipboard = false, onCopy, onPaste, onClose,
+  snapToGrid, onToggleSnapToGrid, hasClipboard = false, onCopy, onPaste, extraActions, onClose,
 }: CanvasContextMenuProps): React.ReactElement {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const onDocDown = (e: PointerEvent): void => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose();
-    };
-    window.addEventListener('pointerdown', onDocDown);
-    return () => window.removeEventListener('pointerdown', onDocDown);
-  }, [onClose]);
   const isDark = theme === 'dark';
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
   const hoverBg = isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.08)';
   const destructiveHoverBg = isDark ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.12)';
   const selectedIds = selectedElements.map((el) => el.id);
   const primary = targetElement ?? selectedElements[0] ?? null;
+  const runAndClose = (fn: () => void): void => { fn(); onClose(); };
 
-  const runAndClose = (fn: () => void): void => {
-    fn();
-    onClose();
-  };
-
-  const renderMenuButton = (label: string, onClick: () => void, shortcut?: string, destructive = false): React.ReactElement => {
-    const isHovered = hoveredItem === label;
+  const renderMenuButton = (label: string, onClick: () => void, shortcut?: string, destructive = false, disabled = false): React.ReactElement => {
+    const isHovered = hoveredItem === label && !disabled;
     return (
       <button
-        key={label}
-        type="button"
-        role="menuitem"
-        onMouseEnter={() => setHoveredItem(label)}
-        onMouseLeave={() => setHoveredItem((prev) => (prev === label ? null : prev))}
+        key={label} type="button" role="menuitem" disabled={disabled}
+        onMouseEnter={() => setHoveredItem(label)} onMouseLeave={() => setHoveredItem((prev) => (prev === label ? null : prev))}
         onClick={onClick}
         style={{
-          width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          gap: 12, padding: '6px 10px', borderRadius: '4px', border: 'none',
+          width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '6px 10px', borderRadius: '4px', border: 'none',
           background: isHovered ? (destructive ? destructiveHoverBg : hoverBg) : 'transparent',
-          color: destructive ? '#ef4444' : 'inherit',
-          fontSize: 13, fontFamily: HAND_DRAWN_FONT_FAMILY, textAlign: 'left',
-          cursor: 'pointer', transition: 'background 120ms ease',
+          color: destructive ? '#ef4444' : 'inherit', opacity: disabled ? 0.45 : 1, fontSize: 13, fontFamily: HAND_DRAWN_FONT_FAMILY, textAlign: 'left',
+          cursor: disabled ? 'not-allowed' : 'pointer', transition: 'background 120ms ease',
         }}
       >
         <span>{label}</span>
@@ -179,116 +152,107 @@ export function CanvasContextMenu({
     store.upsertElements([created], { label: 'Add centered text' });
     store.setSelection([created.id]);
   };
-
   const handleDuplicate = (): void => {
     const clones = buildDuplicatedElements(store.getState().elements, selectedIds);
-    if (clones.length > 0) {
-      store.upsertElements(clones, { label: 'Duplicate elements' });
-      store.setSelection(clones.map((c) => c.id));
-    }
+    if (clones.length > 0) { store.upsertElements(clones, { label: 'Duplicate elements' }); store.setSelection(clones.map((c) => c.id)); }
   };
-
   const handleLayer = (action: LayerOrderAction): void => {
     const ops = computeLayerOrderOps(store.getState().elements, selectedIds, action);
     if (ops.length > 0) store.upsertElements(ops.map((o) => o.after), { label: `Layer ${action}` });
   };
-
   const handleAlign = (mode: AlignMode): void => {
     const ops = computeAlignElementsOps(store.getState().elements, selectedIds, mode);
     if (ops.length > 0) store.upsertElements(ops.map((o) => o.after), { label: `Align ${mode}` });
   };
-
   const handleDistribute = (mode: DistributeMode): void => {
     const ops = computeDistributeElementsOps(store.getState().elements, selectedIds, mode);
     if (ops.length > 0) store.upsertElements(ops.map((o) => o.after), { label: `Distribute ${mode}` });
   };
-
   const handleToggleLock = (): void => {
     if (selectedElements.length === 0) return;
     const nextLocked = !selectedElements.every((el) => el.locked);
-    store.upsertElements(
-      selectedElements.map((el) => bumpElementVersion(el, { locked: nextLocked })),
-      { label: nextLocked ? 'Lock elements' : 'Unlock elements' },
-    );
+    store.upsertElements(selectedElements.map((el) => bumpElementVersion(el, { locked: nextLocked })), { label: nextLocked ? 'Lock elements' : 'Unlock elements' });
   };
 
   return (
-    <div
-      ref={menuRef}
-      role="menu"
-      aria-label="Thoughts Board Context Menu"
-      onPointerDown={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.preventDefault()}
-      style={{
-        position: 'absolute', left: x, top: y, zIndex: 50, minWidth: 200,
-        padding: '6px', borderRadius: '6px', border: `1px solid ${borderColor}`,
-        background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
-        color: isDark ? '#f8fafc' : '#0f172a',
-        boxShadow: isDark ? '0 10px 28px rgba(0, 0, 0, 0.38)' : '0 10px 28px rgba(15, 23, 42, 0.14)',
-        backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: 2,
-      }}
-    >
-      {selectedElements.length > 0 ? (
-        <>
-          {primary && isShapeSupportingBoundText(primary) &&
-            renderMenuButton('Add Centered Text', () => runAndClose(handleAddCenteredText))}
-          {onCopy && renderMenuButton('Copy', () => runAndClose(onCopy), 'Ctrl+C')}
-          {hasClipboard && onPaste && renderMenuButton('Paste', () => runAndClose(() => onPaste()), 'Ctrl+V')}
-          {renderMenuButton('Duplicate', () => runAndClose(handleDuplicate), 'Ctrl+D')}
-          {renderMenuButton('Bring to Front', () => runAndClose(() => handleLayer('front')))}
-          {renderMenuButton('Send to Back', () => runAndClose(() => handleLayer('back')))}
-          {selectedElements.length >= 2 && (
+    <Popover.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Popover.Anchor style={{ position: 'absolute', left: x, top: y, width: 1, height: 1, pointerEvents: 'none' }} />
+      <Popover.Portal>
+        <Popover.Content
+          role="menu" aria-label="Thoughts Board Context Menu" side="bottom" align="start" sideOffset={4} avoidCollisions collisionPadding={12}
+          onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}
+          style={{
+            zIndex: 9990, minWidth: 210, maxHeight: 'var(--radix-popover-content-available-height, calc(100vh - 24px))', overflowY: 'auto',
+            padding: '6px', borderRadius: '6px', border: `1px solid ${borderColor}`,
+            background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)', color: isDark ? '#f8fafc' : '#0f172a',
+            boxShadow: isDark ? '0 10px 28px rgba(0, 0, 0, 0.38)' : '0 10px 28px rgba(15, 23, 42, 0.14)',
+            backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: 2, outline: 'none',
+          }}
+        >
+          {selectedElements.length > 0 ? (
             <>
+              {primary && isShapeSupportingBoundText(primary) && renderMenuButton('Add Centered Text', () => runAndClose(handleAddCenteredText))}
+              {onCopy && renderMenuButton('Copy', () => runAndClose(onCopy), 'Ctrl+C')}
+              {hasClipboard && onPaste && renderMenuButton('Paste', () => runAndClose(() => onPaste()), 'Ctrl+V')}
+              {renderMenuButton('Duplicate', () => runAndClose(handleDuplicate), 'Ctrl+D')}
+              {renderMenuButton('Bring to Front', () => runAndClose(() => handleLayer('front')))}
+              {renderMenuButton('Send to Back', () => runAndClose(() => handleLayer('back')))}
+              {selectedElements.length >= 2 && (
+                <>
+                  <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
+                  {renderMenuButton('Align Left', () => runAndClose(() => handleAlign('left')))}
+                  {renderMenuButton('Align Center Horizontally', () => runAndClose(() => handleAlign('center-x')))}
+                  {renderMenuButton('Align Right', () => runAndClose(() => handleAlign('right')))}
+                  {renderMenuButton('Align Top', () => runAndClose(() => handleAlign('top')))}
+                  {renderMenuButton('Align Center Vertically', () => runAndClose(() => handleAlign('center-y')))}
+                  {renderMenuButton('Align Bottom', () => runAndClose(() => handleAlign('bottom')))}
+                </>
+              )}
+              {selectedElements.length >= 3 && (
+                <>
+                  {renderMenuButton('Distribute Horizontally', () => runAndClose(() => handleDistribute('horizontal')))}
+                  {renderMenuButton('Distribute Vertically', () => runAndClose(() => handleDistribute('vertical')))}
+                </>
+              )}
+              {extraActions && extraActions.length > 0 && (
+                <>
+                  <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
+                  {extraActions.map((act) => renderMenuButton(act.label, () => runAndClose(act.onSelect), act.shortcut, act.destructive, act.disabled))}
+                </>
+              )}
               <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
-              {renderMenuButton('Align Left', () => runAndClose(() => handleAlign('left')))}
-              {renderMenuButton('Align Center Horizontally', () => runAndClose(() => handleAlign('center-x')))}
-              {renderMenuButton('Align Right', () => runAndClose(() => handleAlign('right')))}
-              {renderMenuButton('Align Top', () => runAndClose(() => handleAlign('top')))}
-              {renderMenuButton('Align Center Vertically', () => runAndClose(() => handleAlign('center-y')))}
-              {renderMenuButton('Align Bottom', () => runAndClose(() => handleAlign('bottom')))}
+              {renderMenuButton(selectedElements.every((el) => el.locked) ? 'Unlock' : 'Lock', () => runAndClose(handleToggleLock))}
+              {renderMenuButton('Delete', () => runAndClose(() => store.deleteElements(selectedIds)), 'Del', true)}
             </>
-          )}
-          {selectedElements.length >= 3 && (
+          ) : (
             <>
-              {renderMenuButton('Distribute Horizontally', () => runAndClose(() => handleDistribute('horizontal')))}
-              {renderMenuButton('Distribute Vertically', () => runAndClose(() => handleDistribute('vertical')))}
+              {hasClipboard && onPaste && renderMenuButton('Paste', () => runAndClose(() => onPaste(worldPoint)), 'Ctrl+V')}
+              {renderMenuButton('New Fokera Card Here', () => runAndClose(() => {
+                const card = createCardElement({ x: Math.round(worldPoint.x), y: Math.round(worldPoint.y), title: 'Fokera Idea', text: 'Double-click to edit...' });
+                store.upsertElements([card], { label: 'Create Fokera card' }); store.setSelection([card.id]);
+              }))}
+              {renderMenuButton('New Thought Bubble Here', () => runAndClose(() => {
+                const bubble = createContainerElement({ x: Math.round(worldPoint.x), y: Math.round(worldPoint.y), label: 'Thought Bubble' });
+                store.upsertElements([bubble], { label: 'Create Thought Bubble' }); store.setSelection([bubble.id]);
+              }))}
+              {renderMenuButton('Add Text Here', () => runAndClose(() => {
+                const txt = createTextElement({ x: Math.round(worldPoint.x), y: Math.round(worldPoint.y), text: 'Hand-drawn note' });
+                store.upsertElements([txt], { label: 'Create text' }); store.setSelection([txt.id]);
+              }))}
+              <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
+              {renderMenuButton('Select All', () => runAndClose(() => store.setSelection(store.getState().visibleElements.map((el) => el.id))), 'Ctrl+A')}
+              {renderMenuButton('Reset Zoom (100%)', () => runAndClose(() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })))}
+              {renderMenuButton(snapToGrid ? 'Disable Snap to Grid' : 'Enable Snap to Grid', () => runAndClose(onToggleSnapToGrid))}
+              {extraActions && extraActions.length > 0 && (
+                <>
+                  <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
+                  {extraActions.map((act) => renderMenuButton(act.label, () => runAndClose(act.onSelect), act.shortcut, act.destructive, act.disabled))}
+                </>
+              )}
             </>
           )}
-          <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
-          {renderMenuButton(selectedElements.every((el) => el.locked) ? 'Unlock' : 'Lock', () => runAndClose(handleToggleLock))}
-          {renderMenuButton('Delete', () => runAndClose(() => store.deleteElements(selectedIds)), 'Del', true)}
-        </>
-      ) : (
-        <>
-          {hasClipboard && onPaste && renderMenuButton('Paste', () => runAndClose(() => onPaste(worldPoint)), 'Ctrl+V')}
-          {renderMenuButton('New Fokera Card Here', () =>
-            runAndClose(() => {
-              const card = createCardElement({ x: Math.round(worldPoint.x), y: Math.round(worldPoint.y), title: 'Fokera Idea', text: 'Double-click to edit...' });
-              store.upsertElements([card], { label: 'Create Fokera card' });
-              store.setSelection([card.id]);
-            }),
-          )}
-          {renderMenuButton('New Thought Bubble Here', () =>
-            runAndClose(() => {
-              const bubble = createContainerElement({ x: Math.round(worldPoint.x), y: Math.round(worldPoint.y), label: 'Thought Bubble' });
-              store.upsertElements([bubble], { label: 'Create Thought Bubble' });
-              store.setSelection([bubble.id]);
-            }),
-          )}
-          {renderMenuButton('Add Text Here', () =>
-            runAndClose(() => {
-              const txt = createTextElement({ x: Math.round(worldPoint.x), y: Math.round(worldPoint.y), text: 'Hand-drawn note' });
-              store.upsertElements([txt], { label: 'Create text' });
-              store.setSelection([txt.id]);
-            }),
-          )}
-          <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
-          {renderMenuButton('Select All', () => runAndClose(() => store.setSelection(store.getState().visibleElements.map((el) => el.id))), 'Ctrl+A')}
-          {renderMenuButton('Reset Zoom (100%)', () => runAndClose(() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })))}
-          {renderMenuButton(snapToGrid ? 'Disable Snap to Grid' : 'Enable Snap to Grid', () => runAndClose(onToggleSnapToGrid))}
-        </>
-      )}
-    </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
-

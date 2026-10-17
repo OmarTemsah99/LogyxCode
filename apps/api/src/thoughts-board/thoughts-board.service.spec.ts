@@ -165,5 +165,81 @@ describe('ThoughtsBoardService', () => {
       expect(result).toEqual(expect.objectContaining({ id: 'tb1', projectId: 'p1' }));
       expect(mockPrisma8.transaction).toHaveBeenCalled();
     });
+
+    it('should transfer v2 BoardElement subtrees and sync card elements to Fokera rows', async () => {
+      const personalBoard = { id: 'pb1', userId: 'u1', type: 'PERSONAL', strings: [] };
+      const targetBoard = { id: 'tb1', projectId: 'p1', type: 'TEAM', seq: 2, strings: [] };
+      mockPrisma8.orm.public.ThoughtsBoard.first.mockImplementation((args: any) => {
+        if (args?.projectId === 'p1' || args?.id === 'tb1') return Promise.resolve(targetBoard);
+        if (args?.userId === 'u1') return Promise.resolve(personalBoard);
+        return Promise.resolve(targetBoard);
+      });
+      mockPrisma8.orm.public.Project.first.mockResolvedValue({ organizationId: 'o1' });
+      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
+      mockPrisma8.orm.public.ThoughtBubble.all.mockResolvedValue([]);
+      mockPrisma8.orm.public.Fokera.all.mockResolvedValue([]);
+      const boardElementChain: any = {
+        all: jest.fn<any>().mockResolvedValue([
+          {
+            id: 'el-container',
+            thoughtsBoardId: 'pb1',
+            type: 'container',
+            x: 10,
+            y: 20,
+            width: 300,
+            height: 200,
+            angle: 0,
+            zIndex: 'a0',
+            parentId: null,
+            version: 1,
+            versionNonce: 101,
+            style: {},
+            data: { title: 'Cluster' },
+            isDeleted: false,
+          },
+          {
+            id: 'el-card',
+            thoughtsBoardId: 'pb1',
+            type: 'card',
+            x: 30,
+            y: 40,
+            width: 200,
+            height: 120,
+            angle: 0,
+            zIndex: 'a1',
+            parentId: 'el-container',
+            version: 1,
+            versionNonce: 102,
+            style: { fillColor: '#fef08a' },
+            data: { title: 'My Fokera', body: 'Details', tags: ['v2'], color: '#fef08a' },
+            isDeleted: false,
+          },
+        ]),
+        createAll: jest.fn<any>().mockResolvedValue({}),
+        delete: jest.fn<any>().mockResolvedValue({}),
+      };
+      boardElementChain.where = jest.fn(() => boardElementChain);
+      mockPrisma8.orm.public.BoardElement = boardElementChain;
+      mockPrisma8.orm.public.Fokera.createAll.mockResolvedValue({});
+
+      await service.importFromPersonalBoard('u1', 'p1', ['el-container']);
+      expect(boardElementChain.createAll).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ thoughtsBoardId: 'tb1', type: 'container' }),
+          expect.objectContaining({ thoughtsBoardId: 'tb1', type: 'card' }),
+        ]),
+      );
+      expect(mockPrisma8.orm.public.Fokera.createAll).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            thoughtsBoardId: 'tb1',
+            name: 'My Fokera',
+            content: 'Details',
+          }),
+        ]),
+      );
+      expect(boardElementChain.delete).toHaveBeenCalledTimes(2);
+    });
   });
 });
+

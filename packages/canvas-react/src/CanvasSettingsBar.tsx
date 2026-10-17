@@ -145,7 +145,7 @@ export function CanvasSettingsBar({
         fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto',
       }}
     >
-      <style>{'.logyx-canvas-sidebar-scroll::-webkit-scrollbar{width:4px}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-track{background:transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(148,163,184,0.35)}'}</style>
+      <style>{'.logyx-canvas-sidebar-scroll,[role="menu"]{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,0.35) transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar,[role="menu"]::-webkit-scrollbar{width:4px;height:4px}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-track,[role="menu"]::-webkit-scrollbar-track{background:transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-thumb,[role="menu"]::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(148,163,184,0.35)}'}</style>
       <Popover.Root open={isOpen} onOpenChange={setIsOpen} modal={false}>
         <Popover.Trigger asChild>
           <button
@@ -175,6 +175,7 @@ export function CanvasSettingsBar({
         <Popover.Content
           align="start"
           sideOffset={6}
+          collisionPadding={{ top: 16, bottom: 64, left: 16, right: 16 }}
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
           onEscapeKeyDown={() => setIsOpen(false)}
@@ -184,7 +185,7 @@ export function CanvasSettingsBar({
           }}
           className="logyx-canvas-sidebar-scroll"
           style={{
-            width: 268, maxHeight: 'calc(100vh - 140px)', overflowY: 'auto',
+            width: 268, maxHeight: 'min(calc(100vh - 210px), calc(var(--radix-popover-content-available-height, 100vh) - 16px))', overflowY: 'auto',
             scrollbarWidth: 'thin', scrollbarColor: isDark ? 'rgba(148, 163, 184, 0.32) transparent' : 'rgba(15, 23, 42, 0.22) transparent',
             padding: '12px 14px', borderRadius: '6px', border: `1px solid ${borderColor}`,
             background: surfaceBg, color: surfaceColor,

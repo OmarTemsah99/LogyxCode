@@ -8,6 +8,7 @@ import { Prisma8Service } from '../prisma8.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import { BoardType } from '../common/enums/db-enums.js';
 import { RedStringInput } from './dto/red-string.input.js';
+import { transferPersonalBoardElements } from './personal-board-elements-transfer.js';
 import type { Models } from '../../generated/prisma8/contract.js';
 import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 
@@ -218,9 +219,11 @@ export class ThoughtsBoardService {
       }
     }
 
-    const allPersonalFokeras = (await this.prisma8.orm.public.Fokera.where({
-      thoughtsBoardId: personalBoard.id,
-    }).all()) as unknown as FokeraRecord[];
+    const allPersonalFokeras = (
+      ((await this.prisma8.orm.public.Fokera.where({
+        thoughtsBoardId: personalBoard.id,
+      }).all()) as unknown as FokeraRecord[]) ?? []
+    ).filter((f) => !(f as Record<string, unknown>).elementId);
 
     const fokerasToClone = hasFilters
       ? allPersonalFokeras.filter((f) => selectedFokeraIdsToFetch.has(f.id))
@@ -340,6 +343,15 @@ export class ThoughtsBoardService {
       });
     });
 
+    await transferPersonalBoardElements(
+      this.prisma8,
+      toBoardRecord(personalBoard),
+      targetBoard,
+      userId,
+      fokeraIds,
+      bubbleIds,
+    );
+
     const refreshedTargetBoard =
       await this.prisma8.orm.public.ThoughtsBoard.first({
         id: targetBoard.id,
@@ -442,12 +454,16 @@ export class ThoughtsBoardService {
       : null;
 
     await (this.prisma8 as any).transaction(async (tx: any) => {
+      if (tx.orm.public.BoardElement) {
+        await tx.orm.public.BoardElement.where({ thoughtsBoardId: boardId }).delete();
+      }
       await tx.orm.public.Fokera.where({ thoughtsBoardId: boardId }).delete();
       await tx.orm.public.ThoughtBubble.where({
         thoughtsBoardId: boardId,
       }).delete();
       await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
         strings: [],
+        seq: 0,
       });
     });
 
