@@ -25,6 +25,7 @@ import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { KanbanSkeleton } from '../KanbanBoard/KanbanSkeleton';
+import { ThoughtsSkeleton } from '../ThoughtsBoard/ThoughtsSkeleton';
 import { TrashBoard } from '../TrashBoard/TrashBoard';
 
 const DocumentGraphView = dynamic(
@@ -38,13 +39,15 @@ const DocumentGraphView = dynamic(
 const ThoughtsBoard = dynamic(
   () =>
     process.env.NEXT_PUBLIC_THOUGHTS_BOARD_V2 === 'false'
-      ? import('../ThoughtsBoard/ThoughtsBoard').then((mod) => mod.ThoughtsBoard)
+      ? import('../ThoughtsBoard/ThoughtsBoard').then(
+          (mod) => mod.ThoughtsBoard,
+        )
       : import('../ThoughtsBoard/v2/ThoughtsBoardCanvas').then(
           (mod) => mod.ThoughtsBoardCanvas,
         ),
   {
     ssr: false,
-    loading: () => <LogyxLoader fullScreen={false} />,
+    loading: () => <ThoughtsSkeleton />,
   },
 );
 
