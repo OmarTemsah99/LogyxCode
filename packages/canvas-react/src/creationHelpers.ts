@@ -1,6 +1,6 @@
 import {
   bumpElementVersion, computeRelatedResizeElements, createArrowElement, createCardElement,
-  createCenteredTextForShape, createContainerElement, createDrawElement, createLineElement,
+  createContainerElement, createDrawElement, createLineElement,
   createShapeElement, createTextElement, doBoundsIntersect, findContainingContainer,
   getClosestElementSide, getElementBounds, getElementSidePoint, isPointInBounds,
   isShapeSupportingBoundText, snapPointToGrid,
@@ -49,49 +49,26 @@ export function findHitElementAtPoint(
   return null;
 }
 
-export function eraseElementsAtWorldPoint(
-  store: SceneStore,
-  visibleElements: readonly CanvasElement[],
-  worldPoint: Point,
-): void {
-  const hitIds = visibleElements
-    .filter((el) => !el.locked && isPointInBounds(worldPoint, getElementBounds(el), el.angle, 10))
-    .map((el) => el.id);
-  if (hitIds.length > 0) {
-    store.deleteElements(hitIds);
-  }
+export function eraseElementsAtWorldPoint(store: SceneStore, visibleElements: readonly CanvasElement[], worldPoint: Point): void {
+  const hitIds = visibleElements.filter((el) => !el.locked && isPointInBounds(worldPoint, getElementBounds(el), el.angle, 10)).map((el) => el.id);
+  if (hitIds.length > 0) store.deleteElements(hitIds);
 }
 
 function buildLinearElementFromDrag(
-  tool: 'draw' | 'arrow' | 'line',
-  startWorld: Point,
-  endWorld: Point,
-  freehandPoints: readonly Point[],
-  startTarget: CanvasElement | null,
-  startSide: AnchorSide | null,
-  endTarget: CanvasElement | null,
-  endSide: AnchorSide | null,
-  style?: Partial<ElementStyle>,
+  tool: 'draw' | 'arrow' | 'line', startWorld: Point, endWorld: Point, freehandPoints: readonly Point[],
+  startTarget: CanvasElement | null, startSide: AnchorSide | null, endTarget: CanvasElement | null, endSide: AnchorSide | null, style?: Partial<ElementStyle>,
 ): CanvasElement {
   if (tool === 'draw') {
     const pts = freehandPoints.length > 1 ? freehandPoints : [startWorld, endWorld];
     const origin = pts[0] ?? startWorld;
-    return createDrawElement({
-      x: origin.x,
-      y: origin.y,
-      points: pts.map((p) => ({ x: p.x - origin.x, y: p.y - origin.y })),
-      style,
-    });
+    return createDrawElement({ x: origin.x, y: origin.y, points: pts.map((p) => ({ x: p.x - origin.x, y: p.y - origin.y })), style });
   }
   const points = [{ x: 0, y: 0 }, { x: endWorld.x - startWorld.x, y: endWorld.y - startWorld.y }];
   if (tool === 'arrow') {
     return createArrowElement({
-      x: startWorld.x,
-      y: startWorld.y,
-      points,
+      x: startWorld.x, y: startWorld.y, points, style,
       startBinding: startTarget ? { elementId: startTarget.id, focus: 0, gap: 4, side: startSide ?? undefined } : null,
       endBinding: endTarget ? { elementId: endTarget.id, focus: 0, gap: 4, side: endSide ?? undefined } : null,
-      style,
     });
   }
   return createLineElement({ x: startWorld.x, y: startWorld.y, points, style });
@@ -106,8 +83,8 @@ export function buildCreatedElementFromDrag(
   if (tool === 'draw' || tool === 'arrow' || tool === 'line') {
     return buildLinearElementFromDrag(tool, startWorld, currentWorld, freehandPoints, startTarget, startSide, endTarget, endSide, defaultStyle);
   }
-  if (tool === 'text' && startTarget && isShapeSupportingBoundText(startTarget)) {
-    return createCenteredTextForShape(startTarget, 'Centered text', defaultStyle);
+  if (tool === 'text' && startTarget && (isShapeSupportingBoundText(startTarget) || startTarget.type === 'text' || startTarget.type === 'card')) {
+    return null;
   }
   const x = Math.min(startWorld.x, currentWorld.x);
   const y = Math.min(startWorld.y, currentWorld.y);
@@ -122,7 +99,8 @@ export function buildCreatedElementFromDrag(
     return createContainerElement({ x, y, width: rawW > 80 ? rawW : 520, height: rawH > 80 ? rawH : 360, label: 'Thought Bubble', style: defaultStyle });
   }
   if (tool === 'rect' || tool === 'diamond' || tool === 'ellipse') {
-    return createShapeElement(tool, { x, y, width: rawW > 24 ? rawW : 160, height: rawH > 24 ? rawH : 110, label: tool === 'diamond' ? 'Decision' : '', style: defaultStyle });
+    const shapeStyle = tool === 'rect' ? { roundness: 18, ...defaultStyle } : defaultStyle;
+    return createShapeElement(tool, { x, y, width: rawW > 24 ? rawW : 160, height: rawH > 24 ? rawH : 110, label: '', style: shapeStyle });
   }
   return null;
 }
@@ -233,12 +211,45 @@ export function stepActiveSessionMove(
   };
 }
 
+function finalizeCreateSessionUp(
+  session: Extract<ActiveSession, { readonly mode: 'create' }>,
+  store: SceneStore,
+  state: SceneStoreState,
+  toolLocked: boolean,
+  onToolChange?: (tool: ToolType) => void,
+  onStartEdit?: (elementId: string) => void,
+): void {
+  const target = session.startTarget ? (state.elements.get(session.startTarget.id) ?? session.startTarget) : null;
+  if (session.tool === 'text' && target && (isShapeSupportingBoundText(target) || target.type === 'text' || target.type === 'card')) {
+    const legacyBound = state.visibleElements.find((el) => el.type === 'text' && el.parentId === target.id);
+    if (legacyBound) store.deleteElements([legacyBound.id]);
+    if (session.defaultStyle && isShapeSupportingBoundText(target)) {
+      const merged = { ...target.style, textAlign: session.defaultStyle.textAlign ?? target.style.textAlign ?? 'center', fontSize: session.defaultStyle.fontSize ?? target.style.fontSize };
+      store.upsertElements([bumpElementVersion(target, { style: merged })], { recordHistory: false });
+    }
+    store.setSelection([target.id]);
+    onStartEdit?.(target.id);
+  } else {
+    const endTarget = session.hoveredTargetId ? (state.elements.get(session.hoveredTargetId) ?? null) : null;
+    const created = buildCreatedElementFromDrag(session, endTarget, session.hoveredTargetSide);
+    if (created) {
+      const container = created.parentId ? null : findContainingContainer(state.elements, created);
+      const withParent = container ? { ...created, parentId: container.id } : created;
+      store.upsertElements([withParent], { label: `Create ${created.type}` });
+      if (session.tool !== 'draw') store.setSelection([withParent.id]);
+      if (session.tool === 'text') onStartEdit?.(withParent.id);
+    }
+  }
+  if (!toolLocked && session.tool !== 'draw') onToolChange?.('select');
+}
+
 export function finalizeActiveSessionUp(
   session: ActiveSession,
   store: SceneStore,
   state: SceneStoreState,
   toolLocked: boolean,
   onToolChange?: (tool: ToolType) => void,
+  onStartEdit?: (elementId: string) => void,
 ): void {
   if (session.mode === 'lasso' || session.mode === 'pan' || session.mode === 'erase' || session.mode === 'laser') return;
   if (session.mode === 'move' && session.moved) {
@@ -249,9 +260,7 @@ export function finalizeActiveSessionUp(
     const latest = state.elements.get(session.elementId);
     if (latest) {
       store.upsertElements(computeRelatedResizeElements(session.initialElement, latest, session.initialElements), {
-        recordHistory: true,
-        beforeMap: session.initialElements,
-        label: 'Resize element',
+        recordHistory: true, beforeMap: session.initialElements, label: 'Resize element',
       });
     }
     return;
@@ -260,26 +269,12 @@ export function finalizeActiveSessionUp(
     const latest = state.elements.get(session.arrow.id);
     if (latest) {
       store.upsertElements([latest], {
-        recordHistory: true,
-        beforeMap: session.initialElements,
-        label: session.mode === 'curve' ? 'Bend arrow curve' : 'Reconnect arrow',
+        recordHistory: true, beforeMap: session.initialElements, label: session.mode === 'curve' ? 'Bend arrow curve' : 'Reconnect arrow',
       });
     }
     return;
   }
   if (session.mode === 'create') {
-    const endTarget = session.hoveredTargetId ? (state.elements.get(session.hoveredTargetId) ?? null) : null;
-    const created = buildCreatedElementFromDrag(session, endTarget, session.hoveredTargetSide);
-    if (created) {
-      const container = created.parentId ? null : findContainingContainer(state.elements, created);
-      const withParent = container ? { ...created, parentId: container.id } : created;
-      store.upsertElements([withParent], { label: `Create ${created.type}` });
-      if (session.tool !== 'draw') {
-        store.setSelection([withParent.id]);
-      }
-    }
-    if (!toolLocked && session.tool !== 'draw') {
-      onToolChange?.('select');
-    }
+    finalizeCreateSessionUp(session, store, state, toolLocked, onToolChange, onStartEdit);
   }
 }

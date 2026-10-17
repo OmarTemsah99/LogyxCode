@@ -41,7 +41,7 @@ describe('layoutMutations (@logyx/canvas-core)', () => {
     expect(movedText.x).toBe(centeredText.x + 40);
     expect(movedText.y).toBe(centeredText.y + 20);
 
-    // Resizing the parent square scales and re-centers its bound text
+    // Resizing the parent square re-centers its bound text without altering fontSize
     const resizedSquare: CanvasElement = {
       ...square,
       width: 300,
@@ -51,7 +51,7 @@ describe('layoutMutations (@logyx/canvas-core)', () => {
     expect(resizedBatch).toHaveLength(2);
     const resizedText = resizedBatch.find((el) => el.id === centeredText.id)!;
     expect(resizedText.width).toBe(276);
-    expect(resizedText.style.fontSize).toBe(centeredText.style.fontSize * 2);
+    expect(resizedText.style.fontSize).toBe(centeredText.style.fontSize);
   });
 
   it('should NOT resize child Fokeras when resizing a Thought Bubble container', () => {

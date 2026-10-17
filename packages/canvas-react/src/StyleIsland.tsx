@@ -132,7 +132,7 @@ export function StyleIsland({
   const currentFill = firstSelected?.style.fill ?? activeStyle.fill ?? 'transparent';
   const currentWidth = firstSelected?.style.strokeWidth ?? activeStyle.strokeWidth ?? 2;
   const currentStrokeStyle = firstSelected?.style.strokeStyle ?? activeStyle.strokeStyle ?? 'solid';
-  const currentRoundness = firstSelected?.style.roundness ?? activeStyle.roundness ?? 0;
+  const currentRoundness = firstSelected?.style.roundness ?? activeStyle.roundness ?? 18;
   const currentFontSize = firstSelected?.style.fontSize ?? activeStyle.fontSize ?? 18;
   const currentTextAlign = firstSelected?.style.textAlign ?? activeStyle.textAlign ?? 'left';
   const currentOpacity = firstSelected?.style.opacity ?? activeStyle.opacity ?? 1;
@@ -142,8 +142,17 @@ export function StyleIsland({
   const applyStylePatch = (patch: Partial<ElementStyle>, label: string): void => {
     onChangeActiveStyle(patch);
     if (selectedElements.length === 0) return;
+    const selectedSet = new Set(selectedElements.map((el) => el.id));
+    const targets = [...selectedElements];
+    if (patch.fontSize !== undefined || patch.textAlign !== undefined) {
+      for (const item of store.getState().visibleElements) {
+        if (item.type === 'text' && item.parentId && selectedSet.has(item.parentId) && !selectedSet.has(item.id)) {
+          targets.push(item);
+        }
+      }
+    }
     store.upsertElements(
-      selectedElements.map((el) => bumpElementVersion(el, { style: { ...el.style, ...patch } })),
+      targets.map((el) => bumpElementVersion(el, { style: { ...el.style, ...patch } })),
       { label },
     );
   };

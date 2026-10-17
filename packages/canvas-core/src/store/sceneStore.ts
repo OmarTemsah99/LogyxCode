@@ -116,11 +116,20 @@ export class SceneStore {
         existing === null && item.index === 'a0' && this.elements.size > 0
           ? { ...item, index: getNextTopIndex(this.elements) }
           : item;
-      this.elements.set(withIndex.id, withIndex);
-      if (before !== withIndex) {
-        ops.push({ elementId: withIndex.id, before, after: withIndex });
+      const nextItem: CanvasElement =
+        existing !== null && existing !== withIndex && withIndex.version <= existing.version
+          ? {
+              ...withIndex,
+              version: existing.version + 1,
+              versionNonce: generateNonce(),
+              updatedAt: Date.now(),
+            }
+          : withIndex;
+      this.elements.set(nextItem.id, nextItem);
+      if (before !== nextItem) {
+        ops.push({ elementId: nextItem.id, before, after: nextItem });
       }
-      stored.push(withIndex);
+      stored.push(nextItem);
     }
 
     if (recordHistory && ops.length > 0) {

@@ -4,8 +4,8 @@ import {
   isShapeSupportingBoundText, type AlignMode, type CanvasElement, type DistributeMode,
   type ElementStyle, type LayerOrderAction, type SceneStore, type TextAlign,
 } from '@logyx/canvas-core';
+import { Tooltip } from 'radix-ui';
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 
 export interface TooltipIconButtonProps {
   readonly label: string;
@@ -23,69 +23,63 @@ export function TooltipIconButton({
   label, tooltip, active = false, disabled = false, destructive = false,
   isDark, borderColor, onClick, children,
 }: TooltipIconButtonProps): React.ReactElement {
-  const [hoverRect, setHoverRect] = useState<{ readonly left: number; readonly top: number; readonly alignLeft: boolean } | null>(null);
+  const [hovered, setHovered] = useState(false);
   const tipText = tooltip ?? label;
   const activeBg = isDark ? 'rgba(97, 85, 245, 0.28)' : 'rgba(97, 85, 245, 0.16)';
   const activeBorder = '#6155f5';
   const idleBg = isDark ? 'rgba(30, 41, 59, 0.65)' : 'rgba(241, 245, 249, 0.9)';
   const hoverBg = destructive ? 'rgba(239, 68, 68, 0.2)' : isDark ? 'rgba(148, 163, 184, 0.2)' : 'rgba(15, 23, 42, 0.08)';
 
-  const tooltipNode = hoverRect ? (
-    <div
-      role="tooltip"
-      style={{
-        position: 'fixed', left: hoverRect.left, top: hoverRect.top,
-        transform: hoverRect.alignLeft ? 'translate(0, -100%)' : 'translate(-50%, -100%)',
-        padding: '4px 8px', borderRadius: '6px',
-        border: isDark ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(15, 23, 42, 0.14)',
-        background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
-        color: isDark ? '#f8fafc' : '#0f172a', fontSize: 11, fontFamily: 'system-ui, -apple-system, sans-serif',
-        whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.28)', pointerEvents: 'none', zIndex: 9999,
-      }}
-    >
-      {tipText}
-    </div>
-  ) : null;
-
-  const handleEnter = (el: HTMLElement): void => {
-    const r = el.getBoundingClientRect();
-    const alignLeft = r.left < 95;
-    setHoverRect({
-      left: alignLeft ? Math.max(8, Math.round(r.left)) : Math.round(r.left + r.width / 2),
-      top: Math.max(8, Math.round(r.top - 6)),
-      alignLeft,
-    });
-  };
-
   return (
-    <div
-      style={{ flex: 1, display: 'flex' }}
-      onMouseEnter={(e) => handleEnter(e.currentTarget)}
-      onMouseLeave={() => setHoverRect(null)}
-    >
-      <button
-        type="button"
-        aria-label={label}
-        aria-pressed={active}
-        disabled={disabled}
-        onMouseEnter={(e) => handleEnter(e.currentTarget)}
-        onMouseLeave={() => setHoverRect(null)}
-        onClick={onClick}
-        style={{
-          width: '100%', minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          padding: '5px 6px', borderRadius: '6px',
-          border: active ? `1.5px solid ${activeBorder}` : `1px solid ${borderColor}`,
-          background: active ? activeBg : hoverRect ? hoverBg : idleBg,
-          color: destructive && hoverRect ? '#ef4444' : 'inherit',
-          fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY,
-          cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.4 : 1,
-          transition: 'background 120ms ease, border-color 120ms ease',
-        }}
+    <Tooltip.Provider delayDuration={0}>
+      <div
+        style={{ flex: 1, display: 'flex' }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
       >
-        {children}
-      </button>
-      {tooltipNode && (typeof document !== 'undefined' ? createPortal(tooltipNode, document.body) : tooltipNode)}
-    </div>
+        <Tooltip.Root open={hovered && !disabled}>
+          <Tooltip.Trigger asChild>
+            <button
+              type="button"
+              aria-label={label}
+              aria-pressed={active}
+              disabled={disabled}
+              onMouseEnter={() => setHovered(true)}
+              onMouseLeave={() => setHovered(false)}
+              onClick={onClick}
+              style={{
+                flex: 1, width: '100%', minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                padding: '5px 6px', borderRadius: '6px',
+                border: active ? `1.5px solid ${activeBorder}` : `1px solid ${borderColor}`,
+                background: active ? activeBg : hovered ? hoverBg : idleBg,
+                color: destructive && hovered ? '#ef4444' : 'inherit',
+                fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY,
+                cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.4 : 1,
+                transition: 'background 120ms ease, border-color 120ms ease',
+              }}
+            >
+              {children}
+            </button>
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content
+              side="top"
+              sideOffset={6}
+              collisionPadding={8}
+              style={{
+                padding: '4px 8px', borderRadius: '6px',
+                border: isDark ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(15, 23, 42, 0.14)',
+                background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+                color: isDark ? '#f8fafc' : '#0f172a', fontSize: 11, fontFamily: 'system-ui, -apple-system, sans-serif',
+                whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.28)', pointerEvents: 'none', zIndex: 9999,
+              }}
+            >
+              {tipText}
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </div>
+    </Tooltip.Provider>
   );
 }
 

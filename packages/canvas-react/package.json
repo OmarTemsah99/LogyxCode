@@ -26,7 +26,8 @@
     "test": "NODE_OPTIONS=--experimental-vm-modules jest"
   },
   "dependencies": {
-    "@logyx/canvas-core": "workspace:*"
+    "@logyx/canvas-core": "workspace:*",
+    "radix-ui": "^1.7.0"
   },
   "peerDependencies": {
     "react": "^19.0.0",

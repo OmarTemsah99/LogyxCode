@@ -72,7 +72,7 @@ export function createShapeElement(
   init: CreateElementInit & { readonly label?: string },
 ): ShapeElement {
   return {
-    ...buildBase(type, init, 180, 120),
+    ...buildBase(type, { ...init, style: { textAlign: 'center', ...init.style } }, 180, 120),
     type,
     label: init.label,
   };

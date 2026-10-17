@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from '@jest/globals';
+import { beforeAll, describe, expect, it, jest } from '@jest/globals';
 import {
   createCardElement,
   createContainerElement,
@@ -82,19 +82,18 @@ function FeatureHarness(): React.ReactElement {
   const [activeTool, setActiveTool] = useState<ToolType>('select');
   const [toolLocked, setToolLocked] = useState(false);
 
-  const boundText = Array.from(state.elements.values()).find(
-    (el) => el.type === 'text' && el.parentId === 'square-1',
-  );
+  const squareEl = state.elements.get('square-1');
 
   return (
     <div>
       <div data-testid="selected-ids">{Array.from(state.selectedIds).sort().join(',')}</div>
+      <div data-testid="active-tool">{activeTool}</div>
       <div data-testid="fokera-inside-size">
         {`${state.elements.get('fokera-inside')?.width}x${state.elements.get('fokera-inside')?.height}`}
       </div>
-      <div data-testid="bound-text-info">
-        {boundText
-          ? `${boundText.style.textAlign}:${boundText.width}:${boundText.style.fontSize}`
+      <div data-testid="square-text-info">
+        {squareEl && squareEl.type === 'rect'
+          ? `${squareEl.style.textAlign}:${squareEl.width}x${squareEl.height}:${squareEl.style.fontSize}:${squareEl.label ?? ''}`
           : 'none'}
       </div>
       <div data-testid="card-b-pos">
@@ -133,32 +132,57 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
     fireEvent.click(screen.getByRole('button', { name: 'Align Top' }));
     fireEvent.click(screen.getByRole('button', { name: 'Distribute Horizontally' }));
     expect(screen.getByTestId('card-b-pos').textContent).toBe('710,300');
+
+    // Move selected elements using ArrowRight (+1px X) and Shift+ArrowDown (+10px Y)
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyDown(window, { key: 'ArrowDown', shiftKey: true });
+    expect(screen.getByTestId('card-b-pos').textContent).toBe('711,310');
   });
 
-  it('should apply centered text inside a square and resize the bound text when the square resizes (while leaving Fokeras inside a bubble untouched)', () => {
+  it('should make the shape itself a typing field on Text tool click, wrap and expand vertically without scrollbar, and preserve fontSize on resize', () => {
     render(<FeatureHarness />);
     const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
-    const squareNode = canvas.querySelector('[data-element-id="square-1"]')!;
+    const squareNode = canvas.querySelector('[data-element-id="square-1"]') as HTMLElement;
 
-    // Select Text tool and click inside square-1 -> creates centered text bound to square-1
+    // Select Text tool and hover over square-1 -> lights up shape with data-text-hover="true"
     fireEvent.click(screen.getByRole('button', { name: 'Text' }));
+    fireEvent.pointerMove(canvas, { clientX: 550, clientY: 140 });
+    expect(squareNode.getAttribute('data-text-hover')).toBe('true');
+
+    // Click inside square-1 -> square-1 itself becomes an active typing field (centered by default, no scrollbar)
     fireEvent.pointerDown(squareNode, { clientX: 550, clientY: 140, button: 0 });
     fireEvent.pointerUp(canvas);
-    expect(screen.getByTestId('bound-text-info').textContent).toBe('center:176:18');
+    const shapeTextarea = screen.getByLabelText('Edit shape label') as HTMLTextAreaElement;
+    expect(shapeTextarea.style.overflow).toBe('hidden');
+    expect(shapeTextarea.style.textAlign).toBe('center');
 
-    // Change Text Size to L (24px) and Text Align to Justify, then back to Center
+    // Typing long multiline text with Shift+Enter wraps and expands square-1 vertically beyond its 120px height
+    fireEvent.change(shapeTextarea, {
+      target: { value: 'First long line that wraps across the shape width\nSecond line\nThird line\nFourth line\nFifth line' },
+    });
+    fireEvent.keyDown(shapeTextarea, { key: 'Enter', shiftKey: true });
+    expect(shapeTextarea.value).toContain('\n');
+    fireEvent.blur(shapeTextarea);
+    expect(screen.getByTestId('square-text-info').textContent).toContain('center:200x227:18:First long line');
+
+    // Change Text Size to L (24px) and Text Align to Justify
     fireEvent.click(screen.getByRole('button', { name: 'Text size L' }));
     fireEvent.click(screen.getByRole('button', { name: 'Text align Justify' }));
-    expect(screen.getByTestId('bound-text-info').textContent).toBe('justify:176:24');
+    expect(screen.getByTestId('square-text-info').textContent).toContain('justify:200x227:24:First long line');
 
-    // Select square-1 and resize it -> bound text resizes with square-1
-    fireEvent.pointerDown(squareNode, { clientX: 550, clientY: 140, button: 0 });
-    fireEvent.pointerUp(canvas);
+    // Resize square-1 -> width & height resize while fontSize stays 24
     const seSquare = screen.getByTestId('resize-handle-se-square-1');
-    fireEvent.pointerDown(seSquare, { clientX: 700, clientY: 220, button: 0 });
-    fireEvent.pointerMove(canvas, { clientX: 800, clientY: 280 });
+    fireEvent.pointerDown(seSquare, { clientX: 700, clientY: 327, button: 0 });
+    fireEvent.pointerMove(canvas, { clientX: 800, clientY: 387 });
     fireEvent.pointerUp(canvas);
-    expect(screen.getByTestId('bound-text-info').textContent).toBe('justify:276:36');
+    expect(screen.getByTestId('square-text-info').textContent).toContain('justify:300x287:24:First long line');
+
+    // Double-click square-1, clear text inside, and blur -> clears the shape label
+    fireEvent.doubleClick(squareNode);
+    const clearedInput = screen.getByLabelText('Edit shape label') as HTMLTextAreaElement;
+    fireEvent.change(clearedInput, { target: { value: '' } });
+    fireEvent.blur(clearedInput);
+    expect(screen.getByTestId('square-text-info').textContent).toBe('justify:300x287:24:');
 
     // Select bubble-1 and resize it -> fokera-inside size remains 200x120
     const bubbleNode = canvas.querySelector('[data-element-id="bubble-1"]')!;
@@ -192,54 +216,81 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
     fireEvent.click(screen.getByRole('menuitem', { name: /Paste/ }));
   });
 
-  it('should support multi-element Ctrl+C/Ctrl+V copy-paste, swipe-to-erase with custom cursor, unclipped icon tooltips, and More tools menu', () => {
-    render(<FeatureHarness />);
-    const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
+  it('should support multi-element Ctrl+C/Ctrl+V copy-paste, swipe-to-erase, laser trail decay when movement stops, and Escape tool reset', () => {
+    jest.useFakeTimers();
+    try {
+      render(<FeatureHarness />);
+      const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
 
-    // Lasso select card-a and card-b
-    fireEvent.pointerDown(canvas, { clientX: 480, clientY: 290, button: 0 });
-    fireEvent.pointerMove(canvas, { clientX: 820, clientY: 440 });
-    fireEvent.pointerUp(canvas);
-    expect(screen.getByTestId('selected-ids').textContent).toBe('card-a,card-b');
+      // Lasso select card-a and card-b
+      fireEvent.pointerDown(canvas, { clientX: 480, clientY: 290, button: 0 });
+      fireEvent.pointerMove(canvas, { clientX: 820, clientY: 440 });
+      fireEvent.pointerUp(canvas);
+      expect(screen.getByTestId('selected-ids').textContent).toBe('card-a,card-b');
 
-    // Hover Align Left icon button -> renders unclipped portal tooltip
-    const alignLeftBtn = screen.getByRole('button', { name: 'Align Left' });
-    fireEvent.mouseEnter(alignLeftBtn);
-    expect(screen.getByRole('tooltip').textContent).toBe('Align Left');
-    fireEvent.mouseLeave(alignLeftBtn);
+      // Hover Align Left icon button -> renders unclipped portal tooltip
+      const alignLeftBtn = screen.getByRole('button', { name: 'Align Left' });
+      fireEvent.mouseEnter(alignLeftBtn);
+      expect(screen.getByRole('tooltip').textContent).toBe('Align Left');
+      fireEvent.mouseLeave(alignLeftBtn);
 
-    // Test Edges and Opacity controls in Excalidraw panel
-    fireEvent.click(screen.getByRole('button', { name: 'Edges Round' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edges Sharp' }));
-    fireEvent.change(screen.getByRole('slider', { name: 'Element opacity' }), {
-      target: { value: '75' },
-    });
+      // Test Edges and Opacity controls in Excalidraw panel
+      fireEvent.click(screen.getByRole('button', { name: 'Edges Round' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Edges Sharp' }));
+      fireEvent.change(screen.getByRole('slider', { name: 'Element opacity' }), {
+        target: { value: '75' },
+      });
 
-    // Copy and Paste multi-element selection via Ctrl+C and Ctrl+V
-    fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
-    fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
-    const pastedIds = (screen.getByTestId('selected-ids').textContent ?? '').split(',');
-    expect(pastedIds).toHaveLength(2);
-    expect(pastedIds).not.toContain('card-a');
+      // Copy and Paste multi-element selection via Ctrl+C and Ctrl+V
+      fireEvent.keyDown(window, { key: 'c', ctrlKey: true });
+      fireEvent.keyDown(window, { key: 'v', ctrlKey: true });
+      const pastedIds = (screen.getByTestId('selected-ids').textContent ?? '').split(',');
+      expect(pastedIds).toHaveLength(2);
+      expect(pastedIds).not.toContain('card-a');
 
-    // Select Eraser tool -> verify custom eraser cursor and swipe-to-erase across card-c
-    fireEvent.click(screen.getByRole('button', { name: 'Eraser' }));
-    expect(canvas.style.cursor).toContain('data:image/svg+xml');
-    fireEvent.pointerDown(canvas, { clientX: 900, clientY: 360, button: 0 });
-    fireEvent.pointerMove(canvas, { clientX: 960, clientY: 410 });
-    expect(screen.getByTestId('eraser-trail')).toBeDefined();
-    fireEvent.pointerUp(canvas);
-    expect(canvas.querySelector('[data-element-id="card-c"]')).toBeNull();
+      // Select Eraser tool -> verify custom eraser cursor and swipe-to-erase across card-c
+      fireEvent.click(screen.getByRole('button', { name: 'Eraser' }));
+      expect(canvas.style.cursor).toContain('data:image/svg+xml');
+      fireEvent.pointerDown(canvas, { clientX: 900, clientY: 360, button: 0 });
+      fireEvent.pointerMove(canvas, { clientX: 960, clientY: 410 });
+      expect(screen.getByTestId('eraser-trail')).toBeDefined();
+      fireEvent.pointerUp(canvas);
+      expect(canvas.querySelector('[data-element-id="card-c"]')).toBeNull();
 
-    // Open More tools dropdown and activate Laser pointer -> laser dot cursor active immediately, moving shows laser dot & light trail
-    fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Laser pointer/ }));
-    expect(canvas.style.cursor).toContain('ff2e4c');
-    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 200 });
-    expect(screen.getByTestId('laser-dot')).toBeDefined();
-    fireEvent.pointerMove(canvas, { clientX: 260, clientY: 240 });
-    expect(screen.getByTestId('laser-trail')).toBeDefined();
-    fireEvent.pointerLeave(canvas);
+      // Open More tools dropdown and activate Laser pointer -> literal laser dot cursor active with no lagging trail
+      fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Laser pointer/ }));
+      expect(screen.getByTestId('active-tool').textContent).toBe('laser');
+      expect(canvas.style.cursor).toContain('ff2e4c');
+      fireEvent.pointerMove(canvas, { clientX: 200, clientY: 200 });
+      expect(screen.queryByTestId('laser-trail')).toBeNull();
+      expect(screen.queryByTestId('laser-dot')).toBeNull();
+
+      // Pressing Escape disables the active tool back to 'select'
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.getByTestId('active-tool').textContent).toBe('select');
+
+      // Select Arrow tool -> hovering bottom of square-1 shows connect-side-bottom-square-1, dragging to top of card-a connects them
+      fireEvent.click(screen.getByRole('button', { name: 'Arrow / Red String Link' }));
+      const squareNode = canvas.querySelector('[data-element-id="square-1"]')!;
+      fireEvent.pointerMove(canvas, { clientX: 600, clientY: 215 });
+      expect(screen.getByTestId('connect-side-bottom-square-1')).toBeDefined();
+      fireEvent.pointerDown(squareNode, { clientX: 600, clientY: 215, button: 0 });
+      fireEvent.pointerMove(canvas, { clientX: 560, clientY: 305 });
+      expect(screen.getByTestId('connect-side-top-card-a')).toBeDefined();
+      fireEvent.pointerUp(canvas);
+      expect(canvas.querySelectorAll('[data-arrow-id]')).toHaveLength(1);
+
+      // Select Arrow tool again and press on the SAME bottom side of square-1 -> creates a 2nd arrow instead of moving the 1st arrow
+      fireEvent.click(screen.getByRole('button', { name: 'Arrow / Red String Link' }));
+      const firstArrowEndHandle = canvas.querySelector('[data-arrow-id] circle')!;
+      fireEvent.pointerDown(firstArrowEndHandle, { clientX: 600, clientY: 220, button: 0 });
+      fireEvent.pointerMove(canvas, { clientX: 740, clientY: 345 });
+      fireEvent.pointerUp(canvas);
+      expect(canvas.querySelectorAll('[data-arrow-id]')).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

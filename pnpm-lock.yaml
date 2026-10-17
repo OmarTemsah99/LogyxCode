@@ -858,6 +858,9 @@ importers:
       '@logyx/canvas-core':
         specifier: workspace:*
         version: link:../canvas-core
+      radix-ui:
+        specifier: ^1.7.0
+        version: 1.7.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
     devDependencies:
       '@jest/globals':
         specifier: ^29.7.0

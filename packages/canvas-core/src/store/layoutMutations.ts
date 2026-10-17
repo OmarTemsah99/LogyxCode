@@ -25,7 +25,7 @@ export function createCenteredTextForShape(
 ): TextElement {
   const fontSize = defaultStyle?.fontSize ?? shape.style.fontSize ?? 18;
   const width = Math.max(48, shape.width - 24);
-  const height = Math.max(28, Math.round(fontSize * 1.6));
+  const height = Math.max(28, shape.height - 24);
   const x = Math.round(shape.x + (shape.width - width) / 2);
   const y = Math.round(shape.y + (shape.height - height) / 2);
   return createTextElement({
@@ -39,13 +39,13 @@ export function createCenteredTextForShape(
       ...defaultStyle,
       stroke: defaultStyle?.stroke ?? shape.style.stroke,
       fontSize,
-      textAlign: 'center',
+      textAlign: defaultStyle?.textAlign ?? 'center',
     },
   });
 }
 
 export function computeRelatedResizeElements(
-  initialElement: CanvasElement,
+  _initialElement: CanvasElement,
   resizedElement: CanvasElement,
   initialElements: ReadonlyMap<string, CanvasElement>,
 ): CanvasElement[] {
@@ -54,7 +54,6 @@ export function computeRelatedResizeElements(
     return result;
   }
 
-  const scaleY = resizedElement.height / Math.max(1, initialElement.height);
   for (const candidate of initialElements.values()) {
     if (
       candidate.isDeleted ||
@@ -63,12 +62,8 @@ export function computeRelatedResizeElements(
     ) {
       continue;
     }
-    const nextFontSize = Math.max(
-      12,
-      Math.min(64, Math.round(candidate.style.fontSize * scaleY)),
-    );
     const nextWidth = Math.max(48, resizedElement.width - 24);
-    const nextHeight = Math.max(28, Math.round(candidate.height * scaleY));
+    const nextHeight = Math.max(28, resizedElement.height - 24);
     const nextX = Math.round(resizedElement.x + (resizedElement.width - nextWidth) / 2);
     const nextY = Math.round(resizedElement.y + (resizedElement.height - nextHeight) / 2);
     result.push(
@@ -77,10 +72,6 @@ export function computeRelatedResizeElements(
         y: nextY,
         width: nextWidth,
         height: nextHeight,
-        style: {
-          ...candidate.style,
-          fontSize: nextFontSize,
-        },
       }),
     );
   }

@@ -32,11 +32,11 @@ export interface HandDrawnLayerProps {
   readonly visibleElements: readonly CanvasElement[];
   readonly selectedIds: ReadonlySet<string>;
   readonly readOnly: boolean;
+  readonly activeTool?: ToolType;
   readonly theme?: CanvasTheme;
   readonly draftPreview: DraftCreationPreview | null;
   readonly lassoBounds?: Bounds | null;
   readonly eraserTrail?: readonly Point[] | null;
-  readonly laserTrail?: readonly Point[] | null;
   readonly onSelectArrow: (e: React.PointerEvent<SVGElement>, element: CanvasElement) => void;
   readonly onStartCurveDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: ArrowElement, chordMidpoint: Point) => void;
   readonly onStartEndpointDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: ArrowElement, endpoint: 'start' | 'end', fixedOppositePoint: Point) => void;
@@ -44,14 +44,15 @@ export interface HandDrawnLayerProps {
 }
 
 export function HandDrawnLayer({
-  elements, visibleElements, selectedIds, readOnly, theme = 'dark',
-  draftPreview, lassoBounds = null, eraserTrail = null, laserTrail = null,
+  elements, visibleElements, selectedIds, readOnly, activeTool = 'select', theme = 'dark',
+  draftPreview, lassoBounds = null, eraserTrail = null,
   onSelectArrow, onStartCurveDrag, onStartEndpointDrag, onResetArrowCurve,
 }: HandDrawnLayerProps): React.ReactElement {
   const arrows = visibleElements.filter((el): el is ArrowElement => el.type === 'arrow');
   const lines = visibleElements.filter((el): el is LineElement => el.type === 'line');
   const draws = visibleElements.filter((el): el is DrawElement => el.type === 'draw');
   const handleBg = theme === 'dark' ? '#0f172a' : '#ffffff';
+  const canHitLinear = activeTool === 'select' || activeTool === 'eraser';
 
   return (
     <svg
@@ -71,7 +72,7 @@ export function HandDrawnLayer({
               fill="none"
               stroke="transparent"
               strokeWidth={14}
-              style={{ pointerEvents: 'stroke', cursor: 'grab' }}
+              style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onSelectArrow(e, draw);
@@ -108,7 +109,7 @@ export function HandDrawnLayer({
               fill="none"
               stroke="transparent"
               strokeWidth={14}
-              style={{ pointerEvents: 'stroke', cursor: 'grab' }}
+              style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onSelectArrow(e, line);
@@ -154,6 +155,7 @@ export function HandDrawnLayer({
         const dashArray =
           getStrokeDasharray(arrow.style.strokeStyle, arrow.style.strokeWidth) ??
           (resolved.isStartProxied || resolved.isEndProxied ? '7 5' : undefined);
+        const handleEvents = isSelected && activeTool === 'select' ? 'all' : 'none';
 
         return (
           <g key={arrow.id} data-arrow-id={arrow.id}>
@@ -162,7 +164,7 @@ export function HandDrawnLayer({
               fill="none"
               stroke="transparent"
               strokeWidth={20}
-              style={{ pointerEvents: 'stroke', cursor: 'grab' }}
+              style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }}
               onPointerDown={(e) => onSelectArrow(e, arrow)}
             />
             {isSelected && (
@@ -188,7 +190,7 @@ export function HandDrawnLayer({
                   fill={arrow.startBinding ? '#10b981' : handleBg}
                   stroke={stroke}
                   strokeWidth={2}
-                  style={{ pointerEvents: 'all', cursor: 'crosshair', opacity: isSelected ? 1 : 0.85 }}
+                  style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }}
                   onPointerDown={(e) => onStartEndpointDrag(e, arrow, 'start', resolved.endPoint)}
                 >
                   <title>Drag start point to move or connect to any side of a shape</title>
@@ -202,7 +204,7 @@ export function HandDrawnLayer({
                   fill={stroke}
                   stroke={handleBg}
                   strokeWidth={2}
-                  style={{ pointerEvents: 'all', cursor: 'grab', opacity: isSelected ? 1 : 0.85 }}
+                  style={{ pointerEvents: handleEvents, cursor: 'grab', opacity: isSelected ? 1 : 0 }}
                   onPointerDown={(e) => onStartCurveDrag(e, arrow, chordMid)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
@@ -220,7 +222,7 @@ export function HandDrawnLayer({
                   fill={arrow.endBinding ? '#10b981' : handleBg}
                   stroke={stroke}
                   strokeWidth={2}
-                  style={{ pointerEvents: 'all', cursor: 'crosshair', opacity: isSelected ? 1 : 0.85 }}
+                  style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }}
                   onPointerDown={(e) => onStartEndpointDrag(e, arrow, 'end', resolved.startPoint)}
                 >
                   <title>Drag end point to move or connect to any side of a shape</title>
@@ -237,14 +239,6 @@ export function HandDrawnLayer({
       )}
       {eraserTrail && eraserTrail.length > 0 && (
         <path data-testid="eraser-trail" d={sketchFreehandPath(eraserTrail)} fill="none" stroke="#ef4444" strokeWidth={8} strokeLinecap="round" strokeOpacity={0.38} />
-      )}
-      {laserTrail && laserTrail.length > 0 && (
-        <g style={{ filter: 'drop-shadow(0 0 6px #ff2e4c)' }}>
-          {laserTrail.length > 1 && (
-            <path data-testid="laser-trail" d={sketchFreehandPath(laserTrail)} fill="none" stroke="#ff2e4c" strokeWidth={4} strokeLinecap="round" strokeOpacity={0.85} />
-          )}
-          <circle data-testid="laser-dot" cx={laserTrail[laserTrail.length - 1]!.x} cy={laserTrail[laserTrail.length - 1]!.y} r={5} fill="#ff2e4c" stroke="#ffffff" strokeWidth={1.5} />
-        </g>
       )}
     </svg>
   );
@@ -274,7 +268,7 @@ function renderDraftPreview(draft: DraftCreationPreview, theme: CanvasTheme): Re
       ? sketchDiamondPath(w, h, 77, 1.3)
       : tool === 'ellipse'
         ? sketchEllipsePath(w, h, 77, 1.3)
-        : sketchRectPath(w, h, 77, 1.3);
+        : sketchRectPath(w, h, 77, 1.3, tool === 'rect' ? 18 : 0);
   const previewStroke = tool === 'container' ? '#10b981' : stroke;
 
   return (

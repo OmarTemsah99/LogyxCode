@@ -1,24 +1,9 @@
 import {
-  buildDuplicatedElements,
-  buildPastedElements,
-  bumpElementVersion,
-  collectClipboardElements,
-  computeAlignElementsOps,
-  computeDistributeElementsOps,
-  computeLayerOrderOps,
-  createCardElement,
-  createCenteredTextForShape,
-  createContainerElement,
-  createTextElement,
-  HAND_DRAWN_FONT_FAMILY,
-  isShapeSupportingBoundText,
-  type AlignMode,
-  type CanvasElement,
-  type CanvasTheme,
-  type DistributeMode,
-  type LayerOrderAction,
-  type Point,
-  type SceneStore,
+  buildDuplicatedElements, buildPastedElements, bumpElementVersion, collectClipboardElements,
+  computeAlignElementsOps, computeDistributeElementsOps, computeLayerOrderOps, createCardElement,
+  createCenteredTextForShape, createContainerElement, createTextElement, HAND_DRAWN_FONT_FAMILY,
+  isShapeSupportingBoundText, type AlignMode, type CanvasElement, type CanvasTheme,
+  type DistributeMode, type LayerOrderAction, type Point, type SceneStore,
 } from '@logyx/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -30,7 +15,18 @@ export interface CanvasClipboardApi {
   readonly duplicateSelection: () => void;
 }
 
-export function useCanvasClipboardShortcuts(store: SceneStore, readOnly: boolean): CanvasClipboardApi {
+const ARROW_DELTAS: Readonly<Record<string, Point>> = {
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+};
+
+export function useCanvasClipboardShortcuts(
+  store: SceneStore,
+  readOnly: boolean,
+  onEscape?: () => void,
+): CanvasClipboardApi {
   const [clipboard, setClipboard] = useState<readonly CanvasElement[]>([]);
   const [spacePressed, setSpacePressed] = useState(false);
   const clipboardRef = useRef<readonly CanvasElement[]>([]);
@@ -78,8 +74,21 @@ export function useCanvasClipboardShortcuts(store: SceneStore, readOnly: boolean
     const handleKeyDown = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (e.code === 'Space' && !e.repeat) {
-        setSpacePressed(true);
+      if (e.key === 'Escape') { store.setSelection([]); onEscape?.(); return; }
+      if (e.code === 'Space' && !e.repeat) { setSpacePressed(true); return; }
+      const arrowDir = ARROW_DELTAS[e.key];
+      if (!readOnly && arrowDir && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const { elements, selectedIds } = store.getState();
+        const movableIds = Array.from(new Set(
+          Array.from(selectedIds)
+            .map((id) => { const item = elements.get(id); return item?.type === 'text' && item.parentId ? item.parentId : id; })
+            .filter((id) => !elements.get(id)?.locked),
+        ));
+        if (movableIds.length > 0) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          store.moveElements(movableIds, { x: arrowDir.x * step, y: arrowDir.y * step }, { adoptContainers: true });
+        }
         return;
       }
       if (readOnly || !(e.metaKey || e.ctrlKey) || e.altKey) return;
@@ -89,16 +98,11 @@ export function useCanvasClipboardShortcuts(store: SceneStore, readOnly: boolean
       else if (lower === 'd') { e.preventDefault(); duplicateSelection(); }
       else if (lower === 'a') { e.preventDefault(); store.setSelection(store.getState().visibleElements.map((el) => el.id)); }
     };
-    const handleKeyUp = (e: KeyboardEvent): void => {
-      if (e.code === 'Space') setSpacePressed(false);
-    };
+    const handleKeyUp = (e: KeyboardEvent): void => { if (e.code === 'Space') setSpacePressed(false); };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, [readOnly, store, copySelection, pasteClipboard, duplicateSelection]);
+    return () => { window.removeEventListener('keydown', handleKeyDown); window.removeEventListener('keyup', handleKeyUp); };
+  }, [readOnly, store, copySelection, pasteClipboard, duplicateSelection, onEscape]);
 
   return { clipboard, spacePressed, copySelection, pasteClipboard, duplicateSelection };
 }
@@ -124,6 +128,14 @@ export function CanvasContextMenu({
   snapToGrid, onToggleSnapToGrid, hasClipboard = false, onCopy, onPaste, onClose,
 }: CanvasContextMenuProps): React.ReactElement {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const onDocDown = (e: PointerEvent): void => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener('pointerdown', onDocDown);
+    return () => window.removeEventListener('pointerdown', onDocDown);
+  }, [onClose]);
   const isDark = theme === 'dark';
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
   const hoverBg = isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.08)';
@@ -202,6 +214,7 @@ export function CanvasContextMenu({
 
   return (
     <div
+      ref={menuRef}
       role="menu"
       aria-label="Thoughts Board Context Menu"
       onPointerDown={(e) => e.stopPropagation()}

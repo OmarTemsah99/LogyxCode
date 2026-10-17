@@ -92,12 +92,16 @@ function readArrowBinding(value: unknown): ArrowBinding | null {
 }
 
 function parseElementStyle(raw: unknown, type: string): ElementStyle {
-  const base = type === 'container' ? DEFAULT_CONTAINER_STYLE : DEFAULT_ELEMENT_STYLE;
+  const isShape = type === 'rect' || type === 'diamond' || type === 'ellipse';
+  const defaultAlign: TextAlign = isShape ? 'center' : 'left';
+  const base = type === 'container' ? DEFAULT_CONTAINER_STYLE : { ...DEFAULT_ELEMENT_STYLE, textAlign: defaultAlign };
   if (!isRecord(raw)) return base;
   const strokeStyle: StrokeStyle =
     raw.strokeStyle === 'dashed' || raw.strokeStyle === 'dotted' ? raw.strokeStyle : 'solid';
   const textAlign: TextAlign =
-    raw.textAlign === 'center' || raw.textAlign === 'right' ? raw.textAlign : 'left';
+    raw.textAlign === 'left' || raw.textAlign === 'center' || raw.textAlign === 'right' || raw.textAlign === 'justify'
+      ? raw.textAlign
+      : defaultAlign;
   return {
     stroke: readString(raw.stroke, base.stroke),
     fill: readString(raw.fill, base.fill),
