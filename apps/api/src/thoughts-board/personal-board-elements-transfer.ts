@@ -186,6 +186,8 @@ export async function transferPersonalBoardElements(
         positionY: typeof data.y === 'number' ? data.y : 0,
         width: typeof data.width === 'number' ? data.width : 300,
         height: typeof data.height === 'number' ? data.height : 200,
+        createdAt: nowIso,
+        updatedAt: nowIso,
       });
     }
   }

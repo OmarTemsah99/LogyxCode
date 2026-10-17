@@ -4,7 +4,7 @@ import {
   createShapeElement, createTextElement, doBoundsIntersect, findContainingContainer,
   getClosestElementSide, getElementBounds, getElementSidePoint, isPointInBounds,
   isShapeSupportingBoundText, snapPointToGrid,
-  type AnchorSide, type ArrowElement, type Bounds, type CanvasElement,
+  type AnchorSide, type ArrowElement, type Bounds, type CanvasElement, type LineElement,
   type ElementStyle, type Point, type SceneStore, type SceneStoreState, type ToolType,
 } from '@logyx/canvas-core';
 import type { ResizeHandle } from './HandDrawnNode.js';
@@ -23,30 +23,43 @@ export type ActiveSession =
   | { readonly mode: 'move'; readonly lastWorld: Point; readonly targetIds: readonly string[]; readonly moved: boolean; readonly initialElements: ReadonlyMap<string, CanvasElement> }
   | { readonly mode: 'resize'; readonly handle: ResizeHandle; readonly elementId: string; readonly startWorld: Point; readonly initialElement: CanvasElement; readonly initialElements: ReadonlyMap<string, CanvasElement> }
   | { readonly mode: 'curve'; readonly arrow: ArrowElement; readonly chordMidpoint: Point; readonly initialElements: ReadonlyMap<string, CanvasElement> }
-  | { readonly mode: 'arrow-endpoint'; readonly endpoint: 'start' | 'end'; readonly arrow: ArrowElement; readonly fixedOppositePoint: Point; readonly initialElements: ReadonlyMap<string, CanvasElement>; readonly hoveredTargetId: string | null; readonly hoveredTargetSide: AnchorSide | null }
+  | { readonly mode: 'arrow-endpoint'; readonly endpoint: 'start' | 'end'; readonly arrow: ArrowElement | LineElement; readonly fixedOppositePoint: Point; readonly initialElements: ReadonlyMap<string, CanvasElement>; readonly hoveredTargetId: string | null; readonly hoveredTargetSide: AnchorSide | null }
   | { readonly mode: 'create'; readonly tool: ToolType; readonly startWorld: Point; readonly currentWorld: Point; readonly freehandPoints: readonly Point[]; readonly startTarget: CanvasElement | null; readonly startSide: AnchorSide | null; readonly hoveredTargetId: string | null; readonly hoveredTargetSide: AnchorSide | null; readonly defaultStyle?: Partial<ElementStyle> };
 
 export function computeLassoBounds(startWorld: Point, currentWorld: Point): Bounds {
-  return {
-    x: Math.min(startWorld.x, currentWorld.x),
-    y: Math.min(startWorld.y, currentWorld.y),
-    width: Math.abs(currentWorld.x - startWorld.x),
-    height: Math.abs(currentWorld.y - startWorld.y),
-  };
+  return { x: Math.min(startWorld.x, currentWorld.x), y: Math.min(startWorld.y, currentWorld.y), width: Math.abs(currentWorld.x - startWorld.x), height: Math.abs(currentWorld.y - startWorld.y) };
 }
 
-export function findHitElementAtPoint(
-  visibleElements: readonly CanvasElement[],
-  worldPoint: Point,
-  excludeId?: string,
-): CanvasElement | null {
+function isExpandedContainerHit(el: CanvasElement, pt: Point): boolean {
+  if (!isPointInBounds(pt, getElementBounds(el), el.angle, 14)) return false;
+  return pt.y <= el.y + 48 || pt.x <= el.x + 20 || pt.x >= el.x + el.width - 20 || pt.y >= el.y + el.height - 20;
+}
+
+export function findHitElementAtPoint(visibleElements: readonly CanvasElement[], worldPoint: Point, excludeId?: string): CanvasElement | null {
   for (let i = visibleElements.length - 1; i >= 0; i -= 1) {
     const el = visibleElements[i]!;
-    if (el.id === excludeId) continue;
-    if (el.type === 'arrow' || el.type === 'line' || el.type === 'draw') continue;
+    if (el.id === excludeId || el.type === 'container' || el.type === 'arrow' || el.type === 'line' || el.type === 'draw') continue;
     if (isPointInBounds(worldPoint, getElementBounds(el), el.angle, 14)) return el;
   }
+  for (let i = visibleElements.length - 1; i >= 0; i -= 1) {
+    const el = visibleElements[i]!;
+    if (el.id === excludeId || el.type !== 'container') continue;
+    if (el.collapsed ? isPointInBounds(worldPoint, getElementBounds(el), el.angle, 14) : isExpandedContainerHit(el, worldPoint)) return el;
+  }
   return null;
+}
+
+function resolveCreateStartSession(
+  session: Extract<ActiveSession, { readonly mode: 'create' }>,
+  visibleElements: readonly CanvasElement[],
+): Extract<ActiveSession, { readonly mode: 'create' }> {
+  if (session.startTarget?.type !== 'container') return session;
+  const origin = session.freehandPoints[0] ?? session.startWorld;
+  const hit = findHitElementAtPoint(visibleElements, origin);
+  if (hit?.id === session.startTarget.id) return session;
+  const side = hit && session.tool === 'arrow' ? getClosestElementSide(hit, origin) : null;
+  const startWorld = hit && side && session.tool === 'arrow' ? getElementSidePoint(hit, side, 0) : origin;
+  return { ...session, startTarget: hit, startSide: side, startWorld };
 }
 
 export function eraseElementsAtWorldPoint(store: SceneStore, visibleElements: readonly CanvasElement[], worldPoint: Point): void {
@@ -63,7 +76,8 @@ function buildLinearElementFromDrag(
     const origin = pts[0] ?? startWorld;
     return createDrawElement({ x: origin.x, y: origin.y, points: pts.map((p) => ({ x: p.x - origin.x, y: p.y - origin.y })), style });
   }
-  const points = [{ x: 0, y: 0 }, { x: endWorld.x - startWorld.x, y: endWorld.y - startWorld.y }];
+  const dx = endWorld.x - startWorld.x, dy = endWorld.y - startWorld.y;
+  const points = [{ x: 0, y: 0 }, Math.hypot(dx, dy) < 8 && tool === 'line' ? { x: 140, y: 0 } : { x: dx, y: dy }];
   if (tool === 'arrow') {
     return createArrowElement({
       x: startWorld.x, y: startWorld.y, points, style,
@@ -74,16 +88,12 @@ function buildLinearElementFromDrag(
   return createLineElement({ x: startWorld.x, y: startWorld.y, points, style });
 }
 
-export function buildCreatedElementFromDrag(
-  session: Extract<ActiveSession, { readonly mode: 'create' }>,
-  endTarget: CanvasElement | null,
-  endSide: AnchorSide | null,
-): CanvasElement | null {
+export function buildCreatedElementFromDrag(session: Extract<ActiveSession, { readonly mode: 'create' }>, endTarget: CanvasElement | null, endSide: AnchorSide | null): CanvasElement | null {
   const { tool, startWorld, currentWorld, freehandPoints, startTarget, startSide, defaultStyle } = session;
   if (tool === 'draw' || tool === 'arrow' || tool === 'line') {
     return buildLinearElementFromDrag(tool, startWorld, currentWorld, freehandPoints, startTarget, startSide, endTarget, endSide, defaultStyle);
   }
-  if (tool === 'text' && startTarget && (isShapeSupportingBoundText(startTarget) || startTarget.type === 'text' || startTarget.type === 'card')) {
+  if (tool === 'text' && startTarget && (isShapeSupportingBoundText(startTarget) || startTarget.type === 'text' || startTarget.type === 'card' || startTarget.type === 'container')) {
     return null;
   }
   const x = Math.min(startWorld.x, currentWorld.x);
@@ -96,7 +106,7 @@ export function buildCreatedElementFromDrag(
     return createCardElement({ x, y, width: rawW > 40 ? rawW : 280, height: rawH > 40 ? rawH : 180, title: 'Fokera Idea', text: 'Double-click to edit...', style: defaultStyle });
   }
   if (tool === 'container') {
-    return createContainerElement({ x, y, width: rawW > 80 ? rawW : 520, height: rawH > 80 ? rawH : 360, label: 'Thought Bubble', style: defaultStyle });
+    return createContainerElement({ x, y, width: rawW > 80 ? rawW : 520, height: rawH > 80 ? rawH : 360, label: 'Thought Bubble', style: { strokeStyle: 'dashed', ...defaultStyle } });
   }
   if (tool === 'rect' || tool === 'diamond' || tool === 'ellipse') {
     const shapeStyle = tool === 'rect' ? { roundness: 18, ...defaultStyle } : defaultStyle;
@@ -105,40 +115,53 @@ export function buildCreatedElementFromDrag(
   return null;
 }
 
+function computeFittedFontSizeOnShrink(el: CanvasElement, nextW: number, nextH: number): number {
+  const currentFs = el.style.fontSize || 18;
+  if (nextW >= el.width && nextH >= el.height) return currentFs;
+  const rawText = el.type === 'card' ? `${el.title}\n${el.text}`.trim() : el.type === 'text' ? el.text : (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond') ? (el.label ?? '') : '';
+  if (!rawText) return currentFs;
+  const usableW = el.type === 'diamond' ? Math.max(24, nextW * 0.58 - 16) : el.type === 'ellipse' ? Math.max(28, nextW * 0.74 - 16) : Math.max(32, nextW - (el.type === 'text' ? 12 : 28));
+  const usableH = el.type === 'diamond' ? Math.max(20, (nextH - 36) / 1.8) : el.type === 'ellipse' ? Math.max(20, (nextH - 30) / 1.42) : Math.max(20, nextH - (el.type === 'card' ? 48 : el.type === 'text' ? 12 : 28));
+  const lines = rawText.split('\n');
+  for (let fs = currentFs; fs > 10; fs -= 1) {
+    const chars = Math.max(1, Math.floor(usableW / (fs * 0.56)));
+    const totalLines = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / chars)), 0);
+    if (totalLines * fs * 1.38 <= usableH) return fs;
+  }
+  return 10;
+}
+
 function computeResizedElement(el: CanvasElement, handle: ResizeHandle, dx: number, dy: number): CanvasElement {
-  const minW = 72;
-  const minH = 48;
   let { x, y, width, height } = el;
-  if (handle === 'se' || handle === 'ne') width = Math.max(minW, el.width + dx);
-  if (handle === 'sw' || handle === 'nw') {
-    width = Math.max(minW, el.width - dx);
-    x = el.x + (el.width - width);
-  }
-  if (handle === 'se' || handle === 'sw') height = Math.max(minH, el.height + dy);
-  if (handle === 'ne' || handle === 'nw') {
-    height = Math.max(minH, el.height - dy);
-    y = el.y + (el.height - height);
-  }
-  return bumpElementVersion(el, { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) });
+  if (handle === 'se' || handle === 'ne') width = Math.max(72, el.width + dx);
+  if (handle === 'sw' || handle === 'nw') { width = Math.max(72, el.width - dx); x = el.x + (el.width - width); }
+  if (handle === 'se' || handle === 'sw') height = Math.max(48, el.height + dy);
+  if (handle === 'ne' || handle === 'nw') { height = Math.max(48, el.height - dy); y = el.y + (el.height - height); }
+  const rx = Math.round(x), ry = Math.round(y), rw = Math.round(width), rh = Math.round(height);
+  const nextFs = computeFittedFontSizeOnShrink(el, rw, rh);
+  return bumpElementVersion(el, { x: rx, y: ry, width: rw, height: rh, style: nextFs !== el.style.fontSize ? { ...el.style, fontSize: nextFs } : el.style });
 }
 
 function stepArrowEndpointMove(
   session: Extract<ActiveSession, { readonly mode: 'arrow-endpoint' }>,
-  worldPt: Point,
-  store: SceneStore,
-  state: SceneStoreState,
-  snapSize: number,
+  worldPt: Point, store: SceneStore, state: SceneStoreState, snapSize: number,
 ): ActiveSession {
+  const freePt = snapSize > 0 ? snapPointToGrid(worldPt, snapSize) : worldPt;
+  if (session.arrow.type === 'line') {
+    const startPt = session.endpoint === 'start' ? freePt : session.fixedOppositePoint;
+    const endPt = session.endpoint === 'end' ? freePt : session.fixedOppositePoint;
+    const dx = Math.round(endPt.x - startPt.x), dy = Math.round(endPt.y - startPt.y);
+    store.upsertElements([bumpElementVersion<LineElement>(session.arrow, { x: Math.round(startPt.x), y: Math.round(startPt.y), width: Math.max(1, Math.abs(dx)), height: Math.max(1, Math.abs(dy)), points: [{ x: 0, y: 0 }, { x: dx, y: dy }] })], { recordHistory: false });
+    return session;
+  }
   const hovered = findHitElementAtPoint(state.visibleElements, worldPt);
   const side = hovered ? getClosestElementSide(hovered, worldPt) : null;
-  const freePt = snapSize > 0 ? snapPointToGrid(worldPt, snapSize) : worldPt;
   const snappedPt = hovered && side ? getElementSidePoint(hovered, side, 4) : freePt;
   const startPt = session.endpoint === 'start' ? snappedPt : session.fixedOppositePoint;
   const endPt = session.endpoint === 'end' ? snappedPt : session.fixedOppositePoint;
   const binding = hovered && side ? { elementId: hovered.id, focus: 0, gap: 4, side } : null;
   const updated = bumpElementVersion<ArrowElement>(session.arrow, {
-    x: Math.round(startPt.x),
-    y: Math.round(startPt.y),
+    x: Math.round(startPt.x), y: Math.round(startPt.y),
     points: [{ x: 0, y: 0 }, { x: Math.round(endPt.x - startPt.x), y: Math.round(endPt.y - startPt.y) }],
     startBinding: session.endpoint === 'start' ? binding : session.arrow.startBinding,
     endBinding: session.endpoint === 'end' ? binding : session.arrow.endBinding,
@@ -196,31 +219,26 @@ export function stepActiveSessionMove(
     store.upsertElements([bumpElementVersion<ArrowElement>(session.arrow, { controlPoint: offset, routing: 'curved' })], { recordHistory: false });
     return session;
   }
-  if (session.mode === 'arrow-endpoint') {
-    return stepArrowEndpointMove(session, rawWorldPt, store, state, snapSize);
-  }
-  const hovered = session.tool === 'arrow' ? findHitElementAtPoint(state.visibleElements, rawWorldPt, session.startTarget?.id) : null;
+  if (session.mode === 'arrow-endpoint') return stepArrowEndpointMove(session, rawWorldPt, store, state, snapSize);
+  const resolved = resolveCreateStartSession(session, state.visibleElements);
+  const hovered = resolved.tool === 'arrow' ? findHitElementAtPoint(state.visibleElements, rawWorldPt, resolved.startTarget?.id) : null;
   const hoveredSide = hovered ? getClosestElementSide(hovered, rawWorldPt) : null;
   const previewEnd = hovered && hoveredSide ? getElementSidePoint(hovered, hoveredSide, 4) : worldPt;
   return {
-    ...session,
-    currentWorld: previewEnd,
-    freehandPoints: session.tool === 'draw' ? [...session.freehandPoints, rawWorldPt] : session.freehandPoints,
-    hoveredTargetId: hovered?.id ?? null,
-    hoveredTargetSide: hoveredSide,
+    ...resolved, currentWorld: previewEnd,
+    freehandPoints: resolved.tool === 'draw' ? [...resolved.freehandPoints, rawWorldPt] : resolved.freehandPoints,
+    hoveredTargetId: hovered?.id ?? null, hoveredTargetSide: hoveredSide,
   };
 }
 
 function finalizeCreateSessionUp(
-  session: Extract<ActiveSession, { readonly mode: 'create' }>,
-  store: SceneStore,
-  state: SceneStoreState,
-  toolLocked: boolean,
-  onToolChange?: (tool: ToolType) => void,
-  onStartEdit?: (elementId: string) => void,
+  rawSession: Extract<ActiveSession, { readonly mode: 'create' }>,
+  store: SceneStore, state: SceneStoreState, toolLocked: boolean,
+  onToolChange?: (tool: ToolType) => void, onStartEdit?: (elementId: string) => void,
 ): void {
+  const session = resolveCreateStartSession(rawSession, state.visibleElements);
   const target = session.startTarget ? (state.elements.get(session.startTarget.id) ?? session.startTarget) : null;
-  if (session.tool === 'text' && target && (isShapeSupportingBoundText(target) || target.type === 'text' || target.type === 'card')) {
+  if (session.tool === 'text' && target && (isShapeSupportingBoundText(target) || target.type === 'text' || target.type === 'card' || target.type === 'container')) {
     const legacyBound = state.visibleElements.find((el) => el.type === 'text' && el.parentId === target.id);
     if (legacyBound) store.deleteElements([legacyBound.id]);
     if (session.defaultStyle && isShapeSupportingBoundText(target)) {

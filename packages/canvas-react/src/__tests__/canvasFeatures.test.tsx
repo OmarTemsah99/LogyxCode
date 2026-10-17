@@ -1,11 +1,5 @@
 import { beforeAll, describe, expect, it, jest } from '@jest/globals';
-import {
-  createCardElement,
-  createContainerElement,
-  createShapeElement,
-  SceneStore,
-  type ToolType,
-} from '@logyx/canvas-core';
+import { createCardElement, createContainerElement, createShapeElement, SceneStore, type ToolType } from '@logyx/canvas-core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React, { useMemo, useState } from 'react';
 import { CanvasView } from '../CanvasView.js';
@@ -22,59 +16,13 @@ function FeatureHarness(): React.ReactElement {
   const store = useMemo(
     () =>
       new SceneStore([
-        createContainerElement({
-          id: 'bubble-1',
-          x: 20,
-          y: 20,
-          width: 400,
-          height: 300,
-          label: 'Bubble 1',
-        }),
-        createCardElement({
-          id: 'fokera-inside',
-          x: 50,
-          y: 70,
-          width: 200,
-          height: 120,
-          parentId: 'bubble-1',
-          title: 'Inside Fokera',
-          text: 'Unchanged on bubble resize',
-        }),
-        createShapeElement('rect', {
-          id: 'square-1',
-          x: 500,
-          y: 100,
-          width: 200,
-          height: 120,
-          label: '',
-        }),
-        createCardElement({
-          id: 'card-a',
-          x: 500,
-          y: 300,
-          width: 120,
-          height: 80,
-          title: 'Card A',
-          text: '',
-        }),
-        createCardElement({
-          id: 'card-b',
-          x: 680,
-          y: 340,
-          width: 120,
-          height: 80,
-          title: 'Card B',
-          text: '',
-        }),
-        createCardElement({
-          id: 'card-c',
-          x: 920,
-          y: 380,
-          width: 120,
-          height: 80,
-          title: 'Card C',
-          text: '',
-        }),
+        createContainerElement({ id: 'bubble-1', x: 20, y: 20, width: 420, height: 340, label: 'Bubble 1' }),
+        createCardElement({ id: 'fokera-inside', x: 50, y: 70, width: 160, height: 110, parentId: 'bubble-1', title: 'Inside Fokera', text: 'Unchanged on bubble resize' }),
+        createCardElement({ id: 'fokera-inside-2', x: 240, y: 70, width: 160, height: 110, parentId: 'bubble-1', title: 'Second Fokera', text: 'Target inside bubble' }),
+        createShapeElement('rect', { id: 'square-1', x: 500, y: 100, width: 200, height: 120, label: '' }),
+        createCardElement({ id: 'card-a', x: 500, y: 300, width: 120, height: 80, title: 'Card A', text: '' }),
+        createCardElement({ id: 'card-b', x: 680, y: 340, width: 120, height: 80, title: 'Card B', text: '' }),
+        createCardElement({ id: 'card-c', x: 920, y: 380, width: 120, height: 80, title: 'Card C', text: '' }),
       ]),
     [],
   );
@@ -91,7 +39,9 @@ function FeatureHarness(): React.ReactElement {
       <div data-testid="selected-ids">{Array.from(state.selectedIds).sort().join(',')}</div>
       <div data-testid="active-tool">{activeTool}</div>
       <div data-testid="exported-count">{exportedCount}</div>
+      <div data-testid="bubble-label">{state.elements.get('bubble-1')?.type === 'container' ? (state.elements.get('bubble-1') as { label: string }).label : ''}</div>
       <div data-testid="fokera-inside-size">{`${state.elements.get('fokera-inside')?.width}x${state.elements.get('fokera-inside')?.height}`}</div>
+      <div data-testid="fokera-inside-content">{state.elements.get('fokera-inside')?.type === 'card' ? `${(state.elements.get('fokera-inside') as { title: string; text: string }).title}|${(state.elements.get('fokera-inside') as { title: string; text: string }).text}` : ''}</div>
       <div data-testid="square-text-info">
         {squareEl && squareEl.type === 'rect' ? `${squareEl.style.textAlign}:${squareEl.width}x${squareEl.height}:${squareEl.style.fontSize}:${squareEl.label ?? ''}` : 'none'}
       </div>
@@ -157,29 +107,58 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
     fireEvent.click(screen.getByRole('button', { name: 'Text align Justify' }));
     expect(screen.getByTestId('square-text-info').textContent).toContain('justify:200x227:24:First long line');
 
-    // Resize square-1 -> width & height resize while fontSize stays 24
+    // Resize square-1 larger -> width & height resize while fontSize stays 24; then resize smaller -> fontSize decreases to fit
     const seSquare = screen.getByTestId('resize-handle-se-square-1');
     fireEvent.pointerDown(seSquare, { clientX: 700, clientY: 327, button: 0 });
     fireEvent.pointerMove(canvas, { clientX: 800, clientY: 387 });
     fireEvent.pointerUp(canvas);
     expect(screen.getByTestId('square-text-info').textContent).toContain('justify:300x287:24:First long line');
+    fireEvent.pointerDown(seSquare, { clientX: 800, clientY: 387, button: 0 });
+    fireEvent.pointerMove(canvas, { clientX: 620, clientY: 200 });
+    fireEvent.pointerUp(canvas);
+    expect(screen.getByTestId('square-text-info').textContent).toContain('justify:120x100:10:First long line');
 
     // Double-click square-1, clear text inside, and blur -> clears the shape label
     fireEvent.doubleClick(squareNode);
     const clearedInput = screen.getByLabelText('Edit shape label') as HTMLTextAreaElement;
     fireEvent.change(clearedInput, { target: { value: '' } });
     fireEvent.blur(clearedInput);
-    expect(screen.getByTestId('square-text-info').textContent).toBe('justify:300x287:24:');
+    expect(screen.getByTestId('square-text-info').textContent).toBe('justify:120x100:10:');
 
-    // Select bubble-1 and resize it -> fokera-inside size remains 200x120
+    // Select bubble-1, rename its title, resize it, edit Fokera title + body, and draw an arrow between Fokeras inside bubble-1
     const bubbleNode = canvas.querySelector('[data-element-id="bubble-1"]')!;
+    fireEvent.doubleClick(bubbleNode);
+    const bubbleTitleInput = screen.getByLabelText('Edit bubble title');
+    fireEvent.change(bubbleTitleInput, { target: { value: 'Architecture Cluster' } });
+    fireEvent.blur(bubbleTitleInput);
+    expect(screen.getByTestId('bubble-label').textContent).toBe('Architecture Cluster');
     fireEvent.pointerDown(bubbleNode, { clientX: 40, clientY: 40, button: 0 });
     fireEvent.pointerUp(canvas);
-    const seBubble = screen.getByTestId('resize-handle-se-bubble-1');
-    fireEvent.pointerDown(seBubble, { clientX: 420, clientY: 320, button: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Stroke style Dashed' }));
+    expect(bubbleNode.querySelector('svg path:last-child')?.getAttribute('stroke-dasharray')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stroke style Solid' }));
+    expect(bubbleNode.querySelector('svg path:last-child')?.getAttribute('stroke-dasharray')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edges Round' }));
+    fireEvent.pointerDown(screen.getByTestId('resize-handle-se-bubble-1'), { clientX: 440, clientY: 360, button: 0 });
     fireEvent.pointerMove(canvas, { clientX: 520, clientY: 420 });
     fireEvent.pointerUp(canvas);
-    expect(screen.getByTestId('fokera-inside-size').textContent).toBe('200x120');
+    expect(screen.getByTestId('fokera-inside-size').textContent).toBe('160x110');
+    fireEvent.doubleClick(canvas.querySelector('[data-element-id="fokera-inside"]')!);
+    const cardTitleInput = screen.getByLabelText('Edit card title');
+    const cardBodyInput = screen.getByLabelText('Edit card body');
+    fireEvent.change(cardTitleInput, { target: { value: 'Updated Fokera Title' } });
+    fireEvent.blur(cardTitleInput, { relatedTarget: cardBodyInput });
+    fireEvent.change(cardBodyInput, { target: { value: 'Lower half body details' } });
+    fireEvent.blur(cardBodyInput);
+    expect(screen.getByTestId('fokera-inside-content').textContent).toBe('Updated Fokera Title|Lower half body details');
+    fireEvent.click(screen.getByRole('button', { name: 'Arrow / Red String Link' }));
+    fireEvent.pointerMove(canvas, { clientX: 205, clientY: 120 });
+    expect(screen.getByTestId('connect-side-right-fokera-inside')).toBeDefined();
+    fireEvent.pointerDown(bubbleNode, { clientX: 215, clientY: 120, button: 0 });
+    fireEvent.pointerMove(canvas, { clientX: 245, clientY: 120 });
+    expect(screen.getByTestId('connect-side-left-fokera-inside-2')).toBeDefined();
+    fireEvent.pointerUp(canvas);
+    expect(canvas.querySelectorAll('[data-arrow-id]')).toHaveLength(1);
   });
 
   it('should open Thoughts Board context menu on right-click for both elements and canvas background', () => {
@@ -261,9 +240,19 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
       expect(screen.queryByTestId('laser-trail')).toBeNull();
       expect(screen.queryByTestId('laser-dot')).toBeNull();
 
-      // Pressing Escape disables the active tool back to 'select'
+      // Pressing Escape disables the active tool back to 'select'; create a Line and drag its start/end handles to rotate & resize it
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(screen.getByTestId('active-tool').textContent).toBe('select');
+      fireEvent.click(screen.getByRole('button', { name: 'Line' }));
+      fireEvent.pointerDown(canvas, { clientX: 600, clientY: 40, button: 0 });
+      fireEvent.pointerMove(canvas, { clientX: 700, clientY: 40 });
+      fireEvent.pointerUp(canvas);
+      const lineEndHandle = canvas.querySelector('[data-testid^="line-end-handle-"]')!;
+      fireEvent.pointerDown(lineEndHandle, { clientX: 700, clientY: 40, button: 0 });
+      fireEvent.pointerMove(canvas, { clientX: 740, clientY: 90 });
+      fireEvent.pointerUp(canvas);
+      expect(lineEndHandle.getAttribute('cx')).toBe('740');
+      expect(lineEndHandle.getAttribute('cy')).toBe('90');
 
       // Select Arrow tool -> hovering bottom of square-1 shows connect-side-bottom-square-1, dragging to top of card-a connects them
       fireEvent.click(screen.getByRole('button', { name: 'Arrow / Red String Link' }));

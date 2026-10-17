@@ -232,6 +232,7 @@ export class BoardElementsService {
     const width = typeof data.width === 'number' ? data.width : 300;
     const height = typeof data.height === 'number' ? data.height : 200;
 
+    const nowIso = new Date().toISOString();
     if (existingFokera) {
       await this.prisma8.orm.public.Fokera.where({ id: existingFokera.id }).update({
         name,
@@ -240,6 +241,7 @@ export class BoardElementsService {
         positionY,
         width,
         height,
+        updatedAt: nowIso as never,
       });
       return;
     }
@@ -258,6 +260,8 @@ export class BoardElementsService {
       positionY,
       width,
       height,
+      createdAt: nowIso,
+      updatedAt: nowIso,
     });
   }
 }

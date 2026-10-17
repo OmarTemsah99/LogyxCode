@@ -39,7 +39,7 @@ export interface HandDrawnLayerProps {
   readonly eraserTrail?: readonly Point[] | null;
   readonly onSelectArrow: (e: React.PointerEvent<SVGElement>, element: CanvasElement) => void;
   readonly onStartCurveDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: ArrowElement, chordMidpoint: Point) => void;
-  readonly onStartEndpointDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: ArrowElement, endpoint: 'start' | 'end', fixedOppositePoint: Point) => void;
+  readonly onStartEndpointDrag: (e: React.PointerEvent<SVGCircleElement>, element: ArrowElement | LineElement, endpoint: 'start' | 'end', fixedOppositePoint: Point) => void;
   readonly onResetArrowCurve: (arrow: ArrowElement) => void;
 }
 
@@ -102,30 +102,18 @@ export function HandDrawnLayer({
         const d = sketchLinePath(p0, p1, line.seed, line.style.roughness);
         const isSelected = selectedIds.has(line.id);
         const stroke = resolveThemeStrokeColor(line.style.stroke, theme);
+        const handleEvents = isSelected && activeTool === 'select' ? 'all' : 'none';
         return (
           <g key={line.id} data-line-id={line.id}>
-            <path
-              d={d}
-              fill="none"
-              stroke="transparent"
-              strokeWidth={14}
-              style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                onSelectArrow(e, line);
-              }}
-            />
-            {isSelected && (
-              <path d={d} fill="none" stroke="rgba(16, 185, 129, 0.35)" strokeWidth={line.style.strokeWidth + 6} strokeLinecap="round" />
+            <path d={d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }} onPointerDown={(e) => { e.stopPropagation(); onSelectArrow(e, line); }} />
+            {isSelected && <path d={d} fill="none" stroke="rgba(16, 185, 129, 0.35)" strokeWidth={line.style.strokeWidth + 6} strokeLinecap="round" />}
+            <path d={d} fill="none" stroke={stroke} strokeWidth={line.style.strokeWidth} strokeLinecap="round" strokeDasharray={getStrokeDasharray(line.style.strokeStyle, line.style.strokeWidth)} />
+            {!readOnly && (
+              <>
+                <circle cx={p0.x} cy={p0.y} r={isSelected ? 7.5 : 5.5} data-testid={`line-start-handle-${line.id}`} fill={handleBg} stroke={stroke} strokeWidth={2} style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }} onPointerDown={(e) => onStartEndpointDrag(e, line, 'start', p1)}><title>Drag start point to rotate or resize line</title></circle>
+                <circle cx={p1.x} cy={p1.y} r={isSelected ? 7.5 : 5.5} data-testid={`line-end-handle-${line.id}`} fill={handleBg} stroke={stroke} strokeWidth={2} style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }} onPointerDown={(e) => onStartEndpointDrag(e, line, 'end', p0)}><title>Drag end point to rotate or resize line</title></circle>
+              </>
             )}
-            <path
-              d={d}
-              fill="none"
-              stroke={stroke}
-              strokeWidth={line.style.strokeWidth}
-              strokeLinecap="round"
-              strokeDasharray={getStrokeDasharray(line.style.strokeStyle, line.style.strokeWidth)}
-            />
           </g>
         );
       })}

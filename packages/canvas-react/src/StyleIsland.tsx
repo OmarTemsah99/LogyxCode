@@ -63,60 +63,53 @@ const EDGE_OPTIONS = [
 ] as const;
 
 function renderStrokeAndShapeControls(
-  currentWidth: number,
-  currentStrokeStyle: StrokeStyle,
-  currentRoundness: number,
-  isDark: boolean,
-  borderColor: string,
+  currentWidth: number, currentStrokeStyle: StrokeStyle, currentRoundness: number,
+  showStroke: boolean, showEdges: boolean, isDark: boolean, borderColor: string,
   onApplyPatch: (patch: Partial<ElementStyle>, label: string) => void,
 ): React.ReactElement {
   return (
     <>
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke width</div>
-        <div style={{ display: 'flex', gap: 5 }}>
-          {STROKE_WIDTH_OPTIONS.map((w) => (
-            <TooltipIconButton key={w.label} label={`Stroke width ${w.label}`} tooltip={w.tip} active={currentWidth === w.value} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ strokeWidth: w.value }, `Set stroke width ${w.label}`)}>
-              <svg width={20} height={10} viewBox="0 0 20 10" aria-hidden="true">
-                <line x1="3" y1="5" x2="17" y2="5" stroke="currentColor" strokeWidth={w.strokeW} strokeLinecap="round" />
-              </svg>
-            </TooltipIconButton>
-          ))}
+      {showStroke && (
+        <>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke width</div>
+            <div style={{ display: 'flex', gap: 5 }}>
+              {STROKE_WIDTH_OPTIONS.map((w) => (
+                <TooltipIconButton key={w.label} label={`Stroke width ${w.label}`} tooltip={w.tip} active={currentWidth === w.value} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ strokeWidth: w.value }, `Set stroke width ${w.label}`)}>
+                  <svg width={20} height={10} viewBox="0 0 20 10" aria-hidden="true"><line x1="3" y1="5" x2="17" y2="5" stroke="currentColor" strokeWidth={w.strokeW} strokeLinecap="round" /></svg>
+                </TooltipIconButton>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke style</div>
+            <div style={{ display: 'flex', gap: 5 }}>
+              {STROKE_STYLES.map((st) => (
+                <TooltipIconButton key={st.value} label={`Stroke style ${st.label}`} tooltip={st.label} active={currentStrokeStyle === st.value} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ strokeStyle: st.value }, `Set stroke style ${st.label}`)}>
+                  <svg width={22} height={10} viewBox="0 0 22 10" aria-hidden="true"><line x1="2" y1="5" x2="20" y2="5" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeDasharray={st.dash} /></svg>
+                </TooltipIconButton>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      {showEdges && (
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Edges</div>
+          <div style={{ display: 'flex', gap: 5, width: '66%' }}>
+            {EDGE_OPTIONS.map((ed) => {
+              const active = ed.rounded ? currentRoundness >= 14 : currentRoundness < 14;
+              return (
+                <TooltipIconButton key={ed.label} label={`Edges ${ed.label}`} tooltip={ed.label} active={active} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ roundness: ed.value }, `Set edges ${ed.label}`)}>
+                  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {ed.rounded ? <path d="M5 19V10a5 5 0 0 1 5-5h9" strokeDasharray="3 3" /> : <path d="M5 19V5h14" strokeDasharray="3 3" />}
+                  </svg>
+                </TooltipIconButton>
+              );
+            })}
+          </div>
         </div>
-      </div>
-
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke style</div>
-        <div style={{ display: 'flex', gap: 5 }}>
-          {STROKE_STYLES.map((st) => (
-            <TooltipIconButton key={st.value} label={`Stroke style ${st.label}`} tooltip={st.label} active={currentStrokeStyle === st.value} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ strokeStyle: st.value }, `Set stroke style ${st.label}`)}>
-              <svg width={22} height={10} viewBox="0 0 22 10" aria-hidden="true">
-                <line x1="2" y1="5" x2="20" y2="5" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeDasharray={st.dash} />
-              </svg>
-            </TooltipIconButton>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Edges</div>
-        <div style={{ display: 'flex', gap: 5, width: '66%' }}>
-          {EDGE_OPTIONS.map((ed) => {
-            const active = ed.rounded ? currentRoundness >= 14 : currentRoundness < 14;
-            return (
-              <TooltipIconButton key={ed.label} label={`Edges ${ed.label}`} tooltip={ed.label} active={active} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ roundness: ed.value }, `Set edges ${ed.label}`)}>
-                <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {ed.rounded ? (
-                    <path d="M5 19V10a5 5 0 0 1 5-5h9" strokeDasharray="3 3" />
-                  ) : (
-                    <path d="M5 19V5h14" strokeDasharray="3 3" />
-                  )}
-                </svg>
-              </TooltipIconButton>
-            );
-          })}
-        </div>
-      </div>
+      )}
     </>
   );
 }
@@ -132,7 +125,10 @@ export function StyleIsland({
   const currentFill = firstSelected?.style.fill ?? activeStyle.fill ?? 'transparent';
   const currentWidth = firstSelected?.style.strokeWidth ?? activeStyle.strokeWidth ?? 2;
   const currentStrokeStyle = firstSelected?.style.strokeStyle ?? activeStyle.strokeStyle ?? 'solid';
-  const currentRoundness = firstSelected?.style.roundness ?? activeStyle.roundness ?? 18;
+  const currentRoundness = firstSelected?.style.roundness ?? activeStyle.roundness ?? 0;
+  const showFill = selectedElements.length === 0 || selectedElements.some((el) => el.type === 'rect' || el.type === 'diamond' || el.type === 'ellipse' || el.type === 'card' || el.type === 'container');
+  const showStroke = selectedElements.length === 0 || selectedElements.some((el) => el.type !== 'text');
+  const showEdges = selectedElements.length === 0 || selectedElements.some((el) => el.type === 'rect' || el.type === 'card' || el.type === 'container');
   const currentFontSize = firstSelected?.style.fontSize ?? activeStyle.fontSize ?? 18;
   const currentTextAlign = firstSelected?.style.textAlign ?? activeStyle.textAlign ?? 'left';
   const currentOpacity = firstSelected?.style.opacity ?? activeStyle.opacity ?? 1;
@@ -190,7 +186,7 @@ export function StyleIsland({
         </div>
       </div>
 
-      <div>
+      {showFill && <div>
         <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Background</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
           <button type="button" aria-label="Fill Transparent" title="Fill: Transparent" onClick={() => applyStylePatch({ fill: 'transparent' }, 'Set fill transparent')} style={{ width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '5px', border: currentFill === 'transparent' ? '2px solid #6155f5' : '1px dashed #94a3b8', background: 'transparent', color: 'inherit', cursor: 'pointer' }}>
@@ -209,9 +205,9 @@ export function StyleIsland({
           <input type="color" aria-label="Fill color picker" value={normalizeHexForPicker(currentFill, '#10b981')} onChange={(e) => applyStylePatch({ fill: e.target.value }, 'Set custom fill color')} style={{ width: 26, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
           <input type="text" aria-label="Custom fill hex" value={currentFill} placeholder="#10b981" onChange={(e) => applyStylePatch({ fill: e.target.value }, 'Set custom fill hex')} style={{ flex: 1, fontSize: 12, fontFamily: 'monospace', padding: '3px 6px', borderRadius: '6px', border: `1px solid ${borderColor}`, background: inputBg, color: 'inherit' }} />
         </div>
-      </div>
+      </div>}
 
-      {renderStrokeAndShapeControls(currentWidth, currentStrokeStyle, currentRoundness, isDark, borderColor, applyStylePatch)}
+      {renderStrokeAndShapeControls(currentWidth, currentStrokeStyle, currentRoundness, showStroke, showEdges, isDark, borderColor, applyStylePatch)}
       <StyleTypographyAndLayout
         store={store}
         selectedElements={selectedElements}
