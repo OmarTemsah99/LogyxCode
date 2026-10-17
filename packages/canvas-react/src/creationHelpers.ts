@@ -1,6 +1,6 @@
 import {
-  bumpElementVersion, computeRelatedResizeElements, createArrowElement, createCardElement,
-  createContainerElement, createDrawElement, createLineElement,
+  applyLinearWorldPoints, bumpElementVersion, computeRelatedResizeElements, createArrowElement,
+  createCardElement, createContainerElement, createDrawElement, createLineElement,
   createShapeElement, createTextElement, doBoundsIntersect, findContainingContainer,
   getClosestElementSide, getElementBounds, getElementSidePoint, isPointInBounds,
   isShapeSupportingBoundText, snapPointToGrid,
@@ -22,8 +22,8 @@ export type ActiveSession =
   | { readonly mode: 'laser'; readonly points: readonly Point[] }
   | { readonly mode: 'move'; readonly lastWorld: Point; readonly targetIds: readonly string[]; readonly moved: boolean; readonly initialElements: ReadonlyMap<string, CanvasElement> }
   | { readonly mode: 'resize'; readonly handle: ResizeHandle; readonly elementId: string; readonly startWorld: Point; readonly initialElement: CanvasElement; readonly initialElements: ReadonlyMap<string, CanvasElement> }
-  | { readonly mode: 'curve'; readonly arrow: ArrowElement; readonly chordMidpoint: Point; readonly initialElements: ReadonlyMap<string, CanvasElement> }
-  | { readonly mode: 'arrow-endpoint'; readonly endpoint: 'start' | 'end'; readonly arrow: ArrowElement | LineElement; readonly fixedOppositePoint: Point; readonly initialElements: ReadonlyMap<string, CanvasElement>; readonly hoveredTargetId: string | null; readonly hoveredTargetSide: AnchorSide | null }
+  | { readonly mode: 'waypoint'; readonly element: ArrowElement | LineElement; readonly pointIndex: number; readonly baseWorldPoints: readonly Point[]; readonly initialElements: ReadonlyMap<string, CanvasElement> }
+  | { readonly mode: 'arrow-endpoint'; readonly endpoint: 'start' | 'end'; readonly arrow: ArrowElement | LineElement; readonly baseWorldPoints: readonly Point[]; readonly initialElements: ReadonlyMap<string, CanvasElement>; readonly hoveredTargetId: string | null; readonly hoveredTargetSide: AnchorSide | null }
   | { readonly mode: 'create'; readonly tool: ToolType; readonly startWorld: Point; readonly currentWorld: Point; readonly freehandPoints: readonly Point[]; readonly startTarget: CanvasElement | null; readonly startSide: AnchorSide | null; readonly hoveredTargetId: string | null; readonly hoveredTargetSide: AnchorSide | null; readonly defaultStyle?: Partial<ElementStyle> };
 
 export function computeLassoBounds(startWorld: Point, currentWorld: Point): Bounds {
@@ -147,22 +147,18 @@ function stepArrowEndpointMove(
   worldPt: Point, store: SceneStore, state: SceneStoreState, snapSize: number,
 ): ActiveSession {
   const freePt = snapSize > 0 ? snapPointToGrid(worldPt, snapSize) : worldPt;
+  const nextPts = [...session.baseWorldPoints];
   if (session.arrow.type === 'line') {
-    const startPt = session.endpoint === 'start' ? freePt : session.fixedOppositePoint;
-    const endPt = session.endpoint === 'end' ? freePt : session.fixedOppositePoint;
-    const dx = Math.round(endPt.x - startPt.x), dy = Math.round(endPt.y - startPt.y);
-    store.upsertElements([bumpElementVersion<LineElement>(session.arrow, { x: Math.round(startPt.x), y: Math.round(startPt.y), width: Math.max(1, Math.abs(dx)), height: Math.max(1, Math.abs(dy)), points: [{ x: 0, y: 0 }, { x: dx, y: dy }] })], { recordHistory: false });
+    nextPts[session.endpoint === 'start' ? 0 : nextPts.length - 1] = freePt;
+    store.upsertElements([applyLinearWorldPoints(session.arrow, nextPts)], { recordHistory: false });
     return session;
   }
   const hovered = findHitElementAtPoint(state.visibleElements, worldPt);
   const side = hovered ? getClosestElementSide(hovered, worldPt) : null;
   const snappedPt = hovered && side ? getElementSidePoint(hovered, side, 4) : freePt;
-  const startPt = session.endpoint === 'start' ? snappedPt : session.fixedOppositePoint;
-  const endPt = session.endpoint === 'end' ? snappedPt : session.fixedOppositePoint;
+  nextPts[session.endpoint === 'start' ? 0 : nextPts.length - 1] = snappedPt;
   const binding = hovered && side ? { elementId: hovered.id, focus: 0, gap: 4, side } : null;
-  const updated = bumpElementVersion<ArrowElement>(session.arrow, {
-    x: Math.round(startPt.x), y: Math.round(startPt.y),
-    points: [{ x: 0, y: 0 }, { x: Math.round(endPt.x - startPt.x), y: Math.round(endPt.y - startPt.y) }],
+  const updated = applyLinearWorldPoints(session.arrow, nextPts, {
     startBinding: session.endpoint === 'start' ? binding : session.arrow.startBinding,
     endBinding: session.endpoint === 'end' ? binding : session.arrow.endBinding,
   });
@@ -214,9 +210,10 @@ export function stepActiveSessionMove(
     store.upsertElements(computeRelatedResizeElements(session.initialElement, resized, session.initialElements), { recordHistory: false });
     return session;
   }
-  if (session.mode === 'curve') {
-    const offset: Point = { x: Math.round(worldPt.x - session.chordMidpoint.x), y: Math.round(worldPt.y - session.chordMidpoint.y) };
-    store.upsertElements([bumpElementVersion<ArrowElement>(session.arrow, { controlPoint: offset, routing: 'curved' })], { recordHistory: false });
+  if (session.mode === 'waypoint') {
+    const nextPts = [...session.baseWorldPoints];
+    nextPts[session.pointIndex] = worldPt;
+    store.upsertElements([applyLinearWorldPoints(session.element, nextPts)], { recordHistory: false });
     return session;
   }
   if (session.mode === 'arrow-endpoint') return stepArrowEndpointMove(session, rawWorldPt, store, state, snapSize);
@@ -283,11 +280,12 @@ export function finalizeActiveSessionUp(
     }
     return;
   }
-  if (session.mode === 'curve' || session.mode === 'arrow-endpoint') {
-    const latest = state.elements.get(session.arrow.id);
+  if (session.mode === 'waypoint' || session.mode === 'arrow-endpoint') {
+    const id = session.mode === 'waypoint' ? session.element.id : session.arrow.id;
+    const latest = state.elements.get(id);
     if (latest) {
       store.upsertElements([latest], {
-        recordHistory: true, beforeMap: session.initialElements, label: session.mode === 'curve' ? 'Bend arrow curve' : 'Reconnect arrow',
+        recordHistory: true, beforeMap: session.initialElements, label: session.mode === 'waypoint' ? 'Reshape bend point' : 'Reconnect arrow',
       });
     }
     return;

@@ -9,8 +9,10 @@ import {
   type ElementStyle,
   type SceneStore,
   type StrokeStyle,
+  type ToolType,
 } from '@logyx/canvas-core';
 import React from 'react';
+import { StyleLinearControls } from './StyleLinearControls.js';
 import { StyleTypographyAndLayout, TooltipIconButton } from './StyleTypographyAndLayout.js';
 
 export interface ColorOption {
@@ -34,6 +36,7 @@ export interface StyleIslandProps {
   readonly selectedElements: readonly CanvasElement[];
   readonly activeStyle: Partial<ElementStyle>;
   readonly onChangeActiveStyle: (patch: Partial<ElementStyle>) => void;
+  readonly activeTool?: ToolType;
   readonly theme?: CanvasTheme;
   readonly embedded?: boolean;
 }
@@ -115,7 +118,7 @@ function renderStrokeAndShapeControls(
 }
 
 export function StyleIsland({
-  store, selectedElements, activeStyle, onChangeActiveStyle, theme = 'dark', embedded = false,
+  store, selectedElements, activeStyle, onChangeActiveStyle, activeTool, theme = 'dark', embedded = false,
 }: StyleIslandProps): React.ReactElement {
   const isDark = theme === 'dark';
   const defaultThemeStroke = isDark ? DARK_THEME_STROKE : LIGHT_THEME_STROKE;
@@ -128,7 +131,8 @@ export function StyleIsland({
   const currentRoundness = firstSelected?.style.roundness ?? activeStyle.roundness ?? 0;
   const showFill = selectedElements.length === 0 || selectedElements.some((el) => el.type === 'rect' || el.type === 'diamond' || el.type === 'ellipse' || el.type === 'card' || el.type === 'container');
   const showStroke = selectedElements.length === 0 || selectedElements.some((el) => el.type !== 'text');
-  const showEdges = selectedElements.length === 0 || selectedElements.some((el) => el.type === 'rect' || el.type === 'card' || el.type === 'container');
+  const showEdges = selectedElements.some((el) => el.type === 'rect' || el.type === 'card' || el.type === 'container') || (selectedElements.length === 0 && (activeTool === 'rect' || activeTool === 'card' || activeTool === 'container'));
+  const showLinear = selectedElements.some((el) => el.type === 'arrow' || el.type === 'line') || activeTool === 'arrow' || activeTool === 'line';
   const currentFontSize = firstSelected?.style.fontSize ?? activeStyle.fontSize ?? 18;
   const currentTextAlign = firstSelected?.style.textAlign ?? activeStyle.textAlign ?? 'left';
   const currentOpacity = firstSelected?.style.opacity ?? activeStyle.opacity ?? 1;
@@ -148,7 +152,19 @@ export function StyleIsland({
       }
     }
     store.upsertElements(
-      targets.map((el) => bumpElementVersion(el, { style: { ...el.style, ...patch } })),
+      targets.map((el) => {
+        const nextStyle = { ...el.style, ...patch };
+        if (el.type === 'arrow' || el.type === 'line') {
+          return bumpElementVersion(el, {
+            style: nextStyle,
+            ...(patch.routing !== undefined ? { routing: patch.routing } : {}),
+            ...(patch.routing === 'straight' ? { controlPoint: null } : {}),
+            ...(patch.startArrowhead !== undefined ? { startArrowhead: patch.startArrowhead } : {}),
+            ...(patch.endArrowhead !== undefined ? { endArrowhead: patch.endArrowhead } : {}),
+          });
+        }
+        return bumpElementVersion(el, { style: nextStyle });
+      }),
       { label },
     );
   };
@@ -208,6 +224,15 @@ export function StyleIsland({
       </div>}
 
       {renderStrokeAndShapeControls(currentWidth, currentStrokeStyle, currentRoundness, showStroke, showEdges, isDark, borderColor, applyStylePatch)}
+      {showLinear && (
+        <StyleLinearControls
+          selectedElements={selectedElements}
+          activeStyle={activeStyle}
+          isDark={isDark}
+          borderColor={borderColor}
+          onApplyPatch={applyStylePatch}
+        />
+      )}
       <StyleTypographyAndLayout
         store={store}
         selectedElements={selectedElements}

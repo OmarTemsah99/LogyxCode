@@ -2,8 +2,8 @@ import {
   buildDuplicatedElements, buildPastedElements, bumpElementVersion, collectClipboardElements,
   computeAlignElementsOps, computeDistributeElementsOps, computeLayerOrderOps, createCardElement,
   createCenteredTextForShape, createContainerElement, createTextElement, HAND_DRAWN_FONT_FAMILY,
-  isShapeSupportingBoundText, type AlignMode, type CanvasElement, type CanvasTheme,
-  type DistributeMode, type LayerOrderAction, type Point, type SceneStore,
+  isShapeSupportingBoundText, zoomStoreToFit, type AlignMode, type CanvasElement, type CanvasTheme,
+  type DistributeMode, type LayerOrderAction, type Point, type SceneStore, type Size,
 } from '@logyx/canvas-core';
 import { Popover } from 'radix-ui';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -29,7 +29,17 @@ const ARROW_DELTAS: Readonly<Record<string, Point>> = {
   ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
 };
 
-export function useCanvasClipboardShortcuts(store: SceneStore, readOnly: boolean, onEscape?: () => void): CanvasClipboardApi {
+function resolveCurrentViewport(getViewport?: () => Size): Size {
+  if (getViewport) return getViewport();
+  if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
+    return { width: window.innerWidth, height: window.innerHeight };
+  }
+  return { width: 1280, height: 800 };
+}
+
+export function useCanvasClipboardShortcuts(
+  store: SceneStore, readOnly: boolean, onEscape?: () => void, getViewport?: () => Size,
+): CanvasClipboardApi {
   const [clipboard, setClipboard] = useState<readonly CanvasElement[]>([]);
   const [spacePressed, setSpacePressed] = useState(false);
   const clipboardRef = useRef<readonly CanvasElement[]>([]);
@@ -65,6 +75,16 @@ export function useCanvasClipboardShortcuts(store: SceneStore, readOnly: boolean
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       if (e.key === 'Escape') { store.setSelection([]); onEscape?.(); return; }
       if (e.code === 'Space' && !e.repeat) { setSpacePressed(true); return; }
+      if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Digit1' || e.key === '!')) {
+        e.preventDefault();
+        zoomStoreToFit(store, resolveCurrentViewport(getViewport), 'all');
+        return;
+      }
+      if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Digit2' || e.key === '@')) {
+        e.preventDefault();
+        zoomStoreToFit(store, resolveCurrentViewport(getViewport), 'selection');
+        return;
+      }
       const arrowDir = ARROW_DELTAS[e.key];
       if (!readOnly && arrowDir && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const { elements, selectedIds } = store.getState();
@@ -91,7 +111,7 @@ export function useCanvasClipboardShortcuts(store: SceneStore, readOnly: boolean
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     return () => { window.removeEventListener('keydown', handleKeyDown); window.removeEventListener('keyup', handleKeyUp); };
-  }, [readOnly, store, copySelection, pasteClipboard, duplicateSelection, onEscape]);
+  }, [readOnly, store, copySelection, pasteClipboard, duplicateSelection, onEscape, getViewport]);
 
   return { clipboard, spacePressed, copySelection, pasteClipboard, duplicateSelection };
 }
@@ -109,13 +129,14 @@ export interface CanvasContextMenuProps {
   readonly hasClipboard?: boolean;
   readonly onCopy?: () => void;
   readonly onPaste?: (targetWorldPoint?: Point) => void;
+  readonly getViewport?: () => Size;
   readonly extraActions?: readonly CanvasMenuActionItem[];
   readonly onClose: () => void;
 }
 
 export function CanvasContextMenu({
   x, y, worldPoint, targetElement, selectedElements, store, theme,
-  snapToGrid, onToggleSnapToGrid, hasClipboard = false, onCopy, onPaste, extraActions, onClose,
+  snapToGrid, onToggleSnapToGrid, hasClipboard = false, onCopy, onPaste, getViewport, extraActions, onClose,
 }: CanvasContextMenuProps): React.ReactElement {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const isDark = theme === 'dark';
@@ -195,6 +216,7 @@ export function CanvasContextMenu({
               {onCopy && renderMenuButton('Copy', () => runAndClose(onCopy), 'Ctrl+C')}
               {hasClipboard && onPaste && renderMenuButton('Paste', () => runAndClose(() => onPaste()), 'Ctrl+V')}
               {renderMenuButton('Duplicate', () => runAndClose(handleDuplicate), 'Ctrl+D')}
+              {renderMenuButton('Zoom to Selection', () => runAndClose(() => zoomStoreToFit(store, resolveCurrentViewport(getViewport), 'selection')), 'Shift+2')}
               {renderMenuButton('Bring to Front', () => runAndClose(() => handleLayer('front')))}
               {renderMenuButton('Send to Back', () => runAndClose(() => handleLayer('back')))}
               {selectedElements.length >= 2 && (
@@ -241,6 +263,7 @@ export function CanvasContextMenu({
               }))}
               <div style={{ height: 1, background: borderColor, margin: '3px 0' }} />
               {renderMenuButton('Select All', () => runAndClose(() => store.setSelection(store.getState().visibleElements.map((el) => el.id))), 'Ctrl+A')}
+              {renderMenuButton('Zoom to Fit All', () => runAndClose(() => zoomStoreToFit(store, resolveCurrentViewport(getViewport), 'all')), 'Shift+1')}
               {renderMenuButton('Reset Zoom (100%)', () => runAndClose(() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })))}
               {renderMenuButton(snapToGrid ? 'Disable Snap to Grid' : 'Enable Snap to Grid', () => runAndClose(onToggleSnapToGrid))}
               {extraActions && extraActions.length > 0 && (

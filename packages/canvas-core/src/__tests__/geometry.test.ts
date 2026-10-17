@@ -21,6 +21,7 @@ import {
   worldToScreen,
   zoomCameraAtPoint,
 } from '../geometry/math.js';
+import { computeZoomToFitCamera, zoomStoreToFit } from '../geometry/viewport.js';
 import {
   createArrowElement,
   createCardElement,
@@ -32,6 +33,13 @@ import {
   SCENE_SCHEMA_VERSION,
 } from '../model/types.js';
 import {
+  applyLinearWorldPoints,
+  buildElbowVertices,
+  removeLinearWaypoint,
+  resolveLinearGeometry,
+  sketchStyledArrowhead,
+} from '../render/arrowPaths.js';
+import {
   sketchArrowheadPath,
   sketchDiamondPath,
   sketchEllipsePath,
@@ -40,6 +48,7 @@ import {
   sketchQuadraticCurvePath,
   sketchRectPath,
 } from '../render/rough.js';
+import { SceneStore } from '../store/sceneStore.js';
 
 describe('geometry, model, and hand-drawn sketch helpers', () => {
   it('should perform basic point vector arithmetic and clamping', () => {
@@ -168,5 +177,54 @@ describe('geometry, model, and hand-drawn sketch helpers', () => {
     const text = createTextElement({ x: 10, y: 10, text: 'Hello' });
     const snapshot = migrateSceneSnapshot({ elements: [card, text] });
     expect(snapshot.schemaVersion).toBe(SCENE_SCHEMA_VERSION);
+  });
+
+  it('should resolve multi-point straight, curved, and elbow linear paths, arrowheads, and zoom to fit', () => {
+    expect(sketchStyledArrowhead('none', { x: 100, y: 0 }, { x: 0, y: 0 }, 11)).toBeNull();
+    expect(sketchStyledArrowhead('arrow', { x: 100, y: 0 }, { x: 0, y: 0 }, 11)?.strokePath.length).toBeGreaterThan(5);
+    expect(sketchStyledArrowhead('triangle', { x: 100, y: 0 }, { x: 0, y: 0 }, 11)?.fillPath).toContain('Z');
+    expect(sketchStyledArrowhead('dot', { x: 100, y: 0 }, { x: 0, y: 0 }, 11)?.fillPath).toContain('Z');
+    expect(sketchStyledArrowhead('diamond', { x: 100, y: 0 }, { x: 0, y: 0 }, 11)?.fillPath).toContain('Z');
+    expect(sketchStyledArrowhead('bar', { x: 100, y: 0 }, { x: 0, y: 0 }, 11)?.strokePath.length).toBeGreaterThan(5);
+
+    const elbow = buildElbowVertices([{ x: 0, y: 0 }, { x: 100, y: 40 }]);
+    expect(elbow).toHaveLength(4);
+
+    const multiArrow = createArrowElement({
+      id: 'multi-1',
+      x: 50,
+      y: 50,
+      points: [{ x: 0, y: 0 }, { x: 80, y: -30 }, { x: 160, y: 40 }, { x: 240, y: 0 }],
+      routing: 'curved',
+      startArrowhead: 'dot',
+      endArrowhead: 'triangle',
+    });
+    const map = new Map([[multiArrow.id, multiArrow]]);
+    const geom = resolveLinearGeometry(multiArrow, map)!;
+    expect(geom.waypointHandles).toHaveLength(2);
+    expect(geom.segmentMidpoints).toHaveLength(3);
+    expect(geom.startArrowhead?.fillPath).toBeDefined();
+    expect(geom.endArrowhead?.fillPath).toBeDefined();
+
+    const updated = applyLinearWorldPoints(multiArrow, [
+      { x: 50, y: 50 },
+      { x: 130, y: 10 },
+      { x: 290, y: 50 },
+    ]);
+    expect(updated.points).toHaveLength(3);
+    const afterRemove = removeLinearWaypoint(updated, [{ x: 50, y: 50 }, { x: 130, y: 10 }, { x: 290, y: 50 }], 1);
+    expect(afterRemove.points).toHaveLength(2);
+
+    const store = new SceneStore([
+      createCardElement({ id: 'c1', x: 100, y: 100, width: 200, height: 100 }),
+      createCardElement({ id: 'c2', x: 600, y: 400, width: 200, height: 100 }),
+    ]);
+    const fitAllCam = computeZoomToFitCamera(store.getState().visibleElements, { width: 1000, height: 800 });
+    expect(fitAllCam.zoom).toBeGreaterThan(0.5);
+    zoomStoreToFit(store, { width: 1000, height: 800 }, 'all');
+    expect(store.getState().camera).toEqual(fitAllCam);
+    store.setSelection(['c1']);
+    zoomStoreToFit(store, { width: 1000, height: 800 }, 'smart');
+    expect(store.getState().camera.zoom).toBe(1.5);
   });
 });

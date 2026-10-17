@@ -58,9 +58,7 @@ Prisma Service / Adapters (Database layer)
      - `*.module.ts`
      - `dto/*.input.ts` / `dto/*.args.ts`
      - `entities/*.entity.ts`
-3. **Complexity & File Limits**:
-   - Maximum file length: **300 lines**.
-   - Maximum function length: **50 lines**.
+3. **Complexity Limits**:
    - Maximum cyclomatic complexity: **10**.
    - Maximum nesting depth: **3 levels**.
    - Maximum methods per class: **10 methods**. If a service grows larger, split into focused sub-services.

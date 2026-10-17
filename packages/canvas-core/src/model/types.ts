@@ -31,6 +31,7 @@ export type ToolType =
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
 export type TextAlign = 'left' | 'center' | 'right' | 'justify';
 export type ArrowRouting = 'straight' | 'curved' | 'elbow';
+export type ArrowheadStyle = 'none' | 'arrow' | 'triangle' | 'dot' | 'diamond' | 'bar';
 
 export interface Point {
   readonly x: number;
@@ -66,6 +67,9 @@ export interface ElementStyle {
   readonly fontSize: number;
   readonly textAlign: TextAlign;
   readonly roundness: number;
+  readonly routing?: ArrowRouting;
+  readonly startArrowhead?: ArrowheadStyle;
+  readonly endArrowhead?: ArrowheadStyle;
 }
 
 export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
@@ -105,6 +109,9 @@ export interface ShapeElement extends BaseElement {
 export interface LineElement extends BaseElement {
   readonly type: 'line';
   readonly points: readonly Point[];
+  readonly routing?: ArrowRouting;
+  readonly startArrowhead?: ArrowheadStyle;
+  readonly endArrowhead?: ArrowheadStyle;
   readonly controlPoint?: Point | null;
 }
 
@@ -114,6 +121,8 @@ export interface ArrowElement extends BaseElement {
   readonly routing: ArrowRouting;
   readonly startBinding: ArrowBinding | null;
   readonly endBinding: ArrowBinding | null;
+  readonly startArrowhead?: ArrowheadStyle;
+  readonly endArrowhead?: ArrowheadStyle;
   readonly controlPoint?: Point | null;
   readonly label?: string;
 }

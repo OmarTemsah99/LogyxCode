@@ -1,13 +1,12 @@
 import {
   getStrokeDasharray,
-  resolveArrowEndpoints,
+  resolveLinearGeometry,
   resolveThemeStrokeColor,
   sketchArrowheadPath,
   sketchDiamondPath,
   sketchEllipsePath,
   sketchFreehandPath,
   sketchLinePath,
-  sketchQuadraticCurvePath,
   sketchRectPath,
   type ArrowElement,
   type Bounds,
@@ -16,6 +15,7 @@ import {
   type DrawElement,
   type LineElement,
   type Point,
+  type StyledArrowheadPaths,
   type ToolType,
 } from '@logyx/canvas-core';
 import React from 'react';
@@ -38,19 +38,53 @@ export interface HandDrawnLayerProps {
   readonly lassoBounds?: Bounds | null;
   readonly eraserTrail?: readonly Point[] | null;
   readonly onSelectArrow: (e: React.PointerEvent<SVGElement>, element: CanvasElement) => void;
-  readonly onStartCurveDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: ArrowElement, chordMidpoint: Point) => void;
-  readonly onStartEndpointDrag: (e: React.PointerEvent<SVGCircleElement>, element: ArrowElement | LineElement, endpoint: 'start' | 'end', fixedOppositePoint: Point) => void;
-  readonly onResetArrowCurve: (arrow: ArrowElement) => void;
+  readonly onStartWaypointDrag: (
+    e: React.PointerEvent<SVGCircleElement>,
+    element: ArrowElement | LineElement,
+    pointIndex: number,
+    baseWorldPoints: readonly Point[],
+  ) => void;
+  readonly onStartMidpointDrag: (
+    e: React.PointerEvent<SVGCircleElement>,
+    element: ArrowElement | LineElement,
+    segmentIndex: number,
+    baseWorldPoints: readonly Point[],
+  ) => void;
+  readonly onStartEndpointDrag: (
+    e: React.PointerEvent<SVGCircleElement>,
+    element: ArrowElement | LineElement,
+    endpoint: 'start' | 'end',
+    baseWorldPoints: readonly Point[],
+  ) => void;
+  readonly onRemoveWaypoint: (
+    element: ArrowElement | LineElement,
+    pointIndex: number,
+    baseWorldPoints: readonly Point[],
+  ) => void;
+}
+
+function renderArrowheadSvg(
+  head: StyledArrowheadPaths | null,
+  stroke: string,
+  strokeWidth: number,
+  testId: string,
+): React.ReactElement | null {
+  if (!head) return null;
+  return (
+    <g data-testid={testId}>
+      {head.fillPath && <path d={head.fillPath} fill={stroke} stroke="none" />}
+      <path d={head.strokePath} fill="none" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
 }
 
 export function HandDrawnLayer({
   elements, visibleElements, selectedIds, readOnly, activeTool = 'select', theme = 'dark',
   draftPreview, lassoBounds = null, eraserTrail = null,
-  onSelectArrow, onStartCurveDrag, onStartEndpointDrag, onResetArrowCurve,
+  onSelectArrow, onStartWaypointDrag, onStartMidpointDrag, onStartEndpointDrag, onRemoveWaypoint,
 }: HandDrawnLayerProps): React.ReactElement {
-  const arrows = visibleElements.filter((el): el is ArrowElement => el.type === 'arrow');
-  const lines = visibleElements.filter((el): el is LineElement => el.type === 'line');
   const draws = visibleElements.filter((el): el is DrawElement => el.type === 'draw');
+  const linears = visibleElements.filter((el): el is ArrowElement | LineElement => el.type === 'arrow' || el.type === 'line');
   const handleBg = theme === 'dark' ? '#0f172a' : '#ffffff';
   const canHitLinear = activeTool === 'select' || activeTool === 'eraser';
 
@@ -68,152 +102,105 @@ export function HandDrawnLayer({
         return (
           <g key={draw.id} data-draw-id={draw.id}>
             <path
-              d={d}
-              fill="none"
-              stroke="transparent"
-              strokeWidth={14}
+              d={d} fill="none" stroke="transparent" strokeWidth={14}
               style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                onSelectArrow(e, draw);
-              }}
+              onPointerDown={(e) => { e.stopPropagation(); onSelectArrow(e, draw); }}
             />
             {isSelected && (
               <path d={d} fill="none" stroke="rgba(16, 185, 129, 0.35)" strokeWidth={draw.style.strokeWidth + 6} strokeLinecap="round" strokeLinejoin="round" />
             )}
             <path
-              d={d}
-              fill="none"
-              stroke={stroke}
-              strokeWidth={draw.style.strokeWidth}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              d={d} fill="none" stroke={stroke} strokeWidth={draw.style.strokeWidth}
+              strokeLinecap="round" strokeLinejoin="round"
               strokeDasharray={getStrokeDasharray(draw.style.strokeStyle, draw.style.strokeWidth)}
             />
           </g>
         );
       })}
 
-      {lines.map((line) => {
-        const first = line.points[0] ?? { x: 0, y: 0 };
-        const last = line.points[line.points.length - 1] ?? { x: line.width, y: line.height };
-        const p0 = { x: line.x + first.x, y: line.y + first.y };
-        const p1 = { x: line.x + last.x, y: line.y + last.y };
-        const d = sketchLinePath(p0, p1, line.seed, line.style.roughness);
-        const isSelected = selectedIds.has(line.id);
-        const stroke = resolveThemeStrokeColor(line.style.stroke, theme);
-        const handleEvents = isSelected && activeTool === 'select' ? 'all' : 'none';
-        return (
-          <g key={line.id} data-line-id={line.id}>
-            <path d={d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }} onPointerDown={(e) => { e.stopPropagation(); onSelectArrow(e, line); }} />
-            {isSelected && <path d={d} fill="none" stroke="rgba(16, 185, 129, 0.35)" strokeWidth={line.style.strokeWidth + 6} strokeLinecap="round" />}
-            <path d={d} fill="none" stroke={stroke} strokeWidth={line.style.strokeWidth} strokeLinecap="round" strokeDasharray={getStrokeDasharray(line.style.strokeStyle, line.style.strokeWidth)} />
-            {!readOnly && (
-              <>
-                <circle cx={p0.x} cy={p0.y} r={isSelected ? 7.5 : 5.5} data-testid={`line-start-handle-${line.id}`} fill={handleBg} stroke={stroke} strokeWidth={2} style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }} onPointerDown={(e) => onStartEndpointDrag(e, line, 'start', p1)}><title>Drag start point to rotate or resize line</title></circle>
-                <circle cx={p1.x} cy={p1.y} r={isSelected ? 7.5 : 5.5} data-testid={`line-end-handle-${line.id}`} fill={handleBg} stroke={stroke} strokeWidth={2} style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }} onPointerDown={(e) => onStartEndpointDrag(e, line, 'end', p0)}><title>Drag end point to rotate or resize line</title></circle>
-              </>
-            )}
-          </g>
-        );
-      })}
-
-      {arrows.map((arrow) => {
-        const resolved = resolveArrowEndpoints(arrow, elements);
-        if (!resolved) return null;
-        const isSelected = selectedIds.has(arrow.id);
-        const stroke = resolveThemeStrokeColor(arrow.style.stroke, theme);
-        const curvePath = sketchQuadraticCurvePath(
-          resolved.startPoint,
-          resolved.bezierControlPoint,
-          resolved.endPoint,
-          arrow.seed,
-          arrow.style.roughness,
-        );
-        const headPath = sketchArrowheadPath(
-          resolved.endPoint,
-          resolved.bezierControlPoint,
-          arrow.seed,
-          arrow.style.roughness,
-        );
-        const chordMid: Point = {
-          x: (resolved.startPoint.x + resolved.endPoint.x) / 2,
-          y: (resolved.startPoint.y + resolved.endPoint.y) / 2,
-        };
+      {linears.map((el) => {
+        const geom = resolveLinearGeometry(el, elements);
+        if (!geom) return null;
+        const isSelected = selectedIds.has(el.id);
+        const stroke = resolveThemeStrokeColor(el.style.stroke, theme);
         const dashArray =
-          getStrokeDasharray(arrow.style.strokeStyle, arrow.style.strokeWidth) ??
-          (resolved.isStartProxied || resolved.isEndProxied ? '7 5' : undefined);
+          getStrokeDasharray(el.style.strokeStyle, el.style.strokeWidth) ??
+          (geom.isStartProxied || geom.isEndProxied ? '7 5' : undefined);
         const handleEvents = isSelected && activeTool === 'select' ? 'all' : 'none';
+        const startPt = geom.worldPoints[0]!;
+        const endPt = geom.worldPoints[geom.worldPoints.length - 1]!;
+        const isArrow = el.type === 'arrow';
+        const prefix = isArrow ? 'arrow' : 'line';
 
         return (
-          <g key={arrow.id} data-arrow-id={arrow.id}>
+          <g key={el.id} {...(isArrow ? { 'data-arrow-id': el.id } : { 'data-line-id': el.id })} data-routing={geom.routing}>
             <path
-              d={`M ${resolved.startPoint.x} ${resolved.startPoint.y} Q ${resolved.bezierControlPoint.x} ${resolved.bezierControlPoint.y} ${resolved.endPoint.x} ${resolved.endPoint.y}`}
-              fill="none"
-              stroke="transparent"
-              strokeWidth={20}
+              d={geom.hitPath} fill="none" stroke="transparent" strokeWidth={18}
               style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }}
-              onPointerDown={(e) => onSelectArrow(e, arrow)}
+              onPointerDown={(e) => { e.stopPropagation(); onSelectArrow(e, el); }}
             />
             {isSelected && (
-              <path d={curvePath} fill="none" stroke="rgba(16, 185, 129, 0.32)" strokeWidth={arrow.style.strokeWidth + 6} strokeLinecap="round" />
+              <path d={geom.strokePath} fill="none" stroke="rgba(16, 185, 129, 0.32)" strokeWidth={el.style.strokeWidth + 6} strokeLinecap="round" strokeLinejoin="round" />
             )}
             <path
-              d={curvePath}
-              fill="none"
-              stroke={stroke}
-              strokeWidth={arrow.style.strokeWidth}
-              strokeLinecap="round"
-              strokeDasharray={dashArray}
+              d={geom.strokePath} fill="none" stroke={stroke} strokeWidth={el.style.strokeWidth}
+              strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashArray}
             />
-            <path d={headPath} fill="none" stroke={stroke} strokeWidth={arrow.style.strokeWidth} strokeLinecap="round" />
+            {renderArrowheadSvg(geom.startArrowhead, stroke, el.style.strokeWidth, `${prefix}-start-arrowhead-${el.id}`)}
+            {renderArrowheadSvg(geom.endArrowhead, stroke, el.style.strokeWidth, `${prefix}-end-arrowhead-${el.id}`)}
 
             {!readOnly && (
               <>
                 <circle
-                  cx={resolved.startPoint.x}
-                  cy={resolved.startPoint.y}
-                  r={isSelected ? 7.5 : 5.5}
-                  data-testid={`arrow-start-handle-${arrow.id}`}
-                  fill={arrow.startBinding ? '#10b981' : handleBg}
-                  stroke={stroke}
-                  strokeWidth={2}
+                  cx={startPt.x} cy={startPt.y} r={isSelected ? 7.5 : 5.5}
+                  data-testid={`${prefix}-start-handle-${el.id}`}
+                  fill={isArrow && el.startBinding ? '#10b981' : handleBg}
+                  stroke={stroke} strokeWidth={2}
                   style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }}
-                  onPointerDown={(e) => onStartEndpointDrag(e, arrow, 'start', resolved.endPoint)}
+                  onPointerDown={(e) => onStartEndpointDrag(e, el, 'start', geom.worldPoints)}
                 >
-                  <title>Drag start point to move or connect to any side of a shape</title>
+                  <title>Drag start point to move or connect</title>
                 </circle>
 
-                <circle
-                  cx={resolved.curveMidpoint.x}
-                  cy={resolved.curveMidpoint.y}
-                  r={isSelected ? 7 : 5}
-                  data-testid={`arrow-curve-handle-${arrow.id}`}
-                  fill={stroke}
-                  stroke={handleBg}
-                  strokeWidth={2}
-                  style={{ pointerEvents: handleEvents, cursor: 'grab', opacity: isSelected ? 1 : 0 }}
-                  onPointerDown={(e) => onStartCurveDrag(e, arrow, chordMid)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    onResetArrowCurve(arrow);
-                  }}
-                >
-                  <title>Drag middle point to bend curve (double-click to straighten)</title>
-                </circle>
+                {geom.segmentMidpoints.map((mid) => (
+                  <circle
+                    key={`mid-${mid.segmentIndex}`}
+                    cx={mid.point.x} cy={mid.point.y} r={isSelected ? 5.5 : 4}
+                    data-testid={`${prefix}-midpoint-handle-${el.id}-${mid.segmentIndex}`}
+                    fill={handleBg} stroke={stroke} strokeWidth={1.75} strokeDasharray="2 2"
+                    style={{ pointerEvents: handleEvents, cursor: 'grab', opacity: isSelected ? 0.9 : 0 }}
+                    onPointerDown={(e) => onStartMidpointDrag(e, el, mid.segmentIndex, geom.worldPoints)}
+                  >
+                    <title>Drag segment midpoint to add a bend point</title>
+                  </circle>
+                ))}
+
+                {geom.waypointHandles.map((wp) => (
+                  <circle
+                    key={`wp-${wp.pointIndex}`}
+                    cx={wp.point.x} cy={wp.point.y} r={isSelected ? 7 : 5}
+                    data-testid={`${prefix}-waypoint-handle-${el.id}-${wp.pointIndex}`}
+                    fill={stroke} stroke={handleBg} strokeWidth={2}
+                    style={{ pointerEvents: handleEvents, cursor: 'grab', opacity: isSelected ? 1 : 0 }}
+                    onPointerDown={(e) => onStartWaypointDrag(e, el, wp.pointIndex, geom.worldPoints)}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveWaypoint(el, wp.pointIndex, geom.worldPoints);
+                    }}
+                  >
+                    <title>Drag to reshape bend point (double-click to remove)</title>
+                  </circle>
+                ))}
 
                 <circle
-                  cx={resolved.endPoint.x}
-                  cy={resolved.endPoint.y}
-                  r={isSelected ? 7.5 : 5.5}
-                  data-testid={`arrow-end-handle-${arrow.id}`}
-                  fill={arrow.endBinding ? '#10b981' : handleBg}
-                  stroke={stroke}
-                  strokeWidth={2}
+                  cx={endPt.x} cy={endPt.y} r={isSelected ? 7.5 : 5.5}
+                  data-testid={`${prefix}-end-handle-${el.id}`}
+                  fill={isArrow && el.endBinding ? '#10b981' : handleBg}
+                  stroke={stroke} strokeWidth={2}
                   style={{ pointerEvents: handleEvents, cursor: 'crosshair', opacity: isSelected ? 1 : 0 }}
-                  onPointerDown={(e) => onStartEndpointDrag(e, arrow, 'end', resolved.startPoint)}
+                  onPointerDown={(e) => onStartEndpointDrag(e, el, 'end', geom.worldPoints)}
                 >
-                  <title>Drag end point to move or connect to any side of a shape</title>
+                  <title>Drag end point to move or connect</title>
                 </circle>
               </>
             )}
@@ -236,16 +223,12 @@ function renderDraftPreview(draft: DraftCreationPreview, theme: CanvasTheme): Re
   const { tool, startWorld, currentWorld, freehandPoints } = draft;
   const stroke = theme === 'dark' ? '#f8fafc' : '#1e293b';
   if (tool === 'draw') {
-    return (
-      <path d={sketchFreehandPath(freehandPoints)} fill="none" stroke={stroke} strokeWidth={2.5} strokeLinecap="round" />
-    );
+    return <path d={sketchFreehandPath(freehandPoints)} fill="none" stroke={stroke} strokeWidth={2.5} strokeLinecap="round" />;
   }
   if (tool === 'arrow' || tool === 'line') {
     const lineD = sketchLinePath(startWorld, currentWorld, 99, 1.2);
     const headD = tool === 'arrow' ? sketchArrowheadPath(currentWorld, startWorld, 99, 1.2) : '';
-    return (
-      <path d={`${lineD} ${headD}`} fill="none" stroke={stroke} strokeWidth={2.2} strokeLinecap="round" />
-    );
+    return <path d={`${lineD} ${headD}`} fill="none" stroke={stroke} strokeWidth={2.2} strokeLinecap="round" />;
   }
   const x = Math.min(startWorld.x, currentWorld.x);
   const y = Math.min(startWorld.y, currentWorld.y);
@@ -266,4 +249,3 @@ function renderDraftPreview(draft: DraftCreationPreview, theme: CanvasTheme): Re
     </g>
   );
 }
-

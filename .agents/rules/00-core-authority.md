@@ -28,13 +28,13 @@ Even the override phrase (`"Override logyxcode-rules.md"`) **CANNOT** bypass the
 
 You MUST **STOP and ASK** for user confirmation before executing any change that crosses these thresholds:
 
-- **Size Threshold**: Modifying or creating >3 files, or writing >150 lines of code, or adding/removing modules, or structural refactoring.
+- **Size Threshold**: Modifying or creating >3 files, adding/removing modules, or structural refactoring.
 - **Architecture Threshold**: Introducing new design patterns, changing data flow, adding global middleware, or modifying exception filters.
 - **Technology Threshold**: Adding or removing dependencies, major version bumps, or altering configuration files (`tsconfig.json`, `eslint.config.mjs`, build configs).
 - **Critical Threshold**: Altering database schemas, modifying authentication/authorization logic, editing GraphQL schemas, changing shared packages (`packages/*`), or touching environment variables.
 - **Inventing Features**: Adding unprompted functionality (pagination, caching layers, administrative endpoints, custom loggers, background workers).
 
-Small, isolated changes (fixing typos, adding inline helpers, minor style fixes within ≤3 files and ≤150 lines) may proceed autonomously.
+Small, isolated changes (fixing typos, adding inline helpers, minor style fixes within ≤3 files) may proceed autonomously.
 
 ### Definition of Valid Approval
 

@@ -240,7 +240,7 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
       expect(screen.queryByTestId('laser-trail')).toBeNull();
       expect(screen.queryByTestId('laser-dot')).toBeNull();
 
-      // Pressing Escape disables the active tool back to 'select'; create a Line and drag its start/end handles to rotate & resize it
+      // Pressing Escape disables the active tool back to 'select'; create a Line and drag its start/end handles + midpoint handle
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(screen.getByTestId('active-tool').textContent).toBe('select');
       fireEvent.click(screen.getByRole('button', { name: 'Line' }));
@@ -253,6 +253,18 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
       fireEvent.pointerUp(canvas);
       expect(lineEndHandle.getAttribute('cx')).toBe('740');
       expect(lineEndHandle.getAttribute('cy')).toBe('90');
+      const lineMidHandle = canvas.querySelector('[data-testid^="line-midpoint-handle-"]')!;
+      fireEvent.pointerDown(lineMidHandle, { clientX: 670, clientY: 65, button: 0 });
+      fireEvent.pointerMove(canvas, { clientX: 680, clientY: 20 });
+      fireEvent.pointerUp(canvas);
+      const lineWpHandle = canvas.querySelector('[data-testid^="line-waypoint-handle-"]')!;
+      expect(lineWpHandle).not.toBeNull();
+      fireEvent.doubleClick(lineWpHandle);
+      expect(canvas.querySelector('[data-testid^="line-waypoint-handle-"]')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Arrow type Elbow' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Start arrowhead Dot' }));
+      fireEvent.click(screen.getByRole('button', { name: 'End arrowhead Triangle' }));
+      expect(canvas.querySelector('[data-line-id]')?.getAttribute('data-routing')).toBe('elbow');
 
       // Select Arrow tool -> hovering bottom of square-1 shows connect-side-bottom-square-1, dragging to top of card-a connects them
       fireEvent.click(screen.getByRole('button', { name: 'Arrow / Red String Link' }));
@@ -272,6 +284,8 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
       fireEvent.pointerMove(canvas, { clientX: 740, clientY: 345 });
       fireEvent.pointerUp(canvas);
       expect(canvas.querySelectorAll('[data-arrow-id]')).toHaveLength(2);
+      fireEvent.keyDown(window, { key: '!', code: 'Digit1', shiftKey: true });
+      fireEvent.keyDown(window, { key: '@', code: 'Digit2', shiftKey: true });
     } finally {
       jest.useRealTimers();
     }

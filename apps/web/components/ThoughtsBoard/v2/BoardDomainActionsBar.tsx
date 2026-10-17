@@ -13,9 +13,9 @@ import {
   ToggleBoardPublicDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
-import type { Camera, CanvasElement, CanvasTheme, SceneStore } from '@logyx/canvas-core';
+import { zoomStoreToFit, type Camera, type CanvasElement, type CanvasTheme, type SceneStore } from '@logyx/canvas-core';
 import type { CanvasMenuActionItem } from '@logyx/canvas-react';
-import { Import, Link2, Loader2 } from 'lucide-react';
+import { Import, Link2, Loader2, Maximize2 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmationDialog } from '../ConfirmationDialog';
@@ -277,6 +277,20 @@ export function BoardStatusPill(props: {
       <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.max(0.1, Number((camera.zoom - 0.1).toFixed(2))) })} className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100" aria-label="Zoom out">-</button>
       <button type="button" onClick={() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })} className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100" aria-label="Reset zoom">{Math.round(camera.zoom * 100)}%</button>
       <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.min(5, Number((camera.zoom + 0.1).toFixed(2))) })} className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100" aria-label="Zoom in">+</button>
+      <button
+        type="button"
+        onClick={(e) => {
+          const surface = e.currentTarget.parentElement?.parentElement;
+          const width = surface?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+          const height = surface?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800);
+          zoomStoreToFit(store, { width, height }, 'smart');
+        }}
+        className="flex cursor-pointer items-center px-2.5 py-1.5 opacity-80 hover:opacity-100"
+        aria-label="Zoom to fit"
+        title="Zoom to fit (Shift+1 all / Shift+2 selection)"
+      >
+        <Maximize2 className="h-3.5 w-3.5" />
+      </button>
       <span className="flex items-center px-2.5 py-1.5">Items: {visibleCount}</span>
       {!isReadOnly && <span className="flex items-center px-2.5 py-1.5">{syncState === 'syncing' ? 'Saving...' : syncState === 'error' ? 'Sync error' : 'Saved'}</span>}
     </div>

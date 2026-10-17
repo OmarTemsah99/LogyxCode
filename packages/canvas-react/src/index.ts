@@ -20,6 +20,10 @@ export {
   type StyleIslandProps,
 } from './StyleIsland.js';
 export {
+  StyleLinearControls,
+  type StyleLinearControlsProps,
+} from './StyleLinearControls.js';
+export {
   StyleTypographyAndLayout,
   type StyleTypographyAndLayoutProps,
 } from './StyleTypographyAndLayout.js';

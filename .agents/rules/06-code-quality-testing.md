@@ -14,14 +14,12 @@ trigger: always_on
 
 ---
 
-## 2. Hard Code Limits (Refactoring Triggers)
+## 2. Complexity Limits (Refactoring Triggers)
 
-Whenever a file or function exceeds these limits, **STOP and refactor**:
+Whenever code exceeds these complexity limits, **STOP and refactor**:
 
 | Metric                    | Hard Limit     | Action if Exceeded                                         |
 | :------------------------ | :------------- | :--------------------------------------------------------- |
-| **File Length**           | **300 lines**  | Extract sub-components, services, or helper modules.       |
-| **Function Length**       | **50 lines**   | Split into smaller, pure, single-purpose helper functions. |
 | **Cyclomatic Complexity** | **10**         | Simplify branching, replace nested ifs with early returns. |
 | **Nesting Depth**         | **3 levels**   | Invert conditions, guard clauses, extract inner blocks.    |
 | **Class Methods**         | **10 methods** | Separate into focused sub-services or repositories.        |

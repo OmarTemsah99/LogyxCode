@@ -1,15 +1,11 @@
 import {
-  bumpElementVersion, getClosestElementSide, HAND_DRAWN_FONT_FAMILY, isShapeSupportingBoundText,
-  screenToWorld, snapPointToGrid, zoomCameraAtPoint,
-  type AnchorSide, type ArrowElement, type CanvasElement, type CanvasTheme,
-  type ElementStyle, type Point, type SceneStore, type ToolType,
+  applyLinearWorldPoints, getClosestElementSide, HAND_DRAWN_FONT_FAMILY, isShapeSupportingBoundText,
+  removeLinearWaypoint, screenToWorld, snapPointToGrid, zoomCameraAtPoint,
+  type AnchorSide, type CanvasElement, type CanvasTheme,
+  type ElementStyle, type Point, type SceneStore, type Size, type ToolType,
 } from '@logyx/canvas-core';
 import React, { useCallback, useRef, useState } from 'react';
-import {
-  CanvasContextMenu,
-  useCanvasClipboardShortcuts,
-  type CanvasMenuActionItem,
-} from './CanvasContextMenu.js';
+import { CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
 import {
   computeLassoBounds, ERASER_CURSOR_STYLE, eraseElementsAtWorldPoint,
@@ -63,10 +59,14 @@ export function CanvasView({
   const [gridMode, setGridMode] = useState<GridMode>(defaultGridMode);
   const [snapToGrid, setSnapToGrid] = useState<boolean>(defaultSnapToGrid);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const getViewport = useCallback((): Size => ({
+    width: surfaceRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280),
+    height: surfaceRef.current?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800),
+  }), []);
   const handleEscape = useCallback((): void => {
     setContextMenu(null); setSession(null); setEditingId(null); setArrowHover(null); setTextHoverId(null); onToolChange?.('select');
   }, [onToolChange]);
-  const { clipboard, spacePressed, copySelection, pasteClipboard } = useCanvasClipboardShortcuts(store, readOnly, handleEscape);
+  const { clipboard, spacePressed, copySelection, pasteClipboard } = useCanvasClipboardShortcuts(store, readOnly, handleEscape, getViewport);
   const handleThemeChange = (nextTheme: CanvasTheme): void => { setInternalTheme(nextTheme); onThemeChange?.(nextTheme); };
   const snapSize = snapToGrid ? GRID_SNAP_SIZE : 0;
 
@@ -98,19 +98,15 @@ export function CanvasView({
     if (activeTool === 'laser') return;
     const worldPt = screenToWorld(screenPt, state.camera);
     if (activeTool === 'eraser' && !readOnly) {
-      eraseElementsAtWorldPoint(store, state.visibleElements, worldPt);
-      setSession({ mode: 'erase', points: [worldPt] });
-      return;
+      eraseElementsAtWorldPoint(store, state.visibleElements, worldPt); setSession({ mode: 'erase', points: [worldPt] }); return;
     }
     if ((activeTool === 'select' || activeTool === 'lasso') && !readOnly && e.button === 0) {
       const initialSelectedIds = e.shiftKey ? Array.from(state.selectedIds) : [];
       if (!e.shiftKey) store.setSelection([]);
-      setSession({ mode: 'lasso', startWorld: worldPt, currentWorld: worldPt, initialSelectedIds });
-      return;
+      setSession({ mode: 'lasso', startWorld: worldPt, currentWorld: worldPt, initialSelectedIds }); return;
     }
     if (activeTool !== 'select' && !readOnly) { startCreationSession(activeTool, worldPt); return; }
-    store.setSelection([]);
-    setSession({ mode: 'pan', startScreen: screenPt });
+    store.setSelection([]); setSession({ mode: 'pan', startScreen: screenPt });
   };
 
   const beginSelectOrMove = (e: React.PointerEvent, element: CanvasElement, screenPt: Point, rawWorldPt: Point): void => {
@@ -135,8 +131,7 @@ export function CanvasView({
     if (activeTool === 'laser') return;
     const worldPt = screenToWorld(screenPt, state.camera);
     if (!readOnly && activeTool === 'lasso') {
-      setSession({ mode: 'lasso', startWorld: worldPt, currentWorld: worldPt, initialSelectedIds: e.shiftKey ? Array.from(state.selectedIds) : [] });
-      return;
+      setSession({ mode: 'lasso', startWorld: worldPt, currentWorld: worldPt, initialSelectedIds: e.shiftKey ? Array.from(state.selectedIds) : [] }); return;
     }
     if (!readOnly && activeTool === 'eraser') { store.deleteElements([element.id]); setSession({ mode: 'erase', points: [worldPt] }); return; }
     if (!readOnly && (activeTool === 'arrow' || activeTool === 'text')) { startCreationSession(activeTool, worldPt, element); return; }
@@ -147,13 +142,11 @@ export function CanvasView({
   const handleStartResize = (e: React.PointerEvent<HTMLButtonElement>, element: CanvasElement, handle: ResizeHandle): void => {
     e.stopPropagation();
     const rawPt = screenToWorld(getLocalScreenPoint(e), state.camera);
-    const startWorld = snapSize > 0 ? snapPointToGrid(rawPt, snapSize) : rawPt;
-    setSession({ mode: 'resize', handle, elementId: element.id, startWorld, initialElement: element, initialElements: state.elements });
+    setSession({ mode: 'resize', handle, elementId: element.id, startWorld: snapSize > 0 ? snapPointToGrid(rawPt, snapSize) : rawPt, initialElement: element, initialElements: state.elements });
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
-    const screenPt = getLocalScreenPoint(e);
-    const worldPt = screenToWorld(screenPt, state.camera);
+    const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
     if (!session) {
       if (activeTool === 'arrow' && !readOnly) {
         const hit = findHitElementAtPoint(state.visibleElements, worldPt);
@@ -180,8 +173,7 @@ export function CanvasView({
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
       const clampedDelta = Math.max(-35, Math.min(35, e.deltaY));
-      const zoomSensitivity = e.deltaMode === 1 ? 0.012 : 0.0028;
-      const nextZoom = Math.max(0.1, Math.min(5, state.camera.zoom * Math.exp(-clampedDelta * zoomSensitivity)));
+      const nextZoom = Math.max(0.1, Math.min(5, state.camera.zoom * Math.exp(-clampedDelta * (e.deltaMode === 1 ? 0.012 : 0.0028))));
       store.setCamera(zoomCameraAtPoint(state.camera, nextZoom, getLocalScreenPoint(e)));
       return;
     }
@@ -191,8 +183,7 @@ export function CanvasView({
   const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>): void => {
     if (readOnly) return;
     e.preventDefault();
-    const screenPt = getLocalScreenPoint(e);
-    const worldPt = screenToWorld(screenPt, state.camera);
+    const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
     const hit = findHitElementAtPoint(state.visibleElements, worldPt);
     if (hit && !state.selectedIds.has(hit.id)) store.setSelection([hit.id]);
     setContextMenu({ x: screenPt.x, y: screenPt.y, worldPoint: worldPt, targetId: hit?.id ?? null });
@@ -234,7 +225,7 @@ export function CanvasView({
           snapToGrid={snapToGrid} onToggleSnapToGrid={() => setSnapToGrid((prev) => !prev)} autoExpand={showStyleIsland}
         >
           <StyleIsland
-            store={store} selectedElements={selectedElements} activeStyle={activeStyle}
+            store={store} selectedElements={selectedElements} activeStyle={activeStyle} activeTool={activeTool}
             onChangeActiveStyle={(patch) => setActiveStyle((prev) => ({ ...prev, ...patch }))} theme={activeTheme} embedded
           />
         </CanvasSettingsBar>
@@ -246,7 +237,7 @@ export function CanvasView({
           targetElement={contextMenu.targetId ? (state.elements.get(contextMenu.targetId) ?? null) : null}
           selectedElements={selectedElements} store={store} theme={activeTheme} snapToGrid={snapToGrid}
           onToggleSnapToGrid={() => setSnapToGrid((prev) => !prev)} hasClipboard={clipboard.length > 0}
-          onCopy={copySelection} onPaste={pasteClipboard} extraActions={contextMenuActions}
+          onCopy={copySelection} onPaste={pasteClipboard} getViewport={getViewport} extraActions={contextMenuActions}
           onClose={() => setContextMenu(null)}
         />
       )}
@@ -273,25 +264,36 @@ export function CanvasView({
           readOnly={readOnly} activeTool={activeTool} theme={activeTheme} draftPreview={draftPreview} lassoBounds={lassoBounds} eraserTrail={eraserTrail}
           onSelectArrow={(e, el) => {
             e.stopPropagation();
-            const screenPt = getLocalScreenPoint(e); const worldPt = screenToWorld(screenPt, state.camera);
+            const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
             if (!readOnly && activeTool === 'eraser') { store.deleteElements([el.id]); setSession({ mode: 'erase', points: [worldPt] }); return; }
             if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
             beginSelectOrMove(e, el, screenPt, worldPt);
           }}
-          onStartCurveDrag={(e, arrow, chordMidpoint) => {
+          onStartWaypointDrag={(e, element, pointIndex, baseWorldPoints) => {
             e.stopPropagation();
             if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
-            store.setSelection([arrow.id]); setSession({ mode: 'curve', arrow, chordMidpoint, initialElements: state.elements });
+            store.setSelection([element.id]); setSession({ mode: 'waypoint', element, pointIndex, baseWorldPoints, initialElements: state.elements });
           }}
-          onStartEndpointDrag={(e, arrow, endpoint, fixedOppositePoint) => {
+          onStartMidpointDrag={(e, element, segmentIndex, baseWorldPoints) => {
+            e.stopPropagation();
+            const worldPt = screenToWorld(getLocalScreenPoint(e), state.camera);
+            if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
+            const initialElements = state.elements;
+            const nextPts = [...baseWorldPoints.slice(0, segmentIndex + 1), worldPt, ...baseWorldPoints.slice(segmentIndex + 1)];
+            const updated = applyLinearWorldPoints(element, nextPts);
+            store.upsertElements([updated], { recordHistory: false }); store.setSelection([element.id]);
+            setSession({ mode: 'waypoint', element: updated, pointIndex: segmentIndex + 1, baseWorldPoints: nextPts, initialElements });
+          }}
+          onStartEndpointDrag={(e, arrow, endpoint, baseWorldPoints) => {
             e.stopPropagation();
             if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
-            store.setSelection([arrow.id]); setSession({ mode: 'arrow-endpoint', endpoint, arrow, fixedOppositePoint, initialElements: state.elements, hoveredTargetId: null, hoveredTargetSide: null });
+            store.setSelection([arrow.id]); setSession({ mode: 'arrow-endpoint', endpoint, arrow, baseWorldPoints, initialElements: state.elements, hoveredTargetId: null, hoveredTargetSide: null });
           }}
-          onResetArrowCurve={(arrow) => store.upsertElements([bumpElementVersion<ArrowElement>(arrow, { controlPoint: null })], { label: 'Reset arrow curve' })}
+          onRemoveWaypoint={(element, pointIndex, baseWorldPoints) => {
+            store.upsertElements([removeLinearWaypoint(element, baseWorldPoints, pointIndex)], { label: 'Remove bend point' });
+          }}
         />
       </div>
     </div>
   );
 }
-

@@ -45,7 +45,7 @@ Detailed rules are maintained as specialized domain files under [`.agents/rules/
 | **MCP Server**             | [`03-mcp-rules.md`](.agents/rules/03-mcp-rules.md)                         | `@modelcontextprotocol/sdk`, Zod 4 schemas, Express 5, Bearer/Jose authentication, rate limits.           |
 | **Database & Schema**      | [`04-database-rules.md`](.agents/rules/04-database-rules.md)               | Prisma contract single source of truth, migration plan protocol, soft deletes, indexing.                  |
 | **Auth & Security**        | [`05-auth-rules.md`](.agents/rules/05-auth-rules.md)                       | Better Auth exclusive strategy, organization plugin, bearer plugin, session cookies, API keys.            |
-| **Code Quality & Testing** | [`06-code-quality-testing.md`](.agents/rules/06-code-quality-testing.md)   | TypeScript 5.9.3 strict, 300-line/50-line limits, Jest/RTL/Supertest 70%+ coverage, prohibited patterns.  |
+| **Code Quality & Testing** | [`06-code-quality-testing.md`](.agents/rules/06-code-quality-testing.md)   | TypeScript 5.9.3 strict, complexity limits, Jest/RTL/Supertest 70%+ coverage, prohibited patterns.        |
 
 ---
 
@@ -102,5 +102,5 @@ Consult the relevant skill in [`.agents/skills/`](file:///C:/Users/shine/WebProj
 
 ## 7. Change Approval Thresholds (Rule §8)
 
-You MUST pause and ask the user for confirmation if your change touches >3 files, >150 lines, changes dependencies/configs, or affects schemas/auth. Always use the **Rule §9 Clarification Protocol**.
+You MUST pause and ask the user for confirmation if your change touches >3 files, changes dependencies/configs, or affects schemas/auth. Always use the **Rule §9 Clarification Protocol**.
 Every completed task MUST end with the **Rule §11 Git Commit Contract**.

@@ -217,22 +217,18 @@ export function resolveArrowEndpoints(
   const baseMid = midpointBetween(startCenter, endCenter);
   const customControlOffset = arrow.controlPoint ?? { x: 0, y: 0 };
   const aimPoint = addPoints(baseMid, customControlOffset);
+  const firstWp = arrow.points.length > 2 ? { x: arrow.x + arrow.points[1]!.x, y: arrow.y + arrow.points[1]!.y } : null;
+  const lastWp = arrow.points.length > 2 ? { x: arrow.x + arrow.points[arrow.points.length - 2]!.x, y: arrow.y + arrow.points[arrow.points.length - 2]!.y } : null;
 
   const startPoint = startTarget
     ? !isStartProxied && arrow.startBinding?.side
       ? getElementSidePoint(startTarget, arrow.startBinding.side, arrow.startBinding.gap)
-      : getShapeBorderIntersection(
-          startTarget,
-          arrow.controlPoint ? aimPoint : endCenter,
-        )
+      : getShapeBorderIntersection(startTarget, firstWp ?? (arrow.controlPoint ? aimPoint : endCenter))
     : rawStartPoint;
   const endPoint = endTarget
     ? !isEndProxied && arrow.endBinding?.side
       ? getElementSidePoint(endTarget, arrow.endBinding.side, arrow.endBinding.gap)
-      : getShapeBorderIntersection(
-          endTarget,
-          arrow.controlPoint ? aimPoint : startCenter,
-        )
+      : getShapeBorderIntersection(endTarget, lastWp ?? (arrow.controlPoint ? aimPoint : startCenter))
     : rawEndPoint;
 
   const chordMid = midpointBetween(startPoint, endPoint);

@@ -1,6 +1,7 @@
 import {
   type ArrowBinding,
   type ArrowElement,
+  type ArrowheadStyle,
   type ArrowRouting,
   type BaseElement,
   COMPACT_CONTAINER_SIZE,
@@ -120,6 +121,8 @@ export function createArrowElement(
     readonly routing?: ArrowRouting;
     readonly startBinding?: ArrowBinding | null;
     readonly endBinding?: ArrowBinding | null;
+    readonly startArrowhead?: ArrowheadStyle;
+    readonly endArrowhead?: ArrowheadStyle;
     readonly controlPoint?: Point | null;
     readonly label?: string;
   },
@@ -128,9 +131,11 @@ export function createArrowElement(
     ...buildBase('arrow', { ...init, style: { ...RED_STRING_STYLE, ...init.style } }, 100, 100),
     type: 'arrow',
     points: init.points,
-    routing: init.routing ?? 'curved',
+    routing: init.routing ?? init.style?.routing ?? 'curved',
     startBinding: init.startBinding ?? null,
     endBinding: init.endBinding ?? null,
+    startArrowhead: init.startArrowhead ?? init.style?.startArrowhead ?? 'none',
+    endArrowhead: init.endArrowhead ?? init.style?.endArrowhead ?? 'arrow',
     controlPoint: init.controlPoint ?? null,
     label: init.label,
   };
@@ -139,6 +144,9 @@ export function createArrowElement(
 export function createLineElement(
   init: CreateElementInit & {
     readonly points: readonly Point[];
+    readonly routing?: ArrowRouting;
+    readonly startArrowhead?: ArrowheadStyle;
+    readonly endArrowhead?: ArrowheadStyle;
     readonly controlPoint?: Point | null;
   },
 ): LineElement {
@@ -146,6 +154,9 @@ export function createLineElement(
     ...buildBase('line', init, 100, 100),
     type: 'line',
     points: init.points,
+    routing: init.routing ?? init.style?.routing ?? 'straight',
+    startArrowhead: init.startArrowhead ?? init.style?.startArrowhead ?? 'none',
+    endArrowhead: init.endArrowhead ?? init.style?.endArrowhead ?? 'none',
     controlPoint: init.controlPoint ?? null,
   };
 }
