@@ -1,6 +1,6 @@
 import { projectVisibleElements } from '../hierarchy/hierarchy.js';
 import { HistoryStack, type ElementOp } from '../history/history.js';
-import type { Camera, CanvasElement, Point } from '../model/types.js';
+import { generateNonce, type Camera, type CanvasElement, type Point } from '../model/types.js';
 import { reconcileElements, type ReconcileResult } from '../sync/reconcile.js';
 import {
   computeContainerAdoptionOps,
@@ -204,18 +204,37 @@ export class SceneStore {
 
     const orderedOps =
       direction === 'undo' ? [...batch.ops].reverse() : batch.ops;
+    const now = Date.now();
     for (const op of orderedOps) {
-      if (direction === 'undo') {
-        if (op.before === null) {
-          this.elements.delete(op.elementId);
-        } else {
-          this.elements.set(op.elementId, op.before);
+      const current = this.elements.get(op.elementId);
+      const target = direction === 'undo' ? op.before : op.after;
+      if (target === null) {
+        if (current) {
+          this.elements.set(op.elementId, {
+            ...current,
+            isDeleted: true,
+            version: current.version + 1,
+            versionNonce: generateNonce(),
+            updatedAt: now,
+          });
         }
+        this.selectedIds.delete(op.elementId);
       } else {
-        this.elements.set(op.elementId, op.after);
+        const nextVersion = Math.max(current?.version ?? 0, target.version) + 1;
+        const nextEl: CanvasElement = {
+          ...target,
+          version: nextVersion,
+          versionNonce: generateNonce(),
+          updatedAt: now,
+        };
+        this.elements.set(op.elementId, nextEl);
+        if (nextEl.isDeleted) {
+          this.selectedIds.delete(op.elementId);
+        }
       }
     }
     this.emit();
     return true;
   }
 }
+

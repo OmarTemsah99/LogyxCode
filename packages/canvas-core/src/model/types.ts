@@ -14,6 +14,7 @@ export type ElementType =
 
 export type ToolType =
   | 'select'
+  | 'lasso'
   | 'hand'
   | 'rect'
   | 'diamond'
@@ -24,10 +25,11 @@ export type ToolType =
   | 'text'
   | 'card'
   | 'container'
-  | 'eraser';
+  | 'eraser'
+  | 'laser';
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
-export type TextAlign = 'left' | 'center' | 'right';
+export type TextAlign = 'left' | 'center' | 'right' | 'justify';
 export type ArrowRouting = 'straight' | 'curved' | 'elbow';
 
 export interface Point {
@@ -181,7 +183,7 @@ export const DEFAULT_ELEMENT_STYLE: ElementStyle = {
   fontFamily: HAND_DRAWN_FONT_FAMILY,
   fontSize: 18,
   textAlign: 'left',
-  roundness: 12,
+  roundness: 0,
 };
 
 export const RED_STRING_STYLE: ElementStyle = {

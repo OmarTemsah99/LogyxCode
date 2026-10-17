@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment } from 'react';
-import { SidebarIcon, Search } from 'lucide-react';
+import { SidebarIcon, Search, X } from 'lucide-react';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -18,7 +18,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Kbd } from '@/components/ui/kbd';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@apollo/client/react';
 import {
   GetMyProjectsDocument,
@@ -31,8 +31,18 @@ import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
 import { NotificationsDropdown } from '@/components/notifications-dropdown';
 
+const VIEW_LABEL_MAP: Record<string, string> = {
+  graph: 'Knowledge Graph',
+  thoughts: 'Team Thoughts',
+  'personal-thoughts': 'Personal Thoughts',
+  'shared-thoughts': 'Shared Board',
+  kanban: 'Kanban Board',
+  trash: 'Trash Bin',
+};
+
 export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
+  const router = useRouter();
   const searchParams = useSearchParams();
 
   const currentProjectId = searchParams.get('projectId');
@@ -40,7 +50,16 @@ export function SiteHeader() {
   const currentFolderId = searchParams.get('folderId');
   const urlDocumentId = searchParams.get('documentId');
   const splitDocumentId = searchParams.get('splitDocumentId');
+  const currentView = searchParams.get('view');
+  const activeViewLabel = currentView ? VIEW_LABEL_MAP[currentView] : undefined;
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
+
+  const handleCloseView = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('view');
+    params.delete('token');
+    router.push(`?${params.toString()}`);
+  };
 
   let currentDocumentId = urlDocumentId;
   if (
@@ -133,13 +152,45 @@ export function SiteHeader() {
                 return (
                   <Fragment key={seg.key}>
                     <BreadcrumbItem>
-                      <BreadcrumbPage>{seg.label}</BreadcrumbPage>
+                      {activeViewLabel ? (
+                        <button
+                          type="button"
+                          onClick={handleCloseView}
+                          className="text-muted-foreground hover:text-foreground font-normal transition-colors cursor-pointer"
+                        >
+                          {seg.label}
+                        </button>
+                      ) : (
+                        <BreadcrumbPage>{seg.label}</BreadcrumbPage>
+                      )}
                     </BreadcrumbItem>
-                    {!isLast && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+                    {(!isLast || activeViewLabel) && (
+                      <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                    )}
                   </Fragment>
                 );
               })}
-              {segments.length === 0 && (
+              {activeViewLabel && (
+                <BreadcrumbItem>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={handleCloseView}
+                        aria-label={`Close ${activeViewLabel} and return to document`}
+                        className="text-foreground hover:text-muted-foreground inline-flex items-center gap-1.5 font-normal transition-colors cursor-pointer"
+                      >
+                        <span>{activeViewLabel}</span>
+                        <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground hover:text-foreground transition-colors" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">
+                      Return to document view
+                    </TooltipContent>
+                  </Tooltip>
+                </BreadcrumbItem>
+              )}
+              {segments.length === 0 && !activeViewLabel && (
                 <BreadcrumbItem>
                   <BreadcrumbPage className="text-muted-foreground">
                     Select a project

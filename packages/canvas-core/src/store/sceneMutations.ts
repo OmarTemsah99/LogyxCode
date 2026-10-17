@@ -49,7 +49,12 @@ export function computeMoveOps(
     const el = elements.get(id);
     if (!el || el.isDeleted || el.locked) continue;
     moveSet.add(id);
-    if (el.type === 'container') {
+    if (
+      el.type === 'container' ||
+      el.type === 'rect' ||
+      el.type === 'ellipse' ||
+      el.type === 'diamond'
+    ) {
       for (const childId of getSubtreeIds(elements, id)) {
         moveSet.add(childId);
       }
@@ -125,6 +130,17 @@ export function computeContainerAdoptionOps(
     const el = elements.get(id);
     if (!el || el.isDeleted || el.locked) continue;
     if (el.type === 'arrow' || el.type === 'line' || el.type === 'draw') continue;
+    const currentParent = el.parentId ? elements.get(el.parentId) : null;
+    if (
+      el.type === 'text' &&
+      currentParent &&
+      !currentParent.isDeleted &&
+      (currentParent.type === 'rect' ||
+        currentParent.type === 'ellipse' ||
+        currentParent.type === 'diamond')
+    ) {
+      continue;
+    }
     const containing = findContainingContainer(elements, el);
     const op = computeReparentOp(elements, id, containing?.id ?? null);
     if (op) ops.push(op);
@@ -158,7 +174,12 @@ export function computeDeleteOps(
     const el = elements.get(id);
     if (!el || el.isDeleted) continue;
     deleteSet.add(id);
-    if (el.type === 'container') {
+    if (
+      el.type === 'container' ||
+      el.type === 'rect' ||
+      el.type === 'ellipse' ||
+      el.type === 'diamond'
+    ) {
       for (const childId of getSubtreeIds(elements, id)) {
         deleteSet.add(childId);
       }

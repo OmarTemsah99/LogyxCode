@@ -14,7 +14,6 @@ import {
   Film,
   FileIcon,
   UploadCloud,
-  X,
   Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -368,7 +367,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
                       ) : (
                         <FileIcon className="h-4 w-4 text-gray-500" />
                       ))}
-                    <span className="truncate max-w-[200px] sm:max-w-md">
+                    <span className="truncate max-w-50 sm:max-w-md">
                       {item.name || item.filename}
                     </span>
                   </div>
@@ -454,20 +453,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
 
   return (
     <div className="flex-1 space-y-6 p-8 pt-6 max-w-7xl mx-auto overflow-y-auto w-full h-full relative">
-      {onClose && (
-        <div className="absolute top-6 right-6 z-20">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 w-9 p-0 rounded-full border border-border bg-background/80 backdrop-blur-md hover:bg-accent text-muted-foreground hover:text-foreground shadow-xl transition-all"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </Button>
-        </div>
-      )}
-
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pr-12">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="space-y-1">
           <h2 className="text-3xl font-bold tracking-tight">Trash Bin</h2>
           <p className="text-muted-foreground">
@@ -530,7 +516,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
             Documents
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-[20px] px-1 hover:bg-transparent"
+              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
             >
               {docs.length}
             </Badge>
@@ -543,7 +529,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
             Folders
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-[20px] px-1 hover:bg-transparent"
+              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
             >
               {folders.length}
             </Badge>
@@ -556,7 +542,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
             Projects
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-[20px] px-1 hover:bg-transparent"
+              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
             >
               {projects.length}
             </Badge>
@@ -569,7 +555,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
             Uploads
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-[20px] px-1 hover:bg-transparent"
+              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
             >
               {uploadsItems.length}
             </Badge>

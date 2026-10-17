@@ -134,8 +134,19 @@ describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
     store.deleteElements(['b-del']);
     expect(store.getState().visibleElements).toHaveLength(0);
     expect(store.getState().selectedIds.size).toBe(0);
+    const deletedSnapshot = store.getState().elements.get('b-del')!;
+    expect(deletedSnapshot.isDeleted).toBe(true);
+    expect(deletedSnapshot.version).toBe(2);
 
     store.stepHistory('undo');
+    expect(store.getState().visibleElements).toHaveLength(2);
+    const restoredBubble = store.getState().elements.get('b-del')!;
+    expect(restoredBubble.isDeleted).toBe(false);
+    expect(restoredBubble.version).toBeGreaterThan(deletedSnapshot.version);
+
+    // If the server responds with the older deleted state (version 2), reconciliation must reject it
+    const reconcileRes = store.applyRemoteElements([deletedSnapshot]);
+    expect(reconcileRes.accepted).toHaveLength(0);
     expect(store.getState().visibleElements).toHaveLength(2);
   });
 

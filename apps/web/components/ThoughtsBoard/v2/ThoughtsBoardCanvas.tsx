@@ -104,6 +104,11 @@ export function ThoughtsBoardCanvas({
     return () => setActiveDocumentId(null);
   }, [boardData?.id, setActiveDocumentId]);
 
+  const initialElements = useMemo(
+    () => (elementsData?.boardElements ?? []).map(boardElementRowToCanvasElement),
+    [elementsData?.boardElements],
+  );
+
   if ((personalLoading || teamLoading || elementsLoading) && !elementsData) {
     return <ThoughtsSkeleton />;
   }
@@ -124,7 +129,7 @@ export function ThoughtsBoardCanvas({
   return (
     <ThoughtsBoardCanvasSurface
       boardData={boardData}
-      initialElements={(elementsData?.boardElements ?? []).map(boardElementRowToCanvasElement)}
+      initialElements={initialElements}
       isReadOnly={isReadOnly}
       shareToken={shareToken}
     />
@@ -173,9 +178,14 @@ function ThoughtsBoardCanvasSurface({
 
   useEffect(() => {
     for (const el of initialElements) {
-      syncedMapRef.current.set(el.id, versionSignature(el));
+      if (!syncedMapRef.current.has(el.id)) {
+        syncedMapRef.current.set(el.id, versionSignature(el));
+      }
     }
-    store.applyRemoteElements(initialElements);
+    const res = store.applyRemoteElements(initialElements);
+    for (const accepted of res.accepted) {
+      syncedMapRef.current.set(accepted.id, versionSignature(accepted));
+    }
   }, [initialElements, store]);
 
   const flushDirtyOps = useCallback(async (): Promise<void> => {
@@ -271,19 +281,16 @@ function ThoughtsBoardCanvasSurface({
           color: theme === 'dark' ? '#cbd5e1' : '#334155',
           borderColor: theme === 'dark' ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)',
         }}
-        className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-xl border px-3 py-1.5 font-mono text-xs shadow-lg backdrop-blur-md"
+        className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-slate-500/25 rounded-md border font-mono text-xs shadow-sm backdrop-blur-md"
       >
-        <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.max(0.1, Number((camera.zoom - 0.1).toFixed(2))) })} className="px-1.5 opacity-80 hover:opacity-100" aria-label="Zoom out">-</button>
-        <button type="button" onClick={() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })} className="px-1 opacity-80 hover:opacity-100" aria-label="Reset zoom">{Math.round(camera.zoom * 100)}%</button>
-        <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.min(5, Number((camera.zoom + 0.1).toFixed(2))) })} className="px-1.5 opacity-80 hover:opacity-100" aria-label="Zoom in">+</button>
-        <span className="opacity-30">|</span>
-        <span>Items: {visibleElements.length}</span>
+        <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.max(0.1, Number((camera.zoom - 0.1).toFixed(2))) })} className="px-2.5 py-1.5 opacity-80 transition-opacity hover:opacity-100 cursor-pointer" aria-label="Zoom out">-</button>
+        <button type="button" onClick={() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })} className="px-2.5 py-1.5 opacity-80 transition-opacity hover:opacity-100 cursor-pointer" aria-label="Reset zoom">{Math.round(camera.zoom * 100)}%</button>
+        <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.min(5, Number((camera.zoom + 0.1).toFixed(2))) })} className="px-2.5 py-1.5 opacity-80 transition-opacity hover:opacity-100 cursor-pointer" aria-label="Zoom in">+</button>
+        <span className="flex items-center px-2.5 py-1.5">Items: {visibleElements.length}</span>
         {!isReadOnly && (
           <>
-            <span className="opacity-30">|</span>
-            <span>{syncState === 'syncing' ? 'Saving...' : syncState === 'error' ? 'Sync error' : 'Saved'}</span>
-            <span className="opacity-30">|</span>
-            <button type="button" onClick={() => void handleShareToggle()} className="px-1.5 font-semibold opacity-85 hover:opacity-100" aria-label="Toggle public share link">{boardData.isPublic ? 'Shared' : 'Share'}</button>
+            <span className="flex items-center px-2.5 py-1.5">{syncState === 'syncing' ? 'Saving...' : syncState === 'error' ? 'Sync error' : 'Saved'}</span>
+            <button type="button" onClick={() => void handleShareToggle()} className="px-2.5 py-1.5 font-semibold opacity-85 transition-opacity hover:opacity-100 cursor-pointer" aria-label="Toggle public share link">{boardData.isPublic ? 'Shared' : 'Share'}</button>
           </>
         )}
       </div>

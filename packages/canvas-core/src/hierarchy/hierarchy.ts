@@ -51,7 +51,14 @@ export function canSetParent(
   if (elementId === candidateParentId) return false;
 
   const parent = elements.get(candidateParentId);
-  if (!parent || parent.isDeleted || parent.type !== 'container') {
+  if (!parent || parent.isDeleted) {
+    return false;
+  }
+  const child = elements.get(elementId);
+  const isShapeParentForText =
+    child?.type === 'text' &&
+    (parent.type === 'rect' || parent.type === 'ellipse' || parent.type === 'diamond');
+  if (parent.type !== 'container' && !isShapeParentForText) {
     return false;
   }
 

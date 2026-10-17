@@ -7,4 +7,5 @@ export * from './render/rough.js';
 export * from './sync/reconcile.js';
 export * from './adapters/interfaces.js';
 export * from './store/sceneMutations.js';
+export * from './store/layoutMutations.js';
 export * from './store/sceneStore.js';

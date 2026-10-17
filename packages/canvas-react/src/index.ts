@@ -19,5 +19,13 @@ export {
   type ColorOption,
   type StyleIslandProps,
 } from './StyleIsland.js';
+export {
+  StyleTypographyAndLayout,
+  type StyleTypographyAndLayoutProps,
+} from './StyleTypographyAndLayout.js';
+export {
+  CanvasContextMenu,
+  type CanvasContextMenuProps,
+} from './CanvasContextMenu.js';
 export { type ConnectionSide, type ResizeHandle } from './HandDrawnNode.js';
 export * from './useSceneStore.js';

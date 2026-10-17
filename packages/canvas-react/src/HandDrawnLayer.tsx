@@ -10,6 +10,7 @@ import {
   sketchQuadraticCurvePath,
   sketchRectPath,
   type ArrowElement,
+  type Bounds,
   type CanvasElement,
   type CanvasTheme,
   type DrawElement,
@@ -33,32 +34,19 @@ export interface HandDrawnLayerProps {
   readonly readOnly: boolean;
   readonly theme?: CanvasTheme;
   readonly draftPreview: DraftCreationPreview | null;
+  readonly lassoBounds?: Bounds | null;
+  readonly eraserTrail?: readonly Point[] | null;
+  readonly laserTrail?: readonly Point[] | null;
   readonly onSelectArrow: (e: React.PointerEvent<SVGElement>, element: CanvasElement) => void;
-  readonly onStartCurveDrag: (
-    e: React.PointerEvent<SVGCircleElement>,
-    arrow: ArrowElement,
-    chordMidpoint: Point,
-  ) => void;
-  readonly onStartEndpointDrag: (
-    e: React.PointerEvent<SVGCircleElement>,
-    arrow: ArrowElement,
-    endpoint: 'start' | 'end',
-    fixedOppositePoint: Point,
-  ) => void;
+  readonly onStartCurveDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: ArrowElement, chordMidpoint: Point) => void;
+  readonly onStartEndpointDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: ArrowElement, endpoint: 'start' | 'end', fixedOppositePoint: Point) => void;
   readonly onResetArrowCurve: (arrow: ArrowElement) => void;
 }
 
 export function HandDrawnLayer({
-  elements,
-  visibleElements,
-  selectedIds,
-  readOnly,
-  theme = 'dark',
-  draftPreview,
-  onSelectArrow,
-  onStartCurveDrag,
-  onStartEndpointDrag,
-  onResetArrowCurve,
+  elements, visibleElements, selectedIds, readOnly, theme = 'dark',
+  draftPreview, lassoBounds = null, eraserTrail = null, laserTrail = null,
+  onSelectArrow, onStartCurveDrag, onStartEndpointDrag, onResetArrowCurve,
 }: HandDrawnLayerProps): React.ReactElement {
   const arrows = visibleElements.filter((el): el is ArrowElement => el.type === 'arrow');
   const lines = visibleElements.filter((el): el is LineElement => el.type === 'line');
@@ -244,6 +232,20 @@ export function HandDrawnLayer({
       })}
 
       {draftPreview && renderDraftPreview(draftPreview, theme)}
+      {lassoBounds && lassoBounds.width > 1 && lassoBounds.height > 1 && (
+        <rect data-testid="selection-lasso" x={lassoBounds.x} y={lassoBounds.y} width={lassoBounds.width} height={lassoBounds.height} fill="rgba(16, 185, 129, 0.12)" stroke="#10b981" strokeWidth={1.5} strokeDasharray="5 4" />
+      )}
+      {eraserTrail && eraserTrail.length > 0 && (
+        <path data-testid="eraser-trail" d={sketchFreehandPath(eraserTrail)} fill="none" stroke="#ef4444" strokeWidth={8} strokeLinecap="round" strokeOpacity={0.38} />
+      )}
+      {laserTrail && laserTrail.length > 0 && (
+        <g style={{ filter: 'drop-shadow(0 0 6px #ff2e4c)' }}>
+          {laserTrail.length > 1 && (
+            <path data-testid="laser-trail" d={sketchFreehandPath(laserTrail)} fill="none" stroke="#ff2e4c" strokeWidth={4} strokeLinecap="round" strokeOpacity={0.85} />
+          )}
+          <circle data-testid="laser-dot" cx={laserTrail[laserTrail.length - 1]!.x} cy={laserTrail[laserTrail.length - 1]!.y} r={5} fill="#ff2e4c" stroke="#ffffff" strokeWidth={1.5} />
+        </g>
+      )}
     </svg>
   );
 }

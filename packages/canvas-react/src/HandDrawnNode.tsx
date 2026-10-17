@@ -29,6 +29,7 @@ export interface HandDrawnNodeProps {
   readonly zIndex?: number;
   readonly theme?: CanvasTheme;
   readonly readOnly: boolean;
+  readonly cursor?: string;
   readonly onPointerDown: (e: React.PointerEvent<HTMLDivElement>, element: CanvasElement) => void;
   readonly onStartQuickLink: (
     e: React.PointerEvent<HTMLButtonElement>,
@@ -134,16 +135,18 @@ function renderCardContent(
   onDone: () => void,
   onSave: (title: string, body?: string) => void,
 ): React.ReactElement {
+  const baseFont = element.style.fontSize || 18;
+  const align = element.style.textAlign || 'left';
   if (!editing) {
     return (
-      <>
-        <div style={{ fontWeight: 700, fontSize: '19px', marginBottom: '4px', borderBottom: '1px dashed rgba(148, 163, 184, 0.35)', paddingBottom: '3px' }}>
+      <div style={{ textAlign: align }}>
+        <div style={{ fontWeight: 700, fontSize: `${Math.round(baseFont * 1.05)}px`, marginBottom: '4px', borderBottom: '1px dashed rgba(148, 163, 184, 0.35)', paddingBottom: '3px' }}>
           {element.title}
         </div>
-        <div style={{ fontSize: '16px', opacity: 0.88, whiteSpace: 'pre-wrap' }}>
+        <div style={{ fontSize: `${Math.max(12, baseFont - 2)}px`, opacity: 0.88, whiteSpace: 'pre-wrap' }}>
           {element.text || 'Double-click to write Fokera note...'}
         </div>
-      </>
+      </div>
     );
   }
   return (
@@ -155,13 +158,13 @@ function renderCardContent(
           onSave(e.target.value, element.text);
           onDone();
         }}
-        style={{ fontWeight: 700, fontSize: '18px', background: 'transparent', border: '1px dashed #10b981', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY }}
+        style={{ fontWeight: 700, fontSize: `${baseFont}px`, textAlign: align, background: 'transparent', border: '1px dashed #10b981', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY }}
       />
       <textarea
         defaultValue={element.text}
         rows={3}
         onChange={(e) => onSave(element.title, e.target.value)}
-        style={{ fontSize: '15px', background: 'transparent', border: '1px dashed rgba(16, 185, 129, 0.5)', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY }}
+        style={{ fontSize: `${Math.max(12, baseFont - 2)}px`, textAlign: align, background: 'transparent', border: '1px dashed rgba(16, 185, 129, 0.5)', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY }}
       />
     </div>
   );
@@ -172,15 +175,16 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
   const [editing, setEditing] = useState(false);
 
   const sketch = useMemo(() => {
-    const r = element.style.roughness;
+    const r = 1.4;
     if (element.type === 'diamond') return sketchDiamondPath(element.width, element.height, element.seed, r);
     if (element.type === 'ellipse') return sketchEllipsePath(element.width, element.height, element.seed, r);
-    return sketchRectPath(element.width, element.height, element.seed, r);
-  }, [element.type, element.width, element.height, element.seed, element.style.roughness]);
+    const roundness = element.type === 'rect' && (element.style.roundness ?? 0) >= 14 ? element.style.roundness : 0;
+    return sketchRectPath(element.width, element.height, element.seed, r, roundness);
+  }, [element.type, element.width, element.height, element.seed, element.style.roundness]);
 
   const deckPath = useMemo(() => {
     if (element.type !== 'container' || !element.collapsed) return '';
-    return sketchCollapsedDeckPath(element.width, element.height, element.seed, element.style.roughness);
+    return sketchCollapsedDeckPath(element.width, element.height, element.seed, 1.4);
   }, [element]);
 
   if (element.type === 'arrow' || element.type === 'line' || element.type === 'draw') return null;
@@ -212,8 +216,8 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
       }}
       style={{
         position: 'absolute', left: element.x, top: element.y, width: element.width, height: element.height, zIndex,
-        padding: nodePadding, pointerEvents: 'auto', cursor: readOnly ? 'default' : 'grab',
-        boxSizing: 'border-box', fontFamily: HAND_DRAWN_FONT_FAMILY,
+        padding: nodePadding, pointerEvents: 'auto', cursor: readOnly ? 'default' : (props.cursor ?? 'grab'),
+        boxSizing: 'border-box', fontFamily: HAND_DRAWN_FONT_FAMILY, opacity: element.style.opacity ?? 1,
         outline: isLinkTarget ? '2px dashed #22c55e' : isSelected ? '1.5px dashed rgba(16, 185, 129, 0.85)' : undefined, outlineOffset: '5px',
       }}
     >
@@ -234,32 +238,38 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
         {element.type === 'container' && renderContainerHeader(element, store, readOnly, strokeColor)}
         {element.type === 'card' && renderCardContent(element, editing, () => setEditing(false), saveText)}
         {(element.type === 'rect' || element.type === 'ellipse' || element.type === 'diamond') && (
-          <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontSize: '18px', fontWeight: 600 }}>
+          <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: element.style.textAlign || 'center', fontSize: `${element.style.fontSize || 18}px`, fontWeight: 600 }}>
             {editing ? (
               <input
                 autoFocus
                 defaultValue={element.label ?? ''}
                 onPointerDown={(e) => e.stopPropagation()}
                 onBlur={(e) => { saveText(e.target.value); setEditing(false); }}
-                style={{ width: '85%', textAlign: 'center', background: 'transparent', border: '1px dashed #10b981', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY, fontSize: '18px' }}
+                style={{ width: '85%', textAlign: element.style.textAlign || 'center', background: 'transparent', border: '1px dashed #10b981', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY, fontSize: `${element.style.fontSize || 18}px` }}
               />
             ) : (
-              <span>{element.label}</span>
+              <span style={{ width: '100%' }}>{element.label}</span>
             )}
           </div>
         )}
         {element.type === 'text' && (
-          <div style={{ fontSize: `${element.style.fontSize}px`, fontWeight: 600, color: strokeColor }}>
+          <div
+            style={{
+              height: '100%', display: 'flex', alignItems: element.parentId ? 'center' : 'flex-start',
+              justifyContent: element.style.textAlign === 'center' ? 'center' : element.style.textAlign === 'right' ? 'flex-end' : 'flex-start',
+              textAlign: element.style.textAlign, fontSize: `${element.style.fontSize}px`, fontWeight: 600, color: strokeColor,
+            }}
+          >
             {editing ? (
               <input
                 autoFocus
                 defaultValue={element.text}
                 onPointerDown={(e) => e.stopPropagation()}
                 onBlur={(e) => { saveText(e.target.value); setEditing(false); }}
-                style={{ background: 'transparent', border: '1px dashed #10b981', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY, fontSize: `${element.style.fontSize}px` }}
+                style={{ width: '100%', textAlign: element.style.textAlign, background: 'transparent', border: '1px dashed #10b981', color: 'inherit', fontFamily: HAND_DRAWN_FONT_FAMILY, fontSize: `${element.style.fontSize}px` }}
               />
             ) : (
-              element.text
+              <span style={{ width: '100%' }}>{element.text}</span>
             )}
           </div>
         )}

@@ -4,7 +4,6 @@ import BacklinksPanel from '@/components/GraphView/backlinks-panel';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
 import { FilePreview } from '@/components/file-preview';
 import DocumentsEditor from '@/components/mdEditor/documentsEditor';
-import { Button } from '@/components/ui/button';
 import {
   ResizableHandle,
   ResizablePanel,
@@ -21,7 +20,6 @@ import {
 } from '@/src/gql/graphql';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useQuery } from '@apollo/client/react';
-import { Brain, Network, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -242,27 +240,6 @@ const DocumentsEditorLayoutInner = ({
   if (view === 'graph') {
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
-        {/* Floating Controls */}
-        <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
-          <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl">
-            <h2 className="text-sm font-semibold text-foreground tracking-tight flex items-center gap-2">
-              <Network size={16} className="text-primary" />
-              Project Knowledge Graph
-            </h2>
-          </div>
-        </div>
-
-        <div className="absolute top-6 right-6 z-10">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 w-9 p-0 rounded-full border border-border bg-background/80 backdrop-blur-md hover:bg-accent text-muted-foreground hover:text-foreground shadow-xl transition-all"
-            onClick={handleCloseView}
-          >
-            <X size={18} />
-          </Button>
-        </div>
-
         <div className="flex-1 min-h-0 relative cursor-crosshair">
           <DocumentGraphView
             projectId={projectId}
@@ -303,35 +280,10 @@ const DocumentsEditorLayoutInner = ({
     view === 'shared-thoughts'
   ) {
     const isPersonal = view === 'personal-thoughts';
-    const isShared = view === 'shared-thoughts';
     const shareToken = currentParams.get('token') || undefined;
 
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden animate-in fade-in duration-500">
-        <div className="absolute top-6 left-6 flex items-center gap-3 z-10">
-          <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl flex items-center gap-2">
-            <Brain size={16} className="text-primary" />
-            <h2 className="text-sm font-semibold text-foreground tracking-tight">
-              {isPersonal
-                ? 'Personal Thoughts'
-                : isShared
-                  ? 'Shared Board'
-                  : 'Team Thoughts'}
-            </h2>
-          </div>
-        </div>
-
-        <div className="absolute top-6 right-6 z-10">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 w-9 p-0 rounded-full border border-border bg-background/80 backdrop-blur-md hover:bg-accent text-muted-foreground hover:text-foreground shadow-xl transition-all"
-            onClick={handleCloseView}
-          >
-            <X size={18} />
-          </Button>
-        </div>
-
         <div className="flex-1 min-h-0 relative">
           <ThoughtsBoard
             projectId={isPersonal ? undefined : projectId || undefined}

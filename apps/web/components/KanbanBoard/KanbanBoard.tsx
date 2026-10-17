@@ -38,9 +38,11 @@ import {
   GetKanbanTicketsQuery,
   GetKanbanColumnsQuery,
   MoveKanbanTicketMutation,
+  CreateKanbanTicketMutationVariables,
+  MoveKanbanTicketMutationVariables,
+  UpdateKanbanTicketMutationVariables,
 } from '@/src/gql/graphql';
 import {
-  Kanban,
   Users,
   X,
   Check,
@@ -108,7 +110,6 @@ interface DialogState {
 
 export const KanbanBoard = ({
   projectId,
-  onClose,
 }: {
   projectId: string;
   onClose?: () => void;
@@ -176,7 +177,7 @@ export const KanbanBoard = ({
         });
       }
     },
-    optimisticResponse: (vars) => ({
+    optimisticResponse: (vars: CreateKanbanTicketMutationVariables) => ({
       __typename: 'Mutation' as const,
       createKanbanTicket: {
         __typename: 'KanbanTicket' as const,
@@ -209,7 +210,7 @@ export const KanbanBoard = ({
 
   const [moveTicket] = useMutation(MoveKanbanTicketDocument, {
     onCompleted: () => toast.success('Ticket moved'),
-    optimisticResponse: (vars) => {
+    optimisticResponse: (vars: MoveKanbanTicketMutationVariables) => {
       const ticket = localTickets.find((t) => t.id === vars.input.id);
       if (!ticket) {
         throw new Error('Ticket not found for optimistic response');
@@ -251,7 +252,7 @@ export const KanbanBoard = ({
 
   const [updateTicket] = useMutation(UpdateKanbanTicketDocument, {
     onCompleted: () => toast.success('Ticket updated'),
-    optimisticResponse: (vars) => {
+    optimisticResponse: (vars: UpdateKanbanTicketMutationVariables) => {
       const ticket = localTickets.find((t) => t.id === vars.input.id);
       if (!ticket) {
         throw new Error('Ticket not found for optimistic response');
@@ -847,19 +848,12 @@ export const KanbanBoard = ({
 
       {/* Floating Controls */}
       <div className="absolute top-6 left-6 flex items-center gap-3 z-20">
-        <div className="glass-card px-4 py-2 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl">
-          <h2 className="text-sm font-semibold text-foreground tracking-tight flex items-center gap-2">
-            <Kanban size={16} className="text-primary" />
-            Project Kanban Board
-          </h2>
-        </div>
-
         <Popover>
           <PopoverTrigger asChild>
             <Button
               variant="outline"
               size="sm"
-              className="h-10 rounded-full border border-border bg-background/80 backdrop-blur-md shadow-xl gap-2"
+              className="h-9 rounded-md border border-border bg-background/80 backdrop-blur-md shadow-sm gap-2"
             >
               <Users className="size-4" />
               {isFilterActive
@@ -922,19 +916,6 @@ export const KanbanBoard = ({
           </PopoverContent>
         </Popover>
       </div>
-
-      {onClose && (
-        <div className="absolute top-6 right-6 z-20">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 w-9 p-0 rounded-full border border-border bg-background/80 backdrop-blur-md hover:bg-accent text-muted-foreground hover:text-foreground shadow-xl transition-all"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </Button>
-        </div>
-      )}
 
       <div className="flex-1 min-h-0 relative pt-20 pb-16 kanban-container">
         {isFilterActive && (

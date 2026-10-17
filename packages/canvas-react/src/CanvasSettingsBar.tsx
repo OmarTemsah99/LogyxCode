@@ -1,5 +1,5 @@
 import { HAND_DRAWN_FONT_FAMILY, type Camera, type CanvasTheme } from '@logyx/canvas-core';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 export type GridMode = 'dots' | 'lines' | 'none';
 
@@ -26,6 +26,8 @@ export interface CanvasSettingsBarProps {
   readonly onChangeGridMode: (mode: GridMode) => void;
   readonly snapToGrid: boolean;
   readonly onToggleSnapToGrid: () => void;
+  readonly autoExpand?: boolean;
+  readonly children?: React.ReactNode;
 }
 
 export function computeCanvasBackgroundStyle(
@@ -71,6 +73,64 @@ function normalizeHex(color: string): string {
   return /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#0b0f19';
 }
 
+function renderCanvasBackgroundControls(
+  isDark: boolean,
+  borderColor: string,
+  surfaceColor: string,
+  backgroundColor: string,
+  onChangeBackgroundColor: (color: string) => void,
+  onChangeTheme: (theme: CanvasTheme) => void,
+): React.ReactElement {
+  return (
+    <div>
+      <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Canvas Background</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+        {CANVAS_BG_PRESETS.map((preset) => {
+          const active = backgroundColor.toLowerCase() === preset.value.toLowerCase();
+          return (
+            <button
+              key={preset.label}
+              type="button"
+              aria-label={`Canvas background ${preset.label}`}
+              title={`Background: ${preset.label}`}
+              onClick={() => {
+                onChangeBackgroundColor(preset.value);
+                onChangeTheme(preset.theme);
+              }}
+              style={{
+                width: 22, height: 22, borderRadius: '6px',
+                border: active ? '2px solid #10b981' : `1px solid ${borderColor}`,
+                background: preset.value, cursor: 'pointer',
+              }}
+            />
+          );
+        })}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="color"
+          aria-label="Canvas background picker"
+          value={normalizeHex(backgroundColor)}
+          onChange={(e) => onChangeBackgroundColor(e.target.value)}
+          style={{ width: 26, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }}
+        />
+        <input
+          type="text"
+          aria-label="Canvas background hex"
+          value={backgroundColor}
+          onChange={(e) => onChangeBackgroundColor(e.target.value)}
+          style={{
+            flex: 1, fontSize: 12, fontFamily: 'monospace', padding: '3px 6px', borderRadius: '6px',
+            border: `1px solid ${borderColor}`,
+            background: isDark ? 'rgba(15, 23, 42, 0.65)' : 'rgba(241, 245, 249, 0.9)',
+            color: surfaceColor,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function CanvasSettingsBar({
   theme,
   onChangeTheme,
@@ -80,9 +140,16 @@ export function CanvasSettingsBar({
   onChangeGridMode,
   snapToGrid,
   onToggleSnapToGrid,
+  autoExpand = false,
+  children,
 }: CanvasSettingsBarProps): React.ReactElement {
+  const [isOpen, setIsOpen] = useState<boolean>(autoExpand);
+  useEffect(() => {
+    setIsOpen(autoExpand);
+  }, [autoExpand]);
+
   const isDark = theme === 'dark';
-  const surfaceBg = isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+  const surfaceBg = isDark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)';
   const surfaceColor = isDark ? '#f8fafc' : '#0f172a';
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
 
@@ -97,130 +164,125 @@ export function CanvasSettingsBar({
       role="region"
       aria-label="Canvas background and grid settings"
       onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
       style={{
-        position: 'absolute', right: 16, top: 16, zIndex: 35,
-        display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px',
-        borderRadius: '12px', border: `1px solid ${borderColor}`,
-        background: surfaceBg, color: surfaceColor,
-        boxShadow: isDark ? '0 8px 24px rgba(0, 0, 0, 0.28)' : '0 8px 24px rgba(15, 23, 42, 0.1)',
-        backdropFilter: 'blur(12px)', fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto',
+        position: 'absolute', left: 16, top: 16, zIndex: 35,
+        fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto',
       }}
     >
+      <style>{'.logyx-canvas-sidebar-scroll::-webkit-scrollbar{width:4px}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-track{background:transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(148,163,184,0.35)}'}</style>
       <button
         type="button"
-        aria-label="Toggle canvas theme"
-        title={isDark ? 'Switch to Light theme (black strokes)' : 'Switch to Dark theme (white strokes)'}
-        onClick={handleToggleTheme}
+        aria-label="Toggle canvas settings menu"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((prev) => !prev)}
         style={{
-          display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: '6px',
-          border: `1px solid ${borderColor}`,
-          background: isDark ? 'rgba(30, 41, 59, 0.7)' : 'rgba(241, 245, 249, 0.9)',
-          color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
+          display: 'flex', alignItems: 'center', gap: 7, padding: '7px 11px',
+          borderRadius: '6px', border: isOpen ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
+          background: surfaceBg, color: surfaceColor,
+          boxShadow: isDark ? '0 4px 16px rgba(0, 0, 0, 0.24)' : '0 4px 16px rgba(15, 23, 42, 0.08)',
+          backdropFilter: 'blur(12px)', fontSize: 13, fontWeight: 700,
+          fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
         }}
       >
-        <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          {isDark ? (
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-          ) : (
-            <>
-              <circle cx="12" cy="12" r="5" />
-              <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-            </>
-          )}
+        <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="18" x2="20" y2="18" />
+          <circle cx="8" cy="6" r="2" fill="currentColor" />
+          <circle cx="16" cy="12" r="2" fill="currentColor" />
+          <circle cx="10" cy="18" r="2" fill="currentColor" />
         </svg>
-        <span>{isDark ? 'Dark' : 'Light'}</span>
+        <span>Canvas & Style</span>
+        <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: isOpen ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease' }}>
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
       </button>
 
-      <span style={{ width: 1, height: 20, background: borderColor }} />
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-        {CANVAS_BG_PRESETS.map((preset) => {
-          const active = backgroundColor.toLowerCase() === preset.value.toLowerCase();
-          return (
-            <button
-              key={preset.label}
-              type="button"
-              aria-label={`Canvas background ${preset.label}`}
-              title={`Background: ${preset.label}`}
-              onClick={() => {
-                onChangeBackgroundColor(preset.value);
-                onChangeTheme(preset.theme);
-              }}
-              style={{
-                width: 20, height: 20, borderRadius: '5px',
-                border: active ? '2px solid #10b981' : `1px solid ${borderColor}`,
-                background: preset.value, cursor: 'pointer',
-              }}
-            />
-          );
-        })}
-        <input
-          type="color"
-          aria-label="Canvas background picker"
-          value={normalizeHex(backgroundColor)}
-          onChange={(e) => onChangeBackgroundColor(e.target.value)}
-          style={{ width: 22, height: 22, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }}
-        />
-        <input
-          type="text"
-          aria-label="Canvas background hex"
-          value={backgroundColor}
-          onChange={(e) => onChangeBackgroundColor(e.target.value)}
+      {isOpen && (
+        <div
+          className="logyx-canvas-sidebar-scroll"
           style={{
-            width: 68, fontSize: 11, fontFamily: 'monospace', padding: '2px 5px', borderRadius: '5px',
-            border: `1px solid ${borderColor}`,
-            background: isDark ? 'rgba(15, 23, 42, 0.65)' : 'rgba(241, 245, 249, 0.9)',
-            color: surfaceColor,
+            marginTop: 6, width: 268, maxHeight: 'calc(100vh - 140px)', overflowY: 'auto',
+            scrollbarWidth: 'thin', scrollbarColor: isDark ? 'rgba(148, 163, 184, 0.32) transparent' : 'rgba(15, 23, 42, 0.22) transparent',
+            padding: '12px 14px', borderRadius: '6px', border: `1px solid ${borderColor}`,
+            background: surfaceBg, color: surfaceColor,
+            boxShadow: isDark ? '0 8px 24px rgba(0, 0, 0, 0.3)' : '0 8px 24px rgba(15, 23, 42, 0.1)',
+            backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: '10px',
           }}
-        />
-      </div>
+        >
+          {children}
+          {children && <div style={{ height: 1, background: borderColor, opacity: 0.8 }} />}
 
-      <span style={{ width: 1, height: 20, background: borderColor }} />
+          {renderCanvasBackgroundControls(
+            isDark,
+            borderColor,
+            surfaceColor,
+            backgroundColor,
+            onChangeBackgroundColor,
+            onChangeTheme,
+          )}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        {(['dots', 'lines', 'none'] as const).map((mode) => {
-          const active = gridMode === mode;
-          return (
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Grid</div>
+            <div style={{ display: 'flex', gap: 5 }}>
+              {(['dots', 'lines', 'none'] as const).map((mode) => {
+                const active = gridMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-label={`Grid ${mode}`}
+                    aria-pressed={active}
+                    title={`Grid: ${mode}`}
+                    onClick={() => onChangeGridMode(mode)}
+                    style={{
+                      flex: 1, padding: '3px 6px', borderRadius: '6px',
+                      border: active ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
+                      background: active ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
+                      color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer', textTransform: 'capitalize',
+                    }}
+                  >
+                    {mode}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 6 }}>
             <button
-              key={mode}
               type="button"
-              aria-label={`Grid ${mode}`}
-              aria-pressed={active}
-              title={`Grid: ${mode}`}
-              onClick={() => onChangeGridMode(mode)}
+              aria-label="Toggle canvas theme"
+              title={isDark ? 'Switch to Light theme (black strokes)' : 'Switch to Dark theme (white strokes)'}
+              onClick={handleToggleTheme}
               style={{
-                padding: '3px 7px', borderRadius: '6px',
-                border: active ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
-                background: active ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer', textTransform: 'capitalize',
+                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '4px 8px', borderRadius: '6px',
+                border: `1px solid ${borderColor}`,
+                background: isDark ? 'rgba(30, 41, 59, 0.7)' : 'rgba(241, 245, 249, 0.9)',
+                color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
               }}
             >
-              {mode}
+              <span>{isDark ? 'Dark' : 'Light'}</span>
             </button>
-          );
-        })}
-      </div>
-
-      <span style={{ width: 1, height: 20, background: borderColor }} />
-
-      <button
-        type="button"
-        aria-label="Toggle snap to grid"
-        aria-pressed={snapToGrid}
-        title="Snap elements and endpoints to 20px grid"
-        onClick={onToggleSnapToGrid}
-        style={{
-          display: 'flex', alignItems: 'center', gap: 5, padding: '3px 8px', borderRadius: '6px',
-          border: snapToGrid ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
-          background: snapToGrid ? 'rgba(16, 185, 129, 0.22)' : 'transparent',
-          color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
-        }}
-      >
-        <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" />
-        </svg>
-        <span>Snap</span>
-      </button>
+            <button
+              type="button"
+              aria-label="Toggle snap to grid"
+              aria-pressed={snapToGrid}
+              title="Snap elements and endpoints to 20px grid"
+              onClick={onToggleSnapToGrid}
+              style={{
+                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '4px 8px', borderRadius: '6px',
+                border: snapToGrid ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
+                background: snapToGrid ? 'rgba(16, 185, 129, 0.22)' : 'transparent',
+                color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
+              }}
+            >
+              <span>Snap</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

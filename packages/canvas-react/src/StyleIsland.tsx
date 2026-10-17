@@ -1,6 +1,5 @@
 import {
   bumpElementVersion,
-  computeLayerOrderOps,
   DARK_THEME_STROKE,
   HAND_DRAWN_FONT_FAMILY,
   LIGHT_THEME_STROKE,
@@ -8,11 +7,11 @@ import {
   type CanvasElement,
   type CanvasTheme,
   type ElementStyle,
-  type LayerOrderAction,
   type SceneStore,
   type StrokeStyle,
 } from '@logyx/canvas-core';
-import React, { useState } from 'react';
+import React from 'react';
+import { StyleTypographyAndLayout, TooltipIconButton } from './StyleTypographyAndLayout.js';
 
 export interface ColorOption {
   readonly label: string;
@@ -36,6 +35,7 @@ export interface StyleIslandProps {
   readonly activeStyle: Partial<ElementStyle>;
   readonly onChangeActiveStyle: (patch: Partial<ElementStyle>) => void;
   readonly theme?: CanvasTheme;
+  readonly embedded?: boolean;
 }
 
 function normalizeHexForPicker(color: string, fallback: string): string {
@@ -45,92 +45,74 @@ function normalizeHexForPicker(color: string, fallback: string): string {
   return fallback;
 }
 
+const STROKE_WIDTH_OPTIONS = [
+  { label: 'Thin', tip: 'Thin', value: 1.5, strokeW: 1.6 },
+  { label: 'Medium', tip: 'Bold', value: 2.5, strokeW: 2.8 },
+  { label: 'Bold', tip: 'Extra bold', value: 4, strokeW: 4.2 },
+] as const;
+
 const STROKE_STYLES: readonly { readonly value: StrokeStyle; readonly label: string; readonly dash?: string }[] = [
   { value: 'solid', label: 'Solid' },
-  { value: 'dashed', label: 'Dashed', dash: '6 4' },
-  { value: 'dotted', label: 'Dotted', dash: '2 4' },
+  { value: 'dashed', label: 'Dashed', dash: '4 4' },
+  { value: 'dotted', label: 'Dotted', dash: '1.5 3.5' },
 ];
 
-const LAYER_ACTIONS: readonly { readonly action: LayerOrderAction; readonly label: string }[] = [
-  { action: 'back', label: 'Send to Back' },
-  { action: 'backward', label: 'Send Backward' },
-  { action: 'forward', label: 'Bring Forward' },
-  { action: 'front', label: 'Bring to Front' },
-];
+const EDGE_OPTIONS = [
+  { label: 'Sharp', value: 0, rounded: false },
+  { label: 'Round', value: 16, rounded: true },
+] as const;
 
-function renderLayerIcon(action: LayerOrderAction): React.ReactElement {
-  if (action === 'back' || action === 'backward') {
-    return (
-      <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d={action === 'back' ? 'M12 5v14m0 0-5-5m5 5 5-5M5 21h14' : 'M12 5v14m0 0-5-5m5 5 5-5'} />
-      </svg>
-    );
-  }
-  return (
-    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={action === 'front' ? 'M12 19V5m0 0-5 5m5-5 5 5M5 3h14' : 'M12 19V5m0 0-5 5m5-5 5 5'} />
-    </svg>
-  );
-}
-
-function renderStrokeControls(
+function renderStrokeAndShapeControls(
   currentWidth: number,
   currentStrokeStyle: StrokeStyle,
+  currentRoundness: number,
+  isDark: boolean,
   borderColor: string,
   onApplyPatch: (patch: Partial<ElementStyle>, label: string) => void,
 ): React.ReactElement {
   return (
     <>
       <div>
-        <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke Width</div>
+        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke width</div>
         <div style={{ display: 'flex', gap: 5 }}>
-          {[
-            { label: 'Thin', value: 1.5 },
-            { label: 'Medium', value: 2.5 },
-            { label: 'Bold', value: 4 },
-          ].map((w) => (
-            <button
-              key={w.label}
-              type="button"
-              aria-label={`Stroke width ${w.label}`}
-              onClick={() => onApplyPatch({ strokeWidth: w.value }, `Set stroke width ${w.label}`)}
-              style={{
-                flex: 1, padding: '3px 5px', borderRadius: '6px',
-                border: currentWidth === w.value ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
-                background: currentWidth === w.value ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                color: 'inherit', fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
-              }}
-            >
-              {w.label}
-            </button>
+          {STROKE_WIDTH_OPTIONS.map((w) => (
+            <TooltipIconButton key={w.label} label={`Stroke width ${w.label}`} tooltip={w.tip} active={currentWidth === w.value} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ strokeWidth: w.value }, `Set stroke width ${w.label}`)}>
+              <svg width={20} height={10} viewBox="0 0 20 10" aria-hidden="true">
+                <line x1="3" y1="5" x2="17" y2="5" stroke="currentColor" strokeWidth={w.strokeW} strokeLinecap="round" />
+              </svg>
+            </TooltipIconButton>
           ))}
         </div>
       </div>
 
       <div>
-        <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke Style</div>
+        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke style</div>
         <div style={{ display: 'flex', gap: 5 }}>
-          {STROKE_STYLES.map((st) => {
-            const active = currentStrokeStyle === st.value;
+          {STROKE_STYLES.map((st) => (
+            <TooltipIconButton key={st.value} label={`Stroke style ${st.label}`} tooltip={st.label} active={currentStrokeStyle === st.value} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ strokeStyle: st.value }, `Set stroke style ${st.label}`)}>
+              <svg width={22} height={10} viewBox="0 0 22 10" aria-hidden="true">
+                <line x1="2" y1="5" x2="20" y2="5" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeDasharray={st.dash} />
+              </svg>
+            </TooltipIconButton>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Edges</div>
+        <div style={{ display: 'flex', gap: 5, width: '66%' }}>
+          {EDGE_OPTIONS.map((ed) => {
+            const active = ed.rounded ? currentRoundness >= 14 : currentRoundness < 14;
             return (
-              <button
-                key={st.value}
-                type="button"
-                aria-label={`Stroke style ${st.label}`}
-                title={`Stroke style: ${st.label}`}
-                onClick={() => onApplyPatch({ strokeStyle: st.value }, `Set stroke style ${st.label}`)}
-                style={{
-                  flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '4px 5px', borderRadius: '6px',
-                  border: active ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
-                  background: active ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                  color: 'inherit', fontSize: 11, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
-                }}
-              >
-                <svg width={28} height={8} viewBox="0 0 28 8" aria-hidden="true">
-                  <line x1="2" y1="4" x2="26" y2="4" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeDasharray={st.dash} />
+              <TooltipIconButton key={ed.label} label={`Edges ${ed.label}`} tooltip={ed.label} active={active} isDark={isDark} borderColor={borderColor} onClick={() => onApplyPatch({ roundness: ed.value }, `Set edges ${ed.label}`)}>
+                <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {ed.rounded ? (
+                    <path d="M5 19V10a5 5 0 0 1 5-5h9" strokeDasharray="3 3" />
+                  ) : (
+                    <path d="M5 19V5h14" strokeDasharray="3 3" />
+                  )}
                 </svg>
-                <span>{st.label}</span>
-              </button>
+              </TooltipIconButton>
             );
           })}
         </div>
@@ -139,65 +121,9 @@ function renderStrokeControls(
   );
 }
 
-function renderLayerOrderControls(
-  isDark: boolean,
-  borderColor: string,
-  hoveredLayer: LayerOrderAction | null,
-  onHoverLayer: (action: LayerOrderAction | null) => void,
-  onReorder: (action: LayerOrderAction) => void,
-): React.ReactElement {
-  return (
-    <div>
-      <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Layer Order</div>
-      <div style={{ display: 'flex', gap: 5 }}>
-        {LAYER_ACTIONS.map((item) => {
-          const isHovered = hoveredLayer === item.action;
-          return (
-            <div key={item.action} style={{ position: 'relative', flex: 1, display: 'flex' }} onMouseEnter={() => onHoverLayer(item.action)} onMouseLeave={() => onHoverLayer(null)}>
-              <button
-                type="button"
-                aria-label={item.label}
-                onClick={() => onReorder(item.action)}
-                style={{
-                  width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '6px', borderRadius: '6px',
-                  border: isHovered ? '1px solid #10b981' : `1px solid ${borderColor}`,
-                  background: isHovered ? 'rgba(16, 185, 129, 0.2)' : isDark ? 'rgba(30, 41, 59, 0.55)' : 'rgba(241, 245, 249, 0.9)',
-                  color: 'inherit', cursor: 'pointer', transition: 'background 120ms ease, border-color 120ms ease',
-                }}
-              >
-                {renderLayerIcon(item.action)}
-              </button>
-              {isHovered && (
-                <div
-                  role="tooltip"
-                  style={{
-                    position: 'absolute', bottom: 'calc(100% + 7px)', left: '50%', transform: 'translateX(-50%)', padding: '4px 8px', borderRadius: '6px',
-                    border: isDark ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(15, 23, 42, 0.14)',
-                    background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
-                    color: isDark ? '#f8fafc' : '#0f172a', fontSize: 11, fontFamily: 'system-ui, sans-serif',
-                    whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.25)', pointerEvents: 'none', zIndex: 45,
-                  }}
-                >
-                  {item.label}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-
 export function StyleIsland({
-  store,
-  selectedElements,
-  activeStyle,
-  onChangeActiveStyle,
-  theme = 'dark',
+  store, selectedElements, activeStyle, onChangeActiveStyle, theme = 'dark', embedded = false,
 }: StyleIslandProps): React.ReactElement {
-  const [hoveredLayer, setHoveredLayer] = useState<LayerOrderAction | null>(null);
   const isDark = theme === 'dark';
   const defaultThemeStroke = isDark ? DARK_THEME_STROKE : LIGHT_THEME_STROKE;
   const firstSelected = selectedElements[0];
@@ -206,6 +132,10 @@ export function StyleIsland({
   const currentFill = firstSelected?.style.fill ?? activeStyle.fill ?? 'transparent';
   const currentWidth = firstSelected?.style.strokeWidth ?? activeStyle.strokeWidth ?? 2;
   const currentStrokeStyle = firstSelected?.style.strokeStyle ?? activeStyle.strokeStyle ?? 'solid';
+  const currentRoundness = firstSelected?.style.roundness ?? activeStyle.roundness ?? 0;
+  const currentFontSize = firstSelected?.style.fontSize ?? activeStyle.fontSize ?? 18;
+  const currentTextAlign = firstSelected?.style.textAlign ?? activeStyle.textAlign ?? 'left';
+  const currentOpacity = firstSelected?.style.opacity ?? activeStyle.opacity ?? 1;
   const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
   const inputBg = isDark ? 'rgba(15, 23, 42, 0.65)' : 'rgba(241, 245, 249, 0.9)';
 
@@ -218,30 +148,30 @@ export function StyleIsland({
     );
   };
 
-  const handleReorder = (action: LayerOrderAction): void => {
-    const ops = computeLayerOrderOps(store.getState().elements, selectedElements.map((el) => el.id), action);
-    if (ops.length > 0) store.upsertElements(ops.map((o) => o.after), { label: `Layer ${action}` });
-  };
+  const containerStyle: React.CSSProperties = embedded
+    ? { display: 'flex', flexDirection: 'column', gap: '10px' }
+    : {
+        position: 'absolute', left: 16, top: 64, zIndex: 35, width: 268, padding: '10px 14px', borderRadius: '6px',
+        border: `1px solid ${borderColor}`, background: isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+        color: isDark ? '#f8fafc' : '#0f172a', boxShadow: isDark ? '0 8px 28px rgba(0, 0, 0, 0.28)' : '0 8px 28px rgba(15, 23, 42, 0.1)',
+        backdropFilter: 'blur(12px)', fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '10px',
+      };
 
   return (
     <div
       role="region"
       aria-label="Element color and style controls"
       onPointerDown={(e) => e.stopPropagation()}
-      style={{
-        position: 'absolute', left: 16, top: 76, zIndex: 35, width: 214, padding: '10px 12px', borderRadius: '12px',
-        border: `1px solid ${borderColor}`, background: isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',
-        color: isDark ? '#f8fafc' : '#0f172a', boxShadow: isDark ? '0 8px 28px rgba(0, 0, 0, 0.28)' : '0 8px 28px rgba(15, 23, 42, 0.1)',
-        backdropFilter: 'blur(12px)', fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '9px',
-      }}
+      onWheel={(e) => e.stopPropagation()}
+      style={containerStyle}
     >
       <div>
-        <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke Color</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
           {EXCALIDRAW_PALETTE.map((swatch) => {
             const active = currentStroke.toLowerCase() === swatch.stroke.toLowerCase();
             return (
-              <button key={swatch.label} type="button" aria-label={`Stroke ${swatch.label}`} title={`Stroke: ${swatch.label}`} onClick={() => applyStylePatch({ stroke: swatch.stroke }, `Set stroke ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '6px', border: active ? '2px solid #10b981' : `1px solid ${borderColor}`, background: swatch.stroke, cursor: 'pointer', transform: active ? 'scale(1.12)' : undefined }} />
+              <button key={swatch.label} type="button" aria-label={`Stroke ${swatch.label}`} title={`Stroke: ${swatch.label}`} onClick={() => applyStylePatch({ stroke: swatch.stroke }, `Set stroke ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.stroke, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />
             );
           })}
         </div>
@@ -252,18 +182,17 @@ export function StyleIsland({
       </div>
 
       <div>
-        <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Background / Fill</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-          <button type="button" aria-label="Fill Transparent" title="Fill: Transparent" onClick={() => applyStylePatch({ fill: 'transparent' }, 'Set fill transparent')} style={{ width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '6px', border: currentFill === 'transparent' ? '2px solid #10b981' : '1px dashed #94a3b8', background: 'transparent', color: 'inherit', cursor: 'pointer' }}>
+        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Background</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+          <button type="button" aria-label="Fill Transparent" title="Fill: Transparent" onClick={() => applyStylePatch({ fill: 'transparent' }, 'Set fill transparent')} style={{ width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '5px', border: currentFill === 'transparent' ? '2px solid #6155f5' : '1px dashed #94a3b8', background: 'transparent', color: 'inherit', cursor: 'pointer' }}>
             <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <line x1="6" y1="18" x2="18" y2="6" />
+              <circle cx="12" cy="12" r="9" /><line x1="6" y1="18" x2="18" y2="6" />
             </svg>
           </button>
           {EXCALIDRAW_PALETTE.slice(1).map((swatch) => {
             const active = currentFill.toLowerCase() === swatch.fill.toLowerCase();
             return (
-              <button key={swatch.label} type="button" aria-label={`Fill ${swatch.label}`} title={`Fill: ${swatch.label}`} onClick={() => applyStylePatch({ fill: swatch.fill }, `Set fill ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '6px', border: active ? '2px solid #10b981' : `1px solid ${borderColor}`, background: swatch.fill, opacity: 0.65, cursor: 'pointer', transform: active ? 'scale(1.12)' : undefined }} />
+              <button key={swatch.label} type="button" aria-label={`Fill ${swatch.label}`} title={`Fill: ${swatch.label}`} onClick={() => applyStylePatch({ fill: swatch.fill }, `Set fill ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.fill, opacity: 0.65, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />
             );
           })}
         </div>
@@ -273,8 +202,18 @@ export function StyleIsland({
         </div>
       </div>
 
-      {renderStrokeControls(currentWidth, currentStrokeStyle, borderColor, applyStylePatch)}
-      {selectedElements.length > 0 && renderLayerOrderControls(isDark, borderColor, hoveredLayer, setHoveredLayer, handleReorder)}
+      {renderStrokeAndShapeControls(currentWidth, currentStrokeStyle, currentRoundness, isDark, borderColor, applyStylePatch)}
+      <StyleTypographyAndLayout
+        store={store}
+        selectedElements={selectedElements}
+        currentFontSize={currentFontSize}
+        currentTextAlign={currentTextAlign}
+        currentOpacity={currentOpacity}
+        isDark={isDark}
+        borderColor={borderColor}
+        onApplyStylePatch={applyStylePatch}
+      />
     </div>
   );
 }
+

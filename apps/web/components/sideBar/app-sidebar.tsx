@@ -10,6 +10,7 @@ import {
   KanbanSquare,
   Network,
   Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -1019,14 +1020,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     className="rounded relative"
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
-                      params.set('view', 'graph');
+                      if (searchParams.get('view') !== 'graph') {
+                        params.set('view', 'graph');
+                      }
                       router.push(`?${params.toString()}`);
                     }}
                   >
                     <Network className="h-4 w-4 text-primary" />
                     <span className="truncate">Knowledge Graph</span>
                     {searchParams.get('view') === 'graph' && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                      <>
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                        <X className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-70" />
+                      </>
                     )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -1038,14 +1044,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     className="rounded relative"
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
-                      params.set('view', 'thoughts');
+                      if (searchParams.get('view') !== 'thoughts') {
+                        params.set('view', 'thoughts');
+                      }
                       router.push(`?${params.toString()}`);
                     }}
                   >
                     <Brain className="h-4 w-4 text-[#6155f5]" />
                     <span className="truncate">Team Thoughts</span>
                     {searchParams.get('view') === 'thoughts' && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                      <>
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                        <X className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-70" />
+                      </>
                     )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -1057,14 +1068,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     className="rounded relative"
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
-                      params.set('view', 'personal-thoughts');
+                      if (searchParams.get('view') !== 'personal-thoughts') {
+                        params.set('view', 'personal-thoughts');
+                      }
                       router.push(`?${params.toString()}`);
                     }}
                   >
                     <Zap className="h-4 w-4 text-[#6155f5]" />
                     <span className="truncate">Personal Thoughts</span>
                     {searchParams.get('view') === 'personal-thoughts' && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                      <>
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                        <X className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-70" />
+                      </>
                     )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -1076,14 +1092,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     className="rounded relative"
                     onClick={() => {
                       const params = buildCurrentSearchParams(searchParams);
-                      params.set('view', 'kanban');
+                      if (searchParams.get('view') !== 'kanban') {
+                        params.set('view', 'kanban');
+                      }
                       router.push(`?${params.toString()}`);
                     }}
                   >
                     <KanbanSquare className="h-4 w-4 text-[#6155f5]" />
                     <span className="truncate">Kanban Board</span>
                     {searchParams.get('view') === 'kanban' && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                      <>
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                        <X className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-70" />
+                      </>
                     )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -1096,14 +1117,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       className="rounded relative"
                       onClick={() => {
                         const params = buildCurrentSearchParams(searchParams);
-                        params.set('view', 'trash');
+                        if (searchParams.get('view') !== 'trash') {
+                          params.set('view', 'trash');
+                        }
                         router.push(`?${params.toString()}`);
                       }}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />
                       <span className="truncate">Trash</span>
                       {searchParams.get('view') === 'trash' && (
-                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                        <>
+                          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                          <X className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-70" />
+                        </>
                       )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>

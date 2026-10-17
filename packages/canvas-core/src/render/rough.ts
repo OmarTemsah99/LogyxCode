@@ -161,25 +161,26 @@ export function sketchPolygonPath(
 }
 
 export function sketchRectPath(
-  width: number,
-  height: number,
-  seed: number,
-  roughness = 1.4,
+  width: number, height: number, seed: number, roughness = 1.4, roundness = 0,
 ): SketchShapePaths {
-  const poly = sketchPolygonPath(
-    [
-      { x: 0, y: 0 },
-      { x: width, y: 0 },
-      { x: width, y: height },
-      { x: 0, y: height },
-    ],
-    seed,
-    roughness,
-  );
-  return {
-    ...poly,
-    hachurePath: sketchRectHachurePath(width, height, seed, roughness, 12),
-  };
+  const r = roundness > 0 ? Math.min(roundness, width / 4, height / 4) : 0;
+  const hachurePath = sketchRectHachurePath(width, height, seed, roughness, 12);
+  if (r <= 1) {
+    const poly = sketchPolygonPath([{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }], seed, roughness);
+    return { ...poly, hachurePath };
+  }
+  const fillPath = `M ${fmt(r)} 0 L ${fmt(width - r)} 0 Q ${fmt(width)} 0 ${fmt(width)} ${fmt(r)} L ${fmt(width)} ${fmt(height - r)} Q ${fmt(width)} ${fmt(height)} ${fmt(width - r)} ${fmt(height)} L ${fmt(r)} ${fmt(height)} Q 0 ${fmt(height)} 0 ${fmt(height - r)} L 0 ${fmt(r)} Q 0 0 ${fmt(r)} 0 Z`;
+  const strokePath = [
+    sketchLinePath({ x: r, y: 0 }, { x: width - r, y: 0 }, seed, roughness),
+    sketchQuadraticCurvePath({ x: width - r, y: 0 }, { x: width, y: 0 }, { x: width, y: r }, seed + 7, roughness),
+    sketchLinePath({ x: width, y: r }, { x: width, y: height - r }, seed + 19, roughness),
+    sketchQuadraticCurvePath({ x: width, y: height - r }, { x: width, y: height }, { x: width - r, y: height }, seed + 29, roughness),
+    sketchLinePath({ x: width - r, y: height }, { x: r, y: height }, seed + 37, roughness),
+    sketchQuadraticCurvePath({ x: r, y: height }, { x: 0, y: height }, { x: 0, y: height - r }, seed + 47, roughness),
+    sketchLinePath({ x: 0, y: height - r }, { x: 0, y: r }, seed + 57, roughness),
+    sketchQuadraticCurvePath({ x: 0, y: r }, { x: 0, y: 0 }, { x: r, y: 0 }, seed + 67, roughness),
+  ].join(' ');
+  return { fillPath, strokePath, hachurePath };
 }
 
 export function sketchCollapsedDeckPath(
@@ -196,18 +197,8 @@ export function sketchCollapsedDeckPath(
   ].join(' ');
   const card3 = [
     sketchLinePath({ x: 16, y: height + 6 }, { x: 16, y: height + 12 }, seed + 59, roughness),
-    sketchLinePath(
-      { x: 16, y: height + 12 },
-      { x: width + 12, y: height + 12 },
-      seed + 61,
-      roughness,
-    ),
-    sketchLinePath(
-      { x: width + 12, y: 16 },
-      { x: width + 12, y: height + 12 },
-      seed + 67,
-      roughness,
-    ),
+    sketchLinePath({ x: 16, y: height + 12 }, { x: width + 12, y: height + 12 }, seed + 61, roughness),
+    sketchLinePath({ x: width + 12, y: 16 }, { x: width + 12, y: height + 12 }, seed + 67, roughness),
     sketchLinePath({ x: width + 6, y: 16 }, { x: width + 12, y: 16 }, seed + 71, roughness),
   ].join(' ');
   const tab = [
@@ -227,12 +218,7 @@ export function sketchDiamondPath(
   const hw = width / 2;
   const hh = height / 2;
   return sketchPolygonPath(
-    [
-      { x: hw, y: 0 },
-      { x: width, y: hh },
-      { x: hw, y: height },
-      { x: 0, y: hh },
-    ],
+    [{ x: hw, y: 0 }, { x: width, y: hh }, { x: hw, y: height }, { x: 0, y: hh }],
     seed,
     roughness,
   );
