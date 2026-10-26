@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createId } from '@paralleldrive/cuid2';
 import postgres from '@prisma/orm-postgres/runtime';
 import type { Contract } from '../../generated/prisma8/contract.js';
@@ -7,12 +7,19 @@ import type { Contract } from '../../generated/prisma8/contract.js';
 const connectionString =
   process.env.DIRECT_URL || process.env.DATABASE_URL || '';
 
-const contractJson = JSON.parse(
-  readFileSync(
-    new URL('../../generated/prisma8/contract.json', import.meta.url),
-    'utf8',
-  ),
-) as {
+const primaryContractUrl = new URL(
+  '../../generated/prisma8/contract.json',
+  import.meta.url,
+);
+const fallbackContractUrl = new URL(
+  '../../../generated/prisma8/contract.json',
+  import.meta.url,
+);
+const contractUrl = existsSync(primaryContractUrl)
+  ? primaryContractUrl
+  : fallbackContractUrl;
+
+const contractJson = JSON.parse(readFileSync(contractUrl, 'utf8')) as {
   domain?: {
     namespaces?: {
       public?: {
