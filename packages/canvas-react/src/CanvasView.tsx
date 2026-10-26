@@ -1,11 +1,11 @@
 import {
-  applyLinearWorldPoints, getClosestElementSide, HAND_DRAWN_FONT_FAMILY, isShapeSupportingBoundText,
+  applyLinearWorldPoints, cullElementsToViewport, getClosestElementSide, HAND_DRAWN_FONT_FAMILY, isShapeSupportingBoundText,
   removeLinearWaypoint, screenToWorld, snapPointToGrid, zoomCameraAtPoint,
   type AnchorSide, type CanvasElement, type CanvasTheme, type CollaboratorPresence,
   type ElementStyle, type Point, type SceneStore, type Size, type ToolType,
 } from '@logyx/canvas-core';
 import React, { useCallback, useRef, useState } from 'react';
-import { CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
+import { buildCanvasAriaAnnouncement, CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
 import { CollaboratorsOverlay } from './CollaboratorsOverlay.js';
 import {
@@ -69,7 +69,7 @@ export function CanvasView({
   const handleEscape = useCallback((): void => {
     setContextMenu(null); setSession(null); setEditingId(null); setArrowHover(null); setTextHoverId(null); onToolChange?.('select');
   }, [onToolChange]);
-  const { clipboard, spacePressed, copySelection, pasteClipboard } = useCanvasClipboardShortcuts(store, readOnly, handleEscape, getViewport);
+  const { clipboard, spacePressed, copySelection, pasteClipboard } = useCanvasClipboardShortcuts(store, readOnly, handleEscape, getViewport, setEditingId);
   const handleThemeChange = (nextTheme: CanvasTheme): void => { setInternalTheme(nextTheme); onThemeChange?.(nextTheme); };
   const snapSize = snapToGrid ? GRID_SNAP_SIZE : 0;
 
@@ -206,6 +206,8 @@ export function CanvasView({
   const hoveredLinkTargetId = isLinking ? session.hoveredTargetId : activeTool === 'arrow' ? (arrowHover?.elementId ?? null) : null;
   const hoveredLinkTargetSide = isLinking ? session.hoveredTargetSide : activeTool === 'arrow' ? (arrowHover?.side ?? null) : null;
   const selectedElements = Array.from(state.selectedIds).map((id) => state.elements.get(id)).filter((el): el is CanvasElement => Boolean(el && !el.isDeleted));
+  const renderedElements = cullElementsToViewport(state.visibleElements, state.elements, state.camera, getViewport(), state.selectedIds);
+  const ariaAnnouncement = buildCanvasAriaAnnouncement(activeTool, selectedElements, state.visibleElements.length);
   const showStyleIsland = !readOnly && (selectedElements.length > 0 || (activeTool !== 'select' && activeTool !== 'lasso' && activeTool !== 'hand' && activeTool !== 'eraser' && activeTool !== 'laser'));
   const bgStyle = computeCanvasBackgroundStyle(backgroundColor, gridMode, state.camera, GRID_SNAP_SIZE, activeTheme);
   const surfaceCursor = spacePressed || activeTool === 'hand' ? 'grab' : activeTool === 'laser' ? LASER_CURSOR_STYLE : activeTool === 'eraser' && !readOnly ? ERASER_CURSOR_STYLE : activeTool === 'select' ? 'default' : 'crosshair';
@@ -213,15 +215,16 @@ export function CanvasView({
 
   return (
     <div
-      ref={surfaceRef} role="application" aria-label="Thoughts Board Canvas" data-canvas-theme={activeTheme}
+      ref={surfaceRef} role="application" aria-label="Thoughts Board Canvas" tabIndex={0} data-canvas-theme={activeTheme}
       onPointerDown={handleSurfacePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
       onPointerLeave={() => { if (arrowHover) setArrowHover(null); if (textHoverId) setTextHoverId(null); onCursorMove?.(null); }}
       onWheel={handleWheel} onContextMenu={handleContextMenu} className={className}
       style={{
-        position: 'relative', width: '100%', height: '100%', overflow: 'hidden',
+        position: 'relative', width: '100%', height: '100%', overflow: 'hidden', outline: 'none',
         touchAction: 'none', userSelect: 'none', fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: surfaceCursor, ...bgStyle,
       }}
     >
+      <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0,0,0,0)' }}>{ariaAnnouncement}</div>
       {!readOnly && (
         <CanvasSettingsBar
           theme={activeTheme} onChangeTheme={handleThemeChange} backgroundColor={backgroundColor}
@@ -250,7 +253,7 @@ export function CanvasView({
           transform: `translate3d(${state.camera.scrollX}px, ${state.camera.scrollY}px, 0) scale(${state.camera.zoom})`, pointerEvents: 'none',
         }}
       >
-        {state.visibleElements.map((el, idx) => (
+        {renderedElements.map((el, idx) => (
           <HandDrawnNode
             key={el.id} element={el} store={store} zIndex={el.type === 'container' ? 2 + idx : 10 + idx}
             theme={activeTheme} isSelected={state.selectedIds.has(el.id)}
@@ -261,7 +264,7 @@ export function CanvasView({
           />
         ))}
         <HandDrawnLayer
-          elements={state.elements} visibleElements={state.visibleElements} selectedIds={state.selectedIds}
+          elements={state.elements} visibleElements={renderedElements} selectedIds={state.selectedIds}
           readOnly={readOnly} activeTool={activeTool} theme={activeTheme} draftPreview={draftPreview} lassoBounds={lassoBounds} eraserTrail={eraserTrail}
           onSelectArrow={(e, el) => {
             e.stopPropagation();

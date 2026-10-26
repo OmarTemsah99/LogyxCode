@@ -37,8 +37,35 @@ function resolveCurrentViewport(getViewport?: () => Size): Size {
   return { width: 1280, height: 800 };
 }
 
+export function buildCanvasAriaAnnouncement(
+  activeTool: string,
+  selectedElements: readonly CanvasElement[],
+  visibleCount: number,
+): string {
+  if (selectedElements.length === 0) {
+    return `Tool ${activeTool}. ${visibleCount} visible items.`;
+  }
+  if (selectedElements.length === 1) {
+    const el = selectedElements[0]!;
+    const name =
+      el.type === 'card'
+        ? el.title
+        : el.type === 'container'
+          ? `${el.label} (${el.collapsed ? 'collapsed' : 'expanded'})`
+          : el.type === 'text'
+            ? el.text
+            : el.type;
+    return `Selected ${el.type}: ${name}`;
+  }
+  return `Selected ${selectedElements.length} items.`;
+}
+
 export function useCanvasClipboardShortcuts(
-  store: SceneStore, readOnly: boolean, onEscape?: () => void, getViewport?: () => Size,
+  store: SceneStore,
+  readOnly: boolean,
+  onEscape?: () => void,
+  getViewport?: () => Size,
+  onStartEdit?: (elementId: string) => void,
 ): CanvasClipboardApi {
   const [clipboard, setClipboard] = useState<readonly CanvasElement[]>([]);
   const [spacePressed, setSpacePressed] = useState(false);
@@ -75,6 +102,29 @@ export function useCanvasClipboardShortcuts(
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       if (e.key === 'Escape') { store.setSelection([]); onEscape?.(); return; }
       if (e.code === 'Space' && !e.repeat) { setSpacePressed(true); return; }
+      if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const { visibleElements, selectedIds } = store.getState();
+        if (visibleElements.length > 0) {
+          e.preventDefault();
+          const currentId = Array.from(selectedIds)[0];
+          const idx = visibleElements.findIndex((el) => el.id === currentId);
+          const nextIdx = e.shiftKey
+            ? (idx <= 0 ? visibleElements.length - 1 : idx - 1)
+            : (idx < 0 || idx >= visibleElements.length - 1 ? 0 : idx + 1);
+          const nextEl = visibleElements[nextIdx];
+          if (nextEl) store.setSelection([nextEl.id]);
+        }
+        return;
+      }
+      if (!readOnly && e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        const { selectedIds } = store.getState();
+        if (selectedIds.size === 1) {
+          const onlyId = Array.from(selectedIds)[0]!;
+          e.preventDefault();
+          onStartEdit?.(onlyId);
+          return;
+        }
+      }
       if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && (e.code === 'Digit1' || e.key === '!')) {
         e.preventDefault();
         zoomStoreToFit(store, resolveCurrentViewport(getViewport), 'all');
@@ -111,7 +161,7 @@ export function useCanvasClipboardShortcuts(
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     return () => { window.removeEventListener('keydown', handleKeyDown); window.removeEventListener('keyup', handleKeyUp); };
-  }, [readOnly, store, copySelection, pasteClipboard, duplicateSelection, onEscape, getViewport]);
+  }, [readOnly, store, copySelection, pasteClipboard, duplicateSelection, onEscape, getViewport, onStartEdit]);
 
   return { clipboard, spacePressed, copySelection, pasteClipboard, duplicateSelection };
 }

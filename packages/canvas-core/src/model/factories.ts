@@ -20,6 +20,7 @@ import {
   SCENE_SCHEMA_VERSION,
   type SceneSnapshot,
   type ShapeElement,
+  type Size,
   type TextElement,
   type CardElement,
 } from './types.js';
@@ -94,6 +95,7 @@ export function createContainerElement(
   init: CreateElementInit & {
     readonly label?: string;
     readonly collapsed?: boolean;
+    readonly expandedSize?: Size | null;
   },
 ): ContainerElement {
   const base = buildBase(
@@ -110,7 +112,12 @@ export function createContainerElement(
     collapsed,
     width: collapsed ? COMPACT_CONTAINER_SIZE.width : base.width,
     height: collapsed ? COMPACT_CONTAINER_SIZE.height : base.height,
-    expandedSize: collapsed ? { width: base.width, height: base.height } : null,
+    expandedSize:
+      init.expandedSize !== undefined
+        ? init.expandedSize
+        : collapsed
+          ? { width: base.width, height: base.height }
+          : null,
   };
 }
 

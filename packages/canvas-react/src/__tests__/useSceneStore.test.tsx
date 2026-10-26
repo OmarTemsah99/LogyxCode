@@ -142,6 +142,15 @@ describe('@logyx/canvas-react hand-drawn style, 4-side bindings, 3 arrow handles
   it('should render stacked deck on collapsed bubble, move standalone arrows, and undo a multi-frame move in a single Ctrl+Z', () => {
     render(<TestHarness />);
     expect(screen.getByTestId('visible-count').textContent).toBe('5');
+    expect(screen.getByRole('status').textContent).toContain('Tool select. 5 visible items.');
+
+    // Tab cycles selection forward and Shift+Tab cycles backward
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(screen.getByRole('status').textContent).toContain('Selected container: Main Bubble (expanded)');
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(screen.getByRole('status').textContent).toContain('Selected arrow: arrow');
+    fireEvent.keyDown(window, { key: 'Enter' });
+
     expect(screen.getByTestId('collaborator-cursor-collab-alice')).toBeDefined();
     expect(screen.getByTestId('collaborator-selection-collab-alice-target-card')).toBeDefined();
 

@@ -56,6 +56,8 @@ import {
   getThoughtsBoardTool,
   getPersonalBoardTool,
   updateBoardStringsTool,
+  upsertBoardElementsTool,
+  toggleBubbleCollapseTool,
 } from './tools/thoughts-board.js';
 import {
   createFokeraTool,
@@ -251,6 +253,8 @@ function createMcpServer(sessionAuth?: {
     getThoughtsBoardTool,
     getPersonalBoardTool,
     updateBoardStringsTool,
+    upsertBoardElementsTool,
+    toggleBubbleCollapseTool,
     // Fokera
     createFokeraTool,
     updateFokeraContentTool,

@@ -21,6 +21,10 @@ import {
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
+  bumpElementVersion,
+  exportSceneToJson,
+  exportSceneToSvg,
+  parseSceneFromJson,
   zoomStoreToFit,
   type Camera,
   type CanvasElement,
@@ -29,7 +33,7 @@ import {
 } from '@logyx/canvas-core';
 import type { CanvasMenuActionItem } from '@logyx/canvas-react';
 import { Import, Link2, Loader2, Maximize2 } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmationDialog } from '../ConfirmationDialog';
 import type { BoardData } from './ThoughtsBoardCanvas';
@@ -225,6 +229,53 @@ export function useBoardDomainActions(
   const [exportOpen, setExportOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const triggerBlobDownload = (content: string, mimeType: string, filename: string): void => {
+    if (typeof window === 'undefined') return;
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSvg = (): void => {
+    const allElements = Array.from(store.getState().elements.values());
+    const svg = exportSceneToSvg(allElements, { selectedIds });
+    triggerBlobDownload(svg, 'image/svg+xml;charset=utf-8', `thoughts-board-${boardData.id.slice(0, 8)}.svg`);
+    toast.success('Exported board as SVG (collapsed bubbles expanded)');
+  };
+
+  const handleDownloadJson = (): void => {
+    const { elements, camera } = store.getState();
+    const json = exportSceneToJson(Array.from(elements.values()), { camera, selectedIds });
+    triggerBlobDownload(json, 'application/json', `thoughts-board-${boardData.id.slice(0, 8)}.json`);
+    toast.success('Exported board scene as JSON');
+  };
+
+  const handleImportJsonChange = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const snapshot = parseSceneFromJson(text);
+      if (snapshot.elements.length === 0) {
+        toast.error('Selected JSON file contains no canvas elements');
+        return;
+      }
+      const bumped = snapshot.elements.map((el) => bumpElementVersion(el, {}));
+      store.upsertElements(bumped, { label: 'Import JSON scene' });
+      toast.success(`Imported ${bumped.length} canvas elements`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to import scene JSON');
+    }
+  };
 
   const [toggleBoardPublic] = useMutation(ToggleBoardPublicDocument);
   const [importFromPersonal, { loading: isTransferring }] = useMutation(
@@ -378,6 +429,31 @@ export function useBoardDomainActions(
         ...(visibleElements.length > 0
           ? [
               {
+                id: 'export-svg',
+                label:
+                  selectedIds.size > 0
+                    ? `Export Selection as SVG (${selectedIds.size})`
+                    : 'Export Board as SVG',
+                onSelect: handleDownloadSvg,
+              },
+              {
+                id: 'export-json',
+                label:
+                  selectedIds.size > 0
+                    ? `Export Selection as JSON (${selectedIds.size})`
+                    : 'Export Board as JSON',
+                onSelect: handleDownloadJson,
+              },
+            ]
+          : []),
+        {
+          id: 'import-json',
+          label: 'Import Scene from JSON...',
+          onSelect: () => fileInputRef.current?.click(),
+        },
+        ...(visibleElements.length > 0
+          ? [
+              {
                 id: 'clear-board',
                 label: 'Clear Board',
                 destructive: true,
@@ -389,6 +465,14 @@ export function useBoardDomainActions(
 
   const dialogs = (
     <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        aria-label="Import canvas scene JSON file"
+        onChange={(e) => void handleImportJsonChange(e)}
+      />
       <ConfirmationDialog
         isOpen={clearOpen}
         onClose={() => setClearOpen(false)}
