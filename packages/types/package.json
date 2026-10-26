@@ -8,9 +8,9 @@
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "typescript": "5.9.3",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "dependencies": {
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   }
 }
