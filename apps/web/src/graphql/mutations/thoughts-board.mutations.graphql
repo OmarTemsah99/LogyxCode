@@ -244,3 +244,18 @@ mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!) {
   }
 }
 
+mutation UpdateBoardPresence($input: UpdateBoardPresenceInput!) {
+  updateBoardPresence(input: $input) {
+    boardId
+    userId
+    name
+    color
+    cursor {
+      x
+      y
+    }
+    selectedIds
+    updatedAt
+  }
+}
+

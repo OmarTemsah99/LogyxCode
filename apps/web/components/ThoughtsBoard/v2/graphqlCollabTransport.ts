@@ -1,0 +1,342 @@
+import {
+  BoardOpsDocument,
+  BoardPresenceDocument,
+  UpdateBoardPresenceDocument,
+  type BoardOpsSubscription,
+  type BoardPresenceSubscription,
+  type UpdateBoardPresenceMutation,
+  type UpdateBoardPresenceMutationVariables,
+} from '@/src/gql/graphql';
+import { useMutation, useSubscription } from '@apollo/client/react';
+import {
+  getCollaboratorColor,
+  pruneStaleCollaborators,
+  type CanvasElement,
+  type CollaboratorPresence,
+  type CollabMessage,
+  type CollabTransport,
+  type PersistenceAdapter,
+  type Point,
+  type SceneStore,
+} from '@logyx/canvas-core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { boardElementRowToCanvasElement } from './graphqlPersistenceAdapter';
+
+export type UpdateBoardPresenceExecutor = (
+  variables: UpdateBoardPresenceMutationVariables,
+) => Promise<UpdateBoardPresenceMutation | null | undefined>;
+
+export interface GraphqlCollabTransportOptions {
+  readonly sendPresenceMutation: UpdateBoardPresenceExecutor;
+  readonly sendOpsMutation?: (
+    boardId: string,
+    elements: readonly CanvasElement[],
+  ) => Promise<void>;
+}
+
+export class GraphqlCollabTransport implements CollabTransport {
+  private activeBoardId: string | null = null;
+  private readonly handlers = new Set<(message: CollabMessage) => void>();
+  private readonly sendPresenceMutation: UpdateBoardPresenceExecutor;
+  private readonly sendOpsMutation?: (
+    boardId: string,
+    elements: readonly CanvasElement[],
+  ) => Promise<void>;
+
+  public constructor(options: GraphqlCollabTransportOptions) {
+    this.sendPresenceMutation = options.sendPresenceMutation;
+    this.sendOpsMutation = options.sendOpsMutation;
+  }
+
+  public async connect(boardId: string): Promise<void> {
+    this.activeBoardId = boardId;
+  }
+
+  public disconnect(): void {
+    this.activeBoardId = null;
+  }
+
+  public getConnectedBoardId(): string | null {
+    return this.activeBoardId;
+  }
+
+  public sendOps(elements: readonly CanvasElement[]): void {
+    if (!this.activeBoardId || !this.sendOpsMutation || elements.length === 0) {
+      return;
+    }
+    void this.sendOpsMutation(this.activeBoardId, elements);
+  }
+
+  public sendPresence(presence: CollaboratorPresence): void {
+    if (!this.activeBoardId) return;
+    void this.sendPresenceMutation({
+      input: {
+        boardId: this.activeBoardId,
+        cursorX: presence.cursor ? presence.cursor.x : null,
+        cursorY: presence.cursor ? presence.cursor.y : null,
+        selectedIds: [...presence.selectedIds],
+        color: presence.color,
+      },
+    }).catch(() => undefined);
+  }
+
+  public onMessage(handler: (message: CollabMessage) => void): () => void {
+    this.handlers.add(handler);
+    return () => {
+      this.handlers.delete(handler);
+    };
+  }
+
+  public handleRemoteOpsEvent(
+    event: BoardOpsSubscription['boardOps'] | null | undefined,
+    currentUserId?: string,
+  ): void {
+    if (!event || !this.activeBoardId || event.boardId !== this.activeBoardId) {
+      return;
+    }
+    if (currentUserId && event.actorId === currentUserId) {
+      return;
+    }
+    const elements = event.elements.map(boardElementRowToCanvasElement);
+    const msg: CollabMessage = {
+      type: 'ops',
+      seq: event.seq,
+      elements,
+    };
+    for (const handler of this.handlers) {
+      handler(msg);
+    }
+  }
+
+  public handleRemotePresenceEvent(
+    event: BoardPresenceSubscription['boardPresence'] | null | undefined,
+    currentUserId?: string,
+  ): void {
+    if (!event || !this.activeBoardId || event.boardId !== this.activeBoardId) {
+      return;
+    }
+    if (currentUserId && event.userId === currentUserId) {
+      return;
+    }
+    const collaborator: CollaboratorPresence = {
+      userId: event.userId,
+      name: event.name,
+      color: event.color || getCollaboratorColor(event.userId),
+      cursor: event.cursor ? { x: event.cursor.x, y: event.cursor.y } : null,
+      selectedIds: event.selectedIds,
+      updatedAt: event.updatedAt || Date.now(),
+    };
+    const msg: CollabMessage = {
+      type: 'presence',
+      collaborator,
+    };
+    for (const handler of this.handlers) {
+      handler(msg);
+    }
+  }
+}
+
+export interface UseBoardCollaborationParams {
+  readonly boardId: string;
+  readonly initialSeq: number;
+  readonly isReadOnly: boolean;
+  readonly currentUserId?: string;
+  readonly currentUserName?: string;
+  readonly store: SceneStore;
+  readonly adapter: PersistenceAdapter;
+  readonly selectedIds: ReadonlySet<string>;
+  readonly onMarkSynced: (elements: readonly CanvasElement[]) => void;
+}
+
+export interface UseBoardCollaborationResult {
+  readonly collaborators: readonly CollaboratorPresence[];
+  readonly handleCursorMove: (worldPoint: Point | null) => void;
+  readonly updateConfirmedSeq: (seq: number) => void;
+}
+
+export function useBoardCollaboration({
+  boardId,
+  initialSeq,
+  isReadOnly,
+  currentUserId,
+  currentUserName,
+  store,
+  adapter,
+  selectedIds,
+  onMarkSynced,
+}: UseBoardCollaborationParams): UseBoardCollaborationResult {
+  const [mutatePresence] = useMutation(UpdateBoardPresenceDocument);
+  const [collaboratorsMap, setCollaboratorsMap] = useState<
+    Map<string, CollaboratorPresence>
+  >(() => new Map());
+
+  const lastSeqRef = useRef<number>(initialSeq);
+  const lastCursorRef = useRef<Point | null>(null);
+  const lastPresenceSentAtRef = useRef<number>(0);
+  const presenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const transport = useMemo(
+    () =>
+      new GraphqlCollabTransport({
+        sendPresenceMutation: async (vars) =>
+          (await mutatePresence({ variables: vars })).data,
+      }),
+    [mutatePresence],
+  );
+
+  const catchUpSinceSeq = useCallback(async (): Promise<void> => {
+    try {
+      const envelope = await adapter.loadBoard(boardId, lastSeqRef.current);
+      if (envelope.elements.length > 0) {
+        onMarkSynced(envelope.elements);
+        const reconciled = store.applyRemoteElements(envelope.elements);
+        onMarkSynced(reconciled.accepted);
+      }
+      if (envelope.seq > lastSeqRef.current) {
+        lastSeqRef.current = envelope.seq;
+      }
+    } catch {
+      // Ignore transient network errors during background catch-up
+    }
+  }, [adapter, boardId, onMarkSynced, store]);
+
+  useEffect(() => {
+    void transport.connect(boardId);
+    const unsubscribe = transport.onMessage((msg) => {
+      if (msg.type === 'ops') {
+        const expectedMaxSeq = lastSeqRef.current + msg.elements.length;
+        onMarkSynced(msg.elements);
+        const res = store.applyRemoteElements(msg.elements);
+        onMarkSynced(res.accepted);
+        if (msg.seq > expectedMaxSeq && lastSeqRef.current > 0) {
+          void catchUpSinceSeq();
+        }
+        if (msg.seq > lastSeqRef.current) {
+          lastSeqRef.current = msg.seq;
+        }
+      } else if (msg.type === 'presence') {
+        setCollaboratorsMap((prev) => {
+          const next = pruneStaleCollaborators(prev, Date.now());
+          next.set(msg.collaborator.userId, msg.collaborator);
+          return next;
+        });
+      }
+    });
+    return () => {
+      unsubscribe();
+      transport.disconnect();
+    };
+  }, [boardId, catchUpSinceSeq, onMarkSynced, store, transport]);
+
+  useSubscription(BoardOpsDocument, {
+    variables: { boardId },
+    skip: !boardId || isReadOnly,
+    onData: ({ data }) => {
+      transport.handleRemoteOpsEvent(data.data?.boardOps, currentUserId);
+    },
+  });
+
+  useSubscription(BoardPresenceDocument, {
+    variables: { boardId },
+    skip: !boardId || isReadOnly,
+    onData: ({ data }) => {
+      transport.handleRemotePresenceEvent(data.data?.boardPresence, currentUserId);
+    },
+  });
+
+  useEffect(() => {
+    if (isReadOnly || typeof window === 'undefined') return undefined;
+    const handleReconnect = (): void => {
+      if (document.visibilityState === 'visible') {
+        void catchUpSinceSeq();
+      }
+    };
+    window.addEventListener('online', handleReconnect);
+    document.addEventListener('visibilitychange', handleReconnect);
+    const pruneTimer = setInterval(() => {
+      setCollaboratorsMap((prev) => {
+        if (prev.size === 0) return prev;
+        return pruneStaleCollaborators(prev, Date.now());
+      });
+    }, 10_000);
+    return () => {
+      window.removeEventListener('online', handleReconnect);
+      document.removeEventListener('visibilitychange', handleReconnect);
+      clearInterval(pruneTimer);
+    };
+  }, [catchUpSinceSeq, isReadOnly]);
+
+  const sendPresenceNow = useCallback(
+    (cursor: Point | null, sel: ReadonlySet<string>): void => {
+      if (isReadOnly || !currentUserId) return;
+      const now = Date.now();
+      lastPresenceSentAtRef.current = now;
+      transport.sendPresence({
+        userId: currentUserId,
+        name: currentUserName || 'Collaborator',
+        color: getCollaboratorColor(currentUserId),
+        cursor,
+        selectedIds: Array.from(sel),
+        updatedAt: now,
+      });
+    },
+    [currentUserId, currentUserName, isReadOnly, transport],
+  );
+
+  const emitPresence = useCallback(
+    (cursor: Point | null, sel: ReadonlySet<string>, force = false): void => {
+      if (isReadOnly || !currentUserId) return;
+      const PRESENCE_THROTTLE_MS = 50;
+      const elapsed = Date.now() - lastPresenceSentAtRef.current;
+      if (force || elapsed >= PRESENCE_THROTTLE_MS) {
+        if (presenceTimerRef.current) {
+          clearTimeout(presenceTimerRef.current);
+          presenceTimerRef.current = null;
+        }
+        sendPresenceNow(cursor, sel);
+        return;
+      }
+      if (!presenceTimerRef.current) {
+        presenceTimerRef.current = setTimeout(() => {
+          presenceTimerRef.current = null;
+          sendPresenceNow(lastCursorRef.current, sel);
+        }, PRESENCE_THROTTLE_MS - elapsed);
+      }
+    },
+    [currentUserId, isReadOnly, sendPresenceNow],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (presenceTimerRef.current) {
+        clearTimeout(presenceTimerRef.current);
+        presenceTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleCursorMove = useCallback(
+    (worldPoint: Point | null): void => {
+      lastCursorRef.current = worldPoint;
+      emitPresence(worldPoint, selectedIds, worldPoint === null);
+    },
+    [emitPresence, selectedIds],
+  );
+
+  useEffect(() => {
+    emitPresence(lastCursorRef.current, selectedIds, true);
+  }, [emitPresence, selectedIds]);
+
+  const updateConfirmedSeq = useCallback((seq: number): void => {
+    if (seq > lastSeqRef.current) {
+      lastSeqRef.current = seq;
+    }
+  }, []);
+
+  const collaborators = useMemo(
+    () => Array.from(collaboratorsMap.values()),
+    [collaboratorsMap],
+  );
+
+  return { collaborators, handleCursorMove, updateConfirmedSeq };
+}

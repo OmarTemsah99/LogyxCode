@@ -88,4 +88,10 @@ describe('useNotificationStore', () => {
 
     expect(useNotificationStore.getState().events).toEqual([]);
   });
+
+  it('should increment invitationRefreshTick when triggerInvitationRefresh is called', () => {
+    const before = useNotificationStore.getState().invitationRefreshTick;
+    useNotificationStore.getState().triggerInvitationRefresh();
+    expect(useNotificationStore.getState().invitationRefreshTick).toBe(before + 1);
+  });
 });

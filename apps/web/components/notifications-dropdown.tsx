@@ -37,7 +37,12 @@ type InvitationResponse = {
 export function NotificationsDropdown() {
   const { data: session } = useSession();
   const { refreshOrganizations, setWorkspaceId } = useWorkspace();
-  const { events, markAsRead, markAllAsRead } = useNotificationStore();
+  const events = useNotificationStore((state) => state.events);
+  const markAsRead = useNotificationStore((state) => state.markAsRead);
+  const markAllAsRead = useNotificationStore((state) => state.markAllAsRead);
+  const invitationRefreshTick = useNotificationStore(
+    (state) => state.invitationRefreshTick,
+  );
 
   const [markRead] = useMutation(MarkNotificationAsReadDocument);
   const [markAllRead, { loading: isMarkingAllRead }] = useMutation(MarkAllNotificationsAsReadDocument);
@@ -49,9 +54,16 @@ export function NotificationsDropdown() {
     null,
   );
 
-  const unreadEvents = events.filter((e) => !e.read);
+  const unreadEvents = events.filter(
+    (e) => !e.read && e.type !== 'INVITATION',
+  );
 
   const fetchInvitations = React.useCallback(async () => {
+    if (!session?.user?.id) {
+      setInvitations([]);
+      setLoading(false);
+      return;
+    }
     try {
       const { data, error } =
         await authClient.organization.listUserInvitations();
@@ -67,13 +79,11 @@ export function NotificationsDropdown() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [session?.user?.id]);
 
   React.useEffect(() => {
-    fetchInvitations();
-    const interval = setInterval(fetchInvitations, 30000);
-    return () => clearInterval(interval);
-  }, [fetchInvitations]);
+    void fetchInvitations();
+  }, [fetchInvitations, invitationRefreshTick]);
 
   const handleAccept = async (e: React.MouseEvent, invitationId: string) => {
     e.preventDefault();
@@ -128,7 +138,13 @@ export function NotificationsDropdown() {
   };
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) {
+          void fetchInvitations();
+        }
+      }}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>

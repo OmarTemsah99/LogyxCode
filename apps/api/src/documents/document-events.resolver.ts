@@ -1,14 +1,14 @@
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Subscription, Args } from '@nestjs/graphql';
-import { PubSub } from 'graphql-subscriptions';
 import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { DocumentUpdatedEvent } from './entities/document-updated.entity.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { GraphQLError } from 'graphql';
+import { pubSub } from '../pubsub.js';
 
-export const pubSub = new PubSub();
+export { pubSub };
 
 @Resolver()
 export class DocumentEventsResolver {

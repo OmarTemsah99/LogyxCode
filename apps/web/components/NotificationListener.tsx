@@ -1,7 +1,7 @@
 'use client';
 
 import { useSubscription, useQuery } from '@apollo/client/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   OnNotificationDocument,
   GetNotificationsDocument,
@@ -10,6 +10,7 @@ import {
   useNotificationStore,
   NotificationEvent,
 } from '@/store/useNotificationStore';
+import { reconnectWsClient } from '@/lib/apollo-wrapper';
 import { useSession } from '@/lib/auth-client';
 import { toast } from 'sonner';
 
@@ -19,14 +20,31 @@ import { toast } from 'sonner';
  */
 export function NotificationListener() {
   const { data: session } = useSession();
-  const { addEvent, setEvents } = useNotificationStore();
+  const addEvent = useNotificationStore((state) => state.addEvent);
+  const setEvents = useNotificationStore((state) => state.setEvents);
+  const triggerInvitationRefresh = useNotificationStore(
+    (state) => state.triggerInvitationRefresh,
+  );
 
   const userId = session?.user?.id;
+  const prevUserIdRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (
+      prevUserIdRef.current &&
+      userId &&
+      prevUserIdRef.current !== userId
+    ) {
+      reconnectWsClient();
+    }
+    prevUserIdRef.current = userId;
+  }, [userId]);
 
   // 1. Fetch historical notifications
   const { data: initialData } = useQuery(GetNotificationsDocument, {
     variables: { userId: userId ?? '' },
     skip: !userId,
+    fetchPolicy: 'cache-and-network',
   });
 
   useEffect(() => {
@@ -41,20 +59,28 @@ export function NotificationListener() {
     skip: !userId,
     onData: ({ data: subData }) => {
       const notification = subData.data?.onNotification;
-      if (notification) {
-        addEvent({
-          ...notification,
-          message: notification.message ?? '',
-          createdAt: new Date(notification.createdAt),
-          metadata: notification.metadata as
-            | Record<string, unknown>
-            | undefined,
-        } as NotificationEvent);
+      if (!notification) return;
 
-        toast.info(notification.message || 'Notification received', {
-          description: `By ${notification.actorName}`,
+      if (notification.type === 'INVITATION') {
+        triggerInvitationRefresh();
+        toast.info('New workspace invitation', {
+          description: `${notification.actorName} invited you to a workspace`,
         });
+        return;
       }
+
+      addEvent({
+        ...notification,
+        message: notification.message ?? '',
+        createdAt: new Date(notification.createdAt),
+        metadata: notification.metadata as
+          | Record<string, unknown>
+          | undefined,
+      } as NotificationEvent);
+
+      toast.info(notification.message || 'Notification received', {
+        description: `By ${notification.actorName}`,
+      });
     },
   });
 

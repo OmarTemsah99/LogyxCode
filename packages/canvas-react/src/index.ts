@@ -32,5 +32,9 @@ export {
   type CanvasContextMenuProps,
   type CanvasMenuActionItem,
 } from './CanvasContextMenu.js';
+export {
+  CollaboratorsOverlay,
+  type CollaboratorsOverlayProps,
+} from './CollaboratorsOverlay.js';
 export { type ConnectionSide, type ResizeHandle } from './HandDrawnNode.js';
 export * from './useSceneStore.js';

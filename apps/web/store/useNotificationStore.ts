@@ -23,15 +23,18 @@ export interface NotificationEvent {
 
 interface NotificationState {
   events: NotificationEvent[];
+  invitationRefreshTick: number;
   setEvents: (events: NotificationEvent[]) => void;
   addEvent: (event: NotificationEvent) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   clearEvents: () => void;
+  triggerInvitationRefresh: () => void;
 }
 
 export const useNotificationStore = create<NotificationState>((set) => ({
   events: [],
+  invitationRefreshTick: 0,
   setEvents: (events) => set({ events }),
   addEvent: (event) =>
     set((state) => ({
@@ -50,4 +53,8 @@ export const useNotificationStore = create<NotificationState>((set) => ({
       events: state.events.map((e) => ({ ...e, read: true })),
     })),
   clearEvents: () => set({ events: [] }),
+  triggerInvitationRefresh: () =>
+    set((state) => ({
+      invitationRefreshTick: state.invitationRefreshTick + 1,
+    })),
 }));

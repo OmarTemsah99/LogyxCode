@@ -1,9 +1,11 @@
-import { InputType, Field, ID, Int } from '@nestjs/graphql';
+import { InputType, Field, Float, ID, Int } from '@nestjs/graphql';
 import { GraphQLJSON } from 'graphql-type-json';
 import {
+  IsArray,
   IsBoolean,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -53,4 +55,35 @@ export class BoardElementOpInput {
   @Field(() => Boolean, { defaultValue: false })
   @IsBoolean()
   isDeleted: boolean;
+}
+
+@InputType()
+export class UpdateBoardPresenceInput {
+  @Field(() => ID)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  boardId: string;
+
+  @Field(() => Float, { nullable: true })
+  @IsOptional()
+  @IsNumber()
+  cursorX?: number | null;
+
+  @Field(() => Float, { nullable: true })
+  @IsOptional()
+  @IsNumber()
+  cursorY?: number | null;
+
+  @Field(() => [String], { defaultValue: [] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  selectedIds?: string[];
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  color?: string | null;
 }

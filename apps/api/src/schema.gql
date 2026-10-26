@@ -35,6 +35,21 @@ type ApplyBoardOpsResult {
   seq: Int!
 }
 
+type BoardCollaboratorCursor {
+  x: Float!
+  y: Float!
+}
+
+type BoardCollaboratorPresence {
+  boardId: ID!
+  color: String!
+  cursor: BoardCollaboratorCursor
+  name: String!
+  selectedIds: [String!]!
+  updatedAt: Float!
+  userId: String!
+}
+
 type BoardElement {
   createdAt: DateTime!
   createdById: String
@@ -60,6 +75,13 @@ input BoardElementOpInput {
   type: String!
   version: Int!
   versionNonce: Int!
+}
+
+type BoardOpsEvent {
+  actorId: String!
+  boardId: ID!
+  elements: [BoardElement!]!
+  seq: Int!
 }
 
 enum BoardType {
@@ -339,6 +361,7 @@ type Mutation {
   toggleTicketWatcher(ticketId: ID!, userId: ID!): Boolean!
   unlinkDocumentFromTicket(documentId: ID!, ticketId: ID!): Boolean!
   unlinkFokeraFromTicket(fokeraId: ID!, ticketId: ID!): Boolean!
+  updateBoardPresence(input: UpdateBoardPresenceInput!): BoardCollaboratorPresence!
   updateBoardStrings(boardId: ID!, strings: [RedStringInput!]!): ThoughtsBoard!
   updateDocument(updateDocumentInput: UpdateDocumentInput!): Document!
   updateFokeraColor(color: String, id: ID!): Fokera!
@@ -514,6 +537,8 @@ type SearchResult {
 }
 
 type Subscription {
+  boardOps(boardId: ID!): BoardOpsEvent!
+  boardPresence(boardId: ID!): BoardCollaboratorPresence!
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
   onNotification(userId: ID!): Notification!
   presenceChanged(docId: String!): DocumentPresenceResult!
@@ -609,6 +634,14 @@ type TicketWatcher {
   ticketId: String!
   user: User!
   userId: String!
+}
+
+input UpdateBoardPresenceInput {
+  boardId: ID!
+  color: String
+  cursorX: Float
+  cursorY: Float
+  selectedIds: [String!]! = []
 }
 
 input UpdateDocumentInput {

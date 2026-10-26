@@ -1,4 +1,4 @@
-import { ObjectType, Field, ID, Int } from '@nestjs/graphql';
+import { ObjectType, Field, Float, ID, Int } from '@nestjs/graphql';
 import { GraphQLJSON } from 'graphql-type-json';
 
 @ObjectType()
@@ -53,4 +53,52 @@ export class ApplyBoardOpsResult {
 
   @Field(() => [BoardElement])
   rejected: BoardElement[];
+}
+
+@ObjectType()
+export class BoardOpsEvent {
+  @Field(() => ID)
+  boardId: string;
+
+  @Field(() => Int)
+  seq: number;
+
+  @Field(() => String)
+  actorId: string;
+
+  @Field(() => [BoardElement])
+  elements: BoardElement[];
+}
+
+@ObjectType()
+export class BoardCollaboratorCursor {
+  @Field(() => Float)
+  x: number;
+
+  @Field(() => Float)
+  y: number;
+}
+
+@ObjectType()
+export class BoardCollaboratorPresence {
+  @Field(() => ID)
+  boardId: string;
+
+  @Field(() => String)
+  userId: string;
+
+  @Field(() => String)
+  name: string;
+
+  @Field(() => String)
+  color: string;
+
+  @Field(() => BoardCollaboratorCursor, { nullable: true })
+  cursor?: BoardCollaboratorCursor | null;
+
+  @Field(() => [String])
+  selectedIds: string[];
+
+  @Field(() => Float)
+  updatedAt: number;
 }

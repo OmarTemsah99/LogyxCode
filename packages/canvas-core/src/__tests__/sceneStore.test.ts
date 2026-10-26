@@ -9,6 +9,12 @@ import {
 import { getStrokeDasharray } from '../render/rough.js';
 import { computeLayerOrderOps, computeReparentOp } from '../store/sceneMutations.js';
 import { SceneStore } from '../store/sceneStore.js';
+import {
+  COLLABORATOR_COLORS,
+  getCollaboratorColor,
+  pruneStaleCollaborators,
+  type CollaboratorPresence,
+} from '../sync/reconcile.js';
 
 
 describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
@@ -179,9 +185,9 @@ describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
   });
 
   it('should compute z-order layer operations (front, back, forward, backward), dasharrays, and grid snapping', () => {
-    const c1 = createCardElement({ id: 'c1', index: 'a0' });
-    const c2 = createCardElement({ id: 'c2', index: 'a1' });
-    const c3 = createCardElement({ id: 'c3', index: 'a2' });
+    const c1 = createCardElement({ id: 'c1', x: 0, y: 0, index: 'a0' });
+    const c2 = createCardElement({ id: 'c2', x: 0, y: 0, index: 'a1' });
+    const c3 = createCardElement({ id: 'c3', x: 0, y: 0, index: 'a2' });
     const store = new SceneStore([c1, c2, c3]);
 
     // Bring c1 to front -> order becomes c2, c3, c1
@@ -208,6 +214,44 @@ describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
     expect(getStrokeDasharray('dashed', 2)).toBe('11 7');
     expect(getStrokeDasharray('dotted', 2)).toBe('2 8');
     expect(snapPointToGrid({ x: 33, y: 47 }, 20)).toEqual({ x: 40, y: 40 });
+  });
+
+  it('should deterministically assign collaborator colors and prune stale collaborators', () => {
+    const colorA = getCollaboratorColor('user-alpha');
+    const colorB = getCollaboratorColor('user-beta');
+    expect(COLLABORATOR_COLORS).toContain(colorA);
+    expect(COLLABORATOR_COLORS).toContain(colorB);
+    expect(getCollaboratorColor('user-alpha')).toBe(colorA);
+
+    const now = 100_000;
+    const map = new Map<string, CollaboratorPresence>([
+      [
+        'user-fresh',
+        {
+          userId: 'user-fresh',
+          name: 'Alice',
+          color: colorA,
+          cursor: { x: 120, y: 240 },
+          selectedIds: ['c1'],
+          updatedAt: now - 5_000,
+        },
+      ],
+      [
+        'user-stale',
+        {
+          userId: 'user-stale',
+          name: 'Bob',
+          color: colorB,
+          cursor: { x: 10, y: 20 },
+          selectedIds: [],
+          updatedAt: now - 45_000,
+        },
+      ],
+    ]);
+
+    const pruned = pruneStaleCollaborators(map, now, 30_000);
+    expect(pruned.has('user-fresh')).toBe(true);
+    expect(pruned.has('user-stale')).toBe(false);
   });
 });
 

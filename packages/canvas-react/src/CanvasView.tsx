@@ -1,12 +1,13 @@
 import {
   applyLinearWorldPoints, getClosestElementSide, HAND_DRAWN_FONT_FAMILY, isShapeSupportingBoundText,
   removeLinearWaypoint, screenToWorld, snapPointToGrid, zoomCameraAtPoint,
-  type AnchorSide, type CanvasElement, type CanvasTheme,
+  type AnchorSide, type CanvasElement, type CanvasTheme, type CollaboratorPresence,
   type ElementStyle, type Point, type SceneStore, type Size, type ToolType,
 } from '@logyx/canvas-core';
 import React, { useCallback, useRef, useState } from 'react';
 import { CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
+import { CollaboratorsOverlay } from './CollaboratorsOverlay.js';
 import {
   computeLassoBounds, ERASER_CURSOR_STYLE, eraseElementsAtWorldPoint,
   finalizeActiveSessionUp, findHitElementAtPoint, LASER_CURSOR_STYLE, stepActiveSessionMove, type ActiveSession,
@@ -30,6 +31,8 @@ export interface CanvasViewProps {
   readonly defaultGridMode?: GridMode;
   readonly defaultSnapToGrid?: boolean;
   readonly contextMenuActions?: readonly CanvasMenuActionItem[];
+  readonly collaborators?: readonly CollaboratorPresence[];
+  readonly onCursorMove?: (worldPoint: Point | null) => void;
 }
 
 const GRID_SNAP_SIZE = 20;
@@ -44,7 +47,7 @@ interface ContextMenuState {
 export function CanvasView({
   store, className = '', readOnly = false, activeTool = 'select', onToolChange, toolLocked = false,
   theme: controlledTheme, defaultTheme = 'dark', onThemeChange, defaultBackgroundColor,
-  defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions,
+  defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions, collaborators = [], onCursorMove,
 }: CanvasViewProps): React.ReactElement {
   const state = useSceneState(store);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -147,6 +150,7 @@ export function CanvasView({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
+    onCursorMove?.(worldPt);
     if (!session) {
       if (activeTool === 'arrow' && !readOnly) {
         const hit = findHitElementAtPoint(state.visibleElements, worldPt);
@@ -211,7 +215,7 @@ export function CanvasView({
     <div
       ref={surfaceRef} role="application" aria-label="Thoughts Board Canvas" data-canvas-theme={activeTheme}
       onPointerDown={handleSurfacePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
-      onPointerLeave={() => { if (arrowHover) setArrowHover(null); if (textHoverId) setTextHoverId(null); }}
+      onPointerLeave={() => { if (arrowHover) setArrowHover(null); if (textHoverId) setTextHoverId(null); onCursorMove?.(null); }}
       onWheel={handleWheel} onContextMenu={handleContextMenu} className={className}
       style={{
         position: 'relative', width: '100%', height: '100%', overflow: 'hidden',
@@ -230,7 +234,6 @@ export function CanvasView({
           />
         </CanvasSettingsBar>
       )}
-
       {contextMenu && !readOnly && (
         <CanvasContextMenu
           x={contextMenu.x} y={contextMenu.y} worldPoint={contextMenu.worldPoint}
@@ -241,7 +244,6 @@ export function CanvasView({
           onClose={() => setContextMenu(null)}
         />
       )}
-
       <div
         style={{
           position: 'absolute', inset: 0, transformOrigin: '0 0',
@@ -258,7 +260,6 @@ export function CanvasView({
             readOnly={readOnly} cursor={nodeCursor} onPointerDown={handleElementPointerDown} onStartResize={handleStartResize}
           />
         ))}
-
         <HandDrawnLayer
           elements={state.elements} visibleElements={state.visibleElements} selectedIds={state.selectedIds}
           readOnly={readOnly} activeTool={activeTool} theme={activeTheme} draftPreview={draftPreview} lassoBounds={lassoBounds} eraserTrail={eraserTrail}
@@ -293,6 +294,7 @@ export function CanvasView({
             store.upsertElements([removeLinearWaypoint(element, baseWorldPoints, pointIndex)], { label: 'Remove bend point' });
           }}
         />
+        <CollaboratorsOverlay collaborators={collaborators} elements={state.elements} />
       </div>
     </div>
   );

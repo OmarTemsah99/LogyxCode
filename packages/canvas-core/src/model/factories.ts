@@ -27,8 +27,8 @@ import {
 
 export interface CreateElementInit {
   readonly id?: string;
-  readonly x: number;
-  readonly y: number;
+  readonly x?: number;
+  readonly y?: number;
   readonly width?: number;
   readonly height?: number;
   readonly angle?: number;
@@ -50,8 +50,8 @@ function buildBase(
   return {
     id,
     type,
-    x: init.x,
-    y: init.y,
+    x: init.x ?? 0,
+    y: init.y ?? 0,
     width: init.width ?? defaultWidth,
     height: init.height ?? defaultHeight,
     angle: init.angle ?? 0,

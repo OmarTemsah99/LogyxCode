@@ -9,9 +9,21 @@ import {
 } from '@apollo/client-integration-nextjs';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from '@apollo/client/utilities';
-import { createClient } from 'graphql-ws';
+import { createClient, type Client as WsClient } from 'graphql-ws';
 import { authClient } from './auth-client';
 import { getApiUrl } from './env';
+
+let activeWsClient: WsClient | null = null;
+
+/**
+ * Forces the underlying graphql-ws socket to terminate and immediately
+ * reconnect with a fresh one-time session token (e.g. when the logged-in user changes).
+ */
+export function reconnectWsClient(): void {
+  if (activeWsClient) {
+    activeWsClient.terminate();
+  }
+}
 
 /**
  * Apollo Link that auto-injects the active `workspaceId` into the variables
@@ -75,14 +87,20 @@ function makeClient() {
   const wsLink =
     typeof window !== 'undefined'
       ? new GraphQLWsLink(
-          createClient({
+          (activeWsClient = createClient({
             url: wsUrl,
+            keepAlive: 15_000,
+            retryAttempts: Infinity,
+            retryWait: async () => {
+              await new Promise((resolve) => setTimeout(resolve, 300));
+            },
+            shouldRetry: () => true,
             connectionParams: async () => {
               // We loop a few times if session is still loading
               let session = await authClient.getSession();
               for (let i = 0; i < 5; i++) {
                 if (session?.data?.session) break;
-                await new Promise((resolve) => setTimeout(resolve, 500));
+                await new Promise((resolve) => setTimeout(resolve, 250));
                 session = await authClient.getSession();
               }
 
@@ -103,9 +121,7 @@ function makeClient() {
                 return {};
               }
             },
-            retryAttempts: 10,
-            shouldRetry: () => true,
-          }),
+          })),
         )
       : null;
 

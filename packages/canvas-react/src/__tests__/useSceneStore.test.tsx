@@ -123,6 +123,16 @@ function TestHarness(): React.ReactElement {
         activeTool={activeTool}
         onToolChange={setActiveTool}
         toolLocked={toolLocked}
+        collaborators={[
+          {
+            userId: 'collab-alice',
+            name: 'Alice',
+            color: '#f43f5e',
+            cursor: { x: 300, y: 220 },
+            selectedIds: ['target-card', 'arrow-1', 'non-existent'],
+            updatedAt: Date.now(),
+          },
+        ]}
       />
     </div>
   );
@@ -132,6 +142,8 @@ describe('@logyx/canvas-react hand-drawn style, 4-side bindings, 3 arrow handles
   it('should render stacked deck on collapsed bubble, move standalone arrows, and undo a multi-frame move in a single Ctrl+Z', () => {
     render(<TestHarness />);
     expect(screen.getByTestId('visible-count').textContent).toBe('5');
+    expect(screen.getByTestId('collaborator-cursor-collab-alice')).toBeDefined();
+    expect(screen.getByTestId('collaborator-selection-collab-alice-target-card')).toBeDefined();
 
     // Collapse parent bubble -> renders stacked deck SVG path and single-line + Expand button
     fireEvent.click(screen.getByRole('button', { name: 'Collapse Main Bubble' }));

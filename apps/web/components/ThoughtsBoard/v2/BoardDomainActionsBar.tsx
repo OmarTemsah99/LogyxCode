@@ -1,7 +1,14 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useWorkspace } from '@/components/workspace-context';
 import {
@@ -13,7 +20,13 @@ import {
   ToggleBoardPublicDocument,
 } from '@/src/gql/graphql';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { zoomStoreToFit, type Camera, type CanvasElement, type CanvasTheme, type SceneStore } from '@logyx/canvas-core';
+import {
+  zoomStoreToFit,
+  type Camera,
+  type CanvasElement,
+  type CanvasTheme,
+  type SceneStore,
+} from '@logyx/canvas-core';
 import type { CanvasMenuActionItem } from '@logyx/canvas-react';
 import { Import, Link2, Loader2, Maximize2 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
@@ -45,12 +58,26 @@ function ExportToTeamDialog(props: {
   readonly isTransferring: boolean;
   readonly onSelectProject: (projectId: string) => Promise<void>;
 }): React.ReactElement {
-  const { open, onOpenChange, workspaceId, selectedCount, isTransferring, onSelectProject } = props;
+  const {
+    open,
+    onOpenChange,
+    workspaceId,
+    selectedCount,
+    isTransferring,
+    onSelectProject,
+  } = props;
   const [exportingId, setExportingId] = useState<string | null>(null);
-  const { data, loading } = useQuery(GetMyProjectsDocument, { variables: { workspaceId }, skip: !open || !workspaceId });
+  const { data, loading } = useQuery(GetMyProjectsDocument, {
+    variables: { workspaceId },
+    skip: !open || !workspaceId,
+  });
   const handleChoose = async (id: string): Promise<void> => {
     setExportingId(id);
-    try { await onSelectProject(id); } finally { setExportingId(null); }
+    try {
+      await onSelectProject(id);
+    } finally {
+      setExportingId(null);
+    }
   };
 
   return (
@@ -64,17 +91,31 @@ function ExportToTeamDialog(props: {
         </DialogHeader>
         <DialogBody className="py-4">
           <p className="mb-4 text-sm text-muted-foreground">
-            Select a project to export {selectedCount > 0 ? 'the selected' : 'all'} items.
-            <span className="mt-1.5 block font-semibold text-destructive">Exported items are moved from your personal board to the team board.</span>
+            Select a project to export{' '}
+            {selectedCount > 0 ? 'the selected' : 'all'} items.
+            <span className="mt-1.5 block font-semibold text-destructive">
+              Exported items are moved from your personal board to the team
+              board.
+            </span>
           </p>
           <ScrollArea className="h-[200px] rounded-md border p-2">
             {loading ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">Loading...</div>
+              <div className="py-4 text-center text-xs text-muted-foreground">
+                Loading...
+              </div>
             ) : (
               <div className="space-y-1">
                 {(data?.myProjects ?? []).map((proj) => (
-                  <Button key={proj.id} variant="ghost" className="w-full justify-start" disabled={isTransferring} onClick={() => void handleChoose(proj.id)}>
-                    {exportingId === proj.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  <Button
+                    key={proj.id}
+                    variant="ghost"
+                    className="w-full justify-start"
+                    disabled={isTransferring}
+                    onClick={() => void handleChoose(proj.id)}
+                  >
+                    {exportingId === proj.id && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
                     {proj.name}
                   </Button>
                 ))}
@@ -83,7 +124,9 @@ function ExportToTeamDialog(props: {
           </ScrollArea>
         </DialogBody>
         <DialogFooter>
-          <Button variant="bordered" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="bordered" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -98,10 +141,17 @@ function LinkFokeraTicketDialog(props: {
 }): React.ReactElement {
   const { open, onOpenChange, projectId, onSelectTicket } = props;
   const [linkingId, setLinkingId] = useState<string | null>(null);
-  const { data, loading } = useQuery(GetKanbanTicketsDocument, { variables: { projectId }, skip: !open || !projectId });
+  const { data, loading } = useQuery(GetKanbanTicketsDocument, {
+    variables: { projectId },
+    skip: !open || !projectId,
+  });
   const handleChoose = async (ticketId: string): Promise<void> => {
     setLinkingId(ticketId);
-    try { await onSelectTicket(ticketId); } finally { setLinkingId(null); }
+    try {
+      await onSelectTicket(ticketId);
+    } finally {
+      setLinkingId(null);
+    }
   };
   const tickets = data?.kanbanTickets ?? [];
 
@@ -117,15 +167,31 @@ function LinkFokeraTicketDialog(props: {
         <DialogBody className="py-4">
           <ScrollArea className="h-[220px] rounded-md border p-2">
             {loading ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">Loading...</div>
+              <div className="py-4 text-center text-xs text-muted-foreground">
+                Loading...
+              </div>
             ) : tickets.length === 0 ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">No Kanban tickets found in this project.</div>
+              <div className="py-4 text-center text-xs text-muted-foreground">
+                No Kanban tickets found in this project.
+              </div>
             ) : (
               <div className="space-y-1">
                 {tickets.map((ticket) => (
-                  <Button key={ticket.id} variant="ghost" className="w-full justify-between text-left" disabled={Boolean(linkingId)} onClick={() => void handleChoose(ticket.id)}>
+                  <Button
+                    key={ticket.id}
+                    variant="ghost"
+                    className="w-full justify-between text-left"
+                    disabled={Boolean(linkingId)}
+                    onClick={() => void handleChoose(ticket.id)}
+                  >
                     <span className="truncate">{ticket.title}</span>
-                    {linkingId === ticket.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <span className="ml-2 text-[10px] uppercase text-muted-foreground">{ticket.priority}</span>}
+                    {linkingId === ticket.id ? (
+                      <Loader2 className="ml-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <span className="ml-2 text-[10px] uppercase text-muted-foreground">
+                        {ticket.priority}
+                      </span>
+                    )}
                   </Button>
                 ))}
               </div>
@@ -133,40 +199,65 @@ function LinkFokeraTicketDialog(props: {
           </ScrollArea>
         </DialogBody>
         <DialogFooter>
-          <Button variant="bordered" onClick={() => onOpenChange(false)}>Close</Button>
+          <Button variant="bordered" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-export function useBoardDomainActions(params: BoardDomainActionsParams): BoardDomainActionsResult {
-  const { store, boardData, projectId, isPersonal, isReadOnly, visibleElements, selectedIds, onRefreshBoard } = params;
+export function useBoardDomainActions(
+  params: BoardDomainActionsParams,
+): BoardDomainActionsResult {
+  const {
+    store,
+    boardData,
+    projectId,
+    isPersonal,
+    isReadOnly,
+    visibleElements,
+    selectedIds,
+    onRefreshBoard,
+  } = params;
   const { workspaceId } = useWorkspace();
   const [exportOpen, setExportOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
 
   const [toggleBoardPublic] = useMutation(ToggleBoardPublicDocument);
-  const [importFromPersonal, { loading: isTransferring }] = useMutation(ImportFromPersonalBoardDocument);
+  const [importFromPersonal, { loading: isTransferring }] = useMutation(
+    ImportFromPersonalBoardDocument,
+  );
   const [clearBoard, { loading: isClearing }] = useMutation(ClearBoardDocument);
   const [linkFokeraToTicket] = useMutation(LinkFokeraToTicketDocument);
 
   const selectedCard = useMemo((): CanvasElement | null => {
     if (selectedIds.size !== 1) return null;
-    return visibleElements.find((el) => selectedIds.has(el.id) && el.type === 'card') ?? null;
+    return (
+      visibleElements.find(
+        (el) => selectedIds.has(el.id) && el.type === 'card',
+      ) ?? null
+    );
   }, [selectedIds, visibleElements]);
 
   const handleShareToggle = async (): Promise<void> => {
     try {
       const nextPublic = !boardData.isPublic;
-      const res = await toggleBoardPublic({ variables: { boardId: boardData.id, isPublic: nextPublic } });
+      const res = await toggleBoardPublic({
+        variables: { boardId: boardData.id, isPublic: nextPublic },
+      });
       const token = res.data?.toggleBoardPublic?.shareToken;
       if (nextPublic && token && typeof window !== 'undefined') {
-        await navigator.clipboard.writeText(`${window.location.origin}/share/${token}`);
+        await navigator.clipboard.writeText(
+          `${window.location.origin}/share/${token}`,
+        );
         toast.success('Public share link copied to clipboard');
       } else {
-        toast.success(nextPublic ? 'Board sharing enabled' : 'Board sharing disabled');
+        toast.success(
+          nextPublic ? 'Board sharing enabled' : 'Board sharing disabled',
+        );
       }
       await onRefreshBoard();
     } catch {
@@ -177,8 +268,15 @@ export function useBoardDomainActions(params: BoardDomainActionsParams): BoardDo
   const handleExport = async (targetProjectId: string): Promise<void> => {
     const chosenIds = Array.from(selectedIds);
     try {
-      await importFromPersonal({ variables: { projectId: targetProjectId, fokeraIds: chosenIds.length > 0 ? chosenIds : undefined } });
-      store.deleteElements(chosenIds.length > 0 ? chosenIds : visibleElements.map((e) => e.id));
+      await importFromPersonal({
+        variables: {
+          projectId: targetProjectId,
+          fokeraIds: chosenIds.length > 0 ? chosenIds : undefined,
+        },
+      });
+      store.deleteElements(
+        chosenIds.length > 0 ? chosenIds : visibleElements.map((e) => e.id),
+      );
       await onRefreshBoard();
       setExportOpen(false);
       toast.success('Exported items to team project board');
@@ -211,8 +309,13 @@ export function useBoardDomainActions(params: BoardDomainActionsParams): BoardDo
   };
 
   const handleLinkTicket = async (ticketId: string): Promise<void> => {
-    const metaId = typeof selectedCard?.meta?.fokeraId === 'string' ? selectedCard.meta.fokeraId : null;
-    const matched = boardData.fokeras.find((f) => f.elementId === selectedCard?.id || (metaId && f.id === metaId));
+    const metaId =
+      typeof selectedCard?.meta?.fokeraId === 'string'
+        ? selectedCard.meta.fokeraId
+        : null;
+    const matched = boardData.fokeras.find(
+      (f) => f.elementId === selectedCard?.id || (metaId && f.id === metaId),
+    );
     const fokeraId = matched?.id ?? metaId;
     if (!fokeraId) {
       toast.error('Please wait a moment for the Fokera card to finish saving');
@@ -232,24 +335,84 @@ export function useBoardDomainActions(params: BoardDomainActionsParams): BoardDo
     : [
         ...(isPersonal
           ? [
-              { id: 'export-to-team', label: selectedIds.size > 0 ? `Export (${selectedIds.size}) to Team Board` : 'Export to Team Board', disabled: visibleElements.length === 0, onSelect: () => setExportOpen(true) },
-              { id: 'toggle-share', label: boardData.isPublic ? 'Disable Public Share Link' : 'Share Public Link', onSelect: () => void handleShareToggle() },
+              {
+                id: 'export-to-team',
+                label:
+                  selectedIds.size > 0
+                    ? `Export (${selectedIds.size}) to Team Board`
+                    : 'Export to Team Board',
+                disabled: visibleElements.length === 0,
+                onSelect: () => setExportOpen(true),
+              },
+              {
+                id: 'toggle-share',
+                label: boardData.isPublic
+                  ? 'Disable Public Share Link'
+                  : 'Share Public Link',
+                onSelect: () => void handleShareToggle(),
+              },
             ]
           : []),
         ...(!isPersonal && projectId
           ? [
-              { id: 'import-personal', label: 'Import from Personal Board', disabled: isTransferring, onSelect: () => void handleImport() },
-              ...(selectedCard ? [{ id: 'link-ticket', label: 'Link Fokera to Kanban Ticket', onSelect: () => { void onRefreshBoard(); setTicketOpen(true); } }] : []),
+              {
+                id: 'import-personal',
+                label: 'Import from Personal Board',
+                disabled: isTransferring,
+                onSelect: () => void handleImport(),
+              },
+              ...(selectedCard
+                ? [
+                    {
+                      id: 'link-ticket',
+                      label: 'Link Fokera to Kanban Ticket',
+                      onSelect: () => {
+                        void onRefreshBoard();
+                        setTicketOpen(true);
+                      },
+                    },
+                  ]
+                : []),
             ]
           : []),
-        ...(visibleElements.length > 0 ? [{ id: 'clear-board', label: 'Clear Board', destructive: true, onSelect: () => setClearOpen(true) }] : []),
+        ...(visibleElements.length > 0
+          ? [
+              {
+                id: 'clear-board',
+                label: 'Clear Board',
+                destructive: true,
+                onSelect: () => setClearOpen(true),
+              },
+            ]
+          : []),
       ];
 
   const dialogs = (
     <>
-      <ConfirmationDialog isOpen={clearOpen} onClose={() => setClearOpen(false)} title="Clear Thoughts Board" description="Are you sure you want to clear all elements from this board? This action cannot be undone." confirmText="Clear Board" isLoading={isClearing} variant="destructive" onConfirm={() => void handleClear()} />
-      <ExportToTeamDialog open={exportOpen} onOpenChange={setExportOpen} workspaceId={workspaceId || ''} selectedCount={selectedIds.size} isTransferring={isTransferring} onSelectProject={handleExport} />
-      <LinkFokeraTicketDialog open={ticketOpen} onOpenChange={setTicketOpen} projectId={projectId || ''} onSelectTicket={handleLinkTicket} />
+      <ConfirmationDialog
+        isOpen={clearOpen}
+        onClose={() => setClearOpen(false)}
+        title="Clear Thoughts Board"
+        description="Are you sure you want to clear all elements from this board? This action cannot be undone."
+        confirmText="Clear Board"
+        isLoading={isClearing}
+        variant="destructive"
+        onConfirm={() => void handleClear()}
+      />
+      <ExportToTeamDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        workspaceId={workspaceId || ''}
+        selectedCount={selectedIds.size}
+        isTransferring={isTransferring}
+        onSelectProject={handleExport}
+      />
+      <LinkFokeraTicketDialog
+        open={ticketOpen}
+        onOpenChange={setTicketOpen}
+        projectId={projectId || ''}
+        onSelectTicket={handleLinkTicket}
+      />
     </>
   );
 
@@ -263,26 +426,76 @@ export function BoardStatusPill(props: {
   readonly visibleCount: number;
   readonly isReadOnly: boolean;
   readonly syncState: 'idle' | 'syncing' | 'error';
+  readonly collaboratorsCount?: number;
 }): React.ReactElement {
-  const { store, theme, camera, visibleCount, isReadOnly, syncState } = props;
+  const {
+    store,
+    theme,
+    camera,
+    visibleCount,
+    isReadOnly,
+    syncState,
+    collaboratorsCount = 0,
+  } = props;
   return (
     <div
       style={{
-        background: theme === 'dark' ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+        background:
+          theme === 'dark'
+            ? 'rgba(15, 23, 42, 0.92)'
+            : 'rgba(255, 255, 255, 0.94)',
         color: theme === 'dark' ? '#cbd5e1' : '#334155',
-        borderColor: theme === 'dark' ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)',
+        borderColor:
+          theme === 'dark'
+            ? 'rgba(148, 163, 184, 0.25)'
+            : 'rgba(15, 23, 42, 0.14)',
       }}
       className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-slate-500/25 rounded-md border font-mono text-xs shadow-sm backdrop-blur-md"
     >
-      <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.max(0.1, Number((camera.zoom - 0.1).toFixed(2))) })} className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100" aria-label="Zoom out">-</button>
-      <button type="button" onClick={() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })} className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100" aria-label="Reset zoom">{Math.round(camera.zoom * 100)}%</button>
-      <button type="button" onClick={() => store.setCamera({ ...camera, zoom: Math.min(5, Number((camera.zoom + 0.1).toFixed(2))) })} className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100" aria-label="Zoom in">+</button>
+      <button
+        type="button"
+        onClick={() =>
+          store.setCamera({
+            ...camera,
+            zoom: Math.max(0.1, Number((camera.zoom - 0.1).toFixed(2))),
+          })
+        }
+        className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100"
+        aria-label="Zoom out"
+      >
+        -
+      </button>
+      <button
+        type="button"
+        onClick={() => store.setCamera({ scrollX: 0, scrollY: 0, zoom: 1 })}
+        className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100"
+        aria-label="Reset zoom"
+      >
+        {Math.round(camera.zoom * 100)}%
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          store.setCamera({
+            ...camera,
+            zoom: Math.min(5, Number((camera.zoom + 0.1).toFixed(2))),
+          })
+        }
+        className="cursor-pointer px-2.5 py-1.5 opacity-80 hover:opacity-100"
+        aria-label="Zoom in"
+      >
+        +
+      </button>
       <button
         type="button"
         onClick={(e) => {
           const surface = e.currentTarget.parentElement?.parentElement;
-          const width = surface?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
-          const height = surface?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800);
+          const width =
+            surface?.clientWidth ||
+            (typeof window !== 'undefined' ? window.innerWidth : 1280);
+          const height =
+            surface?.clientHeight ||
+            (typeof window !== 'undefined' ? window.innerHeight : 800);
           zoomStoreToFit(store, { width, height }, 'smart');
         }}
         className="flex cursor-pointer items-center px-2.5 py-1.5 opacity-80 hover:opacity-100"
@@ -291,8 +504,23 @@ export function BoardStatusPill(props: {
       >
         <Maximize2 className="h-3.5 w-3.5" />
       </button>
-      <span className="flex items-center px-2.5 py-1.5">Items: {visibleCount}</span>
-      {!isReadOnly && <span className="flex items-center px-2.5 py-1.5">{syncState === 'syncing' ? 'Saving...' : syncState === 'error' ? 'Sync error' : 'Saved'}</span>}
+      <span className="flex items-center px-2.5 py-1.5">
+        Items: {visibleCount}
+      </span>
+      {collaboratorsCount > 0 && (
+        <span className="flex items-center px-2.5 py-1.5 text-emerald-400">
+          Online: {collaboratorsCount + 1}
+        </span>
+      )}
+      {!isReadOnly && (
+        <span className="flex items-center px-2.5 py-1.5">
+          {syncState === 'syncing'
+            ? 'Saving...'
+            : syncState === 'error'
+              ? 'Sync error'
+              : 'Saved'}
+        </span>
+      )}
     </div>
   );
 }

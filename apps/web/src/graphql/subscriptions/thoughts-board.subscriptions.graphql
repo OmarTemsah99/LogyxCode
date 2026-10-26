@@ -1,0 +1,37 @@
+subscription BoardOps($boardId: ID!) {
+  boardOps(boardId: $boardId) {
+    boardId
+    seq
+    actorId
+    elements {
+      id
+      thoughtsBoardId
+      type
+      parentId
+      index
+      data
+      version
+      versionNonce
+      seq
+      isDeleted
+      createdById
+      createdAt
+      updatedAt
+    }
+  }
+}
+
+subscription BoardPresence($boardId: ID!) {
+  boardPresence(boardId: $boardId) {
+    boardId
+    userId
+    name
+    color
+    cursor {
+      x
+      y
+    }
+    selectedIds
+    updatedAt
+  }
+}

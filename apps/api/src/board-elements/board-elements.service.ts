@@ -12,13 +12,27 @@ import {
   type ThoughtsBoardRecord,
 } from '../thoughts-board/thoughts-board.service.js';
 import { BoardMigrationService } from './board-migration.service.js';
-import type { BoardElementOpInput } from './dto/board-element-op.input.js';
+import type {
+  BoardElementOpInput,
+  UpdateBoardPresenceInput,
+} from './dto/board-element-op.input.js';
 import type {
   ApplyBoardOpsResult,
+  BoardCollaboratorPresence,
   BoardElement,
 } from './entities/board-element.entity.js';
 
 const MAX_OPS_PER_BATCH = 500;
+const ACCESS_CACHE_TTL_MS = 30_000;
+const COLLAB_COLORS = ['#f43f5e', '#8b5cf6', '#06b6d4', '#f59e0b', '#10b981', '#ec4899', '#3b82f6'];
+
+export function computeCollaboratorColor(userId: string): string {
+  let hash = 0;
+  for (let i = 0; i < userId.length; i += 1) {
+    hash = (hash * 31 + userId.charCodeAt(i)) | 0;
+  }
+  return COLLAB_COLORS[Math.abs(hash) % COLLAB_COLORS.length] ?? '#10b981';
+}
 
 export function toBoardElementEntity(row: Record<string, unknown>): BoardElement {
   return {
@@ -53,6 +67,8 @@ export function shouldAcceptBoardOp(
 
 @Injectable()
 export class BoardElementsService {
+  private readonly verifiedAccessUntil = new Map<string, number>();
+
   constructor(
     private readonly prisma8: Prisma8Service,
     private readonly thoughtsBoardService: ThoughtsBoardService,
@@ -76,8 +92,21 @@ export class BoardElementsService {
     if (!userId) {
       throw new ForbiddenException('Authentication required');
     }
-    await this.thoughtsBoardService.checkEditPermission(boardId, userId);
+    await this.ensureCachedEditPermission(boardId, userId);
     return board;
+  }
+
+  private async ensureCachedEditPermission(
+    boardId: string,
+    userId: string,
+  ): Promise<void> {
+    const cacheKey = `${boardId}:${userId}`;
+    const cachedExpiry = this.verifiedAccessUntil.get(cacheKey);
+    const now = Date.now();
+    if (!cachedExpiry || cachedExpiry <= now) {
+      await this.thoughtsBoardService.checkEditPermission(boardId, userId);
+      this.verifiedAccessUntil.set(cacheKey, now + ACCESS_CACHE_TTL_MS);
+    }
   }
 
   async getBoardElements(
@@ -106,24 +135,32 @@ export class BoardElementsService {
     boardId: string,
     ops: BoardElementOpInput[],
     userId: string,
+    onAccepted?: (seq: number, accepted: BoardElement[]) => void | Promise<void>,
   ): Promise<ApplyBoardOpsResult> {
     if (ops.length > MAX_OPS_PER_BATCH) {
       throw new BadRequestException(
         `Batch exceeds maximum of ${MAX_OPS_PER_BATCH} operations`,
       );
     }
-    await this.thoughtsBoardService.checkEditPermission(boardId, userId);
+    await this.ensureCachedEditPermission(boardId, userId);
 
-    const rawBoard = await this.prisma8.orm.public.ThoughtsBoard.first({
-      id: boardId,
-    });
+    const [rawBoard, initialRows] = await Promise.all([
+      this.prisma8.orm.public.ThoughtsBoard.first({ id: boardId }),
+      this.prisma8.orm.public.BoardElement.where({
+        thoughtsBoardId: boardId,
+      }).all(),
+    ]);
     if (!rawBoard) throw new NotFoundException('Board not found');
     const board = toBoardRecord(rawBoard);
-    await this.boardMigrationService.ensureBoardMigrated(board);
 
-    const existingRows = (await this.prisma8.orm.public.BoardElement.where({
-      thoughtsBoardId: boardId,
-    }).all()) as unknown as Record<string, unknown>[];
+    let existingRows = initialRows as unknown as Record<string, unknown>[];
+    if (board.engineVersion < 2) {
+      await this.boardMigrationService.ensureBoardMigrated(board);
+      existingRows = (await this.prisma8.orm.public.BoardElement.where({
+        thoughtsBoardId: boardId,
+      }).all()) as unknown as Record<string, unknown>[];
+    }
+
     const existingById = new Map<string, BoardElement>(
       existingRows.map((r) => {
         const entity = toBoardElementEntity(r);
@@ -132,8 +169,14 @@ export class BoardElementsService {
     );
 
     let nextSeq = Number((rawBoard as Record<string, unknown>).seq ?? 0);
+    const now = new Date();
     const accepted: BoardElement[] = [];
     const rejected: BoardElement[] = [];
+    const pendingWrites: Array<{
+      op: BoardElementOpInput;
+      seq: number;
+      exists: boolean;
+    }> = [];
 
     for (const op of ops) {
       const current = existingById.get(op.id);
@@ -145,21 +188,71 @@ export class BoardElementsService {
         continue;
       }
       nextSeq += 1;
-      const saved = await this.persistSingleOp(boardId, op, userId, nextSeq, Boolean(current));
-      existingById.set(saved.id, saved);
-      accepted.push(saved);
-      if (op.type === 'card') {
-        await this.syncCardToFokera(boardId, op);
-      }
-    }
-
-    if (accepted.length > 0) {
-      await this.prisma8.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+      const optimisticEntity: BoardElement = {
+        id: op.id,
+        thoughtsBoardId: boardId,
+        type: op.type,
+        parentId: op.parentId ?? null,
+        index: op.index,
+        data: op.data && typeof op.data === 'object' ? op.data : {},
+        version: op.version,
+        versionNonce: op.versionNonce,
         seq: nextSeq,
+        isDeleted: op.isDeleted,
+        createdById: current ? current.createdById ?? userId : userId,
+        createdAt: current ? current.createdAt : now,
+        updatedAt: now,
+      };
+      existingById.set(op.id, optimisticEntity);
+      accepted.push(optimisticEntity);
+      pendingWrites.push({
+        op,
+        seq: nextSeq,
+        exists: Boolean(current),
       });
     }
 
+    if (accepted.length > 0 && onAccepted) {
+      await onAccepted(nextSeq, accepted);
+    }
+
+    if (pendingWrites.length > 0) {
+      await Promise.all([
+        ...pendingWrites.map(async ({ op, seq, exists }) => {
+          await this.persistSingleOp(boardId, op, userId, seq, exists);
+          if (op.type === 'card') {
+            await this.syncCardToFokera(boardId, op);
+          }
+        }),
+        this.prisma8.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+          seq: nextSeq,
+        }),
+      ]);
+    }
+
     return { seq: nextSeq, accepted, rejected };
+  }
+
+  async buildPresenceEvent(
+    input: UpdateBoardPresenceInput,
+    user: { id: string; name?: string | null; email?: string | null },
+  ): Promise<BoardCollaboratorPresence> {
+    const cacheKey = `${input.boardId}:${user.id}`;
+    const cachedExpiry = this.verifiedAccessUntil.get(cacheKey);
+    if (!cachedExpiry || cachedExpiry <= Date.now()) {
+      await this.verifyReadAccess(input.boardId, user.id);
+    }
+    const hasCursor =
+      typeof input.cursorX === 'number' && typeof input.cursorY === 'number';
+    return {
+      boardId: input.boardId,
+      userId: user.id,
+      name: user.name || user.email || 'Collaborator',
+      color: input.color || computeCollaboratorColor(user.id),
+      cursor: hasCursor ? { x: input.cursorX!, y: input.cursorY! } : null,
+      selectedIds: input.selectedIds ?? [],
+      updatedAt: Date.now(),
+    };
   }
 
   private async persistSingleOp(
