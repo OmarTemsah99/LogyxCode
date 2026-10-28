@@ -156,6 +156,7 @@ export function TicketComments({
         </Label>
         <Textarea
           id="comment-input"
+          data-testid="ticket-comment-input"
           placeholder="Add a comment… (⌘↵ to post)"
           value={commentText}
           onChange={(e) => setCommentText(e.target.value)}
@@ -168,6 +169,7 @@ export function TicketComments({
         <div className="flex justify-end">
           <Button
             onClick={onAddComment}
+            data-testid="ticket-comment-submit"
             disabled={!commentText.trim() || isAddingComment}
             size="sm"
             className="bg-primary hover:bg-primary/90 text-white text-xs h-8 gap-2"

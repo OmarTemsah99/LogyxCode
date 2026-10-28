@@ -145,6 +145,7 @@ export function TicketMainInfo({
               </Label>
               <Input
                 id="ticket-title"
+                data-testid="ticket-title-input"
                 {...register('title')}
                 placeholder="Ticket title…"
                 className="text-xl font-bold bg-transparent border-none shadow-none px-2 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/40"
@@ -171,6 +172,7 @@ export function TicketMainInfo({
             <Button
               size="sm"
               type="submit"
+              data-testid="update-ticket-submit"
               disabled={!titleValue?.trim() || isSaving || !isDirty}
               className="h-8 text-xs bg-[#6155f5] hover:bg-[#5048d9] text-white gap-1.5"
             >
@@ -198,6 +200,7 @@ export function TicketMainInfo({
         <FieldContent>
           <Textarea
             id="ticket-description"
+            data-testid="ticket-description-input"
             {...register('description')}
             placeholder="Add details, acceptance criteria, steps to reproduce…"
             rows={5}
@@ -224,7 +227,10 @@ export function TicketMainInfo({
                   value={field.value}
                   onValueChange={field.onChange}
                 >
-                  <SelectTrigger className="bg-background/50 border-primary/10 h-10">
+                  <SelectTrigger
+                    data-testid="ticket-priority-select"
+                    className="bg-background/50 border-primary/10 h-10"
+                  >
                     <div className="flex items-center gap-2 overflow-hidden">
                       <SelectValue placeholder="Select priority" />
                     </div>
@@ -265,7 +271,10 @@ export function TicketMainInfo({
                     value={field.value}
                     onValueChange={field.onChange}
                   >
-                    <SelectTrigger className="bg-background/50 border-primary/10 h-10">
+                    <SelectTrigger
+                      data-testid="ticket-status-select"
+                      className="bg-background/50 border-primary/10 h-10"
+                    >
                       <div className="flex items-center gap-2 overflow-hidden">
                         <SelectValue placeholder="Select status" />
                       </div>
@@ -361,6 +370,7 @@ export function TicketMainInfo({
                 variant="outline"
                 role="combobox"
                 type="button"
+                data-testid="ticket-assignee-picker"
                 className="w-full justify-between bg-background/50 border-primary/10 h-10 font-normal"
                 disabled={membersLoading}
               >
@@ -452,6 +462,7 @@ export function TicketMainInfo({
                   <Button
                     variant="outline"
                     type="button"
+                    data-testid="ticket-due-date-picker"
                     className={cn(
                       'w-full justify-start text-left font-normal bg-background/50 border-primary/10 h-10 text-sm',
                       !field.value && 'text-muted-foreground',
@@ -507,6 +518,7 @@ export function TicketMainInfo({
           </Button>
           <Button
             type="submit"
+            data-testid="create-ticket-submit"
             disabled={!titleValue?.trim() || isSaving}
             className="h-9 px-6 bg-[#6155f5] hover:bg-[#5048d9] text-white gap-2"
           >

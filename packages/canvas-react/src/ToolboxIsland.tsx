@@ -3,6 +3,9 @@ import { Popover, Tooltip } from 'radix-ui';
 import React, { useEffect, useState } from 'react';
 import type { CanvasMenuActionItem } from './CanvasContextMenu.js';
 
+const UI_FONT_FAMILY = HAND_DRAWN_FONT_FAMILY;
+const MONO_FONT_FAMILY = 'var(--font-fira-code), ui-monospace, SFMono-Regular, monospace';
+
 export interface ToolDefinition {
   readonly type: ToolType;
   readonly label: string;
@@ -72,17 +75,17 @@ function renderTooltipContent(label: string, keys: readonly string[], isDark: bo
       <Tooltip.Content
         side="bottom" sideOffset={8} collisionPadding={8}
         style={{
-          display: 'flex', alignItems: 'center', gap: 6, padding: '5px 9px', borderRadius: '6px',
-          border: isDark ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(15, 23, 42, 0.14)',
-          background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)', color: isDark ? '#f8fafc' : '#0f172a',
-          fontSize: 12, fontFamily: 'system-ui, sans-serif', whiteSpace: 'nowrap',
-          boxShadow: isDark ? '0 6px 20px rgba(0, 0, 0, 0.35)' : '0 6px 20px rgba(15, 23, 42, 0.12)', pointerEvents: 'none', zIndex: 9999,
+          display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: '8px',
+          border: isDark ? '1px solid rgba(97, 85, 245, 0.28)' : '1px solid rgba(15, 14, 19, 0.14)',
+          background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(255, 255, 255, 0.98)', color: isDark ? '#f2f2f2' : '#0f0e13',
+          fontSize: 12, fontFamily: UI_FONT_FAMILY, whiteSpace: 'nowrap',
+          boxShadow: isDark ? '0 8px 24px rgba(0, 0, 0, 0.4)' : '0 6px 20px rgba(15, 14, 19, 0.12)', pointerEvents: 'none', zIndex: 9999,
         }}
       >
         <span>{label}</span>
         {keys.length > 0 && (
           <span style={{ display: 'flex', gap: 3 }}>
-            {keys.map((k) => <kbd key={k} style={{ padding: '1px 5px', borderRadius: '4px', border: isDark ? '1px solid rgba(148, 163, 184, 0.35)' : '1px solid rgba(15, 23, 42, 0.2)', background: isDark ? 'rgba(30, 41, 59, 0.9)' : 'rgba(241, 245, 249, 0.95)', color: isDark ? '#cbd5e1' : '#334155', fontSize: 10, fontFamily: 'monospace' }}>{k}</kbd>)}
+            {keys.map((k) => <kbd key={k} style={{ padding: '1px 5px', borderRadius: '4px', border: isDark ? '1px solid rgba(97, 85, 245, 0.32)' : '1px solid rgba(15, 14, 19, 0.2)', background: isDark ? 'rgba(17, 17, 19, 0.85)' : 'rgba(242, 242, 242, 0.95)', color: isDark ? '#d8d8d8' : '#334155', fontSize: 10, fontFamily: MONO_FONT_FAMILY }}>{k}</kbd>)}
           </span>
         )}
       </Tooltip.Content>
@@ -136,11 +139,11 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
   const [hoveredMoreItem, setHoveredMoreItem] = useState<string | null>(null);
   const isDark = theme === 'dark';
-  const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
-  const hoverBg = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.08)';
+  const borderColor = isDark ? 'rgba(97, 85, 245, 0.24)' : 'rgba(15, 14, 19, 0.12)';
+  const hoverBg = isDark ? 'rgba(97, 85, 245, 0.14)' : 'rgba(97, 85, 245, 0.08)';
   const destructiveHoverBg = isDark ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.12)';
-  const idleIconColor = isDark ? '#e2e8f0' : '#1e293b';
-  const activeBg = isDark ? '#6155f5' : '#4f46e5';
+  const idleIconColor = isDark ? '#d8d8d8' : '#1e293b';
+  const activeBg = isDark ? '#6155f5' : '#6155f5';
   const isExtraToolActive = activeTool === 'laser' || activeTool === 'lasso';
   useToolboxShortcuts(props);
 
@@ -150,10 +153,10 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
         <div
           role="toolbar" aria-label="Canvas drawing tools"
           style={{
-            position: 'relative', display: 'flex', alignItems: 'center', gap: '4px', padding: '5px 8px', borderRadius: '6px',
-            border: `1px solid ${borderColor}`, background: isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',
-            color: isDark ? '#f8fafc' : '#0f172a', boxShadow: isDark ? '0 8px 30px rgba(0, 0, 0, 0.28)' : '0 8px 30px rgba(15, 23, 42, 0.1)',
-            backdropFilter: 'blur(12px)',
+            position: 'relative', display: 'flex', alignItems: 'center', gap: '4px', padding: '5px 8px', borderRadius: '10px',
+            border: `1px solid ${borderColor}`, background: isDark ? 'rgba(28, 27, 33, 0.88)' : 'rgba(255, 255, 255, 0.94)',
+            color: isDark ? '#f2f2f2' : '#0f0e13', boxShadow: isDark ? '0 8px 30px rgba(0, 0, 0, 0.35)' : '0 8px 30px rgba(15, 14, 19, 0.1)',
+            backdropFilter: 'blur(12px)', fontFamily: UI_FONT_FAMILY,
           }}
         >
           <div style={{ position: 'relative' }} onMouseEnter={() => setHoveredId('lock')} onMouseLeave={() => setHoveredId((prev) => (prev === 'lock' ? null : prev))}>
@@ -163,15 +166,15 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
                   type="button" aria-label="Lock selected tool (Q)" aria-pressed={toolLocked} onClick={onToggleToolLock}
                   style={{
                     position: 'relative', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    borderRadius: '6px', border: toolLocked ? '1px solid #10b981' : '1px solid transparent',
-                    background: toolLocked ? 'rgba(16, 185, 129, 0.22)' : hoveredId === 'lock' ? hoverBg : 'transparent',
-                    color: toolLocked ? '#10b981' : idleIconColor, cursor: 'pointer', transition: 'background 120ms ease, color 120ms ease',
+                    borderRadius: '7px', border: toolLocked ? '1px solid #6155f5' : '1px solid transparent',
+                    background: toolLocked ? 'rgba(97, 85, 245, 0.24)' : hoveredId === 'lock' ? hoverBg : 'transparent',
+                    color: toolLocked ? '#8b85f9' : idleIconColor, cursor: 'pointer', transition: 'background 120ms ease, color 120ms ease',
                   }}
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                     <rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
                   </svg>
-                  <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, opacity: 0.65, fontFamily: 'monospace' }}>Q</span>
+                  <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, opacity: 0.65, fontFamily: MONO_FONT_FAMILY }}>Q</span>
                 </button>
               </Tooltip.Trigger>
               {renderTooltipContent('Keep selected tool active', ['Q'], isDark)}
@@ -192,13 +195,13 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
                       type="button" aria-label={tool.label} aria-pressed={isActive} onClick={() => onSelectTool(tool.type)}
                       style={{
                         position: 'relative', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        borderRadius: '6px', border: isActive ? `1px solid ${activeBg}` : '1px solid transparent',
+                        borderRadius: '7px', border: isActive ? `1px solid ${activeBg}` : '1px solid transparent',
                         background: isActive ? activeBg : isHovered ? hoverBg : 'transparent',
                         color: isActive ? '#ffffff' : idleIconColor, cursor: 'pointer', transition: 'background 120ms ease, color 120ms ease',
                       }}
                     >
                       {renderToolIcon(tool.type)}
-                      <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, lineHeight: 1, opacity: isActive ? 0.92 : 0.62, fontFamily: 'monospace' }}>{badge}</span>
+                      <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, lineHeight: 1, opacity: isActive ? 0.92 : 0.62, fontFamily: MONO_FONT_FAMILY }}>{badge}</span>
                     </button>
                   </Tooltip.Trigger>
                   {renderTooltipContent(tool.label, keys, isDark)}
@@ -217,7 +220,7 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
                       type="button" aria-label="More tools" aria-expanded={moreOpen}
                       style={{
                         width: 32, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        borderRadius: '6px', border: moreOpen || isExtraToolActive ? `1px solid ${activeBg}` : '1px solid transparent',
+                        borderRadius: '7px', border: moreOpen || isExtraToolActive ? `1px solid ${activeBg}` : '1px solid transparent',
                         background: moreOpen || isExtraToolActive ? activeBg : hoveredId === 'more' ? hoverBg : 'transparent',
                         color: moreOpen || isExtraToolActive ? '#ffffff' : idleIconColor, cursor: 'pointer',
                       }}
@@ -235,10 +238,10 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
               <Popover.Content
                 role="menu" aria-label="More canvas tools" align="start" sideOffset={8} avoidCollisions collisionPadding={12} onWheel={(e) => e.stopPropagation()}
                 style={{
-                  minWidth: 256, maxHeight: 'var(--radix-popover-content-available-height, calc(100vh - 24px))', overflowY: 'auto', padding: '6px', borderRadius: '6px',
-                  border: `1px solid ${borderColor}`, background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
-                  color: isDark ? '#f8fafc' : '#0f172a', boxShadow: '0 10px 28px rgba(0, 0, 0, 0.35)', zIndex: 9990,
-                  display: 'flex', flexDirection: 'column', gap: 2, fontFamily: HAND_DRAWN_FONT_FAMILY, outline: 'none',
+                  minWidth: 256, maxHeight: 'var(--radix-popover-content-available-height, calc(100vh - 24px))', overflowY: 'auto', padding: '6px', borderRadius: '10px',
+                  border: `1px solid ${borderColor}`, background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+                  color: isDark ? '#f2f2f2' : '#0f0e13', boxShadow: '0 10px 28px rgba(0, 0, 0, 0.42)', zIndex: 9990,
+                  backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: 2, fontFamily: UI_FONT_FAMILY, outline: 'none',
                 }}
               >
                 {EXTRA_MENU_TOOLS.map((item) => {
@@ -250,12 +253,12 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
                       onMouseEnter={() => setHoveredMoreItem(item.type)} onMouseLeave={() => setHoveredMoreItem((prev) => (prev === item.type ? null : prev))}
                       onClick={() => { onSelectTool(item.type); setMoreOpen(false); }}
                       style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '7px 10px', borderRadius: '4px', border: 'none',
-                        background: active ? activeBg : hovered ? hoverBg : 'transparent', color: active ? '#ffffff' : 'inherit', fontSize: 13, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer', whiteSpace: 'nowrap',
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '7px 10px', borderRadius: '6px', border: 'none',
+                        background: active ? activeBg : hovered ? hoverBg : 'transparent', color: active ? '#ffffff' : 'inherit', fontSize: 12.5, fontFamily: UI_FONT_FAMILY, cursor: 'pointer', whiteSpace: 'nowrap',
                       }}
                     >
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>{renderToolIcon(item.type)}<span>{item.label}</span></span>
-                      {item.shortcut && <span style={{ fontSize: 10, fontFamily: 'monospace', opacity: 0.65 }}>{item.shortcut}</span>}
+                      {item.shortcut && <span style={{ fontSize: 10, fontFamily: MONO_FONT_FAMILY, opacity: 0.65 }}>{item.shortcut}</span>}
                     </button>
                   );
                 })}
@@ -270,12 +273,12 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
                           onMouseEnter={() => setHoveredMoreItem(act.id)} onMouseLeave={() => setHoveredMoreItem((prev) => (prev === act.id ? null : prev))}
                           onClick={() => { act.onSelect(); setMoreOpen(false); }}
                           style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '7px 10px', borderRadius: '4px', border: 'none',
-                            background: hovered ? (act.destructive ? destructiveHoverBg : hoverBg) : 'transparent', color: act.destructive ? '#ef4444' : 'inherit', opacity: act.disabled ? 0.45 : 1, fontSize: 13, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: act.disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap',
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '7px 10px', borderRadius: '6px', border: 'none',
+                            background: hovered ? (act.destructive ? destructiveHoverBg : hoverBg) : 'transparent', color: act.destructive ? '#ef4444' : 'inherit', opacity: act.disabled ? 0.45 : 1, fontSize: 12.5, fontFamily: UI_FONT_FAMILY, cursor: act.disabled ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap',
                           }}
                         >
                           <span>{act.label}</span>
-                          {act.shortcut && <span style={{ fontSize: 10, fontFamily: 'monospace', opacity: 0.65 }}>{act.shortcut}</span>}
+                          {act.shortcut && <span style={{ fontSize: 10, fontFamily: MONO_FONT_FAMILY, opacity: 0.65 }}>{act.shortcut}</span>}
                         </button>
                       );
                     })}
@@ -286,11 +289,11 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
           </Popover.Root>
         </div>
         {(activeTool === 'select' || activeTool === 'hand') && (
-          <div style={{ fontSize: 11, opacity: 0.55, fontFamily: 'system-ui, sans-serif', pointerEvents: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
+          <div style={{ fontSize: 11, opacity: 0.55, fontFamily: UI_FONT_FAMILY, pointerEvents: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
             <span>To move canvas, hold</span>
-            <kbd style={{ padding: '1px 5px', borderRadius: '4px', border: `1px solid ${borderColor}`, fontFamily: 'monospace', fontSize: 10 }}>Scroll wheel</kbd>
+            <kbd style={{ padding: '1px 5px', borderRadius: '4px', border: `1px solid ${borderColor}`, fontFamily: MONO_FONT_FAMILY, fontSize: 10 }}>Scroll wheel</kbd>
             <span>or</span>
-            <kbd style={{ padding: '1px 5px', borderRadius: '4px', border: `1px solid ${borderColor}`, fontFamily: 'monospace', fontSize: 10 }}>Space</kbd>
+            <kbd style={{ padding: '1px 5px', borderRadius: '4px', border: `1px solid ${borderColor}`, fontFamily: MONO_FONT_FAMILY, fontSize: 10 }}>Space</kbd>
             <span>while dragging, or use the hand tool</span>
           </div>
         )}

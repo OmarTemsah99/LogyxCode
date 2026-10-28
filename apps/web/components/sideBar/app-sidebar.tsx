@@ -1016,6 +1016,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 {/* Graph View Toggle */}
                 <SidebarMenuItem>
                   <SidebarMenuButton
+                    data-testid="nav-view-graph"
                     isActive={searchParams.get('view') === 'graph'}
                     className="rounded relative"
                     onClick={() => {
@@ -1040,6 +1041,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 {/* Thoughts Board Link */}
                 <SidebarMenuItem>
                   <SidebarMenuButton
+                    data-testid="nav-view-thoughts"
                     isActive={searchParams.get('view') === 'thoughts'}
                     className="rounded relative"
                     onClick={() => {
@@ -1064,6 +1066,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 {/* Personal Thoughts Board Link */}
                 <SidebarMenuItem>
                   <SidebarMenuButton
+                    data-testid="nav-view-personal-thoughts"
                     isActive={searchParams.get('view') === 'personal-thoughts'}
                     className="rounded relative"
                     onClick={() => {
@@ -1088,6 +1091,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 {/* Kanban Board Link */}
                 <SidebarMenuItem>
                   <SidebarMenuButton
+                    data-testid="nav-view-kanban"
                     isActive={searchParams.get('view') === 'kanban'}
                     className="rounded relative"
                     onClick={() => {

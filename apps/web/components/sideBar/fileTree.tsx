@@ -654,7 +654,10 @@ function AttachmentTreeNode({
             </TooltipTrigger>
             <TooltipContent>Actions</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
             <DropdownMenuItem
               onClick={() => {
                 if (onRenameAttachment)
@@ -789,6 +792,11 @@ function DocumentTreeNode({
     );
   }
 
+  const docSlug = displayName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
   return (
     <SidebarMenuItem
       ref={(el) => {
@@ -801,6 +809,7 @@ function DocumentTreeNode({
     >
       <div className="flex items-center group/item w-full gap-1">
         <SidebarMenuButton
+          data-testid={`tree-doc-${docSlug}`}
           className="flex-1 min-w-0 rounded relative group/btn"
           isActive={node.id === currentDocumentId}
           onClick={() => onSelectDocument(node.id)}
@@ -819,6 +828,7 @@ function DocumentTreeNode({
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  data-testid={`tree-doc-actions-${docSlug}`}
                   aria-label="More actions"
                   className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
                 >
@@ -828,14 +838,20 @@ function DocumentTreeNode({
             </TooltipTrigger>
             <TooltipContent>Actions</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
             <DropdownMenuItem
               onClick={() => onRename(node.id, displayName, 'document')}
             >
               <Pencil className="h-4 w-4 mr-2" />
               Rename
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onOpenSplitDocument(node.id)}>
+            <DropdownMenuItem
+              data-testid={`tree-split-doc-${docSlug}`}
+              onClick={() => onOpenSplitDocument(node.id)}
+            >
               <SquareSplitHorizontal className="h-4 w-4 mr-2" />
               Split View
             </DropdownMenuItem>
@@ -1012,6 +1028,7 @@ function FolderTreeNode({
         <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>
             <SidebarMenuButton
+              data-testid={`tree-folder-${node.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
               className="flex-1 min-w-0 rounded relative group/btn"
               isActive={node.id === selectedFolderId}
               onClick={() => {
@@ -1049,7 +1066,10 @@ function FolderTreeNode({
                 </TooltipTrigger>
                 <TooltipContent>Actions</TooltipContent>
               </Tooltip>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
                 <DropdownMenuItem
                   onClick={() =>
                     sharedProps.onRename(node.id, node.name, 'folder')

@@ -592,6 +592,7 @@ export function TicketSidebar({
                   <Button
                     variant="ghost"
                     size="icon"
+                    data-testid="ticket-add-linked-asset"
                     className="size-6 text-muted-foreground hover:text-primary"
                     disabled={isCreateMode}
                     title={isCreateMode ? 'Save the ticket first' : undefined}
@@ -610,10 +611,18 @@ export function TicketSidebar({
                   >
                     <div className="p-2 border-b">
                       <TabsList className="grid grid-cols-2 w-full">
-                        <TabsTrigger value="docs" className="text-xs">
+                        <TabsTrigger
+                          value="docs"
+                          data-testid="ticket-link-tab-docs"
+                          className="text-xs"
+                        >
                           Docs
                         </TabsTrigger>
-                        <TabsTrigger value="fokeras" className="text-xs">
+                        <TabsTrigger
+                          value="fokeras"
+                          data-testid="ticket-link-tab-fokeras"
+                          className="text-xs"
+                        >
                           Fokeras
                         </TabsTrigger>
                       </TabsList>

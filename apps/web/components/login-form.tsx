@@ -101,6 +101,7 @@ export function LoginForm({
                 </FieldLabel>
                 <Input
                   id="email"
+                  data-testid="login-email-input"
                   type="email"
                   placeholder="m@example.com"
                   value={email}
@@ -128,6 +129,7 @@ export function LoginForm({
                 <div className="relative">
                   <Input
                     id="password"
+                    data-testid="login-password-input"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -152,7 +154,11 @@ export function LoginForm({
               </Field>
               {error && <p className="text-sm text-destructive">{error}</p>}
               <Field>
-                <Button type="submit" disabled={loading}>
+                <Button
+                  type="submit"
+                  data-testid="login-submit-button"
+                  disabled={loading}
+                >
                   {loading ? (
                     <>
                       <Loader2

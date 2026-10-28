@@ -32,7 +32,16 @@ const DocumentGraphView = dynamic(
   () => import('@/components/GraphView/document-graph'),
   {
     ssr: false,
-    loading: () => <LogyxLoader fullScreen={false} />,
+    // Quiet placeholder matching the graph's dotted canvas so opening the view never flashes a loader
+    loading: () => (
+      <div
+        className="w-full h-full opacity-50"
+        style={{
+          backgroundImage: `radial-gradient(#6155f5 1.5px, transparent 1.5px)`,
+          backgroundSize: '25px 25px',
+        }}
+      />
+    ),
   },
 );
 

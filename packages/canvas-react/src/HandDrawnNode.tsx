@@ -80,7 +80,7 @@ function renderContainerHeader(element: ContainerElement, store: SceneStore, rea
             onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); store.toggleContainerCollapse(element.id); }}
             style={{
               display: 'inline-flex', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap', fontSize: '14px', fontWeight: 700, lineHeight: 1.2, padding: '4px 10px',
-              borderRadius: '6px', border: `1.5px ${bStyle} ${strokeColor}`, background: element.collapsed ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.1)', color: 'inherit', cursor: 'pointer', fontFamily: HAND_DRAWN_FONT_FAMILY,
+              borderRadius: '6px', border: `1.5px ${bStyle} ${strokeColor}`, background: element.collapsed ? 'rgba(97, 85, 245, 0.24)' : 'rgba(97, 85, 245, 0.14)', color: 'inherit', cursor: 'pointer', fontFamily: HAND_DRAWN_FONT_FAMILY,
             }}
           >
             {element.collapsed ? '+ Expand' : '− Collapse'}
@@ -89,7 +89,7 @@ function renderContainerHeader(element: ContainerElement, store: SceneStore, rea
       </div>
       {(element.collapsed || summary.totalDescendantCount > 0) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', opacity: 0.92 }}>
-          <span style={{ padding: '2px 9px', borderRadius: '999px', border: `1px ${bStyle} ${strokeColor}`, background: 'rgba(16, 185, 129, 0.12)', whiteSpace: 'nowrap' }}>
+          <span style={{ padding: '2px 9px', borderRadius: '999px', border: `1px ${bStyle} ${strokeColor}`, background: 'rgba(97, 85, 245, 0.14)', whiteSpace: 'nowrap' }}>
             {summary.totalDescendantCount} items ({summary.cardCount} Fokeras · {summary.nestedContainerCount} Bubbles)
           </span>
         </div>
@@ -116,6 +116,7 @@ function syncTextareaAndExpandElement(el: HTMLTextAreaElement, store?: SceneStor
   const totalLines = computeWrappedLineCount(el.value, current);
   el.rows = totalLines;
   const lineBlockH = Math.ceil(totalLines * fontSize * 1.38);
+  el.style.flex = 'none';
   el.style.height = 'auto';
   const measuredH = Math.max(el.scrollHeight || 0, lineBlockH);
   el.style.height = `${measuredH}px`;
@@ -216,7 +217,7 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
         position: 'absolute', left: element.x, top: element.y, width: element.width, height: element.height, zIndex,
         padding: nodePadding, pointerEvents: 'auto', cursor: readOnly ? 'default' : (props.cursor ?? 'grab'),
         boxSizing: 'border-box', fontFamily: HAND_DRAWN_FONT_FAMILY, opacity: element.style.opacity ?? 1,
-        outline: isSelected && !isBoundText && !isEditing ? '1.5px dashed rgba(16, 185, 129, 0.85)' : undefined, outlineOffset: '5px',
+        outline: isSelected && !isBoundText && !isEditing ? '1.5px dashed rgba(97, 85, 245, 0.9)' : undefined, outlineOffset: '5px',
       }}
     >
       {element.type !== 'text' && (
@@ -277,14 +278,14 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
           data-testid={`connect-side-${activeTargetSide}-${element.id}`}
           style={{
             position: 'absolute', ...SIDE_HIGHLIGHT_STYLES[activeTargetSide], borderRadius: '999px',
-            background: '#22c55e', boxShadow: '0 0 12px rgba(34, 197, 94, 0.9)', pointerEvents: 'none', zIndex: 10,
+            background: '#6155f5', boxShadow: '0 0 12px rgba(97, 85, 245, 0.9)', pointerEvents: 'none', zIndex: 10,
           }}
         />
       )}
 
       {canResize &&
         RESIZE_HANDLES.map((h) => (
-          <button key={h.handle} type="button" data-testid={`resize-handle-${h.handle}-${element.id}`} title={`Resize (${h.handle.toUpperCase()})`} aria-label={`Resize ${h.handle} of ${element.id}`} onPointerDown={(e) => onStartResize(e, element, h.handle)} style={{ position: 'absolute', ...h.style, width: 11, height: 11, padding: 0, borderRadius: '2px', border: `1.5px solid ${theme === 'dark' ? '#0f172a' : '#ffffff'}`, background: '#10b981', cursor: h.cursor, zIndex: 11 }} />
+          <button key={h.handle} type="button" data-testid={`resize-handle-${h.handle}-${element.id}`} title={`Resize (${h.handle.toUpperCase()})`} aria-label={`Resize ${h.handle} of ${element.id}`} onPointerDown={(e) => onStartResize(e, element, h.handle)} style={{ position: 'absolute', ...h.style, width: 11, height: 11, padding: 0, borderRadius: '3px', border: `1.5px solid ${theme === 'dark' ? '#111113' : '#ffffff'}`, background: '#6155f5', cursor: h.cursor, zIndex: 11 }} />
         ))}
     </div>
   );

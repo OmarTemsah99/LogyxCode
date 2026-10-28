@@ -135,6 +135,7 @@ export function SiteHeader() {
               className="h-8 w-8"
               variant="ghost"
               size="icon"
+              data-testid="header-toggle-sidebar"
               onClick={toggleSidebar}
               aria-label="Toggle Sidebar"
             >
@@ -176,6 +177,7 @@ export function SiteHeader() {
                     <TooltipTrigger asChild>
                       <button
                         type="button"
+                        data-testid="header-close-view"
                         onClick={handleCloseView}
                         aria-label={`Close ${activeViewLabel} and return to document`}
                         className="text-foreground hover:text-muted-foreground inline-flex items-center gap-1.5 font-normal transition-colors cursor-pointer"
@@ -205,6 +207,7 @@ export function SiteHeader() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  data-testid="header-search-button"
                   className="h-8 w-8 text-muted-foreground"
                   onClick={() => useUIStore.getState().setIsSearchOpen(true)}
                   aria-label="Search Documents"

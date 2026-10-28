@@ -4,7 +4,7 @@ import { useQuery } from '@apollo/client/react';
 import { DocumentGraphDocument } from '@/src/gql/graphql';
 import { ForceGraphMethods } from 'react-force-graph-2d';
 import dynamic from 'next/dynamic';
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useTheme } from 'next-themes';
 import { useWorkspace } from '@/components/workspace-context';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
@@ -73,13 +73,18 @@ export default function DocumentGraphView({
   /** @ref fgRef - Access to the force-graph instance methods (zoom, d3 forces) */
   const fgRef = useRef<ForceGraphMethods>(null!);
 
+  /** @ref hasInitialFitRef - Ensures zoomToFit runs once on initial settle without reordering nodes */
+  const hasInitialFitRef = useRef(false);
+
   // --- Theme-aware Styling Constants ---
   const nodeColor = '#6155f5';
   const nodeShadowColor = isDark
-    ? 'rgba(97, 85, 245, 0.2)'
-    : 'rgba(97, 85, 245, 0.15)';
-  const linkColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
-  const labelColor = isDark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.7)';
+    ? 'rgba(97, 85, 245, 0.32)'
+    : 'rgba(97, 85, 245, 0.18)';
+  const linkColor = isDark
+    ? 'rgba(165, 180, 252, 0.52)'
+    : 'rgba(97, 85, 245, 0.35)';
+  const labelColor = isDark ? 'rgba(255, 255, 255, 0.92)' : 'rgba(0, 0, 0, 0.75)';
 
   /**
    * Measures the container and updates dimensions state.
@@ -91,7 +96,11 @@ export default function DocumentGraphView({
       if (containerRef.current) {
         const { clientWidth, clientHeight } = containerRef.current;
         if (clientWidth > 0 && clientHeight > 0) {
-          setDimensions({ width: clientWidth, height: clientHeight });
+          setDimensions((prev) =>
+            prev.width === clientWidth && prev.height === clientHeight
+              ? prev
+              : { width: clientWidth, height: clientHeight },
+          );
         }
       }
     });
@@ -119,18 +128,70 @@ export default function DocumentGraphView({
     return () => resizeObserver.disconnect();
   }, [measureContainer]);
 
-  if (!projectId) return null;
-
-  /** Formats raw GraphQL data into the structure required by react-force-graph */
-  const graphData = data?.documentGraph
-    ? {
-        nodes: data.documentGraph.nodes.map((n) => ({ ...n })),
-        links: data.documentGraph.edges.map((e) => ({
-          source: e.sourceId,
-          target: e.targetId,
-        })),
+  /**
+   * Memoized graphData with deterministic initial radial coordinates around the hub node
+   * so the force simulation settles smoothly in a single pass without reordering twice.
+   */
+  const graphData = useMemo(() => {
+    if (!data?.documentGraph) return null;
+    const rawNodes = data.documentGraph.nodes;
+    const total = rawNodes.length;
+    // Place the highest-degree node at (0,0) and distribute peers evenly on a circle
+    let hubIndex = 0;
+    let maxLinks = -1;
+    rawNodes.forEach((n, idx) => {
+      if ((n.linkCount ?? 0) > maxLinks) {
+        maxLinks = n.linkCount ?? 0;
+        hubIndex = idx;
       }
-    : null;
+    });
+
+    let ringIdx = 0;
+    const ringCount = Math.max(1, total - 1);
+    const radius = 145;
+
+    const nodes = rawNodes.map((n, idx) => {
+      if (idx === hubIndex) {
+        return { ...n, x: 0, y: 0 };
+      }
+      const angle = (2 * Math.PI * ringIdx) / ringCount - Math.PI / 4;
+      ringIdx += 1;
+      return {
+        ...n,
+        x: Math.cos(angle) * radius,
+        y: Math.sin(angle) * radius,
+      };
+    });
+
+    const links = data.documentGraph.edges.map((e) => ({
+      source: e.sourceId,
+      target: e.targetId,
+    }));
+
+    return { nodes, links };
+  }, [data?.documentGraph]);
+
+  /**
+   * @state showLoader - Only surface the loader when a cold fetch takes noticeably long,
+   * avoiding a loader flash on fast responses or background (cache-and-network) refreshes.
+   */
+  const [showLoader, setShowLoader] = useState(false);
+  const isColdLoading = loading && !graphData;
+
+  useEffect(() => {
+    if (!isColdLoading) {
+      setShowLoader(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoader(true), 600);
+    return () => clearTimeout(timer);
+  }, [isColdLoading]);
+
+  useEffect(() => {
+    hasInitialFitRef.current = false;
+  }, [graphData]);
+
+  if (!projectId) return null;
 
   return (
     /*
@@ -146,9 +207,9 @@ export default function DocumentGraphView({
           backgroundSize: '25px 25px',
         }}
       />
-      {loading && <LogyxLoader isLoading={loading} fullScreen={false} />}
+      {showLoader && <LogyxLoader isLoading={isColdLoading} fullScreen={false} />}
 
-      {!loading && graphData && dimensions.width > 0 && (
+      {graphData && dimensions.width > 0 && (
         <ForceGraph2D
           ref={fgRef}
           width={dimensions.width}
@@ -158,18 +219,26 @@ export default function DocumentGraphView({
           nodeLabel="name"
           nodeColor={() => nodeColor}
           linkColor={() => linkColor}
-          linkDirectionalArrowLength={3}
+          linkWidth={1.8}
+          linkDirectionalArrowLength={4.5}
           linkDirectionalArrowRelPos={1}
+          cooldownTicks={50}
+          d3AlphaDecay={0.06}
           /**
-           * Triggered when the initial D3 simulation settles.
-           * Adjusts force strengths to prevent nodes from flying off-screen
-           * and focuses the view to centrally align the graph.
+           * Configure D3 forces and initial fixed camera framing on the very first tick
+           * so the view never jumps or changes when the simulation stops.
            */
-          onEngineStop={() => {
-            if (fgRef.current) {
-              fgRef.current.d3Force('charge')?.strength(-200);
-              fgRef.current.d3Force('center')?.strength(0.05);
-              fgRef.current.zoomToFit(400, 50);
+          onEngineTick={() => {
+            if (fgRef.current && !hasInitialFitRef.current) {
+              hasInitialFitRef.current = true;
+              fgRef.current.d3Force('charge')?.strength(-320);
+              fgRef.current.d3Force('center')?.strength(0.06);
+              const linkForce = fgRef.current.d3Force('link') as
+                | { distance?: (d: number) => void }
+                | undefined;
+              linkForce?.distance?.(135);
+              fgRef.current.centerAt(0, 0, 0);
+              fgRef.current.zoom(1.35, 0);
             }
           }}
           onNodeClick={(node: Record<string, unknown>) =>

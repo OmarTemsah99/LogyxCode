@@ -526,15 +526,15 @@ export function BoardStatusPill(props: {
       style={{
         background:
           theme === 'dark'
-            ? 'rgba(15, 23, 42, 0.92)'
+            ? 'rgba(28, 27, 33, 0.88)'
             : 'rgba(255, 255, 255, 0.94)',
-        color: theme === 'dark' ? '#cbd5e1' : '#334155',
+        color: theme === 'dark' ? '#d8d8d8' : '#334155',
         borderColor:
           theme === 'dark'
-            ? 'rgba(148, 163, 184, 0.25)'
-            : 'rgba(15, 23, 42, 0.14)',
+            ? 'rgba(97, 85, 245, 0.24)'
+            : 'rgba(15, 14, 19, 0.12)',
       }}
-      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-slate-500/25 rounded-md border font-mono text-xs shadow-sm backdrop-blur-md"
+      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-primary/20 rounded-[10px] border font-mono text-xs shadow-lg backdrop-blur-md"
     >
       <button
         type="button"

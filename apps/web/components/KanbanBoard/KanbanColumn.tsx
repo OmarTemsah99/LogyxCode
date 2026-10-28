@@ -235,10 +235,16 @@ export const KanbanColumn = memo(
         label.toLowerCase(),
       );
 
+    const colSlug = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
     return (
       <div
         ref={setSortableRef}
         style={style}
+        data-testid={`kanban-column-${colSlug}`}
         className={cn(
           'kanban-column flex flex-col shrink-0 flex-1 min-w-50',
           active && 'column-has-drag-over shadow-xl',
@@ -312,6 +318,7 @@ export const KanbanColumn = memo(
             <Button
               variant="ghost"
               size="icon-sm"
+              data-testid={`add-ticket-${colSlug}`}
               className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
               onClick={() => onAddTicket(status)}
               aria-label="Add ticket"
@@ -323,6 +330,7 @@ export const KanbanColumn = memo(
 
         <div
           ref={setNodeRef}
+          data-testid={`kanban-droppable-${colSlug}`}
           className={cn(
             'kanban-column-body kanban-droppable flex-1 overflow-y-auto p-3 flex flex-col gap-2 transition-all duration-200',
             active && 'is-over',

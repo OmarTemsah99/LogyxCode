@@ -11,6 +11,11 @@ node_modules
 .env.development.local
 .env.test.local
 .env.production.local
+.env.demo
+.env.demo.*
+
+# Local demo video workspace (untracked)
+/demo-video/
 
 # Testing
 .nyc_output

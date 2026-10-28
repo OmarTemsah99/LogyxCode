@@ -58,7 +58,7 @@ export function CanvasView({
   const [activeStyle, setActiveStyle] = useState<Partial<ElementStyle>>({});
   const [internalTheme, setInternalTheme] = useState<CanvasTheme>(defaultTheme);
   const activeTheme = controlledTheme ?? internalTheme;
-  const [backgroundColor, setBackgroundColor] = useState<string>(defaultBackgroundColor ?? (activeTheme === 'dark' ? '#0b0f19' : '#ffffff'));
+  const [backgroundColor, setBackgroundColor] = useState<string>(defaultBackgroundColor ?? (activeTheme === 'dark' ? '#111113' : '#fbfbfb'));
   const [gridMode, setGridMode] = useState<GridMode>(defaultGridMode);
   const [snapToGrid, setSnapToGrid] = useState<boolean>(defaultSnapToGrid);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -209,7 +209,7 @@ export function CanvasView({
   const renderedElements = cullElementsToViewport(state.visibleElements, state.elements, state.camera, getViewport(), state.selectedIds);
   const ariaAnnouncement = buildCanvasAriaAnnouncement(activeTool, selectedElements, state.visibleElements.length);
   const showStyleIsland = !readOnly && (selectedElements.length > 0 || (activeTool !== 'select' && activeTool !== 'lasso' && activeTool !== 'hand' && activeTool !== 'eraser' && activeTool !== 'laser'));
-  const bgStyle = computeCanvasBackgroundStyle(backgroundColor, gridMode, state.camera, GRID_SNAP_SIZE, activeTheme);
+  const bgStyle = computeCanvasBackgroundStyle(backgroundColor, gridMode, state.camera, 25, activeTheme);
   const surfaceCursor = spacePressed || activeTool === 'hand' ? 'grab' : activeTool === 'laser' ? LASER_CURSOR_STYLE : activeTool === 'eraser' && !readOnly ? ERASER_CURSOR_STYLE : activeTool === 'select' ? 'default' : 'crosshair';
   const nodeCursor = activeTool === 'laser' ? LASER_CURSOR_STYLE : activeTool === 'eraser' && !readOnly ? ERASER_CURSOR_STYLE : spacePressed ? 'grab' : undefined;
 

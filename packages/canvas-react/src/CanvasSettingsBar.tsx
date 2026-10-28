@@ -2,6 +2,9 @@ import { HAND_DRAWN_FONT_FAMILY, type Camera, type CanvasTheme } from '@logyx/ca
 import { Popover } from 'radix-ui';
 import React, { useEffect, useState } from 'react';
 
+const UI_FONT_FAMILY = HAND_DRAWN_FONT_FAMILY;
+const MONO_FONT_FAMILY = 'var(--font-fira-code), ui-monospace, SFMono-Regular, monospace';
+
 export type GridMode = 'dots' | 'lines' | 'none';
 
 export interface CanvasBgPreset {
@@ -11,11 +14,11 @@ export interface CanvasBgPreset {
 }
 
 export const CANVAS_BG_PRESETS: readonly CanvasBgPreset[] = [
+  { label: 'Logyx Dark', value: '#111113', theme: 'dark' },
+  { label: 'Carbon', value: '#1c1b21', theme: 'dark' },
   { label: 'Obsidian', value: '#0b0f19', theme: 'dark' },
-  { label: 'Slate', value: '#0f172a', theme: 'dark' },
-  { label: 'Charcoal', value: '#18181b', theme: 'dark' },
   { label: 'Parchment', value: '#fdf8f0', theme: 'light' },
-  { label: 'White', value: '#ffffff', theme: 'light' },
+  { label: 'Logyx Light', value: '#fbfbfb', theme: 'light' },
 ];
 
 export interface CanvasSettingsBarProps {
@@ -35,20 +38,20 @@ export function computeCanvasBackgroundStyle(
   backgroundColor: string,
   gridMode: GridMode,
   camera: Camera,
-  gridSize = 20,
+  gridSize = 25,
   theme: CanvasTheme = 'dark',
 ): React.CSSProperties {
   const scaled = Math.max(6, Math.round(gridSize * camera.zoom));
   const pos = `${Math.round(camera.scrollX)}px ${Math.round(camera.scrollY)}px`;
   const size = `${scaled}px ${scaled}px`;
-  const textColor = theme === 'dark' ? '#f8fafc' : '#0f172a';
-  const dotColor = theme === 'dark' ? 'rgba(148, 163, 184, 0.32)' : 'rgba(15, 23, 42, 0.22)';
-  const lineColor = theme === 'dark' ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.1)';
+  const textColor = theme === 'dark' ? '#f2f2f2' : '#0f0e13';
+  const dotColor = theme === 'dark' ? 'rgba(97, 85, 245, 0.28)' : 'rgba(97, 85, 245, 0.22)';
+  const lineColor = theme === 'dark' ? 'rgba(97, 85, 245, 0.12)' : 'rgba(97, 85, 245, 0.09)';
 
   if (gridMode === 'dots') {
     return {
       backgroundColor, color: textColor,
-      backgroundImage: `radial-gradient(${dotColor} 1.25px, transparent 1.25px)`,
+      backgroundImage: `radial-gradient(circle, ${dotColor} 1.15px, transparent 1.15px)`,
       backgroundSize: size, backgroundPosition: pos,
     };
   }
@@ -63,7 +66,7 @@ export function computeCanvasBackgroundStyle(
 }
 
 function normalizeHex(color: string): string {
-  return /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#0b0f19';
+  return /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#111113';
 }
 
 function renderCanvasBackgroundControls(
@@ -76,7 +79,7 @@ function renderCanvasBackgroundControls(
 ): React.ReactElement {
   return (
     <div>
-      <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Canvas Background</div>
+      <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.01em', opacity: 0.85, marginBottom: 5 }}>Canvas Background</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
         {CANVAS_BG_PRESETS.map((preset) => {
           const active = backgroundColor.toLowerCase() === preset.value.toLowerCase();
@@ -86,7 +89,8 @@ function renderCanvasBackgroundControls(
               onClick={() => { onChangeBackgroundColor(preset.value); onChangeTheme(preset.theme); }}
               style={{
                 width: 22, height: 22, borderRadius: '6px',
-                border: active ? '2px solid #10b981' : `1px solid ${borderColor}`,
+                border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`,
+                boxShadow: active ? '0 0 0 2px rgba(97, 85, 245, 0.25)' : undefined,
                 background: preset.value, cursor: 'pointer',
               }}
             />
@@ -103,9 +107,9 @@ function renderCanvasBackgroundControls(
           type="text" aria-label="Canvas background hex" value={backgroundColor}
           onChange={(e) => onChangeBackgroundColor(e.target.value)}
           style={{
-            flex: 1, fontSize: 12, fontFamily: 'monospace', padding: '3px 6px', borderRadius: '6px',
+            flex: 1, fontSize: 12, fontFamily: MONO_FONT_FAMILY, padding: '4px 8px', borderRadius: '7px',
             border: `1px solid ${borderColor}`,
-            background: isDark ? 'rgba(15, 23, 42, 0.65)' : 'rgba(241, 245, 249, 0.9)',
+            background: isDark ? 'rgba(17, 17, 19, 0.75)' : 'rgba(242, 242, 242, 0.9)',
             color: surfaceColor,
           }}
         />
@@ -124,14 +128,14 @@ export function CanvasSettingsBar({
   }, [autoExpand]);
 
   const isDark = theme === 'dark';
-  const surfaceBg = isDark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)';
-  const surfaceColor = isDark ? '#f8fafc' : '#0f172a';
-  const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
+  const surfaceBg = isDark ? 'rgba(28, 27, 33, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+  const surfaceColor = isDark ? '#f2f2f2' : '#0f0e13';
+  const borderColor = isDark ? 'rgba(97, 85, 245, 0.24)' : 'rgba(15, 14, 19, 0.12)';
 
   const handleToggleTheme = (): void => {
     const nextTheme: CanvasTheme = isDark ? 'light' : 'dark';
     onChangeTheme(nextTheme);
-    onChangeBackgroundColor(nextTheme === 'dark' ? '#0b0f19' : '#ffffff');
+    onChangeBackgroundColor(nextTheme === 'dark' ? '#111113' : '#fbfbfb');
   };
 
   return (
@@ -142,10 +146,10 @@ export function CanvasSettingsBar({
       onWheel={(e) => e.stopPropagation()}
       style={{
         position: 'absolute', left: 16, top: 16, zIndex: 35,
-        fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto',
+        fontFamily: UI_FONT_FAMILY, pointerEvents: 'auto',
       }}
     >
-      <style>{'.logyx-canvas-sidebar-scroll,[role="menu"]{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,0.35) transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar,[role="menu"]::-webkit-scrollbar{width:4px;height:4px}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-track,[role="menu"]::-webkit-scrollbar-track{background:transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-thumb,[role="menu"]::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(148,163,184,0.35)}'}</style>
+      <style>{'.logyx-canvas-sidebar-scroll,[role="menu"]{scrollbar-width:thin;scrollbar-color:rgba(97,85,245,0.35) transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar,[role="menu"]::-webkit-scrollbar{width:4px;height:4px}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-track,[role="menu"]::-webkit-scrollbar-track{background:transparent}.logyx-canvas-sidebar-scroll::-webkit-scrollbar-thumb,[role="menu"]::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(97,85,245,0.35)}'}</style>
       <Popover.Root open={isOpen} onOpenChange={setIsOpen} modal={false}>
         <Popover.Trigger asChild>
           <button
@@ -153,20 +157,20 @@ export function CanvasSettingsBar({
             aria-label="Toggle canvas settings menu"
             aria-expanded={isOpen}
             style={{
-              display: 'flex', alignItems: 'center', gap: 7, padding: '7px 11px',
-              borderRadius: '6px', border: isOpen ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
+              display: 'flex', alignItems: 'center', gap: 8, padding: '8px 13px',
+              borderRadius: '10px', border: isOpen ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
               background: surfaceBg, color: surfaceColor,
-              boxShadow: isDark ? '0 4px 16px rgba(0, 0, 0, 0.24)' : '0 4px 16px rgba(15, 23, 42, 0.08)',
-              backdropFilter: 'blur(12px)', fontSize: 13, fontWeight: 700,
-              fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
+              boxShadow: isDark ? '0 8px 24px rgba(0, 0, 0, 0.35)' : '0 4px 16px rgba(15, 14, 19, 0.08)',
+              backdropFilter: 'blur(12px)', fontSize: 12.5, fontWeight: 600,
+              fontFamily: UI_FONT_FAMILY, cursor: 'pointer', transition: 'border-color 150ms ease, box-shadow 150ms ease',
             }}
           >
-            <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#6155f5" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" />
-              <circle cx="8" cy="6" r="2" fill="currentColor" /><circle cx="16" cy="12" r="2" fill="currentColor" /><circle cx="10" cy="18" r="2" fill="currentColor" />
+              <circle cx="8" cy="6" r="2" fill="#6155f5" /><circle cx="16" cy="12" r="2" fill="#6155f5" /><circle cx="10" cy="18" r="2" fill="#6155f5" />
             </svg>
             <span>Canvas & Style</span>
-            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: isOpen ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease' }}>
+            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ opacity: 0.7, transform: isOpen ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease' }}>
               <polyline points="6 9 12 15 18 9" />
             </svg>
           </button>
@@ -174,7 +178,7 @@ export function CanvasSettingsBar({
 
         <Popover.Content
           align="start"
-          sideOffset={6}
+          sideOffset={8}
           collisionPadding={{ top: 16, bottom: 64, left: 16, right: 16 }}
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
@@ -185,12 +189,13 @@ export function CanvasSettingsBar({
           }}
           className="logyx-canvas-sidebar-scroll"
           style={{
-            width: 268, maxHeight: 'min(calc(100vh - 210px), calc(var(--radix-popover-content-available-height, 100vh) - 16px))', overflowY: 'auto',
-            scrollbarWidth: 'thin', scrollbarColor: isDark ? 'rgba(148, 163, 184, 0.32) transparent' : 'rgba(15, 23, 42, 0.22) transparent',
-            padding: '12px 14px', borderRadius: '6px', border: `1px solid ${borderColor}`,
+            width: 272, maxHeight: 'min(calc(100vh - 210px), calc(var(--radix-popover-content-available-height, 100vh) - 16px))', overflowY: 'auto',
+            scrollbarWidth: 'thin', scrollbarColor: isDark ? 'rgba(97, 85, 245, 0.35) transparent' : 'rgba(15, 14, 19, 0.22) transparent',
+            padding: '14px', borderRadius: '10px', border: `1px solid ${borderColor}`,
             background: surfaceBg, color: surfaceColor,
-            boxShadow: isDark ? '0 8px 24px rgba(0, 0, 0, 0.3)' : '0 8px 24px rgba(15, 23, 42, 0.1)',
-            backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: '10px', outline: 'none',
+            boxShadow: isDark ? '0 12px 32px rgba(0, 0, 0, 0.45)' : '0 8px 24px rgba(15, 14, 19, 0.1)',
+            backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: '12px', outline: 'none',
+            fontFamily: UI_FONT_FAMILY,
           }}
         >
           {children}
@@ -199,7 +204,7 @@ export function CanvasSettingsBar({
           {renderCanvasBackgroundControls(isDark, borderColor, surfaceColor, backgroundColor, onChangeBackgroundColor, onChangeTheme)}
 
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Grid</div>
+            <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.01em', opacity: 0.85, marginBottom: 5 }}>Grid</div>
             <div style={{ display: 'flex', gap: 5 }}>
               {(['dots', 'lines', 'none'] as const).map((mode) => {
                 const active = gridMode === mode;
@@ -208,10 +213,10 @@ export function CanvasSettingsBar({
                     key={mode} type="button" aria-label={`Grid ${mode}`} aria-pressed={active} title={`Grid: ${mode}`}
                     onClick={() => onChangeGridMode(mode)}
                     style={{
-                      flex: 1, padding: '3px 6px', borderRadius: '6px',
-                      border: active ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
-                      background: active ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                      color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer', textTransform: 'capitalize',
+                      flex: 1, padding: '5px 8px', borderRadius: '7px',
+                      border: active ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
+                      background: active ? 'rgba(97, 85, 245, 0.2)' : 'transparent',
+                      color: surfaceColor, fontSize: 12, fontWeight: active ? 600 : 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer', textTransform: 'capitalize',
                     }}
                   >
                     {mode}
@@ -226,10 +231,10 @@ export function CanvasSettingsBar({
               type="button" aria-label="Toggle canvas theme" title={isDark ? 'Switch to Light theme (black strokes)' : 'Switch to Dark theme (white strokes)'}
               onClick={handleToggleTheme}
               style={{
-                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '4px 8px', borderRadius: '6px',
+                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px', borderRadius: '7px',
                 border: `1px solid ${borderColor}`,
-                background: isDark ? 'rgba(30, 41, 59, 0.7)' : 'rgba(241, 245, 249, 0.9)',
-                color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
+                background: isDark ? 'rgba(17, 17, 19, 0.7)' : 'rgba(242, 242, 242, 0.9)',
+                color: surfaceColor, fontSize: 12, fontWeight: 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer',
               }}
             >
               <span>{isDark ? 'Dark' : 'Light'}</span>
@@ -238,10 +243,10 @@ export function CanvasSettingsBar({
               type="button" aria-label="Toggle snap to grid" aria-pressed={snapToGrid} title="Snap elements and endpoints to 20px grid"
               onClick={onToggleSnapToGrid}
               style={{
-                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '4px 8px', borderRadius: '6px',
-                border: snapToGrid ? '1.5px solid #10b981' : `1px solid ${borderColor}`,
-                background: snapToGrid ? 'rgba(16, 185, 129, 0.22)' : 'transparent',
-                color: surfaceColor, fontSize: 12, fontFamily: HAND_DRAWN_FONT_FAMILY, cursor: 'pointer',
+                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px', borderRadius: '7px',
+                border: snapToGrid ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
+                background: snapToGrid ? 'rgba(97, 85, 245, 0.22)' : 'transparent',
+                color: surfaceColor, fontSize: 12, fontWeight: snapToGrid ? 600 : 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer',
               }}
             >
               <span>Snap</span>

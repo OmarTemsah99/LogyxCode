@@ -136,8 +136,8 @@ export function StyleIsland({
   const currentFontSize = firstSelected?.style.fontSize ?? activeStyle.fontSize ?? 18;
   const currentTextAlign = firstSelected?.style.textAlign ?? activeStyle.textAlign ?? 'left';
   const currentOpacity = firstSelected?.style.opacity ?? activeStyle.opacity ?? 1;
-  const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
-  const inputBg = isDark ? 'rgba(15, 23, 42, 0.65)' : 'rgba(241, 245, 249, 0.9)';
+  const borderColor = isDark ? 'rgba(97, 85, 245, 0.24)' : 'rgba(15, 14, 19, 0.12)';
+  const inputBg = isDark ? 'rgba(17, 17, 19, 0.75)' : 'rgba(242, 242, 242, 0.9)';
 
   const applyStylePatch = (patch: Partial<ElementStyle>, label: string): void => {
     onChangeActiveStyle(patch);
@@ -172,9 +172,9 @@ export function StyleIsland({
   const containerStyle: React.CSSProperties = embedded
     ? { display: 'flex', flexDirection: 'column', gap: '10px' }
     : {
-        position: 'absolute', left: 16, top: 64, zIndex: 35, width: 268, padding: '10px 14px', borderRadius: '6px',
-        border: `1px solid ${borderColor}`, background: isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)',
-        color: isDark ? '#f8fafc' : '#0f172a', boxShadow: isDark ? '0 8px 28px rgba(0, 0, 0, 0.28)' : '0 8px 28px rgba(15, 23, 42, 0.1)',
+        position: 'absolute', left: 16, top: 64, zIndex: 35, width: 268, padding: '10px 14px', borderRadius: '10px',
+        border: `1px solid ${borderColor}`, background: isDark ? 'rgba(28, 27, 33, 0.88)' : 'rgba(255, 255, 255, 0.94)',
+        color: isDark ? '#f2f2f2' : '#0f0e13', boxShadow: isDark ? '0 8px 28px rgba(0, 0, 0, 0.35)' : '0 8px 28px rgba(15, 14, 19, 0.1)',
         backdropFilter: 'blur(12px)', fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '10px',
       };
 

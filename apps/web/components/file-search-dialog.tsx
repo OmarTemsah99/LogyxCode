@@ -105,13 +105,17 @@ export function FileSearchDialog({
       title="Search files"
       description="Type a name to search for documents and attachments in your project."
     >
-      <CommandInput placeholder="Search files..." />
+      <CommandInput
+        data-testid="file-search-input"
+        placeholder="Search files..."
+      />
       <CommandList className="max-h-[320px] no-scrollbar">
         <CommandEmpty>No files found.</CommandEmpty>
         <CommandGroup>
           {allDocuments.map((item) => (
             <CommandItem
               key={item.id}
+              data-testid={`search-item-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
               onSelect={() => handleSelect(item)}
               className="flex items-center gap-3 px-3 py-2 cursor-pointer"
               value={item.name}

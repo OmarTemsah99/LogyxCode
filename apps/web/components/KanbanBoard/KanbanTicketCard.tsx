@@ -85,11 +85,16 @@ export const KanbanTicketCard = React.memo(
 
     const priority = ticket.priority?.toLowerCase() ?? 'medium';
     const priorityColor = getPriorityColor(priority);
+    const ticketSlug = ticket.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
 
     return (
       <Card
         ref={setNodeRef}
         style={style}
+        data-testid={`ticket-card-${ticketSlug}`}
         {...attributes}
         {...listeners}
         className={`group relative overflow-hidden border-border/50 py-3 px-3.5 gap-2 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/40 hover:shadow-[0_4px_12px_hsl(var(--primary)/0.08),0_0_0_1px_hsl(var(--primary)/0.1)] hover:-translate-y-0.5 ${dragDisabled ? 'cursor-pointer' : 'cursor-grab'} ${isDragging ? 'opacity-50 shadow-[0_8px_24px_rgba(0,0,0,0.2)]' : ''}`}

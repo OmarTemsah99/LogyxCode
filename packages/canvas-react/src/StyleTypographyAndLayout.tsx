@@ -27,8 +27,8 @@ export function TooltipIconButton({
   const tipText = tooltip ?? label;
   const activeBg = isDark ? 'rgba(97, 85, 245, 0.28)' : 'rgba(97, 85, 245, 0.16)';
   const activeBorder = '#6155f5';
-  const idleBg = isDark ? 'rgba(30, 41, 59, 0.65)' : 'rgba(241, 245, 249, 0.9)';
-  const hoverBg = destructive ? 'rgba(239, 68, 68, 0.2)' : isDark ? 'rgba(148, 163, 184, 0.2)' : 'rgba(15, 23, 42, 0.08)';
+  const idleBg = isDark ? 'rgba(17, 17, 19, 0.65)' : 'rgba(242, 242, 242, 0.9)';
+  const hoverBg = destructive ? 'rgba(239, 68, 68, 0.2)' : isDark ? 'rgba(97, 85, 245, 0.18)' : 'rgba(97, 85, 245, 0.08)';
 
   return (
     <Tooltip.Provider delayDuration={0}>
@@ -68,10 +68,10 @@ export function TooltipIconButton({
               collisionPadding={8}
               style={{
                 padding: '4px 8px', borderRadius: '6px',
-                border: isDark ? '1px solid rgba(148, 163, 184, 0.28)' : '1px solid rgba(15, 23, 42, 0.14)',
-                background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)',
-                color: isDark ? '#f8fafc' : '#0f172a', fontSize: 11, fontFamily: 'system-ui, -apple-system, sans-serif',
-                whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.28)', pointerEvents: 'none', zIndex: 9999,
+                border: isDark ? '1px solid rgba(97, 85, 245, 0.28)' : '1px solid rgba(15, 14, 19, 0.14)',
+                background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+                color: isDark ? '#f2f2f2' : '#0f0e13', fontSize: 11, fontFamily: HAND_DRAWN_FONT_FAMILY,
+                whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)', pointerEvents: 'none', zIndex: 9999,
               }}
             >
               {tipText}

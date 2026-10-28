@@ -190,8 +190,8 @@ export function CanvasContextMenu({
 }: CanvasContextMenuProps): React.ReactElement {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const isDark = theme === 'dark';
-  const borderColor = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(15, 23, 42, 0.14)';
-  const hoverBg = isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.08)';
+  const borderColor = isDark ? 'rgba(97, 85, 245, 0.24)' : 'rgba(15, 14, 19, 0.12)';
+  const hoverBg = isDark ? 'rgba(97, 85, 245, 0.16)' : 'rgba(97, 85, 245, 0.08)';
   const destructiveHoverBg = isDark ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.12)';
   const selectedIds = selectedElements.map((el) => el.id);
   const primary = targetElement ?? selectedElements[0] ?? null;
@@ -254,9 +254,9 @@ export function CanvasContextMenu({
           onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}
           style={{
             zIndex: 9990, minWidth: 210, maxHeight: 'var(--radix-popover-content-available-height, calc(100vh - 24px))', overflowY: 'auto',
-            padding: '6px', borderRadius: '6px', border: `1px solid ${borderColor}`,
-            background: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.98)', color: isDark ? '#f8fafc' : '#0f172a',
-            boxShadow: isDark ? '0 10px 28px rgba(0, 0, 0, 0.38)' : '0 10px 28px rgba(15, 23, 42, 0.14)',
+            padding: '6px', borderRadius: '10px', border: `1px solid ${borderColor}`,
+            background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(255, 255, 255, 0.98)', color: isDark ? '#f2f2f2' : '#0f0e13',
+            boxShadow: isDark ? '0 10px 28px rgba(0, 0, 0, 0.42)' : '0 10px 28px rgba(15, 14, 19, 0.14)',
             backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: 2, outline: 'none',
           }}
         >

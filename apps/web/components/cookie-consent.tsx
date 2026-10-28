@@ -10,6 +10,9 @@ export function CookieConsent() {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_DEMO_MODE === 'true') {
+      return;
+    }
     const consent = localStorage.getItem('cookie-consent');
     if (!consent) {
       setIsVisible(true);
