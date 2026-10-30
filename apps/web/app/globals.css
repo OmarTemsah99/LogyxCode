@@ -270,10 +270,14 @@
 /* ------------------------------------------------------------------ */
 
 @layer base {
+  html {
+    scrollbar-gutter: stable both-edges;
+  }
+
   html,
   body {
-    max-width: 100vw;
-    overflow-x: hidden;
+    max-inline-size: 100%;
+    overflow-x: clip;
     font-family:
       var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   }
@@ -389,6 +393,11 @@
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  .scrollbar-stable {
+    scrollbar-gutter: stable both-edges;
+    overscroll-behavior: contain;
   }
 
   .glass-card {

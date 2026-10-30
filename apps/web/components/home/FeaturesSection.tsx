@@ -31,7 +31,7 @@ const features = [
 
 const FeaturesSection = () => {
   return (
-    <section className="w-full max-w-7xl flex flex-col items-center justify-center gap-10">
+    <section className="mx-auto w-full max-w-7xl flex flex-col items-center justify-center gap-10">
       <div className="text-center">
         <h2 className="text-3xl md:text-5xl font-bold tracking-tight">
           Stop syncing three tools.{' '}

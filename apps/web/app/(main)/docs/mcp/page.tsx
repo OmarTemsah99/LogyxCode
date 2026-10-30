@@ -288,7 +288,7 @@ export default function McpDocsPage() {
                       {claudeDesktopConfig}
                     </pre>
                     <p className="text-xs text-muted-foreground">
-                      ⚠️ Make sure to replace{' '}
+                      Make sure to replace{' '}
                       <code className="bg-muted px-1 rounded text-primary">
                         YOUR_API_KEY
                       </code>{' '}
@@ -384,7 +384,7 @@ export default function McpDocsPage() {
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground mt-2">
-                      ⚠️ Make sure to replace{' '}
+                      Make sure to replace{' '}
                       <code className="bg-muted px-1 rounded text-primary">
                         YOUR_API_KEY
                       </code>{' '}
@@ -440,7 +440,7 @@ export default function McpDocsPage() {
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground mt-2">
-                      ⚠️ Make sure to replace{' '}
+                      Make sure to replace{' '}
                       <code className="bg-muted px-1 rounded text-primary">
                         YOUR_API_KEY
                       </code>{' '}
@@ -498,7 +498,7 @@ export default function McpDocsPage() {
                       {antigravityConfig}
                     </pre>
                     <p className="text-xs text-muted-foreground mt-2">
-                      ⚠️ Make sure to replace{' '}
+                      Make sure to replace{' '}
                       <code className="bg-muted px-1 rounded text-primary">
                         YOUR_API_KEY
                       </code>{' '}

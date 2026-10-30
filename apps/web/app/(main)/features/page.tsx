@@ -13,12 +13,12 @@ export const metadata = {
 
 const FeaturesPage = () => {
   return (
-    <div className="container mx-auto py-20 px-6">
-      <div className="text-center mb-16">
-        <h1 className="text-4xl md:text-6xl font-bold mb-6">
-          Built for Systems Engineers & AI Agents
+    <div className="container mx-auto flex max-w-7xl flex-col items-center py-24 px-6">
+      <div className="mb-16 text-center">
+        <h1 className="mb-6 text-4xl font-bold md:text-6xl">
+          Built for Systems Engineers &amp; AI Agents
         </h1>
-        <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
+        <p className="mx-auto max-w-2xl text-xl text-muted-foreground">
           Unite your engineering RFCs, spatial architecture canvases, Kanban
           sprint boards, and Model Context Protocol (MCP) tools in one
           dependency graph.
@@ -27,9 +27,9 @@ const FeaturesPage = () => {
 
       <FeaturesSection />
 
-      <div className="mt-24">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold">Deep Integration & Workflow</h2>
+      <div className="mt-24 flex w-full flex-col items-center">
+        <div className="mb-12 text-center">
+          <h2 className="text-3xl font-bold">Deep Integration &amp; Workflow</h2>
         </div>
         <BentoGrid />
       </div>

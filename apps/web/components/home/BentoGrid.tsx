@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils';
 import { motion } from 'motion/react';
 import React, { useEffect, useRef } from 'react';
 
+const SUPABASE_MEDIA_BASE =
+  'https://tvyjiddpzcgikydgdmra.supabase.co/storage/v1/object/public/marketing-media/v3';
+
 interface LazyLoopVideoProps {
   src: string;
   poster: string;
@@ -83,8 +86,8 @@ const LazyLoopVideo: React.FC<LazyLoopVideoProps> = ({
           src={src}
           data-src={src}
           poster={poster}
-          width={960}
-          height={540}
+          width={1920}
+          height={1080}
           preload="metadata"
           autoPlay
           loop
@@ -158,8 +161,8 @@ const bentoItems: BentoItemProps[] = [
     size: 'large',
     visual: (
       <LazyLoopVideo
-        src="/media/loop-graph.mp4"
-        poster="/media/poster-graph.png"
+        src={`${SUPABASE_MEDIA_BASE}/loop-graph.mp4`}
+        poster={`${SUPABASE_MEDIA_BASE}/poster-graph.png`}
         ariaLabel="Interactive 2D force-directed knowledge graph loop"
       />
     ),
@@ -171,8 +174,8 @@ const bentoItems: BentoItemProps[] = [
     size: 'medium',
     visual: (
       <LazyLoopVideo
-        src="/media/loop-docs.mp4"
-        poster="/media/poster-docs.png"
+        src={`${SUPABASE_MEDIA_BASE}/loop-docs.mp4`}
+        poster={`${SUPABASE_MEDIA_BASE}/poster-docs.png`}
         ariaLabel="BlockNote engineering RFC editor loop"
       />
     ),
@@ -184,8 +187,8 @@ const bentoItems: BentoItemProps[] = [
     size: 'medium',
     visual: (
       <LazyLoopVideo
-        src="/media/loop-kanban.mp4"
-        poster="/media/poster-kanban.png"
+        src={`${SUPABASE_MEDIA_BASE}/loop-kanban.mp4`}
+        poster={`${SUPABASE_MEDIA_BASE}/poster-kanban.png`}
         ariaLabel="Kanban sprint board linked to documents and canvas nodes"
       />
     ),
@@ -224,8 +227,8 @@ const bentoItems: BentoItemProps[] = [
     size: 'large',
     visual: (
       <LazyLoopVideo
-        src="/media/loop-canvas.mp4"
-        poster="/media/poster-canvas.png"
+        src={`${SUPABASE_MEDIA_BASE}/loop-canvas.mp4`}
+        poster={`${SUPABASE_MEDIA_BASE}/poster-canvas.png`}
         ariaLabel="Thoughts Board spatial architecture canvas loop"
       />
     ),
@@ -256,7 +259,7 @@ const bentoItems: BentoItemProps[] = [
 
 const BentoGrid: React.FC = () => {
   return (
-    <section className="w-full max-w-7xl">
+    <section className="mx-auto w-full max-w-7xl">
       <div className="mb-12 text-center">
         <h2 className="text-3xl font-bold tracking-tight md:text-5xl">
           Built for <span className="text-primary">systems engineering_</span>

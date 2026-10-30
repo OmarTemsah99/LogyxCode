@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -29,9 +30,11 @@ const footerLinks = {
 };
 
 const Footer = () => {
+  const pathname = usePathname();
   const [isHealthy, setIsHealthy] = React.useState<boolean | null>(null);
 
   React.useEffect(() => {
+    if (pathname === '/') return;
     const checkHealth = async () => {
       try {
         const response = await fetch(
@@ -45,7 +48,11 @@ const Footer = () => {
     };
 
     checkHealth();
-  }, []);
+  }, [pathname]);
+
+  if (pathname === '/') {
+    return null;
+  }
 
   return (
     <footer className="w-full mt-24 border-t bg-card/50 backdrop-blur-sm">

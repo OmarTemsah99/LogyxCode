@@ -585,7 +585,7 @@ export function WorkspaceWelcomeDashboard({
         {/* Drag and Drop notice */}
         <div className="p-4 rounded-xl border border-muted bg-muted/20 flex flex-col gap-2 text-xs md:text-sm text-muted-foreground">
           <p className="font-semibold text-foreground">
-            💡 Tip: Upload Files Anytime
+            Tip: Upload Files Anytime
           </p>
           <p>
             You can drop files (images, text files) directly into the sidebar to
