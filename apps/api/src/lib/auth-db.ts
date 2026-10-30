@@ -34,27 +34,33 @@ export function getAuthPool(): Pool {
   }
 
   // SSL is enabled by default. Set DATABASE_SSL=false to disable.
-  // Set DATABASE_SSL_REJECT_UNAUTHORIZED=false for self-signed certs.
-  // Plaintext database connections are disallowed in production environments.
+  // Supabase connection poolers (*.supabase.com / *.supabase.co) use a
+  // project-scoped root CA chain that triggers SELF_SIGNED_CERT_IN_CHAIN in Node
+  // if rejectUnauthorized is true without a custom CA bundle.
   const isProd = process.env.NODE_ENV === 'production';
-  const sslEnabled = isProd || process.env.DATABASE_SSL !== 'false';
+  const isSupabaseHost =
+    dbUrl.hostname.endsWith('.supabase.com') ||
+    dbUrl.hostname.endsWith('.supabase.co');
+  const sslEnabled =
+    isProd || isSupabaseHost || process.env.DATABASE_SSL !== 'false';
   const sslConfig = sslEnabled
     ? {
-        rejectUnauthorized:
-          process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
+        rejectUnauthorized: isSupabaseHost
+          ? false
+          : process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
       }
     : false;
 
   authPool = new Pool({
-    user: dbUrl.username,
-    password: dbUrl.password,
+    user: decodeURIComponent(dbUrl.username),
+    password: decodeURIComponent(dbUrl.password),
     host: dbUrl.hostname,
     port: parseInt(dbUrl.port || '5432'),
     database: dbUrl.pathname.slice(1),
     ssl: sslConfig,
     max: parseInt(process.env.DATABASE_POOL_MAX || '20'),
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 20000,
   });
 
   return authPool;

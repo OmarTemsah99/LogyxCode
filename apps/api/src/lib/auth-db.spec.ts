@@ -22,7 +22,9 @@ describe('auth-db', () => {
   beforeEach(() => {
     process.env = {
       ...originalEnv,
-      DATABASE_URL: 'postgresql://user:pw@db.example.com:6543/app',
+      DATABASE_URL:
+        'postgresql://user%2Eref:p%40ss@aws-0-us-east-1.pooler.supabase.com:6543/app',
+      DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
     };
     query.mockReset();
   });
@@ -31,7 +33,7 @@ describe('auth-db', () => {
     process.env = originalEnv;
   });
 
-  it('should create the pool once and reuse it', () => {
+  it('should create the pool once, decode credentials, and allow Supabase pooler SSL chain', () => {
     const first = getAuthPool();
     const second = getAuthPool();
 
@@ -39,11 +41,13 @@ describe('auth-db', () => {
     expect(PoolMock).toHaveBeenCalledTimes(1);
     expect(PoolMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        user: 'user',
-        password: 'pw',
-        host: 'db.example.com',
+        user: 'user.ref',
+        password: 'p@ss',
+        host: 'aws-0-us-east-1.pooler.supabase.com',
         port: 6543,
         database: 'app',
+        ssl: { rejectUnauthorized: false },
+        connectionTimeoutMillis: 20000,
       }),
     );
   });
