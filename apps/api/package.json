@@ -5,7 +5,7 @@
   "scripts": {
     "postinstall": "prisma contract emit",
     "dev": "nest start --watch",
-    "build": "nest build",
+    "build": "prisma contract emit && nest build",
     "postbuild": "node scripts/postbuild.js",
     "start": "nest start",
     "start:debug": "nest start --debug --watch",
