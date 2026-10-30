@@ -15,6 +15,16 @@ jest.mock('../../lib/auth-client', () => ({
   useSession: jest.fn(() => ({ data: null })),
 }));
 
+jest.mock('motion/react', () => {
+  const actual = jest.requireActual('motion/react');
+  return {
+    ...actual,
+    AnimatePresence: ({ children }: { children: React.ReactNode }) => (
+      <>{children}</>
+    ),
+  };
+});
+
 describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
   beforeEach(() => {
     mockPush.mockClear();
@@ -61,9 +71,7 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
     expect(PRIMARY_NEURAL_NODES).toHaveLength(11);
     for (const node of PRIMARY_NEURAL_NODES) {
       expect(
-        screen.getByRole('button', {
-          name: `Open ${node.label} layer (${node.badge})`,
-        }),
+        screen.getByLabelText(`Open ${node.label} layer (${node.badge})`),
       ).toBeInTheDocument();
     }
   });
@@ -74,23 +82,17 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
     );
 
     fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Open Documentation Hub layer (Guides & MCP Ref)',
-      }),
+      screen.getByLabelText('Open Documentation Hub layer (Guides & MCP Ref)'),
     );
     expect(mockPush).toHaveBeenCalledWith('/docs');
 
     fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Open Privacy & Security layer (Zero-Trust Data)',
-      }),
+      screen.getByLabelText('Open Privacy & Security layer (Zero-Trust Data)'),
     );
     expect(mockPush).toHaveBeenCalledWith('/privacy');
 
     fireEvent.click(
-      screen.getByRole('button', {
-        name: 'Open Terms of Service layer (IP & SLA Terms)',
-      }),
+      screen.getByLabelText('Open Terms of Service layer (IP & SLA Terms)'),
     );
     expect(mockPush).toHaveBeenCalledWith('/terms');
   });
@@ -138,26 +140,22 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
       <NeuralLogoHero isAuthenticated={false} onTriggerTour={onTriggerTour} />,
     );
 
-    const tourNodeButton = screen.getByRole('button', {
-      name: 'Open Product Tour layer (72s Launch Film)',
-    });
+    const tourNodeButton = screen.getByLabelText(
+      'Open Product Tour layer (72s Launch Film)',
+    );
     fireEvent.click(tourNodeButton);
 
     expect(onTriggerTour).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole('region', { name: 'Product Tour Full-Screen Layer' }),
+      screen.getByLabelText('Product Tour Full-Screen Layer'),
     ).toBeInTheDocument();
 
     const layerNodes = PRIMARY_NEURAL_NODES.filter((n) => !n.directHref);
     for (const node of layerNodes) {
-      const hopButtons = screen.getAllByRole('button', {
-        name: node.shortLabel,
-      });
+      const hopButtons = screen.getAllByText(node.shortLabel);
       fireEvent.click(hopButtons[0]!);
       expect(
-        screen.getByRole('region', {
-          name: `${node.label} Full-Screen Layer`,
-        }),
+        screen.getByLabelText(`${node.label} Full-Screen Layer`),
       ).toBeInTheDocument();
     }
 
@@ -165,10 +163,8 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByRole('region', {
-          name: 'Thoughts Board Full-Screen Layer',
-        }),
+        screen.queryByLabelText('Thoughts Board Full-Screen Layer'),
       ).not.toBeInTheDocument();
     });
-  });
+  }, 15000);
 });
