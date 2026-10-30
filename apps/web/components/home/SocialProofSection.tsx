@@ -17,34 +17,39 @@ const SocialProofSection: React.FC = () => {
         <CardContent className="relative z-10 p-0">
           <blockquote className="text-center">
             <p className="text-xl font-medium leading-relaxed md:text-2xl">
-              &ldquo;Built by developers, for people who think in
-              systems.&rdquo;
+              &ldquo;Built for engineers who think in systems — where an RFC, a
+              spatial architecture node, and a sprint ticket are live edges in
+              the same graph.&rdquo;
             </p>
             <footer className="mt-6">
               <p className="text-sm text-muted-foreground">
-                Opinionated by design. Fast, local-first, and respectful of your
-                data.
+                Keyboard-first navigation. 60fps spatial canvas. Native MCP
+                integration for AI coding agents.
               </p>
             </footer>
           </blockquote>
 
           {/* Decorative Elements */}
           <Separator className="my-8" />
-          <div className="flex flex-wrap items-center justify-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-8">
             <div className="text-center">
-              <p className="text-2xl font-bold text-primary">100%</p>
-              <p className="text-xs text-muted-foreground">Open Source Core</p>
-            </div>
-            <Separator orientation="vertical" className="h-8" />
-            <div className="text-center">
-              <p className="text-2xl font-bold text-primary">Zero</p>
-              <p className="text-xs text-muted-foreground">Knowledge Sync</p>
-            </div>
-            <Separator orientation="vertical" className="h-8" />
-            <div className="text-center">
-              <p className="text-2xl font-bold text-primary">Local</p>
+              <p className="text-2xl font-bold text-primary">34 Tools</p>
               <p className="text-xs text-muted-foreground">
-                First Architecture
+                Native MCP Server
+              </p>
+            </div>
+            <Separator orientation="vertical" className="h-8 hidden sm:block" />
+            <div className="text-center">
+              <p className="text-2xl font-bold text-primary">60 FPS</p>
+              <p className="text-xs text-muted-foreground">
+                Hand-Drawn Canvas Engine
+              </p>
+            </div>
+            <Separator orientation="vertical" className="h-8 hidden sm:block" />
+            <div className="text-center">
+              <p className="text-2xl font-bold text-primary">Zero Lock-In</p>
+              <p className="text-xs text-muted-foreground">
+                Markdown, SVG &amp; JSON Export
               </p>
             </div>
           </div>

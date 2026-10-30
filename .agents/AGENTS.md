@@ -19,7 +19,8 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 │   ├── 05-auth-rules.md       # Better Auth exclusive, organization & bearer plugins, guards
 │   └── 06-code-quality-testing.md # TypeScript 5.9.3 strict, limits, testing standards, conventions
 ├── plans/                     # Living feature plans (status + progress log)
-│   └── thoughts-board-canvas-engine.md # Custom Excalidraw-style canvas engine for Thoughts Board
+│   ├── thoughts-board-canvas-engine.md # Custom Excalidraw-style canvas engine for Thoughts Board
+│   └── market-gtm-strategy.md # Market research, pricing tiers, operational cost & GTM strategy
 └── skills/                    # Discovered & installed skills
     ├── prisma-client-api/     # Prisma client API patterns & queries
     ├── graphql-schema/        # Apollo GraphQL schema design & best practices
@@ -27,7 +28,14 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
     ├── better-auth-best-practices/ # Better Auth implementation
     ├── next-best-practices/   # Next.js patterns
     ├── find-skills/           # Skill discovery CLI (npx skills)
-    └── ...                    # Additional frontend, design, and MCP skills
+    ├── customer-research/     # Customer & market research, JTBD, PMF & VOC synthesis
+    ├── competitor-profiling/  # Competitive intelligence & comparison matrices
+    ├── pricing/               # SaaS pricing models, value metrics & tier packaging
+    ├── paywalls/              # In-app upgrade screens, feature gates & freemium conversion
+    ├── launch/                # SLC readiness gate, ORB channels & 5-phase launch strategy
+    ├── revops/                # PLG/PQL scoring, pipeline metrics & unit economics
+    ├── video/                 # Programmatic & AI product demo video workflows
+    └── ...                    # Additional frontend, design, copywriting, and MCP skills
 ```
 
 ---
@@ -44,3 +52,4 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 - **Auth Rules**: [`05-auth-rules.md`](rules/05-auth-rules.md)
 - **Quality & Testing**: [`06-code-quality-testing.md`](rules/06-code-quality-testing.md)
 - **Plan – Thoughts Board Canvas Engine**: [`thoughts-board-canvas-engine.md`](plans/thoughts-board-canvas-engine.md)
+- **Plan – Market Research, Pricing & GTM Strategy**: [`market-gtm-strategy.md`](plans/market-gtm-strategy.md)

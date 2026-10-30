@@ -107,14 +107,31 @@ export default async function SharePage({
     >
       {/* Top bar */}
       <div className="border-b border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between">
-          <span className="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-widest flex items-center gap-2">
+        <div className="max-w-5xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-primary transition-colors uppercase tracking-widest flex items-center gap-2"
+          >
             <span className="w-2 h-2 bg-primary rounded-full" />
-            LogyxCode
-          </span>
-          <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-full px-3 py-1 font-bold uppercase tracking-tighter">
-            Read-only · Shared {isBoard ? 'Board' : 'Document'}
-          </span>
+            LogyxCode — Connected Engineering & AI-Agent Workspace
+          </Link>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-full px-3 py-1 font-bold uppercase tracking-tighter">
+              Read-only · Shared {isBoard ? 'Thoughts Board' : 'RFC Document'}
+            </span>
+            <Link
+              href="/canvas-playground"
+              className="hidden sm:inline-flex text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Try Live Canvas
+            </Link>
+            <Link
+              href="/signup?callbackURL=/workspace"
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
+            >
+              Create Free Workspace →
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -154,17 +171,26 @@ export default async function SharePage({
       </div>
 
       <footer className="border-t border-gray-100 dark:border-gray-800 bg-background/50 backdrop-blur-sm">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <span className="text-xs text-gray-400 dark:text-gray-600 font-medium">
-            Shared via LogyxCode
+        <div className="max-w-5xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+            Built with LogyxCode — Where RFC specs, Thoughts Board diagrams &
+            Kanban tickets share one graph.
           </span>
-          <Link
-            href="/"
-            className="text-xs font-bold uppercase tracking-widest text-primary hover:text-primary/80 transition-colors flex items-center gap-2"
-          >
-            Create your own board
-            <span className="text-lg">→</span>
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/canvas-playground"
+              className="text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Try Live Canvas (No Login)
+            </Link>
+            <Link
+              href="/signup?callbackURL=/workspace"
+              className="text-xs font-bold uppercase tracking-widest text-primary hover:text-primary/80 transition-colors flex items-center gap-1.5"
+            >
+              Start Free Workspace
+              <span className="text-base">→</span>
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

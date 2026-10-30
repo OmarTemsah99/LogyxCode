@@ -1,0 +1,47 @@
+# LogyxCode (https://logyxcode.dev)
+
+> One connected workspace for engineering teams and AI coding agents — uniting BlockNote technical RFCs, a 2D Blast-Radius Knowledge Graph, a 60fps hand-drawn spatial architecture canvas (Thoughts Board), and cross-linked Kanban sprints with a 34-tool Model Context Protocol (MCP) server.
+
+## Overview
+
+LogyxCode eliminates "Three-Tool Drift" (where architecture RFCs live in a doc app, system diagrams live on a detached whiteboard, and sprint tasks live in an issue tracker). In LogyxCode, specifications (`Document`), spatial architecture nodes (`Fokera` & collapsible `ThoughtBubble` containers), and sprint execution (`KanbanTicket`) are live edges in a single dependency graph accessible to both humans and AI coding agents (Claude Code, Cursor, Antigravity) via `lyx_live_...` API keys.
+
+## Core Capabilities
+
+- **Connected Technical Specs (BlockNote)**: Rich-text engineering RFCs and runbooks with side-by-side split view, inline `[[` bidirectional document linking, and block-level operation history (`DocumentOperation`).
+- **2D Blast-Radius Knowledge Graph**: Force-directed interactive graph (`DocumentLink`) to inspect upstream and downstream dependencies across specs and runbooks before modifying production services.
+- **Thoughts Board (`@logyx/canvas-core` & `@logyx/canvas-react`)**: Custom 60fps hand-drawn spatial canvas featuring nested, recursively collapsible `ThoughtBubble` containers, `Fokera` architecture cards, curved Bezier arrows with proxy endpoints, and real-time `graphql-ws` multi-cursor collaboration.
+- **Cross-Linked Agile Kanban**: Sprint boards with priority tiers (`LOW`, `MEDIUM`, `HIGH`, `URGENT`), multi-assignees, comments, attachments, and native relational links to both RFC documents (`TicketDocumentLink`) and canvas nodes (`TicketFokeraLink`).
+- **34-Tool MCP Server (`apps/mcp`)**: Authenticated via SHA-256 hashed `lyx_live_...` API keys or Better Auth Bearer tokens over SSE/HTTP and stdio. Enables AI coding agents to search the workspace, read/write RFCs, inspect backlinks, upsert Thoughts Board canvas elements, collapse/expand architecture bubbles, and manage Kanban tickets directly from the IDE.
+- **Zero Lock-In Portability**: Instant export to Markdown (`.md`), Canvas SVG (`.svg`), and versioned scene JSON (`.json`).
+
+## Subscription Pricing & Tiers
+
+- **Starter (Free — $0/month)**:
+  - 1 workspace member (Personal Organization) + 14-day reverse trial of Pro features
+  - Up to 2 projects, 25 active documents, and 150 canvas elements per Thoughts Board
+  - 2D Knowledge Graph, BlockNote Split View, and Kanban board (up to 50 active tickets)
+  - 1 API key (`lyx_live_...`) with Read & Search MCP tools (100 requests/day)
+  - 7-day document edit history and 100 MB upload storage
+- **Pro ($12/month billed monthly | $10/month billed annually at $120/year)**:
+  - For solo engineers and indie builders working with AI coding agents
+  - 1 workspace member + up to 3 read-only guests
+  - Unlimited projects, documents, Kanban tickets, and Thoughts Board canvas elements
+  - Full 34-tool Read + Write MCP Server access (`create_document`, `update_document`, `upsert_board_elements`, `toggle_bubble_collapse`, `create_ticket`, `move_ticket` — 5,000 requests/day)
+  - Up to 5 API keys, 90-day version history, SVG/JSON canvas export, and 10 GB upload storage
+- **Team ($18/seat/month billed monthly | $15/seat/month billed annually at $180/seat/year)**:
+  - For high-velocity startup and product engineering teams (2–50 seats)
+  - Everything in Pro plus unlimited workspace members with `owner`, `admin`, and `member` roles
+  - Real-time multi-cursor collaboration on Thoughts Board (`boardOps` & `boardPresence`)
+  - Shared Team Kanban workflows (multi-assignees, ticket watchers, real-time notifications)
+  - Pooled 25,000 MCP requests/day, 20 API keys/seat, 1-year block-level audit log, and 25 GB/seat storage
+- **Enterprise (Custom Pricing)**:
+  - Dedicated or self-hosted deployment, SAML/SSO, custom MCP rate limits, unlimited audit log retention, and SLA guarantees.
+
+## Key Routes
+
+- Homepage & Pricing: https://logyxcode.dev/
+- Features Overview: https://logyxcode.dev/features
+- Live Interactive Canvas Playground (No Login Required): https://logyxcode.dev/canvas-playground
+- Documentation: https://logyxcode.dev/docs
+- Workspace App: https://logyxcode.dev/workspace

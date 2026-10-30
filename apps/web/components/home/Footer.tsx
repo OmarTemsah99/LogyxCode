@@ -9,8 +9,10 @@ import { cn } from '@/lib/utils';
 const footerLinks = {
   product: [
     { label: 'Features', href: '/features' },
-    { label: 'Roadmap', href: '#' },
+    { label: 'Try Live Canvas', href: '/canvas-playground' },
+    { label: 'Pricing', href: '/#pricing' },
     { label: 'Documentation', href: '/docs' },
+    { label: 'LLMs.txt (AI Index)', href: '/llms.txt' },
   ],
   company: [
     { label: 'About', href: '#' },
@@ -61,8 +63,8 @@ const Footer = () => {
               </span>
             </Link>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              The developer-first knowledge system. Local-first, encrypted, and
-              designed for systems thinking.
+              The connected engineering and AI-agent workspace. Specs, spatial
+              architecture canvases, Kanban, and 34 MCP tools in one graph.
             </p>
           </div>
 

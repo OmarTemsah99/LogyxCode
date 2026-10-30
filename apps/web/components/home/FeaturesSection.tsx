@@ -1,31 +1,31 @@
 import React from 'react';
-import { Network, LayoutDashboard, Users, Code2 } from 'lucide-react';
+import { Network, Kanban, Workflow, Terminal } from 'lucide-react';
 import FeaturesCard from './FeaturesCard';
 
 const features = [
   {
-    title: 'Graph View',
+    title: 'Blast-Radius Graph',
     description:
-      'Visualize your knowledge graph. Interconnect notes just like your brain works. See the hidden connections between your ideas.',
+      'Type [[ to link RFCs, schemas, and runbooks. Inspect every upstream and downstream dependency in an interactive 2D force-directed graph before touching production.',
     icon: <Network className="h-6 w-6" />,
   },
   {
-    title: 'Kanban Boards',
+    title: 'Thoughts Board Canvas',
     description:
-      'Manage your project flow. Agile task management integrated directly with your documentation for seamless productivity.',
-    icon: <LayoutDashboard className="h-6 w-6" />,
+      'Map system architecture on a 60fps hand-drawn spatial canvas with nested collapsible Thought Bubbles, Fokera cards, and live multi-cursor collaboration.',
+    icon: <Workflow className="h-6 w-6" />,
   },
   {
-    title: 'Team Collaboration',
+    title: 'Cross-Linked Kanban',
     description:
-      'Real-time editing and sync. Built for high-performance teams to build, share, and iterate together without friction.',
-    icon: <Users className="h-6 w-6" />,
+      'Bind sprint tickets directly to BlockNote RFCs and spatial canvas nodes so your backlog, specs, and diagrams share one live dependency graph.',
+    icon: <Kanban className="h-6 w-6" />,
   },
   {
-    title: 'Developer-First',
+    title: '34-Tool MCP Server',
     description:
-      'Markdown-powered, keyboard shortcuts, and API-first philosophy. Built by devs, for devs who value speed and flexibility.',
-    icon: <Code2 className="h-6 w-6" />,
+      'Issue a SHA-256 lyx_live_ API key and let Claude Code, Cursor, or Antigravity read specs, update architecture diagrams, and move tickets from your terminal.',
+    icon: <Terminal className="h-6 w-6" />,
   },
 ];
 
@@ -34,11 +34,13 @@ const FeaturesSection = () => {
     <section className="w-full max-w-7xl flex flex-col items-center justify-center gap-10">
       <div className="text-center">
         <h2 className="text-3xl md:text-5xl font-bold tracking-tight">
-          Built for the modern <span className="text-primary">workflow_</span>
+          Stop syncing three tools.{' '}
+          <span className="text-primary">Ship in one_</span>
         </h2>
-        <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-          Everything you need to manage your knowledge, team, and projects in
-          one powerful, developer-centric platform.
+        <p className="text-muted-foreground text-lg max-w-2xl mx-auto mt-3">
+          When an engineer updates a rate limit or service boundary in the RFC,
+          your architecture canvas, sprint backlog, and AI coding agent see the
+          change immediately.
         </p>
       </div>
 

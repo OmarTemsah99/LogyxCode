@@ -1,31 +1,107 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
 import {
   Card,
   CardContent,
   CardDescription,
-  CardHeader,
   CardTitle,
 } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import {
-  Brain,
-  Database,
-  FileText,
-  Kanban,
-  Network,
-  Sparkles,
-} from 'lucide-react';
 import { motion } from 'motion/react';
-import Image from 'next/image';
-import React, { useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+
+interface LazyLoopVideoProps {
+  src: string;
+  poster: string;
+  ariaLabel: string;
+}
+
+const LazyLoopVideo: React.FC<LazyLoopVideoProps> = ({
+  src,
+  poster,
+  ariaLabel,
+}) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || typeof window === 'undefined') return;
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const applyMotionPreference = (matches: boolean) => {
+      if (matches) {
+        video.pause();
+        video.removeAttribute('autoplay');
+      } else {
+        video.play().catch(() => {
+          // Autoplay blocked or not yet loaded
+        });
+      }
+    };
+
+    applyMotionPreference(motionQuery.matches);
+    const handleMotionChange = (event: MediaQueryListEvent) => {
+      applyMotionPreference(event.matches);
+    };
+    motionQuery.addEventListener('change', handleMotionChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (
+      typeof HTMLMediaElement !== 'undefined' &&
+      !Object.hasOwn(HTMLMediaElement.prototype, 'loading') &&
+      'IntersectionObserver' in window
+    ) {
+      observer = new IntersectionObserver((entries, obs) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const target = entry.target as HTMLVideoElement;
+            if (!target.src && target.dataset.src) {
+              target.src = target.dataset.src;
+              target.load();
+              if (!motionQuery.matches) {
+                target.play().catch(() => {});
+              }
+            }
+            obs.unobserve(target);
+          }
+        }
+      });
+      observer.observe(video);
+    }
+
+    return () => {
+      motionQuery.removeEventListener('change', handleMotionChange);
+      observer?.disconnect();
+    };
+  }, []);
+
+  return (
+    <div className="absolute inset-0 px-3.5 py-0 opacity-85 group-hover:opacity-100 transition-opacity duration-300">
+      <div className="relative w-full h-full rounded-lg overflow-hidden border border-primary/20 bg-black/40">
+        <video
+          ref={videoRef}
+          src={src}
+          data-src={src}
+          poster={poster}
+          width={960}
+          height={540}
+          preload="metadata"
+          autoPlay
+          loop
+          muted
+          playsInline
+          aria-label={ariaLabel}
+          className="h-full w-full object-cover"
+          {...({ loading: 'lazy' } as React.VideoHTMLAttributes<HTMLVideoElement>)}
+        />
+      </div>
+    </div>
+  );
+};
 
 interface BentoItemProps {
   title: string;
   description: string;
-  icon: React.ReactNode;
-  status: 'available' | 'coming-soon';
   size: 'small' | 'medium' | 'large';
   className?: string;
   visual?: React.ReactNode;
@@ -34,15 +110,13 @@ interface BentoItemProps {
 const BentoItem: React.FC<BentoItemProps> = ({
   title,
   description,
-  icon,
-  status,
   size,
   className,
   visual,
 }) => {
   return (
     <motion.div
-      whileHover={{ scale: 1.02, y: -4 }}
+      whileHover={{ scale: 1.01, y: -4 }}
       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
       className={cn(
         size === 'large' && 'md:col-span-2 md:row-span-2',
@@ -51,34 +125,22 @@ const BentoItem: React.FC<BentoItemProps> = ({
         className,
       )}
     >
-      <Card className="group relative h-full overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-white/5 backdrop-blur-sm">
+      <Card className="group relative flex h-full flex-col gap-2.5 py-3.5 overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-white/5 backdrop-blur-sm">
         {/* Gradient overlay */}
         <div className="absolute inset-0 bg-linear-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
-        {/* Status Badge */}
-        <div className="absolute right-4 top-4 z-10">
-          <Badge variant={status === 'coming-soon' ? 'outline' : 'secondary'}>
-            {status === 'coming-soon' ? 'Coming Soon' : 'Available'}
-          </Badge>
-        </div>
-
-        <CardHeader className="relative z-10 pb-2">
-          {/* Icon */}
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-            {icon}
-          </div>
-        </CardHeader>
-
         {/* Visual Content Area */}
         {visual && (
-          <div className="relative flex-1 w-full overflow-hidden min-h-[120px] md:min-h-[160px]">
+          <div className="relative z-10 flex-1 w-full overflow-hidden min-h-[160px] md:min-h-[190px]">
             {visual}
           </div>
         )}
 
-        <CardContent className="relative z-10 mt-auto">
-          <CardTitle className="mb-2 text-lg">{title}</CardTitle>
-          <CardDescription>{description}</CardDescription>
+        <CardContent className="relative z-10 px-3.5 pt-0 pb-0">
+          <CardTitle className="mb-1 text-base md:text-lg">{title}</CardTitle>
+          <CardDescription className="text-xs sm:text-sm leading-snug">
+            {description}
+          </CardDescription>
         </CardContent>
 
         {/* Decorative blur effect */}
@@ -88,153 +150,107 @@ const BentoItem: React.FC<BentoItemProps> = ({
   );
 };
 
-const PlayableGraph = () => {
-  const [hoveredNode, setHoveredNode] = useState<number | null>(null);
-  const nodes = [
-    { id: 0, x: 0, y: 0, level: 0 },
-    // Level 1
-    { id: 1, x: 45, y: -35, level: 1, parentId: 0 },
-    { id: 2, x: 55, y: 25, level: 1, parentId: 0 },
-    { id: 3, x: -40, y: 40, level: 1, parentId: 0 },
-    { id: 4, x: -55, y: -20, level: 1, parentId: 0 },
-    { id: 5, x: 5, y: 55, level: 1, parentId: 0 },
-    // Level 2
-    { id: 6, x: 80, y: -65, level: 2, parentId: 1 },
-    { id: 7, x: 25, y: -80, level: 2, parentId: 1 },
-    { id: 8, x: 95, y: 15, level: 2, parentId: 2 },
-    { id: 9, x: 85, y: 65, level: 2, parentId: 2 },
-    { id: 10, x: -30, y: 90, level: 2, parentId: 3 },
-    { id: 11, x: -75, y: 70, level: 2, parentId: 3 },
-    { id: 12, x: -95, y: -5, level: 2, parentId: 4 },
-    { id: 13, x: -85, y: -55, level: 2, parentId: 4 },
-    { id: 14, x: -10, y: -90, level: 2, parentId: 5 },
-    { id: 15, x: 50, y: 85, level: 2, parentId: 5 },
-  ];
-
-  return (
-    <div className="absolute inset-0 flex items-center justify-center p-8">
-      <div className="relative w-full h-full max-w-[200px] max-h-[200px]">
-        {nodes.map((node) => {
-          const parentNode = nodes.find((n) => n.id === node.parentId);
-          return (
-            <React.Fragment key={node.id}>
-              {/* Line to parent */}
-              {parentNode && (
-                <motion.div
-                  className="absolute top-1/2 left-1/2 w-px bg-primary/20 origin-top-left"
-                  animate={{
-                    height: Math.sqrt(
-                      (node.x - parentNode!.x) ** 2 +
-                        (node.y - parentNode!.y) ** 2,
-                    ),
-                    rotate:
-                      Math.atan2(
-                        node.y - parentNode!.y,
-                        node.x - parentNode!.x,
-                      ) *
-                        (180 / Math.PI) -
-                      90,
-                    x: parentNode!.x,
-                    y: parentNode!.y,
-                    opacity:
-                      hoveredNode === node.id || hoveredNode === parentNode!.id
-                        ? 0.6
-                        : 0.2,
-                  }}
-                />
-              )}
-              {/* The Node */}
-              <motion.div
-                className={cn(
-                  'absolute top-1/2 left-1/2 rounded-full cursor-pointer transition-colors z-20',
-                  node.level === 0 &&
-                    'bg-primary w-8 h-8 shadow-[0_0_20px_rgba(var(--primary),0.5)]',
-                  node.level === 1 && 'bg-primary/70 hover:bg-primary w-4 h-4',
-                  node.level === 2 && 'bg-primary/40 hover:bg-primary w-2 h-2',
-                )}
-                style={{
-                  x: node.x,
-                  y: node.y,
-                  translateX: '-50%',
-                  translateY: '-50%',
-                }}
-                whileHover={{ scale: 1.5 }}
-                onMouseEnter={() => setHoveredNode(node.id)}
-                onMouseLeave={() => setHoveredNode(null)}
-              >
-                {node.level === 0 && (
-                  <div className="absolute inset-0 rounded-full bg-primary animate-ping opacity-30" />
-                )}
-              </motion.div>
-            </React.Fragment>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
 const bentoItems: BentoItemProps[] = [
   {
-    title: 'Graph View',
+    title: 'Bidirectional Knowledge Graph',
     description:
-      'Explore your knowledge through an interactive network. Connections reveal patterns hidden in flat files.',
-    icon: <Network className="h-6 w-6" />,
-    status: 'available',
-    size: 'large',
-    visual: <PlayableGraph />,
-  },
-  {
-    title: 'Block Editor',
-    description:
-      'Modern writing experience with slash commands and block-level control.',
-    icon: <FileText className="h-6 w-6" />,
-    status: 'available',
-    size: 'medium',
-  },
-  {
-    title: 'Kanban Board',
-    description:
-      'Track progress across projects with cards that link back to your graph.',
-    icon: <Kanban className="h-6 w-6" />,
-    status: 'available',
-    size: 'medium',
-  },
-  {
-    title: 'MCP',
-    description:
-      'Intelligent AI agents that contextually understand your entire workspace.',
-    icon: <Sparkles className="h-6 w-6" />,
-    status: 'coming-soon',
-    size: 'medium',
-  },
-  {
-    title: 'Fokera (Thoughts Board)',
-    description:
-      'Capture rapid-fire thoughts and organize them into actionable systems.',
-    icon: <Brain className="h-6 w-6" />,
-    status: 'available',
+      'Explore how RFCs, architecture nodes, and delivery tickets connect across an interactive force-directed graph.',
     size: 'large',
     visual: (
-      <div className="absolute inset-0 p-4 opacity-60 group-hover:opacity-100 transition-opacity">
-        <div className="relative w-full h-full rounded-lg overflow-hidden border border-primary/20">
-          <Image
-            src="/fokera.png"
-            alt="Fokera thoughts board"
-            fill
-            className="object-cover"
-          />
+      <LazyLoopVideo
+        src="/media/loop-graph.mp4"
+        poster="/media/poster-graph.png"
+        ariaLabel="Interactive 2D force-directed knowledge graph loop"
+      />
+    ),
+  },
+  {
+    title: 'BlockNote Engineering Docs',
+    description:
+      'Rich slash-command RFC editor with @mentions, code blocks, version snapshots, and clean /s/:sid short URLs.',
+    size: 'medium',
+    visual: (
+      <LazyLoopVideo
+        src="/media/loop-docs.mp4"
+        poster="/media/poster-docs.png"
+        ariaLabel="BlockNote engineering RFC editor loop"
+      />
+    ),
+  },
+  {
+    title: 'Graph-Linked Kanban',
+    description:
+      'Sprint boards where every ticket links directly to its architecture node and RFC specification.',
+    size: 'medium',
+    visual: (
+      <LazyLoopVideo
+        src="/media/loop-kanban.mp4"
+        poster="/media/poster-kanban.png"
+        ariaLabel="Kanban sprint board linked to documents and canvas nodes"
+      />
+    ),
+  },
+  {
+    title: '34-Tool MCP Server',
+    description:
+      'Connect Claude Code, Cursor, or Antigravity via stdio or HTTP+SSE with lyx_live_ API keys to read and mutate your workspace.',
+    size: 'medium',
+    visual: (
+      <div className="flex h-full flex-col justify-center gap-2 px-4 py-3 font-mono text-xs">
+        <div className="rounded-md border border-primary/20 bg-black/50 px-3 py-2 text-emerald-400">
+          $ LOGYX_API_KEY=lyx_live_9f8a...
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
+            search_documents
+          </span>
+          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
+            upsert_fokera
+          </span>
+          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
+            move_ticket
+          </span>
+          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
+            +31 more tools
+          </span>
         </div>
       </div>
     ),
   },
   {
-    title: 'Run Locally',
+    title: 'Thoughts Board & Fokeras',
     description:
-      'Full database ownership. Deploy your own instance with Supabase or PostgreSQL.',
-    icon: <Database className="h-6 w-6" />,
-    status: 'coming-soon',
+      'Infinite spatial canvas with rough.js hand-drawn vectors, containers, elbow arrows, and embedded document cards.',
+    size: 'large',
+    visual: (
+      <LazyLoopVideo
+        src="/media/loop-canvas.mp4"
+        poster="/media/poster-canvas.png"
+        ariaLabel="Thoughts Board spatial architecture canvas loop"
+      />
+    ),
+  },
+  {
+    title: 'Zero Lock-In Portability',
+    description:
+      'Export any document as Markdown, any canvas as SVG or JSON scene files, and share read-only public links in one click.',
     size: 'medium',
+    visual: (
+      <div className="flex h-full flex-wrap items-center justify-center gap-2 px-4 py-4 font-mono text-xs">
+        <span className="rounded-md border border-border/60 bg-background/60 px-2.5 py-1 text-foreground">
+          RFC.md
+        </span>
+        <span className="rounded-md border border-border/60 bg-background/60 px-2.5 py-1 text-foreground">
+          board.svg
+        </span>
+        <span className="rounded-md border border-border/60 bg-background/60 px-2.5 py-1 text-foreground">
+          scene.json
+        </span>
+        <span className="rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1 text-primary">
+          /share/[token]
+        </span>
+      </div>
+    ),
   },
 ];
 
@@ -243,11 +259,11 @@ const BentoGrid: React.FC = () => {
     <section className="w-full max-w-7xl">
       <div className="mb-12 text-center">
         <h2 className="text-3xl font-bold tracking-tight md:text-5xl">
-          Built for <span className="text-primary">serious work_</span>
+          Built for <span className="text-primary">systems engineering_</span>
         </h2>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">
-          A knowledge system designed for speed, privacy, and system-level
-          thinking.
+          Specs, spatial architecture canvases, sprint boards, and AI coding
+          agents—connected in one dependency graph.
         </p>
       </div>
 

@@ -20,25 +20,25 @@ const firaCode = Fira_Code({
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://logyxcode.dev'),
-  title: 'LogyxCode — Developer-First Knowledge System',
+  title: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
   description:
-    'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance. Built by developers, for people who think in systems.',
+    'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server in one dependency graph.',
   keywords: [
     'knowledge graph',
     'developer tools',
     'kanban board',
-    'local-first',
+    'thoughts board',
     'model context protocol',
     'mcp server',
-    'markdown editor',
-    'spatial planning',
-    'pkm',
+    'system architecture canvas',
+    'engineering rfc',
+    'ai coding agent workspace',
   ],
 
   openGraph: {
-    title: 'LogyxCode — Developer-First Knowledge System',
+    title: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
     description:
-      'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance.',
+      'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server.',
     url: 'https://logyxcode.dev',
     siteName: 'LogyxCode',
     images: [
@@ -53,9 +53,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'LogyxCode — Developer-First Knowledge System',
+    title: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
     description:
-      'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance.',
+      'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server.',
     images: ['/app_hero_image.png'],
   },
   icons: {
@@ -84,19 +84,34 @@ export default function RootLayout({
 }>) {
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'WebApplication',
+    '@type': 'SoftwareApplication',
     name: 'LogyxCode',
     url: 'https://logyxcode.dev',
     description:
-      'A local-first, encrypted knowledge system combining graph-based thinking, Kanban workflows, and AI assistance.',
-    applicationCategory: 'ProductivityApplication',
-    operatingSystem: 'All',
+      'Connected engineering and AI-agent workspace uniting BlockNote RFCs, Thoughts Board spatial system canvases, bidirectional knowledge graphs, Kanban delivery boards, and a 34-tool Model Context Protocol (MCP) server.',
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Web, macOS, Linux, Windows',
     browserRequirements: 'Requires JavaScript. Requires HTML5.',
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-    },
+    offers: [
+      {
+        '@type': 'Offer',
+        name: 'Starter',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      {
+        '@type': 'Offer',
+        name: 'Pro',
+        price: '12',
+        priceCurrency: 'USD',
+      },
+      {
+        '@type': 'Offer',
+        name: 'Team',
+        price: '18',
+        priceCurrency: 'USD',
+      },
+    ],
   };
 
   return (
