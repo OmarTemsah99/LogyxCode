@@ -174,12 +174,15 @@ type DocumentGraph {
 }
 
 type DocumentGraphEdge {
+  relation: String!
   sourceId: String!
   targetId: String!
 }
 
 type DocumentGraphNode {
+  elementId: String
   id: ID!
+  kind: String!
   linkCount: Int!
   name: String!
 }
@@ -483,6 +486,7 @@ type Query {
   users: [User!]!
   workspaceContext: WorkspaceContextType!
   workspaceMembers(workspaceId: String!): [MemberEntity!]!
+  workspacePlanStatus(workspaceId: String!): WorkspacePlanStatusEntity!
 }
 
 type RecentItem {
@@ -753,4 +757,17 @@ type WorkspaceContextType {
   active_workspace: ActiveWorkspace
   pinned: [PinnedItem!]!
   recent: [RecentItem!]!
+}
+
+type WorkspacePlanStatusEntity {
+  isFounderUnlimited: Boolean!
+  isTrialActive: Boolean!
+  maxCanvasElements: Int!
+  maxDocuments: Int!
+  maxProjects: Int!
+  mcpWriteEnabled: Boolean!
+  tier: String!
+  trialDaysRemaining: Int!
+  trialEndsAt: String
+  workspaceId: ID!
 }

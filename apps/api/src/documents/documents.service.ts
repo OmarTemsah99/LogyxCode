@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
 import { Prisma8Service } from '../prisma8.service.js';
 import { NotificationService } from '../notifications/notifications.service.js';
+import { TenantCryptoService } from '../common/crypto/tenant-crypto.service.js';
 import type { Models } from '../../generated/prisma8/contract.js';
 import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 import { Block } from '@blocknote/core';
@@ -12,6 +13,11 @@ import {
   extractDocumentMentions,
   sanitizeJson,
 } from '../lib/blocknote-utils.js';
+import {
+  decryptDocumentRow,
+  encryptDocumentWritePayload,
+} from './document-crypto.helper.js';
+import { buildUnifiedKnowledgeGraph } from './knowledge-graph-builder.js';
 
 export type DocumentRecord = Scalars<Models.public_Document>;
 export type OperationType = 'update' | 'insert' | 'delete';
@@ -36,6 +42,7 @@ export class DocumentsService {
   constructor(
     private prisma8: Prisma8Service,
     private notificationService: NotificationService,
+    @Optional() private tenantCrypto?: TenantCryptoService,
   ) {}
 
   async document(
@@ -53,7 +60,8 @@ export class DocumentsService {
     if (!includeDeleted) {
       query = query.where((d: any) => d.deletedAt.isNull());
     }
-    return (query as any).include('author').first();
+    const row = await (query as any).include('author').first();
+    return decryptDocumentRow(this.prisma8, this.tenantCrypto, row);
   }
 
   async documents(params: {
@@ -72,7 +80,10 @@ export class DocumentsService {
     if (skip !== undefined) query = query.offset(skip);
     if (take !== undefined) query = query.limit(take);
     if (orderBy) query = query.orderBy(orderBy);
-    return (query as any).include('author').all();
+    const rows: any[] = (await (query as any).include('author').all()) || [];
+    return Promise.all(
+      rows.map((r) => decryptDocumentRow(this.prisma8, this.tenantCrypto, r)),
+    );
   }
 
   async createDocument(data: any): Promise<any> {
@@ -110,13 +121,22 @@ export class DocumentsService {
       data.content = sanitizeJson(data.content);
     }
 
-    const doc = await (this.prisma8.orm.public.Document as any).create({
-      ...data,
+    const plainContent = data.content;
+    const encryptedData = await encryptDocumentWritePayload(
+      this.prisma8,
+      this.tenantCrypto,
+      data.projectId as string | undefined,
+      data as Record<string, unknown>,
+    );
+
+    const rawDoc = await (this.prisma8.orm.public.Document as any).create({
+      ...encryptedData,
       name,
     });
+    const doc = await decryptDocumentRow(this.prisma8, this.tenantCrypto, rawDoc);
 
-    if (doc?.content) {
-      const mentionIds = extractDocumentMentions(doc.content as any[]);
+    if (plainContent) {
+      const mentionIds = extractDocumentMentions(plainContent as any[]);
       if (mentionIds.length > 0) {
         await this.syncDocumentLinks(
           doc.id as string,
@@ -151,6 +171,9 @@ export class DocumentsService {
       data.content = sanitizeJson(data.content);
     }
 
+    const plainContent = data.content;
+    let projectIdForEnc: string | undefined = data.projectId;
+
     if (data.content !== undefined) {
       let existingQuery: any = this.prisma8.orm.public.Document;
       if (where.id) {
@@ -158,7 +181,15 @@ export class DocumentsService {
       } else {
         existingQuery = existingQuery.where(where);
       }
-      const existing = await existingQuery.where((d: any) => d.deletedAt.isNull()).first();
+      const rawExisting = await existingQuery.where((d: any) => d.deletedAt.isNull()).first();
+      const existing = await decryptDocumentRow(
+        this.prisma8,
+        this.tenantCrypto,
+        rawExisting,
+      );
+      if (existing?.projectId) {
+        projectIdForEnc = existing.projectId;
+      }
 
       if (existing) {
         const incomingJson = JSON.stringify(data.content);
@@ -171,13 +202,21 @@ export class DocumentsService {
           } else {
             fullQuery = fullQuery.where(where);
           }
-          return (fullQuery as any)
+          const unchanged = await (fullQuery as any)
             .where((d: any) => d.deletedAt.isNull())
             .include('author')
             .first();
+          return decryptDocumentRow(this.prisma8, this.tenantCrypto, unchanged);
         }
       }
     }
+
+    const encryptedPatch = await encryptDocumentWritePayload(
+      this.prisma8,
+      this.tenantCrypto,
+      projectIdForEnc,
+      data as Record<string, unknown>,
+    );
 
     let updateQuery: any = this.prisma8.orm.public.Document;
     if (where.id) {
@@ -185,10 +224,15 @@ export class DocumentsService {
     } else {
       updateQuery = updateQuery.where(where);
     }
-    const updatedDoc = await updateQuery.update(data);
+    const rawUpdatedDoc = await updateQuery.update(encryptedPatch);
+    const updatedDoc = await decryptDocumentRow(
+      this.prisma8,
+      this.tenantCrypto,
+      rawUpdatedDoc,
+    );
 
-    if (data.content !== undefined && updatedDoc) {
-      const mentionIds = extractDocumentMentions(data.content as any[]);
+    if (plainContent !== undefined && updatedDoc) {
+      const mentionIds = extractDocumentMentions(plainContent as any[]);
       await this.syncDocumentLinks(
         updatedDoc.id as string,
         updatedDoc.projectId as string,
@@ -255,8 +299,13 @@ export class DocumentsService {
         beforeData: any;
         afterData: any;
       }[] = [];
+      const decryptedDbDoc = await decryptDocumentRow(
+        this.prisma8,
+        this.tenantCrypto,
+        dbDoc,
+      );
       const currentBlocks = [
-        ...((dbDoc.content as unknown as (EditorBlock | null)[]) || []),
+        ...((decryptedDbDoc.content as unknown as (EditorBlock | null)[]) || []),
       ];
 
       const blockIndexMap = new Map<string, number>();
@@ -335,19 +384,27 @@ export class DocumentsService {
         await tx.documentOperation.createMany({ data: mappedOps });
       }
 
-      const updateData = {
+      const rawUpdateData = {
         content: sanitizeJson(finalBlocks),
         version: dbDoc.version + 1,
         updatedBy: userId,
       };
+      const updateData = await encryptDocumentWritePayload(
+        this.prisma8,
+        this.tenantCrypto,
+        dbDoc.projectId as string | undefined,
+        rawUpdateData,
+      );
 
       if (tx.orm?.public?.Document) {
-        return tx.orm.public.Document.where({ id: docId }).update(updateData);
+        const res = await tx.orm.public.Document.where({ id: docId }).update(updateData);
+        return decryptDocumentRow(this.prisma8, this.tenantCrypto, res);
       }
-      return tx.document.update({
+      const res = await tx.document.update({
         where: { id: docId },
         data: updateData,
       });
+      return decryptDocumentRow(this.prisma8, this.tenantCrypto, res);
     });
 
     let existingNotification: any = null;
@@ -490,33 +547,12 @@ export class DocumentsService {
   }
 
   async getDocumentGraph(projectId: string, workspaceId: string) {
-    void workspaceId;
-    const documents = await this.prisma8.orm.public.Document
-      .where({ projectId, deletedAt: null })
-      .all();
-
-    const links = await this.prisma8.orm.public.DocumentLink
-      .where({ projectId })
-      .all();
-
-    const linkCounts: Record<string, number> = {};
-    (documents || []).forEach((doc: any) => {
-      linkCounts[doc.id] = 0;
-    });
-
-    (links || []).forEach((link: any) => {
-      if (linkCounts[link.sourceId] !== undefined) linkCounts[link.sourceId]++;
-      if (linkCounts[link.targetId] !== undefined) linkCounts[link.targetId]++;
-    });
-
-    return {
-      nodes: (documents || []).map((doc: any) => ({
-        id: doc.id,
-        name: doc.name,
-        linkCount: linkCounts[doc.id] || 0,
-      })),
-      edges: links || [],
-    };
+    return buildUnifiedKnowledgeGraph(
+      this.prisma8,
+      projectId,
+      workspaceId,
+      this.tenantCrypto,
+    );
   }
 
   async getDocumentBacklinks(documentId: string): Promise<any[]> {
@@ -559,10 +595,11 @@ export class DocumentsService {
   }
 
   async publicDocument(shareToken: string): Promise<any | null> {
-    return (this.prisma8.orm.public.Document as any)
+    const row = await (this.prisma8.orm.public.Document as any)
       .where({ shareToken, isPublic: true, deletedAt: null })
       .include('author')
       .first();
+    return decryptDocumentRow(this.prisma8, this.tenantCrypto, row);
   }
 
   private async notifyDocumentMembers(

@@ -240,7 +240,7 @@ const PricingSection: React.FC = () => {
         </p>
 
         {/* Billing Cycle Toggle */}
-        <div className="mt-8 inline-flex items-center gap-3 rounded-full border border-border/60 bg-card/60 px-4 py-2 backdrop-blur-sm">
+        <div className="mt-8 inline-flex items-center gap-3 rounded-lg border border-border/60 bg-card/60 px-4 py-2 backdrop-blur-sm">
           <span
             className={cn(
               'text-sm font-medium transition-colors',

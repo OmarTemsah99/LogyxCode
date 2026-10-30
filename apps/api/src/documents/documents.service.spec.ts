@@ -388,10 +388,12 @@ describe('DocumentsService', () => {
 
       const result = await service.getDocumentGraph('p1', 'w1');
       expect(result.nodes).toEqual([
-        { id: 'd1', name: 'Doc 1', linkCount: 1 },
-        { id: 'd2', name: 'Doc 2', linkCount: 1 },
+        { id: 'd1', name: 'Doc 1', linkCount: 1, kind: 'DOCUMENT' },
+        { id: 'd2', name: 'Doc 2', linkCount: 1, kind: 'DOCUMENT' },
       ]);
-      expect(result.edges).toEqual([{ sourceId: 'd1', targetId: 'd2' }]);
+      expect(result.edges).toEqual([
+        { sourceId: 'd1', targetId: 'd2', relation: 'DOC_TO_DOC' },
+      ]);
     });
 
     it('getDocumentBacklinks should return backlinks', async () => {

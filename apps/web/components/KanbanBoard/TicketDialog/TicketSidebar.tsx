@@ -329,7 +329,7 @@ export function TicketSidebar({
                 </span>
                 <Badge
                   variant="secondary"
-                  className="h-4 px-1.5 text-[10px] font-semibold rounded-full"
+                  className="h-4 px-1.5 text-[10px] font-semibold rounded-md"
                 >
                   {(ticket?.watchers || []).length}
                 </Badge>
@@ -886,7 +886,7 @@ export function TicketSidebar({
               {ticket.watchers.map((w) => (
                 <div
                   key={w.id}
-                  className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-background border border-border/50 text-[10px]"
+                  className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-md bg-background border border-border/50 text-[10px]"
                   title={w.user.name || w.user.email || undefined}
                 >
                   <Avatar className="size-4 shrink-0">

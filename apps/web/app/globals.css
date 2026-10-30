@@ -270,10 +270,6 @@
 /* ------------------------------------------------------------------ */
 
 @layer base {
-  html {
-    scrollbar-gutter: stable both-edges;
-  }
-
   html,
   body {
     max-inline-size: 100%;

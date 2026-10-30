@@ -33,3 +33,18 @@ query GetWorkspaceMembers($workspaceId: String!) {
     }
   }
 }
+
+query GetWorkspacePlanStatus($workspaceId: String!) {
+  workspacePlanStatus(workspaceId: $workspaceId) {
+    workspaceId
+    tier
+    isTrialActive
+    trialDaysRemaining
+    trialEndsAt
+    isFounderUnlimited
+    maxProjects
+    maxDocuments
+    maxCanvasElements
+    mcpWriteEnabled
+  }
+}

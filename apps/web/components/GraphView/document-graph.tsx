@@ -9,44 +9,73 @@ import { useTheme } from 'next-themes';
 import { useWorkspace } from '@/components/workspace-context';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
 
-/**
- * Dynamically import ForceGraph2D to prevent SSR (Server-Side Rendering) issues,
- * as the library requires access to the browser's `window` and `canvas` API.
- */
 const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
   ssr: false,
 });
 
-/**
- * @interface DocumentGraphViewProps
- * @property {string} [projectId] - The unique identifier of the project to fetch graph data for.
- * @property {function} onSelectDocument - Callback triggered when a graph node is clicked.
- */
+export type GraphEntityKind = 'DOCUMENT' | 'FOKERA' | 'BUBBLE' | 'TICKET';
+
 interface DocumentGraphViewProps {
   projectId?: string;
   onSelectDocument: (id: string) => void;
+  onSelectCanvasNode?: (elementId: string) => void;
+  onSelectTicket?: (ticketId: string) => void;
 }
 
-/**
- * DocumentGraphView Component
- *
- * Renders an interactive, force-directed 2D graph representing document relationships.
- * Features include:
- * - Responsive resizing via ResizeObserver.
- * - Theme-aware styling (Dark/Light mode support).
- * - Custom Canvas rendering for nodes and labels.
- * - Automatic zoom-to-fit on simulation engine stop.
- *
- * @component
- * @example
- * <DocumentGraphView projectId="123" onSelectDocument={(id) => {}} />
- */
+const KIND_META: Record<
+  GraphEntityKind,
+  {
+    readonly label: string;
+    readonly shortTag: string;
+    readonly color: string;
+    readonly glowDark: string;
+    readonly glowLight: string;
+  }
+> = {
+  DOCUMENT: {
+    label: 'Documents',
+    shortTag: 'DOC',
+    color: '#6155f5',
+    glowDark: 'rgba(97, 85, 245, 0.34)',
+    glowLight: 'rgba(97, 85, 245, 0.18)',
+  },
+  FOKERA: {
+    label: 'Fokeras',
+    shortTag: 'FOKERA',
+    color: '#38bdf8',
+    glowDark: 'rgba(56, 189, 248, 0.34)',
+    glowLight: 'rgba(56, 189, 248, 0.18)',
+  },
+  BUBBLE: {
+    label: 'Thought Bubbles',
+    shortTag: 'BUBBLE',
+    color: '#a855f7',
+    glowDark: 'rgba(168, 85, 247, 0.34)',
+    glowLight: 'rgba(168, 85, 247, 0.18)',
+  },
+  TICKET: {
+    label: 'Kanban Tickets',
+    shortTag: 'TICKET',
+    color: '#10b981',
+    glowDark: 'rgba(16, 185, 129, 0.34)',
+    glowLight: 'rgba(16, 185, 129, 0.18)',
+  },
+};
+
+function normalizeKind(raw: unknown): GraphEntityKind {
+  if (raw === 'FOKERA' || raw === 'BUBBLE' || raw === 'TICKET') {
+    return raw;
+  }
+  return 'DOCUMENT';
+}
+
 export default function DocumentGraphView({
   projectId,
   onSelectDocument,
+  onSelectCanvasNode,
+  onSelectTicket,
 }: DocumentGraphViewProps) {
   const { workspaceId } = useWorkspace();
-  /** GraphQL query to fetch nodes and edges */
   const { data, loading } = useQuery(DocumentGraphDocument, {
     variables: { workspaceId: workspaceId ?? '', projectId: projectId || '' },
     skip: !projectId || !workspaceId,
@@ -57,40 +86,25 @@ export default function DocumentGraphView({
   const currentTheme = resolvedTheme || theme;
   const isDark = currentTheme === 'dark';
 
-  /**
-   * @state dimensions - Tracks the parent container's width and height for responsive graph scaling.
-   * Initialized to 0 so the graph doesn't render with a stale hardcoded size before measurement.
-   */
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [enabledKinds, setEnabledKinds] = useState<Record<GraphEntityKind, boolean>>({
+    DOCUMENT: true,
+    FOKERA: true,
+    BUBBLE: true,
+    TICKET: true,
+  });
 
-  /**
-   * @ref containerRef - Attached to the outermost wrapper div, which is always rendered
-   * (even during loading). This ensures the ResizeObserver is set up immediately on
-   * mount, before data has loaded, so dimensions are correct by the time the graph renders.
-   */
   const containerRef = useRef<HTMLDivElement>(null);
-
-  /** @ref fgRef - Access to the force-graph instance methods (zoom, d3 forces) */
   const fgRef = useRef<ForceGraphMethods>(null!);
-
-  /** @ref hasInitialFitRef - Ensures zoomToFit runs once on initial settle without reordering nodes */
   const hasInitialFitRef = useRef(false);
 
-  // --- Theme-aware Styling Constants ---
-  const nodeColor = '#6155f5';
-  const nodeShadowColor = isDark
-    ? 'rgba(97, 85, 245, 0.32)'
-    : 'rgba(97, 85, 245, 0.18)';
   const linkColor = isDark
     ? 'rgba(165, 180, 252, 0.52)'
     : 'rgba(97, 85, 245, 0.35)';
-  const labelColor = isDark ? 'rgba(255, 255, 255, 0.92)' : 'rgba(0, 0, 0, 0.75)';
+  const labelColor = isDark
+    ? 'rgba(255, 255, 255, 0.92)'
+    : 'rgba(0, 0, 0, 0.78)';
 
-  /**
-   * Measures the container and updates dimensions state.
-   * Uses requestAnimationFrame to defer until after the browser has painted,
-   * ensuring accurate dimensions even on the very first render.
-   */
   const measureContainer = useCallback(() => {
     requestAnimationFrame(() => {
       if (containerRef.current) {
@@ -106,40 +120,43 @@ export default function DocumentGraphView({
     });
   }, []);
 
-  /**
-   * Effect: Handles container resizing.
-   *
-   * Key fix: containerRef is now on the outermost div (always rendered), so this
-   * effect correctly measures dimensions on first mount — before data has loaded.
-   * The graph then renders with the right size as soon as data arrives.
-   */
   useEffect(() => {
-    // Initial measurement deferred to after paint
     measureContainer();
-
     const resizeObserver = new ResizeObserver(() => {
       measureContainer();
     });
-
     if (containerRef.current) {
       resizeObserver.observe(containerRef.current);
     }
-
     return () => resizeObserver.disconnect();
   }, [measureContainer]);
 
-  /**
-   * Memoized graphData with deterministic initial radial coordinates around the hub node
-   * so the force simulation settles smoothly in a single pass without reordering twice.
-   */
+  const kindCounts = useMemo(() => {
+    const counts: Record<GraphEntityKind, number> = {
+      DOCUMENT: 0,
+      FOKERA: 0,
+      BUBBLE: 0,
+      TICKET: 0,
+    };
+    for (const n of data?.documentGraph?.nodes ?? []) {
+      const k = normalizeKind((n as Record<string, unknown>).kind);
+      counts[k] += 1;
+    }
+    return counts;
+  }, [data?.documentGraph?.nodes]);
+
   const graphData = useMemo(() => {
     if (!data?.documentGraph) return null;
-    const rawNodes = data.documentGraph.nodes;
-    const total = rawNodes.length;
-    // Place the highest-degree node at (0,0) and distribute peers evenly on a circle
+    const filteredNodes = data.documentGraph.nodes.filter((n) => {
+      const k = normalizeKind((n as Record<string, unknown>).kind);
+      return enabledKinds[k];
+    });
+    const allowedIds = new Set(filteredNodes.map((n) => n.id));
+    const total = filteredNodes.length;
+
     let hubIndex = 0;
     let maxLinks = -1;
-    rawNodes.forEach((n, idx) => {
+    filteredNodes.forEach((n, idx) => {
       if ((n.linkCount ?? 0) > maxLinks) {
         maxLinks = n.linkCount ?? 0;
         hubIndex = idx;
@@ -148,33 +165,34 @@ export default function DocumentGraphView({
 
     let ringIdx = 0;
     const ringCount = Math.max(1, total - 1);
-    const radius = 145;
+    const radius = 155;
 
-    const nodes = rawNodes.map((n, idx) => {
+    const nodes = filteredNodes.map((n, idx) => {
+      const kind = normalizeKind((n as Record<string, unknown>).kind);
       if (idx === hubIndex) {
-        return { ...n, x: 0, y: 0 };
+        return { ...n, kind, x: 0, y: 0 };
       }
       const angle = (2 * Math.PI * ringIdx) / ringCount - Math.PI / 4;
       ringIdx += 1;
       return {
         ...n,
+        kind,
         x: Math.cos(angle) * radius,
         y: Math.sin(angle) * radius,
       };
     });
 
-    const links = data.documentGraph.edges.map((e) => ({
-      source: e.sourceId,
-      target: e.targetId,
-    }));
+    const links = data.documentGraph.edges
+      .filter((e) => allowedIds.has(e.sourceId) && allowedIds.has(e.targetId))
+      .map((e) => ({
+        source: e.sourceId,
+        target: e.targetId,
+        relation: (e as Record<string, unknown>).relation ?? 'DOC_TO_DOC',
+      }));
 
     return { nodes, links };
-  }, [data?.documentGraph]);
+  }, [data?.documentGraph, enabledKinds]);
 
-  /**
-   * @state showLoader - Only surface the loader when a cold fetch takes noticeably long,
-   * avoiding a loader flash on fast responses or background (cache-and-network) refreshes.
-   */
   const [showLoader, setShowLoader] = useState(false);
   const isColdLoading = loading && !graphData;
 
@@ -191,22 +209,54 @@ export default function DocumentGraphView({
     hasInitialFitRef.current = false;
   }, [graphData]);
 
+  const toggleKind = (kind: GraphEntityKind): void => {
+    setEnabledKinds((prev) => ({
+      ...prev,
+      [kind]: !prev[kind],
+    }));
+  };
+
   if (!projectId) return null;
 
   return (
-    /*
-     * containerRef is now always attached here — not inside a conditional branch.
-     * This means ResizeObserver starts measuring immediately on mount, so dimensions
-     * are ready by the time the graph needs to render after data loads.
-     */
-    <div ref={containerRef} className="w-full h-full overflow-hidden relative">
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden">
       <div
-        className="absolute inset-0 pointer-events-none opacity-50"
+        className="pointer-events-none absolute inset-0 opacity-50"
         style={{
           backgroundImage: `radial-gradient(#6155f5 1.5px, transparent 1.5px)`,
           backgroundSize: '25px 25px',
         }}
       />
+
+      {/* Interactive Multi-Entity Filter Bar */}
+      <div className="pointer-events-auto absolute top-4 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-background/85 px-3 py-1.5 font-mono text-xs shadow-lg backdrop-blur-md">
+        {(Object.keys(KIND_META) as GraphEntityKind[]).map((kind) => {
+          const meta = KIND_META[kind];
+          const active = enabledKinds[kind];
+          return (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => toggleKind(kind)}
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 transition ${
+                active
+                  ? 'border-border bg-secondary/70 text-foreground'
+                  : 'border-transparent opacity-45 hover:opacity-75'
+              }`}
+            >
+              <span
+                className="inline-block h-2.5 w-2.5 rounded-[2px]"
+                style={{ backgroundColor: meta.color }}
+              />
+              <span>{meta.label}</span>
+              <span className="text-[10px] text-muted-foreground">
+                ({kindCounts[kind]})
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {showLoader && <LogyxLoader isLoading={isColdLoading} fullScreen={false} />}
 
       {graphData && dimensions.width > 0 && (
@@ -217,17 +267,15 @@ export default function DocumentGraphView({
           graphData={graphData}
           nodeId="id"
           nodeLabel="name"
-          nodeColor={() => nodeColor}
+          nodeColor={(node: Record<string, unknown>) =>
+            KIND_META[normalizeKind(node.kind)].color
+          }
           linkColor={() => linkColor}
           linkWidth={1.8}
           linkDirectionalArrowLength={4.5}
           linkDirectionalArrowRelPos={1}
           cooldownTicks={50}
           d3AlphaDecay={0.06}
-          /**
-           * Configure D3 forces and initial fixed camera framing on the very first tick
-           * so the view never jumps or changes when the simulation stops.
-           */
           onEngineTick={() => {
             if (fgRef.current && !hasInitialFitRef.current) {
               hasInitialFitRef.current = true;
@@ -241,40 +289,41 @@ export default function DocumentGraphView({
               fgRef.current.zoom(1.35, 0);
             }
           }}
-          onNodeClick={(node: Record<string, unknown>) =>
-            onSelectDocument(node.id as string)
-          }
-          /**
-           * Custom Node Rendering Logic
-           * Paints a shadow, a primary circle (scaled by link count), and a label below the node.
-           *
-           * @param {Record<string, any>} node - The node object being drawn.
-           * @param {CanvasRenderingContext2D} ctx - The HTML5 Canvas context.
-           * @param {number} globalScale - Current zoom level.
-           */
+          onNodeClick={(node: Record<string, unknown>) => {
+            const kind = normalizeKind(node.kind);
+            const id = String(node.id);
+            const elementId =
+              typeof node.elementId === 'string' ? node.elementId : id;
+            if (kind === 'DOCUMENT') {
+              onSelectDocument(id);
+            } else if ((kind === 'FOKERA' || kind === 'BUBBLE') && onSelectCanvasNode) {
+              onSelectCanvasNode(elementId);
+            } else if (kind === 'TICKET' && onSelectTicket) {
+              onSelectTicket(id);
+            }
+          }}
           nodeCanvasObject={(node, ctx, globalScale) => {
-            const label = node.name as string;
+            const label = String(node.name ?? '');
+            const kind = normalizeKind((node as Record<string, unknown>).kind);
+            const meta = KIND_META[kind];
             const fontSize = 11 / globalScale;
-            // Calculate radius based on document importance (link count)
             const radius = Math.max(
-              5,
-              5 + ((node.linkCount as number) || 0) * 1.2,
+              5.5,
+              5.5 + ((node.linkCount as number) || 0) * 1.2,
             );
 
-            // 1. Draw Node shadow/glow
             ctx.beginPath();
             ctx.arc(
               node.x as number,
               node.y as number,
-              radius + 2,
+              radius + 2.5,
               0,
               2 * Math.PI,
               false,
             );
-            ctx.fillStyle = nodeShadowColor;
+            ctx.fillStyle = isDark ? meta.glowDark : meta.glowLight;
             ctx.fill();
 
-            // 2. Draw Main node circle
             ctx.beginPath();
             ctx.arc(
               node.x as number,
@@ -284,10 +333,9 @@ export default function DocumentGraphView({
               2 * Math.PI,
               false,
             );
-            ctx.fillStyle = nodeColor;
+            ctx.fillStyle = meta.color;
             ctx.fill();
 
-            // 3. Draw Label (positioned below node)
             ctx.font = `500 ${fontSize}px Inter, Sans-Serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';

@@ -116,7 +116,7 @@ export default async function SharePage({
             LogyxCode — Connected Engineering & AI-Agent Workspace
           </Link>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-full px-3 py-1 font-bold uppercase tracking-tighter">
+            <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-md px-3 py-1 font-bold uppercase tracking-tighter">
               Read-only · Shared {isBoard ? 'Thoughts Board' : 'RFC Document'}
             </span>
             <Link
@@ -127,7 +127,7 @@ export default async function SharePage({
             </Link>
             <Link
               href="/signup?callbackURL=/workspace"
-              className="inline-flex items-center gap-1 rounded-full bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-1 rounded-md bg-primary px-3.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition-opacity"
             >
               Create Free Workspace →
             </Link>

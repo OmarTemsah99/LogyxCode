@@ -307,7 +307,7 @@ export function WorkspaceSettingsModal({
                           Joined: {new Date(member.createdAt).toLocaleString()}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-full">
+                          <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-md">
                             {member.role}
                           </span>
                         </div>

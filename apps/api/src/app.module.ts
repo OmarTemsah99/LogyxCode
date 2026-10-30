@@ -36,6 +36,7 @@ import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
 import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
 import { SearchModule } from './search/search.module.js';
 import { DateTimeScalar } from './common/scalars/date-time.scalar.js';
+import { TenantCryptoModule } from './common/crypto/tenant-crypto.module.js';
 
 @Module({
   imports: [
@@ -134,6 +135,7 @@ import { DateTimeScalar } from './common/scalars/date-time.scalar.js';
     }),
     UsersModule,
     Prisma8Module,
+    TenantCryptoModule,
     AuthModule.forRoot({ auth, disableGlobalAuthGuard: true }),
     CustomAuthModule,
     DocumentsModule,

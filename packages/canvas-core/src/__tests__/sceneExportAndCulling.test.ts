@@ -1,8 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  copyScenePngToClipboard,
   expandAllContainersForExport,
   exportSceneToJson,
+  exportSceneToPng,
   exportSceneToSvg,
+  getSceneExportDimensions,
   parseSceneFromJson,
 } from '../export/sceneExport.js';
 import {
@@ -169,6 +172,28 @@ describe('sceneExport (D6 expanded container export & JSON/SVG serialization)', 
     expect(svg).toContain('Decision?');
     expect(svg).toContain('Annotation note');
     expect(svg.endsWith('</svg>')).toBe(true);
+  });
+
+  it('should compute accurate export dimensions for expanded containers and guard exportSceneToPng in non-DOM envs', async () => {
+    const bubble = createContainerElement({
+      id: 'bub-dim',
+      x: 10,
+      y: 10,
+      width: COMPACT_CONTAINER_SIZE.width,
+      height: COMPACT_CONTAINER_SIZE.height,
+      collapsed: true,
+      expandedSize: { width: 500, height: 300 },
+      label: 'PNG Container',
+      index: 'a0',
+    });
+
+    const dims = getSceneExportDimensions([bubble], { padding: 20 });
+    expect(dims).toEqual({ width: 540, height: 340 });
+
+    await expect(exportSceneToPng([bubble])).rejects.toThrow(
+      'exportSceneToPng requires a browser DOM environment',
+    );
+    await expect(copyScenePngToClipboard([bubble])).resolves.toBe(false);
   });
 });
 

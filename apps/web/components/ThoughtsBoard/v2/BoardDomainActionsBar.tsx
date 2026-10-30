@@ -22,7 +22,9 @@ import {
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   bumpElementVersion,
+  copyScenePngToClipboard,
   exportSceneToJson,
+  exportSceneToPng,
   exportSceneToSvg,
   parseSceneFromJson,
   zoomStoreToFit,
@@ -32,10 +34,12 @@ import {
   type SceneStore,
 } from '@logyx/canvas-core';
 import type { CanvasMenuActionItem } from '@logyx/canvas-react';
+import { consumePlaygroundPendingWorkspaceImport } from '@/lib/client-e2ee';
 import { Import, Link2, Loader2, Maximize2 } from 'lucide-react';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmationDialog } from '../ConfirmationDialog';
+import { LinkCanvasDocumentDialog } from './LinkCanvasDocumentDialog';
 import type { BoardData } from './ThoughtsBoardCanvas';
 
 export interface BoardDomainActionsParams {
@@ -229,11 +233,27 @@ export function useBoardDomainActions(
   const [exportOpen, setExportOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [ticketOpen, setTicketOpen] = useState(false);
+  const [docLinkOpen, setDocLinkOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const triggerBlobDownload = (content: string, mimeType: string, filename: string): void => {
+  useEffect(() => {
+    if (isReadOnly) return;
+    const pendingJson = consumePlaygroundPendingWorkspaceImport();
+    if (!pendingJson) return;
+    try {
+      const snapshot = parseSceneFromJson(pendingJson);
+      if (snapshot.elements.length > 0) {
+        const bumped = snapshot.elements.map((el) => bumpElementVersion(el, {}));
+        store.upsertElements(bumped, { label: 'Import from Playground' });
+        toast.success(`Imported ${bumped.length} items from Canvas Playground`);
+      }
+    } catch {
+      // Ignore malformed payload
+    }
+  }, [isReadOnly, store]);
+
+  const triggerRawBlobDownload = (blob: Blob, filename: string): void => {
     if (typeof window === 'undefined') return;
-    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -242,6 +262,43 @@ export function useBoardDomainActions(
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  const triggerBlobDownload = (content: string, mimeType: string, filename: string): void => {
+    if (typeof window === 'undefined') return;
+    const blob = new Blob([content], { type: mimeType });
+    triggerRawBlobDownload(blob, filename);
+  };
+
+  const handleDownloadPng = async (): Promise<void> => {
+    try {
+      const allElements = Array.from(store.getState().elements.values());
+      const blob = await exportSceneToPng(allElements, {
+        scale: 2,
+        selectedIds: selectedIds.size > 0 ? selectedIds : undefined,
+      });
+      triggerRawBlobDownload(blob, `thoughts-board-${boardData.id.slice(0, 8)}-2x.png`);
+      toast.success('Exported board as 2x Retina PNG');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to export PNG');
+    }
+  };
+
+  const handleCopyPngClipboard = async (): Promise<void> => {
+    try {
+      const allElements = Array.from(store.getState().elements.values());
+      const ok = await copyScenePngToClipboard(allElements, {
+        scale: 2,
+        selectedIds: selectedIds.size > 0 ? selectedIds : undefined,
+      });
+      if (ok) {
+        toast.success('Copied 2x PNG to clipboard');
+      } else {
+        toast.error('Clipboard image write is not supported in this browser');
+      }
+    } catch {
+      toast.error('Failed to copy PNG to clipboard');
+    }
   };
 
   const handleDownloadSvg = (): void => {
@@ -292,6 +349,49 @@ export function useBoardDomainActions(
       ) ?? null
     );
   }, [selectedIds, visibleElements]);
+
+  const selectedLinkableElement = useMemo((): CanvasElement | null => {
+    if (selectedIds.size !== 1) return null;
+    return (
+      visibleElements.find(
+        (el) =>
+          selectedIds.has(el.id) &&
+          (el.type === 'card' || el.type === 'container'),
+      ) ?? null
+    );
+  }, [selectedIds, visibleElements]);
+
+  const selectedLinkedDocIds = useMemo((): readonly string[] => {
+    const raw = selectedLinkableElement?.meta?.linkedDocumentIds;
+    return Array.isArray(raw)
+      ? raw.filter((id): id is string => typeof id === 'string')
+      : [];
+  }, [selectedLinkableElement]);
+
+  const handleToggleDocumentLink = (documentId: string, docName: string): void => {
+    if (!selectedLinkableElement) return;
+    const current = new Set(selectedLinkedDocIds);
+    const isRemoving = current.has(documentId);
+    if (isRemoving) {
+      current.delete(documentId);
+    } else {
+      current.add(documentId);
+    }
+    const updatedElement = bumpElementVersion(selectedLinkableElement, {
+      meta: {
+        ...selectedLinkableElement.meta,
+        linkedDocumentIds: Array.from(current),
+      },
+    } as Partial<CanvasElement>);
+    store.upsertElements([updatedElement], {
+      label: isRemoving ? 'Unlink Document' : 'Link Document',
+    });
+    toast.success(
+      isRemoving
+        ? `Unlinked "${docName}"`
+        : `Linked "${docName}" to ${selectedLinkableElement.type === 'container' ? 'Thought Bubble' : 'Fokera'}`,
+    );
+  };
 
   const handleShareToggle = async (): Promise<void> => {
     try {
@@ -360,25 +460,43 @@ export function useBoardDomainActions(
   };
 
   const handleLinkTicket = async (ticketId: string): Promise<void> => {
-    const metaId =
-      typeof selectedCard?.meta?.fokeraId === 'string'
-        ? selectedCard.meta.fokeraId
-        : null;
-    const matched = boardData.fokeras.find(
-      (f) => f.elementId === selectedCard?.id || (metaId && f.id === metaId),
+    const targetEl = selectedCard ?? selectedLinkableElement;
+    if (!targetEl) return;
+
+    const existingTicketsRaw = targetEl.meta?.linkedTicketIds;
+    const existingTickets = Array.isArray(existingTicketsRaw)
+      ? existingTicketsRaw.filter((id): id is string => typeof id === 'string')
+      : [];
+    const nextTickets = Array.from(new Set([...existingTickets, ticketId]));
+    const updatedEl = bumpElementVersion(targetEl, {
+      meta: {
+        ...targetEl.meta,
+        linkedTicketIds: nextTickets,
+      },
+    } as Partial<CanvasElement>);
+    store.upsertElements([updatedEl], { label: 'Link Kanban Ticket' });
+
+    if (targetEl.type === 'card') {
+      const metaId =
+        typeof targetEl.meta?.fokeraId === 'string'
+          ? targetEl.meta.fokeraId
+          : null;
+      const matched = boardData.fokeras.find(
+        (f) => f.elementId === targetEl.id || (metaId && f.id === metaId),
+      );
+      const fokeraId = matched?.id ?? metaId;
+      if (fokeraId) {
+        try {
+          await linkFokeraToTicket({ variables: { ticketId, fokeraId } });
+        } catch {
+          // Meta link on BoardElement is still preserved
+        }
+      }
+    }
+    toast.success(
+      `Linked ${targetEl.type === 'container' ? 'Thought Bubble' : 'Fokera card'} to Kanban ticket`,
     );
-    const fokeraId = matched?.id ?? metaId;
-    if (!fokeraId) {
-      toast.error('Please wait a moment for the Fokera card to finish saving');
-      return;
-    }
-    try {
-      await linkFokeraToTicket({ variables: { ticketId, fokeraId } });
-      toast.success('Linked Fokera card to Kanban ticket');
-      setTicketOpen(false);
-    } catch {
-      toast.error('Failed to link Fokera to ticket');
-    }
+    setTicketOpen(false);
   };
 
   const menuActions: readonly CanvasMenuActionItem[] = isReadOnly
@@ -412,11 +530,22 @@ export function useBoardDomainActions(
                 disabled: isTransferring,
                 onSelect: () => void handleImport(),
               },
-              ...(selectedCard
+              ...(selectedLinkableElement
                 ? [
                     {
+                      id: 'link-document',
+                      label:
+                        selectedLinkableElement.type === 'container'
+                          ? 'Link Thought Bubble to Document (RFC)'
+                          : 'Link Fokera to Document (RFC)',
+                      onSelect: () => setDocLinkOpen(true),
+                    },
+                    {
                       id: 'link-ticket',
-                      label: 'Link Fokera to Kanban Ticket',
+                      label:
+                        selectedLinkableElement.type === 'container'
+                          ? 'Link Thought Bubble to Kanban Ticket'
+                          : 'Link Fokera to Kanban Ticket',
                       onSelect: () => {
                         void onRefreshBoard();
                         setTicketOpen(true);
@@ -428,6 +557,22 @@ export function useBoardDomainActions(
           : []),
         ...(visibleElements.length > 0
           ? [
+              {
+                id: 'export-png',
+                label:
+                  selectedIds.size > 0
+                    ? `Export Selection as PNG 2x (${selectedIds.size})`
+                    : 'Export Board as PNG (2x Retina)',
+                onSelect: () => void handleDownloadPng(),
+              },
+              {
+                id: 'copy-png',
+                label:
+                  selectedIds.size > 0
+                    ? `Copy Selection as PNG (${selectedIds.size})`
+                    : 'Copy Board as PNG to Clipboard',
+                onSelect: () => void handleCopyPngClipboard(),
+              },
               {
                 id: 'export-svg',
                 label:
@@ -497,6 +642,21 @@ export function useBoardDomainActions(
         projectId={projectId || ''}
         onSelectTicket={handleLinkTicket}
       />
+      <LinkCanvasDocumentDialog
+        open={docLinkOpen}
+        onOpenChange={setDocLinkOpen}
+        workspaceId={workspaceId || ''}
+        projectId={projectId || ''}
+        elementLabel={
+          selectedLinkableElement?.type === 'card'
+            ? selectedLinkableElement.title || 'Fokera Card'
+            : selectedLinkableElement?.type === 'container'
+              ? selectedLinkableElement.label || 'Thought Bubble'
+              : 'Canvas Item'
+        }
+        linkedDocumentIds={selectedLinkedDocIds}
+        onToggleDocumentLink={handleToggleDocumentLink}
+      />
     </>
   );
 
@@ -534,7 +694,7 @@ export function BoardStatusPill(props: {
             ? 'rgba(97, 85, 245, 0.24)'
             : 'rgba(15, 14, 19, 0.12)',
       }}
-      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-primary/20 rounded-[10px] border font-mono text-xs shadow-lg backdrop-blur-md"
+      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-primary/20 rounded-md border font-mono text-xs shadow-lg backdrop-blur-md"
     >
       <button
         type="button"

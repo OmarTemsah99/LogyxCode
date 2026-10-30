@@ -1,5 +1,4 @@
 import { ObjectType, Field, Int, ID } from '@nestjs/graphql';
-import { Document } from './document.entity.js';
 
 @ObjectType()
 export class DocumentGraphNode {
@@ -11,6 +10,12 @@ export class DocumentGraphNode {
 
   @Field(() => Int)
   linkCount: number;
+
+  @Field(() => String, { defaultValue: 'DOCUMENT' })
+  kind: string;
+
+  @Field(() => String, { nullable: true })
+  elementId?: string;
 }
 
 @ObjectType()
@@ -20,6 +25,9 @@ export class DocumentGraphEdge {
 
   @Field(() => String)
   targetId: string;
+
+  @Field(() => String, { defaultValue: 'DOC_TO_DOC' })
+  relation?: string;
 }
 
 @ObjectType()

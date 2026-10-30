@@ -78,7 +78,7 @@ export function TicketComments({
         {comments.length > 0 && (
           <Badge
             variant="secondary"
-            className="h-4 px-1.5 text-[10px] font-semibold rounded-full"
+            className="h-4 px-1.5 text-[10px] font-semibold rounded-md"
           >
             {comments.length}
           </Badge>

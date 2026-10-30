@@ -264,7 +264,7 @@ const DocumentsEditorLayoutInner = ({
         </div>
         {/* Interactive Hint - Restoration */}
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none">
-          <div className="glass-card px-4 py-1.5 rounded-full border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
+          <div className="glass-card px-4 py-1.5 rounded-md border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
             Drag to pan • Scroll to zoom • Click node to open
           </div>
         </div>

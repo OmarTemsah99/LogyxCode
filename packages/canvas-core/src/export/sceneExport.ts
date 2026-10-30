@@ -69,6 +69,10 @@ export interface SceneExportSvgOptions {
   readonly selectedIds?: ReadonlySet<string>;
 }
 
+export interface SceneExportPngOptions extends SceneExportSvgOptions {
+  readonly scale?: number;
+}
+
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -278,4 +282,85 @@ export function exportSceneToSvg(
     parts.join('') +
     `</svg>`
   );
+}
+
+export function getSceneExportDimensions(
+  elements: readonly CanvasElement[],
+  options: SceneExportSvgOptions = {},
+): { readonly width: number; readonly height: number } {
+  const padding = options.padding ?? 32;
+  const expanded = expandAllContainersForExport(elements, options.selectedIds);
+  const byId = new Map<string, CanvasElement>(expanded.map((el) => [el.id, el]));
+  const bounds = computeSceneBounds(expanded, byId) ?? {
+    x: 0,
+    y: 0,
+    width: 640,
+    height: 400,
+  };
+  return {
+    width: Math.max(100, Math.round(bounds.width + padding * 2)),
+    height: Math.max(100, Math.round(bounds.height + padding * 2)),
+  };
+}
+
+export async function exportSceneToPng(
+  elements: readonly CanvasElement[],
+  options: SceneExportPngOptions = {},
+): Promise<Blob> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    throw new Error('exportSceneToPng requires a browser DOM environment');
+  }
+  const scale = Math.max(1, Math.min(4, options.scale ?? 2));
+  const svgString = exportSceneToSvg(elements, options);
+  const { width, height } = getSceneExportDimensions(elements, options);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Unable to acquire 2D rendering context for PNG export');
+  }
+
+  const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
+
+  await new Promise<void>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve();
+    };
+    img.onerror = () => {
+      reject(new Error('Failed to rasterize SVG scene for PNG export'));
+    };
+    img.src = svgDataUrl;
+  });
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('Failed to encode canvas scene as PNG blob'));
+        return;
+      }
+      resolve(blob);
+    }, 'image/png');
+  });
+}
+
+export async function copyScenePngToClipboard(
+  elements: readonly CanvasElement[],
+  options: SceneExportPngOptions = {},
+): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard?.write ||
+    typeof ClipboardItem === 'undefined'
+  ) {
+    return false;
+  }
+  const blob = await exportSceneToPng(elements, options);
+  await navigator.clipboard.write([
+    new ClipboardItem({ 'image/png': blob }),
+  ]);
+  return true;
 }

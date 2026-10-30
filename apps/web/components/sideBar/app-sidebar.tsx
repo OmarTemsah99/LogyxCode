@@ -17,6 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { TrialStatusBanner } from '@/components/Billing/TrialStatusBanner';
 
 import {
   Accordion,
@@ -1328,6 +1329,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         />
 
         <SidebarFooter>
+          <div className="px-1 pb-1">
+            <TrialStatusBanner />
+          </div>
           <NavUser user={user} />
         </SidebarFooter>
       </Sidebar>

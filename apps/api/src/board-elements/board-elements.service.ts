@@ -3,9 +3,17 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { createId } from '@paralleldrive/cuid2';
 import { Prisma8Service } from '../prisma8.service.js';
+import { TenantCryptoService } from '../common/crypto/tenant-crypto.service.js';
+import {
+  decryptBoardElementData,
+  encryptBoardElementData,
+  resolveBoardTenantScope,
+  type ResolvedBoardScope,
+} from './board-element-crypto.helper.js';
 import {
   ThoughtsBoardService,
   toBoardRecord,
@@ -73,6 +81,7 @@ export class BoardElementsService {
     private readonly prisma8: Prisma8Service,
     private readonly thoughtsBoardService: ThoughtsBoardService,
     private readonly boardMigrationService: BoardMigrationService,
+    @Optional() private readonly tenantCrypto?: TenantCryptoService,
   ) {}
 
   async verifyReadAccess(
@@ -122,7 +131,21 @@ export class BoardElementsService {
       thoughtsBoardId: boardId,
     }).all()) as unknown as Record<string, unknown>[];
 
-    const mapped = rows.map(toBoardElementEntity);
+    const scope = await resolveBoardTenantScope(this.prisma8, board);
+    const mapped = await Promise.all(
+      rows.map(async (r) => {
+        const entity = toBoardElementEntity(r);
+        if (!scope || !this.tenantCrypto) return entity;
+        return {
+          ...entity,
+          data: await decryptBoardElementData(
+            this.tenantCrypto,
+            scope,
+            entity.data,
+          ),
+        };
+      }),
+    );
     const filtered =
       typeof sinceSeq === 'number'
         ? mapped.filter((el) => el.seq > sinceSeq)
@@ -217,9 +240,10 @@ export class BoardElementsService {
     }
 
     if (pendingWrites.length > 0) {
+      const scope = await resolveBoardTenantScope(this.prisma8, board);
       await Promise.all([
         ...pendingWrites.map(async ({ op, seq, exists }) => {
-          await this.persistSingleOp(boardId, op, userId, seq, exists);
+          await this.persistSingleOp(boardId, op, userId, seq, exists, scope);
           if (op.type === 'card') {
             await this.syncCardToFokera(boardId, op);
           }
@@ -261,8 +285,14 @@ export class BoardElementsService {
     userId: string,
     seq: number,
     exists: boolean,
+    scope: ResolvedBoardScope | null = null,
   ): Promise<BoardElement> {
     const nowIso = new Date().toISOString();
+    const persistedData = await encryptBoardElementData(
+      this.tenantCrypto,
+      scope,
+      op.data && typeof op.data === 'object' ? op.data : {},
+    );
     if (exists) {
       const updated = await this.prisma8.orm.public.BoardElement.where({
         id: op.id,
@@ -270,7 +300,7 @@ export class BoardElementsService {
         type: op.type,
         parentId: op.parentId ?? null,
         index: op.index,
-        data: op.data as never,
+        data: persistedData as never,
         version: op.version,
         versionNonce: op.versionNonce,
         seq,
@@ -290,7 +320,7 @@ export class BoardElementsService {
       type: op.type,
       parentId: op.parentId ?? null,
       index: op.index,
-      data: op.data,
+      data: persistedData,
       version: op.version,
       versionNonce: op.versionNonce,
       seq,

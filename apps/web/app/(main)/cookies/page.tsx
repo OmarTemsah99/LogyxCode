@@ -66,7 +66,7 @@ const CookiePolicyPage = () => {
       <div className="container mx-auto py-20 px-6 max-w-6xl">
         {/* Header */}
         <div className="mb-16 pb-8 border-b border-border">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium mb-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-primary/10 text-primary text-xs font-medium mb-4">
             <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
             Legal Document
           </div>
@@ -172,7 +172,7 @@ const CookiePolicyPage = () => {
                         {type.category} Cookies
                       </span>
                       <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                        className={`text-xs px-2 py-0.5 rounded-md font-medium ${
                           type.badge === 'Always Active'
                             ? 'bg-primary/15 text-primary'
                             : 'bg-muted text-muted-foreground'

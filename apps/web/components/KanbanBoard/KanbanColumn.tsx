@@ -204,7 +204,7 @@ export const KanbanColumn = memo(
           </span>
           <Badge
             variant="secondary"
-            className="px-1.5 py-0 h-5 min-w-5 justify-center rounded-full text-[10px] font-bold shrink-0"
+            className="px-1.5 py-0 h-5 min-w-5 justify-center rounded-md text-[10px] font-bold shrink-0"
           >
             {count}
           </Badge>

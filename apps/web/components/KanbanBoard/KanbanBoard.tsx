@@ -901,7 +901,7 @@ export const KanbanBoard = ({
                             </div>
                           )}
                         </div>
-                        <Badge variant="secondary" className="rounded-full">
+                        <Badge variant="secondary" className="rounded-md">
                           {member.ticketCount}
                         </Badge>
                         {isSelected && (
@@ -928,7 +928,7 @@ export const KanbanBoard = ({
                 <Badge
                   key={member.id}
                   variant="secondary"
-                  className="rounded-full px-3 py-1 gap-2 bg-background/80 backdrop-blur-md border border-border"
+                  className="rounded-md px-3 py-1 gap-2 bg-background/80 backdrop-blur-md border border-border"
                 >
                   {label}
                   <button
@@ -946,7 +946,7 @@ export const KanbanBoard = ({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 rounded-full px-3 text-xs bg-background/70 backdrop-blur-md"
+              className="h-8 rounded-md px-3 text-xs bg-background/70 backdrop-blur-md"
               onClick={clearAssigneeFilters}
             >
               <FilterX className="size-3.5" />
@@ -1088,7 +1088,7 @@ export const KanbanBoard = ({
       </div>
 
       <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-20">
-        <div className="glass-card px-4 py-1.5 rounded-full border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
+        <div className="glass-card px-4 py-1.5 rounded-md border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
           {isFilterActive
             ? 'Member filter active • Open cards to edit • Clear filters to drag tickets'
             : 'Drag tickets to change status • Click + to add • Double click to edit'}

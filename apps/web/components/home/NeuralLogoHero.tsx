@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -134,7 +134,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 18.4 12.9 L 12.4 7.9 L 14.8 1.1',
     relayHopIds: ['r-l2', 'r-l1'],
     labelPlacement: 'left',
-    hoverSide: 'bottom',
+    hoverSide: 'left',
     summary:
       'Spin up your connected engineering workspace with a 1-click starter architecture template.',
     teaserBullets: [
@@ -159,7 +159,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 18.4 12.9 L 12.4 7.9 L 8.1 4.3',
     relayHopIds: ['r-l2', 'r-l1'],
     labelPlacement: 'left',
-    hoverSide: 'right',
+    hoverSide: 'left',
     summary:
       'Watch how an engineering team writes an API Gateway RFC, maps architecture on Thoughts Board, and ships via MCP.',
     teaserBullets: [
@@ -184,7 +184,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 18.4 12.9 L 10.2 16.3 L 4.2 11.8',
     relayHopIds: ['r-l2', 'r-l3'],
     labelPlacement: 'left',
-    hoverSide: 'right',
+    hoverSide: 'left',
     summary:
       'Issue a SHA-256 hashed lyx_live_ API key to give Claude Code, Cursor, and Antigravity live read/write access.',
     teaserBullets: [
@@ -206,7 +206,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 18.4 12.9 L 10.2 16.3 L 10.2 23.7 L 1.2 20.0',
     relayHopIds: ['r-l2', 'r-l3', 'r-l4'],
     labelPlacement: 'left',
-    hoverSide: 'right',
+    hoverSide: 'left',
     summary:
       'Every Kanban ticket links directly to its BlockNote specification and Thoughts Board Fokera architecture card.',
     teaserBullets: [
@@ -233,7 +233,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     relayHopIds: ['r-l5', 'r-l4', 'r-l7'],
     directHref: '/privacy',
     labelPlacement: 'left',
-    hoverSide: 'top',
+    hoverSide: 'left',
     summary:
       'Strict tenant isolation, SHA-256 hashed lyx_live_ API keys, Better Auth sessions, and zero training on your workspace data.',
     teaserBullets: [
@@ -256,7 +256,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     relayHopIds: ['r-l5', 'r-l7'],
     directHref: '/terms',
     labelPlacement: 'left',
-    hoverSide: 'top',
+    hoverSide: 'left',
     summary:
       'Transparent customer IP ownership, open export formats, and clear service level commitments.',
     teaserBullets: [
@@ -280,7 +280,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 21.6 12.9 L 27.6 7.9 L 25.2 1.1',
     relayHopIds: ['r-r2', 'r-r1'],
     labelPlacement: 'right',
-    hoverSide: 'bottom',
+    hoverSide: 'right',
     summary:
       'Dual-engine PLG pricing built for solo systems engineers, AI coding agents, and multi-cursor product teams.',
     teaserBullets: [
@@ -302,7 +302,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 21.6 12.9 L 27.6 7.9 L 31.9 4.3',
     relayHopIds: ['r-r2', 'r-r1'],
     labelPlacement: 'right',
-    hoverSide: 'left',
+    hoverSide: 'right',
     summary:
       'Explore all six integrated subsystems—Knowledge Graph, BlockNote RFCs, Kanban, MCP Server, Thoughts Board, and Exports.',
     teaserBullets: [
@@ -325,7 +325,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     relayHopIds: ['r-r2', 'r-r3'],
     directHref: '/docs',
     labelPlacement: 'right',
-    hoverSide: 'left',
+    hoverSide: 'right',
     summary:
       'Complete engineering documentation covering BlockNote slash commands, Thoughts Board shortcuts, and all 34 MCP tools.',
     teaserBullets: [
@@ -347,7 +347,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 21.6 12.9 L 29.8 16.3 L 29.8 23.7 L 38.8 20.0',
     relayHopIds: ['r-r2', 'r-r3', 'r-r4'],
     labelPlacement: 'right',
-    hoverSide: 'left',
+    hoverSide: 'right',
     summary:
       'Type [[ inside BlockNote to weave bidirectional document links and inspect blast-radius dependencies in a 2D force graph.',
     teaserBullets: [
@@ -373,7 +373,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     travelPathD: 'M 21.6 27.1 L 29.8 23.7 L 28.5 31.6 L 34.0 34.0',
     relayHopIds: ['r-r5', 'r-r4', 'r-r7'],
     labelPlacement: 'right',
-    hoverSide: 'left',
+    hoverSide: 'right',
     summary:
       'Infinite 60fps rough.js spatial architecture canvas with Fokera nodes, collapsible Thought Bubbles, and elbow connectors.',
     teaserBullets: [
@@ -556,12 +556,51 @@ function getLabelPlacementClasses(
   }
 }
 
+function computeHoverCardPlacement(
+  node: PrimaryNeuralNode,
+  viewportWidth: number,
+  stagePx: number,
+): { side: 'left' | 'right'; sideOffset: number; cardWidth: number } {
+  const side = node.hemisphere === 'left' ? 'left' : 'right';
+  const distNodeToLogoOuterEdge =
+    node.hemisphere === 'left'
+      ? (node.lx / 40) * stagePx
+      : ((40 - node.lx) / 40) * stagePx;
+
+  const sideSpaceOutsideLogo = Math.max(0, (viewportWidth - stagePx) / 2);
+  // Desired offset pushes the card outside the logo bounding box and past the node's callout text
+  const idealOutsideLogoOffset = Math.round(
+    Math.max(distNodeToLogoOuterEdge + 20, 134),
+  );
+  // Total horizontal distance from the node button edge (14px radius) to the viewport edge (16px padding)
+  const maxReachToScreenEdge = Math.max(
+    280,
+    Math.floor(sideSpaceOutsideLogo + distNodeToLogoOuterEdge - 30),
+  );
+
+  // Make hover cards bigger (up to 400px) when viewport space outside the logo allows, scaling down on smaller screens
+  const preferredWidth =
+    sideSpaceOutsideLogo >= 430
+      ? 400
+      : sideSpaceOutsideLogo >= 370
+        ? Math.floor(sideSpaceOutsideLogo - 28)
+        : Math.min(360, Math.max(272, maxReachToScreenEdge - 16));
+
+  const cardWidth = Math.min(preferredWidth, maxReachToScreenEdge - 14);
+  const sideOffset = Math.max(
+    14,
+    Math.min(idealOutsideLogoOffset, maxReachToScreenEdge - cardWidth),
+  );
+
+  return { side, sideOffset, cardWidth };
+}
+
 const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
   const media = node.teaserMedia;
 
   if (media.type === 'video' && media.src) {
     return (
-      <div className="relative h-32 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
+      <div className="relative h-44 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
         <video
           src={media.src}
           poster={media.poster}
@@ -586,12 +625,12 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
 
   if (media.type === 'image' && media.src) {
     return (
-      <div className="relative h-32 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
+      <div className="relative h-44 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
         <Image
           src={media.src}
           alt={node.label}
           fill
-          sizes="320px"
+          sizes="400px"
           className="object-cover"
         />
         <div className="absolute inset-0 flex items-center justify-center bg-black/35">
@@ -982,6 +1021,11 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
   onTriggerTour,
 }) => {
   const router = useRouter();
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageLayout, setStageLayout] = useState<{
+    vw: number;
+    stagePx: number;
+  }>({ vw: 1440, stagePx: 480 });
   const [hoveredNodeId, setHoveredNodeId] = useState<NeuralLayerId | null>(
     null,
   );
@@ -1002,6 +1046,20 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
     PRIMARY_NEURAL_NODES.find(
       (n) => n.id === (travelingNodeId ?? hoveredNodeId ?? activeLayerId),
     ) ?? null;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const measure = (): void => {
+      const vw = window.innerWidth;
+      const stagePx =
+        stageRef.current?.clientWidth ??
+        Math.min(vw * 0.64, window.innerHeight * 0.54, 500);
+      setStageLayout({ vw, stagePx });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1136,7 +1194,10 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
         </div>
 
         {/* 1:1 Square Coordinate Stage Matching LogyxCodeLogo (viewBox="0 0 40 40") */}
-        <div className="relative aspect-square h-[min(64vw,54dvh)] w-[min(64vw,54dvh)] max-h-[500px] max-w-[500px]">
+        <div
+          ref={stageRef}
+          className="relative aspect-square h-[min(64vw,54dvh)] w-[min(64vw,54dvh)] max-h-[500px] max-w-[500px]"
+        >
           <svg
             viewBox="0 0 40 40"
             className="size-full overflow-visible"
@@ -1279,6 +1340,11 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
             const leftPct = `${(node.lx / 40) * 100}%`;
             const topPct = `${(node.ly / 40) * 100}%`;
             const isHovered = hoveredNodeId === node.id;
+            const hoverPlacement = computeHoverCardPlacement(
+              node,
+              stageLayout.vw,
+              stageLayout.stagePx,
+            );
 
             return (
               <div
@@ -1361,13 +1427,16 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                   </HoverCardTrigger>
 
                   <HoverCardContent
-                    side={node.hoverSide}
-                    sideOffset={14}
-                    className="w-80 border-primary/35 bg-popover/95 p-3.5 shadow-2xl backdrop-blur-md"
+                    side={hoverPlacement.side}
+                    align="center"
+                    sideOffset={hoverPlacement.sideOffset}
+                    collisionPadding={16}
+                    style={{ width: `${hoverPlacement.cardWidth}px` }}
+                    className="border-primary/35 bg-popover/95 p-4 shadow-2xl backdrop-blur-md"
                   >
-                    <div className="flex flex-col gap-2.5">
+                    <div className="flex flex-col gap-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 font-mono text-[10px] text-primary">
+                        <span className="flex items-center gap-1.5 font-mono text-[11px] text-primary">
                           {getNodeIcon(node.id)}
                           NODE {node.codeTag}
                         </span>
@@ -1380,19 +1449,36 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                       </div>
 
                       <div>
-                        <h3 className="text-sm font-semibold text-foreground">
+                        <h3 className="text-base font-semibold text-foreground">
                           {node.label}
                         </h3>
-                        <p className="mt-0.5 text-xs text-muted-foreground leading-snug">
+                        <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
                           {node.summary}
                         </p>
                       </div>
 
                       <NodeTeaserVisual node={node} />
 
+                      {node.teaserMedia.type !== 'docs' &&
+                        node.teaserMedia.type !== 'legal' && (
+                          <div className="flex flex-col gap-1 pt-0.5 text-xs">
+                            {node.teaserBullets.map((item) => (
+                              <div
+                                key={item}
+                                className="flex items-start gap-1.5"
+                              >
+                                <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                                <span className="text-muted-foreground">
+                                  {item}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
                       <Separator />
 
-                      <div className="flex items-center justify-between text-[11px] font-mono text-primary">
+                      <div className="flex items-center justify-between text-xs font-mono text-primary">
                         <span>
                           {node.directHref
                             ? `Click node to open ${node.directHref}`

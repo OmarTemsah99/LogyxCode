@@ -367,7 +367,7 @@ export function WorkspaceWelcomeDashboard({
         <Button
           variant="ghost"
           size="sm"
-          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-full"
+          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-md"
           onClick={onDismiss}
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />

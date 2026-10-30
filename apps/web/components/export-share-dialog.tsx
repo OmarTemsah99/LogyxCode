@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useMutation, useLazyQuery } from '@apollo/client/react';
-import { Check, Copy, Link, Loader2, Share2, Trash2 } from 'lucide-react';
+import { Check, Copy, Link, Loader2, Lock, Share2, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -19,8 +19,15 @@ import {
   GetMyDocumentsDocument,
   RevokeShareLinkDocument,
   GetDocumentDocument,
+  UpdateDocumentDocument,
 } from '@/src/gql/graphql';
-import { exportAsMarkdown } from '@/lib/export';
+import {
+  exportAsHtml,
+  exportAsMarkdown,
+  exportAsPdfPrint,
+} from '@/lib/export';
+import { isDualSlotVaultEnvelope } from '@/lib/client-e2ee';
+import { VaultLockDialog } from '@/components/Security/VaultLockDialog';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -57,6 +64,9 @@ export function ExportShareDialog({
   );
   const [copied, setCopied] = React.useState(false);
   const [isExporting, setIsExporting] = React.useState(false);
+  const [vaultOpen, setVaultOpen] = React.useState(false);
+  const [docContentPayload, setDocContentPayload] = React.useState<unknown>(null);
+  const [updateDocument] = useMutation(UpdateDocumentDocument);
 
   // Reset share URL when the dialog opens with a different document
   React.useEffect(() => {
@@ -133,6 +143,35 @@ export function ExportShareDialog({
     }
   };
 
+  const handleExportHtml = async () => {
+    try {
+      setIsExporting(true);
+      const { data } = await fetchDoc({ variables: { id: document.id } });
+      const rawContent = data?.document?.rawContent ?? '';
+      exportAsHtml(document.name, rawContent);
+      toast.success('Exported document as HTML');
+      onOpenChange(false);
+    } catch {
+      toast.error('Failed to export HTML');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    try {
+      setIsExporting(true);
+      const { data } = await fetchDoc({ variables: { id: document.id } });
+      const rawContent = data?.document?.rawContent ?? '';
+      exportAsPdfPrint(document.name, rawContent);
+      onOpenChange(false);
+    } catch {
+      toast.error('Failed to prepare PDF print');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -147,7 +186,7 @@ export function ExportShareDialog({
           {/* Export section */}
           <div className="space-y-3">
             <p className="text-sm font-medium">Export</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -168,6 +207,26 @@ export function ExportShareDialog({
                     Markdown (.md)
                   </>
                 )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={handleExportHtml}
+                disabled={isExporting}
+              >
+                HTML (.html)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={handleExportPdf}
+                disabled={isExporting}
+              >
+                PDF / Print
               </Button>
             </div>
           </div>
@@ -251,7 +310,73 @@ export function ExportShareDialog({
               </div>
             )}
           </div>
+
+          <div className="border-t" />
+
+          {/* Zero-Knowledge Client Vault section */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                Zero-Knowledge E2EE Vault
+              </p>
+              <span className="font-mono text-[10px] text-emerald-400">
+                AES-256-GCM
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Add an extra browser-side passphrase &amp; 256-bit recovery key lock on
+              top of workspace encryption.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full"
+              onClick={async () => {
+                const { data } = await fetchDoc({ variables: { id: document.id } });
+                setDocContentPayload(data?.document?.content ?? null);
+                setVaultOpen(true);
+              }}
+            >
+              <Lock className="mr-2 h-4 w-4 text-indigo-400" />
+              Configure Zero-Knowledge Vault Lock
+            </Button>
+          </div>
         </DialogBody>
+
+        <VaultLockDialog
+          open={vaultOpen}
+          onOpenChange={setVaultOpen}
+          isLocked={isDualSlotVaultEnvelope(docContentPayload)}
+          lockedEnvelope={
+            isDualSlotVaultEnvelope(docContentPayload) ? docContentPayload : null
+          }
+          currentPayload={docContentPayload}
+          entityLabel="Document"
+          onApplyEncryptedEnvelope={async (envelope) => {
+            await updateDocument({
+              variables: {
+                updateDocumentInput: {
+                  id: document.id,
+                  content: envelope,
+                },
+              },
+            });
+            setDocContentPayload(envelope);
+          }}
+          onApplyUnlockedPayload={async (unlocked) => {
+            await updateDocument({
+              variables: {
+                updateDocumentInput: {
+                  id: document.id,
+                  content: unlocked,
+                },
+              },
+            });
+            setDocContentPayload(unlocked);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

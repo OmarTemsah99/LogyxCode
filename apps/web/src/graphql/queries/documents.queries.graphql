@@ -37,10 +37,13 @@ query DocumentGraph($workspaceId: String!, $projectId: String!) {
       id
       name
       linkCount
+      kind
+      elementId
     }
     edges {
       sourceId
       targetId
+      relation
     }
   }
 }
