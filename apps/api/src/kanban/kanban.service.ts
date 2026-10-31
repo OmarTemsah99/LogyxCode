@@ -247,13 +247,14 @@ export class KanbanService {
     const isCompleted = this.isCompletedColumn(targetColumn?.name as string | undefined, columnId);
 
     // Calculate next position in column
-    const maxPosition = await (this.prisma8.orm.public.KanbanTicket as any).where({
+    const maxPosition = await this.prisma8.orm.public.KanbanTicket.where({
       projectId: data.projectId,
       status: columnId,
-    }).aggregate((a: any) => ({ maxPosition: a.position.max() }));
+    }).aggregate((a) => ({ maxPosition: a.max('position') }));
     const maxPosVal =
-      (maxPosition as any)?._max?.position ??
-      (maxPosition as any)?.maxPosition;
+      maxPosition?.maxPosition ??
+      (maxPosition as { _max?: { position?: number | null } } | undefined)?._max
+        ?.position;
     const position = (maxPosVal ?? -1) + 1;
 
     const ticket = await (this.prisma8.orm.public.KanbanTicket as any).create({
@@ -263,15 +264,19 @@ export class KanbanService {
       status: columnId,
       projectId: data.projectId,
       authorId: data.authorId,
-      assignees: data.assigneeIds?.length
-        ? {
-            create: data.assigneeIds.map((userId) => ({ userId })),
-          }
-        : undefined,
       dueDate: data.dueDate ?? undefined,
       position,
       completedAt: isCompleted ? new Date() : null,
     });
+
+    if (data.assigneeIds && data.assigneeIds.length > 0) {
+      await (this.prisma8.orm.public.TicketAssignee as any).createAll(
+        data.assigneeIds.map((userId) => ({
+          ticketId: ticket.id as string,
+          userId,
+        })),
+      );
+    }
 
     // Real-time update and notifications for assignees/watchers
     await this.publishUpdate(
@@ -317,16 +322,21 @@ export class KanbanService {
     const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).update({
       ...restData,
       completedAt,
-      // PERF: Batch sequential assignee deletion and recreation into a single Prisma update transaction.
-      // Removes 1 DB roundtrip and ensures transactional consistency if the update fails.
-      assignees:
-        assigneeIds !== undefined
-          ? {
-              deleteMany: {},
-              create: assigneeIds.map((userId) => ({ userId })),
-            }
-          : undefined,
     });
+
+    if (assigneeIds !== undefined) {
+      await this.prisma8.orm.public.TicketAssignee.where({
+        ticketId: id,
+      }).deleteAll();
+      if (assigneeIds && assigneeIds.length > 0) {
+        await (this.prisma8.orm.public.TicketAssignee as any).createAll(
+          assigneeIds.map((assigneeUserId) => ({
+            ticketId: id,
+            userId: assigneeUserId,
+          })),
+        );
+      }
+    }
 
     await this.publishUpdate(id as string, userId as string, 'TICKET_UPDATED');
     return ticket;
@@ -603,10 +613,11 @@ export class KanbanService {
   async createColumn(projectId: string, name: string) {
     const maxPosition = await this.prisma8.orm.public.KanbanColumn.where({
       projectId,
-    }).aggregate((a: any) => ({ maxPosition: a.position.max() }));
+    }).aggregate((a) => ({ maxPosition: a.max('position') }));
     const maxPosVal =
-      (maxPosition as any)?._max?.position ??
-      (maxPosition as any)?.maxPosition;
+      maxPosition?.maxPosition ??
+      (maxPosition as { _max?: { position?: number | null } } | undefined)?._max
+        ?.position;
     const position = (maxPosVal ?? -1) + 1;
 
     return (this.prisma8.orm.public.KanbanColumn as any).create({
@@ -629,7 +640,7 @@ export class KanbanService {
   }
 
   async moveColumn(id: string, position: number) {
-    const column = await (this.prisma8.orm.public.KanbanColumn as any).where({ id })
+    const column = await this.prisma8.orm.public.KanbanColumn.where({ id })
       .select('projectId', 'position')
       .first();
     if (!column) throw new Error('Column not found');
@@ -643,19 +654,35 @@ export class KanbanService {
 
     // Update positions of other columns in the project
     if (oldPosition < position) {
-      await (this.prisma8.orm.public.KanbanColumn as any).where({
-        projectId,
-        position: { gt: oldPosition, lte: position },
-      }).updateAll({
-        position: { decrement: 1 },
-      });
+      const affected = await this.prisma8.orm.public.KanbanColumn.where((c) =>
+        and(
+          c.projectId.eq(projectId),
+          c.position.gt(oldPosition),
+          c.position.lte(position),
+        ),
+      ).all();
+      await Promise.all(
+        (affected ?? []).map((col) =>
+          this.prisma8.orm.public.KanbanColumn.where({ id: col.id }).update({
+            position: col.position - 1,
+          }),
+        ),
+      );
     } else {
-      await (this.prisma8.orm.public.KanbanColumn as any).where({
-        projectId,
-        position: { gte: position, lt: oldPosition },
-      }).updateAll({
-        position: { increment: 1 },
-      });
+      const affected = await this.prisma8.orm.public.KanbanColumn.where((c) =>
+        and(
+          c.projectId.eq(projectId),
+          c.position.gte(position),
+          c.position.lt(oldPosition),
+        ),
+      ).all();
+      await Promise.all(
+        (affected ?? []).map((col) =>
+          this.prisma8.orm.public.KanbanColumn.where({ id: col.id }).update({
+            position: col.position + 1,
+          }),
+        ),
+      );
     }
 
     return this.prisma8.orm.public.KanbanColumn.where({ id }).update({

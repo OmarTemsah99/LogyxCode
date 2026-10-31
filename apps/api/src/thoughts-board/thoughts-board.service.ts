@@ -323,12 +323,12 @@ export class ThoughtsBoardService {
       if (clonedFokeraIds.length > 0) {
         await tx.orm.public.Fokera.where((f: any) =>
           f.id.in(clonedFokeraIds),
-        ).delete();
+        ).deleteAll();
       }
       if (clonedBubbleIds.length > 0) {
         await tx.orm.public.ThoughtBubble.where((b: any) =>
           b.id.in(clonedBubbleIds),
-        ).delete();
+        ).deleteAll();
       }
 
       const clonedFokeraIdsSet = new Set(clonedFokeraIds);
@@ -455,12 +455,12 @@ export class ThoughtsBoardService {
 
     await (this.prisma8 as any).transaction(async (tx: any) => {
       if (tx.orm.public.BoardElement) {
-        await tx.orm.public.BoardElement.where({ thoughtsBoardId: boardId }).delete();
+        await tx.orm.public.BoardElement.where({ thoughtsBoardId: boardId }).deleteAll();
       }
-      await tx.orm.public.Fokera.where({ thoughtsBoardId: boardId }).delete();
+      await tx.orm.public.Fokera.where({ thoughtsBoardId: boardId }).deleteAll();
       await tx.orm.public.ThoughtBubble.where({
         thoughtsBoardId: boardId,
-      }).delete();
+      }).deleteAll();
       await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
         strings: [],
         seq: 0,

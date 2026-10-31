@@ -68,7 +68,6 @@ export class FokeraResolver {
         'height',
         'color',
         'thoughtBubbleId',
-        'authorId',
         'createdAt',
         'updatedAt',
       ],

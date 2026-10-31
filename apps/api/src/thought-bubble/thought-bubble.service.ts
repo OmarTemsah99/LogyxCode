@@ -144,18 +144,18 @@ export class ThoughtBubbleService {
     // 1. Handle child fokeras
     if (!deleteFokeras) {
       // Release fokeras by setting thoughtBubbleId to null
-      await this.prisma8.orm.public.Fokera.where({ thoughtBubbleId: id }).update({
+      await this.prisma8.orm.public.Fokera.where({ thoughtBubbleId: id }).updateAll({
         thoughtBubbleId: null,
       });
     } else {
-      await this.prisma8.orm.public.Fokera.where({ thoughtBubbleId: id }).delete();
+      await this.prisma8.orm.public.Fokera.where({ thoughtBubbleId: id }).deleteAll();
     }
 
     // 2. Handle sub-bubbles
     // We ungroup them by default when parent is deleted
     await this.prisma8.orm.public.ThoughtBubble.where({
       thoughtBubbleId: id,
-    }).update({ thoughtBubbleId: null });
+    }).updateAll({ thoughtBubbleId: null });
 
     // 3. Delete the bubble
     await this.prisma8.orm.public.ThoughtBubble.where({ id }).delete();
@@ -194,23 +194,23 @@ export class ThoughtBubbleService {
         // Release fokeras by setting thoughtBubbleId to null
         await tx.orm.public.Fokera.where((f: any) =>
           f.thoughtBubbleId.in(ids),
-        ).update({ thoughtBubbleId: null });
+        ).updateAll({ thoughtBubbleId: null });
       } else {
         await tx.orm.public.Fokera.where((f: any) =>
           f.thoughtBubbleId.in(ids),
-        ).delete();
+        ).deleteAll();
       }
 
       // 2. Handle sub-bubbles
       // We ungroup them by default when parents are deleted
       await tx.orm.public.ThoughtBubble.where((b: any) =>
         b.thoughtBubbleId.in(ids),
-      ).update({ thoughtBubbleId: null });
+      ).updateAll({ thoughtBubbleId: null });
 
       // 3. Delete the bubbles
       await tx.orm.public.ThoughtBubble.where((b: any) =>
         b.id.in(ids),
-      ).delete();
+      ).deleteAll();
 
       return true;
     });

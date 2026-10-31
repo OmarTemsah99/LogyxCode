@@ -291,7 +291,7 @@ export class FokeraService {
 
     return (this.prisma8 as any).transaction(async (tx: any) => {
       // 1. Delete multiple fokeras
-      await tx.orm.public.Fokera.where((f: any) => f.id.in(ids)).delete();
+      await tx.orm.public.Fokera.where((f: any) => f.id.in(ids)).deleteAll();
 
       // 2. Update the board strings
       await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({

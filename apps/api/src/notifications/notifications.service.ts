@@ -28,9 +28,10 @@ export class NotificationService {
   }) {
     const actor = await this.prisma8.orm.public.User.first({ id: data.actorId });
 
+    const { type, ...restData } = data;
     const notificationData = {
-      ...data,
-      _type: data.type,
+      ...restData,
+      _type: type,
       metadata: data.metadata || {},
     };
 
@@ -40,7 +41,7 @@ export class NotificationService {
 
     const formattedNotification = {
       ...notification,
-      type: (notification as any).type ?? (notification as any)._type ?? data.type,
+      type: (notification as any).type ?? (notification as any)._type ?? type,
       actorName: actor?.name || actor?.email || 'Unknown',
     };
 
@@ -74,11 +75,12 @@ export class NotificationService {
     const actor = await this.prisma8.orm.public.User.first({ id: commonData.actorId });
     const actorName = actor?.name || actor?.email || 'Unknown';
 
+    const { type, ...restCommonData } = commonData;
     // Generate notifications with IDs manually
-    const notifications = userIds.map((userId) => ({
+    const dbRows = userIds.map((userId) => ({
       id: createId(),
-      ...commonData,
-      _type: commonData.type,
+      ...restCommonData,
+      _type: type,
       userId,
       metadata: commonData.metadata || {},
       createdAt: new Date().toISOString() as any,
@@ -86,7 +88,12 @@ export class NotificationService {
     }));
 
     // Use createAll to insert all
-    await (this.prisma8.orm.public.Notification as any).createAll(notifications);
+    await (this.prisma8.orm.public.Notification as any).createAll(dbRows);
+
+    const notifications = dbRows.map((row) => ({
+      ...row,
+      type,
+    }));
 
     // Publish real-time events in parallel without re-fetching from DB
     await Promise.all(

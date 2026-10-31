@@ -100,7 +100,7 @@ describe('KanbanService', () => {
   });
 
   describe('updateTicket', () => {
-    it('should update assignees via nested mutation if provided, and update ticket', async () => {
+    it('should update assignees via TicketAssignee if provided, and update ticket', async () => {
       const ticket = {
         id: 't1',
         title: 'Updated',
@@ -109,6 +109,8 @@ describe('KanbanService', () => {
       };
       mockPrisma8.orm.public.KanbanTicket.update.mockResolvedValue(ticket);
       mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(ticket);
+      mockPrisma8.orm.public.TicketAssignee.deleteAll.mockResolvedValue({});
+      mockPrisma8.orm.public.TicketAssignee.createAll.mockResolvedValue({});
 
       const result = await service.updateTicket(
         't1',
@@ -119,12 +121,16 @@ describe('KanbanService', () => {
       expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({ id: 't1' });
       expect(mockPrisma8.orm.public.KanbanTicket.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          assignees: {
-            deleteMany: {},
-            create: [{ userId: 'u2' }],
-          },
+          title: 'Updated',
         }),
       );
+      expect(mockPrisma8.orm.public.TicketAssignee.where).toHaveBeenCalledWith({
+        ticketId: 't1',
+      });
+      expect(mockPrisma8.orm.public.TicketAssignee.deleteAll).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.TicketAssignee.createAll).toHaveBeenCalledWith([
+        { ticketId: 't1', userId: 'u2' },
+      ]);
     });
   });
 

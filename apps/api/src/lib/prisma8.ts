@@ -98,7 +98,10 @@ export function wrapModelDelegate<T extends object>(
             rows.map((r) => prepareCreateData(modelName, r)),
           );
       }
-      if (prop === 'update' && typeof value === 'function') {
+      if (
+        (prop === 'update' || prop === 'updateAll') &&
+        typeof value === 'function'
+      ) {
         return (data: Record<string, unknown>) =>
           value.call(target, prepareUpdateData(modelName, data));
       }

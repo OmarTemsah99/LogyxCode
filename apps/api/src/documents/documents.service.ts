@@ -595,11 +595,8 @@ export class DocumentsService {
     const toRemove = existingTargetIds.filter((id) => !newTargetIdsSet.has(id));
 
     if (toRemove.length > 0) {
-      await (this.prisma8.orm.public.DocumentLink as any)
-        .where({
-          sourceId,
-          targetId: { in: toRemove },
-        })
+      await this.prisma8.orm.public.DocumentLink.where({ sourceId })
+        .where((l) => l.targetId.in(toRemove))
         .deleteAll();
     }
 

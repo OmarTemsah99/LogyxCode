@@ -136,13 +136,13 @@ describe('ThoughtBubbleService', () => {
       expect(mockPrisma8.orm.public.Fokera.where).toHaveBeenCalledWith({
         thoughtBubbleId: 'tb1',
       });
-      expect(mockPrisma8.orm.public.Fokera.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.Fokera.updateAll).toHaveBeenCalledWith({
         thoughtBubbleId: null,
       });
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({
         thoughtBubbleId: 'tb1',
       });
-      expect(mockPrisma8.orm.public.ThoughtBubble.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.ThoughtBubble.updateAll).toHaveBeenCalledWith({
         thoughtBubbleId: null,
       });
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({
@@ -156,7 +156,7 @@ describe('ThoughtBubbleService', () => {
       expect(mockPrisma8.orm.public.Fokera.where).toHaveBeenCalledWith({
         thoughtBubbleId: 'tb1',
       });
-      expect(mockPrisma8.orm.public.Fokera.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Fokera.deleteAll).toHaveBeenCalled();
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({
         id: 'tb1',
       });
