@@ -528,16 +528,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         openCreateModal('folder', selectedFolderId ?? undefined);
       }
 
-      // Ctrl/Cmd + Shift + G for Backlinks (Graph view references)
+      // Ctrl/Cmd + Shift + G for Backlinks (only allowed when viewing a document in Docs view)
       if (
         (e.ctrlKey || e.metaKey) &&
         e.shiftKey &&
         (e.key.toLowerCase() === 'g' || e.code === 'KeyG')
       ) {
-        e.preventDefault();
         const params = buildCurrentSearchParams(searchParams);
         const currentView = params.get('view');
+        const hasOpenDoc = Boolean(
+          params.get('documentId') ||
+            params.get('splitDocumentId') ||
+            activeDocumentId ||
+            currentDocumentId,
+        );
+        const isInDocsView = !currentView || currentView === 'backlinks';
 
+        if (!isInDocsView || !hasOpenDoc) {
+          return;
+        }
+
+        e.preventDefault();
         if (currentView === 'backlinks') {
           params.delete('view');
         } else {
@@ -555,6 +566,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setIsSearchOpen,
     openCreateModal,
     selectedFolderId,
+    activeDocumentId,
+    currentDocumentId,
   ]);
 
   // ── Derived data ──────────────────────────────────────────────────────────

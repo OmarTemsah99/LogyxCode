@@ -232,6 +232,11 @@ const DocumentsEditorLayoutInner = ({
     } else if (splitAttId) {
       params.set('attachmentId', splitAttId);
       params.delete('splitAttachmentId');
+      if (params.get('view') === 'backlinks') {
+        params.delete('view');
+      }
+    } else if (params.get('view') === 'backlinks') {
+      params.delete('view');
     }
 
     router.push(`?${params.toString()}`);
@@ -423,7 +428,21 @@ const DocumentsEditorLayoutOuter = (props: DocumentsEditorLayoutProps) => {
   const router = useRouter();
   const searchParams = useSearchParams();
   const view = searchParams.get('view');
-  const isBacklinksOpen = view === 'backlinks' && !!props.documentId;
+  const hasOpenDocument = Boolean(
+    searchParams.get('documentId') ||
+      searchParams.get('splitDocumentId') ||
+      props.documentId ||
+      props.splitDocumentId,
+  );
+  const isBacklinksOpen = view === 'backlinks' && hasOpenDocument;
+
+  useEffect(() => {
+    if (view === 'backlinks' && !hasOpenDocument) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('view');
+      router.replace(`?${params.toString()}`);
+    }
+  }, [view, hasOpenDocument, searchParams, router]);
 
   const handleBacklinksOpenChange = (open: boolean) => {
     if (!open) {
