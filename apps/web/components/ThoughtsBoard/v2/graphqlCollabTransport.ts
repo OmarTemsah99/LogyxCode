@@ -140,6 +140,7 @@ export interface UseBoardCollaborationParams {
   readonly boardId: string;
   readonly initialSeq: number;
   readonly isReadOnly: boolean;
+  readonly isPersonal?: boolean;
   readonly currentUserId?: string;
   readonly currentUserName?: string;
   readonly store: SceneStore;
@@ -154,10 +155,14 @@ export interface UseBoardCollaborationResult {
   readonly updateConfirmedSeq: (seq: number) => void;
 }
 
+const PRESENCE_THROTTLE_MS = 100;
+const CURSOR_MIN_DELTA_PX = 2;
+
 export function useBoardCollaboration({
   boardId,
   initialSeq,
   isReadOnly,
+  isPersonal = false,
   currentUserId,
   currentUserName,
   store,
@@ -165,6 +170,7 @@ export function useBoardCollaboration({
   selectedIds,
   onMarkSynced,
 }: UseBoardCollaborationParams): UseBoardCollaborationResult {
+  const isCollabDisabled = isReadOnly || isPersonal;
   const [mutatePresence] = useMutation(UpdateBoardPresenceDocument);
   const [collaboratorsMap, setCollaboratorsMap] = useState<
     Map<string, CollaboratorPresence>
@@ -172,6 +178,8 @@ export function useBoardCollaboration({
 
   const lastSeqRef = useRef<number>(initialSeq);
   const lastCursorRef = useRef<Point | null>(null);
+  const lastSentCursorRef = useRef<Point | null>(null);
+  const lastSentSelectionSigRef = useRef<string>('');
   const lastPresenceSentAtRef = useRef<number>(0);
   const presenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -185,6 +193,7 @@ export function useBoardCollaboration({
   );
 
   const catchUpSinceSeq = useCallback(async (): Promise<void> => {
+    if (isCollabDisabled) return;
     try {
       const envelope = await adapter.loadBoard(boardId, lastSeqRef.current);
       if (envelope.elements.length > 0) {
@@ -198,9 +207,10 @@ export function useBoardCollaboration({
     } catch {
       // Ignore transient network errors during background catch-up
     }
-  }, [adapter, boardId, onMarkSynced, store]);
+  }, [adapter, boardId, isCollabDisabled, onMarkSynced, store]);
 
   useEffect(() => {
+    if (isCollabDisabled) return undefined;
     void transport.connect(boardId);
     const unsubscribe = transport.onMessage((msg) => {
       if (msg.type === 'ops') {
@@ -226,11 +236,11 @@ export function useBoardCollaboration({
       unsubscribe();
       transport.disconnect();
     };
-  }, [boardId, catchUpSinceSeq, onMarkSynced, store, transport]);
+  }, [boardId, catchUpSinceSeq, isCollabDisabled, onMarkSynced, store, transport]);
 
   useSubscription(BoardOpsDocument, {
     variables: { boardId },
-    skip: !boardId || isReadOnly,
+    skip: !boardId || isCollabDisabled,
     onData: ({ data }) => {
       transport.handleRemoteOpsEvent(data.data?.boardOps, currentUserId);
     },
@@ -238,14 +248,14 @@ export function useBoardCollaboration({
 
   useSubscription(BoardPresenceDocument, {
     variables: { boardId },
-    skip: !boardId || isReadOnly,
+    skip: !boardId || isCollabDisabled,
     onData: ({ data }) => {
       transport.handleRemotePresenceEvent(data.data?.boardPresence, currentUserId);
     },
   });
 
   useEffect(() => {
-    if (isReadOnly || typeof window === 'undefined') return undefined;
+    if (isCollabDisabled || typeof window === 'undefined') return undefined;
     const handleReconnect = (): void => {
       if (document.visibilityState === 'visible') {
         void catchUpSinceSeq();
@@ -264,29 +274,48 @@ export function useBoardCollaboration({
       document.removeEventListener('visibilitychange', handleReconnect);
       clearInterval(pruneTimer);
     };
-  }, [catchUpSinceSeq, isReadOnly]);
+  }, [catchUpSinceSeq, isCollabDisabled]);
 
   const sendPresenceNow = useCallback(
     (cursor: Point | null, sel: ReadonlySet<string>): void => {
-      if (isReadOnly || !currentUserId) return;
+      if (isCollabDisabled || !currentUserId) return;
+      const selectionArr = Array.from(sel);
+      const selectionSig = selectionArr.join(',');
+      const prevCursor = lastSentCursorRef.current;
+      const prevSelectionSig = lastSentSelectionSigRef.current;
+
+      if (cursor === null && prevCursor === null && selectionSig === prevSelectionSig) {
+        return;
+      }
+      if (
+        cursor !== null &&
+        prevCursor !== null &&
+        selectionSig === prevSelectionSig &&
+        Math.hypot(cursor.x - prevCursor.x, cursor.y - prevCursor.y) < CURSOR_MIN_DELTA_PX
+      ) {
+        return;
+      }
+
       const now = Date.now();
       lastPresenceSentAtRef.current = now;
+      lastSentCursorRef.current = cursor;
+      lastSentSelectionSigRef.current = selectionSig;
+
       transport.sendPresence({
         userId: currentUserId,
         name: currentUserName || 'Collaborator',
         color: getCollaboratorColor(currentUserId),
         cursor,
-        selectedIds: Array.from(sel),
+        selectedIds: selectionArr,
         updatedAt: now,
       });
     },
-    [currentUserId, currentUserName, isReadOnly, transport],
+    [currentUserId, currentUserName, isCollabDisabled, transport],
   );
 
   const emitPresence = useCallback(
     (cursor: Point | null, sel: ReadonlySet<string>, force = false): void => {
-      if (isReadOnly || !currentUserId) return;
-      const PRESENCE_THROTTLE_MS = 50;
+      if (isCollabDisabled || !currentUserId) return;
       const elapsed = Date.now() - lastPresenceSentAtRef.current;
       if (force || elapsed >= PRESENCE_THROTTLE_MS) {
         if (presenceTimerRef.current) {
@@ -303,7 +332,7 @@ export function useBoardCollaboration({
         }, PRESENCE_THROTTLE_MS - elapsed);
       }
     },
-    [currentUserId, isReadOnly, sendPresenceNow],
+    [currentUserId, isCollabDisabled, sendPresenceNow],
   );
 
   useEffect(() => {

@@ -315,4 +315,36 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
 
     unmount();
   });
+
+  it('should never send cursor presence or connect collaboration on personal boards (isPersonal: true)', () => {
+    mockMutatePresence.mockClear();
+    const store = new SceneStore([]);
+    const adapter: PersistenceAdapter = {
+      loadBoard: jest.fn(),
+      applyOps: jest.fn(),
+    };
+    const onMarkSynced = jest.fn();
+
+    const { result, unmount } = renderHook(() =>
+      useBoardCollaboration({
+        boardId: 'personal-board-1',
+        initialSeq: 0,
+        isReadOnly: false,
+        isPersonal: true,
+        currentUserId: 'user-me',
+        currentUserName: 'Omar',
+        store,
+        adapter,
+        selectedIds: new Set(['card-1']),
+        onMarkSynced,
+      }),
+    );
+
+    act(() => {
+      result.current.handleCursorMove({ x: 200, y: 300 });
+    });
+
+    expect(mockMutatePresence).not.toHaveBeenCalled();
+    unmount();
+  });
 });

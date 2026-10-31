@@ -220,6 +220,7 @@ function ThoughtsBoardCanvasSurface({
     boardId: boardData.id,
     initialSeq: Number(boardData.seq ?? 0),
     isReadOnly,
+    isPersonal,
     currentUserId: sessionData?.user?.id,
     currentUserName: sessionData?.user?.name || sessionData?.user?.email?.split('@')[0],
     store,

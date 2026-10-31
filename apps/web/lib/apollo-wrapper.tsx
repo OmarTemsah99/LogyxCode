@@ -126,18 +126,37 @@ function makeClient() {
 
   /**
    * Split operations based on type:
-   * Subscriptions -> wsLink
-   * Everything else -> httpLink
+   * - Subscriptions -> wsLink
+   * - Ephemeral real-time presence mutations (UpdateBoardPresence, UpdatePresence, RemovePresence) -> wsLink
+   *   so cursor/presence telemetry travels as lightweight WebSocket frames with in-memory auth
+   *   rather than spamming HTTP POST requests and DB session lookups.
+   * - Everything else -> httpLink
    */
+  const WS_MUTATION_NAMES = new Set([
+    'UpdateBoardPresence',
+    'UpdatePresence',
+    'RemovePresence',
+  ]);
+
   const splitLink =
     typeof window !== 'undefined' && wsLink != null
       ? split(
           ({ query }) => {
             const definition = getMainDefinition(query);
-            return (
-              definition.kind === 'OperationDefinition' &&
-              definition.operation === 'subscription'
-            );
+            if (definition.kind !== 'OperationDefinition') {
+              return false;
+            }
+            if (definition.operation === 'subscription') {
+              return true;
+            }
+            if (
+              definition.operation === 'mutation' &&
+              definition.name?.value &&
+              WS_MUTATION_NAMES.has(definition.name.value)
+            ) {
+              return true;
+            }
+            return false;
           },
           wsLink,
           httpLink,
