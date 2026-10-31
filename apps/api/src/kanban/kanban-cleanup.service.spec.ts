@@ -9,7 +9,10 @@ describe('KanbanCleanupService', () => {
   let service: KanbanCleanupService;
   let mockPrisma8: any;
 
-  const mockKanbanService = {};
+  const mockKanbanService = {
+    isCompletedTicketExpired:
+      KanbanService.prototype.isCompletedTicketExpired,
+  };
 
   beforeEach(async () => {
     mockPrisma8 = createPrisma8Mock();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import {
   DndContext,
   DragEndEvent,
@@ -667,6 +667,33 @@ export const KanbanBoard = ({
 
   // ── Columns operations handlers ──────────────────────────────────────
 
+  const boardScrollRef = useRef<HTMLDivElement>(null);
+  const newColumnFormRef = useRef<HTMLDivElement>(null);
+
+  const scrollBoardToRightEnd = useCallback(() => {
+    requestAnimationFrame(() => {
+      const container = boardScrollRef.current;
+      if (container) {
+        container.scrollTo({
+          left: container.scrollWidth,
+          behavior: 'smooth',
+        });
+      }
+      newColumnFormRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+        inline: 'end',
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isCreatingColumn) return;
+    scrollBoardToRightEnd();
+    const timer = window.setTimeout(scrollBoardToRightEnd, 80);
+    return () => window.clearTimeout(timer);
+  }, [isCreatingColumn, scrollBoardToRightEnd]);
+
   const handleCreateColumn = async () => {
     const name = newColumnName.trim();
     if (!name) return;
@@ -674,6 +701,7 @@ export const KanbanBoard = ({
       await createColumn({ variables: { name, projectId } });
       setNewColumnName('');
       setIsCreatingColumn(false);
+      window.setTimeout(scrollBoardToRightEnd, 60);
     } catch {
       toast.error('Failed to create column');
     }
@@ -846,115 +874,146 @@ export const KanbanBoard = ({
     <div className="w-full h-full relative flex flex-col overflow-hidden">
       <div className="kanban-dots-bg" />
 
-      {/* Floating Controls */}
-      <div className="absolute top-6 left-6 flex items-center gap-3 z-20">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 rounded-md border border-border bg-background/80 backdrop-blur-md shadow-sm gap-2"
-            >
-              <Users className="size-4" />
-              {isFilterActive
-                ? `${selectedAssigneeIds.length} member${selectedAssigneeIds.length === 1 ? '' : 's'}`
-                : 'Assigned members'}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-80 p-0" align="start">
-            <Command>
-              <CommandInput placeholder="Filter by member..." />
-              <CommandList>
-                <CommandEmpty>No assigned members found.</CommandEmpty>
-                <CommandGroup>
-                  {filterableMembers.map((member) => {
-                    const isSelected = selectedAssigneesSet.has(member.userId);
-                    const label =
-                      member.user?.name?.trim() || member.email || 'Unknown';
-                    const initials = label
-                      .split(' ')
-                      .map((part) => part[0])
-                      .join('')
-                      .slice(0, 2)
-                      .toUpperCase();
+      {/* Compact Top Board Toolbar */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-5 py-2.5 border-b border-border/40 bg-background/75 backdrop-blur-md shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-md border border-border bg-background/80 backdrop-blur-md shadow-xs gap-2 text-xs"
+              >
+                <Users className="size-3.5" />
+                {isFilterActive
+                  ? `${selectedAssigneeIds.length} member${selectedAssigneeIds.length === 1 ? '' : 's'}`
+                  : 'Assigned members'}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-0" align="start">
+              <Command>
+                <CommandInput placeholder="Filter by member..." />
+                <CommandList>
+                  <CommandEmpty>No assigned members found.</CommandEmpty>
+                  <CommandGroup>
+                    {filterableMembers.map((member) => {
+                      const isSelected = selectedAssigneesSet.has(
+                        member.userId,
+                      );
+                      const label =
+                        member.user?.name?.trim() || member.email || 'Unknown';
+                      const initials = label
+                        .split(' ')
+                        .map((part) => part[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase();
 
-                    return (
-                      <CommandItem
-                        key={member.id}
-                        value={`${label} ${member.email ?? ''}`}
-                        onSelect={() => toggleAssigneeFilter(member.userId)}
-                        className="gap-3"
-                      >
-                        <Avatar className="size-7">
-                          <AvatarImage src={member.user?.image ?? undefined} />
-                          <AvatarFallback className="text-[10px]">
-                            {initials || '?'}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium">
-                            {label}
-                          </div>
-                          {member.email && (
-                            <div className="truncate text-xs text-muted-foreground">
-                              {member.email}
+                      return (
+                        <CommandItem
+                          key={member.id}
+                          value={`${label} ${member.email ?? ''}`}
+                          onSelect={() => toggleAssigneeFilter(member.userId)}
+                          className="gap-3"
+                        >
+                          <Avatar className="size-7">
+                            <AvatarImage
+                              src={member.user?.image ?? undefined}
+                            />
+                            <AvatarFallback className="text-[10px]">
+                              {initials || '?'}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium">
+                              {label}
                             </div>
+                            {member.email && (
+                              <div className="truncate text-xs text-muted-foreground">
+                                {member.email}
+                              </div>
+                            )}
+                          </div>
+                          <Badge variant="secondary" className="rounded-md">
+                            {member.ticketCount}
+                          </Badge>
+                          {isSelected && (
+                            <Check className="size-4 text-primary" />
                           )}
-                        </div>
-                        <Badge variant="secondary" className="rounded-md">
-                          {member.ticketCount}
-                        </Badge>
-                        {isSelected && (
-                          <Check className="size-4 text-primary" />
-                        )}
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+
+          <Badge
+            variant="secondary"
+            className="h-7 rounded-md px-2.5 font-mono text-[11px] text-muted-foreground"
+          >
+            {visibleTickets.length}{' '}
+            {visibleTickets.length === 1 ? 'ticket' : 'tickets'}
+          </Badge>
+
+          {isFilterActive && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {selectedMembers.map((member) => {
+                const label =
+                  member.user?.name?.trim() || member.email || 'Unknown';
+
+                return (
+                  <Badge
+                    key={member.id}
+                    variant="secondary"
+                    className="h-7 rounded-md px-2.5 gap-1.5 bg-background/80 backdrop-blur-md border border-border text-xs"
+                  >
+                    {label}
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={() => toggleAssigneeFilter(member.userId)}
+                      aria-label={`Remove ${label} filter`}
+                    >
+                      <X className="size-3" aria-hidden="true" />
+                    </button>
+                  </Badge>
+                );
+              })}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 rounded-md px-2.5 text-xs"
+                onClick={clearAssigneeFilters}
+              >
+                <FilterX className="size-3.5" />
+                Clear filters
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 ml-auto">
+          <span className="hidden xl:inline-block text-[11px] text-muted-foreground">
+            {isFilterActive
+              ? 'Member filter active • Clear filters to drag tickets'
+              : 'Drag tickets to reorder • Double-click column header to rename'}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={() => openCreate(columns[0]?.id || '')}
+          >
+            <Plus className="size-3.5" />
+            New Ticket
+          </Button>
+        </div>
       </div>
 
-      <div className="flex-1 min-h-0 relative pt-20 pb-16 kanban-container">
-        {isFilterActive && (
-          <div className="px-6 pb-3 relative z-10 flex flex-wrap items-center gap-2">
-            {selectedMembers.map((member) => {
-              const label =
-                member.user?.name?.trim() || member.email || 'Unknown';
-
-              return (
-                <Badge
-                  key={member.id}
-                  variant="secondary"
-                  className="rounded-md px-3 py-1 gap-2 bg-background/80 backdrop-blur-md border border-border"
-                >
-                  {label}
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={() => toggleAssigneeFilter(member.userId)}
-                    aria-label={`Remove ${label} filter`}
-                  >
-                    <X className="size-3" aria-hidden="true" />
-                  </button>
-                </Badge>
-              );
-            })}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 rounded-md px-3 text-xs bg-background/70 backdrop-blur-md"
-              onClick={clearAssigneeFilters}
-            >
-              <FilterX className="size-3.5" />
-              Clear filters
-            </Button>
-          </div>
-        )}
-
+      <div className="flex-1 min-h-0 relative kanban-container">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
@@ -962,7 +1021,7 @@ export const KanbanBoard = ({
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-          <div className="kanban-board h-full">
+          <div ref={boardScrollRef} className="kanban-board h-full">
             <SortableContext
               items={columns.map((col) => col.id)}
               strategy={horizontalListSortingStrategy}
@@ -970,6 +1029,9 @@ export const KanbanBoard = ({
               {columns.map((col) => {
                 const columnTickets = ticketsByStatus[col.id] || [];
                 const statusClass = `status-${col.name.toLowerCase().replace(/\s+/g, '-')}`;
+                const isCompletedColumn =
+                  col.name.toLowerCase() === 'completed' ||
+                  col.id.startsWith('col_cmp_');
 
                 return (
                   <KanbanColumn
@@ -1000,6 +1062,7 @@ export const KanbanBoard = ({
                         <KanbanTicketCard
                           key={ticket.id}
                           ticket={ticket}
+                          isCompleted={isCompletedColumn}
                           dragDisabled={isFilterActive}
                           onClick={openView}
                           onEdit={openView}
@@ -1013,9 +1076,12 @@ export const KanbanBoard = ({
             </SortableContext>
 
             {/* Add Column Sleek Button */}
-            <div className="shrink-0 flex items-start pt-3 pl-1 relative z-10">
+            <div
+              ref={newColumnFormRef}
+              className="shrink-0 flex items-start pt-1 pl-1 pr-2 relative z-10"
+            >
               {isCreatingColumn ? (
-                <div className="flex flex-col p-3 w-50 bg-background/60 backdrop-blur-md border border-dashed border-primary/20 rounded-lg shadow-xl">
+                <div className="flex flex-col p-3 w-64 bg-background/80 backdrop-blur-md border border-dashed border-primary/30 rounded-xl shadow-xl">
                   <Input
                     placeholder="Column name..."
                     value={newColumnName}
@@ -1053,7 +1119,7 @@ export const KanbanBoard = ({
                   <TooltipTrigger asChild>
                     <Button
                       variant="ghost"
-                      className="size-9 border border-dashed border-primary/20 hover:border-primary/50 flex items-center justify-center text-muted-foreground hover:text-foreground bg-background/20 hover:bg-background/40 hover:scale-105 transition-all shadow-md cursor-pointer"
+                      className="size-9 border border-dashed border-primary/25 hover:border-primary/55 flex items-center justify-center text-muted-foreground hover:text-foreground bg-background/30 hover:bg-background/50 active:scale-95 transition-colors shadow-sm cursor-pointer"
                       onClick={() => setIsCreatingColumn(true)}
                       aria-label="Add Column"
                     >
@@ -1074,8 +1140,8 @@ export const KanbanBoard = ({
                 <KanbanTicketCard ticket={activeTicket} isOverlay />
               </div>
             ) : activeColumn ? (
-              <div className="kanban-drag-overlay opacity-80 border-2 border-primary/50 rounded-lg">
-                <div className="w-70 bg-muted/80 backdrop-blur-md p-4 rounded-lg border border-border flex items-center gap-2">
+              <div className="kanban-drag-overlay opacity-85 border-2 border-primary/50 rounded-xl">
+                <div className="w-[300px] bg-muted/90 backdrop-blur-md p-3.5 rounded-xl border border-border flex items-center gap-2">
                   <GripVertical className="size-3.5 text-muted-foreground/30" />
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     {activeColumn.name}
@@ -1085,14 +1151,6 @@ export const KanbanBoard = ({
             ) : null}
           </DragOverlay>
         </DndContext>
-      </div>
-
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-20">
-        <div className="glass-card px-4 py-1.5 rounded-md border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
-          {isFilterActive
-            ? 'Member filter active • Open cards to edit • Clear filters to drag tickets'
-            : 'Drag tickets to change status • Click + to add • Double click to edit'}
-        </div>
       </div>
 
       <TicketDialog

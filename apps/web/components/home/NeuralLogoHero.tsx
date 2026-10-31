@@ -170,8 +170,8 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     hemisphere: 'left',
     codeTag: '02',
     label: 'Product Tour',
-    shortLabel: '72s Tour',
-    badge: '72s Launch Film',
+    shortLabel: '55s Tour',
+    badge: '55s Launch Film',
     lx: 8.1,
     ly: 4.3,
     travelPathD: 'M 18.4 12.9 L 12.4 7.9 L 8.1 4.3',
@@ -578,39 +578,36 @@ function computeHoverCardPlacement(
   node: PrimaryNeuralNode,
   viewportWidth: number,
   stagePx: number,
-): { side: 'left' | 'right'; sideOffset: number; cardWidth: number } {
+): {
+  side: 'left' | 'right';
+  align: 'start' | 'center' | 'end';
+  sideOffset: number;
+  cardWidth: number;
+} {
   const side = node.hemisphere === 'left' ? 'left' : 'right';
+  const align: 'start' | 'center' | 'end' =
+    node.ly < 10 ? 'start' : node.ly > 30 ? 'end' : 'center';
+
   const distNodeToLogoOuterEdge =
     node.hemisphere === 'left'
       ? (node.lx / 40) * stagePx
       : ((40 - node.lx) / 40) * stagePx;
 
   const sideSpaceOutsideLogo = Math.max(0, (viewportWidth - stagePx) / 2);
-  // Desired offset pushes the card outside the logo bounding box and past the node's callout text
-  const idealOutsideLogoOffset = Math.round(
-    Math.max(distNodeToLogoOuterEdge + 20, 134),
-  );
-  // Total horizontal distance from the node button edge (14px radius) to the viewport edge (16px padding)
-  const maxReachToScreenEdge = Math.max(
-    280,
-    Math.floor(sideSpaceOutsideLogo + distNodeToLogoOuterEdge - 30),
-  );
 
-  // Make hover cards bigger (up to 400px) when viewport space outside the logo allows, scaling down on smaller screens
-  const preferredWidth =
-    sideSpaceOutsideLogo >= 430
-      ? 400
-      : sideSpaceOutsideLogo >= 370
-        ? Math.floor(sideSpaceOutsideLogo - 28)
-        : Math.min(360, Math.max(272, maxReachToScreenEdge - 16));
+  // Place the inner edge of every hover card strictly 16px outside the 40x40 logo bounding box
+  // (and at least 18px clear of the hovered node's pulsing ring) so it never covers the logo
+  // or the animated neural paths.
+  const sideOffset = Math.round(Math.max(18, distNodeToLogoOuterEdge + 2));
 
-  const cardWidth = Math.min(preferredWidth, maxReachToScreenEdge - 14);
-  const sideOffset = Math.max(
-    14,
-    Math.min(idealOutsideLogoOffset, maxReachToScreenEdge - cardWidth),
+  // Total horizontal space outside the logo minus 16px logo gap and 16px screen-edge margin
+  const availableWidthOutsideLogo = Math.floor(sideSpaceOutsideLogo - 32);
+  const cardWidth = Math.min(
+    480,
+    Math.max(260, availableWidthOutsideLogo),
   );
 
-  return { side, sideOffset, cardWidth };
+  return { side, align, sideOffset, cardWidth };
 }
 
 const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
@@ -618,7 +615,7 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
 
   if (media.type === 'video' && media.src) {
     return (
-      <div className="relative h-44 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
+      <div className="relative h-56 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
         <video
           src={media.src}
           poster={media.poster}
@@ -643,12 +640,12 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
 
   if (media.type === 'image' && media.src) {
     return (
-      <div className="relative h-44 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
+      <div className="relative h-56 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
         <Image
           src={media.src}
           alt={node.label}
           fill
-          sizes="400px"
+          sizes="500px"
           className="object-cover"
         />
         <div className="absolute inset-0 flex items-center justify-center bg-black/35">
@@ -965,7 +962,7 @@ const FullScreenLayerStage: React.FC<{
           className="gap-1.5"
         >
           <Play className="size-3.5" />
-          72s Launch Film (with Audio)
+          55s Launch Film (with Audio)
         </Button>
         <Button
           type="button"
@@ -1214,7 +1211,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
         {/* 1:1 Square Coordinate Stage Matching LogyxCodeLogo (viewBox="0 0 40 40") */}
         <div
           ref={stageRef}
-          className="relative aspect-square h-[min(64vw,54dvh)] w-[min(64vw,54dvh)] max-h-[500px] max-w-[500px]"
+          className="relative aspect-square h-[min(54vw,50dvh)] w-[min(54vw,50dvh)] max-h-[450px] max-w-[450px]"
         >
           <svg
             viewBox="0 0 40 40"
@@ -1422,9 +1419,11 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                         className={cn(
                           'pointer-events-none absolute hidden sm:flex flex-col whitespace-nowrap transition-opacity duration-150',
                           getLabelPlacementClasses(node.labelPlacement),
-                          hoveredNodeId !== null && !isHovered
-                            ? 'opacity-45'
-                            : 'opacity-100',
+                          isHovered
+                            ? 'opacity-0'
+                            : hoveredNodeId !== null
+                              ? 'opacity-45'
+                              : 'opacity-100',
                         )}
                       >
                         <span className="font-mono text-[9px] tracking-wider text-primary">
@@ -1446,31 +1445,31 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
 
                   <HoverCardContent
                     side={hoverPlacement.side}
-                    align="center"
+                    align={hoverPlacement.align}
                     sideOffset={hoverPlacement.sideOffset}
-                    collisionPadding={16}
+                    avoidCollisions={false}
                     style={{ width: `${hoverPlacement.cardWidth}px` }}
-                    className="border-primary/35 bg-popover/95 p-4 shadow-2xl backdrop-blur-md"
+                    className="border-primary/35 bg-popover/95 p-5 shadow-2xl backdrop-blur-md"
                   >
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 font-mono text-[11px] text-primary">
+                        <span className="flex items-center gap-1.5 font-mono text-xs text-primary">
                           {getNodeIcon(node.id)}
                           NODE {node.codeTag}
                         </span>
                         <Badge
                           variant="secondary"
-                          className="font-mono text-[10px]"
+                          className="font-mono text-[11px]"
                         >
                           {node.badge}
                         </Badge>
                       </div>
 
                       <div>
-                        <h3 className="text-base font-semibold text-foreground">
+                        <h3 className="text-lg font-semibold text-foreground">
                           {node.label}
                         </h3>
-                        <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                        <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
                           {node.summary}
                         </p>
                       </div>
@@ -1479,13 +1478,13 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
 
                       {node.teaserMedia.type !== 'docs' &&
                         node.teaserMedia.type !== 'legal' && (
-                          <div className="flex flex-col gap-1 pt-0.5 text-xs">
+                          <div className="flex flex-col gap-1.5 pt-0.5 text-xs">
                             {node.teaserBullets.map((item) => (
                               <div
                                 key={item}
-                                className="flex items-start gap-1.5"
+                                className="flex items-start gap-2"
                               >
-                                <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
                                 <span className="text-muted-foreground">
                                   {item}
                                 </span>
@@ -1575,7 +1574,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
             className="gap-2 active:scale-[0.97]"
           >
             <Play className="size-3.5 fill-primary text-primary" />
-            Watch 72s Product Tour
+            Watch 55s Product Tour
           </Button>
         </div>
       </motion.div>

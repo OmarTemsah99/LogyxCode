@@ -3,6 +3,7 @@
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 import {
   DocumentBacklinksDocument,
   DocumentOutgoingLinksDocument,
@@ -29,6 +30,8 @@ export default function BacklinksPanel() {
   );
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { modKey, shiftKey, formatShortcut } = usePlatformShortcuts();
+  const toggleShortcutLabel = formatShortcut([modKey, shiftKey, 'G']);
 
   // Fetch inbound links (backlinks)
   const { data: inboundData, loading: inboundLoading } = useQuery(
@@ -60,7 +63,7 @@ export default function BacklinksPanel() {
   };
 
   return (
-    <div className="flex flex-col w-64 bg-background h-full overflow-hidden shrink-0">
+    <div className="flex flex-col w-full bg-background h-full overflow-hidden shrink-0">
       <div className="p-4 border-b border-border flex items-center justify-between bg-muted/20">
         <div className="flex items-center gap-2">
           <Network size={16} className="text-primary" />
@@ -76,7 +79,7 @@ export default function BacklinksPanel() {
           }}
           variant="ghost"
           size="icon-sm"
-          title="Close Panel (Ctrl+Shift+G)"
+          title={`Close Panel (${toggleShortcutLabel})`}
         >
           <X />
         </Button>
@@ -162,7 +165,7 @@ export default function BacklinksPanel() {
       <div className="p-3 text-[10px] text-muted-foreground text-center border-t border-border bg-muted/30">
         <div className="opacity-60">Links sync on document save</div>
         <div className="mt-0.5 opacity-40 italic">
-          Ctrl + Shift + G to toggle
+          {modKey} + {shiftKey} + G to toggle
         </div>
       </div>
     </div>

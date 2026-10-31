@@ -249,14 +249,14 @@ export const KanbanColumn = memo(
         style={style}
         data-testid={`kanban-column-${colSlug}`}
         className={cn(
-          'kanban-column flex flex-col shrink-0 flex-1 min-w-50',
+          'kanban-column flex flex-col shrink-0 min-w-[280px] sm:min-w-[300px] max-w-[400px] flex-[1_0_290px]',
           active && 'column-has-drag-over shadow-xl',
           isDragging && 'opacity-40 border-dashed border-primary/40',
         )}
       >
         <div className="kanban-column-blob" />
 
-        <div className="kanban-column-header flex items-center justify-between p-4 border-b border-border/10">
+        <div className="kanban-column-header flex items-center justify-between px-3.5 py-3 border-b border-border/15 bg-background/25">
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <button
               type="button"
@@ -336,7 +336,7 @@ export const KanbanColumn = memo(
           ref={setNodeRef}
           data-testid={`kanban-droppable-${colSlug}`}
           className={cn(
-            'kanban-column-body kanban-droppable flex-1 overflow-y-auto p-3 flex flex-col gap-2 transition-all duration-200',
+            'kanban-column-body kanban-droppable flex-1 overflow-y-auto p-2.5 flex flex-col gap-2.5',
             active && 'is-over',
           )}
         >

@@ -10,13 +10,23 @@
 .kanban-board {
   display: flex;
   flex-direction: row;
-  gap: 20px;
+  align-items: stretch;
+  gap: 16px;
   width: 100%;
   height: 100% !important;
-  padding: 24px;
+  padding: 16px 20px;
   overflow-x: auto;
   overflow-y: hidden;
   position: relative;
+  scroll-behavior: smooth;
+}
+
+@container (max-width: 640px) {
+  .kanban-board {
+    padding: 12px;
+    gap: 12px;
+    scroll-snap-type: x proximity;
+  }
 }
 
 /* Custom Scrollbar for Kanban Board */
@@ -29,12 +39,12 @@
 }
 
 .kanban-board::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--muted-foreground), transparent 85%);
+  background: color-mix(in srgb, var(--muted-foreground), transparent 82%);
   border-radius: 999px;
 }
 
 .kanban-board::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--muted-foreground), transparent 70%);
+  background: color-mix(in srgb, var(--muted-foreground), transparent 65%);
 }
 
 /* ── Dots Background (matches ThoughtsBoard) ──────────────────────────────── */
@@ -46,40 +56,56 @@
   pointer-events: none;
   background-image: radial-gradient(
     circle,
-    rgba(97, 85, 245, 0.25) 1px,
+    rgba(97, 85, 245, 0.22) 1px,
     transparent 1px
   );
   background-size: 25px 25px;
 }
 
-/* ── Columns (PricingSection Card Style) ─────────────────────────────────── */
+/* ── Columns ─────────────────────────────────────────────────────────────── */
 
 .kanban-column {
-  flex: 1 1 0px;
-  min-width: 200px;
+  flex: 1 0 290px;
+  min-width: 280px;
+  max-width: 400px;
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--muted), transparent 70%);
+  background: color-mix(in srgb, var(--muted), transparent 68%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid color-mix(in srgb, var(--primary), transparent 92%);
+  border: 1px solid color-mix(in srgb, var(--primary), transparent 90%);
   z-index: 1;
   position: relative;
   overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    border-color 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@container (min-width: 640px) {
+  .kanban-column {
+    min-width: 300px;
+  }
+}
+
+@container (max-width: 640px) {
+  .kanban-column {
+    scroll-snap-align: start;
+  }
 }
 
 .dark .kanban-column {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: color-mix(in srgb, var(--primary), transparent 90%);
+  background: rgba(255, 255, 255, 0.045);
+  border-color: color-mix(in srgb, var(--primary), transparent 88%);
 }
 
 .kanban-column:hover {
-  border-color: color-mix(in srgb, var(--primary), transparent 70%);
-  box-shadow: 0 0 40px -10px color-mix(in srgb, var(--primary), transparent 90%);
+  border-color: color-mix(in srgb, var(--primary), transparent 72%);
+  box-shadow: 0 0 36px -12px color-mix(in srgb, var(--primary), transparent 90%);
 }
 
 /* Gradient overlay on hover */
@@ -93,7 +119,7 @@
     transparent 100%
   );
   opacity: 0;
-  transition: opacity 0.5s ease;
+  transition: opacity 0.35s ease-out;
   pointer-events: none;
   z-index: -1;
 }
@@ -112,7 +138,7 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--primary), transparent 95%);
   filter: blur(48px);
-  transition: background 0.5s ease;
+  transition: background 0.35s ease-out;
   z-index: -1;
   pointer-events: none;
 }
@@ -127,9 +153,9 @@
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  padding: 12px;
+  padding: 10px;
   min-height: 0; /* Critical for flex overflow scrolling */
-  gap: 12px;
+  gap: 10px;
 }
 
 .kanban-column-body > * {
@@ -137,7 +163,7 @@
 }
 
 .kanban-column-body::-webkit-scrollbar {
-  width: 4px;
+  width: 5px;
 }
 
 .kanban-column-body::-webkit-scrollbar-track {
@@ -157,10 +183,12 @@
   min-height: 100px;
   flex: 1;
   border-radius: 8px;
-  transition: all 0.2s ease;
+  transition:
+    box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
   /* Use box-shadow inset instead of border to avoid layout shifts */
   box-shadow: inset 0 0 0 2px transparent;
-  padding: 6px;
+  padding: 10px;
   position: relative;
 }
 
@@ -171,7 +199,7 @@
   inset: 4px;
   border-radius: 6px;
   background: transparent;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease-out;
   pointer-events: none;
   z-index: 0;
 }
@@ -182,7 +210,7 @@
 }
 
 .kanban-droppable.is-over::before {
-  background: color-mix(in srgb, var(--primary), transparent 90%);
+  background: color-mix(in srgb, var(--primary), transparent 92%);
 }
 
 /* Column-level drag-over state — more prominent ring + background */
@@ -195,7 +223,7 @@
 }
 
 .dark .kanban-column.column-has-drag-over {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .kanban-column.column-has-drag-over .kanban-column-blob {
@@ -204,7 +232,6 @@
 
 /* ── Between-card drop indicator ─────────────────────────────────────────── */
 
-/* A thin accent line rendered above a sortable item when it's the drop target */
 .kanban-ticket-drop-indicator {
   position: relative;
 }

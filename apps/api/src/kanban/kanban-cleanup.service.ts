@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma8Service } from '../prisma8.service.js';
 import { or } from '@prisma/orm-postgres/orm-client';
@@ -6,9 +6,10 @@ import { KanbanService } from './kanban.service.js';
 
 /**
  * KanbanCleanupService handles automated deletion of completed tickets.
+ * Runs on module startup and every hour, complementing the on-load cleanup in KanbanService.
  */
 @Injectable()
-export class KanbanCleanupService {
+export class KanbanCleanupService implements OnModuleInit {
   private readonly logger = new Logger(KanbanCleanupService.name);
 
   constructor(
@@ -16,13 +17,19 @@ export class KanbanCleanupService {
     private kanbanService: KanbanService,
   ) {}
 
+  onModuleInit() {
+    void this.handleCleanup().catch((err) => {
+      this.logger.error('Initial Kanban cleanup failed:', err);
+    });
+  }
+
   /**
-   * Daily cleanup task running at midnight.
+   * Hourly cleanup task.
    * Logic:
    * 1. If completed late (completedAt > dueDate) -> Delete.
    * 2. If completed on time -> Delete 3 days after completion.
    */
-  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @Cron(CronExpression.EVERY_HOUR)
   async handleCleanup() {
     this.logger.log('Starting Kanban cleanup job...');
 
@@ -44,13 +51,16 @@ export class KanbanCleanupService {
     )
       .select('id')
       .all();
-    const completedColumnIds = completedColumns.map((col: any) => col.id);
+    const completedColumnIds = (completedColumns ?? []).map(
+      (col: { id: string }) => col.id,
+    );
 
     const completedTickets = await this.prisma8.orm.public.KanbanTicket.where(
-      (t) => t.status.in(completedColumnIds),
+      (t) =>
+        completedColumnIds.length > 0
+          ? or(t.status.like('col_cmp_%'), t.status.in(completedColumnIds))
+          : t.status.like('col_cmp_%'),
     )
-      // PERF: Add targeted select to avoid fetching entire entities (especially those with Json fields)
-      // to reduce memory pressure and prevent potential OOM crashes.
       .select('id', 'completedAt', 'dueDate', 'updatedAt')
       .all();
 
@@ -58,36 +68,20 @@ export class KanbanCleanupService {
     const idsToDelete: string[] = [];
     const ticketsToBackfill: { id: string; completedAt: Date }[] = [];
 
-    for (const ticket of completedTickets) {
+    for (const ticket of completedTickets ?? []) {
       const { id, completedAt, dueDate, updatedAt } = ticket;
 
-      const actualCompletedAt = completedAt ? new Date(completedAt) : new Date(updatedAt);
+      const actualCompletedAt = completedAt
+        ? new Date(completedAt)
+        : new Date(updatedAt);
       if (!completedAt) {
         ticketsToBackfill.push({ id, completedAt: actualCompletedAt });
       }
 
-      let shouldDelete = false;
-
-      let isLate = false;
-      if (dueDate) {
-        const endOfDueDate = new Date(dueDate);
-        endOfDueDate.setUTCHours(23, 59, 59, 999);
-        if (actualCompletedAt > endOfDueDate) {
-          isLate = true;
-        }
-      }
-
-      if (isLate) {
-        // Rule: If completed past its dueDate, delete at next cron
-        shouldDelete = true;
-      } else {
-        // Rule: Delete 3 days after completion if on time
-        const deletionDate = new Date(actualCompletedAt);
-        deletionDate.setDate(deletionDate.getDate() + 3);
-        if (now >= deletionDate) {
-          shouldDelete = true;
-        }
-      }
+      const shouldDelete = this.kanbanService.isCompletedTicketExpired(
+        { completedAt: actualCompletedAt, dueDate, updatedAt },
+        now,
+      );
 
       if (shouldDelete) {
         idsToDelete.push(id);

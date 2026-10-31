@@ -49,6 +49,36 @@ describe('KanbanService', () => {
       const result = await service.findTicketsByProject('p1');
       expect(result).toEqual(tickets);
     });
+
+    it('should purge expired completed tickets older than 3 days on board load', async () => {
+      const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000);
+      const oneDayAgo = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
+      const tickets = [
+        {
+          id: 'expired_done',
+          status: 'col_cmp_p1',
+          completedAt: fourDaysAgo,
+          updatedAt: fourDaysAgo,
+        },
+        {
+          id: 'recent_done',
+          status: 'col_cmp_p1',
+          completedAt: oneDayAgo,
+          updatedAt: oneDayAgo,
+        },
+      ];
+      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue(tickets);
+      mockPrisma8.orm.public.KanbanTicket.deleteAll.mockResolvedValue({
+        count: 1,
+      });
+
+      const result = await service.findTicketsByProject('p1');
+      expect(
+        mockPrisma8.orm.public.KanbanTicket.deleteAll,
+      ).toHaveBeenCalledTimes(1);
+      expect(result).toHaveLength(1);
+      expect(result[0]?.id).toBe('recent_done');
+    });
   });
 
   describe('findTicketById', () => {

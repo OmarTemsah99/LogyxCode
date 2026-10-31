@@ -25,10 +25,95 @@ export class KanbanService {
   ) {}
 
   private isCompletedColumn(name?: string, id?: string): boolean {
-    if (id && id.startsWith('col_cmp_')) return true;
+    if (id && (id.startsWith('col_cmp_') || id === 'COMPLETED')) return true;
     if (!name) return false;
     const lowerName = name.trim().toLowerCase();
     return ['completed', 'done', 'complete', 'finished'].includes(lowerName);
+  }
+
+  isCompletedTicketExpired(
+    ticket: {
+      completedAt?: Date | string | null;
+      dueDate?: Date | string | null;
+      updatedAt?: Date | string | null;
+    },
+    now: Date = new Date(),
+  ): boolean {
+    const rawCompletedAt = ticket.completedAt ?? ticket.updatedAt;
+    if (!rawCompletedAt) return false;
+    const actualCompletedAt = new Date(rawCompletedAt);
+    if (Number.isNaN(actualCompletedAt.getTime())) return false;
+
+    if (ticket.dueDate) {
+      const endOfDueDate = new Date(ticket.dueDate);
+      endOfDueDate.setUTCHours(23, 59, 59, 999);
+      if (actualCompletedAt > endOfDueDate) {
+        return true;
+      }
+    }
+
+    const deletionDate = new Date(actualCompletedAt);
+    deletionDate.setDate(deletionDate.getDate() + 3);
+    return now >= deletionDate;
+  }
+
+  private async filterAndPurgeExpiredCompletedTickets(
+    rows: any[],
+  ): Promise<any[]> {
+    if (!rows || rows.length === 0) return rows;
+    const now = new Date();
+    const expiredIds: string[] = [];
+    const backfillItems: { id: string; completedAt: Date }[] = [];
+
+    for (const row of rows) {
+      const typedRow = row as {
+        id: string;
+        status?: string | null;
+        completedAt?: Date | string | null;
+        dueDate?: Date | string | null;
+        updatedAt?: Date | string | null;
+      };
+      const isCompleted =
+        Boolean(typedRow.completedAt) ||
+        this.isCompletedColumn(undefined, typedRow.status ?? undefined);
+      if (!isCompleted) continue;
+
+      if (!typedRow.completedAt && typedRow.updatedAt) {
+        backfillItems.push({
+          id: typedRow.id,
+          completedAt: new Date(typedRow.updatedAt),
+        });
+      }
+
+      if (this.isCompletedTicketExpired(typedRow, now)) {
+        expiredIds.push(typedRow.id);
+      }
+    }
+
+    const activeBackfills = backfillItems.filter(
+      (b) => !expiredIds.includes(b.id),
+    );
+    if (activeBackfills.length > 0) {
+      await Promise.all(
+        activeBackfills.map((b) =>
+          this.prisma8.orm.public.KanbanTicket.where((t) =>
+            t.id.eq(b.id),
+          ).update({
+            completedAt: b.completedAt.toISOString() as any,
+          }),
+        ),
+      );
+    }
+
+    if (expiredIds.length > 0) {
+      await this.prisma8.orm.public.KanbanTicket.where((t) =>
+        t.id.in(expiredIds),
+      ).deleteAll();
+      const expiredSet = new Set(expiredIds);
+      return rows.filter((r) => !expiredSet.has(r.id as string));
+    }
+
+    return rows;
   }
 
   private async publishUpdate(
@@ -153,7 +238,10 @@ export class KanbanService {
       const rows: any[] = await query
         .orderBy((t: any) => t.position.asc())
         .all();
-      return keys.includes('_count') ? this.withTicketCounts(rows) : rows;
+      const activeRows = await this.filterAndPurgeExpiredCompletedTickets(rows);
+      return keys.includes('_count')
+        ? this.withTicketCounts(activeRows)
+        : activeRows;
     }
 
     const tickets: any[] = await (this.prisma8.orm.public.KanbanTicket as any).where({ projectId })
@@ -162,7 +250,10 @@ export class KanbanService {
       .orderBy((t: any) => t.position.asc())
       .all();
 
-    return tickets.map((t) => ({
+    const activeTickets =
+      await this.filterAndPurgeExpiredCompletedTickets(tickets);
+
+    return activeTickets.map((t) => ({
       ...t,
       assignees: t.ticketAssignees,
     }));
@@ -306,13 +397,25 @@ export class KanbanService {
     let completedAt: Date | null | undefined = undefined;
     if (restData.status !== undefined) {
       if (restData.status) {
-        const targetColumn = await (this.prisma8.orm.public.KanbanColumn as any).where({
-          id: restData.status,
-        })
-          .select('name')
-          .first();
-        if (this.isCompletedColumn(targetColumn?.name as string | undefined, restData.status)) {
-          completedAt = new Date();
+        const [existingTicket, targetColumn] = await Promise.all([
+          (this.prisma8.orm.public.KanbanTicket as any)
+            .where({ id })
+            .select('status', 'completedAt')
+            .first(),
+          (this.prisma8.orm.public.KanbanColumn as any)
+            .where({ id: restData.status })
+            .select('name')
+            .first(),
+        ]);
+        if (
+          this.isCompletedColumn(
+            targetColumn?.name as string | undefined,
+            restData.status,
+          )
+        ) {
+          completedAt = existingTicket?.completedAt
+            ? new Date(existingTicket.completedAt as string | Date)
+            : new Date();
         } else {
           completedAt = null;
         }
@@ -353,7 +456,7 @@ export class KanbanService {
     const existingTicket = await (this.prisma8.orm.public.KanbanTicket as any).where({
       id,
     })
-      .select('status')
+      .select('status', 'completedAt')
       .first();
 
     const targetColumn = await (this.prisma8.orm.public.KanbanColumn as any).where({
@@ -363,10 +466,14 @@ export class KanbanService {
       .first();
     const isCompleted = this.isCompletedColumn(targetColumn?.name as string | undefined, status);
 
+    const preservedCompletedAt = existingTicket?.completedAt
+      ? new Date(existingTicket.completedAt as string | Date)
+      : new Date();
+
     const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).update({
       status,
       position,
-      completedAt: isCompleted ? new Date() : null,
+      completedAt: isCompleted ? preservedCompletedAt : null,
     });
 
     const changeType =

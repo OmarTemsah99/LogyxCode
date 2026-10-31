@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 import { MessageSquare, Loader2 } from 'lucide-react';
 import { ConfirmationDialog } from '@/components/ThoughtsBoard/ConfirmationDialog';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -67,6 +68,7 @@ export function TicketComments({
   deletingCommentId,
 }: TicketCommentsProps) {
   const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
+  const { modKey, enterKey, formatShortcut } = usePlatformShortcuts();
   return (
     <div className="space-y-4 pt-4 border-t border-border/20">
       {/* Header */}
@@ -157,7 +159,7 @@ export function TicketComments({
         <Textarea
           id="comment-input"
           data-testid="ticket-comment-input"
-          placeholder="Add a comment… (⌘↵ to post)"
+          placeholder={`Add a comment… (${formatShortcut([modKey, enterKey])} to post)`}
           value={commentText}
           onChange={(e) => setCommentText(e.target.value)}
           onKeyDown={(e) => {

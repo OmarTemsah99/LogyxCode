@@ -17,7 +17,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
-import { TrialStatusBanner } from '@/components/Billing/TrialStatusBanner';
 
 import {
   Accordion,
@@ -508,23 +507,32 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         setIsShortcutsOpen(!isShortcutsOpen);
       }
 
-      // Alt + N for New Document
-      if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n') {
+      // Alt/Option + N for New Document
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key.toLowerCase() === 'n' || e.code === 'KeyN')
+      ) {
         e.preventDefault();
         openCreateModal('document', selectedFolderId ?? undefined);
       }
 
-      // Ctrl + Alt + N for New Folder
-      if (e.altKey && e.ctrlKey && e.key.toLowerCase() === 'n') {
+      // Ctrl/Cmd + Alt/Option + N for New Folder
+      if (
+        e.altKey &&
+        (e.ctrlKey || e.metaKey) &&
+        (e.key.toLowerCase() === 'n' || e.code === 'KeyN')
+      ) {
         e.preventDefault();
         openCreateModal('folder', selectedFolderId ?? undefined);
       }
 
-      // Ctrl + Shift + G for Backlinks (Graph view references)
+      // Ctrl/Cmd + Shift + G for Backlinks (Graph view references)
       if (
         (e.ctrlKey || e.metaKey) &&
         e.shiftKey &&
-        e.key.toLowerCase() === 'g'
+        (e.key.toLowerCase() === 'g' || e.code === 'KeyG')
       ) {
         e.preventDefault();
         const params = buildCurrentSearchParams(searchParams);
@@ -1331,9 +1339,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         />
 
         <SidebarFooter>
-          <div className="px-1 pb-1">
-            <TrialStatusBanner />
-          </div>
           <NavUser user={user} />
         </SidebarFooter>
       </Sidebar>

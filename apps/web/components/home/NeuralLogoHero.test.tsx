@@ -141,7 +141,7 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
     );
 
     const tourNodeButton = screen.getByLabelText(
-      'Open Product Tour layer (72s Launch Film)',
+      'Open Product Tour layer (55s Launch Film)',
     );
     fireEvent.click(tourNodeButton);
 

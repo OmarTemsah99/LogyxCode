@@ -30,6 +30,7 @@ import { useUIStore } from '@/store/useUIStore';
 import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
 import { NotificationsDropdown } from '@/components/notifications-dropdown';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 
 const VIEW_LABEL_MAP: Record<string, string> = {
   graph: 'Knowledge Graph',
@@ -43,6 +44,7 @@ const VIEW_LABEL_MAP: Record<string, string> = {
 export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
   const router = useRouter();
+  const { modKey } = usePlatformShortcuts();
   const searchParams = useSearchParams();
 
   const currentProjectId = searchParams.get('projectId');
@@ -218,7 +220,7 @@ export function SiteHeader() {
               <TooltipContent className="flex items-center gap-2">
                 Search
                 <div className="flex items-center gap-1">
-                  <Kbd>⌘</Kbd>
+                  <Kbd>{modKey}</Kbd>
                   <Kbd>P</Kbd>
                 </div>
               </TooltipContent>

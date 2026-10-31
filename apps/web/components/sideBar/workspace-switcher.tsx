@@ -19,6 +19,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { useWorkspace } from '@/components/workspace-context';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { useRouter } from 'next/navigation';
 import { WorkspaceSettingsModal } from '../workspace-settings-modal';
 import { CreateWorkspaceModal } from '../create-workspace-modal';
@@ -33,6 +34,7 @@ export function WorkspaceSwitcher() {
   const { isMobile } = useSidebar();
   const { workspaceId, setWorkspaceId, organizations, loading } =
     useWorkspace();
+  const { modKey, formatShortcut } = usePlatformShortcuts();
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -151,7 +153,9 @@ export function WorkspaceSwitcher() {
                   )}
                 </div>
                 {org.name}
-                <DropdownMenuShortcut>⌘{index + 1}</DropdownMenuShortcut>
+                <DropdownMenuShortcut>
+                  {formatShortcut([modKey, String(index + 1)])}
+                </DropdownMenuShortcut>
                 {activeOrg && org.id === activeOrg.id && (
                   <Check className="ml-auto h-4 w-4" />
                 )}

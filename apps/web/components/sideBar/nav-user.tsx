@@ -4,15 +4,28 @@ import { signOut } from '@/lib/auth-client';
 import {
   AlertTriangle,
   ChevronsUpDown,
+  Crown,
+  Home,
   Keyboard,
   Loader2,
   LogOut,
+  ShieldCheck,
+  Sparkles,
   User,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,12 +48,17 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
+import { useWorkspace } from '@/components/workspace-context';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { useSession } from '@/lib/auth-client';
 import { uploadFile } from '@/lib/upload';
-import { UploadContext } from '@/src/gql/graphql';
+import {
+  GetWorkspacePlanStatusDocument,
+  UploadContext,
+} from '@/src/gql/graphql';
 import { useUIStore } from '@/store/useUIStore';
 import { ApolloClient } from '@apollo/client';
-import { useApolloClient } from '@apollo/client/react';
+import { useApolloClient, useQuery } from '@apollo/client/react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { VerificationNotice } from '../auth/verification-notice';
@@ -60,8 +78,36 @@ export function NavUser({
   const [optimisticAvatar, setOptimisticAvatar] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const { data: session } = useSession();
+  const { workspaceId } = useWorkspace();
+  const { modKey, formatShortcut } = usePlatformShortcuts();
+  const [planModalOpen, setPlanModalOpen] = useState(false);
   const router = useRouter();
   const isUnverified = session?.user && !session.user.emailVerified;
+
+  const { data: planData } = useQuery(GetWorkspacePlanStatusDocument, {
+    variables: { workspaceId: workspaceId ?? '' },
+    skip: !workspaceId,
+    fetchPolicy: 'cache-first',
+  });
+  const plan = planData?.workspacePlanStatus;
+
+  const shortPlanBadge = plan
+    ? plan.isFounderUnlimited
+      ? 'Founder'
+      : plan.isTrialActive
+        ? `Trial · ${plan.trialDaysRemaining}d`
+        : plan.tier
+    : null;
+
+  const fullPlanLabel = plan
+    ? plan.isFounderUnlimited
+      ? 'Founder Unlimited'
+      : plan.isTrialActive
+        ? `Pro Trial · ${plan.trialDaysRemaining}d left`
+        : plan.tier === 'PRO' || plan.tier === 'TEAM'
+          ? `${plan.tier} Plan`
+          : 'Free Plan · Upgrade'
+    : null;
 
   const handleAvatarClick = () => {
     fileInputRef.current?.click();
@@ -137,8 +183,22 @@ export function NavUser({
               </div>
 
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{user.name}</span>
-                <span className="truncate text-xs">{user.email}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate font-medium">{user.name}</span>
+                  {shortPlanBadge && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-indigo-300">
+                      {plan?.isFounderUnlimited ? (
+                        <Crown className="h-2.5 w-2.5 text-amber-400" />
+                      ) : (
+                        <Sparkles className="h-2.5 w-2.5 text-indigo-400" />
+                      )}
+                      {shortPlanBadge}
+                    </span>
+                  )}
+                </div>
+                <span className="truncate text-xs text-muted-foreground">
+                  {user.email}
+                </span>
               </div>
               <ChevronsUpDown className="ml-auto size-4" />
             </SidebarMenuButton>
@@ -185,6 +245,28 @@ export function NavUser({
                 </div>
               </div>
             </DropdownMenuLabel>
+            {plan && fullPlanLabel && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="cursor-pointer flex items-center justify-between gap-2 rounded-md border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1.5 font-mono text-[11px] text-indigo-300 focus:bg-indigo-500/20 focus:text-indigo-200 mx-1 my-1"
+                  onClick={() => setPlanModalOpen(true)}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    {plan.isFounderUnlimited ? (
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                    )}
+                    <span className="truncate">{fullPlanLabel}</span>
+                  </span>
+                  <ShieldCheck
+                    className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                    aria-label="AES-256-GCM workspace encryption active"
+                  />
+                </DropdownMenuItem>
+              </>
+            )}
             {isUnverified && (
               <>
                 <DropdownMenuSeparator />
@@ -195,6 +277,12 @@ export function NavUser({
             )}
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
+              <DropdownMenuItem asChild>
+                <Link href="/" className="flex w-full items-center gap-2">
+                  <Home className="size-4" />
+                  <span>Home Page</span>
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link
                   href="/profile"
@@ -210,7 +298,9 @@ export function NavUser({
               >
                 <Keyboard className="size-4" />
                 <span>Keyboard Shortcuts</span>
-                <DropdownMenuShortcut>⌘/</DropdownMenuShortcut>
+                <DropdownMenuShortcut>
+                  {formatShortcut([modKey, '/'])}
+                </DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
@@ -232,6 +322,80 @@ export function NavUser({
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
+      {plan && (
+        <Dialog open={planModalOpen} onOpenChange={setPlanModalOpen}>
+          <DialogContent className="sm:max-w-[460px]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-emerald-400" />
+                Workspace Plan &amp; Encryption Status
+              </DialogTitle>
+            </DialogHeader>
+
+            <DialogBody className="space-y-4 py-4">
+              <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3">
+                <div className="text-xs font-semibold text-emerald-300">
+                  AES-256-GCM Per-Tenant Envelope Encryption Active
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  All Documents, Thoughts Board elements, Fokeras, and Kanban
+                  Tickets in this workspace are encrypted at rest with an
+                  isolated 256-bit Data Encryption Key bound via authenticated
+                  AAD to this workspace.
+                </p>
+              </div>
+
+              <div className="space-y-2 rounded-lg border border-border p-3 font-mono text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Current Tier</span>
+                  <span className="font-semibold text-foreground">
+                    {plan.tier}
+                  </span>
+                </div>
+                {plan.isTrialActive && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">
+                      Trial Remaining
+                    </span>
+                    <span className="text-indigo-400">
+                      {plan.trialDaysRemaining} days
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">
+                    MCP Server Write Access
+                  </span>
+                  <span className="text-foreground">
+                    {plan.mcpWriteEnabled ? 'Enabled (34 Tools)' : 'Read-Only'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Document Quota</span>
+                  <span className="text-foreground">
+                    {plan.maxDocuments > 100_000
+                      ? 'Unlimited'
+                      : plan.maxDocuments}
+                  </span>
+                </div>
+              </div>
+            </DialogBody>
+
+            <DialogFooter className="flex items-center justify-between gap-2">
+              <Button variant="bordered" onClick={() => setPlanModalOpen(false)}>
+                Close
+              </Button>
+              {!plan.isFounderUnlimited && (
+                <Button asChild>
+                  <Link href="/pricing" onClick={() => setPlanModalOpen(false)}>
+                    View Pro &amp; Team Plans
+                  </Link>
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       <input
         type="file"
         ref={fileInputRef}

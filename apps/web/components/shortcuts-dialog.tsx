@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Dialog,
   DialogBody,
@@ -9,52 +9,73 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { useUIStore } from '@/store/useUIStore';
 import { Keyboard, Command } from 'lucide-react';
-
-const SHORTCUTS = [
-  {
-    category: 'Global',
-    items: [
-      { keys: ['⌘', 'P'], label: 'Global Search', desc: 'Find anything' },
-      { keys: ['⌘', '/'], label: 'Shortcuts', desc: 'Open this menu' },
-      { keys: ['Esc'], label: 'Close', desc: 'Close modals or search' },
-    ],
-  },
-  {
-    category: 'Navigation',
-    items: [
-      { keys: ['Alt', 'N'], label: 'New Document', desc: 'In current folder' },
-      {
-        keys: ['Ctrl', 'Alt', 'N'],
-        label: 'New Folder',
-        desc: 'In current folder',
-      },
-      {
-        keys: ['⌘', 'Shift', 'G'],
-        label: 'Backlinks',
-        desc: 'Toggle graph references',
-      },
-    ],
-  },
-  {
-    category: 'Editor Custom Blocks',
-    items: [
-      {
-        keys: ['[', '['],
-        label: 'Internal Link',
-        desc: 'Reference another doc',
-      },
-      { keys: ['>', '[', '!'], label: 'Tip Block', desc: 'Create a callout' },
-      { keys: ['/'], label: 'Slash Menu', desc: 'Show all blocks' },
-      { keys: [':'], label: 'Emoji', desc: 'Insert an emoji' },
-    ],
-  },
-];
 
 export function ShortcutsDialog() {
   const isShortcutsOpen = useUIStore((s) => s.isShortcutsOpen);
   const setIsShortcutsOpen = useUIStore((s) => s.setIsShortcutsOpen);
+  const { modKey, altKey, shiftKey } = usePlatformShortcuts();
+
+  const shortcuts = useMemo(
+    () => [
+      {
+        category: 'Global',
+        items: [
+          {
+            keys: [modKey, 'P'],
+            label: 'Global Search',
+            desc: 'Find anything',
+          },
+          {
+            keys: [modKey, '/'],
+            label: 'Shortcuts',
+            desc: 'Open this menu',
+          },
+          { keys: ['Esc'], label: 'Close', desc: 'Close modals or search' },
+        ],
+      },
+      {
+        category: 'Navigation',
+        items: [
+          {
+            keys: [altKey, 'N'],
+            label: 'New Document',
+            desc: 'In current folder',
+          },
+          {
+            keys: [modKey, altKey, 'N'],
+            label: 'New Folder',
+            desc: 'In current folder',
+          },
+          {
+            keys: [modKey, shiftKey, 'G'],
+            label: 'Backlinks',
+            desc: 'Toggle graph references',
+          },
+        ],
+      },
+      {
+        category: 'Editor Custom Blocks',
+        items: [
+          {
+            keys: ['[', '['],
+            label: 'Internal Link',
+            desc: 'Reference another doc',
+          },
+          {
+            keys: ['>', '[', '!'],
+            label: 'Tip Block',
+            desc: 'Create a callout',
+          },
+          { keys: ['/'], label: 'Slash Menu', desc: 'Show all blocks' },
+          { keys: [':'], label: 'Emoji', desc: 'Insert an emoji' },
+        ],
+      },
+    ],
+    [modKey, altKey, shiftKey],
+  );
 
   return (
     <Dialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen}>
@@ -68,7 +89,7 @@ export function ShortcutsDialog() {
 
         <DialogBody>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 py-2">
-            {SHORTCUTS.map((group) => (
+            {shortcuts.map((group) => (
               <div key={group.category} className="space-y-4">
                 <h3 className="text-xs font-semibold uppercase tracking-widest text-primary/60 px-1">
                   {group.category}

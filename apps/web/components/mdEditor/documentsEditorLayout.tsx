@@ -9,6 +9,12 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { useWorkspace } from '@/components/workspace-context';
 import { WorkspaceOnboardingWizard } from '@/components/workspace-onboarding-wizard';
 import { WorkspaceWelcomeDashboard } from '@/components/workspace-welcome-dashboard';
@@ -20,7 +26,6 @@ import {
 } from '@/src/gql/graphql';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useQuery } from '@apollo/client/react';
-import { AnimatePresence, motion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -413,36 +418,39 @@ const DocumentsEditorLayoutInner = ({
   );
 };
 
-// Wrap inner to handle common elements like BacklinksPanel
+// Wrap inner to handle common elements like BacklinksPanel in a slide-over Sheet
 const DocumentsEditorLayoutOuter = (props: DocumentsEditorLayoutProps) => {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const view = searchParams.get('view');
   const isBacklinksOpen = view === 'backlinks' && !!props.documentId;
 
+  const handleBacklinksOpenChange = (open: boolean) => {
+    if (!open) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('view');
+      router.push(`?${params.toString()}`);
+    }
+  };
+
   return (
     <div className="w-full h-full flex min-h-0 overflow-hidden">
       <DocumentsEditorLayoutInner {...props} />
-      <AnimatePresence>
-        {isBacklinksOpen && (
-          <motion.div
-            key="backlinks-panel"
-            initial={{ width: 0 }}
-            animate={{ width: 256 }}
-            exit={{ width: 0 }}
-            transition={{
-              type: 'spring',
-              damping: 25,
-              stiffness: 200,
-              bounce: 0,
-            }}
-            className="h-full flex shrink-0 overflow-hidden border-l border-border"
-          >
-            <div className="w-64 h-full shrink-0">
-              <BacklinksPanel />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Sheet open={isBacklinksOpen} onOpenChange={handleBacklinksOpenChange}>
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          className="w-80 sm:max-w-xs p-0 gap-0"
+        >
+          <SheetTitle className="sr-only">
+            Document References &amp; Backlinks
+          </SheetTitle>
+          <SheetDescription className="sr-only">
+            Outgoing links and inbound backlinks for the active document
+          </SheetDescription>
+          <BacklinksPanel />
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };
