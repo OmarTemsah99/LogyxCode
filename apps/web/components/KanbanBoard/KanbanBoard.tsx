@@ -20,6 +20,7 @@ import {
 } from '@dnd-kit/sortable';
 import { useQuery, useMutation } from '@apollo/client/react';
 import { toast } from 'sonner';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import {
   GetKanbanTicketsDocument,
   CreateKanbanTicketDocument,
@@ -918,7 +919,10 @@ export const KanbanBoard = ({
                         >
                           <Avatar className="size-7">
                             <AvatarImage
-                              src={member.user?.image ?? undefined}
+                              src={resolveUserAvatar(
+                                member.user?.image,
+                                member.userId || member.email || label,
+                              )}
                             />
                             <AvatarFallback className="text-[10px]">
                               {initials || '?'}

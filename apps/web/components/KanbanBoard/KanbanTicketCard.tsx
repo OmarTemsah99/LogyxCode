@@ -22,6 +22,7 @@ import {
   AvatarGroupCount,
 } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { getPriorityColor } from './TicketDialog/ticket-dialog.types';
 
 type Ticket = GetKanbanTicketsQuery['kanbanTickets'][number];
@@ -291,7 +292,12 @@ export const KanbanTicketCard = React.memo(
                     title={assignee.name || 'Assignee'}
                     className="ring-2 ring-card z-10 hover:z-20 transition-transform hover:scale-105 shrink-0"
                   >
-                    <AvatarImage src={assignee.image || undefined} />
+                    <AvatarImage
+                      src={resolveUserAvatar(
+                        assignee.image,
+                        assignee.id || assignee.name,
+                      )}
+                    />
                     <AvatarFallback className="text-[9px] font-semibold bg-primary/10 text-primary border-border/50">
                       {getInitials(assignee.name)}
                     </AvatarFallback>

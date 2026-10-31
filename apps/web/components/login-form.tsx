@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { IoLogoGithub, IoLogoGoogle } from 'react-icons/io5';
 import { Loader2 } from 'lucide-react';
 import { Eye, EyeOff } from 'lucide-react';
+import { LogyMascot, type LogyMood } from '@/components/mascot/LogyMascot';
 
 export function LoginForm({
   className,
@@ -30,12 +31,32 @@ export function LoginForm({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
   const [socialProviderLoading, setSocialProviderLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackURL = searchParams.get('callbackURL') || '/workspace';
+
+  let mascotMood: LogyMood = 'idle';
+  if (error) {
+    mascotMood = 'error';
+  } else if (loading || socialProviderLoading) {
+    mascotMood = 'thinking';
+  } else if (focusedField === 'password' || password.length > 0) {
+    mascotMood = showPassword ? 'password-peek' : 'password-hidden';
+  }
+
+  const emailLookOffset =
+    focusedField === 'email'
+      ? {
+          x: Math.min(1, Math.max(-1, (email.length - 12) / 14)),
+          y: 0.35,
+        }
+      : null;
 
   const handleSocialLogin = async (provider: 'github' | 'google') => {
     setSocialProviderLoading(provider);
@@ -86,7 +107,14 @@ export function LoginForm({
   return (
     <div className={cn('flex flex-col gap-6', className)} {...props}>
       <Card>
-        <CardHeader>
+        <CardHeader className="items-center text-center">
+          <div className="mb-1 pt-2">
+            <LogyMascot
+              mood={mascotMood}
+              size={76}
+              lookAtOffset={emailLookOffset}
+            />
+          </div>
           <CardTitle>Login to your account</CardTitle>
           <CardDescription>
             Enter your email below to login to your account
@@ -105,6 +133,8 @@ export function LoginForm({
                   type="email"
                   placeholder="m@example.com"
                   value={email}
+                  onFocus={() => setFocusedField('email')}
+                  onBlur={() => setFocusedField(null)}
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2"
@@ -132,6 +162,8 @@ export function LoginForm({
                     data-testid="login-password-input"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => setFocusedField(null)}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2 pr-10"

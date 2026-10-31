@@ -16,6 +16,7 @@ import { format } from 'date-fns';
 import { MessageSquare, Loader2 } from 'lucide-react';
 import { ConfirmationDialog } from '@/components/ThoughtsBoard/ConfirmationDialog';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -94,7 +95,12 @@ export function TicketComments({
             {comments.map((comment) => (
               <div key={comment.id} className="flex gap-3 group">
                 <Avatar className="size-7 shrink-0 mt-0.5">
-                  <AvatarImage src={comment.author.image || undefined} />
+                  <AvatarImage
+                    src={resolveUserAvatar(
+                      comment.author.image,
+                      comment.author.id || comment.author.name,
+                    )}
+                  />
                   <AvatarFallback>{comment.author?.name?.[0]}</AvatarFallback>
                 </Avatar>
 

@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { WifiOff, RotateCcw, ArrowLeft } from 'lucide-react';
+import { RotateCcw, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 
 interface ErrorFallbackProps {
   section: 'Documents' | 'Kanban' | 'Thoughts';
@@ -46,9 +47,7 @@ export const ErrorFallback = ({
 
       {/* Content Card */}
       <div className="relative z-10 max-w-md w-full glass-card border border-border/50 bg-background/50 backdrop-blur-xl p-8 rounded-2xl shadow-2xl flex flex-col items-center text-center">
-        <div className="w-16 h-16 bg-amber-500/10 rounded-2xl flex items-center justify-center mb-6 border border-amber-500/20">
-          <WifiOff className="w-8 h-8 text-amber-500" />
-        </div>
+        <LogyMascot mood="error" size={84} className="mb-4" />
 
         <h1 className="text-2xl font-bold tracking-tight mb-3">
           Something Went Wrong

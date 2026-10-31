@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 
 import {
   GetDeletedDocumentsDocument,
@@ -324,8 +325,8 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
     if (filtered.length === 0) {
       return (
         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground border-2 border-dashed rounded-lg bg-muted/20">
-          <Trash2 className="h-12 w-12 mb-4 opacity-20" />
-          <p className="text-lg font-medium">Trash is empty</p>
+          <LogyMascot mood="happy" size={76} className="mb-3" />
+          <p className="text-lg font-medium text-foreground">Trash is empty</p>
           <p className="text-sm">
             Items you delete will show up here. Documents, folders, and projects
             for 7 days, and uploads for 3 days.

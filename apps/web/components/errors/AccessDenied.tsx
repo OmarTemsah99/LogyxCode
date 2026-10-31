@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { ShieldOff, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 
 interface AccessDeniedProps {
   section: 'Documents' | 'Kanban' | 'Thoughts' | 'Trash Bin';
@@ -42,9 +43,7 @@ export const AccessDenied = ({ section, onReturn }: AccessDeniedProps) => {
 
       {/* Content Card (Glassmorphism) */}
       <div className="relative z-10 max-w-md w-full glass-card border border-border/50 bg-background/50 backdrop-blur-xl p-8 rounded-2xl shadow-2xl flex flex-col items-center text-center">
-        <div className="w-16 h-16 bg-destructive/10 rounded-2xl flex items-center justify-center mb-6 border border-destructive/20">
-          <ShieldOff className="w-8 h-8 text-destructive" />
-        </div>
+        <LogyMascot mood="guarded" size={84} className="mb-4" />
 
         <h1 className="text-2xl font-bold tracking-tight mb-3">
           Access Restricted

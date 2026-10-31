@@ -15,14 +15,16 @@ import {
   ShieldCheck,
   Loader2,
   Camera,
+  Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 
-import { useApolloClient } from '@apollo/client/react';
-import { ApolloClient } from '@apollo/client';
-import { uploadFile } from '@/lib/upload';
-import { UploadContext } from '@/src/gql/graphql';
+import { AvatarPickerDialog } from '@/components/mascot/AvatarPickerDialog';
+import {
+  findMascotPresetByUri,
+  resolveUserAvatar,
+} from '@/lib/mascot-avatars';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Tooltip,
@@ -95,56 +97,20 @@ export default function ProfilePage() {
   const [generatedKey, setGeneratedKey] = React.useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
-  const apolloClient = useApolloClient();
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [optimisticAvatar, setOptimisticAvatar] = React.useState<string | null>(
     null,
   );
-  const [isUploading, setIsUploading] = React.useState<boolean>(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = React.useState(false);
 
   const handleAvatarClick = () => {
-    fileInputRef.current?.click();
+    setAvatarPickerOpen(true);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-    const AVATAR_MAX = 5 * 1024 * 1024; // 5 MB
-
-    if (!AVATAR_TYPES.includes(file.type)) {
-      toast.error('Avatar must be JPEG, PNG or WebP');
-      return;
-    }
-    if (file.size > AVATAR_MAX) {
-      toast.error('Avatar must be under 5 MB');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setOptimisticAvatar(event.target?.result as string);
-    };
-    reader.readAsDataURL(file);
-
-    setIsUploading(true);
-    try {
-      await uploadFile(
-        apolloClient as ApolloClient,
-        file,
-        UploadContext.UserAvatar,
-      );
-      toast.success('Avatar updated');
-    } catch {
-      toast.error('Failed to upload avatar');
-      setOptimisticAvatar(null);
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const currentAvatar = optimisticAvatar || session?.user?.image;
+  const currentAvatar = resolveUserAvatar(
+    optimisticAvatar || session?.user?.image,
+    session?.user?.id || session?.user?.email || session?.user?.name,
+  );
+  const activeMascotPreset = findMascotPresetByUri(currentAvatar);
 
   const {
     data: keysData,
@@ -235,25 +201,12 @@ export default function ProfilePage() {
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                     <Camera className="h-8 w-8 text-white" />
                   </div>
-                  {isUploading && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-                      <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
-                    </div>
-                  )}
                 </div>
               </TooltipTrigger>
               <TooltipContent>
-                <p>Change profile picture</p>
+                <p>Pick a Logy mascot or upload custom photo</p>
               </TooltipContent>
             </Tooltip>
-
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              className="hidden"
-              accept="image/jpeg,image/png,image/webp"
-            />
           </div>
 
           <div className="flex-1 space-y-2 text-center md:text-left">
@@ -267,6 +220,15 @@ export default function ProfilePage() {
               >
                 {session.user.email}
               </Badge>
+              {activeMascotPreset && (
+                <Badge
+                  variant="outline"
+                  className="gap-1.5 border-primary/30 bg-primary/10 text-primary font-mono text-xs"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {activeMascotPreset.name} · {activeMascotPreset.tagline}
+                </Badge>
+              )}
               {session.user.emailVerified ? (
                 <Badge className="bg-green-500/10 text-green-500 border-green-500/20">
                   <ShieldCheck className="h-3 w-3 mr-1" /> Verified
@@ -277,8 +239,31 @@ export default function ProfilePage() {
                 </Badge>
               )}
             </div>
+            <div className="pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                onClick={() => setAvatarPickerOpen(true)}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                Customize Mascot / Photo
+              </Button>
+            </div>
           </div>
         </div>
+
+        <AvatarPickerDialog
+          open={avatarPickerOpen}
+          onOpenChange={setAvatarPickerOpen}
+          currentAvatar={currentAvatar}
+          userSeed={
+            session.user.id || session.user.email || session.user.name
+          }
+          userName={session.user.name}
+          onAvatarUpdated={(newAvatar) => setOptimisticAvatar(newAvatar)}
+        />
 
         <Card className="overflow-hidden border-primary/10 bg-card/50 backdrop-blur-sm">
           <CardHeader className="pb-4">

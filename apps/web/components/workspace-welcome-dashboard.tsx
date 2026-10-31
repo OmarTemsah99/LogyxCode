@@ -37,6 +37,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { useWorkspace } from '@/components/workspace-context';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 
 interface WorkspaceWelcomeDashboardProps {
   projectId: string;
@@ -378,15 +379,22 @@ export function WorkspaceWelcomeDashboard({
       {/* Main Content Area */}
       <div className="max-w-4xl mx-auto w-full space-y-10 flex-1">
         {/* Welcome Headline */}
-        <div className="space-y-4 text-center md:text-left">
-          <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-foreground">
-            Welcome to your new <span className="text-primary">workspace_</span>
-          </h1>
-          <p className="text-base md:text-lg text-muted-foreground max-w-2xl leading-relaxed">
-            Start from a blank page or seed a connected sample engineering
-            architecture (linked RFCs, Thoughts Board diagram, Knowledge Graph,
-            and Kanban ticket) in one click.
-          </p>
+        <div className="flex flex-col md:flex-row items-center md:items-start gap-6 text-center md:text-left">
+          <LogyMascot
+            mood={seedingTemplate ? 'thinking' : 'happy'}
+            size={80}
+            className="shrink-0"
+          />
+          <div className="space-y-3">
+            <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-foreground">
+              Welcome to your new <span className="text-primary">workspace_</span>
+            </h1>
+            <p className="text-base md:text-lg text-muted-foreground max-w-2xl leading-relaxed">
+              Start from a blank page or seed a connected sample engineering
+              architecture (linked RFCs, Thoughts Board diagram, Knowledge Graph,
+              and Kanban ticket) in one click.
+            </p>
+          </div>
         </div>
 
         {/* 1-Click Starter Architecture Banner */}

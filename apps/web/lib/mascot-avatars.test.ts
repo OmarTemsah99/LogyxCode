@@ -1,0 +1,54 @@
+import {
+  MASCOT_AVATARS,
+  findMascotPresetByUri,
+  getMascotAvatarById,
+  getMascotAvatarBySeed,
+  getRandomMascotAvatar,
+  isMascotAvatarUri,
+  resolveUserAvatar,
+} from './mascot-avatars';
+
+describe('mascot-avatars', () => {
+  it('defines 12 unique curated Logy neural-brain mascot personas with .webp URLs and SVG source', () => {
+    expect(MASCOT_AVATARS).toHaveLength(12);
+    const ids = new Set(MASCOT_AVATARS.map((a) => a.id));
+    const uris = new Set(MASCOT_AVATARS.map((a) => a.dataUri));
+    expect(ids.size).toBe(12);
+    expect(uris.size).toBe(12);
+
+    for (const preset of MASCOT_AVATARS) {
+      expect(preset.webpUrl).toMatch(/^\/avatars\/logy-.*\.webp$/);
+      expect(preset.dataUri).toBe(preset.webpUrl);
+      expect(preset.svg).toContain('<svg');
+      expect(findMascotPresetByUri(preset.dataUri)?.id).toBe(preset.id);
+      expect(isMascotAvatarUri(preset.dataUri)).toBe(true);
+    }
+  });
+
+  it('deterministically maps user seeds to the same mascot persona', () => {
+    const first = getMascotAvatarBySeed('omar@logyxcode.dev');
+    const second = getMascotAvatarBySeed('OMAR@logyxcode.dev ');
+    expect(first.id).toBe(second.id);
+    expect(first.dataUri).toBe(second.dataUri);
+  });
+
+  it('looks up presets by id and returns random presets excluding current id/URI', () => {
+    const classic = getMascotAvatarById('logy-classic');
+    expect(classic?.name).toBe('Code Architect');
+
+    const randomOther = getRandomMascotAvatar(classic?.id);
+    expect(randomOther.id).not.toBe(classic?.id);
+  });
+
+  it('resolves custom avatars when provided and replaces empty or legacy shadcn placeholders with seeded mascot avatars', () => {
+    const customUrl = 'https://cdn.logyxcode.dev/avatars/custom-123.webp';
+    expect(resolveUserAvatar(customUrl, 'user-1')).toBe(customUrl);
+
+    const expectedFallback = getMascotAvatarBySeed('user-1').dataUri;
+    expect(resolveUserAvatar(null, 'user-1')).toBe(expectedFallback);
+    expect(resolveUserAvatar('', 'user-1')).toBe(expectedFallback);
+    expect(resolveUserAvatar('https://github.com/shadcn.png', 'user-1')).toBe(
+      expectedFallback,
+    );
+  });
+});

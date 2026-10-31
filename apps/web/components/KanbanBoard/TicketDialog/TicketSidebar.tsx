@@ -34,6 +34,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { format } from 'date-fns';
 import {
   ArrowRight,
@@ -296,17 +297,14 @@ export function TicketSidebar({
                       <Tooltip key={user.id}>
                         <TooltipTrigger asChild>
                           <Avatar size="sm" className="cursor-default">
-                            {user.image ? (
-                              <AvatarImage asChild src={user.image}>
-                                <Image
-                                  src={user.image}
-                                  alt={user.name || ''}
-                                  width={24}
-                                  height={24}
-                                  className="rounded-full object-cover"
-                                />
-                              </AvatarImage>
-                            ) : null}
+                            <AvatarImage
+                              src={resolveUserAvatar(
+                                user.image,
+                                user.id || user.name,
+                              )}
+                              alt={user.name || ''}
+                              className="rounded-full object-cover"
+                            />
                             <AvatarFallback>
                               {(user.name || 'U')[0]}
                             </AvatarFallback>

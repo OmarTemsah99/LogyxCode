@@ -7,7 +7,6 @@ import {
   Crown,
   Home,
   Keyboard,
-  Loader2,
   LogOut,
   ShieldCheck,
   Sparkles,
@@ -49,18 +48,14 @@ import {
 } from '@/components/ui/tooltip';
 
 import { useWorkspace } from '@/components/workspace-context';
+import { AvatarPickerDialog } from '@/components/mascot/AvatarPickerDialog';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { useSession } from '@/lib/auth-client';
-import { uploadFile } from '@/lib/upload';
-import {
-  GetWorkspacePlanStatusDocument,
-  UploadContext,
-} from '@/src/gql/graphql';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
+import { GetWorkspacePlanStatusDocument } from '@/src/gql/graphql';
 import { useUIStore } from '@/store/useUIStore';
-import { ApolloClient } from '@apollo/client';
-import { useApolloClient, useQuery } from '@apollo/client/react';
-import { useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useQuery } from '@apollo/client/react';
+import { useState } from 'react';
 import { VerificationNotice } from '../auth/verification-notice';
 
 export function NavUser({
@@ -73,10 +68,8 @@ export function NavUser({
   };
 }) {
   const { isMobile } = useSidebar();
-  const apolloClient = useApolloClient();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [optimisticAvatar, setOptimisticAvatar] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState<boolean>(false);
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();
   const { modKey, formatShortcut } = usePlatformShortcuts();
@@ -110,49 +103,13 @@ export function NavUser({
     : null;
 
   const handleAvatarClick = () => {
-    fileInputRef.current?.click();
+    setAvatarPickerOpen(true);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-    const AVATAR_MAX = 5 * 1024 * 1024; // 5 MB
-
-    if (!AVATAR_TYPES.includes(file.type)) {
-      toast.error('Avatar must be JPEG, PNG or WebP');
-      return;
-    }
-    if (file.size > AVATAR_MAX) {
-      toast.error('Avatar must be under 5 MB');
-      return;
-    }
-
-    // Optimistic update
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setOptimisticAvatar(event.target?.result as string);
-    };
-    reader.readAsDataURL(file);
-
-    setIsUploading(true);
-    try {
-      await uploadFile(
-        apolloClient as ApolloClient,
-        file,
-        UploadContext.UserAvatar,
-      );
-      toast.success('Avatar updated');
-    } catch {
-      toast.error('Failed to upload avatar');
-      setOptimisticAvatar(null); // Revert on failure
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
-  const currentAvatar = optimisticAvatar || user.avatar;
+  const currentAvatar = resolveUserAvatar(
+    optimisticAvatar || session?.user?.image || user.avatar,
+    session?.user?.id || user.email || user.name,
+  );
 
   return (
     <SidebarMenu>
@@ -170,11 +127,6 @@ export function NavUser({
                     {user.name.substring(0, 2).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
-                {isUploading && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-lg">
-                    <Loader2 className="h-4 w-4 animate-spin text-white" />
-                  </div>
-                )}
                 {isUnverified && (
                   <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-sidebar flex items-center justify-center">
                     <AlertTriangle className="h-2 w-2 text-black" />
@@ -223,11 +175,6 @@ export function NavUser({
                           {user.name.substring(0, 2).toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
-                      {isUploading && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-lg">
-                          <Loader2 className="h-4 w-4 animate-spin text-white" />
-                        </div>
-                      )}
                       {isUnverified && (
                         <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-background flex items-center justify-center">
                           <AlertTriangle className="h-2 w-2 text-black" />
@@ -291,6 +238,13 @@ export function NavUser({
                   <User className="size-4" />
                   <span>Profile</span>
                 </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => setAvatarPickerOpen(true)}
+              >
+                <Sparkles className="size-4 text-primary" />
+                <span>Customize Avatar</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="cursor-pointer"
@@ -396,12 +350,13 @@ export function NavUser({
           </DialogContent>
         </Dialog>
       )}
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileChange}
-        className="hidden"
-        accept="image/jpeg,image/png,image/webp"
+      <AvatarPickerDialog
+        open={avatarPickerOpen}
+        onOpenChange={setAvatarPickerOpen}
+        currentAvatar={currentAvatar}
+        userSeed={session?.user?.id || user.email || user.name}
+        userName={user.name}
+        onAvatarUpdated={(newAvatar) => setOptimisticAvatar(newAvatar)}
       />
     </SidebarMenu>
   );

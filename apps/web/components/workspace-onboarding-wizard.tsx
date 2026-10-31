@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Loader2, Building, LayoutGrid } from 'lucide-react';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 
 export function WorkspaceOnboardingWizard() {
   const { data: session } = useSession();
@@ -213,6 +214,14 @@ export function WorkspaceOnboardingWizard() {
             </p>
           </div>
         )}
+
+        {/* Mascot Greeting */}
+        <div className="flex justify-center mb-4">
+          <LogyMascot
+            mood={error ? 'error' : isSubmitting ? 'thinking' : 'happy'}
+            size={72}
+          />
+        </div>
 
         {/* Step Indicator */}
         <div className="flex items-center gap-2 mb-6">

@@ -22,6 +22,8 @@ import { Input } from '@/components/ui/input';
 import { IoLogoGithub, IoLogoGoogle } from 'react-icons/io5';
 import { Eye, EyeOff } from 'lucide-react';
 import { Loader2 } from 'lucide-react';
+import { LogyMascot, type LogyMood } from '@/components/mascot/LogyMascot';
+import { getMascotAvatarBySeed } from '@/lib/mascot-avatars';
 
 export function SignupForm({
   className,
@@ -31,12 +33,33 @@ export function SignupForm({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<
+    'name' | 'email' | 'password' | null
+  >(null);
   const [loading, setLoading] = useState(false);
   const [socialProviderLoading, setSocialProviderLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackURL = searchParams.get('callbackURL') || '/workspace';
+
+  let mascotMood: LogyMood = 'idle';
+  if (error) {
+    mascotMood = 'error';
+  } else if (loading || socialProviderLoading) {
+    mascotMood = 'thinking';
+  } else if (focusedField === 'password' || password.length > 0) {
+    mascotMood = showPassword ? 'password-peek' : 'password-hidden';
+  }
+
+  const activeText = focusedField === 'name' ? name : email;
+  const inputLookOffset =
+    focusedField === 'name' || focusedField === 'email'
+      ? {
+          x: Math.min(1, Math.max(-1, (activeText.length - 12) / 14)),
+          y: 0.35,
+        }
+      : null;
 
   const handleSocialLogin = async (provider: 'github' | 'google') => {
     setSocialProviderLoading(provider);
@@ -65,10 +88,12 @@ export function SignupForm({
     setError(null);
 
     try {
+      const assignedMascot = getMascotAvatarBySeed(email || name);
       const result = await signUp.email({
         email,
         password,
         name: name || '',
+        image: assignedMascot.dataUri,
       });
 
       if (result.error) {
@@ -88,7 +113,14 @@ export function SignupForm({
   return (
     <div className={cn('flex flex-col gap-6', className)} {...props}>
       <Card>
-        <CardHeader>
+        <CardHeader className="items-center text-center">
+          <div className="mb-1 pt-2">
+            <LogyMascot
+              mood={mascotMood}
+              size={76}
+              lookAtOffset={inputLookOffset}
+            />
+          </div>
           <CardTitle>Create an account</CardTitle>
           <CardDescription>
             Enter your details below to create your account
@@ -106,6 +138,8 @@ export function SignupForm({
                   type="text"
                   placeholder="John Doe"
                   value={name}
+                  onFocus={() => setFocusedField('name')}
+                  onBlur={() => setFocusedField(null)}
                   onChange={(e) => setName(e.target.value)}
                   className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2"
                 />
@@ -119,6 +153,8 @@ export function SignupForm({
                   type="email"
                   placeholder="m@example.com"
                   value={email}
+                  onFocus={() => setFocusedField('email')}
+                  onBlur={() => setFocusedField(null)}
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2"
@@ -137,6 +173,8 @@ export function SignupForm({
                     id="password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => setFocusedField(null)}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     minLength={8}

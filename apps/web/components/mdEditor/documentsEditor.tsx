@@ -39,7 +39,8 @@ import {
   DefaultInlineContentSchema,
   DefaultStyleSchema,
 } from '@blocknote/core';
-import { FileText, Loader2, Save, Plus, X } from 'lucide-react';
+import { Loader2, Save, Plus, X } from 'lucide-react';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import DynamicEditor from './DynamicEditor';
@@ -693,9 +694,9 @@ const DocumentsEditor = ({
       ) : (
         /* Empty state */
         <div className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <div className="w-16 h-16 bg-muted rounded-xl flex items-center justify-center mx-auto mb-4">
-              <FileText size={28} className="text-muted-foreground" />
+          <div className="text-center flex flex-col items-center">
+            <div className="mb-3">
+              <LogyMascot size={92} enableIdleSleep />
             </div>
             <p className="text-muted-foreground text-sm mb-4">
               Select a page or create a new one

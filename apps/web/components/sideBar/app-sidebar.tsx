@@ -47,6 +47,8 @@ import { Kbd } from '@/components/ui/kbd';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { useWorkspace } from '@/components/workspace-context';
 import { useSession } from '@/lib/auth-client';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 import { uploadFile } from '@/lib/upload';
 import {
   CreateDocumentDocument,
@@ -202,8 +204,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       ? (session?.user?.email ?? 'john.doe@example.com')
       : 'john.doe@example.com',
     avatar: mounted
-      ? (session?.user?.image ?? 'https://github.com/shadcn.png')
-      : 'https://github.com/shadcn.png',
+      ? resolveUserAvatar(
+          session?.user?.image,
+          session?.user?.id || session?.user?.email || session?.user?.name,
+        )
+      : resolveUserAvatar(null, 'john.doe@example.com'),
   };
 
   // ── Queries ──────────────────────────────────────────────────────────────
@@ -1184,10 +1189,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         <SidebarSkeleton />
                       </SidebarMenu>
                     ) : bookmarksData?.myBookmarks?.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 px-4 text-center space-y-2">
-                        <div className="p-3 bg-muted/30 rounded-full">
-                          <Bookmark className="h-6 w-6 text-muted-foreground/40" />
-                        </div>
+                      <div className="flex flex-col items-center justify-center py-6 px-4 text-center space-y-1.5">
+                        <LogyMascot size={56} />
                         <div className="space-y-1">
                           <p className="text-sm font-medium text-muted-foreground">
                             No bookmarks yet

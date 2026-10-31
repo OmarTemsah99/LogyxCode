@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { format } from 'date-fns';
 import {
   AlignLeft,
@@ -328,7 +329,10 @@ export function TicketMainInfo({
                   <div className="relative size-8 rounded-full overflow-hidden shrink-0 ring-2 ring-primary/20">
                     <Avatar className="size-full">
                       <AvatarImage
-                        src={m.user?.image || ''}
+                        src={resolveUserAvatar(
+                          m.user?.image,
+                          m.userId || m.email || m.user?.name,
+                        )}
                         className="object-cover"
                       />
                       <AvatarFallback>{m.user?.name?.charAt(0)}</AvatarFallback>
@@ -420,12 +424,13 @@ export function TicketMainInfo({
                               <Check className="h-4 w-4" />
                             </div>
                             <Avatar className="size-6 shrink-0">
-                              {m.user?.image ? (
-                                <AvatarImage
-                                  src={m.user.image}
-                                  className="object-cover"
-                                />
-                              ) : null}
+                              <AvatarImage
+                                src={resolveUserAvatar(
+                                  m.user?.image,
+                                  m.userId || m.email || m.user?.name,
+                                )}
+                                className="object-cover"
+                              />
                               <AvatarFallback className="text-[10px]">
                                 {m.user?.name?.substring(0, 2).toUpperCase() ||
                                   '?'}

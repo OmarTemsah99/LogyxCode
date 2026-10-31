@@ -1,6 +1,7 @@
 import React from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { useSession, signOut } from '@/lib/auth-client';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +25,12 @@ const ProfileContainer = () => {
         <div className="relative">
           <Avatar className="cursor-pointer h-10 w-10">
             <AvatarImage
-              src={session?.user?.image || ''}
+              src={resolveUserAvatar(
+                session?.user?.image,
+                session?.user?.id ||
+                  session?.user?.email ||
+                  session?.user?.name,
+              )}
               alt={session?.user?.name || ''}
             />
             {session ? (

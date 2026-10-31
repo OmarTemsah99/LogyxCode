@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useSession, signOut } from '@/lib/auth-client';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import ProfileContainer from '@/components/NavBar/ProfileContainer';
 import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import { Button } from '@/components/ui/button';
@@ -92,7 +93,12 @@ const NavBar = () => {
                         <div className="relative">
                           <Avatar className="h-8 w-8">
                             <AvatarImage
-                              src={session?.user?.image || ''}
+                              src={resolveUserAvatar(
+                                session?.user?.image,
+                                session?.user?.id ||
+                                  session?.user?.email ||
+                                  session?.user?.name,
+                              )}
                               alt={session?.user?.name || ''}
                             />
                             <AvatarFallback>
