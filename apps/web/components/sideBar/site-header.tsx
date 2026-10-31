@@ -144,7 +144,13 @@ export function SiteHeader() {
               <SidebarIcon />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="right">Toggle Sidebar</TooltipContent>
+          <TooltipContent side="right" className="flex items-center gap-2">
+            Toggle Sidebar
+            <div className="flex items-center gap-1">
+              <Kbd>{modKey}</Kbd>
+              <Kbd>B</Kbd>
+            </div>
+          </TooltipContent>
         </Tooltip>
         <Separator orientation="vertical" className="mr-2 h-4" />
         <div className="flex items-center justify-between w-full">

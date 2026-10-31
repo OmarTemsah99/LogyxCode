@@ -29,6 +29,11 @@ export function ShortcutsDialog() {
             desc: 'Find anything',
           },
           {
+            keys: [modKey, 'B'],
+            label: 'Toggle Sidebar',
+            desc: 'Show or hide sidebar',
+          },
+          {
             keys: [modKey, '/'],
             label: 'Shortcuts',
             desc: 'Open this menu',

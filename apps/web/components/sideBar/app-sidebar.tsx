@@ -43,6 +43,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { Kbd } from '@/components/ui/kbd';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { useWorkspace } from '@/components/workspace-context';
 import { useSession } from '@/lib/auth-client';
 import { uploadFile } from '@/lib/upload';
@@ -157,6 +159,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { workspaceId, loading: workspaceLoading } = useWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { modKey, altKey } = usePlatformShortcuts();
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const apolloClient = useApolloClient();
 
@@ -1248,7 +1251,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>New Folder</TooltipContent>
+                    <TooltipContent className="flex items-center gap-2">
+                      New Folder
+                      <div className="flex items-center gap-1">
+                        <Kbd>{modKey}</Kbd>
+                        <Kbd>{altKey}</Kbd>
+                        <Kbd>N</Kbd>
+                      </div>
+                    </TooltipContent>
                   </Tooltip>
 
                   <Tooltip>
@@ -1277,7 +1287,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>New Document</TooltipContent>
+                    <TooltipContent className="flex items-center gap-2">
+                      New Document
+                      <div className="flex items-center gap-1">
+                        <Kbd>{altKey}</Kbd>
+                        <Kbd>N</Kbd>
+                      </div>
+                    </TooltipContent>
                   </Tooltip>
                 </div>
               </div>
