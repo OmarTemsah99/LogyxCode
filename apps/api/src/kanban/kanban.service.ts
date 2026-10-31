@@ -158,7 +158,7 @@ export class KanbanService {
 
     const tickets: any[] = await (this.prisma8.orm.public.KanbanTicket as any).where({ projectId })
       .include('author')
-      .include('ticketAssignees')
+      .include('ticketAssignees', (ta: any) => ta.include('user'))
       .orderBy((t: any) => t.position.asc())
       .all();
 
@@ -203,12 +203,14 @@ export class KanbanService {
   async findTicketById(id: string) {
     const t: any = await (this.prisma8.orm.public.KanbanTicket as any).where({ id })
       .include('author')
-      .include('ticketAssignees')
-      .include('ticketComments')
-      .include('ticketAttachments')
-      .include('ticketDocumentLinks')
-      .include('ticketFokeraLinks')
-      .include('ticketWatchers')
+      .include('ticketAssignees', (ta: any) => ta.include('user'))
+      .include('ticketComments', (tc: any) =>
+        tc.include('author').orderBy((c: any) => c.createdAt.asc()),
+      )
+      .include('ticketAttachments', (ta: any) => ta.include('upload'))
+      .include('ticketDocumentLinks', (tdl: any) => tdl.include('document'))
+      .include('ticketFokeraLinks', (tfl: any) => tfl.include('fokera'))
+      .include('ticketWatchers', (tw: any) => tw.include('user'))
       .first();
 
     if (!t) return null;
@@ -428,12 +430,15 @@ export class KanbanService {
       authorId,
       content,
     });
+    const author = await this.prisma8.orm.public.User.where({
+      id: authorId,
+    }).first();
     await this.publishUpdate(
       ticketId as string,
       authorId as string,
       'COMMENT_ADDED',
     );
-    return comment;
+    return author ? { ...comment, author } : comment;
   }
 
   async deleteComment(id: string) {

@@ -456,26 +456,40 @@ export class KanbanResolver {
 
   @ResolveField(() => Int)
   commentCount(
-    @Parent() ticket: KanbanTicket & { _count?: { comments: number } },
+    @Parent()
+    ticket: KanbanTicket & {
+      _count?: { comments: number };
+      comments?: unknown[];
+    },
   ) {
-    return ticket._count?.comments ?? 0;
+    return ticket._count?.comments ?? ticket.comments?.length ?? 0;
   }
 
   @ResolveField(() => Int)
   attachmentCount(
-    @Parent() ticket: KanbanTicket & { _count?: { attachments: number } },
+    @Parent()
+    ticket: KanbanTicket & {
+      _count?: { attachments: number };
+      attachments?: unknown[];
+    },
   ) {
-    return ticket._count?.attachments ?? 0;
+    return ticket._count?.attachments ?? ticket.attachments?.length ?? 0;
   }
 
   @ResolveField(() => [String])
   async assigneeIds(
     @Parent()
     ticket: Omit<KanbanTicket, 'assignees'> & {
-      assignees?: { userId: string }[];
+      assignees?: { userId?: string }[];
     },
   ) {
-    if (ticket.assignees) return ticket.assignees.map((a) => a.userId);
+    if (
+      ticket.assignees &&
+      (ticket.assignees.length === 0 ||
+        ticket.assignees.every((a) => Boolean(a?.userId)))
+    ) {
+      return ticket.assignees.map((a) => a.userId as string);
+    }
     // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
     const assignees = await this.assigneesLoader.load(ticket.id);
     return assignees.map((a) => a.userId);
@@ -485,13 +499,21 @@ export class KanbanResolver {
   async assignees(
     @Parent()
     ticket: Omit<KanbanTicket, 'assignees'> & {
-      assignees?: { user: User }[];
+      assignees?: { user?: User }[];
     },
   ) {
-    if (ticket.assignees) return ticket.assignees.map((a) => a.user);
+    if (
+      ticket.assignees &&
+      (ticket.assignees.length === 0 ||
+        ticket.assignees.every((a) => Boolean(a?.user)))
+    ) {
+      return ticket.assignees.map((a) => a.user as User);
+    }
     // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
     const assignees = await this.assigneesLoader.load(ticket.id);
-    return assignees.map((a) => a.user);
+    return assignees
+      .map((a) => a.user)
+      .filter((u): u is User => Boolean(u));
   }
 
   // ── Columns ─────────────────────────────────────────────────────────────
