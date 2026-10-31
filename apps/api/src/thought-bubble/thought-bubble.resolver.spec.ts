@@ -10,6 +10,7 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import type { ThoughtBubble } from './entities/thought-bubble.entity.js';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
   pubSub: {
@@ -188,6 +189,31 @@ describe('ThoughtBubbleResolver', () => {
         true,
         'u1',
       );
+    });
+  });
+
+  describe('thoughtsBoard field resolver with DataLoader', () => {
+    it('should batch resolve thoughtsBoard for multiple bubbles', async () => {
+      const mockBoards = [{ id: 'b1', name: 'Board 1', _type: 'PERSONAL' }];
+      mockPrisma8.orm.public.ThoughtsBoard.all.mockResolvedValue(mockBoards);
+
+      const bubble1 = {
+        id: 'tb1',
+        thoughtsBoardId: 'b1',
+      } as unknown as ThoughtBubble;
+      const bubble2 = {
+        id: 'tb2',
+        thoughtsBoardId: 'b1',
+      } as unknown as ThoughtBubble;
+
+      const [res1, res2] = await Promise.all([
+        resolver.thoughtsBoard(bubble1),
+        resolver.thoughtsBoard(bubble2),
+      ]);
+
+      expect(res1).toEqual({ id: 'b1', name: 'Board 1', _type: 'PERSONAL', type: 'PERSONAL' });
+      expect(res2).toEqual({ id: 'b1', name: 'Board 1', _type: 'PERSONAL', type: 'PERSONAL' });
+      expect(mockPrisma8.orm.public.ThoughtsBoard.where).toHaveBeenCalledTimes(1);
     });
   });
 });

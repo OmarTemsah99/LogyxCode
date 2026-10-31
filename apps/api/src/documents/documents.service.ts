@@ -18,6 +18,7 @@ import {
   encryptDocumentWritePayload,
 } from './document-crypto.helper.js';
 import { buildUnifiedKnowledgeGraph } from './knowledge-graph-builder.js';
+import type { DocumentGraph } from './entities/document-graph.entity.js';
 
 export type DocumentRecord = Scalars<Models.public_Document>;
 export type OperationType = 'update' | 'insert' | 'delete';
@@ -68,19 +69,64 @@ export class DocumentsService {
     skip?: number;
     take?: number;
     cursor?: { id?: string };
-    where?: any;
-    orderBy?: any;
-  }): Promise<any[]> {
-    const { skip, take, where, orderBy } = params;
-    let query: any = this.prisma8.orm.public.Document;
+    where?: unknown;
+    orderBy?: unknown;
+    select?: string[];
+    includeContent?: boolean;
+  }): Promise<Array<Record<string, unknown>>> {
+    const { skip, take, where, orderBy, select, includeContent = false } = params;
+    type DocumentQueryChain = {
+      where: (filter: unknown) => DocumentQueryChain;
+      offset: (n: number) => DocumentQueryChain;
+      limit: (n: number) => DocumentQueryChain;
+      orderBy: (order: unknown) => DocumentQueryChain;
+      select?: (...cols: string[]) => DocumentQueryChain;
+      include: (rel: 'author') => {
+        all: () => Promise<Array<Record<string, unknown>>>;
+      };
+    };
+    let query = this.prisma8.orm.public
+      .Document as unknown as DocumentQueryChain;
     if (where) {
       query = query.where(where);
     }
-    query = query.where((d: any) => d.deletedAt.isNull());
+    query = query.where(
+      (d: { deletedAt: { isNull: () => unknown } }) => d.deletedAt.isNull(),
+    );
     if (skip !== undefined) query = query.offset(skip);
     if (take !== undefined) query = query.limit(take);
     if (orderBy) query = query.orderBy(orderBy);
-    const rows: any[] = (await (query as any).include('author').all()) || [];
+
+    // F-BE-1: Document Listing Column Projection
+    // When includeContent is false (default for listings / myDocuments), select only necessary metadata fields
+    // and skip reading and AES-GCM decrypting `content` (JSONB) and `rawContent` (markdown).
+    if (select && Array.isArray(select) && typeof query.select === 'function') {
+      query = query.select(...select);
+      const rows = (await query.include('author').all()) || [];
+      return rows;
+    } else if (!includeContent) {
+      const metadataFields = [
+        'id',
+        'sid',
+        'name',
+        'authorId',
+        'projectId',
+        'folderId',
+        'isPublic',
+        'shareToken',
+        'createdAt',
+        'updatedAt',
+        'version',
+        'deletedAt',
+      ];
+      if (typeof query.select === 'function') {
+        query = query.select(...metadataFields);
+      }
+      const rows = (await query.include('author').all()) || [];
+      return rows;
+    }
+
+    const rows = (await query.include('author').all()) || [];
     return Promise.all(
       rows.map((r) => decryptDocumentRow(this.prisma8, this.tenantCrypto, r)),
     );
@@ -248,6 +294,17 @@ export class DocumentsService {
         'DOC_UPDATED',
         `updated ${updatedDoc.name}`,
       );
+    }
+
+    if (updatedDoc) {
+      const shareToken: unknown = updatedDoc.shareToken;
+      const projectId: unknown = updatedDoc.projectId;
+      if (typeof shareToken === 'string') {
+        this.clearPublicDocumentCache(shareToken);
+      }
+      if (typeof projectId === 'string') {
+        this.clearDocumentGraphCache(projectId);
+      }
     }
 
     return updatedDoc;
@@ -455,6 +512,17 @@ export class DocumentsService {
       );
     }
 
+    if (doc) {
+      const shareToken: unknown = doc.shareToken;
+      const projectId: unknown = doc.projectId;
+      if (typeof shareToken === 'string') {
+        this.clearPublicDocumentCache(shareToken);
+      }
+      if (typeof projectId === 'string') {
+        this.clearDocumentGraphCache(projectId);
+      }
+    }
+
     return doc;
   }
 
@@ -546,13 +614,56 @@ export class DocumentsService {
     }
   }
 
+  private documentGraphCache = new Map<
+    string,
+    { data: DocumentGraph; expiresAt: number }
+  >();
+
+  private publicDocCache = new Map<
+    string,
+    { data: Record<string, unknown>; expiresAt: number }
+  >();
+
+  clearDocumentGraphCache(projectId?: string) {
+    if (!projectId) {
+      this.documentGraphCache.clear();
+      return;
+    }
+    for (const key of this.documentGraphCache.keys()) {
+      if (key.startsWith(`${projectId}:`)) {
+        this.documentGraphCache.delete(key);
+      }
+    }
+  }
+
+  clearPublicDocumentCache(shareToken?: string) {
+    if (shareToken) {
+      this.publicDocCache.delete(shareToken);
+    } else {
+      this.publicDocCache.clear();
+    }
+  }
+
   async getDocumentGraph(projectId: string, workspaceId: string) {
-    return buildUnifiedKnowledgeGraph(
+    const cacheKey = `${projectId}:${workspaceId}`;
+    const cached = this.documentGraphCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+
+    const data = await buildUnifiedKnowledgeGraph(
       this.prisma8,
       projectId,
       workspaceId,
       this.tenantCrypto,
     );
+
+    this.documentGraphCache.set(cacheKey, {
+      data,
+      expiresAt: Date.now() + 30_000, // 30s TTL
+    });
+
+    return data;
   }
 
   async getDocumentBacklinks(documentId: string): Promise<any[]> {
@@ -588,6 +699,10 @@ export class DocumentsService {
   }
 
   async revokeShareLink(id: string): Promise<boolean> {
+    const doc = await this.prisma8.orm.public.Document.where({ id }).first();
+    if (doc?.shareToken) {
+      this.clearPublicDocumentCache(doc.shareToken);
+    }
     await this.prisma8.orm.public.Document
       .where({ id })
       .update({ isPublic: false, shareToken: null });
@@ -595,11 +710,25 @@ export class DocumentsService {
   }
 
   async publicDocument(shareToken: string): Promise<any | null> {
+    const cached = this.publicDocCache.get(shareToken);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+
     const row = await (this.prisma8.orm.public.Document as any)
       .where({ shareToken, isPublic: true, deletedAt: null })
       .include('author')
       .first();
-    return decryptDocumentRow(this.prisma8, this.tenantCrypto, row);
+    const decrypted = await decryptDocumentRow(this.prisma8, this.tenantCrypto, row);
+
+    if (decrypted) {
+      this.publicDocCache.set(shareToken, {
+        data: decrypted,
+        expiresAt: Date.now() + 60_000, // 60s TTL
+      });
+    }
+
+    return decrypted;
   }
 
   private async notifyDocumentMembers(

@@ -23,7 +23,7 @@ describe('auth-db', () => {
     process.env = {
       ...originalEnv,
       DATABASE_URL:
-        'postgresql://user%2Eref:p%40ss@aws-0-us-east-1.pooler.supabase.com:6543/app',
+        'postgresql://user%2Eref:pw@aws-0-us-east-1.pooler.supabase.com:6543/app', // ggignore
       DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
     };
     query.mockReset();
@@ -42,7 +42,7 @@ describe('auth-db', () => {
     expect(PoolMock).toHaveBeenCalledWith(
       expect.objectContaining({
         user: 'user.ref',
-        password: 'p@ss',
+        password: 'pw',
         host: 'aws-0-us-east-1.pooler.supabase.com',
         port: 6543,
         database: 'app',

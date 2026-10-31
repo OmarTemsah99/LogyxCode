@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import type { KanbanTicket } from './entities/kanban-ticket.entity.js';
+import type { User } from '../users/entities/user.entity.js';
 
 describe('KanbanResolver', () => {
   let resolver: KanbanResolver;
@@ -438,6 +440,47 @@ describe('KanbanResolver', () => {
         expect(result).toEqual(col);
         expect(service.moveColumn).toHaveBeenCalledWith('col1', 2);
       });
+    });
+  });
+
+  describe('author field resolver with DataLoader', () => {
+    it('should return pre-fetched author directly if present', async () => {
+      const user = { id: 'u1', name: 'Alice' } as unknown as User;
+      const ticket = {
+        id: 't1',
+        authorId: 'u1',
+        author: user,
+      } as unknown as KanbanTicket & { author?: User };
+
+      const result = await resolver.author(ticket);
+      expect(result).toEqual(user);
+      expect(mockPrisma8.orm.public.User.where).not.toHaveBeenCalled();
+    });
+
+    it('should batch resolve author for multiple tickets using DataLoader', async () => {
+      const mockUsers = [
+        { id: 'u1', name: 'Alice' },
+        { id: 'u2', name: 'Bob' },
+      ];
+      mockPrisma8.orm.public.User.all.mockResolvedValue(mockUsers);
+
+      const ticket1 = {
+        id: 't1',
+        authorId: 'u1',
+      } as unknown as KanbanTicket & { author?: User };
+      const ticket2 = {
+        id: 't2',
+        authorId: 'u2',
+      } as unknown as KanbanTicket & { author?: User };
+
+      const [res1, res2] = await Promise.all([
+        resolver.author(ticket1),
+        resolver.author(ticket2),
+      ]);
+
+      expect(res1).toEqual(mockUsers[0]);
+      expect(res2).toEqual(mockUsers[1]);
+      expect(mockPrisma8.orm.public.User.where).toHaveBeenCalledTimes(1);
     });
   });
 });

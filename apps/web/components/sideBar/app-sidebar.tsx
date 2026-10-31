@@ -347,7 +347,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     refetchQueries: attachmentRefetch,
   });
 
-  const { settings, updateSetting } = useSettingsStore();
+  const projectOrder = useSettingsStore((s) => s.settings.projectOrder);
+  const updateSetting = useSettingsStore((s) => s.updateSetting);
 
   const handleReorder = async (projectIds: string[]) => {
     try {
@@ -372,7 +373,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       });
 
       // Update universal settings instead of calling DB mutation
-      const currentOrder = settings.projectOrder || {};
+      const currentOrder = projectOrder || {};
       await updateSetting('projectOrder', {
         ...currentOrder,
         [workspaceId]: projectIds,
@@ -564,8 +565,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     })),
   );
 
-  const { setActiveProject, setProjectContext, projectContexts } =
-    useNavigationStore();
+  const setActiveProject = useNavigationStore((s) => s.setActiveProject);
+  const setProjectContext = useNavigationStore((s) => s.setProjectContext);
+  const projectContexts = useNavigationStore((s) => s.projectContexts);
 
   const handleSelectProject = (id: string) => {
     // Save current state before switching is now handled instantly on selecting docs

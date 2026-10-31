@@ -8,6 +8,7 @@ import {
   ResolveField,
   Parent,
   ID,
+  Context,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -24,6 +25,10 @@ import { UpdateTicketInput } from './dto/update-ticket.input.js';
 import { MoveTicketInput } from './dto/move-ticket.input.js';
 import { CreateCommentInput } from './dto/create-comment.input.js';
 import { KanbanColumn } from './entities/kanban-column.entity.js';
+import {
+  getEntityDataLoaders,
+  type GraphQLRequestContext,
+} from '../common/dataloaders/entity-dataloaders.js';
 
 /**
  * KanbanResolver provides the GraphQL interface for Kanban board operations.
@@ -442,11 +447,11 @@ export class KanbanResolver {
   @ResolveField(() => User)
   async author(
     @Parent() ticket: KanbanTicket & { author?: User },
+    @Context() context?: GraphQLRequestContext,
   ): Promise<User | null> {
     if (ticket.author) return ticket.author;
-    return (await this.prisma8.orm.public.User.where({
-      id: ticket.authorId,
-    }).first()) as unknown as User | null;
+    const loaders = getEntityDataLoaders(this.prisma8, context);
+    return loaders.userByIdLoader.load(ticket.authorId);
   }
 
   @ResolveField(() => Int)

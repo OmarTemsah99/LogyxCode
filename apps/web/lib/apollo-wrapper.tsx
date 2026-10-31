@@ -73,7 +73,6 @@ function makeClient() {
    */
   const httpLink = new HttpLink({
     uri: graphqlUrl,
-    fetchOptions: { cache: 'no-store' },
     credentials: 'include', // Ensures cookies (sessions) are sent
   });
 
@@ -146,7 +145,50 @@ function makeClient() {
       : httpLink;
 
   return new ApolloClient({
-    cache: new InMemoryCache(),
+    cache: new InMemoryCache({
+      typePolicies: {
+        Document: {
+          keyFields: ['id'],
+        },
+        ThoughtsBoard: {
+          keyFields: ['id'],
+        },
+        KanbanTicket: {
+          keyFields: ['id'],
+        },
+        KanbanColumn: {
+          keyFields: ['id'],
+        },
+        Query: {
+          fields: {
+            myDocuments: {
+              keyArgs: ['workspaceId', 'projectId'],
+              merge(_existing, incoming) {
+                return incoming;
+              },
+            },
+            kanbanTickets: {
+              keyArgs: ['projectId'],
+              merge(_existing, incoming) {
+                return incoming;
+              },
+            },
+            kanbanColumns: {
+              keyArgs: ['projectId'],
+              merge(_existing, incoming) {
+                return incoming;
+              },
+            },
+            documentGraph: {
+              keyArgs: ['workspaceId', 'projectId'],
+              merge(_existing, incoming) {
+                return incoming;
+              },
+            },
+          },
+        },
+      },
+    }),
     link:
       typeof window === 'undefined'
         ? ApolloLink.from([

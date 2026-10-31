@@ -18,9 +18,14 @@ const firaCode = Fira_Code({
   display: 'swap',
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://logyxcode.dev';
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://logyxcode.dev'),
-  title: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
+    template: '%s | LogyxCode',
+  },
   description:
     'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server in one dependency graph.',
   keywords: [
@@ -34,12 +39,18 @@ export const metadata: Metadata = {
     'engineering rfc',
     'ai coding agent workspace',
   ],
+  alternates: {
+    canonical: '/',
+    types: {
+      'text/plain': [{ url: '/llms.txt', title: 'LLMs.txt' }],
+    },
+  },
 
   openGraph: {
     title: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
     description:
       'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server.',
-    url: 'https://logyxcode.dev',
+    url: siteUrl,
     siteName: 'LogyxCode',
     images: [
       {
@@ -84,38 +95,77 @@ export default function RootLayout({
 }>) {
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'LogyxCode',
-    url: 'https://logyxcode.dev',
-    description:
-      'Connected engineering and AI-agent workspace uniting BlockNote RFCs, Thoughts Board spatial system canvases, bidirectional knowledge graphs, Kanban delivery boards, and a 34-tool Model Context Protocol (MCP) server.',
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Web, macOS, Linux, Windows',
-    browserRequirements: 'Requires JavaScript. Requires HTML5.',
-    offers: [
+    '@graph': [
       {
-        '@type': 'Offer',
-        name: 'Starter',
-        price: '0',
-        priceCurrency: 'USD',
+        '@type': 'SoftwareApplication',
+        name: 'LogyxCode',
+        url: siteUrl,
+        description:
+          'Connected engineering and AI-agent workspace uniting BlockNote RFCs, Thoughts Board spatial system canvases, bidirectional knowledge graphs, Kanban delivery boards, and a 34-tool Model Context Protocol (MCP) server.',
+        applicationCategory: 'DeveloperApplication',
+        operatingSystem: 'Web, macOS, Linux, Windows',
+        browserRequirements: 'Requires JavaScript. Requires HTML5.',
+        offers: [
+          {
+            '@type': 'Offer',
+            name: 'Starter',
+            price: '0',
+            priceCurrency: 'USD',
+          },
+          {
+            '@type': 'Offer',
+            name: 'Pro',
+            price: '12',
+            priceCurrency: 'USD',
+          },
+          {
+            '@type': 'Offer',
+            name: 'Team',
+            price: '18',
+            priceCurrency: 'USD',
+          },
+        ],
       },
       {
-        '@type': 'Offer',
-        name: 'Pro',
-        price: '12',
-        priceCurrency: 'USD',
+        '@type': 'WebSite',
+        name: 'LogyxCode',
+        url: siteUrl,
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: {
+            '@type': 'EntryPoint',
+            urlTemplate: `${siteUrl}/docs?q={search_term_string}`,
+          },
+          'query-input': 'required name=search_term_string',
+        },
       },
       {
-        '@type': 'Offer',
-        name: 'Team',
-        price: '18',
-        priceCurrency: 'USD',
+        '@type': 'Organization',
+        name: 'LogyxCode',
+        url: siteUrl,
+        logo: `${siteUrl}/icon.svg`,
+        contactPoint: [
+          {
+            '@type': 'ContactPoint',
+            email: 'logyxcode@gmail.com',
+            contactType: 'customer support',
+          },
+        ],
+        sameAs: ['https://github.com/OmarTemsah99/LogyxCode'],
       },
     ],
   };
 
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <link
+          rel="alternate"
+          type="text/plain"
+          href="/llms.txt"
+          title="LLMs.txt"
+        />
+      </head>
       <body className={`${spaceGrotesk.variable} ${firaCode.variable}`}>
         <script
           type="application/ld+json"

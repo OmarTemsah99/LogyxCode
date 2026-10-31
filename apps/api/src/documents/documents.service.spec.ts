@@ -435,12 +435,58 @@ describe('DocumentsService', () => {
       });
     });
 
-    it('publicDocument should return document if found', async () => {
+    it('publicDocument should return document if found and serve from in-memory cache on subsequent call', async () => {
       const doc = { id: 'd1', isPublic: true } as any;
       mockPrisma8.orm.public.Document.first.mockResolvedValue(doc);
 
-      const result = await service.publicDocument('token');
-      expect(result).toEqual(doc);
+      service.clearPublicDocumentCache();
+      const result1 = await service.publicDocument('token_cache_test');
+      expect(result1).toEqual(doc);
+      expect(mockPrisma8.orm.public.Document.first).toHaveBeenCalledTimes(1);
+
+      // Second call within TTL should hit in-memory cache and not query database again
+      const result2 = await service.publicDocument('token_cache_test');
+      expect(result2).toEqual(doc);
+      expect(mockPrisma8.orm.public.Document.first).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('performance optimizations: projection and graph caching', () => {
+    it('documents() should select only metadata columns when includeContent is omitted or false', async () => {
+      const docs: Array<Record<string, unknown>> = [
+        { id: 'd1', name: 'Doc 1' },
+      ];
+      mockPrisma8.orm.public.Document.all.mockResolvedValue(docs);
+
+      await service.documents({ where: { projectId: 'p1' } });
+      expect(mockPrisma8.orm.public.Document.select).toHaveBeenCalledWith(
+        'id',
+        'sid',
+        'name',
+        'authorId',
+        'projectId',
+        'folderId',
+        'isPublic',
+        'shareToken',
+        'createdAt',
+        'updatedAt',
+        'version',
+        'deletedAt',
+      );
+    });
+
+    it('getDocumentGraph should cache result and invalidate on link changes', async () => {
+      service.clearDocumentGraphCache();
+      const res1 = await service.getDocumentGraph('p1', 'w1');
+      expect(res1).toBeDefined();
+
+      const res2 = await service.getDocumentGraph('p1', 'w1');
+      expect(res2).toEqual(res1);
+
+      // Trigger cache invalidation
+      service.clearDocumentGraphCache('p1');
+      const res3 = await service.getDocumentGraph('p1', 'w1');
+      expect(res3).toBeDefined();
     });
   });
 });

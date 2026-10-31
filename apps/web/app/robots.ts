@@ -1,12 +1,25 @@
 import type { MetadataRoute } from 'next';
 
 export default function robots(): MetadataRoute.Robots {
+  const baseUrl =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    'https://logyxcode.dev';
+
   return {
-    rules: {
-      userAgent: '*',
-      allow: '/',
-      disallow: ['/admin/', '/workspace/', '/share/'],
-    },
-    sitemap: 'https://logyxcode.dev/sitemap.xml',
+    rules: [
+      {
+        userAgent: '*',
+        allow: '/',
+        disallow: ['/admin/', '/workspace/', '/share/', '/profile/'],
+      },
+      {
+        userAgent: ['GPTBot', 'ClaudeBot'],
+        allow: ['/', '/docs', '/docs/mcp', '/features', '/canvas-playground', '/llms.txt'],
+        disallow: ['/admin/', '/workspace/', '/share/', '/profile/'],
+      },
+    ],
+    sitemap: `${baseUrl}/sitemap.xml`,
+    host: baseUrl,
   };
 }

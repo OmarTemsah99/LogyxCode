@@ -28,9 +28,6 @@ const FeaturesPage = () => {
       <FeaturesSection />
 
       <div className="mt-24 flex w-full flex-col items-center">
-        <div className="mb-12 text-center">
-          <h2 className="text-3xl font-bold">Deep Integration &amp; Workflow</h2>
-        </div>
         <BentoGrid />
       </div>
     </div>

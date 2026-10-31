@@ -63,66 +63,71 @@ export class KanbanService {
         },
       });
 
-      // 2. Persistent-style Kanban notifications
-      const recipientIds = new Set<string>();
-      ticket.ticketAssignees?.forEach((a: { userId: string }) =>
-        recipientIds.add(a.userId),
-      );
-      ticket.ticketWatchers?.forEach((w: { userId: string }) =>
-        recipientIds.add(w.userId),
-      );
-      recipientIds.delete(authorId);
+      // 2. Persistent-style Kanban notifications dispatched asynchronously
+      queueMicrotask(async () => {
+        try {
+          const recipientIds = new Set<string>();
+          ticket.ticketAssignees?.forEach((a: { userId: string }) =>
+            recipientIds.add(a.userId),
+          );
+          ticket.ticketWatchers?.forEach((w: { userId: string }) =>
+            recipientIds.add(w.userId),
+          );
+          recipientIds.delete(authorId);
 
-      let message = `Ticket updated: ${ticket.title}`;
+          // Skip persistent notification for minor UI reorders or empty recipients
+          if (recipientIds.size === 0 || changeType === 'POSITION_CHANGED') {
+            return;
+          }
 
-      let action = 'updated';
+          let message = `Ticket updated: ${ticket.title}`;
+          let action = 'updated';
 
-      // Skip persistent notification for minor UI reorders
-      if (changeType === 'POSITION_CHANGED') {
-        return;
-      }
+          if (changeType === 'COMMENT_ADDED') {
+            action = 'commented on';
+            message = `"${ticket.title}": added a comment`;
+          } else if (changeType === 'STATUS_CHANGED') {
+            const columnId = metadata?.status || ticket.status;
+            const column = await this.prisma8.orm.public.KanbanColumn.where({
+              id: columnId,
+            })
+              .select('name')
+              .first();
+            const columnName = column?.name || 'new column';
+            action = `moved to ${columnName}`;
+            message = `"${ticket.title}" moved to ${columnName}`;
+          } else if (changeType === 'ATTACHMENT_ADDED') {
+            action = 'attached';
+            message = `"${ticket.title}": new attachment added`;
+          } else if (changeType === 'DOCUMENT_LINKED') {
+            action = 'linked a document';
+            message = `"${ticket.title}": document linked`;
+          } else if (changeType === 'FOKERA_LINKED') {
+            action = 'linked a fokera';
+            message = `"${ticket.title}": fokera linked`;
+          }
 
-      if (changeType === 'COMMENT_ADDED') {
-        action = 'commented on';
-        message = `"${ticket.title}": added a comment`;
-      } else if (changeType === 'STATUS_CHANGED') {
-        const columnId = metadata?.status || ticket.status;
-        const column = await (this.prisma8.orm.public.KanbanColumn as any).where({
-          id: columnId,
-        })
-          .select('name')
-          .first();
-        const columnName = column?.name || 'new column';
-        action = `moved to ${columnName}`;
-        message = `"${ticket.title}" moved to ${columnName}`;
-      } else if (changeType === 'ATTACHMENT_ADDED') {
-        action = 'attached';
-        message = `"${ticket.title}": new attachment added`;
-      } else if (changeType === 'DOCUMENT_LINKED') {
-        action = 'linked a document';
-        message = `"${ticket.title}": document linked`;
-      } else if (changeType === 'FOKERA_LINKED') {
-        action = 'linked a fokera';
-        message = `"${ticket.title}": fokera linked`;
-      }
-
-      await this.notificationService.createNotifications(
-        {
-          actorId: authorId,
-          type: changeType,
-          projectId: ticket.projectId,
-          ticketId,
-          ticketTitle: ticket.title,
-          priority: ticket.priority,
-          action,
-          message,
-          metadata: {
-            ...metadata,
-            priority: ticket.priority,
-          },
-        },
-        Array.from(recipientIds),
-      );
+          await this.notificationService.createNotifications(
+            {
+              actorId: authorId,
+              type: changeType,
+              projectId: ticket.projectId,
+              ticketId,
+              ticketTitle: ticket.title,
+              priority: ticket.priority,
+              action,
+              message,
+              metadata: {
+                ...metadata,
+                priority: ticket.priority,
+              },
+            },
+            Array.from(recipientIds),
+          );
+        } catch (err) {
+          console.error('[KanbanService] Failed to create async notifications:', err);
+        }
+      });
     }
   }
 
@@ -355,8 +360,12 @@ export class KanbanService {
     const changeType =
       existingTicket?.status !== status ? 'STATUS_CHANGED' : 'POSITION_CHANGED';
 
-    await this.publishUpdate(id as string, userId as string, changeType, {
+    // F-BE-4: Asynchronous Side-Effect Decoupling
+    // Decouple update publishing and notification insertion asynchronously so response is not blocked.
+    void this.publishUpdate(id as string, userId as string, changeType, {
       status,
+    }).catch((err) => {
+      console.error('[KanbanService] Failed to publish moveTicket update:', err);
     });
 
     return ticket;

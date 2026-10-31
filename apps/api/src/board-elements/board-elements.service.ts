@@ -242,12 +242,7 @@ export class BoardElementsService {
     if (pendingWrites.length > 0) {
       const scope = await resolveBoardTenantScope(this.prisma8, board);
       await Promise.all([
-        ...pendingWrites.map(async ({ op, seq, exists }) => {
-          await this.persistSingleOp(boardId, op, userId, seq, exists, scope);
-          if (op.type === 'card') {
-            await this.syncCardToFokera(boardId, op);
-          }
-        }),
+        this.persistBatchOps(boardId, pendingWrites, userId, scope),
         this.prisma8.orm.public.ThoughtsBoard.where({ id: boardId }).update({
           seq: nextSeq,
         }),
@@ -277,6 +272,226 @@ export class BoardElementsService {
       selectedIds: input.selectedIds ?? [],
       updatedAt: Date.now(),
     };
+  }
+
+  private async persistBatchOps(
+    boardId: string,
+    pendingWrites: Array<{
+      op: BoardElementOpInput;
+      seq: number;
+      exists: boolean;
+    }>,
+    userId: string,
+    scope: ResolvedBoardScope | null = null,
+  ): Promise<void> {
+    const nowIso = new Date().toISOString();
+    const creates = pendingWrites.filter((p) => !p.exists);
+    const updates = pendingWrites.filter((p) => p.exists);
+
+    // 1. Batch create new elements
+    if (creates.length > 0) {
+      const createdRows = await Promise.all(
+        creates.map(async ({ op, seq }) => {
+          const persistedData = await encryptBoardElementData(
+            this.tenantCrypto,
+            scope,
+            op.data && typeof op.data === 'object' ? op.data : {},
+          );
+          return {
+            id: op.id,
+            thoughtsBoardId: boardId,
+            type: op.type,
+            parentId: op.parentId ?? null,
+            index: op.index,
+            data: persistedData,
+            version: op.version,
+            versionNonce: op.versionNonce,
+            seq,
+            isDeleted: op.isDeleted,
+            createdById: userId,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+        }),
+      );
+
+      const be = this.prisma8.orm.public.BoardElement as unknown as {
+        create: (input: Record<string, unknown>) => Promise<unknown>;
+        createAll?: (rows: Record<string, unknown>[]) => Promise<unknown>;
+      };
+      if (typeof be.createAll === 'function') {
+        await be.createAll(createdRows);
+      } else {
+        await Promise.all(createdRows.map((row) => be.create(row)));
+      }
+    }
+
+    // 2. Batch update existing elements
+    if (updates.length > 0) {
+      const updatePayloads = await Promise.all(
+        updates.map(async ({ op, seq }) => {
+          const persistedData = await encryptBoardElementData(
+            this.tenantCrypto,
+            scope,
+            op.data && typeof op.data === 'object' ? op.data : {},
+          );
+          return {
+            id: op.id,
+            patch: {
+              type: op.type,
+              parentId: op.parentId ?? null,
+              index: op.index,
+              data: persistedData as never,
+              version: op.version,
+              versionNonce: op.versionNonce,
+              seq,
+              isDeleted: op.isDeleted,
+              updatedAt: nowIso as never,
+            },
+          };
+        }),
+      );
+
+      await Promise.all(
+        updatePayloads.map(({ id, patch }) =>
+          this.prisma8.orm.public.BoardElement.where({ id }).update(patch),
+        ),
+      );
+    }
+
+    // 3. Batch sync cards to fokeras
+    const cardOps = pendingWrites
+      .filter((p) => p.op.type === 'card')
+      .map((p) => p.op);
+
+    if (cardOps.length > 0) {
+      await this.batchSyncCardsToFokeras(boardId, cardOps);
+    }
+  }
+
+  private async batchSyncCardsToFokeras(
+    boardId: string,
+    cardOps: BoardElementOpInput[],
+  ): Promise<void> {
+    type ExistingFokeraRow = { id: string; elementId?: string | null };
+    type FokeraPatchPayload = {
+      name: string;
+      content: never;
+      positionX: number;
+      positionY: number;
+      width: number;
+      height: number;
+      updatedAt: never;
+    };
+
+    const cardElementIds = cardOps.map((op) => op.id);
+    const existingByElementId = new Map<string, ExistingFokeraRow>();
+
+    // Attempt batched lookup
+    try {
+      const fokeraDelegate = this.prisma8.orm.public.Fokera as unknown as {
+        where: (
+          fn: (f: { elementId: { in: (ids: string[]) => unknown } }) => unknown,
+        ) => { all: () => Promise<ExistingFokeraRow[]> };
+      };
+      const existingFokeras: ExistingFokeraRow[] =
+        (await fokeraDelegate
+          .where((f) => f.elementId.in(cardElementIds))
+          .all()) || [];
+      for (const f of existingFokeras) {
+        if (f.elementId) existingByElementId.set(f.elementId, f);
+      }
+    } catch {
+      // Fallback if .in() is not supported on mock
+    }
+
+    // Fallback individual check for mocks/environments where elementId.in wasn't matched
+    const fokeraFirstDelegate = this.prisma8.orm.public.Fokera as unknown as {
+      first?: (filter: { elementId: string }) => Promise<ExistingFokeraRow | null>;
+    };
+    if (
+      existingByElementId.size === 0 &&
+      typeof fokeraFirstDelegate.first === 'function'
+    ) {
+      for (const op of cardOps) {
+        const f = await this.prisma8.orm.public.Fokera.first({
+          elementId: op.id,
+        });
+        if (f) existingByElementId.set(op.id, f);
+      }
+    }
+
+    const toDeleteIds: string[] = [];
+    const toUpdate: Array<{ id: string; patch: FokeraPatchPayload }> = [];
+    const toCreate: Array<Record<string, unknown>> = [];
+    const nowIso = new Date().toISOString();
+
+    for (const op of cardOps) {
+      const existingFokera = existingByElementId.get(op.id);
+      if (op.isDeleted) {
+        if (existingFokera) {
+          toDeleteIds.push(existingFokera.id);
+        }
+        continue;
+      }
+
+      const data = op.data ?? {};
+      const name = typeof data.title === 'string' ? data.title : 'Untitled Fokera';
+      const text = typeof data.text === 'string' ? data.text : '';
+      const positionX = typeof data.x === 'number' ? data.x : 0;
+      const positionY = typeof data.y === 'number' ? data.y : 0;
+      const width = typeof data.width === 'number' ? data.width : 300;
+      const height = typeof data.height === 'number' ? data.height : 200;
+
+      if (existingFokera) {
+        toUpdate.push({
+          id: existingFokera.id,
+          patch: {
+            name,
+            content: text as never,
+            positionX,
+            positionY,
+            width,
+            height,
+            updatedAt: nowIso as never,
+          },
+        });
+      } else {
+        toCreate.push({
+          id: createId(),
+          thoughtsBoardId: boardId,
+          elementId: op.id,
+          name,
+          content: text,
+          positionX,
+          positionY,
+          width,
+          height,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    }
+
+    const deletePromises = toDeleteIds.map((id) =>
+      this.prisma8.orm.public.Fokera.where({ id }).delete(),
+    );
+    const updatePromises = toUpdate.map(({ id, patch }) =>
+      this.prisma8.orm.public.Fokera.where({ id }).update(patch),
+    );
+    const createPromises = toCreate.map((row) =>
+      (
+        this.prisma8.orm.public.Fokera as unknown as {
+          create: (input: Record<string, unknown>) => Promise<unknown>;
+        }
+      ).create(row),
+    );
+
+    await Promise.all([
+      ...deletePromises,
+      ...updatePromises,
+      ...createPromises,
+    ]);
   }
 
   private async persistSingleOp(

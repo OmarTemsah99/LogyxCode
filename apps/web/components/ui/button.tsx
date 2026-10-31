@@ -14,27 +14,27 @@ const buttonVariants = cva(
           'bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.97]',
         // Faded: Light tinted background with primary text
         faded:
-          'bg-primary/10 text-primary hover:bg-primary/20 dark:bg-primary/20 dark:hover:bg-primary/30',
+          'bg-primary/10 text-primary hover:bg-primary/20 dark:bg-primary/20 dark:hover:bg-primary/30 active:scale-[0.98]',
         // Bordered: Transparent with colored border
         bordered:
-          'border-2 border-primary bg-transparent text-primary hover:bg-primary/10 dark:hover:bg-primary/20',
+          'border-2 border-primary bg-transparent text-primary hover:bg-primary/10 dark:hover:bg-primary/20 active:scale-[0.98]',
         // Light: No background, just colored text
         light:
-          'bg-transparent text-primary hover:bg-primary/10 dark:hover:bg-primary/20',
+          'bg-transparent text-primary hover:bg-primary/10 dark:hover:bg-primary/20 active:scale-[0.98]',
         // Flat: Very subtle background tint
-        flat: 'bg-primary/5 text-primary hover:bg-primary/15 dark:bg-primary/10 dark:hover:bg-primary/25',
+        flat: 'bg-primary/5 text-primary hover:bg-primary/15 dark:bg-primary/10 dark:hover:bg-primary/25 active:scale-[0.98]',
         // Ghost: Transparent, shows bg on hover
         ghost:
-          'bg-transparent hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+          'bg-transparent hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 active:scale-[0.98]',
         // Shadow: Solid with drop shadow
         shadow:
           'bg-primary text-primary-foreground shadow-lg shadow-primary/40 hover:bg-primary/90 hover:shadow-xl hover:shadow-primary/50 active:scale-[0.97]',
         // Destructive variant
         destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm shadow-destructive/30',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm shadow-destructive/30 active:scale-[0.98]',
         // Outline (legacy compatibility)
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-white/5 dark:border-input dark:hover:bg-white/10',
+          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-white/5 dark:border-input dark:hover:bg-white/10 active:scale-[0.98]',
         // Secondary variant
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/90 active:scale-[0.97]',

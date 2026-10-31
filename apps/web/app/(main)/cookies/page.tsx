@@ -1,9 +1,26 @@
+import type { Metadata } from 'next';
 import React from 'react';
 
-export const metadata = {
-  title: 'Cookie Policy | LogyxCode',
+export const metadata: Metadata = {
+  title: 'Cookie Policy',
+  description:
+    'Learn about LogyxCode cookie usage, essential session tokens, and our privacy-first approach to local storage and analytics.',
   alternates: {
     canonical: '/cookies',
+  },
+  openGraph: {
+    title: 'Cookie Policy | LogyxCode',
+    description:
+      'Learn about LogyxCode cookie usage, essential session tokens, and our privacy-first approach to local storage and analytics.',
+    url: 'https://logyxcode.dev/cookies',
+    siteName: 'LogyxCode',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Cookie Policy | LogyxCode',
+    description:
+      'Learn about LogyxCode cookie usage, essential session tokens, and our privacy-first approach to local storage and analytics.',
   },
 };
 

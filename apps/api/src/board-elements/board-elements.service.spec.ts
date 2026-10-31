@@ -233,6 +233,27 @@ describe('BoardElementsService & BoardMigrationService', () => {
     expect(fokeraStore.size).toBe(0);
   });
 
+  it('should batch create new elements using createAll', async () => {
+    boardFirstMock.mockResolvedValue({
+      id: 'board-batch',
+      _type: 'PERSONAL',
+      userId: 'user-1',
+      seq: 0,
+      engineVersion: 2,
+      updatedAt: new Date().toISOString(),
+    });
+
+    const ops = [
+      { id: 'el-b1', type: 'rect', parentId: null, index: 'a0001', version: 1, versionNonce: 1, isDeleted: false, data: { x: 10, y: 10 } },
+      { id: 'el-b2', type: 'ellipse', parentId: null, index: 'a0002', version: 1, versionNonce: 2, isDeleted: false, data: { x: 20, y: 20 } },
+    ];
+
+    const res = await service.applyBoardOps('board-batch', ops, 'user-1');
+    expect(res.accepted).toHaveLength(2);
+    expect(boardElementStore.has('el-b1')).toBe(true);
+    expect(boardElementStore.has('el-b2')).toBe(true);
+  });
+
   it('should support shareToken read access, sinceSeq catch-up filtering, and reject oversized batches', async () => {
     boardFirstMock.mockResolvedValue({
       id: 'board-pub',

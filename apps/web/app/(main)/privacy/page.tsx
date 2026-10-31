@@ -1,9 +1,26 @@
+import type { Metadata } from 'next';
 import React from 'react';
 
-export const metadata = {
-  title: 'Privacy Policy | LogyxCode',
+export const metadata: Metadata = {
+  title: 'Privacy Policy',
+  description:
+    'Read the LogyxCode Privacy Policy to understand how your workspace data, cryptographic keys, and personal information are handled with local-first security.',
   alternates: {
     canonical: '/privacy',
+  },
+  openGraph: {
+    title: 'Privacy Policy | LogyxCode',
+    description:
+      'Read the LogyxCode Privacy Policy to understand how your workspace data, cryptographic keys, and personal information are handled with local-first security.',
+    url: 'https://logyxcode.dev/privacy',
+    siteName: 'LogyxCode',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Privacy Policy | LogyxCode',
+    description:
+      'Read the LogyxCode Privacy Policy to understand how your workspace data, cryptographic keys, and personal information are handled with local-first security.',
   },
 };
 

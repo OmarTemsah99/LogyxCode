@@ -292,14 +292,14 @@ export function ProjectsSection({
   onReorder,
   SidebarSkeleton,
 }: ProjectsSectionProps) {
-  const { settings } = useSettingsStore();
+  const projectOrder = useSettingsStore((s) => s.settings.projectOrder);
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
 
   const workspaceId = projects[0]?.organizationId as string | undefined;
 
   useEffect(() => {
     if (workspaceId) {
-      const orderIds = settings.projectOrder?.[workspaceId];
+      const orderIds = projectOrder?.[workspaceId];
       if (orderIds) {
         const sorted = [...projects].sort((a, b) => {
           const indexA = orderIds.indexOf(a.id);
@@ -314,7 +314,7 @@ export function ProjectsSection({
       }
     }
     setLocalProjects(projects);
-  }, [projects, workspaceId, settings.projectOrder]);
+  }, [projects, workspaceId, projectOrder]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {

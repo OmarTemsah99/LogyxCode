@@ -63,7 +63,7 @@ describe('OrganizationsService', () => {
   });
 
   describe('findMembers', () => {
-    it('should return members of an organization and update missing emails', async () => {
+    it('should return members with fallback user email without mutating database (write-on-read eliminated)', async () => {
       const user = { id: 'user1', email: 'test@example.com' };
       const member = {
         id: 'm1',
@@ -73,10 +73,6 @@ describe('OrganizationsService', () => {
         user,
       };
       mockPrisma8.orm.public.Member.all.mockResolvedValue([member]);
-      mockPrisma8.orm.public.Member.update.mockResolvedValue({
-        ...member,
-        email: 'test@example.com',
-      });
 
       const result = await service.findMembers('org1');
 
@@ -84,12 +80,7 @@ describe('OrganizationsService', () => {
       expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
         organizationId: 'org1',
       });
-      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
-        id: 'm1',
-      });
-      expect(mockPrisma8.orm.public.Member.update).toHaveBeenCalledWith({
-        email: 'test@example.com',
-      });
+      expect(mockPrisma8.orm.public.Member.update).not.toHaveBeenCalled();
     });
 
     it('should return members without updating if email exists', async () => {
@@ -107,6 +98,27 @@ describe('OrganizationsService', () => {
 
       expect(result).toEqual([member]);
       expect(mockPrisma8.orm.public.Member.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('workspacePlanStatus caching', () => {
+    it('should cache workspace plan status with TTL', async () => {
+      mockPrisma8.orm.public.Organization.first.mockResolvedValue({
+        id: 'org1',
+        name: 'Org 1',
+        createdAt: new Date().toISOString(),
+        metadata: JSON.stringify({}),
+      });
+
+      service.clearPlanStatusCache();
+      const status1 = await service.getWorkspacePlanStatus('org1');
+      expect(status1).toBeDefined();
+      expect(mockPrisma8.orm.public.Organization.first).toHaveBeenCalledTimes(1);
+
+      // Second call should hit in-memory TTL cache without re-querying Organization
+      const status2 = await service.getWorkspacePlanStatus('org1');
+      expect(status2).toEqual(status1);
+      expect(mockPrisma8.orm.public.Organization.first).toHaveBeenCalledTimes(1);
     });
   });
 

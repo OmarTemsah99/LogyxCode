@@ -53,7 +53,7 @@ export class SearchService {
     const memberships = await this.prisma8.orm.public.Member.where({
       userId,
     }).all();
-    return memberships.map((m: any) => m.organizationId);
+    return memberships.map((m) => m.organizationId);
   }
 
   async searchWorkspace(
@@ -83,16 +83,52 @@ export class SearchService {
     const queryLower = query.toLowerCase();
     const results: SearchResult[] = [];
 
+    type ProjectRef = { organizationId?: string | null };
+    type FolderSearchRow = {
+      id: string;
+      name: string;
+      projectId: string;
+      updatedAt?: string | Date | null;
+      project?: ProjectRef | null;
+    };
+    type DocumentSearchRow = {
+      id: string;
+      name: string;
+      rawContent?: string | null;
+      projectId?: string;
+      updatedAt?: string | Date | null;
+      project?: ProjectRef | null;
+    };
+    type TicketSearchRow = {
+      id: string;
+      title: string;
+      status: string;
+      priority: string;
+      projectId: string;
+      updatedAt?: string | Date | null;
+      project?: ProjectRef | null;
+    };
+    type FokeraSearchRow = {
+      id: string;
+      name?: string | null;
+      updatedAt?: string | Date | null;
+      thoughtsBoard?: { projectId?: string | null } | null;
+    };
+
     // Projects
     if (!type || type === 'project') {
       const projects = await this.prisma8.orm.public.Project.where((p) =>
-        and(p.name.ilike(`%${query}%`), p.deletedAt.isNull()),
+        and(
+          p.name.ilike(`%${query}%`),
+          p.deletedAt.isNull(),
+          p.organizationId.in(targetOrgIds),
+        ),
       )
         .limit(maxResults)
         .all();
 
       for (const p of projects) {
-        if (targetOrgIds.includes(p.organizationId)) {
+        if (!p.organizationId || targetOrgIds.includes(p.organizationId)) {
           results.push({
             id: p.id,
             type: 'project',
@@ -106,14 +142,22 @@ export class SearchService {
 
     // Folders
     if (!type || type === 'folder') {
-      const folders: any[] = await (
+      const folders = (await (
         this.prisma8.orm.public.Folder.where((f) =>
-          and(f.name.ilike(`%${query}%`), f.deletedAt.isNull()),
-        ) as any
+          and(
+            f.name.ilike(`%${query}%`),
+            f.deletedAt.isNull(),
+            f.project.some((p) => p.organizationId.in(targetOrgIds)),
+          ),
+        ) as unknown as {
+          include: (rel: 'project') => {
+            limit: (n: number) => { all: () => Promise<FolderSearchRow[]> };
+          };
+        }
       )
         .include('project')
         .limit(maxResults)
-        .all();
+        .all()) || [];
 
       for (const f of folders) {
         if (
@@ -126,7 +170,7 @@ export class SearchService {
             title: f.name,
             excerpt: f.name,
             projectId: f.projectId,
-            updatedAt: toIsoDateString(f.updatedAt as string | Date),
+            updatedAt: toIsoDateString(f.updatedAt),
           });
         }
       }
@@ -134,18 +178,27 @@ export class SearchService {
 
     // Documents
     if (!type || type === 'document') {
-      const docs: any[] = await (
+      const docs = (await (
         this.prisma8.orm.public.Document.where((d) =>
           and(
             d.deletedAt.isNull(),
             or(d.name.ilike(`%${query}%`), d.rawContent.ilike(`%${query}%`)),
+            d.project.some((p) => p.organizationId.in(targetOrgIds)),
           ),
-        ) as any
+        ) as unknown as {
+          include: (rel: 'project') => {
+            orderBy: (
+              fn: (d: { updatedAt: { desc: () => unknown } }) => unknown,
+            ) => {
+              limit: (n: number) => { all: () => Promise<DocumentSearchRow[]> };
+            };
+          };
+        }
       )
         .include('project')
-        .orderBy((d: any) => d.updatedAt.desc())
+        .orderBy((d) => d.updatedAt.desc())
         .limit(maxResults)
-        .all();
+        .all()) || [];
 
       for (const d of docs) {
         if (
@@ -158,9 +211,9 @@ export class SearchService {
             title: d.name,
             excerpt: d.name.toLowerCase().includes(queryLower)
               ? d.name
-              : this.excerpt(d.rawContent as string | null, query),
+              : this.excerpt(d.rawContent, query),
             projectId: d.projectId,
-            updatedAt: toIsoDateString(d.updatedAt as string | Date),
+            updatedAt: toIsoDateString(d.updatedAt),
           });
         }
       }
@@ -168,15 +221,26 @@ export class SearchService {
 
     // Tickets
     if (!type || type === 'ticket') {
-      const tickets: any[] = await (
+      const tickets = (await (
         this.prisma8.orm.public.KanbanTicket.where((t) =>
-          t.title.ilike(`%${query}%`),
-        ) as any
+          and(
+            t.title.ilike(`%${query}%`),
+            t.project.some((p) => p.organizationId.in(targetOrgIds)),
+          ),
+        ) as unknown as {
+          include: (rel: 'project') => {
+            orderBy: (
+              fn: (t: { updatedAt: { desc: () => unknown } }) => unknown,
+            ) => {
+              limit: (n: number) => { all: () => Promise<TicketSearchRow[]> };
+            };
+          };
+        }
       )
         .include('project')
-        .orderBy((t: any) => t.updatedAt.desc())
+        .orderBy((t) => t.updatedAt.desc())
         .limit(maxResults)
-        .all();
+        .all()) || [];
 
       for (const t of tickets) {
         if (
@@ -191,7 +255,7 @@ export class SearchService {
             projectId: t.projectId,
             status: t.status,
             priority: t.priority,
-            updatedAt: toIsoDateString(t.updatedAt as string | Date),
+            updatedAt: toIsoDateString(t.updatedAt),
           });
         }
       }
@@ -199,14 +263,23 @@ export class SearchService {
 
     // Fokeras
     if (!type || type === 'fokera') {
-      const fokeras: any[] = await (
+      const fokeras = (await (
         this.prisma8.orm.public.Fokera.where((f) =>
-          f.name.ilike(`%${query}%`),
-        ) as any
+          and(
+            f.name.ilike(`%${query}%`),
+            f.thoughtsBoard.some((tb) =>
+              tb.project.some((p) => p.organizationId.in(targetOrgIds)),
+            ),
+          ),
+        ) as unknown as {
+          include: (rel: 'thoughtsBoard') => {
+            limit: (n: number) => { all: () => Promise<FokeraSearchRow[]> };
+          };
+        }
       )
         .include('thoughtsBoard')
         .limit(maxResults)
-        .all();
+        .all()) || [];
 
       for (const f of fokeras) {
         results.push({
@@ -214,8 +287,8 @@ export class SearchService {
           type: 'fokera',
           title: f.name ?? '(untitled fokera)',
           excerpt: f.name ?? '',
-          projectId: (f as any).thoughtsBoard?.projectId ?? undefined,
-          updatedAt: toIsoDateString(f.updatedAt as string | Date),
+          projectId: f.thoughtsBoard?.projectId ?? undefined,
+          updatedAt: toIsoDateString(f.updatedAt),
         });
       }
     }

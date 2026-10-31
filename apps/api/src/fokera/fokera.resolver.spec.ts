@@ -9,6 +9,7 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import type { Fokera } from './entities/fokera.entity.js';
 
 jest.mock('../documents/document-events.resolver.js', () => ({
   pubSub: {
@@ -130,4 +131,54 @@ describe('FokeraResolver', () => {
       expect(service.deleteFokera).toHaveBeenCalledWith('f1', 'b1', [], 'u1');
     });
   });
+
+  describe('field resolvers with DataLoader', () => {
+    it('should batch resolve thoughtsBoard for multiple fokeras', async () => {
+      const mockBoards = [{ id: 'b1', name: 'Board 1', _type: 'PERSONAL' }];
+      mockPrisma8.orm.public.ThoughtsBoard.all.mockResolvedValue(mockBoards);
+
+      const fokera1 = {
+        id: 'f1',
+        thoughtsBoardId: 'b1',
+      } as unknown as Fokera;
+      const fokera2 = {
+        id: 'f2',
+        thoughtsBoardId: 'b1',
+      } as unknown as Fokera;
+
+      const [res1, res2] = await Promise.all([
+        resolver.thoughtsBoard(fokera1),
+        resolver.thoughtsBoard(fokera2),
+      ]);
+
+      expect(res1).toEqual({ id: 'b1', name: 'Board 1', _type: 'PERSONAL', type: 'PERSONAL' });
+      expect(res2).toEqual({ id: 'b1', name: 'Board 1', _type: 'PERSONAL', type: 'PERSONAL' });
+      expect(mockPrisma8.orm.public.ThoughtsBoard.where).toHaveBeenCalledTimes(1);
+    });
+
+    it('should resolve thoughtBubble using DataLoader and return null if no thoughtBubbleId', async () => {
+      const mockBubbles = [{ id: 'tb1', label: 'Bubble 1' }];
+      mockPrisma8.orm.public.ThoughtBubble.all.mockResolvedValue(mockBubbles);
+
+      const fokera1 = {
+        id: 'f1',
+        thoughtsBoardId: 'b1',
+        thoughtBubbleId: 'tb1',
+      } as unknown as Fokera;
+      const fokera2 = {
+        id: 'f2',
+        thoughtsBoardId: 'b1',
+        thoughtBubbleId: null,
+      } as unknown as Fokera;
+
+      const [res1, res2] = await Promise.all([
+        resolver.thoughtBubble(fokera1),
+        resolver.thoughtBubble(fokera2),
+      ]);
+
+      expect(res1).toEqual(mockBubbles[0]);
+      expect(res2).toBeNull();
+    });
+  });
 });
+

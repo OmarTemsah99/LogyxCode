@@ -153,6 +153,7 @@ export const KanbanColumn = memo(
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label="Save column name"
                 className="h-7 w-7 text-green-500 hover:text-green-600 shrink-0"
                 onClick={handleSaveRename}
               >
@@ -161,6 +162,7 @@ export const KanbanColumn = memo(
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label="Cancel rename"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
                 onClick={handleCancelRename}
               >
@@ -172,6 +174,7 @@ export const KanbanColumn = memo(
                 <button
                   key={colHex}
                   type="button"
+                  aria-label={`Select color ${colHex}`}
                   className={cn(
                     'size-4 rounded-full border border-black/10 dark:border-white/10 transition-all hover:scale-110 cursor-pointer',
                     selectedColor === colHex &&
@@ -257,6 +260,7 @@ export const KanbanColumn = memo(
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <button
               type="button"
+              aria-label="Drag column"
               className="cursor-grab active:cursor-grabbing p-1 text-muted-foreground/30 hover:text-muted-foreground hover:bg-muted/50 rounded shrink-0 transition-colors"
               {...attributes}
               {...listeners}

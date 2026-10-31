@@ -53,7 +53,8 @@ const SHORTCUTS = [
 ];
 
 export function ShortcutsDialog() {
-  const { isShortcutsOpen, setIsShortcutsOpen } = useUIStore();
+  const isShortcutsOpen = useUIStore((s) => s.isShortcutsOpen);
+  const setIsShortcutsOpen = useUIStore((s) => s.setIsShortcutsOpen);
 
   return (
     <Dialog open={isShortcutsOpen} onOpenChange={setIsShortcutsOpen}>

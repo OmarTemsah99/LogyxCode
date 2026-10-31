@@ -7,6 +7,7 @@ import {
   Float,
   ResolveField,
   Parent,
+  Context,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -18,6 +19,10 @@ import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.
 import { Fokera } from '../fokera/entities/fokera.entity.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
+import {
+  getEntityDataLoaders,
+  type GraphQLRequestContext,
+} from '../common/dataloaders/entity-dataloaders.js';
 
 @Resolver(() => ThoughtBubble)
 export class ThoughtBubbleResolver {
@@ -199,13 +204,12 @@ export class ThoughtBubbleResolver {
   }
 
   @ResolveField(() => ThoughtsBoard)
-  async thoughtsBoard(@Parent() bubble: ThoughtBubble) {
-    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
-      id: bubble.thoughtsBoardId,
-    });
-    return board
-      ? { ...board, type: (board as any).type ?? (board as any)._type }
-      : null;
+  async thoughtsBoard(
+    @Parent() bubble: ThoughtBubble,
+    @Context() context?: GraphQLRequestContext,
+  ) {
+    const loaders = getEntityDataLoaders(this.prisma8, context);
+    return loaders.boardByIdLoader.load(bubble.thoughtsBoardId);
   }
 
   @ResolveField(() => [Fokera])

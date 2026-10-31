@@ -8,6 +8,7 @@ import {
   Float,
   ResolveField,
   Parent,
+  Context,
 } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
@@ -22,6 +23,10 @@ import { Prisma8Service } from '../prisma8.service.js';
 import { and } from '@prisma/orm-postgres/orm-client';
 import { GraphQLJSON } from 'graphql-type-json';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import {
+  getEntityDataLoaders,
+  type GraphQLRequestContext,
+} from '../common/dataloaders/entity-dataloaders.js';
 
 @Resolver(() => Fokera)
 export class FokeraResolver {
@@ -313,20 +318,21 @@ export class FokeraResolver {
   }
 
   @ResolveField(() => ThoughtsBoard)
-  async thoughtsBoard(@Parent() fokera: Fokera) {
-    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
-      id: fokera.thoughtsBoardId,
-    });
-    return board
-      ? { ...board, type: (board as any).type ?? (board as any)._type }
-      : null;
+  async thoughtsBoard(
+    @Parent() fokera: Fokera,
+    @Context() context?: GraphQLRequestContext,
+  ) {
+    const loaders = getEntityDataLoaders(this.prisma8, context);
+    return loaders.boardByIdLoader.load(fokera.thoughtsBoardId);
   }
 
   @ResolveField(() => ThoughtBubble, { nullable: true })
-  async thoughtBubble(@Parent() fokera: Fokera) {
+  async thoughtBubble(
+    @Parent() fokera: Fokera,
+    @Context() context?: GraphQLRequestContext,
+  ) {
     if (!fokera.thoughtBubbleId) return null;
-    return this.prisma8.orm.public.ThoughtBubble.first({
-      id: fokera.thoughtBubbleId,
-    });
+    const loaders = getEntityDataLoaders(this.prisma8, context);
+    return loaders.bubbleByIdLoader.load(fokera.thoughtBubbleId);
   }
 }

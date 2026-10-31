@@ -36,8 +36,9 @@ export function WorkspaceSwitcher() {
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
-  const { workspaceContexts, projectContexts, setActiveWorkspace } =
-    useNavigationStore();
+  const setActiveWorkspace = useNavigationStore((s) => s.setActiveWorkspace);
+  const workspaceContexts = useNavigationStore((s) => s.workspaceContexts);
+  const projectContexts = useNavigationStore((s) => s.projectContexts);
 
   if (loading) {
     return (

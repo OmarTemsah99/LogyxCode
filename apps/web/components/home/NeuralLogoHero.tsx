@@ -37,17 +37,35 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from '@/components/ui/hover-card';
+import dynamic from 'next/dynamic';
 import { Separator } from '@/components/ui/separator';
 import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import MacWindow from '@/components/MacWindow';
 import TiltedCard from '@/components/ui/TiltedCard';
-import BentoGrid from '@/components/home/BentoGrid';
-import PricingSection from '@/components/home/PricingSection';
-import TerminalSnippet from '@/components/home/TerminalSnippet';
-import FeaturesSection from '@/components/home/FeaturesSection';
-import SocialProofSection from '@/components/home/SocialProofSection';
-import CTASection from '@/components/home/CTASection';
 import { cn } from '@/lib/utils';
+
+const BentoGrid = dynamic(() => import('@/components/home/BentoGrid'), {
+  ssr: false,
+});
+const PricingSection = dynamic(
+  () => import('@/components/home/PricingSection'),
+  { ssr: false },
+);
+const TerminalSnippet = dynamic(
+  () => import('@/components/home/TerminalSnippet'),
+  { ssr: false },
+);
+const FeaturesSection = dynamic(
+  () => import('@/components/home/FeaturesSection'),
+  { ssr: false },
+);
+const SocialProofSection = dynamic(
+  () => import('@/components/home/SocialProofSection'),
+  { ssr: false },
+);
+const CTASection = dynamic(() => import('@/components/home/CTASection'), {
+  ssr: false,
+});
 
 export const SUPABASE_MEDIA_BASE =
   'https://tvyjiddpzcgikydgdmra.supabase.co/storage/v1/object/public/marketing-media/v3';

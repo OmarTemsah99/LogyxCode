@@ -1,9 +1,26 @@
+import type { Metadata } from 'next';
 import React from 'react';
 
-export const metadata = {
-  title: 'Terms of Service | LogyxCode',
+export const metadata: Metadata = {
+  title: 'Terms of Service',
+  description:
+    'Review the Terms of Service governing the use of LogyxCode workspaces, MCP integrations, AI-assisted development tools, and collaborative canvas features.',
   alternates: {
     canonical: '/terms',
+  },
+  openGraph: {
+    title: 'Terms of Service | LogyxCode',
+    description:
+      'Review the Terms of Service governing the use of LogyxCode workspaces, MCP integrations, AI-assisted development tools, and collaborative canvas features.',
+    url: 'https://logyxcode.dev/terms',
+    siteName: 'LogyxCode',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Terms of Service | LogyxCode',
+    description:
+      'Review the Terms of Service governing the use of LogyxCode workspaces, MCP integrations, AI-assisted development tools, and collaborative canvas features.',
   },
 };
 

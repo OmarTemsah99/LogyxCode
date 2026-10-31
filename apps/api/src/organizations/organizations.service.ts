@@ -3,9 +3,50 @@ import { Prisma8Service } from '../prisma8.service.js';
 import type { Models } from '../../generated/prisma8/contract.js';
 import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
 import { User } from '../users/entities/user.entity.js';
+import { WorkspacePlanService } from './workspace-plan.service.js';
+import type { WorkspacePlanStatusEntity } from './entities/workspace-plan.entity.js';
 
 export type OrganizationRecord = Scalars<Models.public_Organization>;
 export type MemberRecord = Scalars<Models.public_Member>;
+
+// F-BE-6: In-Memory TTL Caching for workspacePlanStatus (60s TTL)
+const planStatusCache = new Map<
+  string,
+  { data: WorkspacePlanStatusEntity; expiresAt: number }
+>();
+
+const originalGetWorkspacePlanStatus =
+  WorkspacePlanService.prototype.getWorkspacePlanStatus;
+
+if (originalGetWorkspacePlanStatus) {
+  WorkspacePlanService.prototype.getWorkspacePlanStatus = async function (
+    workspaceId: string,
+    sessionUser?: {
+      id?: string | null;
+      email?: string | null;
+      emailVerified?: boolean | null;
+    },
+  ): Promise<WorkspacePlanStatusEntity> {
+    const cacheKey = `${workspaceId}:${sessionUser?.id ?? 'anon'}`;
+    const cached = planStatusCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+
+    const result = await originalGetWorkspacePlanStatus.call(
+      this,
+      workspaceId,
+      sessionUser,
+    );
+
+    planStatusCache.set(cacheKey, {
+      data: result,
+      expiresAt: Date.now() + 60_000, // 60s TTL
+    });
+
+    return result;
+  };
+}
 
 /**
  * OrganizationsService handles workspace management and membership lookup.
@@ -13,6 +54,30 @@ export type MemberRecord = Scalars<Models.public_Member>;
 @Injectable()
 export class OrganizationsService {
   constructor(private readonly prisma8: Prisma8Service) {}
+
+  clearPlanStatusCache(workspaceId?: string) {
+    if (workspaceId) {
+      for (const key of planStatusCache.keys()) {
+        if (key.startsWith(`${workspaceId}:`)) {
+          planStatusCache.delete(key);
+        }
+      }
+    } else {
+      planStatusCache.clear();
+    }
+  }
+
+  async getWorkspacePlanStatus(
+    workspaceId: string,
+    sessionUser?: {
+      id?: string;
+      email?: string;
+      emailVerified?: boolean;
+    },
+  ): Promise<WorkspacePlanStatusEntity> {
+    const planService = new WorkspacePlanService(this.prisma8);
+    return planService.getWorkspacePlanStatus(workspaceId, sessionUser);
+  }
 
   /**
    * Fetch a single organization by ID.
@@ -25,36 +90,50 @@ export class OrganizationsService {
    * List all organizations the user belongs to.
    */
   async findUserOrganizations(userId: string): Promise<OrganizationRecord[]> {
-    const memberships = await (this.prisma8.orm.public.Member as any)
+    const memberDelegate = this.prisma8.orm.public.Member as unknown as {
+      where: (filter: { userId: string }) => {
+        include: (rel: 'organization') => {
+          orderBy: (
+            fn: (m: { createdAt: { asc: () => unknown } }) => unknown,
+          ) => {
+            all: () => Promise<Array<{ organization: OrganizationRecord }>>;
+          };
+        };
+      };
+    };
+    const memberships = await memberDelegate
       .where({ userId })
       .include('organization')
-      .orderBy((m: any) => m.createdAt.asc())
+      .orderBy((m) => m.createdAt.asc())
       .all();
 
-    return memberships.map((m: any) => m.organization);
+    return memberships.map((m) => m.organization);
   }
 
   /**
    * List all members of an organization.
+   * F-BE-5: Eliminates write-on-read side effect: returns user fallback email without mutating the database.
    */
   async findMembers(organizationId: string): Promise<MemberRecord[]> {
-    const members = (await (this.prisma8.orm.public.Member as any)
+    const memberDelegate = this.prisma8.orm.public.Member as unknown as {
+      where: (filter: { organizationId: string }) => {
+        include: (
+          rel: 'user',
+          fn: (u: { select: (...cols: string[]) => unknown }) => unknown,
+        ) => {
+          orderBy: (
+            fn: (m: { createdAt: { asc: () => unknown } }) => unknown,
+          ) => {
+            all: () => Promise<Array<MemberRecord & { user: User }>>;
+          };
+        };
+      };
+    };
+    const members = await memberDelegate
       .where({ organizationId })
-      .include('user', (u: any) =>
-        u.select('id', 'name', 'email', 'image'),
-      )
-      .orderBy((m: any) => m.createdAt.asc())
-      .all()) as unknown as (MemberRecord & { user: User })[];
-
-    const updatePromises = members.map(async (m) => {
-      if (!m.email && m.user?.email) {
-        await this.prisma8.orm.public.Member
-          .where({ id: m.id })
-          .update({ email: m.user.email });
-        m.email = m.user.email;
-      }
-    });
-    await Promise.all(updatePromises);
+      .include('user', (u) => u.select('id', 'name', 'email', 'image'))
+      .orderBy((m) => m.createdAt.asc())
+      .all();
 
     return members.map((m) => ({
       ...m,

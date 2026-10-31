@@ -1,28 +1,41 @@
 import type { MetadataRoute } from 'next';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://logyxcode.dev';
+  const baseUrl =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    'https://logyxcode.dev';
 
-  const routes = [
-    '',
-    '/login',
-    '/signup',
-    '/docs',
-    '/features',
-    '/cookies',
-    '/privacy',
-    '/terms',
+  const lastModified = new Date('2026-10-30T00:00:00Z');
+
+  const routes: Array<{
+    route: string;
+    priority: number;
+    changeFrequency:
+      | 'always'
+      | 'hourly'
+      | 'daily'
+      | 'weekly'
+      | 'monthly'
+      | 'yearly'
+      | 'never';
+  }> = [
+    { route: '', priority: 1.0, changeFrequency: 'daily' },
+    { route: '/features', priority: 0.8, changeFrequency: 'weekly' },
+    { route: '/docs', priority: 0.8, changeFrequency: 'weekly' },
+    { route: '/docs/mcp', priority: 0.8, changeFrequency: 'weekly' },
+    { route: '/canvas-playground', priority: 0.8, changeFrequency: 'weekly' },
+    { route: '/login', priority: 0.5, changeFrequency: 'monthly' },
+    { route: '/signup', priority: 0.5, changeFrequency: 'monthly' },
+    { route: '/cookies', priority: 0.5, changeFrequency: 'monthly' },
+    { route: '/privacy', priority: 0.5, changeFrequency: 'monthly' },
+    { route: '/terms', priority: 0.5, changeFrequency: 'monthly' },
   ];
 
-  return routes.map((route) => ({
+  return routes.map(({ route, priority, changeFrequency }) => ({
     url: `${baseUrl}${route}`,
-    lastModified: new Date(),
-    changeFrequency: route === '' ? 'daily' : 'monthly',
-    priority:
-      route === ''
-        ? 1.0
-        : route === '/docs' || route === '/features'
-          ? 0.9
-          : 0.5,
+    lastModified,
+    changeFrequency,
+    priority,
   }));
 }
