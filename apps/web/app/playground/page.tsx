@@ -45,67 +45,73 @@ const ALL_MOODS: readonly {
     mood: 'idle',
     label: 'Idle',
     ascii: '>_ {/}',
-    desc: 'Tracks cursor, blinks & subtle synapse pulse',
+    desc: '3D cursor parallax tilt + living micro-orbit',
   },
   {
     mood: 'loading',
     label: 'Loading',
     ascii: '◌ ◌',
-    desc: 'Eye spinners + sequential 0→28 node fill',
+    desc: 'Detached spheres snap in clockwise + solidify links',
   },
   {
     mood: 'thinking',
     label: 'Thinking',
     ascii: '~ ?',
-    desc: 'Thought wave + L⇄R hemisphere ping-pong',
+    desc: '3D L⇄R hemisphere gyroscope + callosum pulses',
+  },
+  {
+    mood: 'disconnected',
+    label: 'Disconnected',
+    ascii: '! ×',
+    desc: 'Spheres drift apart in zero-G & neural links snap',
   },
   {
     mood: 'happy',
     label: 'Happy',
     ascii: '^ ^',
-    desc: 'Hopping carets + concentric cortex ripple',
+    desc: 'Elastic radial supernova wave + hopping carets',
   },
   {
     mood: 'password-hidden',
     label: 'Password Cover',
     ascii: '= =',
-    desc: 'Clamped bars + X-lattice privacy web',
+    desc: 'Inner spheres contract inward as iris shutter',
   },
   {
     mood: 'password-peek',
     label: 'Password Peek',
     ascii: '- o',
-    desc: 'Left socket shielded + right eye scanning',
+    desc: 'Left iris clamped shut, right ring opens to scan',
   },
   {
     mood: 'dizzy',
     label: 'Dizzy',
     ascii: '~ ~',
-    desc: '3+ pokes • Tildes + orbiting ring vortex',
+    desc: '3+ pokes • 3D Figure-8 see-saw + orbiting halo',
   },
   {
     mood: 'overclock',
     label: 'Overclock',
     ascii: '+ +',
-    desc: '5+ pokes • Spinning + & all 28 nodes firing',
+    desc: '5+ pokes • Split-core plasma channel + shockwaves',
   },
   {
     mood: 'sleeping',
     label: 'Sleeping',
     ascii: '- -',
-    desc: 'Drifting dashes + floating zZ tokens',
+    desc: 'Slack tethers + slow zero-gravity nebula drift',
   },
   {
     mood: 'guarded',
     label: 'Guarded',
     ascii: '> <',
-    desc: 'Pinching brackets + outer cortex shield',
+    desc: 'Outer nodes snap into 360° octagonal Aegis shield',
   },
   {
     mood: 'error',
     label: 'Error',
     ascii: '× ×',
-    desc: 'Flashing × × + alternating fault nodes',
+    desc: 'Magnetic fault repulsion + jagged link fracture',
   },
 ];
 
@@ -177,7 +183,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
               INTERACTIVE SANDBOX
             </Badge>
             <span className="font-mono text-xs text-muted-foreground">
-              Logy v1.0 • 12 Personas • 11 Moods
+              Logy v2.0 • 12 Personas • 12 Live Kinematic Moods
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">
@@ -185,9 +191,9 @@ export default function MascotPlaygroundPage(): React.ReactElement {
             &amp; Avatar Lab
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground max-w-2xl">
-            Test every mascot mood, cursor-tracking physics, rapid-poke easter
-            eggs, auth password peek/cover reactions, and deterministic mascot
-            profile pictures in one place.
+            Every sphere and synaptic link is a live kinematic node—test 3D
+            cursor parallax, rotating orbital spheres, zero-G sphere separation
+            on disconnect, iris shutters, and custom WebP avatars.
           </p>
         </div>
 
@@ -208,13 +214,34 @@ export default function MascotPlaygroundPage(): React.ReactElement {
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg">
               <span>1. Interactive Mascot Stage &amp; Physics</span>
-              <Badge variant="outline" className="font-mono text-xs shrink-0">
-                Mood: {stageMood}
-              </Badge>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStageMood((prev) =>
+                      prev === 'disconnected' ? 'idle' : 'disconnected',
+                    )
+                  }
+                  className={cn(
+                    'rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer',
+                    stageMood === 'disconnected'
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
+                      : 'border-orange-500/40 bg-orange-500/15 text-orange-400 hover:bg-orange-500/25',
+                  )}
+                  data-testid="toggle-disconnect-btn"
+                >
+                  {stageMood === 'disconnected'
+                    ? '⚡ Reconnect Spheres'
+                    : '🔌 Simulate Disconnect'}
+                </button>
+                <Badge variant="outline" className="font-mono text-xs shrink-0">
+                  Mood: {stageMood}
+                </Badge>
+              </div>
             </CardTitle>
             <CardDescription>
-              Move your cursor around the stage or click Logy rapidly (1x, 3x,
-              5x) to trigger poke escalation gags.
+              Move your cursor for 3D parallax, click Logy for radial shockwaves
+              (1x, 3x, 5x), or trigger Disconnect to watch the spheres separate.
             </CardDescription>
           </CardHeader>
           <CardContent className="@container flex-1 flex flex-col justify-between gap-6">
@@ -704,15 +731,17 @@ export default function MascotPlaygroundPage(): React.ReactElement {
           <Card className="border-border/60 bg-card/50 h-full">
             <CardContent className="flex flex-col items-center justify-between text-center p-6 h-full gap-4">
               <div className="flex flex-col items-center gap-3">
-                <LogyMascot mood="error" size={76} />
-                <h3 className="font-semibold text-sm">Connection Error</h3>
+                <LogyMascot mood="disconnected" size={76} />
+                <h3 className="font-semibold text-sm">
+                  Offline / Disconnected
+                </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Reacts to offline or failed GraphQL queries with flashing
-                  diagnostic crosses and fault nodes.
+                  Hemispheres split apart, neural links rupture into sparks, and
+                  spheres float in zero-gravity until reconnected.
                 </p>
               </div>
               <Badge variant="secondary" className="font-mono text-[10px]">
-                Mood: error (× ×)
+                Mood: disconnected (! ×)
               </Badge>
             </CardContent>
           </Card>

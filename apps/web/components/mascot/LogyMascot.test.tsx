@@ -64,4 +64,20 @@ describe('LogyMascot', () => {
     expect(mascot.getAttribute('data-mood')).toBe('overclock');
     expect(onPoke).toHaveBeenCalledTimes(5);
   });
+
+  it('separates spheres and ruptures neural edges in disconnected mood', () => {
+    render(<LogyMascot mood="disconnected" />);
+    const mascot = screen.getByTestId('logy-mascot');
+    expect(mascot.getAttribute('data-mood')).toBe('disconnected');
+    expect(screen.getByTestId('logy-neural-spheres')).toBeTruthy();
+    expect(screen.getByTestId('logy-neural-edges')).toBeTruthy();
+  });
+
+  it('forms an outer node shield barrier in guarded mood and orbiting halo in dizzy mood', () => {
+    const { rerender } = render(<LogyMascot mood="guarded" />);
+    expect(screen.getByTestId('logy-shield-barrier')).toBeTruthy();
+
+    rerender(<LogyMascot mood="dizzy" />);
+    expect(screen.getByTestId('logy-dizzy-halo')).toBeTruthy();
+  });
 });
