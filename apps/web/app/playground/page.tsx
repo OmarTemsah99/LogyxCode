@@ -33,61 +33,78 @@ import {
   getRandomMascotAvatar,
   resolveUserAvatar,
 } from '@/lib/mascot-avatars';
+import { cn } from '@/lib/utils';
 
-const ALL_MOODS: readonly { mood: LogyMood; label: string; desc: string }[] = [
+const ALL_MOODS: readonly {
+  mood: LogyMood;
+  label: string;
+  ascii: string;
+  desc: string;
+}[] = [
   {
     mood: 'idle',
-    label: 'Idle (>_ {/} / | |)',
+    label: 'Idle',
+    ascii: '>_ {/}',
     desc: 'Tracks cursor, blinks & subtle synapse pulse',
   },
   {
     mood: 'loading',
-    label: 'Loading (◌ ◌)',
+    label: 'Loading',
+    ascii: '◌ ◌',
     desc: 'Eye spinners + sequential 0→28 node fill',
   },
   {
     mood: 'thinking',
-    label: 'Thinking (~ ?)',
+    label: 'Thinking',
+    ascii: '~ ?',
     desc: 'Thought wave + L⇄R hemisphere ping-pong',
   },
   {
     mood: 'happy',
-    label: 'Happy (^ ^)',
+    label: 'Happy',
+    ascii: '^ ^',
     desc: 'Hopping carets + concentric cortex ripple',
   },
   {
     mood: 'password-hidden',
-    label: 'Password Cover (= =)',
+    label: 'Password Cover',
+    ascii: '= =',
     desc: 'Clamped bars + X-lattice privacy web',
   },
   {
     mood: 'password-peek',
-    label: 'Password Peek (- o)',
+    label: 'Password Peek',
+    ascii: '- o',
     desc: 'Left socket shielded + right eye scanning',
   },
   {
     mood: 'dizzy',
-    label: 'Dizzy (~ ~)',
+    label: 'Dizzy',
+    ascii: '~ ~',
     desc: '3+ pokes • Tildes + orbiting ring vortex',
   },
   {
     mood: 'overclock',
-    label: 'Overclock (+ +)',
+    label: 'Overclock',
+    ascii: '+ +',
     desc: '5+ pokes • Spinning + & all 28 nodes firing',
   },
   {
     mood: 'sleeping',
-    label: 'Sleeping (- -)',
+    label: 'Sleeping',
+    ascii: '- -',
     desc: 'Drifting dashes + floating zZ tokens',
   },
   {
     mood: 'guarded',
-    label: 'Guarded (> <)',
+    label: 'Guarded',
+    ascii: '> <',
     desc: 'Pinching brackets + outer cortex shield',
   },
   {
     mood: 'error',
-    label: 'Error (× ×)',
+    label: 'Error',
+    ascii: '× ×',
     desc: 'Flashing × × + alternating fault nodes',
   },
 ];
@@ -151,19 +168,19 @@ export default function MascotPlaygroundPage(): React.ReactElement {
   const activePreset = findMascotPresetByUri(activeAvatarUri) ?? seededPreset;
 
   return (
-    <div className="space-y-10 pb-16">
+    <div className="space-y-8 sm:space-y-10 pb-16">
       {/* Hero Banner */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-border/60 pb-6">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
+        <div className="space-y-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge className="bg-primary/15 text-primary border-primary/30 font-mono text-xs">
               INTERACTIVE SANDBOX
             </Badge>
             <span className="font-mono text-xs text-muted-foreground">
-              Logy v1.0 • 12 Personas • 10 Moods
+              Logy v1.0 • 12 Personas • 11 Moods
             </span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">
             Meet <span className="text-primary">Logy</span> — Neural Brain-Bot
             &amp; Avatar Lab
           </h1>
@@ -176,7 +193,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
 
         <Button
           onClick={() => setPickerOpen(true)}
-          className="gap-2 shrink-0"
+          className="gap-2 w-full sm:w-auto shrink-0"
           data-testid="open-avatar-picker-lab-btn"
         >
           <Sparkles className="h-4 w-4" />
@@ -185,13 +202,13 @@ export default function MascotPlaygroundPage(): React.ReactElement {
       </div>
 
       {/* Row 1: Mascot Stage + Live Auth Simulator */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Module 1: Interactive Stage & Mood Controller */}
-        <Card className="lg:col-span-7 border-primary/20 bg-card/60 backdrop-blur-md">
+        <Card className="lg:col-span-7 border-primary/20 bg-card/60 backdrop-blur-md flex flex-col">
           <CardHeader>
-            <CardTitle className="flex items-center justify-between">
+            <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg">
               <span>1. Interactive Mascot Stage &amp; Physics</span>
-              <Badge variant="outline" className="font-mono text-xs">
+              <Badge variant="outline" className="font-mono text-xs shrink-0">
                 Mood: {stageMood}
               </Badge>
             </CardTitle>
@@ -200,9 +217,9 @@ export default function MascotPlaygroundPage(): React.ReactElement {
               5x) to trigger poke escalation gags.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="@container flex-1 flex flex-col justify-between gap-6">
             {/* Stage Canvas */}
-            <div className="relative flex flex-col items-center justify-center min-h-[260px] rounded-2xl border border-primary/15 bg-zinc-950/60 p-8 overflow-hidden">
+            <div className="relative flex flex-col items-center justify-center min-h-[260px] sm:min-h-[290px] rounded-2xl border border-primary/15 bg-zinc-950/60 px-4 pt-12 pb-6 sm:px-8 overflow-hidden">
               <LogyMascot
                 mood={stageMood}
                 size={stageSize}
@@ -213,73 +230,109 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                   setPokeLog(`Poke #${count} (${moodAfterPoke}): "${quip}"`);
                 }}
               />
-              <p className="mt-4 font-mono text-xs text-muted-foreground text-center">
+              <p className="mt-5 max-w-lg font-mono text-xs text-muted-foreground text-center leading-relaxed break-words">
                 {pokeLog}
               </p>
             </div>
 
             {/* Mood Selector Grid */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                   Select Mood Preset
                 </Label>
                 <button
                   type="button"
                   onClick={() => setClassicCodeEyes((prev) => !prev)}
-                  className="font-mono text-[11px] text-primary underline cursor-pointer"
+                  className="rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors cursor-pointer"
                   data-testid="toggle-classic-code-eyes"
                 >
                   Idle Eyes:{' '}
                   {classicCodeEyes ? '>_ {/} Native Code' : '|  | Minimal Pipe'}
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {ALL_MOODS.map((item) => (
-                  <Button
-                    key={item.mood}
-                    type="button"
-                    size="sm"
-                    variant={stageMood === item.mood ? 'solid' : 'outline'}
-                    onClick={() => setStageMood(item.mood)}
-                    className="h-auto py-2 px-2.5 flex flex-col items-start text-left gap-0.5"
-                    data-testid={`stage-mood-${item.mood}`}
-                  >
-                    <span className="font-mono text-[11px] font-bold leading-tight">
-                      {item.label}
-                    </span>
-                    <span className="text-[10px] opacity-75 font-normal line-clamp-1">
-                      {item.desc}
-                    </span>
-                  </Button>
-                ))}
+              <div className="grid grid-cols-1 @[350px]:grid-cols-2 @[520px]:grid-cols-3 gap-2.5">
+                {ALL_MOODS.map((item) => {
+                  const isSelected = stageMood === item.mood;
+                  const asciiDisplay =
+                    item.mood === 'idle'
+                      ? classicCodeEyes
+                        ? '>_ {/}'
+                        : '|  |'
+                      : item.ascii;
+
+                  return (
+                    <button
+                      key={item.mood}
+                      type="button"
+                      onClick={() => setStageMood(item.mood)}
+                      data-testid={`stage-mood-${item.mood}`}
+                      className={cn(
+                        'group relative flex flex-col justify-between gap-1.5 rounded-xl border p-2.5 sm:p-3 text-left transition-all cursor-pointer min-w-0 overflow-hidden outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px]',
+                        isSelected
+                          ? 'border-primary bg-primary text-primary-foreground shadow-md shadow-primary/25 ring-2 ring-primary/35'
+                          : 'border-border/70 bg-background/45 hover:border-primary/40 hover:bg-accent/40 text-foreground',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 w-full min-w-0">
+                        <span className="font-mono text-xs font-bold truncate">
+                          {item.label}
+                        </span>
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tracking-tight',
+                            isSelected
+                              ? 'bg-black/25 text-primary-foreground'
+                              : 'bg-muted/80 text-primary border border-border/60',
+                          )}
+                        >
+                          {asciiDisplay}
+                        </span>
+                      </div>
+                      <p
+                        className={cn(
+                          'text-[11px] leading-snug whitespace-normal break-words line-clamp-2',
+                          isSelected
+                            ? 'text-primary-foreground/90'
+                            : 'text-muted-foreground',
+                        )}
+                      >
+                        {item.desc}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {/* Controls: Size + Speech Override + Cursor Tracking */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border/50">
+            <div className="grid grid-cols-1 @[460px]:grid-cols-2 gap-4 pt-4 border-t border-border/50 items-end">
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <Label>Mascot Size ({stageSize}px)</Label>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <Label className="font-semibold">
+                    Mascot Size ({stageSize}px)
+                  </Label>
                   <button
                     type="button"
                     onClick={() => setTrackCursor((prev) => !prev)}
-                    className="font-mono text-[11px] text-primary underline cursor-pointer"
+                    className="rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors cursor-pointer"
                   >
                     Cursor Track: {trackCursor ? 'ON' : 'OFF'}
                   </button>
                 </div>
-                <Slider
-                  value={[stageSize]}
-                  min={56}
-                  max={200}
-                  step={4}
-                  onValueChange={(vals) => setStageSize(vals[0] ?? 148)}
-                />
+                <div className="flex h-9 items-center">
+                  <Slider
+                    value={[stageSize]}
+                    min={56}
+                    max={200}
+                    step={4}
+                    onValueChange={(vals) => setStageSize(vals[0] ?? 148)}
+                  />
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="custom-bubble" className="text-xs">
+              <div className="space-y-2">
+                <Label htmlFor="custom-bubble" className="text-xs font-semibold">
                   Custom Speech Bubble Override
                 </Label>
                 <Input
@@ -287,7 +340,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                   placeholder="Type custom speech bubble text..."
                   value={customBubble}
                   onChange={(e) => setCustomBubble(e.target.value)}
-                  className="h-8 text-xs"
+                  className="h-9 text-xs"
                 />
               </div>
             </div>
@@ -295,25 +348,31 @@ export default function MascotPlaygroundPage(): React.ReactElement {
         </Card>
 
         {/* Module 2: Live Auth Reaction Simulator */}
-        <Card className="lg:col-span-5 border-primary/20 bg-card/60 backdrop-blur-md">
+        <Card className="lg:col-span-5 border-primary/20 bg-card/60 backdrop-blur-md flex flex-col">
           <CardHeader>
-            <CardTitle>2. Auth Form Reaction Simulator</CardTitle>
+            <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg">
+              <span>2. Auth Form Reaction Simulator</span>
+              <Badge variant="outline" className="font-mono text-xs shrink-0">
+                Mood: {authMood}
+              </Badge>
+            </CardTitle>
             <CardDescription>
-              Type an email to see eye-tracking, focus Password to see privacy
-              shield `[# #]`, and click the eye icon to test cheeky peek `[o #]`.
+              Type an email to see eye-tracking, focus Password to lock the
+              privacy shutter (`= =`), and toggle the eye icon to test cheeky
+              peek (`- o`).
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="flex flex-col items-center justify-center rounded-xl border border-border/60 bg-background/60 pt-10 pb-4">
+          <CardContent className="flex-1 flex flex-col justify-between gap-5">
+            <div className="flex-1 flex flex-col items-center justify-center min-h-[210px] rounded-2xl border border-border/60 bg-zinc-950/50 px-4 pt-12 pb-6">
               <LogyMascot
                 mood={authMood}
-                size={96}
+                size={112}
                 lookAtOffset={authLookOffset}
                 speechText={authSpeech}
               />
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <div className="space-y-1.5">
                 <Label htmlFor="sim-email" className="text-xs font-semibold">
                   Email (Focus &amp; type to steer Logy&apos;s eyes)
@@ -377,27 +436,29 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="h-9 text-xs font-mono"
                   onClick={() => {
                     setSimError(true);
                     setSimSuccess(false);
                   }}
                 >
-                  Simulate Error (x_x)
+                  Simulate Error (× ×)
                 </Button>
                 <Button
                   type="button"
                   size="sm"
+                  className="h-9 text-xs font-mono"
                   onClick={() => {
                     setSimSuccess(true);
                     setSimError(false);
                   }}
                 >
-                  Simulate Login (^_^)
+                  Simulate Login (^ ^)
                 </Button>
               </div>
             </div>
@@ -409,8 +470,8 @@ export default function MascotPlaygroundPage(): React.ReactElement {
       <Card className="border-primary/20 bg-card/60 backdrop-blur-md">
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <CardTitle>
+            <div className="space-y-1">
+              <CardTitle className="text-base sm:text-lg">
                 3. Custom Mascot Profile Pictures &amp; Auto-Assignment Lab
               </CardTitle>
               <CardDescription>
@@ -419,7 +480,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                 any persona from the picker.
               </CardDescription>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -445,14 +506,14 @@ export default function MascotPlaygroundPage(): React.ReactElement {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="@container space-y-6">
           {/* Deterministic Seed Tester + Live UI Context Previews */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 rounded-xl border border-border/60 bg-background/50 p-4">
-            <div className="lg:col-span-5 space-y-2">
+            <div className="lg:col-span-5 space-y-2 min-w-0">
               <Label htmlFor="seed-input" className="text-xs font-semibold">
                 Test Auto-Assigned Seed (User Email / ID / Name)
               </Label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap gap-2">
                 <Input
                   id="seed-input"
                   value={seedInput}
@@ -461,6 +522,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                     setManualAvatarUri(null);
                   }}
                   placeholder="Type any email or username..."
+                  className="min-w-0 flex-1"
                 />
                 {manualAvatarUri && (
                   <Button
@@ -468,12 +530,13 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                     variant="ghost"
                     size="sm"
                     onClick={() => setManualAvatarUri(null)}
+                    className="shrink-0"
                   >
                     Reset to Seed
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground break-words">
                 Active Persona:{' '}
                 <strong className="text-foreground">{activePreset.name}</strong>{' '}
                 ({activePreset.tagline})
@@ -481,10 +544,10 @@ export default function MascotPlaygroundPage(): React.ReactElement {
             </div>
 
             {/* Simulated UI Previews (Sidebar NavUser, Kanban Assignee, Comment) */}
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="lg:col-span-7 @container grid grid-cols-1 @[420px]:grid-cols-2 @[640px]:grid-cols-3 gap-3">
               {/* Preview A: Sidebar NavUser Pill */}
-              <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-card p-2.5">
-                <Avatar className="h-9 w-9 rounded-lg">
+              <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-card p-2.5 min-w-0 overflow-hidden">
+                <Avatar className="h-9 w-9 rounded-lg shrink-0">
                   <AvatarImage src={activeAvatarUri} alt={activePreset.name} />
                   <AvatarFallback>LY</AvatarFallback>
                 </Avatar>
@@ -499,32 +562,34 @@ export default function MascotPlaygroundPage(): React.ReactElement {
               </div>
 
               {/* Preview B: Kanban Ticket Card */}
-              <div className="flex items-center justify-between rounded-lg border border-border/60 bg-card p-2.5">
-                <div className="space-y-0.5">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-card p-2.5 min-w-0 overflow-hidden">
+                <div className="space-y-0.5 min-w-0">
                   <Badge
                     variant="secondary"
                     className="text-[9px] font-mono px-1.5 py-0"
                   >
                     HIGH
                   </Badge>
-                  <p className="text-xs font-medium">Kanban Assignee</p>
+                  <p className="truncate text-xs font-medium">
+                    Kanban Assignee
+                  </p>
                 </div>
-                <Avatar className="h-7 w-7 rounded-full ring-2 ring-primary/30">
+                <Avatar className="h-7 w-7 rounded-full ring-2 ring-primary/30 shrink-0">
                   <AvatarImage src={activeAvatarUri} alt={activePreset.name} />
                   <AvatarFallback>LY</AvatarFallback>
                 </Avatar>
               </div>
 
               {/* Preview C: Profile Hero Badge */}
-              <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-card p-2.5">
-                <Avatar className="h-10 w-10 rounded-xl ring-2 ring-primary/30">
+              <div className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-card p-2.5 min-w-0 overflow-hidden @[420px]:col-span-2 @[640px]:col-span-1">
+                <Avatar className="h-10 w-10 rounded-xl ring-2 ring-primary/30 shrink-0">
                   <AvatarImage src={activeAvatarUri} alt={activePreset.name} />
                   <AvatarFallback>LY</AvatarFallback>
                 </Avatar>
-                <div className="min-w-0">
-                  <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[9px] px-1.5 py-0">
-                    <UserCheck className="mr-1 h-2.5 w-2.5" />
-                    {activePreset.badge}
+                <div className="min-w-0 flex-1">
+                  <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[9px] px-1.5 py-0 max-w-full truncate">
+                    <UserCheck className="mr-1 h-2.5 w-2.5 shrink-0" />
+                    <span className="truncate">{activePreset.badge}</span>
                   </Badge>
                   <p className="truncate text-[11px] text-muted-foreground mt-0.5">
                     Profile Hero
@@ -535,7 +600,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
           </div>
 
           {/* All 12 Mascot Personas Showcase */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 @[440px]:grid-cols-3 @[660px]:grid-cols-4 @[960px]:grid-cols-6 gap-3">
             {MASCOT_AVATARS.map((preset) => {
               const isCurrent = activeAvatarUri === preset.dataUri;
               return (
@@ -543,27 +608,28 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                   key={preset.id}
                   type="button"
                   onClick={() => setManualAvatarUri(preset.dataUri)}
-                  className={`group flex flex-col items-center gap-2 rounded-xl border p-3 text-center transition-all cursor-pointer ${
+                  className={cn(
+                    'group flex flex-col items-center justify-between gap-2.5 rounded-xl border p-3 text-center transition-all cursor-pointer min-w-0 overflow-hidden',
                     isCurrent
                       ? 'border-primary bg-primary/10 ring-2 ring-primary/30 shadow-md'
-                      : 'border-border/60 bg-background/40 hover:border-primary/40'
-                  }`}
+                      : 'border-border/60 bg-background/40 hover:border-primary/40 hover:bg-accent/30',
+                  )}
                 >
-                  <Avatar className="h-16 w-16 rounded-2xl transition-transform duration-200 group-hover:scale-105 shadow">
+                  <Avatar className="h-16 w-16 rounded-2xl transition-transform duration-200 group-hover:scale-105 shadow shrink-0">
                     <AvatarImage src={preset.dataUri} alt={preset.name} />
                     <AvatarFallback>LY</AvatarFallback>
                   </Avatar>
-                  <div className="space-y-0.5">
+                  <div className="space-y-1 w-full min-w-0">
                     <Badge
                       variant="outline"
-                      className="font-mono text-[9px] px-1.5 py-0"
+                      className="font-mono text-[9px] px-1.5 py-0 max-w-full truncate"
                     >
                       {preset.badge}
                     </Badge>
-                    <p className="text-xs font-semibold text-foreground pt-0.5">
+                    <p className="text-xs font-semibold text-foreground truncate">
                       {preset.name}
                     </p>
-                    <p className="text-[10px] text-muted-foreground line-clamp-2">
+                    <p className="text-[10px] text-muted-foreground leading-snug line-clamp-2 break-words">
                       {preset.tagline}
                     </p>
                   </div>
@@ -577,7 +643,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
       {/* Module 4: Contextual Empty & Error State Gallery */}
       <div className="space-y-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight">
             4. Contextual Empty &amp; Error State Previews
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -586,59 +652,67 @@ export default function MascotPlaygroundPage(): React.ReactElement {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-border/60 bg-card/50">
-            <CardContent className="flex flex-col items-center text-center p-6 space-y-3">
-              <LogyMascot mood="idle" size={76} enableIdleSleep />
-              <h3 className="font-semibold text-sm">Editor Empty State</h3>
-              <p className="text-xs text-muted-foreground">
-                Tracks cursor while waiting for you to open or create a doc, and
-                dozes off after 20s of inactivity.
-              </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+          <Card className="border-border/60 bg-card/50 h-full">
+            <CardContent className="flex flex-col items-center justify-between text-center p-6 h-full gap-4">
+              <div className="flex flex-col items-center gap-3">
+                <LogyMascot mood="idle" size={76} enableIdleSleep />
+                <h3 className="font-semibold text-sm">Editor Empty State</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Tracks cursor while waiting for you to open or create a doc,
+                  and dozes off after 20s of inactivity.
+                </p>
+              </div>
               <Badge variant="secondary" className="font-mono text-[10px]">
                 <MousePointerClick className="mr-1 h-3 w-3" /> Pokeable
               </Badge>
             </CardContent>
           </Card>
 
-          <Card className="border-border/60 bg-card/50">
-            <CardContent className="flex flex-col items-center text-center p-6 space-y-3">
-              <LogyMascot mood="happy" size={76} />
-              <h3 className="font-semibold text-sm">Empty Trash Bin</h3>
-              <p className="text-xs text-muted-foreground">
-                Celebrates a clean workspace when the trash bin has zero deleted
-                items.
-              </p>
+          <Card className="border-border/60 bg-card/50 h-full">
+            <CardContent className="flex flex-col items-center justify-between text-center p-6 h-full gap-4">
+              <div className="flex flex-col items-center gap-3">
+                <LogyMascot mood="happy" size={76} />
+                <h3 className="font-semibold text-sm">Empty Trash Bin</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Celebrates a clean workspace when the trash bin has zero
+                  deleted items.
+                </p>
+              </div>
               <Badge variant="secondary" className="font-mono text-[10px]">
-                Mood: happy (^_^)
+                Mood: happy (^ ^)
               </Badge>
             </CardContent>
           </Card>
 
-          <Card className="border-border/60 bg-card/50">
-            <CardContent className="flex flex-col items-center text-center p-6 space-y-3">
-              <LogyMascot mood="guarded" size={76} />
-              <h3 className="font-semibold text-sm">403 Access Restricted</h3>
-              <p className="text-xs text-muted-foreground">
-                Guards restricted workspace resources with a stern visor and
-                holographic shield.
-              </p>
+          <Card className="border-border/60 bg-card/50 h-full">
+            <CardContent className="flex flex-col items-center justify-between text-center p-6 h-full gap-4">
+              <div className="flex flex-col items-center gap-3">
+                <LogyMascot mood="guarded" size={76} />
+                <h3 className="font-semibold text-sm">403 Access Restricted</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Guards restricted workspace resources with pinching brackets
+                  and an outer cortex shield.
+                </p>
+              </div>
               <Badge variant="secondary" className="font-mono text-[10px]">
-                Mood: guarded (&gt;_&lt;)
+                Mood: guarded (&gt; &lt;)
               </Badge>
             </CardContent>
           </Card>
 
-          <Card className="border-border/60 bg-card/50">
-            <CardContent className="flex flex-col items-center text-center p-6 space-y-3">
-              <LogyMascot mood="error" size={76} />
-              <h3 className="font-semibold text-sm">Connection Error</h3>
-              <p className="text-xs text-muted-foreground">
-                Reacts to offline or failed GraphQL queries with a `x_x` visor
-                and retry prompt.
-              </p>
+          <Card className="border-border/60 bg-card/50 h-full">
+            <CardContent className="flex flex-col items-center justify-between text-center p-6 h-full gap-4">
+              <div className="flex flex-col items-center gap-3">
+                <LogyMascot mood="error" size={76} />
+                <h3 className="font-semibold text-sm">Connection Error</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Reacts to offline or failed GraphQL queries with flashing
+                  diagnostic crosses and fault nodes.
+                </p>
+              </div>
               <Badge variant="secondary" className="font-mono text-[10px]">
-                Mood: error (x_x)
+                Mood: error (× ×)
               </Badge>
             </CardContent>
           </Card>
