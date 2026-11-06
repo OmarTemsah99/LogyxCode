@@ -28,6 +28,11 @@ export class CustomAuthGuard extends AuthGuard implements CanActivate {
       if (!request.user.emailVerified) {
         throw new ForbiddenException('EMAIL_NOT_VERIFIED');
       }
+      if (request.apiKeyReadOnly && (await this.isGraphQLMutation(context))) {
+        throw new ForbiddenException(
+          'Read-only API keys (lyx_live_ro_) cannot execute write mutations',
+        );
+      }
       return true;
     }
 
@@ -59,5 +64,17 @@ export class CustomAuthGuard extends AuthGuard implements CanActivate {
       return context.switchToWs().getClient();
     }
     return context.switchToHttp().getRequest();
+  }
+
+  private async isGraphQLMutation(
+    context: ExecutionContext,
+  ): Promise<boolean> {
+    if ((context.getType() as string) !== 'graphql') {
+      return false;
+    }
+    const { GqlExecutionContext } = await import('@nestjs/graphql');
+    const gqlCtx = GqlExecutionContext.create(context);
+    const info = gqlCtx.getInfo<{ operation?: { operation?: string } }>();
+    return info?.operation?.operation === 'mutation';
   }
 }

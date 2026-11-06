@@ -4,7 +4,11 @@ import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { GraphQLError } from 'graphql';
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
-import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
+import { WorkspaceAdminGuard } from '../organizations/workspace-admin.guard.js';
+import {
+  canAuthorOrAdminAct,
+  hasMinimumRole,
+} from '../organizations/workspace-roles.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { CreateFolderInput } from './dto/create-folder.input.js';
 import { RenameFolderInput } from './dto/rename-folder.input.js';
@@ -44,6 +48,13 @@ export class FoldersResolver {
       throw new GraphQLError(
         'Unauthorized: You are not a member of this workspace',
         { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
+
+    if (!hasMinimumRole(member.role, 'member')) {
+      throw new GraphQLError(
+        'Forbidden: Viewers cannot create folders in this workspace',
+        { extensions: { code: 'FORBIDDEN' } },
       );
     }
 
@@ -151,14 +162,10 @@ export class FoldersResolver {
       );
     }
 
-    if (
-      member.role !== 'admin' &&
-      member.role !== 'owner' &&
-      folder.authorId !== session.user.id
-    ) {
+    if (!hasMinimumRole(member.role, 'member')) {
       throw new GraphQLError(
-        'Unauthorized: You can only update your own folders',
-        { extensions: { code: 'UNAUTHORIZED' } },
+        'Forbidden: Viewers cannot update folders in this workspace',
+        { extensions: { code: 'FORBIDDEN' } },
       );
     }
 
@@ -196,14 +203,11 @@ export class FoldersResolver {
       });
     }
 
-    if (
-      member.role !== 'admin' &&
-      member.role !== 'owner' &&
-      folder.authorId !== session.user.id
-    ) {
-      throw new GraphQLError('Unauthorized', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
+    if (!hasMinimumRole(member.role, 'member')) {
+      throw new GraphQLError(
+        'Forbidden: Viewers cannot rename folders in this workspace',
+        { extensions: { code: 'FORBIDDEN' } },
+      );
     }
 
     return this.foldersService.updateFolder({
@@ -242,9 +246,11 @@ export class FoldersResolver {
     }
 
     if (
-      member.role !== 'admin' &&
-      member.role !== 'owner' &&
-      folder.authorId !== session.user.id
+      !canAuthorOrAdminAct(
+        member.role,
+        session.user.id,
+        String(folder.authorId ?? ''),
+      )
     ) {
       throw new GraphQLError(
         'Unauthorized: You can only delete your own folders',
@@ -276,9 +282,9 @@ export class FoldersResolver {
       .where((m: any) => m.userId.eq(session.user.id))
       .first();
 
-    if (!member || member.role !== 'owner') {
+    if (!member || !hasMinimumRole(member.role, 'admin')) {
       throw new GraphQLError(
-        'Unauthorized: Only workspace owners can restore folders',
+        'Unauthorized: Only workspace owners and admins can restore folders',
         {
           extensions: { code: 'UNAUTHORIZED' },
         },
@@ -288,7 +294,7 @@ export class FoldersResolver {
     return this.foldersService.restoreFolder({ id });
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceAdminGuard)
   @Query(() => [Folder], { name: 'deletedFolders' })
   async deletedFolders(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -326,14 +332,11 @@ export class FoldersResolver {
       });
     }
 
-    if (
-      member.role !== 'admin' &&
-      member.role !== 'owner' &&
-      folder.authorId !== session.user.id
-    ) {
-      throw new GraphQLError('Unauthorized', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
+    if (!hasMinimumRole(member.role, 'member')) {
+      throw new GraphQLError(
+        'Forbidden: Viewers cannot move folders in this workspace',
+        { extensions: { code: 'FORBIDDEN' } },
+      );
     }
 
     // Prevent moving a folder into itself or its own descendant

@@ -99,6 +99,8 @@ export function WorkspaceSettingsModal({
   }, [session, membersData]);
 
   const isOwner = currentMember?.role === 'owner';
+  const isAdmin = currentMember?.role === 'admin';
+  const canManageWorkspace = isOwner || isAdmin;
 
   React.useEffect(() => {
     if (activeOrg && !updateName) {
@@ -113,7 +115,7 @@ export function WorkspaceSettingsModal({
     setIsInviting(true);
     const { error } = await authClient.organization.inviteMember({
       email: inviteEmail,
-      role: inviteRole as 'member' | 'admin' | 'owner',
+      role: inviteRole as unknown as 'member' | 'admin' | 'owner',
       organizationId: workspaceId,
     });
 
@@ -133,7 +135,7 @@ export function WorkspaceSettingsModal({
     const toastId = toast.loading('Updating role...');
     const { error } = await authClient.organization.updateMemberRole({
       memberId,
-      role: newRole as 'member' | 'admin' | 'owner',
+      role: newRole as unknown as 'member' | 'admin' | 'owner',
       organizationId: workspaceId,
     });
 
@@ -221,231 +223,271 @@ export function WorkspaceSettingsModal({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="members" className="w-full flex flex-col flex-1 min-h-0 mt-2">
-          <TabsList className="grid w-full grid-cols-2 sm:max-w-[400px] shrink-0">
+        <Tabs
+          defaultValue="members"
+          className="w-full flex flex-col flex-1 min-h-0 mt-2"
+        >
+          <TabsList className="grid w-full grid-cols-2 sm:max-w-100 shrink-0">
             <TabsTrigger value="members">Members</TabsTrigger>
             <TabsTrigger value="general">General</TabsTrigger>
           </TabsList>
 
           <DialogBody className="mt-4">
             <TabsContent value="members" className="mt-0 space-y-6">
-            {/* Invite Form */}
-            <div className="bg-muted/50 p-4 rounded-lg border">
-              <label
-                htmlFor="invite-email"
-                className="block text-sm font-medium mb-3"
-              >
-                Invite New Member{' '}
-                <span className="text-red-500" aria-hidden="true">
-                  *
-                </span>
-              </label>
-              <form onSubmit={handleInvite} className="flex gap-3">
-                <div className="relative flex-1">
-                  <Mail
-                    className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    id="invite-email"
-                    type="email"
-                    placeholder="email@example.com"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    className="pl-9"
-                    required
-                    aria-label="Invite email address"
-                  />
-                </div>
-                <Select value={inviteRole} onValueChange={setInviteRole}>
-                  <SelectTrigger
-                    className="w-[120px]"
-                    aria-label="Role for invite"
+              {/* Invite Form (Owner & Admin only) */}
+              {canManageWorkspace && (
+                <div className="bg-muted/50 p-4 rounded-lg border">
+                  <label
+                    htmlFor="invite-email"
+                    className="block text-sm font-medium mb-3"
                   >
-                    <SelectValue placeholder="Role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="member">Member</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button type="submit" disabled={isInviting || !inviteEmail}>
-                  {isInviting && (
-                    <Loader2
-                      className="h-4 w-4 mr-2 animate-spin"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {isInviting ? 'Inviting…' : 'Invite'}
-                </Button>
-              </form>
-            </div>
-
-            {/* Members List */}
-            <div className="space-y-4">
-              <h3 className="text-sm font-medium">Workspace Members</h3>
-              {membersLoading ? (
-                <div className="flex items-center justify-center p-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : members.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No members found.
-                </p>
-              ) : (
-                <div className="rounded-md border divide-y">
-                  {members.map((member) => (
-                    <div
-                      key={member.id}
-                      className="flex items-center justify-between p-4"
-                    >
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-medium">
-                          {member.email}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          Joined: {new Date(member.createdAt).toLocaleString()}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-md">
-                            {member.role}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Select
-                          value={member.role as string}
-                          onValueChange={(val: string) =>
-                            handleUpdateRole(member.id, val)
-                          }
-                        >
-                          <SelectTrigger
-                            className="w-[110px] h-8 text-xs"
-                            aria-label={`Role for ${member.email}`}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="member">Member</SelectItem>
-                            <SelectItem value="admin">Admin</SelectItem>
-                            <SelectItem value="owner">Owner</SelectItem>
-                          </SelectContent>
-                        </Select>
-
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              aria-label={`Actions for ${member.email}`}
-                            >
-                              <MoreHorizontal
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive gap-2"
-                              onClick={() =>
-                                setMemberToRemove({
-                                  id: member.id,
-                                  email: member.email || '',
-                                })
-                              }
-                            >
-                              <UserMinus
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                              Remove Member
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
+                    Invite New Member{' '}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <form onSubmit={handleInvite} className="flex gap-3">
+                    <div className="relative flex-1">
+                      <Mail
+                        className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <Input
+                        id="invite-email"
+                        type="email"
+                        placeholder="email@example.com"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        className="pl-9"
+                        required
+                        aria-label="Invite email address"
+                      />
                     </div>
-                  ))}
+                    <Select value={inviteRole} onValueChange={setInviteRole}>
+                      <SelectTrigger
+                        className="w-30"
+                        aria-label="Role for invite"
+                      >
+                        <SelectValue placeholder="Role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="viewer">Viewer</SelectItem>
+                        <SelectItem value="member">Member</SelectItem>
+                        <SelectItem value="admin">Admin</SelectItem>
+                        {isOwner && (
+                          <SelectItem value="owner">Owner</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    <Button type="submit" disabled={isInviting || !inviteEmail}>
+                      {isInviting && (
+                        <Loader2
+                          className="h-4 w-4 mr-2 animate-spin"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {isInviting ? 'Inviting…' : 'Invite'}
+                    </Button>
+                  </form>
                 </div>
               )}
-            </div>
-          </TabsContent>
 
-          <TabsContent value="general" className="mt-4 space-y-6">
-            <div className="space-y-4 border p-4 rounded-lg">
-              <div className="space-y-2">
-                <label htmlFor="workspace-name" className="text-sm font-medium">
-                  Workspace Name{' '}
-                  <span className="text-red-500" aria-hidden="true">
-                    *
-                  </span>
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  This is your workspace&apos;s visible name across the app.
-                </p>
+              {/* Members List */}
+              <div className="space-y-4">
+                <h3 className="text-sm font-medium">Workspace Members</h3>
+                {membersLoading ? (
+                  <div className="flex items-center justify-center p-8">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : members.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No members found.
+                  </p>
+                ) : (
+                  <div className="rounded-md border divide-y">
+                    {members.map((member) => {
+                      const isTargetOwner = member.role === 'owner';
+                      const canModifyTarget =
+                        canManageWorkspace && (!isTargetOwner || isOwner);
+
+                      return (
+                        <div
+                          key={member.id}
+                          className="flex items-center justify-between p-4"
+                        >
+                          <div className="flex flex-col gap-1">
+                            <span className="text-sm font-medium">
+                              {member.email}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              Joined:{' '}
+                              {new Date(member.createdAt).toLocaleString()}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-md">
+                                {member.role}
+                              </span>
+                            </div>
+                          </div>
+
+                          {canManageWorkspace && (
+                            <div className="flex items-center gap-2">
+                              <Select
+                                value={member.role as string}
+                                disabled={!canModifyTarget}
+                                onValueChange={(val: string) =>
+                                  handleUpdateRole(member.id, val)
+                                }
+                              >
+                                <SelectTrigger
+                                  className="w-27.5 h-8 text-xs"
+                                  aria-label={`Role for ${member.email}`}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="viewer">Viewer</SelectItem>
+                                  <SelectItem value="member">Member</SelectItem>
+                                  <SelectItem value="admin">Admin</SelectItem>
+                                  {(isOwner || isTargetOwner) && (
+                                    <SelectItem
+                                      value="owner"
+                                      disabled={!isOwner}
+                                    >
+                                      Owner
+                                    </SelectItem>
+                                  )}
+                                </SelectContent>
+                              </Select>
+
+                              {canModifyTarget && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      aria-label={`Actions for ${member.email}`}
+                                    >
+                                      <MoreHorizontal
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem
+                                      className="text-destructive focus:text-destructive gap-2"
+                                      onClick={() =>
+                                        setMemberToRemove({
+                                          id: member.id,
+                                          email: member.email || '',
+                                        })
+                                      }
+                                    >
+                                      <UserMinus
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                      />
+                                      Remove Member
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <form onSubmit={handleUpdateOrg} className="flex gap-4 sm:max-w-sm">
-                <Input
-                  id="workspace-name"
-                  value={updateName}
-                  onChange={(e) => setUpdateName(e.target.value)}
-                  placeholder="Workspace Name"
-                  required
-                  aria-label="Workspace Name"
-                />
-                <Button
-                  type="submit"
-                  disabled={isUpdatingOrg || updateName === activeOrg.name}
-                >
-                  {isUpdatingOrg && (
-                    <Loader2
-                      className="h-4 w-4 mr-2 animate-spin"
-                      aria-hidden="true"
-                    />
-                  )}
-                  {isUpdatingOrg ? 'Saving…' : 'Save'}
-                </Button>
-              </form>
-            </div>
+            </TabsContent>
 
-            <div className="space-y-4 border border-destructive/20 p-4 rounded-lg bg-destructive/5">
-              <div className="flex items-start gap-3 text-destructive">
-                <ShieldAlert className="h-5 w-5 mt-0.5" aria-hidden="true" />
-                <div>
-                  <h3 className="text-sm font-medium">Delete Workspace</h3>
-                  <p className="text-xs opacity-90 mt-1">
-                    Once you delete a workspace, there is no going back. All
-                    projects, folders, documents, and data will be permanently
-                    purged.
+            <TabsContent value="general" className="mt-4 space-y-6">
+              <div className="space-y-4 border p-4 rounded-lg">
+                <div className="space-y-2">
+                  <label
+                    htmlFor="workspace-name"
+                    className="text-sm font-medium"
+                  >
+                    Workspace Name{' '}
+                    <span className="text-red-500" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    This is your workspace&apos;s visible name across the app.
                   </p>
                 </div>
-              </div>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    tabIndex={isOwner ? undefined : 0}
-                    className={`ml-8 inline-block ${isOwner ? '' : 'cursor-not-allowed w-full'}`}
+                <form
+                  onSubmit={handleUpdateOrg}
+                  className="flex gap-4 sm:max-w-sm"
+                >
+                  <Input
+                    id="workspace-name"
+                    value={updateName}
+                    onChange={(e) => setUpdateName(e.target.value)}
+                    placeholder="Workspace Name"
+                    required
+                    disabled={!canManageWorkspace}
+                    aria-label="Workspace Name"
+                  />
+                  <Button
+                    type="submit"
+                    disabled={
+                      !canManageWorkspace ||
+                      isUpdatingOrg ||
+                      updateName === activeOrg.name
+                    }
                   >
-                    <Button
-                      variant="destructive"
-                      disabled={!isOwner}
-                      onClick={() => setDeleteConfirmOpen(true)}
-                      className={isOwner ? '' : 'pointer-events-none w-full'}
+                    {isUpdatingOrg && (
+                      <Loader2
+                        className="h-4 w-4 mr-2 animate-spin"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {isUpdatingOrg ? 'Saving…' : 'Save'}
+                  </Button>
+                </form>
+              </div>
+
+              <div className="space-y-4 border border-destructive/20 p-4 rounded-lg bg-destructive/5">
+                <div className="flex items-start gap-3 text-destructive">
+                  <ShieldAlert className="h-5 w-5 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <h3 className="text-sm font-medium">Delete Workspace</h3>
+                    <p className="text-xs opacity-90 mt-1">
+                      Once you delete a workspace, there is no going back. All
+                      projects, folders, documents, and data will be permanently
+                      purged.
+                    </p>
+                  </div>
+                </div>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      tabIndex={isOwner ? undefined : 0}
+                      className={`ml-8 inline-block ${isOwner ? '' : 'cursor-not-allowed w-full'}`}
                     >
-                      Delete Workspace
-                    </Button>
-                  </span>
-                </TooltipTrigger>
-                {!isOwner && (
-                  <TooltipContent>
-                    <p>Only workspace owners can delete this workspace.</p>
-                  </TooltipContent>
-                )}
-              </Tooltip>
-            </div>
-          </TabsContent>
+                      <Button
+                        variant="destructive"
+                        disabled={!isOwner}
+                        onClick={() => setDeleteConfirmOpen(true)}
+                        className={isOwner ? '' : 'pointer-events-none w-full'}
+                      >
+                        Delete Workspace
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  {!isOwner && (
+                    <TooltipContent>
+                      <p>Only workspace owners can delete this workspace.</p>
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </div>
+            </TabsContent>
           </DialogBody>
         </Tabs>
       </DialogContent>

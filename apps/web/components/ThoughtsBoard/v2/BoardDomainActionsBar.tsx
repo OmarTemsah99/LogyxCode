@@ -48,6 +48,7 @@ export interface BoardDomainActionsParams {
   readonly projectId?: string;
   readonly isPersonal: boolean;
   readonly isReadOnly: boolean;
+  readonly canClearBoard?: boolean;
   readonly visibleElements: readonly CanvasElement[];
   readonly selectedIds: ReadonlySet<string>;
   readonly onRefreshBoard: () => Promise<void>;
@@ -90,7 +91,7 @@ function ExportToTeamDialog(props: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-106.25">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Import className="h-5 w-5 rotate-180 text-indigo-500" />
@@ -106,7 +107,7 @@ function ExportToTeamDialog(props: {
               board.
             </span>
           </p>
-          <ScrollArea className="h-[200px] rounded-md border p-2">
+          <ScrollArea className="h-50 rounded-md border p-2">
             {loading ? (
               <div className="py-4 text-center text-xs text-muted-foreground">
                 Loading...
@@ -165,7 +166,7 @@ function LinkFokeraTicketDialog(props: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-106.25">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Link2 className="h-5 w-5 text-indigo-500" />
@@ -173,7 +174,7 @@ function LinkFokeraTicketDialog(props: {
           </DialogTitle>
         </DialogHeader>
         <DialogBody className="py-4">
-          <ScrollArea className="h-[220px] rounded-md border p-2">
+          <ScrollArea className="h-55 rounded-md border p-2">
             {loading ? (
               <div className="py-4 text-center text-xs text-muted-foreground">
                 Loading...
@@ -225,6 +226,7 @@ export function useBoardDomainActions(
     projectId,
     isPersonal,
     isReadOnly,
+    canClearBoard = true,
     visibleElements,
     selectedIds,
     onRefreshBoard,
@@ -243,7 +245,9 @@ export function useBoardDomainActions(
     try {
       const snapshot = parseSceneFromJson(pendingJson);
       if (snapshot.elements.length > 0) {
-        const bumped = snapshot.elements.map((el) => bumpElementVersion(el, {}));
+        const bumped = snapshot.elements.map((el) =>
+          bumpElementVersion(el, {}),
+        );
         store.upsertElements(bumped, { label: 'Import from Playground' });
         toast.success(`Imported ${bumped.length} items from Canvas Playground`);
       }
@@ -264,7 +268,11 @@ export function useBoardDomainActions(
     URL.revokeObjectURL(url);
   };
 
-  const triggerBlobDownload = (content: string, mimeType: string, filename: string): void => {
+  const triggerBlobDownload = (
+    content: string,
+    mimeType: string,
+    filename: string,
+  ): void => {
     if (typeof window === 'undefined') return;
     const blob = new Blob([content], { type: mimeType });
     triggerRawBlobDownload(blob, filename);
@@ -277,7 +285,10 @@ export function useBoardDomainActions(
         scale: 2,
         selectedIds: selectedIds.size > 0 ? selectedIds : undefined,
       });
-      triggerRawBlobDownload(blob, `thoughts-board-${boardData.id.slice(0, 8)}-2x.png`);
+      triggerRawBlobDownload(
+        blob,
+        `thoughts-board-${boardData.id.slice(0, 8)}-2x.png`,
+      );
       toast.success('Exported board as 2x Retina PNG');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to export PNG');
@@ -304,18 +315,31 @@ export function useBoardDomainActions(
   const handleDownloadSvg = (): void => {
     const allElements = Array.from(store.getState().elements.values());
     const svg = exportSceneToSvg(allElements, { selectedIds });
-    triggerBlobDownload(svg, 'image/svg+xml;charset=utf-8', `thoughts-board-${boardData.id.slice(0, 8)}.svg`);
+    triggerBlobDownload(
+      svg,
+      'image/svg+xml;charset=utf-8',
+      `thoughts-board-${boardData.id.slice(0, 8)}.svg`,
+    );
     toast.success('Exported board as SVG (collapsed bubbles expanded)');
   };
 
   const handleDownloadJson = (): void => {
     const { elements, camera } = store.getState();
-    const json = exportSceneToJson(Array.from(elements.values()), { camera, selectedIds });
-    triggerBlobDownload(json, 'application/json', `thoughts-board-${boardData.id.slice(0, 8)}.json`);
+    const json = exportSceneToJson(Array.from(elements.values()), {
+      camera,
+      selectedIds,
+    });
+    triggerBlobDownload(
+      json,
+      'application/json',
+      `thoughts-board-${boardData.id.slice(0, 8)}.json`,
+    );
     toast.success('Exported board scene as JSON');
   };
 
-  const handleImportJsonChange = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
+  const handleImportJsonChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ): Promise<void> => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -330,7 +354,9 @@ export function useBoardDomainActions(
       store.upsertElements(bumped, { label: 'Import JSON scene' });
       toast.success(`Imported ${bumped.length} canvas elements`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to import scene JSON');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to import scene JSON',
+      );
     }
   };
 
@@ -368,7 +394,10 @@ export function useBoardDomainActions(
       : [];
   }, [selectedLinkableElement]);
 
-  const handleToggleDocumentLink = (documentId: string, docName: string): void => {
+  const handleToggleDocumentLink = (
+    documentId: string,
+    docName: string,
+  ): void => {
     if (!selectedLinkableElement) return;
     const current = new Set(selectedLinkedDocIds);
     const isRemoving = current.has(documentId);
@@ -596,7 +625,7 @@ export function useBoardDomainActions(
           label: 'Import Scene from JSON...',
           onSelect: () => fileInputRef.current?.click(),
         },
-        ...(visibleElements.length > 0
+        ...(visibleElements.length > 0 && canClearBoard
           ? [
               {
                 id: 'clear-board',

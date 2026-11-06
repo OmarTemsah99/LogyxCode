@@ -43,6 +43,9 @@ export class ApiKeyMiddleware implements NestMiddleware {
           // Attach to request
           (req as any).session = session;
           (req as any).user = apiKey.user;
+          (req as any).apiKeyReadOnly =
+            typeof apiKey.prefix === 'string' &&
+            apiKey.prefix.startsWith('lyx_live_ro_');
 
           // Clear Authorization header so standard AuthGuard doesn't try to validate it
           // as a Better Auth session token and fail.

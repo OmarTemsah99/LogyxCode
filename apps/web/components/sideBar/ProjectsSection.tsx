@@ -101,6 +101,8 @@ interface ProjectsSectionProps {
   onImportMarkdown: (parentId?: string) => void;
   onReorder: (projectIds: string[]) => void;
   SidebarSkeleton: ComponentType;
+  canManageProjects?: boolean;
+  canEditContent?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +122,8 @@ function SortableProjectItem({
   onCancelEdit,
   onImportMarkdown,
   mountTime,
+  canManageProjects = true,
+  canEditContent = true,
 }: {
   project: Project;
   currentProjectId: string | null;
@@ -144,6 +148,8 @@ function SortableProjectItem({
   onCancelEdit: () => void;
   onImportMarkdown: (parentId?: string) => void;
   mountTime: number;
+  canManageProjects?: boolean;
+  canEditContent?: boolean;
 }) {
   const {
     attributes,
@@ -213,7 +219,8 @@ function SortableProjectItem({
           </SidebarMenuButton>
         )}
 
-        {!editingState || editingState.id !== project.id ? (
+        {(!editingState || editingState.id !== project.id) &&
+        (canManageProjects || canEditContent) ? (
           <DropdownMenu>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -231,35 +238,43 @@ function SortableProjectItem({
               <TooltipContent>Actions</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onClick={() =>
-                  onOpenRenameModal(project.id, project.name, 'project')
-                }
-              >
-                <Pencil className="h-4 w-4 mr-2" />
-                Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onOpenCreateModal('document')}>
-                <FilePlus className="h-4 w-4 mr-2" />
-                Add New Doc
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onOpenCreateModal('folder')}>
-                <FolderPlus className="h-4 w-4 mr-2" />
-                Add New Folder
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onImportMarkdown()}>
-                <FileDown className="h-4 w-4 mr-2" />
-                Import Markdown
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() =>
-                  onOpenDeleteModal(project.id, project.name, 'project')
-                }
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </DropdownMenuItem>
+              {canManageProjects && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    onOpenRenameModal(project.id, project.name, 'project')
+                  }
+                >
+                  <Pencil className="h-4 w-4 mr-2" />
+                  Rename
+                </DropdownMenuItem>
+              )}
+              {canEditContent && (
+                <>
+                  <DropdownMenuItem onClick={() => onOpenCreateModal('document')}>
+                    <FilePlus className="h-4 w-4 mr-2" />
+                    Add New Doc
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onOpenCreateModal('folder')}>
+                    <FolderPlus className="h-4 w-4 mr-2" />
+                    Add New Folder
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onImportMarkdown()}>
+                    <FileDown className="h-4 w-4 mr-2" />
+                    Import Markdown
+                  </DropdownMenuItem>
+                </>
+              )}
+              {canManageProjects && (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() =>
+                    onOpenDeleteModal(project.id, project.name, 'project')
+                  }
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
@@ -291,6 +306,8 @@ export function ProjectsSection({
   onImportMarkdown,
   onReorder,
   SidebarSkeleton,
+  canManageProjects = true,
+  canEditContent = true,
 }: ProjectsSectionProps) {
   const projectOrder = useSettingsStore((s) => s.settings.projectOrder);
   const [localProjects, setLocalProjects] = useState<Project[]>(projects);
@@ -357,23 +374,25 @@ export function ProjectsSection({
         <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Projects
         </SidebarGroupLabel>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-sm"
-              variant="light"
-              aria-label="New Project"
-              className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenCreateModal('project');
-              }}
-            >
-              <Grid2X2Plus className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>New Project</TooltipContent>
-        </Tooltip>
+        {canManageProjects && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-sm"
+                variant="light"
+                aria-label="New Project"
+                className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenCreateModal('project');
+                }}
+              >
+                <Grid2X2Plus className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>New Project</TooltipContent>
+          </Tooltip>
+        )}
       </div>
 
       <SidebarGroupContent>
@@ -435,6 +454,8 @@ export function ProjectsSection({
                     onCancelEdit={onCancelEdit}
                     onImportMarkdown={onImportMarkdown}
                     mountTime={mountTime}
+                    canManageProjects={canManageProjects}
+                    canEditContent={canEditContent}
                   />
                 ))}
               </SortableContext>

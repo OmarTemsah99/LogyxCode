@@ -244,7 +244,7 @@ describe('UploadsService', () => {
         ).rejects.toThrow('You are not a member of this workspace');
       });
 
-      it('should throw ForbiddenException if user is member but not document owner and not admin', async () => {
+      it('should throw ForbiddenException if user is viewer', async () => {
         mockPrisma8.orm.public.Document.first.mockResolvedValue({
           id: 'doc1',
           authorId: 'user2',
@@ -252,7 +252,7 @@ describe('UploadsService', () => {
         });
         mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
-          role: 'member',
+          role: 'viewer',
         });
 
         await expect(
@@ -264,7 +264,7 @@ describe('UploadsService', () => {
             size: 100,
             documentId: 'doc1',
           }),
-        ).rejects.toThrow('You do not own this document');
+        ).rejects.toThrow('Viewers cannot upload files in this workspace');
       });
 
       it('should throw ForbiddenException if document does not exist', async () => {
@@ -357,7 +357,7 @@ describe('UploadsService', () => {
         ).rejects.toThrow('You are not a member of this workspace');
       });
 
-      it('should throw ForbiddenException if user is member but not project owner and not admin', async () => {
+      it('should throw ForbiddenException if user is viewer in project workspace', async () => {
         mockPrisma8.orm.public.Project.first.mockResolvedValue({
           id: 'p1',
           authorId: 'user2',
@@ -365,7 +365,7 @@ describe('UploadsService', () => {
         });
         mockPrisma8.orm.public.Member.first.mockResolvedValue({
           id: 'm1',
-          role: 'member',
+          role: 'viewer',
         });
 
         await expect(
@@ -377,7 +377,7 @@ describe('UploadsService', () => {
             size: 100,
             projectId: 'p1',
           }),
-        ).rejects.toThrow('You do not own this project');
+        ).rejects.toThrow('Viewers cannot upload files in this workspace');
       });
 
       it('should throw ForbiddenException if project does not exist', async () => {

@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { createId } from '@paralleldrive/cuid2';
 import { Prisma8Service } from '../prisma8.service.js';
+import {
+  hasMinimumRole,
+  type WorkspaceRole,
+} from '../organizations/workspace-roles.js';
 import { NotificationService } from '../notifications/notifications.service.js';
 import { BoardType } from '../common/enums/db-enums.js';
 import { RedStringInput } from './dto/red-string.input.js';
@@ -73,9 +77,17 @@ export class ThoughtsBoardService {
     return toBoardRecord(board);
   }
 
+  public async checkReadPermission(
+    boardId: string,
+    userId: string,
+  ): Promise<void> {
+    return this.checkEditPermission(boardId, userId, 'viewer');
+  }
+
   public async checkEditPermission(
     boardId: string,
     userId: string,
+    minRole: WorkspaceRole = 'member',
   ): Promise<void> {
     const board = await this.prisma8.orm.public.ThoughtsBoard.first({
       id: boardId,
@@ -116,6 +128,12 @@ export class ThoughtsBoardService {
       if (!member) {
         throw new ForbiddenException(
           'You must be a member of the workspace to modify this board',
+        );
+      }
+
+      if (member.role && !hasMinimumRole(member.role, minRole)) {
+        throw new ForbiddenException(
+          `Requires at least '${minRole}' role in this workspace to modify this board`,
         );
       }
     }
@@ -440,7 +458,7 @@ export class ThoughtsBoardService {
 
   async clearBoard(boardId: string, actorId?: string): Promise<boolean> {
     if (!actorId) throw new ForbiddenException('Authentication required');
-    await this.checkEditPermission(boardId, actorId);
+    await this.checkEditPermission(boardId, actorId, 'admin');
 
     const board = await this.prisma8.orm.public.ThoughtsBoard.first({
       id: boardId,

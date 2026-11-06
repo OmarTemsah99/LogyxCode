@@ -18,7 +18,8 @@ import { CreateProjectInput } from './dto/create-project.input.js';
 import { UpdateProjectInput } from './dto/update-project.input.js';
 import { RenameProjectInput } from './dto/rename-project.input.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
-import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
+import { WorkspaceAdminGuard } from '../organizations/workspace-admin.guard.js';
+import { hasMinimumRole } from '../organizations/workspace-roles.js';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { Prisma8Service } from '../prisma8.service.js';
 
@@ -41,7 +42,7 @@ export class ProjectsResolver {
       this.dataloaderService.createDocumentCountByProjectIdLoader();
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceAdminGuard)
   @Mutation(() => Project)
   async createProject(
     @Args('createProjectInput') createProjectInput: CreateProjectInput,
@@ -135,13 +136,9 @@ export class ProjectsResolver {
       );
     }
 
-    if (
-      member.role !== 'admin' &&
-      member.role !== 'owner' &&
-      project.authorId !== session.user.id
-    ) {
+    if (!hasMinimumRole(member.role, 'admin')) {
       throw new GraphQLError(
-        'Unauthorized: You can only update your own projects',
+        'Unauthorized: Only workspace owners and admins can update projects',
         { extensions: { code: 'UNAUTHORIZED' } },
       );
     }
@@ -179,14 +176,11 @@ export class ProjectsResolver {
       });
     }
 
-    if (
-      member.role !== 'admin' &&
-      member.role !== 'owner' &&
-      project.authorId !== session.user.id
-    ) {
-      throw new GraphQLError('Unauthorized', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
+    if (!hasMinimumRole(member.role, 'admin')) {
+      throw new GraphQLError(
+        'Unauthorized: Only workspace owners and admins can rename projects',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
     }
 
     return this.projectsService.updateProject({
@@ -221,13 +215,9 @@ export class ProjectsResolver {
       );
     }
 
-    if (
-      member.role !== 'admin' &&
-      member.role !== 'owner' &&
-      project.authorId !== session.user.id
-    ) {
+    if (!hasMinimumRole(member.role, 'admin')) {
       throw new GraphQLError(
-        'Unauthorized: You can only delete your own projects',
+        'Unauthorized: Only workspace owners and admins can delete projects',
         { extensions: { code: 'UNAUTHORIZED' } },
       );
     }
@@ -254,9 +244,9 @@ export class ProjectsResolver {
       .where((m: any) => m.userId.eq(session.user.id))
       .first();
 
-    if (!member || member.role !== 'owner') {
+    if (!member || !hasMinimumRole(member.role, 'admin')) {
       throw new GraphQLError(
-        'Unauthorized: Only workspace owners can restore projects',
+        'Unauthorized: Only workspace owners and admins can restore projects',
         {
           extensions: { code: 'UNAUTHORIZED' },
         },
@@ -266,7 +256,7 @@ export class ProjectsResolver {
     return this.projectsService.restoreProject({ id });
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceAdminGuard)
   @Query(() => [Project], { name: 'deletedProjects' })
   async deletedProjects(
     @Args('workspaceId', { type: () => String }) workspaceId: string,

@@ -21,6 +21,7 @@ export class ApiKeysResolver {
       session.user.id,
       input.name,
       input.expiresAt,
+      Boolean(input.readOnly),
     );
   }
 

@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import React, {
+  useMemo,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+} from 'react';
 import {
   DndContext,
   DragEndEvent,
@@ -43,14 +49,7 @@ import {
   MoveKanbanTicketMutationVariables,
   UpdateKanbanTicketMutationVariables,
 } from '@/src/gql/graphql';
-import {
-  Users,
-  X,
-  Check,
-  FilterX,
-  Plus,
-  GripVertical,
-} from 'lucide-react';
+import { Users, X, Check, FilterX, Plus, GripVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import './KanbanBoard.css';
@@ -92,6 +91,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 import { useQueryErrorType } from '@/hooks/useQueryErrorType';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { AccessDenied } from '@/components/errors/AccessDenied';
 import { ErrorFallback } from '@/components/errors/ErrorFallback';
 import { KanbanSkeleton } from './KanbanSkeleton';
@@ -141,6 +141,8 @@ export const KanbanBoard = ({
     variables: { workspaceId: workspaceId ?? '' },
     skip: !workspaceId,
   });
+  const { isViewer, canEditContent, canDeleteItem } =
+    useWorkspacePermissions(workspaceId);
 
   const [localColumns, setLocalColumns] = useState<
     GetKanbanColumnsQuery['kanbanColumns']
@@ -869,11 +871,7 @@ export const KanbanBoard = ({
   if (errorType === 'unauthorized') return <AccessDenied section="Kanban" />;
   if (errorType)
     return (
-      <ErrorFallback
-        section="Kanban"
-        errorType={errorType}
-        onRetry={refetch}
-      />
+      <ErrorFallback section="Kanban" errorType={errorType} onRetry={refetch} />
     );
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -1007,20 +1005,31 @@ export const KanbanBoard = ({
         </div>
 
         <div className="flex items-center gap-3 ml-auto">
-          <span className="hidden xl:inline-block text-[11px] text-muted-foreground">
-            {isFilterActive
-              ? 'Member filter active • Clear filters to drag tickets'
-              : 'Drag tickets to reorder • Double-click column header to rename'}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 gap-1.5 text-xs"
-            onClick={() => openCreate(columns[0]?.id || '')}
-          >
-            <Plus className="size-3.5" />
-            New Ticket
-          </Button>
+          {isViewer ? (
+            <Badge
+              variant="outline"
+              className="h-8 rounded-md px-3 text-xs text-muted-foreground"
+            >
+              Viewer (Read-Only)
+            </Badge>
+          ) : (
+            <>
+              <span className="hidden xl:inline-block text-[11px] text-muted-foreground">
+                {isFilterActive
+                  ? 'Member filter active • Clear filters to drag tickets'
+                  : 'Drag tickets to reorder • Double-click column header to rename'}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => openCreate(columns[0]?.id || '')}
+              >
+                <Plus className="size-3.5" />
+                New Ticket
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1053,10 +1062,17 @@ export const KanbanBoard = ({
                     color={col.color || getStatusColor(col.name)}
                     count={columnTickets.length}
                     ticketIds={columnTickets.map((t: Ticket) => t.id)}
+                    readOnly={!canEditContent}
                     onAddTicket={openCreate}
-                    onClearAll={handleClearCompleted}
-                    onRenameColumn={handleRenameColumn}
-                    onDeleteColumn={handleDeleteColumn}
+                    onClearAll={
+                      canEditContent ? handleClearCompleted : undefined
+                    }
+                    onRenameColumn={
+                      canEditContent ? handleRenameColumn : undefined
+                    }
+                    onDeleteColumn={
+                      canEditContent ? handleDeleteColumn : undefined
+                    }
                   >
                     <SortableContext
                       items={columnTickets.map((t: Ticket) => t.id)}
@@ -1074,10 +1090,14 @@ export const KanbanBoard = ({
                           key={ticket.id}
                           ticket={ticket}
                           isCompleted={isCompletedColumn}
-                          dragDisabled={isFilterActive}
+                          dragDisabled={isFilterActive || !canEditContent}
                           onClick={openView}
-                          onEdit={openView}
-                          onDelete={handleDeleteTicket}
+                          onEdit={canEditContent ? openView : undefined}
+                          onDelete={
+                            canDeleteItem(ticket.authorId)
+                              ? handleDeleteTicket
+                              : undefined
+                          }
                         />
                       ))}
                     </SortableContext>
@@ -1087,62 +1107,64 @@ export const KanbanBoard = ({
             </SortableContext>
 
             {/* Add Column Sleek Button */}
-            <div
-              ref={newColumnFormRef}
-              className="shrink-0 flex items-start pt-1 pl-1 pr-2 relative z-10"
-            >
-              {isCreatingColumn ? (
-                <div className="flex flex-col p-3 w-64 bg-background/80 backdrop-blur-md border border-dashed border-primary/30 rounded-xl shadow-xl">
-                  <Input
-                    placeholder="Column name..."
-                    value={newColumnName}
-                    onChange={(e) => setNewColumnName(e.target.value)}
-                    className="mb-2 h-8 text-xs font-medium"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleCreateColumn();
-                      if (e.key === 'Escape') setIsCreatingColumn(false);
-                    }}
-                    autoFocus
-                  />
-                  <div className="flex gap-2 justify-end">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-[11px] px-2"
-                      onClick={() => {
-                        setIsCreatingColumn(false);
-                        setNewColumnName('');
+            {canEditContent && (
+              <div
+                ref={newColumnFormRef}
+                className="shrink-0 flex items-start pt-1 pl-1 pr-2 relative z-10"
+              >
+                {isCreatingColumn ? (
+                  <div className="flex flex-col p-3 w-64 bg-background/80 backdrop-blur-md border border-dashed border-primary/30 rounded-xl shadow-xl">
+                    <Input
+                      placeholder="Column name..."
+                      value={newColumnName}
+                      onChange={(e) => setNewColumnName(e.target.value)}
+                      className="mb-2 h-8 text-xs font-medium"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleCreateColumn();
+                        if (e.key === 'Escape') setIsCreatingColumn(false);
                       }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="h-7 text-[11px] px-2.5 bg-[#6155f5] hover:bg-[#5048d9] text-white"
-                      onClick={handleCreateColumn}
-                    >
-                      Add
-                    </Button>
+                      autoFocus
+                    />
+                    <div className="flex gap-2 justify-end">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-[11px] px-2"
+                        onClick={() => {
+                          setIsCreatingColumn(false);
+                          setNewColumnName('');
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-7 text-[11px] px-2.5 bg-[#6155f5] hover:bg-[#5048d9] text-white"
+                        onClick={handleCreateColumn}
+                      >
+                        Add
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      className="size-9 border border-dashed border-primary/25 hover:border-primary/55 flex items-center justify-center text-muted-foreground hover:text-foreground bg-background/30 hover:bg-background/50 active:scale-95 transition-colors shadow-sm cursor-pointer"
-                      onClick={() => setIsCreatingColumn(true)}
-                      aria-label="Add Column"
-                    >
-                      <Plus size={16} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">
-                    <p className="text-xs">Add Column</p>
-                  </TooltipContent>
-                </Tooltip>
-              )}
-            </div>
+                ) : (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="size-9 border border-dashed border-primary/25 hover:border-primary/55 flex items-center justify-center text-muted-foreground hover:text-foreground bg-background/30 hover:bg-background/50 active:scale-95 transition-colors shadow-sm cursor-pointer"
+                        onClick={() => setIsCreatingColumn(true)}
+                        aria-label="Add Column"
+                      >
+                        <Plus size={16} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">
+                      <p className="text-xs">Add Column</p>
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
+            )}
           </div>
 
           <DragOverlay>
@@ -1152,7 +1174,7 @@ export const KanbanBoard = ({
               </div>
             ) : activeColumn ? (
               <div className="kanban-drag-overlay opacity-85 border-2 border-primary/50 rounded-xl">
-                <div className="w-[300px] bg-muted/90 backdrop-blur-md p-3.5 rounded-xl border border-border flex items-center gap-2">
+                <div className="w-75 bg-muted/90 backdrop-blur-md p-3.5 rounded-xl border border-border flex items-center gap-2">
                   <GripVertical className="size-3.5 text-muted-foreground/30" />
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     {activeColumn.name}

@@ -46,6 +46,7 @@ interface ExportShareDialogProps {
   onOpenChange: (open: boolean) => void;
   document: DocumentProps;
   editorElementId: string;
+  canManageShare?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -56,6 +57,7 @@ export function ExportShareDialog({
   open,
   onOpenChange,
   document,
+  canManageShare = true,
 }: ExportShareDialogProps) {
   const [shareUrl, setShareUrl] = React.useState<string | null>(
     document.isPublic && document.shareToken
@@ -264,49 +266,54 @@ export function ExportShareDialog({
                     )}
                   </Button>
                 </div>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="w-full"
-                  disabled={revoking}
-                  onClick={handleRevoke}
-                >
-                  {revoking ? (
-                    <Loader2
-                      className="mr-2 h-4 w-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
-                  )}
-                  {revoking ? 'Revoking...' : 'Revoke Link'}
-                </Button>
+                {canManageShare && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="w-full"
+                    disabled={revoking}
+                    onClick={handleRevoke}
+                  >
+                    {revoking ? (
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                    )}
+                    {revoking ? 'Revoking...' : 'Revoke Link'}
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="space-y-2">
                 <p className="text-xs text-muted-foreground">
-                  Generate a public link so anyone with it can view this
-                  document without signing in.
+                  {canManageShare
+                    ? 'Generate a public link so anyone with it can view this document without signing in.'
+                    : 'Only the document author or workspace admins can generate or revoke public share links.'}
                 </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  disabled={generating}
-                  onClick={handleGenerate}
-                >
-                  {generating ? (
-                    <Loader2
-                      className="mr-2 h-4 w-4 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Link className="mr-2 h-4 w-4" aria-hidden="true" />
-                  )}
-                  {generating ? 'Generating...' : 'Generate Share Link'}
-                </Button>
+                {canManageShare && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    disabled={generating}
+                    onClick={handleGenerate}
+                  >
+                    {generating ? (
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Link className="mr-2 h-4 w-4" aria-hidden="true" />
+                    )}
+                    {generating ? 'Generating...' : 'Generate Share Link'}
+                  </Button>
+                )}
               </div>
             )}
           </div>

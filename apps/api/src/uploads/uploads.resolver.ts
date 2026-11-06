@@ -11,6 +11,7 @@ import { UploadContext } from '../common/enums/db-enums.js';
 import { Throttle } from '@nestjs/throttler';
 import { Prisma8Service } from '../prisma8.service.js';
 import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
+import { WorkspaceAdminGuard } from '../organizations/workspace-admin.guard.js';
 
 @Resolver(() => Upload)
 export class UploadsResolver {
@@ -135,7 +136,7 @@ export class UploadsResolver {
     return this.uploadsService.restoreUpload(session.user.id, id);
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceAdminGuard)
   @Query(() => [Upload], { name: 'deletedUploads' })
   async deletedUploads(
     @Args('workspaceId', { type: () => String }) workspaceId: string,

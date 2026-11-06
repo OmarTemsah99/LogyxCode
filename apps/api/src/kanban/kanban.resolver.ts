@@ -26,6 +26,11 @@ import { MoveTicketInput } from './dto/move-ticket.input.js';
 import { CreateCommentInput } from './dto/create-comment.input.js';
 import { KanbanColumn } from './entities/kanban-column.entity.js';
 import {
+  canAuthorOrAdminAct,
+  hasMinimumRole,
+  type WorkspaceRole,
+} from '../organizations/workspace-roles.js';
+import {
   getEntityDataLoaders,
   type GraphQLRequestContext,
 } from '../common/dataloaders/entity-dataloaders.js';
@@ -50,7 +55,11 @@ export class KanbanResolver {
 
   // ── Authorization Helpers ───────────────────────────────────────────────
 
-  private async assertCanAccessProject(projectId: string, userId: string) {
+  private async assertCanAccessProject(
+    projectId: string,
+    userId: string,
+    minRole: WorkspaceRole = 'viewer',
+  ) {
     const project = await this.prisma8.orm.public.Project.where({
       id: projectId,
     })
@@ -73,13 +82,28 @@ export class KanbanResolver {
         extensions: { code: 'UNAUTHORIZED' },
       });
     }
+
+    if (member.role && !hasMinimumRole(member.role, minRole)) {
+      throw new GraphQLError(
+        `Forbidden: Requires at least '${minRole}' role in this workspace`,
+        {
+          extensions: { code: 'FORBIDDEN' },
+        },
+      );
+    }
+
+    return member;
   }
 
-  private async assertCanAccessTicket(ticketId: string, userId: string) {
+  private async assertCanAccessTicket(
+    ticketId: string,
+    userId: string,
+    minRole: WorkspaceRole = 'viewer',
+  ) {
     const ticket = await this.prisma8.orm.public.KanbanTicket.where({
       id: ticketId,
     })
-      .select('projectId')
+      .select('projectId', 'authorId')
       .first();
 
     if (!ticket) {
@@ -88,14 +112,23 @@ export class KanbanResolver {
       });
     }
 
-    await this.assertCanAccessProject(ticket.projectId, userId);
+    const member = await this.assertCanAccessProject(
+      ticket.projectId,
+      userId,
+      minRole,
+    );
+    return { ticket, member };
   }
 
-  private async assertCanAccessComment(commentId: string, userId: string) {
+  private async assertCanAccessComment(
+    commentId: string,
+    userId: string,
+    minRole: WorkspaceRole = 'viewer',
+  ) {
     const comment = await this.prisma8.orm.public.TicketComment.where({
       id: commentId,
     })
-      .select('ticketId')
+      .select('ticketId', 'authorId')
       .first();
 
     if (!comment) {
@@ -104,7 +137,12 @@ export class KanbanResolver {
       });
     }
 
-    await this.assertCanAccessTicket(comment.ticketId, userId);
+    const { member } = await this.assertCanAccessTicket(
+      comment.ticketId,
+      userId,
+      minRole,
+    );
+    return { comment, member };
   }
 
   private async assertCanAccessDocument(documentId: string, userId: string) {
@@ -241,7 +279,7 @@ export class KanbanResolver {
     @Args('input') input: CreateTicketInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessProject(input.projectId, session.user.id);
+    await this.assertCanAccessProject(input.projectId, session.user.id, 'member');
 
     return this.kanbanService.createTicket({
       title: input.title,
@@ -260,7 +298,7 @@ export class KanbanResolver {
     @Args('input') input: UpdateTicketInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(input.id, session.user.id);
+    await this.assertCanAccessTicket(input.id, session.user.id, 'member');
 
     const { id, ...data } = input;
     return this.kanbanService.updateTicket(id, data, session.user.id);
@@ -272,7 +310,7 @@ export class KanbanResolver {
     @Args('input') input: MoveTicketInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(input.id, session.user.id);
+    await this.assertCanAccessTicket(input.id, session.user.id, 'member');
 
     return this.kanbanService.moveTicket(
       input.id,
@@ -288,7 +326,21 @@ export class KanbanResolver {
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(id, session.user.id);
+    const { ticket, member } = await this.assertCanAccessTicket(
+      id,
+      session.user.id,
+      'member',
+    );
+    if (
+      member.role &&
+      ticket.authorId &&
+      !canAuthorOrAdminAct(member.role, session.user.id, ticket.authorId)
+    ) {
+      throw new GraphQLError(
+        'Unauthorized: Only the ticket author or a workspace admin/owner can delete this ticket',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
     return this.kanbanService.deleteTicket(id);
   }
 
@@ -298,7 +350,7 @@ export class KanbanResolver {
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessProject(projectId, session.user.id);
+    await this.assertCanAccessProject(projectId, session.user.id, 'member');
     return this.kanbanService.clearCompletedTickets(projectId);
   }
 
@@ -310,7 +362,7 @@ export class KanbanResolver {
     @Args('input') input: CreateCommentInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(input.ticketId, session.user.id);
+    await this.assertCanAccessTicket(input.ticketId, session.user.id, 'member');
 
     return this.kanbanService.addComment(
       input.ticketId,
@@ -325,7 +377,21 @@ export class KanbanResolver {
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessComment(id, session.user.id);
+    const { comment, member } = await this.assertCanAccessComment(
+      id,
+      session.user.id,
+      'member',
+    );
+    if (
+      member.role &&
+      comment.authorId &&
+      !canAuthorOrAdminAct(member.role, session.user.id, comment.authorId)
+    ) {
+      throw new GraphQLError(
+        'Unauthorized: Only the comment author or a workspace admin/owner can delete this comment',
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
     return this.kanbanService.deleteComment(id);
   }
 
@@ -338,7 +404,7 @@ export class KanbanResolver {
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
     await this.assertCanAccessDocument(documentId, session.user.id);
 
     return this.kanbanService
@@ -353,7 +419,7 @@ export class KanbanResolver {
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
     // SECURITY: Verify user has access to target document before unlinking to prevent IDOR
     await this.assertCanAccessDocument(documentId, session.user.id);
 
@@ -371,7 +437,7 @@ export class KanbanResolver {
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
     await this.assertCanAccessFokera(fokeraId, session.user.id);
 
     return this.kanbanService
@@ -386,7 +452,7 @@ export class KanbanResolver {
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
     // SECURITY: Verify user has access to target fokera before unlinking to prevent IDOR
     await this.assertCanAccessFokera(fokeraId, session.user.id);
 
@@ -402,7 +468,7 @@ export class KanbanResolver {
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
     await this.assertCanAccessUpload(uploadId, session.user.id);
 
     return this.kanbanService
@@ -417,7 +483,7 @@ export class KanbanResolver {
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
     // SECURITY: Verify user has access to target upload before removing attachment to prevent IDOR
     await this.assertCanAccessUpload(uploadId, session.user.id);
 
@@ -437,7 +503,7 @@ export class KanbanResolver {
     @Args('userId', { type: () => ID }) userId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id);
+    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
 
     return this.kanbanService.toggleWatcher(ticketId, userId);
   }
@@ -535,7 +601,7 @@ export class KanbanResolver {
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessProject(projectId, session.user.id);
+    await this.assertCanAccessProject(projectId, session.user.id, 'member');
     return this.kanbanService.createColumn(projectId, name);
   }
 
@@ -557,7 +623,7 @@ export class KanbanResolver {
         extensions: { code: 'NOT_FOUND' },
       });
     }
-    await this.assertCanAccessProject(column.projectId, session.user.id);
+    await this.assertCanAccessProject(column.projectId, session.user.id, 'member');
     return this.kanbanService.updateColumn(id, name, color);
   }
 
@@ -577,7 +643,7 @@ export class KanbanResolver {
         extensions: { code: 'NOT_FOUND' },
       });
     }
-    await this.assertCanAccessProject(column.projectId, session.user.id);
+    await this.assertCanAccessProject(column.projectId, session.user.id, 'member');
     return this.kanbanService.deleteColumn(id);
   }
 
@@ -598,7 +664,7 @@ export class KanbanResolver {
         extensions: { code: 'NOT_FOUND' },
       });
     }
-    await this.assertCanAccessProject(column.projectId, session.user.id);
+    await this.assertCanAccessProject(column.projectId, session.user.id, 'member');
     return this.kanbanService.moveColumn(id, position);
   }
 }

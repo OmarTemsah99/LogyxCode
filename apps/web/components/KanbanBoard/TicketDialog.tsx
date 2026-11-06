@@ -9,6 +9,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSession } from '@/lib/auth-client';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { uploadFile } from '@/lib/upload';
 import {
   AddTicketAttachmentDocument,
@@ -161,6 +162,7 @@ export const TicketDialog = ({
     skip: !projectId,
   });
   const workspaceId = projectData?.project?.organizationId;
+  const { isViewer, canDeleteItem } = useWorkspacePermissions(workspaceId);
 
   const { data: membersData, loading: membersLoading } = useQuery(
     GetWorkspaceMembersDocument,
@@ -564,6 +566,8 @@ export const TicketDialog = ({
                         commentText={commentText}
                         setCommentText={setCommentText}
                         currentUserId={session?.user?.id}
+                        readOnly={isViewer}
+                        canDeleteComment={canDeleteItem}
                         onAddComment={handleAddComment}
                         onDeleteComment={(id) => {
                           setDeletingCommentId(id);

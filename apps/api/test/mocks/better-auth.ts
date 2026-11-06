@@ -19,3 +19,17 @@ export const bearer = jest.fn(() => ({ id: 'bearer' }));
 export const jwt = jest.fn(() => ({ id: 'jwt' }));
 
 export const prismaAdapter = jest.fn();
+
+export const defaultAc = {
+  newRole: jest.fn((statements: Record<string, unknown>) => ({
+    statements,
+    authorize: jest.fn(),
+  })),
+  statements: {},
+};
+
+export const defaultRoles = {
+  owner: { statements: {}, authorize: jest.fn() },
+  admin: { statements: {}, authorize: jest.fn() },
+  member: { statements: {}, authorize: jest.fn() },
+};

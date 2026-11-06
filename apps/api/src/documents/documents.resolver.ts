@@ -16,7 +16,12 @@ import { Prisma8Service } from '../prisma8.service.js';
 import { and } from '@prisma/orm-postgres/orm-client';
 import { extractImageUrls } from '../lib/extract-image-urls.js';
 import { WorkspaceGuard } from '../organizations/workspace.guard.js';
-import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
+import { WorkspaceAdminGuard } from '../organizations/workspace-admin.guard.js';
+import {
+  canAuthorOrAdminAct,
+  hasMinimumRole,
+  type WorkspaceRole,
+} from '../organizations/workspace-roles.js';
 import { pubSub } from './document-events.resolver.js';
 import { PresenceService } from './presence.service.js';
 import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
@@ -37,7 +42,11 @@ export class DocumentsResolver {
     private readonly presenceService: PresenceService,
   ) {}
 
-  private async assertCanAccessProject(projectId: string, userId: string) {
+  private async assertCanAccessProject(
+    projectId: string,
+    userId: string,
+    minRole: WorkspaceRole = 'viewer',
+  ) {
     const project: any = await this.prisma.orm.public.Project.where({
       id: projectId,
     }).first();
@@ -61,6 +70,15 @@ export class DocumentsResolver {
         },
       );
     }
+
+    if (!hasMinimumRole(member.role, minRole)) {
+      throw new GraphQLError(
+        `Forbidden: Requires at least '${minRole}' role in this workspace`,
+        {
+          extensions: { code: 'FORBIDDEN' },
+        },
+      );
+    }
   }
 
   @UseGuards(CustomAuthGuard)
@@ -72,6 +90,7 @@ export class DocumentsResolver {
     await this.assertCanAccessProject(
       createDocumentInput.projectId,
       session.user.id,
+      'member',
     );
 
     return this.documentsService.createDocument({
@@ -136,7 +155,11 @@ export class DocumentsResolver {
     @Args('updateDocumentInput') updateDocumentInput: UpdateDocumentInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(updateDocumentInput.id, session.user.id);
+    await this.assertCanAccessDocument(
+      updateDocumentInput.id,
+      session.user.id,
+      'member',
+    );
 
     // Enforce lock if trying to update document content
     if (
@@ -186,7 +209,7 @@ export class DocumentsResolver {
     @Args('input') input: SyncDocumentBlocksInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(input.docId, session.user.id);
+    await this.assertCanAccessDocument(input.docId, session.user.id, 'member');
 
     // Enforce lock
     const lock = this.presenceService.getLock(input.docId);
@@ -223,7 +246,11 @@ export class DocumentsResolver {
     @Args('renameDocumentInput') renameDocumentInput: RenameDocumentInput,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(renameDocumentInput.id, session.user.id);
+    await this.assertCanAccessDocument(
+      renameDocumentInput.id,
+      session.user.id,
+      'member',
+    );
 
     const updatedDocument = await this.documentsService.updateDocument({
       where: { id: renameDocumentInput.id },
@@ -256,7 +283,11 @@ export class DocumentsResolver {
     return [];
   }
 
-  private async assertCanAccessDocument(documentId: string, userId: string) {
+  private async assertCanAccessDocument(
+    documentId: string,
+    userId: string,
+    minRole: WorkspaceRole = 'viewer',
+  ) {
     const document: any = await (this.prisma.orm.public.Document as any)
       .where({
         id: documentId,
@@ -282,6 +313,39 @@ export class DocumentsResolver {
       );
     }
 
+    if (!hasMinimumRole(member.role, minRole)) {
+      throw new GraphQLError(
+        `Forbidden: Requires at least '${minRole}' role in this workspace`,
+        { extensions: { code: 'FORBIDDEN' } },
+      );
+    }
+
+    document._memberRole = member.role;
+    return document;
+  }
+
+  private async assertCanAuthorOrAdminDocument(
+    documentId: string,
+    userId: string,
+    actionLabel: string,
+  ) {
+    const document = await this.assertCanAccessDocument(
+      documentId,
+      userId,
+      'member',
+    );
+    if (
+      !canAuthorOrAdminAct(
+        String(document._memberRole ?? ''),
+        userId,
+        String(document.authorId ?? ''),
+      )
+    ) {
+      throw new GraphQLError(
+        `Unauthorized: Only the document author or a workspace admin/owner can ${actionLabel}`,
+        { extensions: { code: 'UNAUTHORIZED' } },
+      );
+    }
     return document;
   }
 
@@ -291,7 +355,11 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(id, session.user.id);
+    await this.assertCanAuthorOrAdminDocument(
+      id,
+      session.user.id,
+      'delete this document',
+    );
 
     return this.documentsService.deleteDocument({ id }, session.user.id);
   }
@@ -320,9 +388,9 @@ export class DocumentsResolver {
       userId: session.user.id,
     }).first();
 
-    if (!member || member.role !== 'owner') {
+    if (!member || !hasMinimumRole(member.role, 'admin')) {
       throw new GraphQLError(
-        'Unauthorized: Only workspace owners can restore documents',
+        'Unauthorized: Only workspace owners and admins can restore documents',
         {
           extensions: { code: 'UNAUTHORIZED' },
         },
@@ -332,7 +400,7 @@ export class DocumentsResolver {
     return this.documentsService.restoreDocument({ id }, session.user.id);
   }
 
-  @UseGuards(CustomAuthGuard, WorkspaceOwnerGuard)
+  @UseGuards(CustomAuthGuard, WorkspaceAdminGuard)
   @Query(() => [Document], { name: 'deletedDocuments' })
   async deletedDocuments(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
@@ -352,6 +420,7 @@ export class DocumentsResolver {
     const document = await this.assertCanAccessDocument(
       sourceId,
       session.user.id,
+      'member',
     );
     if (document.projectId !== projectId)
       throw new GraphQLError('Project mismatch', {
@@ -412,7 +481,7 @@ export class DocumentsResolver {
     folderId: string | null,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(id, session.user.id);
+    await this.assertCanAccessDocument(id, session.user.id, 'member');
 
     return this.documentsService.updateDocument({
       where: { id },
@@ -428,7 +497,11 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(id, session.user.id);
+    await this.assertCanAuthorOrAdminDocument(
+      id,
+      session.user.id,
+      'share this document',
+    );
 
     return this.documentsService.generateShareLink(id);
   }
@@ -439,7 +512,11 @@ export class DocumentsResolver {
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
   ) {
-    await this.assertCanAccessDocument(id, session.user.id);
+    await this.assertCanAuthorOrAdminDocument(
+      id,
+      session.user.id,
+      'revoke sharing for this document',
+    );
 
     return this.documentsService.revokeShareLink(id);
   }

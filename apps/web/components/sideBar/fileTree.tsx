@@ -65,6 +65,7 @@ export interface DocumentNode {
   type: 'document';
   id: string;
   name?: string | null;
+  authorId?: string | null;
   rawContent?: string | null;
   folderId?: string | null;
   isPublic?: boolean | null;
@@ -85,6 +86,7 @@ export interface FolderNode {
   type: 'folder';
   id: string;
   name: string;
+  authorId?: string | null;
   parentId?: string | null;
   children: FolderNode[];
   documents: DocumentNode[];
@@ -123,6 +125,8 @@ export interface FileTreeProps {
   onConfirmCreate: (name: string) => void;
   onConfirmRename: (newName: string) => void;
   onCancelEdit: () => void;
+  canEditContent?: boolean;
+  canDeleteItem?: (authorId?: string | null) => boolean;
 }
 
 interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
@@ -140,10 +144,16 @@ interface TreeNodeProps extends Omit<FileTreeProps, 'treeData'> {
  * the sidebar's tree view.
  */
 export function buildFolderTree(
-  folders: Array<{ id: string; name: string; parentId?: string | null }>,
+  folders: Array<{
+    id: string;
+    name: string;
+    authorId?: string | null;
+    parentId?: string | null;
+  }>,
   documents: Array<{
     id: string;
     name?: string | null;
+    authorId?: string | null;
     rawContent?: string | null;
     folderId?: string | null;
     isPublic?: boolean | null;
@@ -247,8 +257,9 @@ function findFolderParentPath(
 // ---------------------------------------------------------------------------
 
 export function FileTree({ treeData, ...props }: FileTreeProps) {
-  const [internalOpenFolderIds, setInternalOpenFolderIds] =
-    React.useState<Set<string>>(() => new Set());
+  const [internalOpenFolderIds, setInternalOpenFolderIds] = React.useState<
+    Set<string>
+  >(() => new Set());
 
   const openFolderIds = props.openFolderIds ?? internalOpenFolderIds;
   const fallbackSetFolderOpen = React.useCallback(
@@ -327,7 +338,11 @@ export function FileTree({ treeData, ...props }: FileTreeProps) {
   return (
     <>
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <RootDropZone onDropFiles={props.onDropFiles}>
+        <RootDropZone
+          onDropFiles={
+            props.canEditContent !== false ? props.onDropFiles : undefined
+          }
+        >
           <SidebarMenu>
             {!props.creatingParentId &&
               (props.creatingType === 'folder' ||
@@ -504,7 +519,7 @@ function RootDropZone({
       onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
-      className={`min-h-[300px] h-full flex-1 flex flex-col relative rounded-md transition-all duration-200 ${
+      className={`min-h-75 h-full flex-1 flex flex-col relative rounded-md transition-all duration-200 ${
         isOver
           ? 'bg-primary/5 ring-2 ring-primary border-primary border-dashed'
           : ''
@@ -560,8 +575,12 @@ function TreeNode({
         parentName={parentName}
         onSelectAttachment={props.onSelectAttachment}
         onOpenSplitAttachment={props.onOpenSplitAttachment}
-        onDeleteAttachment={props.onDeleteAttachment}
-        onRenameAttachment={props.onRenameAttachment}
+        onDeleteAttachment={
+          props.canEditContent !== false ? props.onDeleteAttachment : undefined
+        }
+        onRenameAttachment={
+          props.canEditContent !== false ? props.onRenameAttachment : undefined
+        }
         isActive={
           node.id === activeAttachmentId || node.id === splitAttachmentId
         }
@@ -658,15 +677,14 @@ function AttachmentTreeNode({
             align="end"
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            <DropdownMenuItem
-              onClick={() => {
-                if (onRenameAttachment)
-                  onRenameAttachment(node.id, displayName);
-              }}
-            >
-              <Pencil className="h-4 w-4 mr-2" />
-              Rename
-            </DropdownMenuItem>
+            {onRenameAttachment && (
+              <DropdownMenuItem
+                onClick={() => onRenameAttachment(node.id, displayName)}
+              >
+                <Pencil className="h-4 w-4 mr-2" />
+                Rename
+              </DropdownMenuItem>
+            )}
             {onOpenSplitAttachment && (
               <DropdownMenuItem onClick={() => onOpenSplitAttachment(node.id)}>
                 <SquareSplitHorizontal className="h-4 w-4 mr-2" />
@@ -677,16 +695,15 @@ function AttachmentTreeNode({
               <Download className="h-4 w-4 mr-2" />
               Download
             </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => {
-                if (onDeleteAttachment)
-                  onDeleteAttachment(node.id, displayName);
-              }}
-            >
-              <Trash2 className="h-4 w-4 mr-2" />
-              Delete
-            </DropdownMenuItem>
+            {onDeleteAttachment && (
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => onDeleteAttachment(node.id, displayName)}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -712,6 +729,8 @@ function DocumentTreeNode({
   editingId,
   onConfirmRename,
   onCancelEdit,
+  canEditContent = true,
+  canDeleteItem,
   isActive: propIsActive,
 }: Omit<
   TreeNodeProps,
@@ -722,9 +741,13 @@ function DocumentTreeNode({
   isActive?: boolean;
 }) {
   const displayName = node.name || 'Untitled';
+  const canDelete = canDeleteItem
+    ? canDeleteItem(node.authorId)
+    : canEditContent;
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: node.id,
+    disabled: !canEditContent,
     data: {
       type: 'document',
       name: displayName,
@@ -842,12 +865,14 @@ function DocumentTreeNode({
             align="end"
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            <DropdownMenuItem
-              onClick={() => onRename(node.id, displayName, 'document')}
-            >
-              <Pencil className="h-4 w-4 mr-2" />
-              Rename
-            </DropdownMenuItem>
+            {canEditContent && (
+              <DropdownMenuItem
+                onClick={() => onRename(node.id, displayName, 'document')}
+              >
+                <Pencil className="h-4 w-4 mr-2" />
+                Rename
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               data-testid={`tree-split-doc-${docSlug}`}
               onClick={() => onOpenSplitDocument(node.id)}
@@ -873,10 +898,21 @@ function DocumentTreeNode({
                 </>
               )}
             </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-              <Trash2 className="h-4 w-4 mr-2" />
-              Delete
-            </DropdownMenuItem>
+            {canEditContent && (
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={!canDelete}
+                title={
+                  canDelete
+                    ? 'Delete document'
+                    : 'Only the document author or workspace admins can delete this document'
+                }
+                onClick={handleDelete}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -910,6 +946,11 @@ function FolderTreeNode({
   splitDocumentId?: string | null;
   splitAttachmentId?: string | null;
 }) {
+  const canEditContent = sharedProps.canEditContent !== false;
+  const canDelete = sharedProps.canDeleteItem
+    ? sharedProps.canDeleteItem(node.authorId)
+    : canEditContent;
+
   const {
     attributes,
     listeners,
@@ -917,6 +958,7 @@ function FolderTreeNode({
     isDragging,
   } = useDraggable({
     id: node.id,
+    disabled: !canEditContent,
     data: {
       type: 'folder',
       name: node.name,
@@ -926,6 +968,7 @@ function FolderTreeNode({
   });
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: node.id,
+    disabled: !canEditContent,
     data: {
       type: 'folder',
       name: node.name,
@@ -1028,7 +1071,10 @@ function FolderTreeNode({
         <div className="flex items-center group/item w-full gap-1">
           <CollapsibleTrigger asChild>
             <SidebarMenuButton
-              data-testid={`tree-folder-${node.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
+              data-testid={`tree-folder-${node.name
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '')}`}
               className="flex-1 min-w-0 rounded relative group/btn"
               isActive={node.id === selectedFolderId}
               onClick={() => {
@@ -1046,63 +1092,74 @@ function FolderTreeNode({
             </SidebarMenuButton>
           </CollapsibleTrigger>
 
-          <div className="opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 flex items-center transition-opacity">
-            <DropdownMenu>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="More actions"
-                      className="p-1 hover:bg-muted rounded text-muted-foreground focus-visible:opacity-100"
-                    >
-                      <MoreVertical
-                        className="h-3.5 w-3.5"
-                        aria-hidden="true"
-                      />
-                    </Button>
-                  </DropdownMenuTrigger>
-                </TooltipTrigger>
-                <TooltipContent>Actions</TooltipContent>
-              </Tooltip>
-              <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(e) => e.preventDefault()}
-          >
-                <DropdownMenuItem
-                  onClick={() =>
-                    sharedProps.onRename(node.id, node.name, 'folder')
-                  }
+          {canEditContent && (
+            <div className="opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 flex items-center transition-opacity">
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="More actions"
+                        className="p-1 hover:bg-muted rounded text-muted-foreground focus-visible:opacity-100"
+                      >
+                        <MoreVertical
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>Actions</TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={(e) => e.preventDefault()}
                 >
-                  <Pencil className="h-4 w-4 mr-2" />
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => sharedProps.onCreateDocument(node.id)}
-                >
-                  <FilePlus className="h-4 w-4 mr-2" />
-                  New Document
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => sharedProps.onCreateFolder(node.id)}
-                >
-                  <FolderPlus className="h-4 w-4 mr-2" />
-                  New Folder
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => sharedProps.onImportMarkdown?.(node.id)}
-                >
-                  <FileDown className="h-4 w-4 mr-2" />
-                  Import Markdown
-                </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      sharedProps.onRename(node.id, node.name, 'folder')
+                    }
+                  >
+                    <Pencil className="h-4 w-4 mr-2" />
+                    Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => sharedProps.onCreateDocument(node.id)}
+                  >
+                    <FilePlus className="h-4 w-4 mr-2" />
+                    New Document
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => sharedProps.onCreateFolder(node.id)}
+                  >
+                    <FolderPlus className="h-4 w-4 mr-2" />
+                    New Folder
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => sharedProps.onImportMarkdown?.(node.id)}
+                  >
+                    <FileDown className="h-4 w-4 mr-2" />
+                    Import Markdown
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={!canDelete}
+                    title={
+                      canDelete
+                        ? 'Delete folder'
+                        : 'Only the folder author or workspace admins can delete this folder'
+                    }
+                    onClick={handleDelete}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
         </div>
 
         <CollapsibleContent>

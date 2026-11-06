@@ -30,6 +30,7 @@ interface KanbanColumnProps {
   color?: string;
   count: number;
   ticketIds: string[];
+  readOnly?: boolean;
   onAddTicket: (status: string) => void;
   onClearAll?: (status: string) => void;
   onRenameColumn?: (columnId: string, newName: string, color?: string) => void;
@@ -55,13 +56,17 @@ export const KanbanColumn = memo(
     color,
     count,
     ticketIds,
+    readOnly = false,
     onAddTicket,
     onClearAll,
     onRenameColumn,
     onDeleteColumn,
     children,
   }: KanbanColumnProps) => {
-    const { setNodeRef, isOver } = useDroppable({ id: status });
+    const { setNodeRef, isOver } = useDroppable({
+      id: status,
+      disabled: readOnly,
+    });
     const [isEditingName, setIsEditingName] = useState(false);
     const [editedName, setEditedName] = useState(label);
     const [selectedColor, setSelectedColor] = useState(color || '#94a3b8');
@@ -81,6 +86,7 @@ export const KanbanColumn = memo(
       isDragging,
     } = useSortable({
       id: status,
+      disabled: readOnly,
       data: {
         type: 'column',
         columnId: status,
@@ -129,6 +135,7 @@ export const KanbanColumn = memo(
     };
 
     const startRename = () => {
+      if (readOnly || !onRenameColumn) return;
       setEditedName(label);
       setSelectedColor(color || '#94a3b8');
       setIsEditingName(true);
@@ -249,7 +256,7 @@ export const KanbanColumn = memo(
         style={style}
         data-testid={`kanban-column-${colSlug}`}
         className={cn(
-          'kanban-column flex flex-col shrink-0 min-w-[280px] sm:min-w-[300px] max-w-[400px] flex-[1_0_290px]',
+          'kanban-column flex flex-col shrink-0 min-w-70 sm:min-w-75 max-w-100 flex-[1_0_290px]',
           active && 'column-has-drag-over shadow-xl',
           isDragging && 'opacity-40 border-dashed border-primary/40',
         )}
@@ -319,16 +326,18 @@ export const KanbanColumn = memo(
             )}
 
             {/* Add Ticket */}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              data-testid={`add-ticket-${colSlug}`}
-              className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
-              onClick={() => onAddTicket(status)}
-              aria-label="Add ticket"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-            </Button>
+            {!readOnly && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                data-testid={`add-ticket-${colSlug}`}
+                className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
+                onClick={() => onAddTicket(status)}
+                aria-label="Add ticket"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         </div>
 

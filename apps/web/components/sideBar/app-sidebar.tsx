@@ -45,6 +45,7 @@ import {
 } from '@/components/ui/tooltip';
 import { Kbd } from '@/components/ui/kbd';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useWorkspace } from '@/components/workspace-context';
 import { useSession } from '@/lib/auth-client';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
@@ -61,7 +62,6 @@ import {
   GetMyDocumentsDocument,
   GetMyFoldersDocument,
   GetMyProjectsDocument,
-  GetWorkspaceMembersDocument,
   MyBookmarksDocument,
   ProjectAttachmentsDocument,
   RenameDocumentDocument,
@@ -111,6 +111,7 @@ interface ExportState {
   doc: {
     id: string;
     name: string;
+    authorId?: string | null;
     rawContent?: string | null;
     isPublic: boolean;
     shareToken?: string | null;
@@ -221,18 +222,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     },
   );
 
-  const { data: membersData } = useQuery(GetWorkspaceMembersDocument, {
-    variables: { workspaceId: workspaceId ?? '' },
-    skip: !workspaceId,
-  });
-
-  const isOwner = useMemo(() => {
-    if (!session?.user?.id || !membersData?.workspaceMembers) return false;
-    const currentMember = membersData.workspaceMembers.find(
-      (m) => m.userId === session.user.id,
-    );
-    return currentMember?.role === 'owner';
-  }, [session?.user?.id, membersData]);
+  const {
+    canViewTrash,
+    canManageProjects,
+    canEditContent,
+    canDeleteItem,
+    canShareDocument,
+  } = useWorkspacePermissions();
 
   const { data: foldersData, loading: foldersLoading } = useQuery(
     GetMyFoldersDocument,
@@ -517,6 +513,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
       // Alt/Option + N for New Document
       if (
+        canEditContent &&
         e.altKey &&
         !e.ctrlKey &&
         !e.metaKey &&
@@ -528,6 +525,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
       // Ctrl/Cmd + Alt/Option + N for New Folder
       if (
+        canEditContent &&
         e.altKey &&
         (e.ctrlKey || e.metaKey) &&
         (e.key.toLowerCase() === 'n' || e.code === 'KeyN')
@@ -576,6 +574,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     selectedFolderId,
     activeDocumentId,
     currentDocumentId,
+    canEditContent,
   ]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
@@ -961,6 +960,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       doc: {
         id: found.id,
         name: found.name ?? name,
+        authorId: found.authorId,
         rawContent: undefined, // Needs a full fetch via GetDocument if export is needed, though currently export-share-dialog is what uses it
         isPublic: found.isPublic,
         shareToken: found.shareToken,
@@ -1036,6 +1036,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             SidebarSkeleton={SidebarSkeleton}
             workspaceId={workspaceId ?? null}
             userId={session?.user?.id ?? null}
+            canManageProjects={canManageProjects}
+            canEditContent={canEditContent}
           />
 
           <SidebarGroup>
@@ -1146,7 +1148,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 </SidebarMenuItem>
 
                 {/* Trash Link */}
-                {isOwner && (
+                {canViewTrash && (
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       isActive={searchParams.get('view') === 'trash'}
@@ -1238,67 +1240,69 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <SidebarGroupLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Files
                 </SidebarGroupLabel>
-                <div className="flex gap-1">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="light"
-                        aria-label="New Folder"
-                        className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                        onClick={() => openCreateModal('folder')}
-                      >
-                        <FolderPlus
-                          className="h-3.5 w-3.5"
-                          aria-hidden="true"
-                        />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent className="flex items-center gap-2">
-                      New Folder
-                      <div className="flex items-center gap-1">
-                        <Kbd>{modKey}</Kbd>
-                        <Kbd>{altKey}</Kbd>
-                        <Kbd>N</Kbd>
-                      </div>
-                    </TooltipContent>
-                  </Tooltip>
+                {canEditContent && (
+                  <div className="flex gap-1">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="light"
+                          aria-label="New Folder"
+                          className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                          onClick={() => openCreateModal('folder')}
+                        >
+                          <FolderPlus
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent className="flex items-center gap-2">
+                        New Folder
+                        <div className="flex items-center gap-1">
+                          <Kbd>{modKey}</Kbd>
+                          <Kbd>{altKey}</Kbd>
+                          <Kbd>N</Kbd>
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
 
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="light"
-                        aria-label="Import Markdown"
-                        className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                        onClick={() => handleImportMarkdown()}
-                      >
-                        <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Import Markdown</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon-sm"
-                        variant="light"
-                        aria-label="New Document"
-                        className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
-                        onClick={() => openCreateModal('document')}
-                      >
-                        <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent className="flex items-center gap-2">
-                      New Document
-                      <div className="flex items-center gap-1">
-                        <Kbd>{altKey}</Kbd>
-                        <Kbd>N</Kbd>
-                      </div>
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="light"
+                          aria-label="Import Markdown"
+                          className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                          onClick={() => handleImportMarkdown()}
+                        >
+                          <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Import Markdown</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="light"
+                          aria-label="New Document"
+                          className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                          onClick={() => openCreateModal('document')}
+                        >
+                          <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent className="flex items-center gap-2">
+                        New Document
+                        <div className="flex items-center gap-1">
+                          <Kbd>{altKey}</Kbd>
+                          <Kbd>N</Kbd>
+                        </div>
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
+                )}
               </div>
 
               <SidebarGroupContent>
@@ -1352,6 +1356,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     onRenameAttachment={(id, name) =>
                       openRenameModal(id, name, 'attachment')
                     }
+                    canEditContent={canEditContent}
+                    canDeleteItem={canDeleteItem}
                   />
                 )}
               </SidebarGroupContent>
@@ -1395,6 +1401,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           onOpenChange={(open) => setExportState((prev) => ({ ...prev, open }))}
           document={exportState.doc}
           editorElementId="blocknote-editor"
+          canManageShare={canShareDocument(exportState.doc.authorId)}
         />
       )}
 

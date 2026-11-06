@@ -43,6 +43,10 @@ interface TicketCommentsProps {
   setCommentText: (v: string) => void;
   /** ID of the currently logged-in user (for delete permission) */
   currentUserId?: string;
+  /** Whether the user is in read-only mode (viewer) */
+  readOnly?: boolean;
+  /** Role-aware helper determining if the current user can delete a comment */
+  canDeleteComment?: (authorId?: string | null) => boolean;
   /** Callback to submit a new comment */
   onAddComment: () => void;
   /** Callback to delete a comment by ID */
@@ -63,6 +67,8 @@ export function TicketComments({
   commentText,
   setCommentText,
   currentUserId,
+  readOnly = false,
+  canDeleteComment,
   onAddComment,
   onDeleteComment,
   isAddingComment,
@@ -113,7 +119,9 @@ export function TicketComments({
                       <span className="text-[10px] text-muted-foreground">
                         {format(new Date(comment.createdAt), 'MMM d, h:mm a')}
                       </span>
-                      {currentUserId === comment.author.id && (
+                      {(canDeleteComment
+                        ? canDeleteComment(comment.author.id)
+                        : currentUserId === comment.author.id) && (
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
@@ -158,37 +166,39 @@ export function TicketComments({
       )}
 
       {/* Add comment */}
-      <div className="space-y-2 pb-6">
-        <Label htmlFor="comment-input" className="sr-only">
-          Add comment
-        </Label>
-        <Textarea
-          id="comment-input"
-          data-testid="ticket-comment-input"
-          placeholder={`Add a comment… (${formatShortcut([modKey, enterKey])} to post)`}
-          value={commentText}
-          onChange={(e) => setCommentText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onAddComment();
-          }}
-          className="bg-background/50 border-primary/10 min-h-17.5 focus:border-primary/30 resize-none text-sm"
-          disabled={isAddingComment}
-        />
-        <div className="flex justify-end">
-          <Button
-            onClick={onAddComment}
-            data-testid="ticket-comment-submit"
-            disabled={!commentText.trim() || isAddingComment}
-            size="sm"
-            className="bg-primary hover:bg-primary/90 text-white text-xs h-8 gap-2"
-          >
-            {isAddingComment && (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            )}
-            {isAddingComment ? 'Posting...' : 'Post Comment'}
-          </Button>
+      {!readOnly && (
+        <div className="space-y-2 pb-6">
+          <Label htmlFor="comment-input" className="sr-only">
+            Add comment
+          </Label>
+          <Textarea
+            id="comment-input"
+            data-testid="ticket-comment-input"
+            placeholder={`Add a comment… (${formatShortcut([modKey, enterKey])} to post)`}
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onAddComment();
+            }}
+            className="bg-background/50 border-primary/10 min-h-17.5 focus:border-primary/30 resize-none text-sm"
+            disabled={isAddingComment}
+          />
+          <div className="flex justify-end">
+            <Button
+              onClick={onAddComment}
+              data-testid="ticket-comment-submit"
+              disabled={!commentText.trim() || isAddingComment}
+              size="sm"
+              className="bg-primary hover:bg-primary/90 text-white text-xs h-8 gap-2"
+            >
+              {isAddingComment && (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              )}
+              {isAddingComment ? 'Posting...' : 'Post Comment'}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       <ConfirmationDialog
         isOpen={!!commentToDelete}

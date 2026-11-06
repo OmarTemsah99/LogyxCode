@@ -101,6 +101,7 @@ type Bookmark {
 input CreateApiKeyInput {
   expiresAt: DateTime
   name: String!
+  readOnly: Boolean = false
 }
 
 input CreateCommentInput {

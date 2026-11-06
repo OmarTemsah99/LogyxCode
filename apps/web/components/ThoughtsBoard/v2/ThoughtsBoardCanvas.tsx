@@ -3,6 +3,7 @@
 import { AccessDenied } from '@/components/errors/AccessDenied';
 import { ErrorFallback } from '@/components/errors/ErrorFallback';
 import { useQueryErrorType } from '@/hooks/useQueryErrorType';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useSession } from '@/lib/auth-client';
 import {
   ApplyBoardOpsDocument,
@@ -59,7 +60,10 @@ export function ThoughtsBoardCanvas({
   initialData,
 }: ThoughtsBoardCanvasProps): React.ReactElement {
   const isPersonal = !projectId && !shareToken;
-  const isReadOnly = Boolean(shareToken) && !isPersonal;
+  const { isViewer, canManageProjects } = useWorkspacePermissions();
+  const isReadOnly =
+    (Boolean(shareToken) || isViewer) && !isPersonal;
+  const canClearBoard = isPersonal || canManageProjects;
 
   const {
     data: personalData,
@@ -141,6 +145,7 @@ export function ThoughtsBoardCanvas({
       isPersonal={isPersonal}
       initialElements={initialElements}
       isReadOnly={isReadOnly}
+      canClearBoard={canClearBoard}
       shareToken={shareToken}
       onRefreshBoard={handleRefreshBoard}
     />
@@ -153,6 +158,7 @@ interface SurfaceProps {
   readonly isPersonal: boolean;
   readonly initialElements: readonly CanvasElement[];
   readonly isReadOnly: boolean;
+  readonly canClearBoard: boolean;
   readonly shareToken?: string;
   readonly onRefreshBoard: () => Promise<void>;
 }
@@ -163,6 +169,7 @@ function ThoughtsBoardCanvasSurface({
   isPersonal,
   initialElements,
   isReadOnly,
+  canClearBoard,
   shareToken,
   onRefreshBoard,
 }: SurfaceProps): React.ReactElement {
@@ -328,6 +335,7 @@ function ThoughtsBoardCanvasSurface({
     projectId,
     isPersonal,
     isReadOnly,
+    canClearBoard,
     visibleElements,
     selectedIds,
     onRefreshBoard,
@@ -348,6 +356,11 @@ function ThoughtsBoardCanvasSurface({
         onCursorMove={handleCursorMove}
         className="h-full w-full"
       />
+      {isReadOnly && !shareToken && (
+        <div className="pointer-events-none absolute top-4 right-4 z-20 rounded-md border bg-background/80 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm backdrop-blur-md">
+          Viewer (Read-Only)
+        </div>
+      )}
       {!isReadOnly && (
         <div className="pointer-events-auto absolute top-4 left-1/2 z-20 -translate-x-1/2">
           <ToolboxIsland

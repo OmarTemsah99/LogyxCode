@@ -128,6 +128,7 @@ export type Bookmark = {
 export type CreateApiKeyInput = {
   expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
   name: Scalars['String']['input'];
+  readOnly?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 export type CreateCommentInput = {

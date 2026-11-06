@@ -94,6 +94,7 @@ export default function ProfilePage() {
   const { data: session, isPending: sessionLoading } = useSession();
 
   const [newKeyName, setNewKeyName] = React.useState('');
+  const [newKeyReadOnly, setNewKeyReadOnly] = React.useState(false);
   const [generatedKey, setGeneratedKey] = React.useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
@@ -123,6 +124,7 @@ export default function ProfilePage() {
       setGeneratedKey(data.createApiKey.key);
       setIsDialogOpen(true);
       setNewKeyName('');
+      setNewKeyReadOnly(false);
       refetch();
       toast.success('API Key generated successfully');
     },
@@ -144,7 +146,11 @@ export default function ProfilePage() {
   const handleCreateKey = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newKeyName.trim()) return;
-    createKey({ variables: { input: { name: newKeyName } } });
+    createKey({
+      variables: {
+        input: { name: newKeyName, readOnly: newKeyReadOnly },
+      },
+    });
   };
 
   const copyToClipboard = (text: string) => {
@@ -339,30 +345,43 @@ export default function ProfilePage() {
           <CardContent>
             <form
               onSubmit={handleCreateKey}
-              className="flex gap-4 items-end max-w-lg"
+              className="space-y-4 max-w-lg"
             >
-              <div className="grid w-full items-center gap-1.5">
-                <Label htmlFor="key-name">Key Name</Label>
-                <Input
-                  id="key-name"
-                  placeholder="e.g. Claude Code Desktop"
-                  value={newKeyName}
-                  onChange={(e) => setNewKeyName(e.target.value)}
-                />
+              <div className="flex gap-4 items-end">
+                <div className="grid w-full items-center gap-1.5">
+                  <Label htmlFor="key-name">Key Name</Label>
+                  <Input
+                    id="key-name"
+                    placeholder="e.g. Claude Code Desktop"
+                    value={newKeyName}
+                    onChange={(e) => setNewKeyName(e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  disabled={creatingKey || !newKeyName.trim()}
+                >
+                  {creatingKey ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <span className="sr-only">Generating...</span>
+                    </>
+                  ) : (
+                    'Generate'
+                  )}
+                </Button>
               </div>
-              <Button
-                type="submit"
-                disabled={creatingKey || !newKeyName.trim()}
-              >
-                {creatingKey ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span className="sr-only">Generating...</span>
-                  </>
-                ) : (
-                  'Generate'
-                )}
-              </Button>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={newKeyReadOnly}
+                  onChange={(e) => setNewKeyReadOnly(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary"
+                />
+                <span>
+                  Read-Only Key (Safe Mode for AI Agents — blocks all mutations)
+                </span>
+              </label>
             </form>
           </CardContent>
         </Card>
@@ -402,9 +421,26 @@ export default function ProfilePage() {
                   >
                     <TableCell className="font-medium">{key.name}</TableCell>
                     <TableCell>
-                      <code className="px-1.5 py-0.5 rounded bg-muted text-xs font-mono">
-                        {key.prefix}...
-                      </code>
+                      <div className="flex items-center gap-2">
+                        <code className="px-1.5 py-0.5 rounded bg-muted text-xs font-mono">
+                          {key.prefix}...
+                        </code>
+                        {key.prefix.startsWith('lyx_live_ro_') ? (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0 border-amber-500/30 text-amber-500"
+                          >
+                            Read-Only
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] px-1.5 py-0"
+                          >
+                            Read &amp; Write
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">
                       {format(new Date(key.createdAt), 'MMM d, yyyy')}

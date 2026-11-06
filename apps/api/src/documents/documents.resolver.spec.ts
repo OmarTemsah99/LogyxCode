@@ -87,6 +87,7 @@ describe('DocumentsResolver', () => {
   const setupAssertCanEdit = () => {
     mockPrisma8.orm.public.Document.first.mockResolvedValue({
       id: 'd1',
+      authorId: 'u1',
       projectId: 'p1',
       project: { organizationId: 'org1' },
     });
@@ -330,12 +331,12 @@ describe('DocumentsResolver', () => {
       expect(service.restoreDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
     });
 
-    it('should throw an error if user is not workspace owner', async () => {
+    it('should throw an error if user is neither workspace owner nor admin', async () => {
       setupAssertCanEdit();
       mockPrisma8.orm.public.Member.first.mockResolvedValue({
         userId: 'u1',
         organizationId: 'org1',
-        role: 'admin',
+        role: 'member',
       });
 
       await expect(
@@ -343,7 +344,7 @@ describe('DocumentsResolver', () => {
           user: { id: 'u1' },
         } as unknown as UserSession),
       ).rejects.toThrow(
-        'Unauthorized: Only workspace owners can restore documents',
+        'Unauthorized: Only workspace owners and admins can restore documents',
       );
     });
   });

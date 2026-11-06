@@ -275,7 +275,7 @@ describe('FoldersResolver', () => {
       ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
     });
 
-    it('should throw error if user is member but not author and not admin/owner', async () => {
+    it('should throw error if user is viewer', async () => {
       const session = { user: { id: 'u2' } };
       const folder = {
         id: 'f1',
@@ -285,7 +285,7 @@ describe('FoldersResolver', () => {
       mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
       mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
-        role: 'member',
+        role: 'viewer',
       });
 
       await expect(
@@ -293,7 +293,7 @@ describe('FoldersResolver', () => {
           { id: 'f1', name: 'New' },
           session as UserSession,
         ),
-      ).rejects.toThrow('Unauthorized: You can only update your own folders');
+      ).rejects.toThrow('Forbidden: Viewers cannot update folders in this workspace');
     });
   });
 
@@ -320,7 +320,7 @@ describe('FoldersResolver', () => {
       expect(result).toEqual(updated);
     });
 
-    it('should throw error if user is active member but not author and not admin', async () => {
+    it('should throw error if user is viewer', async () => {
       const session = { user: { id: 'u2' } };
       const folder = {
         id: 'f1',
@@ -330,7 +330,7 @@ describe('FoldersResolver', () => {
       mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
       mockPrisma8.orm.public.Member.first.mockResolvedValue({
         id: 'm1',
-        role: 'member',
+        role: 'viewer',
       });
 
       await expect(
@@ -338,7 +338,7 @@ describe('FoldersResolver', () => {
           { id: 'f1', name: 'Renamed' },
           session as UserSession,
         ),
-      ).rejects.toThrow('Unauthorized');
+      ).rejects.toThrow('Forbidden: Viewers cannot rename folders in this workspace');
     });
   });
 
@@ -378,17 +378,17 @@ describe('FoldersResolver', () => {
   });
 
   describe('restoreFolder', () => {
-    it('should throw error if user is admin', async () => {
+    it('should restore folder if user is admin', async () => {
       const session = { user: { id: 'u1' } };
       const folder = { id: 'f1', project: { organizationId: 'o1' } };
       const member = { role: 'admin' };
 
       mockPrisma8.orm.public.Folder.first.mockResolvedValue(folder);
       mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
+      (service.restoreFolder as any).mockResolvedValue({ id: 'f1' });
 
-      await expect(
-        resolver.restoreFolder('f1', session as UserSession),
-      ).rejects.toThrow('Only workspace owners can restore folders');
+      const result = await resolver.restoreFolder('f1', session as UserSession);
+      expect(result).toEqual({ id: 'f1' });
     });
 
     it('should restore folder if user is owner', async () => {
@@ -414,7 +414,7 @@ describe('FoldersResolver', () => {
 
       await expect(
         resolver.restoreFolder('f1', session as UserSession),
-      ).rejects.toThrow('Only workspace owners can restore folders');
+      ).rejects.toThrow('Only workspace owners and admins can restore folders');
     });
 
     it('should throw error if folder not found', async () => {

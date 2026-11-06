@@ -3,7 +3,13 @@ import { organization, bearer } from 'better-auth/plugins';
 import * as dotenv from 'dotenv';
 import { pubSub } from '../pubsub.js';
 import { MailService } from '../mail/mail.service.js';
-import { countOwnedWorkspaces, findAuthUser, getAuthPool } from './auth-db.js';
+import {
+  countOwnedWorkspaces,
+  findAuthUser,
+  findMemberRole,
+  getAuthPool,
+} from './auth-db.js';
+import { logyxOrganizationRoles } from '../organizations/workspace-roles.js';
 
 dotenv.config();
 
@@ -26,6 +32,7 @@ interface InvitationHookData {
   inviterId: string;
   email: string;
   organizationId: string;
+  role?: string;
 }
 
 interface MemberHookData {
@@ -198,6 +205,7 @@ export const auth = betterAuth({
     // Better Auth 1.7.x upstream typing for DefaultOrganizationPlugin has a known
     // variance incompatibility with BetterAuthPlugin['endpoints'] under TypeScript strict mode.
     organization({
+      roles: logyxOrganizationRoles,
       schema: {
         organization: { modelName: 'Organization' },
         member: { modelName: 'Member' },
@@ -227,6 +235,17 @@ export const auth = betterAuth({
           const user = await findAuthUser('id', invitation.inviterId);
           if (!user?.emailVerified) {
             throw new Error('EMAIL_NOT_VERIFIED');
+          }
+          if (invitation.role === 'owner') {
+            const inviterRole = await findMemberRole(
+              invitation.organizationId,
+              invitation.inviterId,
+            );
+            if (inviterRole !== 'owner') {
+              throw new Error(
+                'ONLY_OWNERS_CAN_INVITE_OWNERS: Only workspace owners can grant the owner role',
+              );
+            }
           }
         },
         after: async (invitation: InvitationHookData) => {

@@ -85,3 +85,14 @@ export async function countOwnedWorkspaces(userId: string): Promise<number> {
   );
   return parseInt(result.rows[0]?.count ?? '0', 10);
 }
+
+export async function findMemberRole(
+  organizationId: string,
+  userId: string,
+): Promise<string | null> {
+  const result = await getAuthPool().query<{ role: string }>(
+    `SELECT "role" FROM "Member" WHERE "organizationId" = $1 AND "userId" = $2 LIMIT 1`,
+    [organizationId, userId],
+  );
+  return result.rows[0]?.role ?? null;
+}

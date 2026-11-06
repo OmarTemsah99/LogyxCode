@@ -185,11 +185,9 @@ const DocumentsEditor = ({
   const latestBlocksRef = useRef<Block[]>([]);
   const latestLinksRef = useRef<string[]>([]);
 
-  // Derived RBAC state
-  const isReadOnly =
-    currentMember?.role === 'member' &&
-    selectedDocument &&
-    selectedDocument.authorId !== session?.user?.id;
+  // Derived RBAC state: only 'viewer' is read-only on workspace documents;
+  // 'member', 'admin', and 'owner' can collaboratively edit all workspace documents.
+  const isReadOnly = currentMember?.role === 'viewer';
 
   /**
    * Effect: Load editor width from localStorage on mount.
@@ -554,7 +552,7 @@ const DocumentsEditor = ({
             </div>
           ) : isReadOnly ? (
             <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
-              View Only
+              Viewer (Read-Only)
             </div>
           ) : null}
           <DynamicEditor
@@ -714,20 +712,24 @@ const DocumentsEditor = ({
             <p className="text-muted-foreground text-sm mb-4">
               {isCreatingDoc
                 ? 'Creating your new page...'
-                : 'Select a page or create a new one'}
+                : isReadOnly
+                  ? 'Select a document from the sidebar to view (Viewer Read-Only)'
+                  : 'Select a page or create a new one'}
             </p>
-            <Button
-              disabled={isCreatingDoc}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
-              onClick={handleCreateNew}
-            >
-              {isCreatingDoc ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <Plus size={16} />
-              )}
-              {isCreatingDoc ? 'Creating...' : 'New page'}
-            </Button>
+            {!isReadOnly && (
+              <Button
+                disabled={isCreatingDoc}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
+                onClick={handleCreateNew}
+              >
+                {isCreatingDoc ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Plus size={16} />
+                )}
+                {isCreatingDoc ? 'Creating...' : 'New page'}
+              </Button>
+            )}
           </div>
         </div>
       )}

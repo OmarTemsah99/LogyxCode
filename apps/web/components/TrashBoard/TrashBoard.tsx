@@ -37,7 +37,6 @@ import {
   HardDeleteFolderDocument,
   HardDeleteProjectDocument,
   EmptyAllTrashDocument,
-  GetWorkspaceMembersDocument,
 } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -62,8 +61,13 @@ import {
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useWorkspace } from '@/components/workspace-context';
-import { useSession } from '@/lib/auth-client';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { AccessDenied } from '@/components/errors/AccessDenied';
 
 interface TrashItem {
@@ -92,7 +96,11 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
   const [search, setSearch] = React.useState('');
   const [activeTab, setActiveTab] = React.useState('documents');
   const { workspaceId, loading: workspaceLoading } = useWorkspace();
-  const { data: session, isPending: sessionLoading } = useSession();
+  const {
+    canViewTrash,
+    canPurgeTrash,
+    loading: permissionsLoading,
+  } = useWorkspacePermissions();
   const [emptyTrashOpen, setEmptyTrashOpen] = React.useState(false);
   const [itemToDelete, setItemToDelete] = React.useState<{
     id: string;
@@ -100,50 +108,33 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
     type: 'document' | 'folder' | 'project' | 'upload';
   } | null>(null);
 
-  // Queries for membership & role validation
-  const { data: membersData, loading: membersLoading } = useQuery(
-    GetWorkspaceMembersDocument,
-    {
-      variables: { workspaceId: workspaceId ?? '' },
-      skip: !workspaceId,
-    },
-  );
-
-  const isOwner = React.useMemo(() => {
-    if (!session?.user?.id || !membersData?.workspaceMembers) return false;
-    const currentMember = membersData.workspaceMembers.find(
-      (m) => m.userId === session.user.id,
-    );
-    return currentMember?.role === 'owner';
-  }, [session?.user?.id, membersData]);
-
   // Trash Queries
   const { data: docsData, loading: docsLoading } = useQuery(
     GetDeletedDocumentsDocument,
     {
       variables: { workspaceId: workspaceId ?? '' },
-      skip: !workspaceId || !isOwner,
+      skip: !workspaceId || !canViewTrash,
     },
   );
   const { data: foldersData, loading: foldersLoading } = useQuery(
     GetDeletedFoldersDocument,
     {
       variables: { workspaceId: workspaceId ?? '' },
-      skip: !workspaceId || !isOwner,
+      skip: !workspaceId || !canViewTrash,
     },
   );
   const { data: projectsData, loading: projectsLoading } = useQuery(
     GetDeletedProjectsDocument,
     {
       variables: { workspaceId: workspaceId ?? '' },
-      skip: !workspaceId || !isOwner,
+      skip: !workspaceId || !canViewTrash,
     },
   );
   const { data: uploadsData, loading: uploadsLoading } = useQuery(
     GetDeletedUploadsDocument,
     {
       variables: { workspaceId: workspaceId ?? '' },
-      skip: !workspaceId || !isOwner,
+      skip: !workspaceId || !canViewTrash,
     },
   );
 
@@ -397,22 +388,48 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors"
-                      onClick={() =>
-                        setItemToDelete({
-                          id: item.id,
-                          name: item.name || item.filename || 'Item',
-                          type,
-                        })
-                      }
-                      aria-label={`Permanently delete ${item.name || item.filename || 'item'}`}
-                      title="Permanently delete"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span
+                          tabIndex={canPurgeTrash ? undefined : 0}
+                          className={
+                            canPurgeTrash ? '' : 'cursor-not-allowed inline-flex'
+                          }
+                        >
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={!canPurgeTrash}
+                            className={`text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors ${
+                              canPurgeTrash ? '' : 'pointer-events-none opacity-40'
+                            }`}
+                            onClick={() =>
+                              setItemToDelete({
+                                id: item.id,
+                                name: item.name || item.filename || 'Item',
+                                type,
+                              })
+                            }
+                            aria-label={`Permanently delete ${item.name || item.filename || 'item'}`}
+                            title={
+                              canPurgeTrash
+                                ? 'Permanently delete'
+                                : 'Only workspace owners can permanently delete items'
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      {!canPurgeTrash && (
+                        <TooltipContent>
+                          <p>
+                            Only workspace owners can permanently purge items
+                            from Trash.
+                          </p>
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -440,7 +457,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
     );
   };
 
-  if (workspaceLoading || membersLoading || sessionLoading) {
+  if (workspaceLoading || permissionsLoading) {
     return (
       <div className="flex-1 flex items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 text-primary animate-spin" />
@@ -448,7 +465,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
     );
   }
 
-  if (!isOwner) {
+  if (!canViewTrash) {
     return <AccessDenied section="Trash Bin" onReturn={onClose} />;
   }
 
@@ -469,21 +486,36 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
           >
             Retention: {activeTab === 'uploads' ? '3 Days' : '7 Days'}
           </Badge>
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setEmptyTrashOpen(true)}
-            disabled={
-              docs.length === 0 &&
-              folders.length === 0 &&
-              projects.length === 0 &&
-              uploadsItems.length === 0
-            }
-            className="gap-2"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Empty Trash
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                tabIndex={canPurgeTrash ? undefined : 0}
+                className={canPurgeTrash ? '' : 'cursor-not-allowed inline-flex'}
+              >
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setEmptyTrashOpen(true)}
+                  disabled={
+                    !canPurgeTrash ||
+                    (docs.length === 0 &&
+                      folders.length === 0 &&
+                      projects.length === 0 &&
+                      uploadsItems.length === 0)
+                  }
+                  className={`gap-2 ${canPurgeTrash ? '' : 'pointer-events-none'}`}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Empty Trash
+                </Button>
+              </span>
+            </TooltipTrigger>
+            {!canPurgeTrash && (
+              <TooltipContent>
+                <p>Only workspace owners can empty the Trash Bin.</p>
+              </TooltipContent>
+            )}
+          </Tooltip>
         </div>
       </div>
 
@@ -567,19 +599,23 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
           value="documents"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {renderTable(docs, 'document', docsLoading || membersLoading)}
+          {renderTable(docs, 'document', docsLoading || permissionsLoading)}
         </TabsContent>
         <TabsContent
           value="folders"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {renderTable(folders, 'folder', foldersLoading || membersLoading)}
+          {renderTable(folders, 'folder', foldersLoading || permissionsLoading)}
         </TabsContent>
         <TabsContent
           value="projects"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {renderTable(projects, 'project', projectsLoading || membersLoading)}
+          {renderTable(
+            projects,
+            'project',
+            projectsLoading || permissionsLoading,
+          )}
         </TabsContent>
         <TabsContent
           value="uploads"
@@ -588,7 +624,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
           {renderTable(
             uploadsItems,
             'upload',
-            uploadsLoading || membersLoading,
+            uploadsLoading || permissionsLoading,
           )}
         </TabsContent>
       </Tabs>

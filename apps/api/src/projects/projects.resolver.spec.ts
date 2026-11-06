@@ -150,13 +150,13 @@ describe('ProjectsResolver', () => {
   });
 
   describe('updateProject / renameProject', () => {
-    it('should update the project if user is active member and author', async () => {
+    it('should update the project if user is active owner', async () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
       (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
-        role: 'member',
+        role: 'owner',
       });
       const updated = { id: 'p1', name: 'New Name' };
       (service.updateProject as any).mockResolvedValue(updated);
@@ -204,7 +204,7 @@ describe('ProjectsResolver', () => {
       ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
     });
 
-    it('should throw an error if user is active member but not author and not admin/owner', async () => {
+    it('should throw an error if user is member and not admin/owner', async () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
@@ -218,18 +218,20 @@ describe('ProjectsResolver', () => {
           { id: 'p1', name: 'New' },
           session as unknown as UserSession,
         ),
-      ).rejects.toThrow('Unauthorized: You can only update your own projects');
+      ).rejects.toThrow(
+        'Unauthorized: Only workspace owners and admins can update projects',
+      );
     });
   });
 
   describe('removeProject', () => {
-    it('should soft delete the project if user is active member and author', async () => {
+    it('should soft delete the project if user is active admin', async () => {
       const session = { user: { id: 'u1' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
       (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
         id: 'm1',
-        role: 'member',
+        role: 'admin',
       });
       const deleted = { id: 'p1', deletedAt: new Date() };
       (service.deleteProject as any).mockResolvedValue(deleted);
@@ -271,7 +273,7 @@ describe('ProjectsResolver', () => {
       ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
     });
 
-    it('should throw an error if user is active member but not author and not admin/owner', async () => {
+    it('should throw an error if user is member and not admin/owner', async () => {
       const session = { user: { id: 'u2' } };
       const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
       (service.project as any).mockResolvedValue(project);
@@ -282,7 +284,9 @@ describe('ProjectsResolver', () => {
 
       await expect(
         resolver.removeProject('p1', session as unknown as UserSession),
-      ).rejects.toThrow('Unauthorized: You can only delete your own projects');
+      ).rejects.toThrow(
+        'Unauthorized: Only workspace owners and admins can delete projects',
+      );
     });
   });
 

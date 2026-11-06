@@ -101,8 +101,25 @@ export class BoardElementsService {
     if (!userId) {
       throw new ForbiddenException('Authentication required');
     }
-    await this.ensureCachedEditPermission(boardId, userId);
+    await this.ensureCachedReadPermission(boardId, userId);
     return board;
+  }
+
+  private async ensureCachedReadPermission(
+    boardId: string,
+    userId: string,
+  ): Promise<void> {
+    const cacheKey = `read:${boardId}:${userId}`;
+    const cachedExpiry = this.verifiedAccessUntil.get(cacheKey);
+    const now = Date.now();
+    if (!cachedExpiry || cachedExpiry <= now) {
+      if (typeof this.thoughtsBoardService.checkReadPermission === 'function') {
+        await this.thoughtsBoardService.checkReadPermission(boardId, userId);
+      } else {
+        await this.thoughtsBoardService.checkEditPermission(boardId, userId);
+      }
+      this.verifiedAccessUntil.set(cacheKey, now + ACCESS_CACHE_TTL_MS);
+    }
   }
 
   private async ensureCachedEditPermission(

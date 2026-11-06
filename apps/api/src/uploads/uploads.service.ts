@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { UploadContext, UploadType } from '../common/enums/db-enums.js';
 import { Prisma8Service } from '../prisma8.service.js';
+import { hasMinimumRole } from '../organizations/workspace-roles.js';
 import { and } from '@prisma/orm-postgres/orm-client';
 import type { Models } from '../../generated/prisma8/contract.js';
 import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
@@ -102,6 +103,12 @@ export class UploadsService {
         throw new ForbiddenException('You are not a member of this workspace');
       }
 
+      if (member.role && !hasMinimumRole(member.role, 'member')) {
+        throw new ForbiddenException(
+          'Viewers cannot upload files in this workspace',
+        );
+      }
+
       const QUOTA_LIMIT = 200 * 1024 * 1024; // 200MB
 
       // Aggregate total size of active uploads in this workspace
@@ -171,12 +178,10 @@ export class UploadsService {
         throw new ForbiddenException('You are not a member of this workspace');
       }
 
-      if (
-        member.role !== 'admin' &&
-        member.role !== 'owner' &&
-        doc.authorId !== userId
-      ) {
-        throw new ForbiddenException('You do not own this document');
+      if (member.role && !hasMinimumRole(member.role, 'member')) {
+        throw new ForbiddenException(
+          'Viewers cannot upload files in this workspace',
+        );
       }
     }
 
@@ -197,12 +202,10 @@ export class UploadsService {
         throw new ForbiddenException('You are not a member of this workspace');
       }
 
-      if (
-        member.role !== 'admin' &&
-        member.role !== 'owner' &&
-        project.authorId !== userId
-      ) {
-        throw new ForbiddenException('You do not own this project');
+      if (member.role && !hasMinimumRole(member.role, 'member')) {
+        throw new ForbiddenException(
+          'Viewers cannot upload files in this workspace',
+        );
       }
     }
 
@@ -491,9 +494,9 @@ export class UploadsService {
         organizationId: orgId,
         userId,
       }).first();
-      if (!member || member.role !== 'owner') {
+      if (!member || !hasMinimumRole(member.role, 'admin')) {
         throw new ForbiddenException(
-          'Only workspace owners can restore uploads',
+          'Only workspace owners and admins can restore uploads',
         );
       }
     } else {
