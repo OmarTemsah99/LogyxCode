@@ -23,6 +23,7 @@ import { Bell, Building2, Check, Loader2, X } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
 import { Badge } from './ui/badge';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
 
 type InvitationResponse = {
   invitation?: { id: string; role: string; status: string };
@@ -221,9 +222,7 @@ export function NotificationsDropdown() {
           </div>
         ) : invitations.length === 0 && unreadEvents.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
-              <Bell className="h-4 w-4 text-muted-foreground" />
-            </div>
+            <LogyMascot mood="sleeping" size={52} />
             <p className="text-sm text-muted-foreground text-center">
               No pending notifications
             </p>

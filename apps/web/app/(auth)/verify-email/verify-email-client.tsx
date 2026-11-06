@@ -23,7 +23,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Loader2, Mail } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { LogyMascot, type LogyMood } from '@/components/mascot/LogyMascot';
 
 function VerifyEmailContent() {
   const { data: session, isPending } = useSession();
@@ -36,6 +37,8 @@ function VerifyEmailContent() {
     RESEND_VERIFICATION_MUTATION,
   );
   const [verifying, setVerifying] = useState(!!searchParams.get('token'));
+  const [hasError, setHasError] = useState(error === 'expired');
+  const [resentSuccess, setResentSuccess] = useState(false);
   const token = searchParams.get('token');
 
   useEffect(() => {
@@ -65,6 +68,7 @@ function VerifyEmailContent() {
               ? err.message
               : 'Verification failed. The link may have expired.';
           toast.error(message);
+          setHasError(true);
           setVerifying(false);
         }
       }
@@ -82,12 +86,16 @@ function VerifyEmailContent() {
 
   const handleResend = async () => {
     if (countdown > 0 || loading) return;
+    setHasError(false);
 
     try {
       await resendVerification();
+      setResentSuccess(true);
       toast.success('Verification email sent!');
       setCountdown(60);
     } catch (err: unknown) {
+      setHasError(true);
+      setResentSuccess(false);
       const message =
         err instanceof Error
           ? err.message
@@ -100,10 +108,7 @@ function VerifyEmailContent() {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <Loader2
-            className="h-8 w-8 animate-spin text-primary"
-            aria-hidden="true"
-          />
+          <LogyMascot mood="thinking" size={84} />
           <p className="text-muted-foreground">
             {verifying ? 'Verifying your email...' : 'Loading...'}
           </p>
@@ -112,18 +117,27 @@ function VerifyEmailContent() {
     );
   if (!session?.user) return null; // Let middleware handle redirect to login
 
+  let mascotMood: LogyMood = 'idle';
+  if (hasError) {
+    mascotMood = 'error';
+  } else if (loading) {
+    mascotMood = 'thinking';
+  } else if (resentSuccess) {
+    mascotMood = 'happy';
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-md shadow-sm">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-            <Mail className="h-6 w-6 text-primary" />
+        <CardHeader className="items-center text-center">
+          <div className="mb-1 pt-2">
+            <LogyMascot mood={mascotMood} size={76} />
           </div>
           <CardTitle className="text-3xl font-bold tracking-tight">
             Verify your email
           </CardTitle>
           <CardDescription className="mt-4 text-muted-foreground">
-            {error === 'expired'
+            {hasError
               ? 'This link has expired. Request a new one.'
               : `Check your inbox — we sent a verification link to ${session.user.email}.`}
           </CardDescription>

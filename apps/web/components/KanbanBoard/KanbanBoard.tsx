@@ -867,7 +867,14 @@ export const KanbanBoard = ({
 
   if (loading || columnsLoading) return <KanbanSkeleton />;
   if (errorType === 'unauthorized') return <AccessDenied section="Kanban" />;
-  if (errorType) return <ErrorFallback section="Kanban" onRetry={refetch} />;
+  if (errorType)
+    return (
+      <ErrorFallback
+        section="Kanban"
+        errorType={errorType}
+        onRetry={refetch}
+      />
+    );
 
   // ── Render ───────────────────────────────────────────────────────────────
 

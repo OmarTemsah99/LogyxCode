@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import Link from 'next/link';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Suspense } from 'react';
+import { LogyMascot, type LogyMood } from '@/components/mascot/LogyMascot';
 
 const RESET_PASSWORD_MUTATION = graphql(`
   mutation ResetPasswordPage($token: String!, $newPassword: String!) {
@@ -34,7 +35,25 @@ function ResetPasswordContent() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<
+    'password' | 'confirmPassword' | null
+  >(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [resetPassword, { loading }] = useMutation(RESET_PASSWORD_MUTATION);
+
+  let mascotMood: LogyMood = 'idle';
+  if (formError) {
+    mascotMood = 'error';
+  } else if (loading) {
+    mascotMood = 'thinking';
+  } else if (
+    focusedField === 'password' ||
+    focusedField === 'confirmPassword' ||
+    password.length > 0 ||
+    confirmPassword.length > 0
+  ) {
+    mascotMood = showPassword ? 'password-peek' : 'password-hidden';
+  }
 
   useEffect(() => {
     if (!token) {
@@ -45,13 +64,16 @@ function ResetPasswordContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || loading) return;
+    setFormError(null);
 
     if (password !== confirmPassword) {
+      setFormError('Passwords do not match');
       toast.error('Passwords do not match');
       return;
     }
 
     if (password.length < 8) {
+      setFormError('Password must be at least 8 characters long');
       toast.error('Password must be at least 8 characters long');
       return;
     }
@@ -62,6 +84,7 @@ function ResetPasswordContent() {
       router.push('/login?reset=true');
     } catch {
       // Typically if token is expired or invalid
+      setFormError('This link is invalid or has expired.');
       toast.error('This link is invalid or has expired.');
     }
   };
@@ -71,7 +94,10 @@ function ResetPasswordContent() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-md shadow-sm">
-        <CardHeader className="text-center">
+        <CardHeader className="items-center text-center">
+          <div className="mb-1 pt-2">
+            <LogyMascot mood={mascotMood} size={76} />
+          </div>
           <CardTitle className="text-3xl font-bold tracking-tight">
             Reset Password
           </CardTitle>
@@ -91,7 +117,12 @@ function ResetPasswordContent() {
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => setFocusedField(null)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="••••••••"
                     className="bg-background pr-10"
                   />
@@ -122,7 +153,12 @@ function ResetPasswordContent() {
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onFocus={() => setFocusedField('confirmPassword')}
+                    onBlur={() => setFocusedField(null)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="••••••••"
                     className="bg-background pr-10"
                   />

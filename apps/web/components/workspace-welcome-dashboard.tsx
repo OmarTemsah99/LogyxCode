@@ -53,6 +53,7 @@ export function WorkspaceWelcomeDashboard({
   const apolloClient = useApolloClient();
   const { workspaceId } = useWorkspace();
   const [seedingTemplate, setSeedingTemplate] = React.useState(false);
+  const [hoveringStarter, setHoveringStarter] = React.useState(false);
 
   const [createDocument, { loading: docCreating }] = useMutation(
     CreateDocumentDocument,
@@ -381,7 +382,13 @@ export function WorkspaceWelcomeDashboard({
         {/* Welcome Headline */}
         <div className="flex flex-col md:flex-row items-center md:items-start gap-6 text-center md:text-left">
           <LogyMascot
-            mood={seedingTemplate ? 'thinking' : 'happy'}
+            mood={
+              seedingTemplate || docCreating
+                ? 'thinking'
+                : hoveringStarter
+                  ? 'happy'
+                  : 'idle'
+            }
             size={80}
             className="shrink-0"
           />
@@ -398,7 +405,11 @@ export function WorkspaceWelcomeDashboard({
         </div>
 
         {/* 1-Click Starter Architecture Banner */}
-        <Card className="border-primary/40 bg-primary/5 backdrop-blur-xs">
+        <Card
+          className="border-primary/40 bg-primary/5 backdrop-blur-xs"
+          onMouseEnter={() => setHoveringStarter(true)}
+          onMouseLeave={() => setHoveringStarter(false)}
+        >
           <CardContent className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">

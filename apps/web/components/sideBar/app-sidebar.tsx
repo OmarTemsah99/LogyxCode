@@ -1190,7 +1190,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       </SidebarMenu>
                     ) : bookmarksData?.myBookmarks?.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-6 px-4 text-center space-y-1.5">
-                        <LogyMascot size={56} />
+                        <LogyMascot size={56} mood="sleeping" />
                         <div className="space-y-1">
                           <p className="text-sm font-medium text-muted-foreground">
                             No bookmarks yet

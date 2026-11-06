@@ -183,7 +183,8 @@ export default function MascotPlaygroundPage(): React.ReactElement {
               INTERACTIVE SANDBOX
             </Badge>
             <span className="font-mono text-xs text-muted-foreground">
-              Logy v2.0 • 12 Personas • 12 Live Kinematic Moods
+              Logy v2.0 • {MASCOT_AVATARS.length} Personas • 12 Live Kinematic
+              Moods
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">
@@ -626,8 +627,8 @@ export default function MascotPlaygroundPage(): React.ReactElement {
             </div>
           </div>
 
-          {/* All 12 Mascot Personas Showcase */}
-          <div className="grid grid-cols-2 @[440px]:grid-cols-3 @[660px]:grid-cols-4 @[960px]:grid-cols-6 gap-3">
+          {/* All Mascot Personas & Mood Presets Showcase */}
+          <div className="grid grid-cols-2 @[440px]:grid-cols-3 @[660px]:grid-cols-5 gap-3">
             {MASCOT_AVATARS.map((preset) => {
               const isCurrent = activeAvatarUri === preset.dataUri;
               return (

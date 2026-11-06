@@ -235,8 +235,8 @@ export function AvatarPickerDialog({
             </div>
           </div>
 
-          {/* 12 Curated Mascot Personas Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto pr-1">
+          {/* Curated Mascot & Mood Presets Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 max-h-[360px] overflow-y-auto pr-1">
             {MASCOT_AVATARS.map((preset) => {
               const isSelected = selectedUri === preset.dataUri;
               return (
@@ -246,27 +246,27 @@ export function AvatarPickerDialog({
                   data-testid={`mascot-preset-${preset.id}`}
                   onClick={() => setSelectedUri(preset.dataUri)}
                   className={cn(
-                    'group relative flex flex-col items-center gap-2 rounded-xl border p-3 text-center transition-all cursor-pointer',
+                    'group relative flex flex-col items-center gap-2 rounded-xl border p-2.5 text-center transition-all cursor-pointer',
                     isSelected
                       ? 'border-primary bg-primary/10 ring-2 ring-primary/30 shadow-md'
                       : 'border-border/60 bg-background/40 hover:border-primary/40 hover:bg-muted/40',
                   )}
                 >
                   {isSelected && (
-                    <span className="absolute top-2 right-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow">
-                      <Check className="h-3 w-3" />
+                    <span className="absolute top-1.5 right-1.5 z-10 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow">
+                      <Check className="h-2.5 w-2.5" />
                     </span>
                   )}
-                  <Avatar className="h-14 w-14 rounded-xl transition-transform duration-200 group-hover:scale-105">
+                  <Avatar className="h-14 w-14 rounded-xl transition-transform duration-200 group-hover:scale-105 shadow-sm">
                     <AvatarImage src={preset.dataUri} alt={preset.name} />
                     <AvatarFallback className="rounded-xl">LY</AvatarFallback>
                   </Avatar>
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-semibold leading-tight text-foreground">
+                  <div className="space-y-0.5 w-full min-w-0">
+                    <p className="text-xs font-semibold leading-tight text-foreground truncate">
                       {preset.name}
                     </p>
-                    <p className="font-mono text-[10px] text-muted-foreground">
-                      {preset.asciiEyes}
+                    <p className="font-mono text-[10px] text-muted-foreground truncate">
+                      {preset.mood ? `${preset.mood} · ${preset.asciiEyes}` : preset.asciiEyes}
                     </p>
                   </div>
                 </button>

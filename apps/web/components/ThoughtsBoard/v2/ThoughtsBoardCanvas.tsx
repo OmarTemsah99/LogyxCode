@@ -118,6 +118,7 @@ export function ThoughtsBoardCanvas({
     return (
       <ErrorFallback
         section="Thoughts"
+        errorType={errorType}
         onRetry={() => {
           void refetchPersonal();
           void refetchTeam();

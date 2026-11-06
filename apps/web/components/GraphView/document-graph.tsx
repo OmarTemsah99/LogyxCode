@@ -8,6 +8,8 @@ import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useTheme } from 'next-themes';
 import { useWorkspace } from '@/components/workspace-context';
 import LogyxLoader from '@/components/Loaders/LogyxLoader';
+import { LogyMascot } from '@/components/mascot/LogyMascot';
+import { Button } from '@/components/ui/button';
 
 const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), {
   ssr: false,
@@ -259,7 +261,51 @@ export default function DocumentGraphView({
 
       {showLoader && <LogyxLoader isLoading={isColdLoading} fullScreen={false} />}
 
-      {graphData && dimensions.width > 0 && (
+      {!isColdLoading && graphData && graphData.nodes.length === 0 && (
+        <div className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center p-6">
+          <div className="max-w-sm w-full rounded-2xl border border-border/60 bg-background/80 backdrop-blur-xl p-7 text-center shadow-2xl flex flex-col items-center">
+            <LogyMascot mood="sleeping" size={84} className="mb-3" />
+            {(data?.documentGraph?.nodes?.length ?? 0) > 0 ? (
+              <>
+                <h3 className="text-base font-semibold tracking-tight mb-1.5">
+                  All Graph Layers Hidden
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed mb-4">
+                  Every entity filter in the toolbar above is currently toggled
+                  off. Re-enable a layer to view your connected graph.
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    setEnabledKinds({
+                      DOCUMENT: true,
+                      FOKERA: true,
+                      BUBBLE: true,
+                      TICKET: true,
+                    })
+                  }
+                >
+                  Reset Filters
+                </Button>
+              </>
+            ) : (
+              <>
+                <h3 className="text-base font-semibold tracking-tight mb-1.5">
+                  Your Knowledge Graph is Quiet
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Create documents, Thoughts Board Fokeras, or Kanban tickets
+                  and link them together to watch your project&apos;s neural
+                  graph come alive.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {graphData && graphData.nodes.length > 0 && dimensions.width > 0 && (
         <ForceGraph2D
           ref={fgRef}
           width={dimensions.width}

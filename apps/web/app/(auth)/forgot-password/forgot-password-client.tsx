@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { Suspense } from 'react';
+import { LogyMascot, type LogyMood } from '@/components/mascot/LogyMascot';
 
 const FORGOT_PASSWORD_MUTATION = graphql(`
   mutation ForgotPassword($email: String!) {
@@ -31,12 +32,31 @@ function ForgotPasswordContent() {
   const error = searchParams.get('error');
 
   const [email, setEmail] = useState('');
+  const [emailFocused, setEmailFocused] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [hasError, setHasError] = useState(error === 'expired');
   const [forgotPassword, { loading }] = useMutation(FORGOT_PASSWORD_MUTATION);
+
+  let mascotMood: LogyMood = 'idle';
+  if (hasError) {
+    mascotMood = 'error';
+  } else if (loading) {
+    mascotMood = 'thinking';
+  } else if (isSubmitted) {
+    mascotMood = 'happy';
+  }
+
+  const emailLookOffset = emailFocused
+    ? {
+        x: Math.min(1, Math.max(-1, (email.length - 12) / 14)),
+        y: 0.35,
+      }
+    : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || loading) return;
+    setHasError(false);
 
     try {
       await forgotPassword({ variables: { email } });
@@ -45,6 +65,7 @@ function ForgotPasswordContent() {
         "If an account exists for this email, you'll receive a reset link shortly.",
       );
     } catch (err: unknown) {
+      setHasError(true);
       const message =
         err instanceof Error
           ? err.message
@@ -56,7 +77,14 @@ function ForgotPasswordContent() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-md shadow-sm">
-        <CardHeader className="text-center">
+        <CardHeader className="items-center text-center">
+          <div className="mb-1 pt-2">
+            <LogyMascot
+              mood={mascotMood}
+              size={76}
+              lookAtOffset={emailLookOffset}
+            />
+          </div>
           <CardTitle className="text-3xl font-bold tracking-tight">
             Forgot Password
           </CardTitle>
@@ -98,7 +126,12 @@ function ForgotPasswordContent() {
                   autoComplete="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onFocus={() => setEmailFocused(true)}
+                  onBlur={() => setEmailFocused(false)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (hasError) setHasError(false);
+                  }}
                   placeholder="Email address"
                   className="bg-background"
                 />

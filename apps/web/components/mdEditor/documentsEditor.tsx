@@ -116,8 +116,10 @@ const DocumentsEditor = ({
   const errorType = useQueryErrorType(docError);
 
   // GraphQL Mutations
-  const [createDocument] = useMutation(CreateDocumentDocument, {
-    refetchQueries: [
+  const [createDocument, { loading: isCreatingDoc }] = useMutation(
+    CreateDocumentDocument,
+    {
+      refetchQueries: [
       {
         query: GetMyDocumentsDocument,
         variables: {
@@ -589,7 +591,14 @@ const DocumentsEditor = ({
 
   if (documentId && docLoading) return <DocumentSkeleton />;
   if (errorType === 'unauthorized') return <AccessDenied section="Documents" />;
-  if (errorType) return <ErrorFallback section="Documents" onRetry={refetch} />;
+  if (errorType)
+    return (
+      <ErrorFallback
+        section="Documents"
+        errorType={errorType}
+        onRetry={refetch}
+      />
+    );
 
   return (
     <div
@@ -696,17 +705,28 @@ const DocumentsEditor = ({
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center flex flex-col items-center">
             <div className="mb-3">
-              <LogyMascot size={92} enableIdleSleep />
+              <LogyMascot
+                size={92}
+                mood={isCreatingDoc ? 'thinking' : 'idle'}
+                enableIdleSleep={!isCreatingDoc}
+              />
             </div>
             <p className="text-muted-foreground text-sm mb-4">
-              Select a page or create a new one
+              {isCreatingDoc
+                ? 'Creating your new page...'
+                : 'Select a page or create a new one'}
             </p>
             <Button
+              disabled={isCreatingDoc}
               className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:opacity-90 transition-opacity"
               onClick={handleCreateNew}
             >
-              <Plus size={16} />
-              New page
+              {isCreatingDoc ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Plus size={16} />
+              )}
+              {isCreatingDoc ? 'Creating...' : 'New page'}
             </Button>
           </div>
         </div>

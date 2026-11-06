@@ -15,9 +15,19 @@ import {
   encryptWithDualSlotVault,
   type DualSlotVaultEnvelope,
 } from '@/lib/client-e2ee';
-import { Check, Copy, KeyRound, Lock, ShieldCheck, Unlock } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  ShieldCheck,
+  Unlock,
+} from 'lucide-react';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { LogyMascot, type LogyMood } from '@/components/mascot/LogyMascot';
 
 export interface VaultLockDialogProps {
   readonly open: boolean;
@@ -45,15 +55,32 @@ export function VaultLockDialog(
   } = props;
 
   const [secretInput, setSecretInput] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
+  const [vaultError, setVaultError] = useState(false);
   const [generatedRecoveryKey, setGeneratedRecoveryKey] = useState<string | null>(
     null,
   );
   const [copiedRecovery, setCopiedRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  let vaultMood: LogyMood = 'guarded';
+  if (busy) {
+    vaultMood = 'thinking';
+  } else if (vaultError) {
+    vaultMood = 'error';
+  } else if (generatedRecoveryKey && copiedRecovery) {
+    vaultMood = 'happy';
+  } else if (!generatedRecoveryKey && (inputFocused || secretInput.length > 0)) {
+    vaultMood = showSecret ? 'password-peek' : 'password-hidden';
+  }
+
   const handleClose = (nextOpen: boolean): void => {
     if (!nextOpen) {
       setSecretInput('');
+      setShowSecret(false);
+      setInputFocused(false);
+      setVaultError(false);
       setGeneratedRecoveryKey(null);
       setCopiedRecovery(false);
     }
@@ -62,9 +89,11 @@ export function VaultLockDialog(
 
   const handleLock = async (): Promise<void> => {
     if (secretInput.trim().length < 4) {
+      setVaultError(true);
       toast.error('Passphrase must be at least 4 characters');
       return;
     }
+    setVaultError(false);
     setBusy(true);
     try {
       const { envelope, recoveryKey } = await encryptWithDualSlotVault(
@@ -76,6 +105,7 @@ export function VaultLockDialog(
       setSecretInput('');
       toast.success(`${entityLabel} locked with zero-knowledge AES-256-GCM`);
     } catch (err) {
+      setVaultError(true);
       toast.error(
         err instanceof Error ? err.message : 'Failed to encrypt with vault key',
       );
@@ -86,6 +116,7 @@ export function VaultLockDialog(
 
   const handleUnlock = async (): Promise<void> => {
     if (!lockedEnvelope || !secretInput.trim()) return;
+    setVaultError(false);
     setBusy(true);
     try {
       const unlocked = await decryptDualSlotVault(
@@ -97,6 +128,7 @@ export function VaultLockDialog(
       toast.success(`${entityLabel} unlocked`);
       handleClose(false);
     } catch {
+      setVaultError(true);
       toast.error('Invalid passphrase or recovery key');
     } finally {
       setBusy(false);
@@ -127,6 +159,9 @@ export function VaultLockDialog(
         </DialogHeader>
 
         <DialogBody className="space-y-4 py-4">
+          <div className="flex justify-center pb-1">
+            <LogyMascot mood={vaultMood} size={68} />
+          </div>
           {generatedRecoveryKey ? (
             <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
@@ -164,15 +199,37 @@ export function VaultLockDialog(
                 Recovery Key—to decrypt this {entityLabel.toLowerCase()} in your
                 browser.
               </p>
-              <Input
-                type="password"
-                placeholder="Passphrase or lyx-rec-... recovery key"
-                value={secretInput}
-                onChange={(e) => setSecretInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleUnlock();
-                }}
-              />
+              <div className="relative">
+                <Input
+                  type={showSecret ? 'text' : 'password'}
+                  placeholder="Passphrase or lyx-rec-... recovery key"
+                  value={secretInput}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => {
+                    setSecretInput(e.target.value);
+                    if (vaultError) setVaultError(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleUnlock();
+                  }}
+                  className="pr-10"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowSecret((prev) => !prev)}
+                  className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent text-muted-foreground hover:text-foreground"
+                  aria-label={showSecret ? 'Hide passphrase' : 'Show passphrase'}
+                >
+                  {showSecret ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
@@ -182,15 +239,37 @@ export function VaultLockDialog(
                 with a client-side zero-knowledge passphrase. An Emergency Recovery Key
                 will also be generated so you never get locked out.
               </p>
-              <Input
-                type="password"
-                placeholder="Create a vault passphrase (min 4 chars)"
-                value={secretInput}
-                onChange={(e) => setSecretInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleLock();
-                }}
-              />
+              <div className="relative">
+                <Input
+                  type={showSecret ? 'text' : 'password'}
+                  placeholder="Create a vault passphrase (min 4 chars)"
+                  value={secretInput}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => {
+                    setSecretInput(e.target.value);
+                    if (vaultError) setVaultError(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleLock();
+                  }}
+                  className="pr-10"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowSecret((prev) => !prev)}
+                  className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent text-muted-foreground hover:text-foreground"
+                  aria-label={showSecret ? 'Hide passphrase' : 'Show passphrase'}
+                >
+                  {showSecret ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
             </div>
           )}
         </DialogBody>

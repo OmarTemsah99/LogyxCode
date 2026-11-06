@@ -36,6 +36,16 @@ export function WorkspaceOnboardingWizard() {
   // UI state
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [inputFocused, setInputFocused] = React.useState(false);
+
+  const activeInputText = currentStep === 1 ? workspaceName : projectName;
+  const inputLookOffset =
+    inputFocused && !isSubmitting
+      ? {
+          x: Math.min(1, Math.max(-1, (activeInputText.length - 10) / 14)),
+          y: 0.35,
+        }
+      : null;
 
   // clear error on step transition
   React.useEffect(() => {
@@ -205,22 +215,26 @@ export function WorkspaceOnboardingWizard() {
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-blue-500/5 blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
       <div className="relative w-full max-w-md rounded-2xl border border-primary/10 bg-white/5 dark:bg-zinc-950/50 backdrop-blur-lg shadow-2xl p-8 overflow-hidden transition-all duration-300">
-        {/* Loading Overlay */}
-        {isSubmitting && (
-          <div className="absolute inset-0 bg-background/80 dark:bg-zinc-950/80 backdrop-blur-xs flex flex-col items-center justify-center gap-4 z-50 animate-in fade-in duration-200">
-            <Loader2 className="h-10 w-10 text-primary animate-spin" aria-hidden="true" />
-            <p className="text-sm font-medium text-muted-foreground">
+        {/* Mascot Greeting */}
+        <div className="flex flex-col items-center justify-center mb-4">
+          <LogyMascot
+            mood={
+              error
+                ? 'error'
+                : isSubmitting
+                  ? 'thinking'
+                  : inputFocused
+                    ? 'idle'
+                    : 'happy'
+            }
+            size={76}
+            lookAtOffset={inputLookOffset}
+          />
+          {isSubmitting && (
+            <p className="mt-2 text-xs font-medium text-primary animate-pulse">
               Setting up your experience...
             </p>
-          </div>
-        )}
-
-        {/* Mascot Greeting */}
-        <div className="flex justify-center mb-4">
-          <LogyMascot
-            mood={error ? 'error' : isSubmitting ? 'thinking' : 'happy'}
-            size={72}
-          />
+          )}
         </div>
 
         {/* Step Indicator */}
@@ -270,7 +284,13 @@ export function WorkspaceOnboardingWizard() {
                   id="workspaceName"
                   placeholder="e.g. Acme Corp, Personal Space"
                   value={workspaceName}
-                  onChange={(e) => setWorkspaceName(e.target.value)}
+                  disabled={isSubmitting}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => {
+                    setWorkspaceName(e.target.value);
+                    if (error) setError(null);
+                  }}
                   className="bg-transparent border-primary/15 focus-visible:ring-primary h-10 px-3 rounded-lg"
                   autoFocus
                 />
@@ -283,13 +303,28 @@ export function WorkspaceOnboardingWizard() {
               )}
 
               <div className="flex flex-col gap-2 pt-2">
-                <Button type="submit" className="w-full h-10 font-medium">
-                  Create Workspace
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full h-10 font-medium"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      Creating Workspace...
+                    </>
+                  ) : (
+                    'Create Workspace'
+                  )}
                 </Button>
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={handleSkipWorkspace}
-                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors py-2"
+                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors py-2 disabled:opacity-50"
                 >
                   Skip and use default name
                 </button>
@@ -328,7 +363,13 @@ export function WorkspaceOnboardingWizard() {
                   id="projectName"
                   placeholder="e.g. Logyx Launch, Brainstorm"
                   value={projectName}
-                  onChange={(e) => setProjectName(e.target.value)}
+                  disabled={isSubmitting}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => {
+                    setProjectName(e.target.value);
+                    if (error) setError(null);
+                  }}
                   className="bg-transparent border-primary/15 focus-visible:ring-primary h-10 px-3 rounded-lg"
                   autoFocus
                 />
@@ -341,13 +382,28 @@ export function WorkspaceOnboardingWizard() {
               )}
 
               <div className="flex flex-col gap-2 pt-2">
-                <Button type="submit" className="w-full h-10 font-medium">
-                  Initialize Project
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full h-10 font-medium"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2
+                        className="mr-2 h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      Initializing Project...
+                    </>
+                  ) : (
+                    'Initialize Project'
+                  )}
                 </Button>
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={handleSkipProject}
-                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors py-2"
+                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors py-2 disabled:opacity-50"
                 >
                   Skip and create &quot;Getting Started&quot;
                 </button>
