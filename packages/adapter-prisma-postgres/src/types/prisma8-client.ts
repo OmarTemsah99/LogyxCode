@@ -37,6 +37,11 @@ export interface Prisma8WhereBuilder {
   userId: Prisma8ScalarExpr;
   ticketId: Prisma8ScalarExpr;
   thoughtsBoardId: Prisma8ScalarExpr;
+  elementId: Prisma8NullableExpr;
+  thoughtBubbleId: Prisma8NullableExpr;
+  shareToken: Prisma8NullableExpr;
+  isPublic: Prisma8ScalarExpr;
+  _type: Prisma8ScalarExpr;
   context: Prisma8ScalarExpr;
   email: Prisma8ScalarExpr;
   name: Prisma8NullableExpr;
@@ -45,6 +50,7 @@ export interface Prisma8WhereBuilder {
   deletedAt: Prisma8NullableExpr;
   createdAt: Prisma8NullableExpr;
   project: Prisma8RelationExpr;
+  thoughtsBoard: Prisma8RelationExpr;
 }
 
 export interface Prisma8OrderBuilder {
@@ -81,6 +87,7 @@ export interface Prisma8QueryChain<TRow = Prisma8Row> {
   createAll?(rows: Record<string, unknown>[]): Promise<unknown>;
   update?(data: Record<string, unknown>): Promise<TRow>;
   updateFirst?(data: Record<string, unknown>): Promise<TRow | null>;
+  updateAll?(data: Record<string, unknown>): Promise<unknown>;
   delete?(): Promise<unknown>;
   deleteFirst?(): Promise<unknown>;
   deleteAll(): Promise<unknown>;
@@ -104,6 +111,35 @@ export async function updateOne<TRow = Prisma8Row>(
     return chain.update(data);
   }
   throw new Error('Prisma query chain does not expose updateFirst or update');
+}
+
+export async function updateMany<TRow = Prisma8Row>(
+  chain: Prisma8QueryChain<TRow>,
+  data: Record<string, unknown>,
+): Promise<unknown> {
+  if (typeof chain.updateAll === 'function') {
+    return chain.updateAll(data);
+  }
+  throw new Error('Prisma query chain does not expose updateAll');
+}
+
+export async function createManyRows<TRow, TEntity>(
+  chain: Prisma8QueryChain<TRow>,
+  payloads: Record<string, unknown>[],
+  mapRow: (row: unknown) => TEntity,
+): Promise<TEntity[]> {
+  if (payloads.length === 0) {
+    return [];
+  }
+  if (typeof chain.createAll === 'function') {
+    const result = await chain.createAll(payloads);
+    return Array.isArray(result) ? result.map(mapRow) : payloads.map(mapRow);
+  }
+  const created: TEntity[] = [];
+  for (const payload of payloads) {
+    created.push(mapRow(await chain.create(payload)));
+  }
+  return created;
 }
 
 export async function deleteOne<TRow = Prisma8Row>(
@@ -149,9 +185,10 @@ export interface Prisma8PublicNamespace {
   readonly Member: Prisma8QueryChain;
   readonly User: Prisma8QueryChain;
   readonly KanbanTicket?: Prisma8QueryChain;
-  readonly ThoughtsBoard?: Prisma8QueryChain;
-  readonly Fokera?: Prisma8QueryChain;
-  readonly BoardElement?: Prisma8QueryChain;
+  readonly ThoughtsBoard: Prisma8QueryChain;
+  readonly BoardElement: Prisma8QueryChain;
+  readonly ThoughtBubble: Prisma8QueryChain;
+  readonly Fokera: Prisma8QueryChain;
   readonly TicketDocumentLink?: Prisma8QueryChain;
   readonly TicketFokeraLink?: Prisma8QueryChain;
 }

@@ -1,6 +1,7 @@
 import { UseGuards } from '@nestjs/common';
 import {
   Args,
+  Context,
   ID,
   Int,
   Mutation,
@@ -12,6 +13,10 @@ import { Throttle } from '@nestjs/throttler';
 import { AllowAnonymous, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
 import { pubSub } from '../pubsub.js';
 import { BoardElementsService } from './board-elements.service.js';
 import {
@@ -24,6 +29,10 @@ import {
   BoardElement,
   BoardOpsEvent,
 } from './entities/board-element.entity.js';
+
+interface GraphQLRequestContext {
+  readonly req?: RequestActorFlags;
+}
 
 @Resolver(() => BoardElement)
 export class BoardElementsResolver {
@@ -38,12 +47,15 @@ export class BoardElementsResolver {
     @Args('sinceSeq', { type: () => Int, nullable: true }) sinceSeq?: number,
     @Args('shareToken', { type: () => String, nullable: true })
     shareToken?: string,
+    @Context() context?: GraphQLRequestContext,
   ): Promise<BoardElement[]> {
+    const actor = toActorContext(session, context?.req);
     return this.boardElementsService.getBoardElements(
       boardId,
       session?.user?.id,
       sinceSeq,
       shareToken,
+      actor,
     );
   }
 
@@ -55,31 +67,14 @@ export class BoardElementsResolver {
     @Args('boardId', { type: () => ID }) boardId: string,
     @Args('ops', { type: () => [BoardElementOpInput] })
     ops: BoardElementOpInput[],
+    @Context() context?: GraphQLRequestContext,
   ): Promise<ApplyBoardOpsResult> {
+    const actor = toActorContext(session, context?.req);
     return this.boardElementsService.applyBoardOps(
       boardId,
       ops,
       session.user.id,
-      async (seq, accepted) => {
-        await Promise.all([
-          pubSub.publish('boardOps', {
-            boardOps: {
-              boardId,
-              seq,
-              actorId: session.user.id,
-              elements: accepted,
-            },
-          }),
-          pubSub.publish('documentUpdated', {
-            documentUpdated: {
-              documentId: boardId,
-              updatedBy: session.user.id,
-              documentName: 'Thoughts Board',
-              updatedByName: session.user.name || session.user.email,
-            },
-          }),
-        ]);
-      },
+      actor,
     );
   }
 
@@ -89,13 +84,14 @@ export class BoardElementsResolver {
   async updateBoardPresence(
     @Session() session: UserSession,
     @Args('input') input: UpdateBoardPresenceInput,
+    @Context() context?: GraphQLRequestContext,
   ): Promise<BoardCollaboratorPresence> {
-    const presence = await this.boardElementsService.buildPresenceEvent(
+    const actor = toActorContext(session, context?.req);
+    return this.boardElementsService.buildPresenceEvent(
       input,
       session.user,
+      actor,
     );
-    await pubSub.publish('boardPresence', { boardPresence: presence });
-    return presence;
   }
 
   @Subscription(() => BoardOpsEvent, {

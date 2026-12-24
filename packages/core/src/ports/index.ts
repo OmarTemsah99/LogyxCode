@@ -17,4 +17,8 @@ export * from './folder.repository.js';
 export * from './upload.repository.js';
 export * from './bookmark.repository.js';
 export * from './document.repository.js';
+export * from './thoughts-board.repository.js';
+export * from './board-element.repository.js';
+export * from './fokera.repository.js';
+export * from './thought-bubble.repository.js';
 export * from './persistence.port.js';

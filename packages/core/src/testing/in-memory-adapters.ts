@@ -2,16 +2,20 @@ import { createId } from '@paralleldrive/cuid2';
 import type {
   ApiKeyEntity,
   ApiKeyUserSummary,
+  BoardElementEntity,
   BookmarkEntity,
   DocumentEntity,
   DocumentLinkEntity,
   DocumentOperationEntity,
+  FokeraEntity,
   FolderEntity,
   MemberWithUser,
   OrganizationEntity,
   ProjectEntity,
   ProjectGraphSnapshot,
   SyncOutboxEntry,
+  ThoughtBubbleEntity,
+  ThoughtsBoardEntity,
   UploadContext,
   UploadEntity,
   UploadWithRelations,
@@ -21,15 +25,20 @@ import type {
 import type {
   ApiKeyRepository,
   BlobStoragePort,
+  BoardElementRepository,
   BookmarkRepository,
   ClockPort,
   CoreRepositories,
   CreateApiKeyRecordInput,
+  CreateBoardElementRecordInput,
   CreateBookmarkRecordInput,
   CreateDocumentOperationInput,
   CreateDocumentRecordInput,
+  CreateFokeraRecordInput,
   CreateFolderRecordInput,
   CreateProjectRecordInput,
+  CreateThoughtBubbleRecordInput,
+  CreateThoughtsBoardRecordInput,
   CreateUploadRecordInput,
   CreateUserRecordInput,
   CryptoPort,
@@ -37,9 +46,11 @@ import type {
   DocumentRepository,
   EventBusPort,
   EventHandler,
+  FokeraRepository,
   FolderRepository,
   IdGeneratorPort,
   ListDocumentsParams,
+  ListFokerasByWorkspaceParams,
   ListFoldersParams,
   ListProjectsParams,
   ListUsersParams,
@@ -56,10 +67,16 @@ import type {
   PluginStorageScope,
   ProjectGraphReadPort,
   ProjectRepository,
+  ThoughtBubbleRepository,
+  ThoughtsBoardRepository,
   UnitOfWork,
+  UpdateBoardElementRecordInput,
   UpdateDocumentRecordInput,
+  UpdateFokeraRecordInput,
   UpdateFolderRecordInput,
   UpdateProjectRecordInput,
+  UpdateThoughtBubbleRecordInput,
+  UpdateThoughtsBoardRecordInput,
   UpdateUploadRecordInput,
   UpdateUserRecordInput,
   UploadRepository,
@@ -79,6 +96,10 @@ export interface InMemoryDbState {
   documentLinks: DocumentLinkEntity[];
   bookmarks: Map<string, BookmarkEntity>;
   uploads: Map<string, UploadEntity>;
+  thoughtsBoards: Map<string, ThoughtsBoardEntity>;
+  boardElements: Map<string, BoardElementEntity>;
+  fokeras: Map<string, FokeraEntity>;
+  thoughtBubbles: Map<string, ThoughtBubbleEntity>;
   notifications: Array<NotificationPayload & { recipientId: string }>;
   outbox: SyncOutboxEntry[];
   blobs: Map<string, { data: Uint8Array; contentType: string }>;
@@ -102,6 +123,10 @@ export function createInMemoryDbState(): InMemoryDbState {
     documentLinks: [],
     bookmarks: new Map(),
     uploads: new Map(),
+    thoughtsBoards: new Map(),
+    boardElements: new Map(),
+    fokeras: new Map(),
+    thoughtBubbles: new Map(),
     notifications: [],
     outbox: [],
     blobs: new Map(),
@@ -138,6 +163,10 @@ function cloneState(state: InMemoryDbState): InMemoryDbState {
     documentLinks: [...state.documentLinks],
     bookmarks: cloneMap(state.bookmarks),
     uploads: cloneMap(state.uploads),
+    thoughtsBoards: cloneMap(state.thoughtsBoards),
+    boardElements: cloneMap(state.boardElements),
+    fokeras: cloneMap(state.fokeras),
+    thoughtBubbles: cloneMap(state.thoughtBubbles),
     notifications: [...state.notifications],
     outbox: [...state.outbox],
     blobs: new Map(state.blobs),
@@ -161,6 +190,10 @@ function restoreState(target: InMemoryDbState, snapshot: InMemoryDbState): void 
   target.documentLinks = snapshot.documentLinks;
   target.bookmarks = snapshot.bookmarks;
   target.uploads = snapshot.uploads;
+  target.thoughtsBoards = snapshot.thoughtsBoards;
+  target.boardElements = snapshot.boardElements;
+  target.fokeras = snapshot.fokeras;
+  target.thoughtBubbles = snapshot.thoughtBubbles;
   target.notifications = snapshot.notifications;
   target.outbox = snapshot.outbox;
   target.blobs = snapshot.blobs;
@@ -993,6 +1026,409 @@ export function createInMemoryRepos(
     },
   };
 
+  const toFokeraWithoutContent = (f: FokeraEntity): FokeraEntity => {
+    const copy: FokeraEntity = {
+      id: f.id,
+      thoughtsBoardId: f.thoughtsBoardId,
+      elementId: f.elementId,
+      name: f.name,
+      positionX: f.positionX,
+      positionY: f.positionY,
+      width: f.width,
+      height: f.height,
+      color: f.color,
+      thoughtBubbleId: f.thoughtBubbleId,
+      createdAt: f.createdAt,
+      updatedAt: f.updatedAt,
+    };
+    return copy;
+  };
+
+  const thoughtsBoards: ThoughtsBoardRepository = {
+    async findById(id) {
+      const board = state.thoughtsBoards.get(id);
+      return board ? { ...board } : null;
+    },
+    async findByIds(targetIds) {
+      return targetIds
+        .map((id) => state.thoughtsBoards.get(id))
+        .filter((b): b is ThoughtsBoardEntity => b !== undefined)
+        .map((b) => ({ ...b }));
+    },
+    async findByProjectId(projectId) {
+      for (const board of state.thoughtsBoards.values()) {
+        if (board.projectId === projectId) return { ...board };
+      }
+      return null;
+    },
+    async findPersonalByUserId(userId) {
+      for (const board of state.thoughtsBoards.values()) {
+        if (board.userId === userId && board.type === 'PERSONAL') {
+          return { ...board };
+        }
+      }
+      return null;
+    },
+    async findByShareToken(shareToken) {
+      for (const board of state.thoughtsBoards.values()) {
+        if (board.shareToken === shareToken && board.isPublic) {
+          return { ...board };
+        }
+      }
+      return null;
+    },
+    async create(input: CreateThoughtsBoardRecordInput) {
+      const entity: ThoughtsBoardEntity = {
+        id: input.id ?? ids.cuid(),
+        type: input.type,
+        projectId: input.projectId ?? null,
+        userId: input.userId ?? null,
+        isPublic: input.isPublic ?? false,
+        shareToken: input.shareToken ?? null,
+        strings: input.strings ?? [],
+        seq: input.seq ?? 0,
+        engineVersion: input.engineVersion ?? 1,
+        updatedAt: clock.now(),
+      };
+      state.thoughtsBoards.set(entity.id, entity);
+      return { ...entity };
+    },
+    async update(id, patch: UpdateThoughtsBoardRecordInput) {
+      const existing = state.thoughtsBoards.get(id);
+      if (!existing) throw new Error(`ThoughtsBoard ${id} not found`);
+      const next: ThoughtsBoardEntity = {
+        ...existing,
+        isPublic: patch.isPublic !== undefined ? patch.isPublic : existing.isPublic,
+        shareToken: patch.shareToken !== undefined ? patch.shareToken : existing.shareToken,
+        strings: patch.strings !== undefined ? patch.strings : existing.strings,
+        seq: patch.seq !== undefined ? patch.seq : existing.seq,
+        engineVersion:
+          patch.engineVersion !== undefined ? patch.engineVersion : existing.engineVersion,
+        updatedAt: clock.now(),
+      };
+      state.thoughtsBoards.set(id, next);
+      return { ...next };
+    },
+  };
+
+  const makeBoardElement = (input: CreateBoardElementRecordInput): BoardElementEntity => {
+    const now = clock.now();
+    return {
+      id: input.id ?? ids.cuid(),
+      thoughtsBoardId: input.thoughtsBoardId,
+      type: input.type,
+      parentId: input.parentId ?? null,
+      index: input.index,
+      data: { ...input.data },
+      version: input.version,
+      versionNonce: input.versionNonce,
+      seq: input.seq,
+      isDeleted: input.isDeleted,
+      createdById: input.createdById ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+  };
+
+  const boardElements: BoardElementRepository = {
+    async listByBoard(thoughtsBoardId) {
+      return Array.from(state.boardElements.values())
+        .filter((el) => el.thoughtsBoardId === thoughtsBoardId)
+        .map((el) => ({ ...el }));
+    },
+    async create(input: CreateBoardElementRecordInput) {
+      const entity = makeBoardElement(input);
+      state.boardElements.set(entity.id, entity);
+      return { ...entity };
+    },
+    async createMany(inputs: CreateBoardElementRecordInput[]) {
+      return inputs.map((input) => {
+        const entity = makeBoardElement(input);
+        state.boardElements.set(entity.id, entity);
+        return { ...entity };
+      });
+    },
+    async update(id, patch: UpdateBoardElementRecordInput) {
+      const existing = state.boardElements.get(id);
+      if (!existing) throw new Error(`BoardElement ${id} not found`);
+      const next: BoardElementEntity = {
+        ...existing,
+        type: patch.type !== undefined ? patch.type : existing.type,
+        parentId: patch.parentId !== undefined ? patch.parentId : existing.parentId,
+        index: patch.index !== undefined ? patch.index : existing.index,
+        data: patch.data !== undefined ? { ...patch.data } : existing.data,
+        version: patch.version !== undefined ? patch.version : existing.version,
+        versionNonce:
+          patch.versionNonce !== undefined ? patch.versionNonce : existing.versionNonce,
+        seq: patch.seq !== undefined ? patch.seq : existing.seq,
+        isDeleted: patch.isDeleted !== undefined ? patch.isDeleted : existing.isDeleted,
+        updatedAt: clock.now(),
+      };
+      state.boardElements.set(id, next);
+      return { ...next };
+    },
+    async deleteById(id) {
+      state.boardElements.delete(id);
+    },
+    async deleteByBoard(thoughtsBoardId) {
+      let count = 0;
+      for (const [id, el] of state.boardElements.entries()) {
+        if (el.thoughtsBoardId === thoughtsBoardId) {
+          state.boardElements.delete(id);
+          count++;
+        }
+      }
+      return count;
+    },
+  };
+
+  const makeFokera = (input: CreateFokeraRecordInput): FokeraEntity => {
+    const now = clock.now();
+    return {
+      id: input.id ?? ids.cuid(),
+      thoughtsBoardId: input.thoughtsBoardId,
+      elementId: input.elementId ?? null,
+      name: input.name ?? null,
+      content: input.content,
+      positionX: input.positionX,
+      positionY: input.positionY,
+      width: input.width ?? 400,
+      height: input.height ?? 300,
+      color: input.color ?? null,
+      thoughtBubbleId: input.thoughtBubbleId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+  };
+
+  const fokeras: FokeraRepository = {
+    async findById(id) {
+      const row = state.fokeras.get(id);
+      return row ? { ...row } : null;
+    },
+    async findByIds(targetIds) {
+      const idSet = new Set(targetIds);
+      return Array.from(state.fokeras.values())
+        .filter((f) => idSet.has(f.id))
+        .map((f) => ({ ...f }));
+    },
+    async findByElementId(elementId) {
+      for (const row of state.fokeras.values()) {
+        if (row.elementId === elementId) return { ...row };
+      }
+      return null;
+    },
+    async findByElementIds(elementIds) {
+      const idSet = new Set(elementIds);
+      return Array.from(state.fokeras.values())
+        .filter((f) => f.elementId !== null && idSet.has(f.elementId))
+        .map((f) => ({ ...f }));
+    },
+    async listByBoard(thoughtsBoardId) {
+      return Array.from(state.fokeras.values())
+        .filter((f) => f.thoughtsBoardId === thoughtsBoardId)
+        .map((f) => ({ ...f }));
+    },
+    async listByWorkspace(params: ListFokerasByWorkspaceParams) {
+      const rows = Array.from(state.fokeras.values()).filter((f) => {
+        const board = state.thoughtsBoards.get(f.thoughtsBoardId);
+        if (!board?.projectId) return false;
+        const proj = state.projects.get(board.projectId);
+        if (!proj || proj.organizationId !== params.organizationId) return false;
+        if (params.projectId && board.projectId !== params.projectId) return false;
+        return true;
+      });
+      rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      return rows.map((f) => (params.includeContent ? { ...f } : toFokeraWithoutContent(f)));
+    },
+    async create(input: CreateFokeraRecordInput) {
+      const entity = makeFokera(input);
+      state.fokeras.set(entity.id, entity);
+      return { ...entity };
+    },
+    async createMany(inputs: CreateFokeraRecordInput[]) {
+      return inputs.map((input) => {
+        const entity = makeFokera(input);
+        state.fokeras.set(entity.id, entity);
+        return { ...entity };
+      });
+    },
+    async update(id, patch: UpdateFokeraRecordInput) {
+      const existing = state.fokeras.get(id);
+      if (!existing) throw new Error(`Fokera ${id} not found`);
+      const next: FokeraEntity = {
+        ...existing,
+        elementId: patch.elementId !== undefined ? patch.elementId : existing.elementId,
+        name: patch.name !== undefined ? patch.name : existing.name,
+        content: patch.content !== undefined ? patch.content : existing.content,
+        positionX: patch.positionX !== undefined ? patch.positionX : existing.positionX,
+        positionY: patch.positionY !== undefined ? patch.positionY : existing.positionY,
+        width: patch.width !== undefined ? patch.width : existing.width,
+        height: patch.height !== undefined ? patch.height : existing.height,
+        color: patch.color !== undefined ? patch.color : existing.color,
+        thoughtBubbleId:
+          patch.thoughtBubbleId !== undefined
+            ? patch.thoughtBubbleId
+            : existing.thoughtBubbleId,
+        updatedAt: clock.now(),
+      };
+      state.fokeras.set(id, next);
+      return { ...next };
+    },
+    async clearBubbleReference(bubbleIds) {
+      const idSet = new Set(bubbleIds);
+      let count = 0;
+      for (const [id, row] of state.fokeras.entries()) {
+        if (row.thoughtBubbleId !== null && idSet.has(row.thoughtBubbleId)) {
+          state.fokeras.set(id, { ...row, thoughtBubbleId: null, updatedAt: clock.now() });
+          count++;
+        }
+      }
+      return count;
+    },
+    async deleteById(id) {
+      state.fokeras.delete(id);
+    },
+    async deleteByIds(targetIds) {
+      let count = 0;
+      for (const id of targetIds) {
+        if (state.fokeras.delete(id)) count++;
+      }
+      return count;
+    },
+    async deleteByElementId(elementId) {
+      for (const [id, row] of state.fokeras.entries()) {
+        if (row.elementId === elementId) {
+          state.fokeras.delete(id);
+          return;
+        }
+      }
+    },
+    async deleteByBoard(thoughtsBoardId) {
+      let count = 0;
+      for (const [id, row] of state.fokeras.entries()) {
+        if (row.thoughtsBoardId === thoughtsBoardId) {
+          state.fokeras.delete(id);
+          count++;
+        }
+      }
+      return count;
+    },
+    async deleteByBubbleIds(bubbleIds) {
+      const idSet = new Set(bubbleIds);
+      let count = 0;
+      for (const [id, row] of state.fokeras.entries()) {
+        if (row.thoughtBubbleId !== null && idSet.has(row.thoughtBubbleId)) {
+          state.fokeras.delete(id);
+          count++;
+        }
+      }
+      return count;
+    },
+  };
+
+  const makeThoughtBubble = (input: CreateThoughtBubbleRecordInput): ThoughtBubbleEntity => {
+    const now = clock.now();
+    return {
+      id: input.id ?? ids.cuid(),
+      thoughtsBoardId: input.thoughtsBoardId,
+      label: input.label ?? null,
+      color: input.color ?? null,
+      positionX: input.positionX,
+      positionY: input.positionY,
+      width: input.width ?? 600,
+      height: input.height ?? 500,
+      thoughtBubbleId: input.thoughtBubbleId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+  };
+
+  const thoughtBubbles: ThoughtBubbleRepository = {
+    async findById(id) {
+      const row = state.thoughtBubbles.get(id);
+      return row ? { ...row } : null;
+    },
+    async findByIds(targetIds) {
+      const idSet = new Set(targetIds);
+      return Array.from(state.thoughtBubbles.values())
+        .filter((b) => idSet.has(b.id))
+        .map((b) => ({ ...b }));
+    },
+    async listByBoard(thoughtsBoardId) {
+      return Array.from(state.thoughtBubbles.values())
+        .filter((b) => b.thoughtsBoardId === thoughtsBoardId)
+        .map((b) => ({ ...b }));
+    },
+    async create(input: CreateThoughtBubbleRecordInput) {
+      const entity = makeThoughtBubble(input);
+      state.thoughtBubbles.set(entity.id, entity);
+      return { ...entity };
+    },
+    async createMany(inputs: CreateThoughtBubbleRecordInput[]) {
+      return inputs.map((input) => {
+        const entity = makeThoughtBubble(input);
+        state.thoughtBubbles.set(entity.id, entity);
+        return { ...entity };
+      });
+    },
+    async update(id, patch: UpdateThoughtBubbleRecordInput) {
+      const existing = state.thoughtBubbles.get(id);
+      if (!existing) throw new Error(`ThoughtBubble ${id} not found`);
+      const next: ThoughtBubbleEntity = {
+        ...existing,
+        label: patch.label !== undefined ? patch.label : existing.label,
+        color: patch.color !== undefined ? patch.color : existing.color,
+        positionX: patch.positionX !== undefined ? patch.positionX : existing.positionX,
+        positionY: patch.positionY !== undefined ? patch.positionY : existing.positionY,
+        width: patch.width !== undefined ? patch.width : existing.width,
+        height: patch.height !== undefined ? patch.height : existing.height,
+        thoughtBubbleId:
+          patch.thoughtBubbleId !== undefined
+            ? patch.thoughtBubbleId
+            : existing.thoughtBubbleId,
+        updatedAt: clock.now(),
+      };
+      state.thoughtBubbles.set(id, next);
+      return { ...next };
+    },
+    async clearParentReference(parentIds) {
+      const idSet = new Set(parentIds);
+      let count = 0;
+      for (const [id, row] of state.thoughtBubbles.entries()) {
+        if (row.thoughtBubbleId !== null && idSet.has(row.thoughtBubbleId)) {
+          state.thoughtBubbles.set(id, {
+            ...row,
+            thoughtBubbleId: null,
+            updatedAt: clock.now(),
+          });
+          count++;
+        }
+      }
+      return count;
+    },
+    async deleteById(id) {
+      state.thoughtBubbles.delete(id);
+    },
+    async deleteByIds(targetIds) {
+      let count = 0;
+      for (const id of targetIds) {
+        if (state.thoughtBubbles.delete(id)) count++;
+      }
+      return count;
+    },
+    async deleteByBoard(thoughtsBoardId) {
+      let count = 0;
+      for (const [id, row] of state.thoughtBubbles.entries()) {
+        if (row.thoughtsBoardId === thoughtsBoardId) {
+          state.thoughtBubbles.delete(id);
+          count++;
+        }
+      }
+      return count;
+    },
+  };
+
   return {
     uploads,
     bookmarks,
@@ -1004,6 +1440,10 @@ export function createInMemoryRepos(
     users,
     apiKeys,
     projectGraph,
+    thoughtsBoards,
+    boardElements,
+    fokeras,
+    thoughtBubbles,
   };
 }
 

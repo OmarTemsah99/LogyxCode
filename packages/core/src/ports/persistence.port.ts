@@ -12,6 +12,10 @@ import type {
 } from './organization.repository.js';
 import type { ProjectRepository } from './project.repository.js';
 import type { FolderRepository } from './folder.repository.js';
+import type { ThoughtsBoardRepository } from './thoughts-board.repository.js';
+import type { BoardElementRepository } from './board-element.repository.js';
+import type { FokeraRepository } from './fokera.repository.js';
+import type { ThoughtBubbleRepository } from './thought-bubble.repository.js';
 
 export interface CoreRepositories {
   readonly uploads: UploadRepository;
@@ -24,6 +28,10 @@ export interface CoreRepositories {
   readonly users: UserRepository;
   readonly apiKeys: ApiKeyRepository;
   readonly projectGraph: ProjectGraphReadPort;
+  readonly thoughtsBoards: ThoughtsBoardRepository;
+  readonly boardElements: BoardElementRepository;
+  readonly fokeras: FokeraRepository;
+  readonly thoughtBubbles: ThoughtBubbleRepository;
 }
 
 export interface UnitOfWork {

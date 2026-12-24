@@ -14,11 +14,15 @@ import {
   LogyxKernel,
   NoopOutboxAdapter,
   createApiKeysPlugin,
+  createBoardElementsPlugin,
   createBookmarksPlugin,
   createDocumentsPlugin,
+  createFokeraPlugin,
   createFoldersPlugin,
   createOrganizationsPlugin,
   createProjectsPlugin,
+  createThoughtBubblePlugin,
+  createThoughtsBoardPlugin,
   createUploadsPlugin,
   createUsersPlugin,
   type BlobStoragePort,
@@ -440,6 +444,10 @@ function createCryptoAdapter(
         );
         kernel.registerPlugin(createProjectsPlugin());
         kernel.registerPlugin(createFoldersPlugin());
+        kernel.registerPlugin(createThoughtsBoardPlugin());
+        kernel.registerPlugin(createBoardElementsPlugin());
+        kernel.registerPlugin(createFokeraPlugin());
+        kernel.registerPlugin(createThoughtBubblePlugin());
         return kernel;
       },
     },

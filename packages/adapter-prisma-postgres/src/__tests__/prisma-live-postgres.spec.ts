@@ -27,8 +27,10 @@ import {
 import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
+  defineWave2bRepositoryContractTests,
   type RepositoryContractFixture,
   type Wave2aRepositoryContractFixture,
+  type Wave2bRepositoryContractFixture,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -268,7 +270,82 @@ function wrapPrisma8Instance(
 
 async function truncatePilotTables(pool: pg.Pool): Promise<void> {
   await pool.query(
-    'TRUNCATE TABLE "ApiKey", "DocumentOperation", "DocumentLink", "Bookmark", "Upload", "Document", "Folder", "Project", "Member", "Organization", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "BoardElement", "Fokera", "ThoughtBubble", "ThoughtsBoard", "ApiKey", "DocumentOperation", "DocumentLink", "Bookmark", "Upload", "Document", "Folder", "Project", "Member", "Organization", "User" RESTART IDENTITY CASCADE',
+  );
+}
+
+async function seedWave2bWorkspace(
+  pool: pg.Pool,
+  seed: {
+    userId: string;
+    otherUserId: string;
+    orgAId: string;
+    orgBId: string;
+    projectA1Id: string;
+    projectA2Id: string;
+    projectB1Id: string;
+  },
+): Promise<void> {
+  const now = new Date().toISOString();
+  await pool.query(
+    `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+     VALUES ($1, 'Owner User', $2, true, $5, $5), ($3, 'Other User', $4, false, $5, $5)
+     ON CONFLICT ("id") DO NOTHING`,
+    [
+      seed.userId,
+      `${seed.userId}@logyx.test`,
+      seed.otherUserId,
+      `${seed.otherUserId}@logyx.test`,
+      now,
+    ],
+  );
+  await pool.query(
+    `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+     VALUES ($1, 'Org A', $2, $5), ($3, 'Org B', $4, $5)
+     ON CONFLICT ("id") DO NOTHING`,
+    [
+      seed.orgAId,
+      `slug-${seed.orgAId}`,
+      seed.orgBId,
+      `slug-${seed.orgBId}`,
+      now,
+    ],
+  );
+  await pool.query(
+    `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+     VALUES
+       ($1, $2, $3, $4, 'owner', $5),
+       ($6, $7, $3, $4, 'owner', $5),
+       ($8, $2, $9, $10, 'member', $5)`,
+    [
+      createId(),
+      seed.orgAId,
+      seed.userId,
+      `${seed.userId}@logyx.test`,
+      now,
+      createId(),
+      seed.orgBId,
+      createId(),
+      seed.otherUserId,
+      `${seed.otherUserId}@logyx.test`,
+    ],
+  );
+  await pool.query(
+    `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "createdAt", "updatedAt", "position")
+     VALUES
+       ($1, 'Project A1', $4, $5, $7, $7, 0),
+       ($2, 'Project A2', $4, $5, $7, $7, 1),
+       ($3, 'Project B1', $4, $6, $7, $7, 0)
+     ON CONFLICT ("id") DO NOTHING`,
+    [
+      seed.projectA1Id,
+      seed.projectA2Id,
+      seed.projectB1Id,
+      seed.userId,
+      seed.orgAId,
+      seed.orgBId,
+      now,
+    ],
   );
 }
 
@@ -583,6 +660,20 @@ describeLive('Live PostgreSQL 19.0 – Prisma 8 Adapter', () => {
         repos: persistence.repositories,
         unitOfWork: persistence.unitOfWork,
         seedOrganizationsAndMembers: (seed) => seedWave2aOrgsAndMembers(pool, seed),
+        dispose: async () => undefined,
+      };
+    },
+  );
+
+  defineWave2bRepositoryContractTests(
+    'Prisma 8 PostgreSQL 19.0',
+    async (): Promise<Wave2bRepositoryContractFixture> => {
+      await truncatePilotTables(pool);
+      const persistence = createPrismaPostgresPersistence(prismaClient);
+      return {
+        repos: persistence.repositories,
+        unitOfWork: persistence.unitOfWork,
+        seedWorkspace: (seed) => seedWave2bWorkspace(pool, seed),
         dispose: async () => undefined,
       };
     },

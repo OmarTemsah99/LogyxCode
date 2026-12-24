@@ -15,6 +15,7 @@ export type {
 } from './types/prisma8-client.js';
 
 export { createPrismaApiKeyRepository } from './repositories/prisma-api-key.repository.js';
+export { createPrismaBoardElementRepository } from './repositories/prisma-board-element.repository.js';
 export {
   BOOKMARK_DOCUMENT_FIELDS,
   createPrismaBookmarkRepository,
@@ -25,6 +26,10 @@ export {
   createPrismaProjectGraphReadAdapter,
   type DecryptBoardElementDataFn,
 } from './repositories/prisma-document.repository.js';
+export {
+  FOKERA_METADATA_FIELDS,
+  createPrismaFokeraRepository,
+} from './repositories/prisma-fokera.repository.js';
 export { createPrismaFolderRepository } from './repositories/prisma-folder.repository.js';
 export {
   createPrismaMembershipRepository,
@@ -38,6 +43,8 @@ export {
   type PrismaPostgresPersistenceOptions,
 } from './repositories/prisma-persistence.factory.js';
 export { createPrismaProjectRepository } from './repositories/prisma-project.repository.js';
+export { createPrismaThoughtBubbleRepository } from './repositories/prisma-thought-bubble.repository.js';
+export { createPrismaThoughtsBoardRepository } from './repositories/prisma-thoughts-board.repository.js';
 export { createPrismaUploadRepository } from './repositories/prisma-upload.repository.js';
 export { createPrismaUserRepository } from './repositories/prisma-user.repository.js';
 export {

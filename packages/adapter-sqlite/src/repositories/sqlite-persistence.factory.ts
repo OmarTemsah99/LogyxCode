@@ -11,11 +11,13 @@ import type { SqliteExecutor } from '../executor/sqlite-executor.js';
 import { runSqliteMigrations } from '../migrations/runner.js';
 import { toIso } from './row-mappers.js';
 import { createSqliteApiKeyRepository } from './sqlite-api-key.repository.js';
+import { createSqliteBoardElementRepository } from './sqlite-board-element.repository.js';
 import { createSqliteBookmarkRepository } from './sqlite-bookmark.repository.js';
 import {
   createSqliteDocumentRepository,
   createSqliteProjectGraphReadPort,
 } from './sqlite-document.repository.js';
+import { createSqliteFokeraRepository } from './sqlite-fokera.repository.js';
 import { createSqliteFolderRepository } from './sqlite-folder.repository.js';
 import {
   createSqliteMembershipRepository,
@@ -24,6 +26,8 @@ import {
 import { SqliteOutboxAdapter } from './sqlite-outbox.adapter.js';
 import { SqlitePluginStorageAdapter } from './sqlite-plugin-storage.adapter.js';
 import { createSqliteProjectRepository } from './sqlite-project.repository.js';
+import { createSqliteThoughtBubbleRepository } from './sqlite-thought-bubble.repository.js';
+import { createSqliteThoughtsBoardRepository } from './sqlite-thoughts-board.repository.js';
 import { createSqliteUploadRepository } from './sqlite-upload.repository.js';
 import { createSqliteUserRepository } from './sqlite-user.repository.js';
 
@@ -76,6 +80,10 @@ function buildCoreRepositories(
     users: createSqliteUserRepository(executor, clock, ids),
     apiKeys: createSqliteApiKeyRepository(executor, clock, ids),
     projectGraph: createSqliteProjectGraphReadPort(executor),
+    thoughtsBoards: createSqliteThoughtsBoardRepository(executor, clock, ids),
+    boardElements: createSqliteBoardElementRepository(executor, clock, ids),
+    fokeras: createSqliteFokeraRepository(executor, clock, ids),
+    thoughtBubbles: createSqliteThoughtBubbleRepository(executor, clock, ids),
   };
 }
 

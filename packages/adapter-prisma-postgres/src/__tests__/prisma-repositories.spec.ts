@@ -1,8 +1,9 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { UploadContext, UploadType } from '@logyx/core/domain';
+import { BoardType, UploadContext, UploadType } from '@logyx/core/domain';
 import {
   BOOKMARK_DOCUMENT_FIELDS,
   DOCUMENT_METADATA_FIELDS,
+  FOKERA_METADATA_FIELDS,
   createPrismaFolderReadAdapter,
   createPrismaMembershipReadAdapter,
   createPrismaPostgresPersistence,
@@ -10,19 +11,24 @@ import {
   createPrismaProjectReadAdapter,
   createPrismaUserProfileAdapter,
 } from '../index.js';
-import type {
-  Prisma8AggregateBuilder,
-  Prisma8ClientLike,
-  Prisma8FilterInput,
-  Prisma8IncludeBuilder,
-  Prisma8OrderBuilder,
-  Prisma8OrderInput,
-  Prisma8QueryChain,
-  Prisma8Row,
-  Prisma8WhereBuilder,
+import {
+  updateMany,
+  type Prisma8AggregateBuilder,
+  type Prisma8ClientLike,
+  type Prisma8FilterInput,
+  type Prisma8IncludeBuilder,
+  type Prisma8OrderBuilder,
+  type Prisma8OrderInput,
+  type Prisma8QueryChain,
+  type Prisma8Row,
+  type Prisma8WhereBuilder,
 } from '../types/prisma8-client.js';
 import {
+  mapBoardElementEntity,
   mapDocumentEntity,
+  mapFokeraEntity,
+  mapThoughtBubbleEntity,
+  mapThoughtsBoardEntity,
   toCount,
   toDate,
   toNullableDate,
@@ -43,12 +49,15 @@ interface MockDelegateState {
   firstResult: Prisma8Row | null;
   allResult: Prisma8Row[] | null | undefined;
   createResult: Prisma8Row;
+  createAllResult?: unknown;
   updateResult: Prisma8Row;
+  updateAllResult: unknown;
   deleteAllResult: unknown;
   aggregateResult: unknown;
   throwOnAll?: Error;
   throwOnFirst?: Error;
   omitCreateAll?: boolean;
+  omitUpdateAll?: boolean;
   omitForUpdate?: boolean;
   omitSum?: boolean;
   includeNestedSelects: string[][];
@@ -100,6 +109,11 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
     userId: createExprMock('userId', recorder),
     ticketId: createExprMock('ticketId', recorder),
     thoughtsBoardId: createExprMock('thoughtsBoardId', recorder),
+    elementId: createExprMock('elementId', recorder),
+    thoughtBubbleId: createExprMock('thoughtBubbleId', recorder),
+    shareToken: createExprMock('shareToken', recorder),
+    isPublic: createExprMock('isPublic', recorder),
+    _type: createExprMock('_type', recorder),
     context: createExprMock('context', recorder),
     email: createExprMock('email', recorder),
     name: createExprMock('name', recorder),
@@ -110,6 +124,12 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
     project: {
       some: jest.fn((predicate: (row: Prisma8WhereBuilder) => unknown) => {
         recorder.push({ method: 'expr:project.some', args: [] });
+        return predicate(builder);
+      }),
+    },
+    thoughtsBoard: {
+      some: jest.fn((predicate: (row: Prisma8WhereBuilder) => unknown) => {
+        recorder.push({ method: 'expr:thoughtsBoard.some', args: [] });
         return predicate(builder);
       }),
     },
@@ -143,7 +163,10 @@ function createOrderBuilder(recorder: RecordedCall[]): Prisma8OrderBuilder {
 }
 
 function createMockDelegate(
-  options?: Pick<MockDelegateState, 'omitCreateAll' | 'omitForUpdate' | 'omitSum'>,
+  options?: Pick<
+    MockDelegateState,
+    'omitCreateAll' | 'omitUpdateAll' | 'omitForUpdate' | 'omitSum'
+  >,
 ): MockDelegateState {
   const calls: RecordedCall[] = [];
   const whereBuilder = createWhereBuilder(calls);
@@ -159,9 +182,11 @@ function createMockDelegate(
     allResult: [],
     createResult: { id: 'created_1' },
     updateResult: { id: 'updated_1' },
+    updateAllResult: { count: 0 },
     deleteAllResult: { count: 0 },
     aggregateResult: { size: 0 },
     omitCreateAll: options?.omitCreateAll,
+    omitUpdateAll: options?.omitUpdateAll,
     omitForUpdate: options?.omitForUpdate,
     omitSum: options?.omitSum,
     delegate: null as unknown as Prisma8QueryChain,
@@ -269,7 +294,15 @@ function createMockDelegate(
   if (!options?.omitCreateAll) {
     chain.createAll = async (rows: Record<string, unknown>[]): Promise<unknown> => {
       calls.push({ method: 'createAll', args: [rows] });
-      return { count: rows.length };
+      return state.createAllResult !== undefined
+        ? state.createAllResult
+        : { count: rows.length };
+    };
+  }
+  if (!options?.omitUpdateAll) {
+    chain.updateAll = async (data: Record<string, unknown>): Promise<unknown> => {
+      calls.push({ method: 'updateAll', args: [data] });
+      return state.updateAllResult;
     };
   }
   if (!options?.omitForUpdate) {
@@ -303,6 +336,7 @@ interface MockHarness {
     | 'User'
     | 'KanbanTicket'
     | 'ThoughtsBoard'
+    | 'ThoughtBubble'
     | 'Fokera'
     | 'BoardElement'
     | 'TicketDocumentLink'
@@ -327,6 +361,7 @@ function createHarness(): MockHarness {
     User: createMockDelegate(),
     KanbanTicket: createMockDelegate(),
     ThoughtsBoard: createMockDelegate(),
+    ThoughtBubble: createMockDelegate(),
     Fokera: createMockDelegate(),
     BoardElement: createMockDelegate(),
     TicketDocumentLink: createMockDelegate(),
@@ -349,6 +384,10 @@ function createHarness(): MockHarness {
         Folder: models.Folder.delegate,
         Member: models.Member.delegate,
         User: models.User.delegate,
+        ThoughtsBoard: models.ThoughtsBoard.delegate,
+        BoardElement: models.BoardElement.delegate,
+        ThoughtBubble: models.ThoughtBubble.delegate,
+        Fokera: models.Fokera.delegate,
       },
     },
     async transaction<TResult>(
@@ -380,8 +419,9 @@ function createHarness(): MockHarness {
         User: models.User.delegate,
         KanbanTicket: models.KanbanTicket.delegate,
         ThoughtsBoard: models.ThoughtsBoard.delegate,
-        Fokera: models.Fokera.delegate,
         BoardElement: models.BoardElement.delegate,
+        ThoughtBubble: models.ThoughtBubble.delegate,
+        Fokera: models.Fokera.delegate,
         TicketDocumentLink: models.TicketDocumentLink.delegate,
         TicketFokeraLink: models.TicketFokeraLink.delegate,
       },
@@ -1356,6 +1396,267 @@ describe('Prisma 8 Postgres Adapters', () => {
     });
   });
 
+  describe('Wave 2B repositories', () => {
+    it('supports ThoughtsBoardRepository _type mapping and public-only shareToken lookup', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.ThoughtsBoard.firstResult = {
+        id: 'tb_1',
+        _type: 'PERSONAL',
+        projectId: null,
+        userId: 'u_1',
+        isPublic: true,
+        shareToken: 'tok_1',
+        strings: [],
+        seq: 2,
+        engineVersion: 2,
+        updatedAt: iso,
+      };
+      harness.models.ThoughtsBoard.allResult = [harness.models.ThoughtsBoard.firstResult];
+
+      expect((await repositories.thoughtsBoards.findById('tb_1'))?.type).toBe(
+        BoardType.PERSONAL,
+      );
+      expect(await repositories.thoughtsBoards.findByIds([])).toEqual([]);
+      expect(await repositories.thoughtsBoards.findByIds(['tb_1'])).toHaveLength(1);
+      expect(await repositories.thoughtsBoards.findByProjectId('p_1')).not.toBeNull();
+
+      await repositories.thoughtsBoards.findPersonalByUserId('u_1');
+      expect(hasCall(harness.models.ThoughtsBoard, 'expr:_type.eq')).toBe(true);
+
+      await repositories.thoughtsBoards.findByShareToken('tok_1');
+      expect(hasCall(harness.models.ThoughtsBoard, 'expr:shareToken.eq')).toBe(true);
+      expect(hasCall(harness.models.ThoughtsBoard, 'expr:isPublic.eq')).toBe(true);
+
+      await repositories.thoughtsBoards.create({
+        id: 'tb_2',
+        type: BoardType.TEAM,
+        projectId: 'p_1',
+      });
+      const createArg = harness.models.ThoughtsBoard.calls.find(
+        (c) => c.method === 'create',
+      )?.args[0] as Record<string, unknown>;
+      expect(createArg._type).toBe('TEAM');
+      expect(typeof createArg.updatedAt).toBe('string');
+
+      await repositories.thoughtsBoards.update('tb_1', {
+        isPublic: false,
+        shareToken: null,
+        seq: 3,
+      });
+      expect(hasCall(harness.models.ThoughtsBoard, 'update')).toBe(true);
+    });
+
+    it('supports BoardElementRepository createMany fallback and deleteByBoard', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.BoardElement.allResult = [
+        {
+          id: 'el_1',
+          thoughtsBoardId: 'tb_1',
+          type: 'card',
+          parentId: null,
+          index: 'a0',
+          data: { ok: true },
+          version: 1,
+          versionNonce: 1,
+          seq: 1,
+          isDeleted: false,
+          createdById: 'u_1',
+          createdAt: iso,
+          updatedAt: iso,
+        },
+      ];
+      harness.models.BoardElement.createAllResult = harness.models.BoardElement.allResult;
+      harness.models.BoardElement.deleteAllResult = { count: 2 };
+
+      expect(await repositories.boardElements.listByBoard('tb_1')).toHaveLength(1);
+      expect(await repositories.boardElements.createMany([])).toEqual([]);
+      expect(
+        await repositories.boardElements.createMany([
+          {
+            id: 'el_1',
+            thoughtsBoardId: 'tb_1',
+            type: 'card',
+            index: 'a0',
+            data: { ok: true },
+            version: 1,
+            versionNonce: 1,
+            seq: 1,
+            isDeleted: false,
+          },
+        ]),
+      ).toHaveLength(1);
+      expect(hasCall(harness.models.BoardElement, 'createAll')).toBe(true);
+
+      await repositories.boardElements.create({
+        thoughtsBoardId: 'tb_1',
+        type: 'card',
+        index: 'a1',
+        data: {},
+        version: 1,
+        versionNonce: 2,
+        seq: 2,
+        isDeleted: false,
+      });
+      await repositories.boardElements.update('el_1', { seq: 5, isDeleted: true });
+      await repositories.boardElements.deleteById('el_1');
+      expect(await repositories.boardElements.deleteByBoard('tb_1')).toBe(2);
+
+      // Fallback when createAll is unavailable
+      const noCreateAll = createMockDelegate({ omitCreateAll: true });
+      const fallbackClient: Prisma8ClientLike = {
+        ...harness.client,
+        orm: {
+          public: {
+            ...harness.client.orm.public,
+            BoardElement: noCreateAll.delegate,
+          },
+        },
+      };
+      const fallbackRepos = createPrismaPostgresPersistence(fallbackClient).repositories;
+      const created = await fallbackRepos.boardElements.createMany([
+        {
+          id: 'el_fb',
+          thoughtsBoardId: 'tb_1',
+          type: 'card',
+          index: 'a2',
+          data: {},
+          version: 1,
+          versionNonce: 3,
+          seq: 3,
+          isDeleted: false,
+        },
+      ]);
+      expect(created).toHaveLength(1);
+      expect(hasCall(noCreateAll, 'create')).toBe(true);
+    });
+
+    it('supports ThoughtBubbleRepository hierarchy ops and empty guards', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.ThoughtBubble.firstResult = {
+        id: 'bub_1',
+        thoughtsBoardId: 'tb_1',
+        label: 'Group',
+        color: '#fff',
+        positionX: 1,
+        positionY: 2,
+        width: 600,
+        height: 500,
+        thoughtBubbleId: null,
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      harness.models.ThoughtBubble.allResult = [harness.models.ThoughtBubble.firstResult];
+      harness.models.ThoughtBubble.updateAllResult = { count: 2 };
+      harness.models.ThoughtBubble.deleteAllResult = { count: 1 };
+
+      expect(await repositories.thoughtBubbles.findById('bub_1')).not.toBeNull();
+      expect(await repositories.thoughtBubbles.findByIds([])).toEqual([]);
+      expect(await repositories.thoughtBubbles.findByIds(['bub_1'])).toHaveLength(1);
+      expect(await repositories.thoughtBubbles.listByBoard('tb_1')).toHaveLength(1);
+      await repositories.thoughtBubbles.create({
+        id: 'bub_2',
+        thoughtsBoardId: 'tb_1',
+        positionX: 0,
+        positionY: 0,
+      });
+      await repositories.thoughtBubbles.createMany([
+        {
+          thoughtsBoardId: 'tb_1',
+          positionX: 1,
+          positionY: 1,
+        },
+      ]);
+      await repositories.thoughtBubbles.update('bub_1', { label: 'Renamed' });
+      expect(await repositories.thoughtBubbles.clearParentReference([])).toBe(0);
+      expect(await repositories.thoughtBubbles.clearParentReference(['bub_1'])).toBe(2);
+      expect(hasCall(harness.models.ThoughtBubble, 'updateAll')).toBe(true);
+      await repositories.thoughtBubbles.deleteById('bub_1');
+      expect(await repositories.thoughtBubbles.deleteByIds([])).toBe(0);
+      expect(await repositories.thoughtBubbles.deleteByIds(['bub_1'])).toBe(1);
+      expect(await repositories.thoughtBubbles.deleteByBoard('tb_1')).toBe(1);
+    });
+
+    it('supports FokeraRepository workspace query, includeContent select, and batch ops', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.Fokera.firstResult = {
+        id: 'fok_1',
+        thoughtsBoardId: 'tb_1',
+        elementId: 'card_1',
+        name: 'Idea',
+        positionX: 0,
+        positionY: 0,
+        width: 400,
+        height: 300,
+        color: null,
+        thoughtBubbleId: 'bub_1',
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      harness.models.Fokera.allResult = [harness.models.Fokera.firstResult];
+      harness.models.Fokera.updateAllResult = { count: 1 };
+      harness.models.Fokera.deleteAllResult = { count: 1 };
+
+      expect(await repositories.fokeras.findById('fok_1')).not.toBeNull();
+      expect(await repositories.fokeras.findByIds([])).toEqual([]);
+      expect(await repositories.fokeras.findByIds(['fok_1'])).toHaveLength(1);
+      expect(await repositories.fokeras.findByElementId('card_1')).not.toBeNull();
+      expect(await repositories.fokeras.findByElementIds([])).toEqual([]);
+      expect(await repositories.fokeras.findByElementIds(['card_1'])).toHaveLength(1);
+      expect(await repositories.fokeras.listByBoard('tb_1')).toHaveLength(1);
+
+      const withoutContent = await repositories.fokeras.listByWorkspace({
+        organizationId: 'org_1',
+        projectId: 'proj_1',
+        includeContent: false,
+      });
+      expect(withoutContent[0]?.content).toBeUndefined();
+      expect(hasCall(harness.models.Fokera, 'expr:thoughtsBoard.some')).toBe(true);
+      expect(hasCall(harness.models.Fokera, 'expr:project.some')).toBe(true);
+      expect(hasCall(harness.models.Fokera, 'order:createdAt.desc')).toBe(true);
+      const selectCall = harness.models.Fokera.calls.find((c) => c.method === 'select');
+      expect(selectCall?.args).toEqual([...FOKERA_METADATA_FIELDS]);
+
+      harness.models.Fokera.calls.length = 0;
+      await repositories.fokeras.listByWorkspace({
+        organizationId: 'org_1',
+        includeContent: true,
+      });
+      expect(hasCall(harness.models.Fokera, 'select')).toBe(false);
+
+      await repositories.fokeras.create({
+        id: 'fok_2',
+        thoughtsBoardId: 'tb_1',
+        positionX: 1,
+        positionY: 2,
+      });
+      await repositories.fokeras.createMany([
+        { thoughtsBoardId: 'tb_1', positionX: 3, positionY: 4 },
+      ]);
+      await repositories.fokeras.update('fok_1', { name: 'Idea 2', content: [] });
+      expect(await repositories.fokeras.clearBubbleReference([])).toBe(0);
+      expect(await repositories.fokeras.clearBubbleReference(['bub_1'])).toBe(1);
+      await repositories.fokeras.deleteById('fok_1');
+      expect(await repositories.fokeras.deleteByIds([])).toBe(0);
+      expect(await repositories.fokeras.deleteByIds(['fok_1'])).toBe(1);
+      await repositories.fokeras.deleteByElementId('card_1');
+      expect(await repositories.fokeras.deleteByBoard('tb_1')).toBe(1);
+      expect(await repositories.fokeras.deleteByBubbleIds([])).toBe(0);
+      expect(await repositories.fokeras.deleteByBubbleIds(['bub_1'])).toBe(1);
+    });
+  });
+
   describe('mappers edge cases', () => {
     it('coerces invalid dates, numbers, counts, sums, and projects cleanly', () => {
       const fallback = new Date('2026-01-01T00:00:00.000Z');
@@ -1376,6 +1677,23 @@ describe('Prisma 8 Postgres Adapters', () => {
       });
       expect(doc.rawContent).toBe('md');
       expect(doc.project?.organizationId).toBe('ws_1');
+
+      expect(mapThoughtsBoardEntity({ id: 'tb_1', type: 'PERSONAL' }).type).toBe(
+        BoardType.PERSONAL,
+      );
+      expect(mapBoardElementEntity({ id: 'e_1', data: 'not-object' }).data).toEqual({});
+      expect(mapThoughtBubbleEntity({ id: 'b_1' }).width).toBe(600);
+      expect(mapFokeraEntity({ id: 'f_1', content: { a: 1 } }).content).toEqual({
+        a: 1,
+      });
+      expect(mapFokeraEntity({ id: 'f_2' }).content).toBeUndefined();
+    });
+
+    it('throws when updateMany is called on a chain without updateAll', async () => {
+      const noUpdateAll = createMockDelegate({ omitUpdateAll: true });
+      await expect(updateMany(noUpdateAll.delegate, { a: 1 })).rejects.toThrow(
+        'updateAll',
+      );
     });
   });
 });

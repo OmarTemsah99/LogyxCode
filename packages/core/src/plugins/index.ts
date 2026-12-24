@@ -46,3 +46,22 @@ export {
   createFoldersPlugin,
   isFolderDescendant,
 } from './folders/folders.plugin.js';
+export { createThoughtsBoardPlugin } from './thoughts-board/thoughts-board.plugin.js';
+export {
+  BOARD_ELEMENT_CRYPTO_FIELD,
+  assertBoardPermission,
+  computeCollaboratorColor,
+  flattenFokeraContentToText,
+  resolveBoardCryptoScope,
+  shouldAcceptBoardOp,
+  type ResolvedBoardCryptoScope,
+} from './thoughts-board/board-helpers.js';
+export { ensureBoardMigrated } from './thoughts-board/board-migration.js';
+export { transferPersonalBoardElements } from './thoughts-board/board-transfer.js';
+export {
+  ACCESS_CACHE_TTL_MS,
+  MAX_OPS_PER_BATCH,
+  createBoardElementsPlugin,
+} from './board-elements/board-elements.plugin.js';
+export { createFokeraPlugin } from './fokera/fokera.plugin.js';
+export { createThoughtBubblePlugin } from './thought-bubble/thought-bubble.plugin.js';

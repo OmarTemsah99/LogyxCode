@@ -1,91 +1,94 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
-import {
-  Resolver,
-  Query,
-  Mutation,
-  Args,
-  ID,
-  ResolveField,
-  Parent,
-} from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
+import {
+  Args,
+  Context,
+  ID,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+  Resolver,
+} from '@nestjs/graphql';
 import { AllowAnonymous, Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { ThoughtsBoardService } from './thoughts-board.service.js';
+import type { ThoughtsBoardEntity } from '@logyx/core';
 import { GraphQLError } from 'graphql';
-import { ThoughtsBoard } from './entities/thoughts-board.entity.js';
-import { RedStringInput } from './dto/red-string.input.js';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 import { Fokera } from '../fokera/entities/fokera.entity.js';
 import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { DataloaderService } from '../dataloader/dataloader.service.js';
-import { pubSub } from '../documents/document-events.resolver.js';
+import { RedStringInput } from './dto/red-string.input.js';
+import { ThoughtsBoard } from './entities/thoughts-board.entity.js';
+import { ThoughtsBoardService } from './thoughts-board.service.js';
+
+interface GraphQLRequestContext {
+  readonly req?: RequestActorFlags;
+}
+
+type FokerasLoadResult = Awaited<
+  ReturnType<
+    ReturnType<DataloaderService['createFokerasByBoardIdLoader']>['load']
+  >
+>;
+type BubblesLoadResult = Awaited<
+  ReturnType<
+    ReturnType<DataloaderService['createBubblesByBoardIdLoader']>['load']
+  >
+>;
 
 @Resolver(() => ThoughtsBoard)
 export class ThoughtsBoardResolver {
-  private fokerasLoader;
-  private bubblesLoader;
+  private fokerasLoader: ReturnType<
+    DataloaderService['createFokerasByBoardIdLoader']
+  >;
+  private bubblesLoader: ReturnType<
+    DataloaderService['createBubblesByBoardIdLoader']
+  >;
+
   constructor(
     private readonly thoughtsBoardService: ThoughtsBoardService,
-    private readonly prisma8: Prisma8Service,
     private readonly dataloaderService: DataloaderService,
   ) {
     this.fokerasLoader = this.dataloaderService.createFokerasByBoardIdLoader();
     this.bubblesLoader = this.dataloaderService.createBubblesByBoardIdLoader();
   }
 
-  // ── Authorization Helpers ───────────────────────────────────────────────
-
-  private async assertCanAccessProject(projectId: string, userId: string) {
-    const project = await this.prisma8.orm.public.Project.first({
-      id: projectId,
-    });
-
-    if (!project) {
-      throw new GraphQLError('Project not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    const member = await this.prisma8.orm.public.Member.where({
-      organizationId: project.organizationId,
-      userId: userId,
-    }).first();
-
-    if (!member) {
-      throw new GraphQLError(
-        'Unauthorized: You are not a member of this workspace',
-        {
-          extensions: { code: 'UNAUTHORIZED' },
-        },
-      );
-    }
-  }
-
   @Query(() => ThoughtsBoard)
   @AllowAnonymous()
   @UseGuards(CustomAuthGuard)
   async thoughtsBoard(
-    @Session() session: UserSession,
+    @Session() session: UserSession | undefined,
     @Args('projectId', { type: () => ID, nullable: true }) projectId?: string,
     @Args('shareToken', { type: () => String, nullable: true })
     shareToken?: string,
-  ) {
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<ThoughtsBoardEntity> {
     if (projectId) {
-      if (!session?.user?.id) {
+      const actor = toActorContext(session, context?.req);
+      if (!actor) {
         throw new GraphQLError('Unauthorized');
       }
-      await this.assertCanAccessProject(projectId, session.user.id);
+      if (shareToken) {
+        const existing = await this.thoughtsBoardService.getBoardByProject(
+          projectId,
+          actor,
+        );
+        const shared =
+          await this.thoughtsBoardService.findByShareToken(shareToken);
+        if (shared) return shared;
+        if (existing) return existing;
+      }
+      return this.thoughtsBoardService.getOrCreateBoard(projectId, actor);
     }
 
     if (shareToken) {
       const board =
         await this.thoughtsBoardService.findByShareToken(shareToken);
       if (board) return board;
-    }
-
-    if (projectId) {
-      return this.thoughtsBoardService.getOrCreateBoard(projectId);
     }
 
     throw new GraphQLError('Either projectId or shareToken must be provided', {
@@ -95,8 +98,15 @@ export class ThoughtsBoardResolver {
 
   @Query(() => ThoughtsBoard)
   @UseGuards(CustomAuthGuard)
-  async personalThoughtsBoard(@Session() session: UserSession) {
-    return this.thoughtsBoardService.getOrCreatePersonalBoard(session.user.id);
+  async personalThoughtsBoard(
+    @Session() session: UserSession,
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<ThoughtsBoardEntity> {
+    const actor = toActorContext(session, context?.req);
+    return this.thoughtsBoardService.getOrCreatePersonalBoard(
+      session.user.id,
+      actor,
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -106,23 +116,15 @@ export class ThoughtsBoardResolver {
     @Args('strings', { type: () => [RedStringInput] })
     strings: RedStringInput[],
     @Session() session: UserSession,
-  ) {
-    const board = await this.thoughtsBoardService.updateStrings(
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<ThoughtsBoardEntity> {
+    const actor = toActorContext(session, context?.req);
+    return this.thoughtsBoardService.updateStrings(
       boardId,
       strings,
       session.user.id,
+      actor,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: boardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return board;
   }
 
   @Mutation(() => ThoughtsBoard)
@@ -131,23 +133,15 @@ export class ThoughtsBoardResolver {
     @Args('boardId', { type: () => ID }) boardId: string,
     @Args('isPublic', { type: () => Boolean }) isPublic: boolean,
     @Session() session: UserSession,
-  ) {
-    const board = await this.thoughtsBoardService.toggleBoardPublic(
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<ThoughtsBoardEntity> {
+    const actor = toActorContext(session, context?.req);
+    return this.thoughtsBoardService.toggleBoardPublic(
       boardId,
       session.user.id,
       isPublic,
+      actor,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: boardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return board;
   }
 
   @Mutation(() => ThoughtsBoard)
@@ -159,26 +153,16 @@ export class ThoughtsBoardResolver {
     fokeraIds?: string[],
     @Args('bubbleIds', { type: () => [String], nullable: true })
     bubbleIds?: string[],
-  ) {
-    await this.assertCanAccessProject(projectId, session.user.id);
-
-    const board = await this.thoughtsBoardService.importFromPersonalBoard(
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<ThoughtsBoardEntity> {
+    const actor = toActorContext(session, context?.req);
+    return this.thoughtsBoardService.importFromPersonalBoard(
       session.user.id,
       projectId,
       fokeraIds,
       bubbleIds,
+      actor,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: board.id,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return board;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -186,33 +170,25 @@ export class ThoughtsBoardResolver {
   async clearBoard(
     @Args('boardId', { type: () => ID }) boardId: string,
     @Session() session: UserSession,
-  ) {
-    const result = await this.thoughtsBoardService.clearBoard(
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<boolean> {
+    const actor = toActorContext(session, context?.req);
+    return this.thoughtsBoardService.clearBoard(
       boardId,
       session.user.id,
+      actor,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: boardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return result;
   }
 
   @ResolveField(() => [Fokera])
-  async fokeras(@Parent() board: ThoughtsBoard) {
+  async fokeras(@Parent() board: ThoughtsBoard): Promise<FokerasLoadResult> {
     // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
     // Reduces database round trips from O(N) to O(1) when fetching multiple boards.
     return this.fokerasLoader.load(board.id);
   }
 
   @ResolveField(() => [ThoughtBubble])
-  async bubbles(@Parent() board: ThoughtsBoard) {
+  async bubbles(@Parent() board: ThoughtsBoard): Promise<BubblesLoadResult> {
     // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
     // Reduces database round trips from O(N) to O(1) when fetching multiple boards.
     return this.bubblesLoader.load(board.id);

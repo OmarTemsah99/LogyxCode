@@ -2,6 +2,7 @@ import {
   createInMemoryAdapters,
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
+  defineWave2bRepositoryContractTests,
 } from '../testing/index.js';
 
 const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
@@ -134,6 +135,110 @@ defineWave2aRepositoryContractTests('InMemory', async () => {
         role: 'member',
         email: 'secondary@logyx.dev',
         createdAt: otherMemberCreatedAt,
+      });
+    },
+    async dispose() {
+      // No external resources to dispose for in-memory fixture.
+    },
+  };
+});
+
+defineWave2bRepositoryContractTests('InMemory', async () => {
+  const { state, adapters, advanceTime } = createInMemoryAdapters(BASE_TIME);
+  return {
+    repos: adapters.repos,
+    unitOfWork: adapters.unitOfWork,
+    advanceTime,
+    async seedWorkspace({
+      userId,
+      otherUserId,
+      orgAId,
+      orgBId,
+      projectA1Id,
+      projectA2Id,
+      projectB1Id,
+    }) {
+      state.users.set(userId, {
+        id: userId,
+        name: 'Board Owner',
+        email: 'owner@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
+      state.users.set(otherUserId, {
+        id: otherUserId,
+        name: 'Other User',
+        email: 'other@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
+      state.organizations.set(orgAId, {
+        id: orgAId,
+        name: 'Org A',
+        slug: 'org-a',
+        logo: null,
+        metadata: null,
+        createdAt: BASE_TIME,
+      });
+      state.organizations.set(orgBId, {
+        id: orgBId,
+        name: 'Org B',
+        slug: 'org-b',
+        logo: null,
+        metadata: null,
+        createdAt: BASE_TIME,
+      });
+      state.members.set(`${orgAId}:${userId}`, {
+        id: `m_${orgAId}_${userId}`,
+        organizationId: orgAId,
+        userId,
+        role: 'owner',
+        email: 'owner@logyx.dev',
+        createdAt: BASE_TIME,
+      });
+      state.members.set(`${orgBId}:${otherUserId}`, {
+        id: `m_${orgBId}_${otherUserId}`,
+        organizationId: orgBId,
+        userId: otherUserId,
+        role: 'owner',
+        email: 'other@logyx.dev',
+        createdAt: BASE_TIME,
+      });
+      state.projects.set(projectA1Id, {
+        id: projectA1Id,
+        name: 'Project A1',
+        organizationId: orgAId,
+        authorId: userId,
+        position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+      state.projects.set(projectA2Id, {
+        id: projectA2Id,
+        name: 'Project A2',
+        organizationId: orgAId,
+        authorId: userId,
+        position: 1,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+      state.projects.set(projectB1Id, {
+        id: projectB1Id,
+        name: 'Project B1',
+        organizationId: orgBId,
+        authorId: otherUserId,
+        position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
       });
     },
     async dispose() {

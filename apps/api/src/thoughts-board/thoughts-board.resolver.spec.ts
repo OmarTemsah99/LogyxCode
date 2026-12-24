@@ -1,57 +1,52 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ThoughtsBoardResolver } from './thoughts-board.resolver.js';
-import { ThoughtsBoardService } from './thoughts-board.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { DataloaderService } from '../dataloader/dataloader.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import { toActorContext } from '../core/actor-context.helper.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
+import type { ThoughtsBoard } from './entities/thoughts-board.entity.js';
+import { ThoughtsBoardResolver } from './thoughts-board.resolver.js';
+import { ThoughtsBoardService } from './thoughts-board.service.js';
 
-jest.mock('../documents/document-events.resolver.js', () => ({
-  pubSub: {
-    publish: jest.fn(),
-  },
-}));
+const mockFokerasLoader = { load: jest.fn<() => Promise<unknown[]>>() };
+const mockBubblesLoader = { load: jest.fn<() => Promise<unknown[]>>() };
 
 const mockDataloaderService = {
-  createFokerasByBoardIdLoader: jest.fn().mockReturnValue({ load: jest.fn() }),
-  createBubblesByBoardIdLoader: jest.fn().mockReturnValue({ load: jest.fn() }),
+  createFokerasByBoardIdLoader: jest.fn().mockReturnValue(mockFokerasLoader),
+  createBubblesByBoardIdLoader: jest.fn().mockReturnValue(mockBubblesLoader),
 };
 
 describe('ThoughtsBoardResolver', () => {
   let resolver: ThoughtsBoardResolver;
-  let service: ThoughtsBoardService;
-  let mockPrisma8: any;
 
-  const mockThoughtsBoardService: Partial<
-    Record<keyof ThoughtsBoardService, jest.Mock>
-  > = {
-    findByShareToken: jest.fn(),
-    getOrCreateBoard: jest.fn(),
-    getOrCreatePersonalBoard: jest.fn(),
-    updateStrings: jest.fn(),
-    toggleBoardPublic: jest.fn(),
-    importFromPersonalBoard: jest.fn(),
-    clearBoard: jest.fn(),
+  const mockThoughtsBoardService = {
+    findByShareToken: jest.fn<ThoughtsBoardService['findByShareToken']>(),
+    getBoardByProject: jest.fn<ThoughtsBoardService['getBoardByProject']>(),
+    getOrCreateBoard: jest.fn<ThoughtsBoardService['getOrCreateBoard']>(),
+    getOrCreatePersonalBoard:
+      jest.fn<ThoughtsBoardService['getOrCreatePersonalBoard']>(),
+    updateStrings: jest.fn<ThoughtsBoardService['updateStrings']>(),
+    toggleBoardPublic: jest.fn<ThoughtsBoardService['toggleBoardPublic']>(),
+    importFromPersonalBoard:
+      jest.fn<ThoughtsBoardService['importFromPersonalBoard']>(),
+    clearBoard: jest.fn<ThoughtsBoardService['clearBoard']>(),
   };
+
+  const session = {
+    user: { id: 'u1', name: 'User', email: 'u1@logyx.dev', emailVerified: true },
+    session: { activeOrganizationId: 'org-1' },
+  } as unknown as UserSession;
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
-    mockPrisma8.orm.public.Project.first.mockResolvedValue({
-      organizationId: 'org1',
-    });
-    mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'member1' });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ThoughtsBoardResolver,
         { provide: ThoughtsBoardService, useValue: mockThoughtsBoardService },
-        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: DataloaderService, useValue: mockDataloaderService },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
@@ -61,7 +56,6 @@ describe('ThoughtsBoardResolver', () => {
       .compile();
 
     resolver = module.get<ThoughtsBoardResolver>(ThoughtsBoardResolver);
-    service = module.get<ThoughtsBoardService>(ThoughtsBoardService);
   });
 
   it('should be defined', () => {
@@ -69,100 +63,164 @@ describe('ThoughtsBoardResolver', () => {
   });
 
   describe('thoughtsBoard', () => {
-    it('should return board by share token', async () => {
-      const board = { id: 'b1' };
-      (service.findByShareToken as any).mockResolvedValue(board);
+    it('should return board by share token anonymously', async () => {
+      const board = { id: 'b1' } as unknown as Awaited<
+        ReturnType<ThoughtsBoardService['findByShareToken']>
+      >;
+      mockThoughtsBoardService.findByShareToken.mockResolvedValueOnce(board);
 
       const result = await resolver.thoughtsBoard(
-        {} as unknown as UserSession,
+        undefined,
         undefined,
         'token',
       );
       expect(result).toEqual(board);
-      expect(service.findByShareToken).toHaveBeenCalledWith('token');
+      expect(mockThoughtsBoardService.findByShareToken).toHaveBeenCalledWith(
+        'token',
+      );
     });
 
-    it('should return board by project id', async () => {
-      const board = { id: 'b1' };
-      (service.getOrCreateBoard as any).mockResolvedValue(board);
-      const mockSession = { user: { id: 'user1' } };
-      jest
-        .spyOn(resolver as any, 'assertCanAccessProject')
-        .mockResolvedValue(undefined);
-
-      const result = await resolver.thoughtsBoard(
-        mockSession as unknown as UserSession,
-        'p1',
-        undefined,
+    it('should reject projectId lookup when unauthenticated', async () => {
+      await expect(resolver.thoughtsBoard(undefined, 'p1')).rejects.toThrow(
+        'Unauthorized',
       );
+      expect(mockThoughtsBoardService.getOrCreateBoard).not.toHaveBeenCalled();
+    });
+
+    it('should return board by project id with ActorContext', async () => {
+      const board = { id: 'b1' } as unknown as Awaited<
+        ReturnType<ThoughtsBoardService['getOrCreateBoard']>
+      >;
+      mockThoughtsBoardService.getOrCreateBoard.mockResolvedValueOnce(board);
+
+      const result = await resolver.thoughtsBoard(session, 'p1', undefined);
       expect(result).toEqual(board);
-      expect(service.getOrCreateBoard).toHaveBeenCalledWith('p1');
-      expect((resolver as any).assertCanAccessProject).toHaveBeenCalledWith(
+      expect(mockThoughtsBoardService.getOrCreateBoard).toHaveBeenCalledWith(
         'p1',
-        'user1',
+        toActorContext(session),
       );
     });
 
-    it('should throw error if neither provided', async () => {
-      await expect(resolver.thoughtsBoard({} as unknown as UserSession)).rejects.toThrow(
+    it('should verify project access before falling back to shareToken', async () => {
+      const shared = { id: 'shared-b1' } as unknown as Awaited<
+        ReturnType<ThoughtsBoardService['findByShareToken']>
+      >;
+      mockThoughtsBoardService.getBoardByProject.mockResolvedValueOnce(null);
+      mockThoughtsBoardService.findByShareToken.mockResolvedValueOnce(shared);
+
+      const result = await resolver.thoughtsBoard(session, 'p1', 'tok-1');
+      expect(result).toEqual(shared);
+      expect(mockThoughtsBoardService.getBoardByProject).toHaveBeenCalledWith(
+        'p1',
+        toActorContext(session),
+      );
+      expect(mockThoughtsBoardService.findByShareToken).toHaveBeenCalledWith(
+        'tok-1',
+      );
+    });
+
+    it('should throw BAD_REQUEST if neither projectId nor shareToken is provided', async () => {
+      await expect(resolver.thoughtsBoard(undefined)).rejects.toThrow(
         'Either projectId or shareToken must be provided',
       );
     });
   });
 
-  describe('personalThoughtsBoard', () => {
-    it('should return personal board', async () => {
-      const board = { id: 'b1' };
-      (service.getOrCreatePersonalBoard as any).mockResolvedValue(board);
-      const session = { user: { id: 'u1' } };
+  describe('queries and mutations', () => {
+    it('personalThoughtsBoard passes ActorContext', async () => {
+      const board = { id: 'pb1' } as unknown as Awaited<
+        ReturnType<ThoughtsBoardService['getOrCreatePersonalBoard']>
+      >;
+      mockThoughtsBoardService.getOrCreatePersonalBoard.mockResolvedValueOnce(
+        board,
+      );
 
-      const result = await resolver.personalThoughtsBoard(session as unknown as UserSession);
+      const result = await resolver.personalThoughtsBoard(session);
       expect(result).toEqual(board);
-      expect(service.getOrCreatePersonalBoard).toHaveBeenCalledWith('u1');
+      expect(
+        mockThoughtsBoardService.getOrCreatePersonalBoard,
+      ).toHaveBeenCalledWith('u1', toActorContext(session));
     });
-  });
 
-  describe('mutations', () => {
-    const session = { user: { id: 'u1', name: 'User' } };
+    it('updateBoardStrings delegates with ActorContext', async () => {
+      const board = { id: 'b1' } as unknown as Awaited<
+        ReturnType<ThoughtsBoardService['updateStrings']>
+      >;
+      mockThoughtsBoardService.updateStrings.mockResolvedValueOnce(board);
 
-    it('updateBoardStrings should call service and publish', async () => {
-      const board = { id: 'b1' };
-      (service.updateStrings as any).mockResolvedValue(board);
-      const result = await resolver.updateBoardStrings(
+      const result = await resolver.updateBoardStrings('b1', [], session);
+      expect(result).toEqual(board);
+      expect(mockThoughtsBoardService.updateStrings).toHaveBeenCalledWith(
         'b1',
         [],
-        session as unknown as UserSession,
+        'u1',
+        toActorContext(session),
       );
-      expect(result).toEqual(board);
     });
 
-    it('toggleBoardPublic should call service and publish', async () => {
-      const board = { id: 'b1' };
-      (service.toggleBoardPublic as any).mockResolvedValue(board);
-      const result = await resolver.toggleBoardPublic(
+    it('toggleBoardPublic delegates with ActorContext', async () => {
+      const board = { id: 'b1', isPublic: true } as unknown as Awaited<
+        ReturnType<ThoughtsBoardService['toggleBoardPublic']>
+      >;
+      mockThoughtsBoardService.toggleBoardPublic.mockResolvedValueOnce(board);
+
+      const result = await resolver.toggleBoardPublic('b1', true, session);
+      expect(result).toEqual(board);
+      expect(mockThoughtsBoardService.toggleBoardPublic).toHaveBeenCalledWith(
         'b1',
+        'u1',
         true,
-        session as unknown as UserSession,
+        toActorContext(session),
       );
-      expect(result).toEqual(board);
     });
 
-    it('importFromPersonalBoard should call service and publish', async () => {
-      const board = { id: 'b1' };
-      (service.importFromPersonalBoard as any).mockResolvedValue(board);
+    it('importFromPersonalBoard delegates directly without Prisma lookup', async () => {
+      const board = { id: 'tb1' } as unknown as Awaited<
+        ReturnType<ThoughtsBoardService['importFromPersonalBoard']>
+      >;
+      mockThoughtsBoardService.importFromPersonalBoard.mockResolvedValueOnce(
+        board,
+      );
+
       const result = await resolver.importFromPersonalBoard(
-        session as unknown as UserSession,
+        session,
         'p1',
-        [],
-        [],
+        ['f1'],
+        ['bub1'],
       );
       expect(result).toEqual(board);
+      expect(
+        mockThoughtsBoardService.importFromPersonalBoard,
+      ).toHaveBeenCalledWith(
+        'u1',
+        'p1',
+        ['f1'],
+        ['bub1'],
+        toActorContext(session),
+      );
     });
 
-    it('clearBoard should call service and publish', async () => {
-      (service.clearBoard as any).mockResolvedValue(true);
-      const result = await resolver.clearBoard('b1', session as unknown as UserSession);
+    it('clearBoard delegates with ActorContext', async () => {
+      mockThoughtsBoardService.clearBoard.mockResolvedValueOnce(true);
+
+      const result = await resolver.clearBoard('b1', session);
       expect(result).toBe(true);
+      expect(mockThoughtsBoardService.clearBoard).toHaveBeenCalledWith(
+        'b1',
+        'u1',
+        toActorContext(session),
+      );
+    });
+
+    it('fokeras and bubbles resolve fields use dataloaders', async () => {
+      mockFokerasLoader.load.mockResolvedValueOnce([{ id: 'f1' }]);
+      mockBubblesLoader.load.mockResolvedValueOnce([{ id: 'bub1' }]);
+
+      const parent = { id: 'b1' } as ThoughtsBoard;
+      await expect(resolver.fokeras(parent)).resolves.toEqual([{ id: 'f1' }]);
+      await expect(resolver.bubbles(parent)).resolves.toEqual([{ id: 'bub1' }]);
+      expect(mockFokerasLoader.load).toHaveBeenCalledWith('b1');
+      expect(mockBubblesLoader.load).toHaveBeenCalledWith('b1');
     });
   });
 });

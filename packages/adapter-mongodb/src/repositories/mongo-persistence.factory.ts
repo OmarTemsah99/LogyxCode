@@ -11,11 +11,13 @@ import { createId } from '@paralleldrive/cuid2';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { ensureMongoIndexes, MONGO_COLLECTIONS } from '../migrations/indexes.js';
 import { createMongoBookmarkRepository } from './mongo-bookmark.repository.js';
+import { createMongoBoardElementRepository } from './mongo-board-element.repository.js';
 import {
   createMongoDocumentRepository,
   createMongoProjectGraphReadPort,
 } from './mongo-document.repository.js';
 import { createMongoApiKeyRepository } from './mongo-api-key.repository.js';
+import { createMongoFokeraRepository } from './mongo-fokera.repository.js';
 import { createMongoFolderRepository } from './mongo-folder.repository.js';
 import {
   createMongoMembershipRepository,
@@ -24,6 +26,8 @@ import {
 import { MongoOutboxAdapter } from './mongo-outbox.adapter.js';
 import { MongoPluginStorageAdapter } from './mongo-plugin-storage.adapter.js';
 import { createMongoProjectRepository } from './mongo-project.repository.js';
+import { createMongoThoughtBubbleRepository } from './mongo-thought-bubble.repository.js';
+import { createMongoThoughtsBoardRepository } from './mongo-thoughts-board.repository.js';
 import { createMongoUploadRepository } from './mongo-upload.repository.js';
 import { createMongoUserRepository } from './mongo-user.repository.js';
 import {
@@ -86,6 +90,10 @@ function buildCoreRepositories(
     users: createMongoUserRepository(db, clock, ids, session),
     apiKeys: createMongoApiKeyRepository(db, clock, ids, session),
     projectGraph: createMongoProjectGraphReadPort(db, session),
+    thoughtsBoards: createMongoThoughtsBoardRepository(db, clock, ids, session),
+    boardElements: createMongoBoardElementRepository(db, clock, ids, session),
+    fokeras: createMongoFokeraRepository(db, clock, ids, session),
+    thoughtBubbles: createMongoThoughtBubbleRepository(db, clock, ids, session),
   };
 }
 

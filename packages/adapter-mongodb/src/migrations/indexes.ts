@@ -13,6 +13,10 @@ export const MONGO_COLLECTIONS = {
   documentLinks: 'DocumentLink',
   bookmarks: 'Bookmark',
   uploads: 'Upload',
+  thoughtsBoards: 'ThoughtsBoard',
+  boardElements: 'BoardElement',
+  thoughtBubbles: 'ThoughtBubble',
+  fokeras: 'Fokera',
   pluginRecords: 'plugin_records',
   syncOutbox: 'sync_outbox',
   counters: 'counters',
@@ -115,6 +119,39 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
     db.collection(MONGO_COLLECTIONS.uploads).createIndexes([
       { key: { projectId: 1, deletedAt: 1 }, name: 'upload_project_deleted_idx' },
       { key: { documentId: 1, deletedAt: 1 }, name: 'upload_document_deleted_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.thoughtsBoards).createIndexes([
+      {
+        key: { projectId: 1 },
+        name: 'thoughts_board_project_unique_sparse',
+        unique: true,
+        sparse: true,
+      },
+      {
+        key: { shareToken: 1 },
+        name: 'thoughts_board_share_token_unique_sparse',
+        unique: true,
+        sparse: true,
+      },
+      { key: { userId: 1 }, name: 'thoughts_board_user_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.boardElements).createIndexes([
+      { key: { thoughtsBoardId: 1 }, name: 'board_element_board_idx' },
+      { key: { thoughtsBoardId: 1, seq: 1 }, name: 'board_element_board_seq_idx' },
+      { key: { parentId: 1 }, name: 'board_element_parent_idx' },
+      { key: { createdById: 1 }, name: 'board_element_created_by_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.thoughtBubbles).createIndexes([
+      { key: { thoughtsBoardId: 1 }, name: 'thought_bubble_board_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.fokeras).createIndexes([
+      {
+        key: { elementId: 1 },
+        name: 'fokera_element_unique_sparse',
+        unique: true,
+        sparse: true,
+      },
+      { key: { thoughtsBoardId: 1 }, name: 'fokera_board_idx' },
     ]),
     db.collection(MONGO_COLLECTIONS.pluginRecords).createIndexes([
       {

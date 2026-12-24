@@ -10,6 +10,7 @@ import {
   it,
 } from '@jest/globals';
 import {
+  BoardType,
   CapabilityDeniedError,
   createBookmarksPlugin,
   createDocumentsPlugin,
@@ -30,6 +31,7 @@ import {
 import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
+  defineWave2bRepositoryContractTests,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -48,6 +50,7 @@ import {
   type MemberDoc,
   type MongoPersistence,
   type OrganizationDoc,
+  type ProjectDoc,
   type UserDoc,
 } from '../index.js';
 
@@ -321,6 +324,100 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
     };
   });
 
+  defineWave2bRepositoryContractTests('MongoDB 9.0.9', async () => {
+    await clearAllCollections(db);
+    let timeOffsetMs = 0;
+    const baseMs = Date.now();
+    const w2bPersistence = createMongoPersistence(client, undefined, {
+      clock: { now: () => new Date(baseMs + timeOffsetMs) },
+    });
+    return {
+      repos: w2bPersistence.repositories,
+      unitOfWork: w2bPersistence.unitOfWork,
+      advanceTime: (ms: number) => {
+        timeOffsetMs += ms;
+      },
+      seedWorkspace: async (seed) => {
+        const now = new Date(baseMs);
+        await db.collection<UserDoc>(MONGO_COLLECTIONS.users).insertMany([
+          {
+            _id: seed.userId,
+            name: 'W2B User 1',
+            email: `${seed.userId}@logyx.test`,
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            _id: seed.otherUserId,
+            name: 'W2B User 2',
+            email: `${seed.otherUserId}@logyx.test`,
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ]);
+        await db.collection<OrganizationDoc>(MONGO_COLLECTIONS.organizations).insertMany([
+          {
+            _id: seed.orgAId,
+            name: 'Org A',
+            slug: seed.orgAId,
+            logo: null,
+            metadata: null,
+            createdAt: now,
+          },
+          {
+            _id: seed.orgBId,
+            name: 'Org B',
+            slug: seed.orgBId,
+            logo: null,
+            metadata: null,
+            createdAt: now,
+          },
+        ]);
+        await db.collection<ProjectDoc>(MONGO_COLLECTIONS.projects).insertMany([
+          {
+            _id: seed.projectA1Id,
+            name: 'Project A1',
+            authorId: seed.userId,
+            organizationId: seed.orgAId,
+            position: 0,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+          {
+            _id: seed.projectA2Id,
+            name: 'Project A2',
+            authorId: seed.userId,
+            organizationId: seed.orgAId,
+            position: 1,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+          {
+            _id: seed.projectB1Id,
+            name: 'Project B1',
+            authorId: seed.otherUserId,
+            organizationId: seed.orgBId,
+            position: 0,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+        ]);
+      },
+      dispose: async () => {
+        await clearAllCollections(db);
+      },
+    };
+  });
+
   describe('Indexes, Text Search, Transactions & Adapters', () => {
     const workspaceId = 'ws_mongo_extra';
     const projectId = 'proj_mongo_extra';
@@ -375,6 +472,157 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
 
       const folderIndexes = await db.collection(MONGO_COLLECTIONS.folders).indexes();
       expect(folderIndexes.map((idx) => idx.name)).toContain('folder_project_deleted_idx');
+
+      const boardIndexes = await db.collection(MONGO_COLLECTIONS.thoughtsBoards).indexes();
+      const boardIndexNames = boardIndexes.map((idx) => idx.name);
+      expect(boardIndexNames).toContain('thoughts_board_project_unique_sparse');
+      expect(boardIndexNames).toContain('thoughts_board_share_token_unique_sparse');
+      expect(boardIndexNames).toContain('thoughts_board_user_idx');
+
+      const elementIndexes = await db.collection(MONGO_COLLECTIONS.boardElements).indexes();
+      const elementIndexNames = elementIndexes.map((idx) => idx.name);
+      expect(elementIndexNames).toContain('board_element_board_idx');
+      expect(elementIndexNames).toContain('board_element_board_seq_idx');
+      expect(elementIndexNames).toContain('board_element_parent_idx');
+      expect(elementIndexNames).toContain('board_element_created_by_idx');
+
+      const bubbleIndexes = await db.collection(MONGO_COLLECTIONS.thoughtBubbles).indexes();
+      expect(bubbleIndexes.map((idx) => idx.name)).toContain('thought_bubble_board_idx');
+
+      const fokeraIndexes = await db.collection(MONGO_COLLECTIONS.fokeras).indexes();
+      const fokeraIndexNames = fokeraIndexes.map((idx) => idx.name);
+      expect(fokeraIndexNames).toContain('fokera_element_unique_sparse');
+      expect(fokeraIndexNames).toContain('fokera_board_idx');
+    });
+
+    it('allows multiple null sparse-unique fields on ThoughtsBoard and Fokera without E11000', async () => {
+      const repos = persistence.repositories;
+
+      const p1 = await repos.thoughtsBoards.create({
+        type: BoardType.PERSONAL,
+        userId: 'personal_u1',
+        projectId: null,
+        shareToken: null,
+      });
+      const p2 = await repos.thoughtsBoards.create({
+        type: BoardType.PERSONAL,
+        userId: 'personal_u2',
+        projectId: null,
+        shareToken: null,
+      });
+      expect(p1.projectId).toBeNull();
+      expect(p1.shareToken).toBeNull();
+      expect(p2.projectId).toBeNull();
+      expect(p2.shareToken).toBeNull();
+
+      // Verify setting then clearing shareToken via $unset avoids E11000 across boards.
+      await repos.thoughtsBoards.update(p1.id, { isPublic: true, shareToken: 'tok_b1' });
+      await repos.thoughtsBoards.update(p2.id, { isPublic: true, shareToken: 'tok_b2' });
+      const cleared1 = await repos.thoughtsBoards.update(p1.id, {
+        isPublic: false,
+        shareToken: null,
+      });
+      const cleared2 = await repos.thoughtsBoards.update(p2.id, {
+        isPublic: false,
+        shareToken: null,
+      });
+      expect(cleared1.shareToken).toBeNull();
+      expect(cleared2.shareToken).toBeNull();
+
+      const rawBoards = await db
+        .collection(MONGO_COLLECTIONS.thoughtsBoards)
+        .find({ _id: { $in: [p1.id, p2.id] } })
+        .toArray();
+      for (const raw of rawBoards) {
+        expect('projectId' in raw).toBe(false);
+        expect('shareToken' in raw).toBe(false);
+      }
+
+      const [f1, f2] = await repos.fokeras.createMany([
+        {
+          thoughtsBoardId: p1.id,
+          elementId: null,
+          name: 'Legacy 1',
+          positionX: 0,
+          positionY: 0,
+        },
+        {
+          thoughtsBoardId: p2.id,
+          elementId: null,
+          name: 'Legacy 2',
+          positionX: 1,
+          positionY: 1,
+        },
+      ]);
+      expect(f1?.elementId).toBeNull();
+      expect(f2?.elementId).toBeNull();
+
+      // Verify assigning then clearing elementId via $unset avoids E11000 across fokeras.
+      await repos.fokeras.update(f1!.id, { elementId: 'el_legacy_1' });
+      await repos.fokeras.update(f2!.id, { elementId: 'el_legacy_2' });
+      const clearedF1 = await repos.fokeras.update(f1!.id, { elementId: null });
+      const clearedF2 = await repos.fokeras.update(f2!.id, { elementId: null });
+      expect(clearedF1.elementId).toBeNull();
+      expect(clearedF2.elementId).toBeNull();
+
+      const rawFokeras = await db
+        .collection(MONGO_COLLECTIONS.fokeras)
+        .find({ _id: { $in: [f1!.id, f2!.id] } })
+        .toArray();
+      for (const raw of rawFokeras) {
+        expect('elementId' in raw).toBe(false);
+      }
+    });
+
+    it('handles Wave 2B empty-array guards, missing-record errors, and bulk fokera deleteByIds', async () => {
+      const repos = persistence.repositories;
+      expect(await repos.thoughtsBoards.findByIds([])).toEqual([]);
+      expect(await repos.boardElements.createMany([])).toEqual([]);
+      expect(await repos.thoughtBubbles.findByIds([])).toEqual([]);
+      expect(await repos.thoughtBubbles.createMany([])).toEqual([]);
+      expect(await repos.thoughtBubbles.clearParentReference([])).toBe(0);
+      expect(await repos.thoughtBubbles.deleteByIds([])).toBe(0);
+      expect(await repos.fokeras.findByIds([])).toEqual([]);
+      expect(await repos.fokeras.findByElementIds([])).toEqual([]);
+      expect(await repos.fokeras.createMany([])).toEqual([]);
+      expect(await repos.fokeras.clearBubbleReference([])).toBe(0);
+      expect(await repos.fokeras.deleteByIds([])).toBe(0);
+      expect(await repos.fokeras.deleteByBubbleIds([])).toBe(0);
+      expect(
+        await repos.fokeras.listByWorkspace({ organizationId: 'ws_missing' }),
+      ).toEqual([]);
+      expect(
+        await repos.fokeras.listByWorkspace({
+          organizationId: workspaceId,
+          projectId: 'proj_missing',
+        }),
+      ).toEqual([]);
+
+      await expect(repos.thoughtsBoards.update('missing_tb', { seq: 2 })).rejects.toThrow(
+        'not found',
+      );
+      await expect(repos.boardElements.update('missing_el', { seq: 2 })).rejects.toThrow(
+        'not found',
+      );
+      await expect(repos.thoughtBubbles.update('missing_bb', { label: 'X' })).rejects.toThrow(
+        'not found',
+      );
+      await expect(repos.fokeras.update('missing_fk', { name: 'X' })).rejects.toThrow(
+        'not found',
+      );
+
+      const board = await repos.thoughtsBoards.create({
+        type: BoardType.TEAM,
+        projectId,
+      });
+      const fk = await repos.fokeras.create({
+        thoughtsBoardId: board.id,
+        name: 'Delete Me',
+        positionX: 0,
+        positionY: 0,
+      });
+      expect(await repos.fokeras.deleteByIds([fk.id])).toBe(1);
+      expect(await repos.fokeras.findById(fk.id)).toBeNull();
     });
 
     it('rolls back Wave 2A repository writes cleanly inside a UnitOfWork transaction', async () => {

@@ -31,6 +31,14 @@ export { createMongoProjectRepository } from './repositories/mongo-project.repos
 
 export { createMongoFolderRepository } from './repositories/mongo-folder.repository.js';
 
+export { createMongoThoughtsBoardRepository } from './repositories/mongo-thoughts-board.repository.js';
+
+export { createMongoBoardElementRepository } from './repositories/mongo-board-element.repository.js';
+
+export { createMongoFokeraRepository } from './repositories/mongo-fokera.repository.js';
+
+export { createMongoThoughtBubbleRepository } from './repositories/mongo-thought-bubble.repository.js';
+
 export {
   createMongoFolderReadPort,
   createMongoMembershipReadPort,
@@ -53,17 +61,21 @@ export {
 export {
   escapeRegex,
   type ApiKeyDoc,
+  type BoardElementDoc,
   type BookmarkDoc,
   type CounterDoc,
   type DocumentDoc,
   type DocumentLinkDoc,
   type DocumentOperationDoc,
+  type FokeraDoc,
   type FolderDoc,
   type MemberDoc,
   type OrganizationDoc,
   type PluginRecordDoc,
   type ProjectDoc,
   type SyncOutboxDoc,
+  type ThoughtBubbleDoc,
+  type ThoughtsBoardDoc,
   type UploadDoc,
   type UserDoc,
 } from './repositories/types.js';

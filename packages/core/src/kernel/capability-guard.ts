@@ -99,6 +99,22 @@ function createGuardedRepositories(
       assertCapability(pluginId, granted, 'persistence:documents');
       return repos.projectGraph;
     },
+    get thoughtsBoards() {
+      assertCapability(pluginId, granted, 'persistence:thoughts-boards');
+      return repos.thoughtsBoards;
+    },
+    get boardElements() {
+      assertCapability(pluginId, granted, 'persistence:board-elements');
+      return repos.boardElements;
+    },
+    get fokeras() {
+      assertCapability(pluginId, granted, 'persistence:fokeras');
+      return repos.fokeras;
+    },
+    get thoughtBubbles() {
+      assertCapability(pluginId, granted, 'persistence:thought-bubbles');
+      return repos.thoughtBubbles;
+    },
   };
 }
 

@@ -10,11 +10,13 @@ import { createId } from '@paralleldrive/cuid2';
 import type { MysqlExecutor } from '../executor/mysql-executor.js';
 import { runMysqlMigrations } from '../migrations/runner.js';
 import { createMysqlApiKeyRepository } from './mysql-api-key.repository.js';
+import { createMysqlBoardElementRepository } from './mysql-board-element.repository.js';
 import { createMysqlBookmarkRepository } from './mysql-bookmark.repository.js';
 import {
   createMysqlDocumentRepository,
   createMysqlProjectGraphReadPort,
 } from './mysql-document.repository.js';
+import { createMysqlFokeraRepository } from './mysql-fokera.repository.js';
 import { createMysqlFolderRepository } from './mysql-folder.repository.js';
 import {
   createMysqlMembershipRepository,
@@ -23,6 +25,8 @@ import {
 import { MysqlOutboxAdapter } from './mysql-outbox.adapter.js';
 import { MysqlPluginStorageAdapter } from './mysql-plugin-storage.adapter.js';
 import { createMysqlProjectRepository } from './mysql-project.repository.js';
+import { createMysqlThoughtBubbleRepository } from './mysql-thought-bubble.repository.js';
+import { createMysqlThoughtsBoardRepository } from './mysql-thoughts-board.repository.js';
 import { createMysqlUploadRepository } from './mysql-upload.repository.js';
 import { createMysqlUserRepository } from './mysql-user.repository.js';
 import { toIso } from './row-mappers.js';
@@ -76,6 +80,10 @@ function buildCoreRepositories(
     users: createMysqlUserRepository(executor, clock, ids),
     apiKeys: createMysqlApiKeyRepository(executor, clock, ids),
     projectGraph: createMysqlProjectGraphReadPort(executor),
+    thoughtsBoards: createMysqlThoughtsBoardRepository(executor, clock, ids),
+    boardElements: createMysqlBoardElementRepository(executor, clock, ids),
+    fokeras: createMysqlFokeraRepository(executor, clock, ids),
+    thoughtBubbles: createMysqlThoughtBubbleRepository(executor, clock, ids),
   };
 }
 

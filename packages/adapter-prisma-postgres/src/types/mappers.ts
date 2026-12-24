@@ -1,14 +1,17 @@
 import {
+  BoardType,
   UploadContext,
   UploadType,
   type ApiKeyEntity,
   type ApiKeyUserSummary,
   type ApiKeyWithUser,
+  type BoardElementEntity,
   type BookmarkEntity,
   type DocumentAuthorSummary,
   type DocumentEntity,
   type DocumentLinkEntity,
   type DocumentOperationEntity,
+  type FokeraEntity,
   type FolderEntity,
   type FolderSummary,
   type MemberSummary,
@@ -17,6 +20,8 @@ import {
   type OrganizationEntity,
   type ProjectEntity,
   type ProjectSummary,
+  type ThoughtBubbleEntity,
+  type ThoughtsBoardEntity,
   type UploadEntity,
   type UploadWithRelations,
   type UserEntity,
@@ -440,4 +445,89 @@ export function mapUploadWithRelations(value: unknown): UploadWithRelations {
       : null,
     folder: mapFolderSummary(row.folder),
   };
+}
+
+function asDataRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+export function mapThoughtsBoardEntity(value: unknown): ThoughtsBoardEntity {
+  const row = asRow(value);
+  const rawType = row._type ?? row.type ?? BoardType.TEAM;
+  return {
+    id: toString(row.id),
+    type: toString(rawType, BoardType.TEAM) as BoardType,
+    projectId: toNullableString(row.projectId),
+    userId: toNullableString(row.userId),
+    isPublic: toBoolean(row.isPublic, false),
+    shareToken: toNullableString(row.shareToken),
+    strings: row.strings ?? [],
+    seq: toNumber(row.seq, 0),
+    engineVersion: toNumber(row.engineVersion, 1),
+    updatedAt: toDate(row.updatedAt),
+  };
+}
+
+export function mapBoardElementEntity(value: unknown): BoardElementEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  return {
+    id: toString(row.id),
+    thoughtsBoardId: toString(row.thoughtsBoardId),
+    type: toString(row.type),
+    parentId: toNullableString(row.parentId),
+    index: toString(row.index),
+    data: asDataRecord(row.data),
+    version: toNumber(row.version, 1),
+    versionNonce: toNumber(row.versionNonce, 0),
+    seq: toNumber(row.seq, 0),
+    isDeleted: toBoolean(row.isDeleted, false),
+    createdById: toNullableString(row.createdById),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+}
+
+export function mapThoughtBubbleEntity(value: unknown): ThoughtBubbleEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  return {
+    id: toString(row.id),
+    thoughtsBoardId: toString(row.thoughtsBoardId),
+    label: toNullableString(row.label),
+    color: toNullableString(row.color),
+    positionX: toNumber(row.positionX, 0),
+    positionY: toNumber(row.positionY, 0),
+    width: toNumber(row.width, 600),
+    height: toNumber(row.height, 500),
+    thoughtBubbleId: toNullableString(row.thoughtBubbleId),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+}
+
+export function mapFokeraEntity(value: unknown): FokeraEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  const fokera: FokeraEntity = {
+    id: toString(row.id),
+    thoughtsBoardId: toString(row.thoughtsBoardId),
+    elementId: toNullableString(row.elementId),
+    name: toNullableString(row.name),
+    positionX: toNumber(row.positionX, 0),
+    positionY: toNumber(row.positionY, 0),
+    width: toNumber(row.width, 400),
+    height: toNumber(row.height, 300),
+    color: toNullableString(row.color),
+    thoughtBubbleId: toNullableString(row.thoughtBubbleId),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+  if ('content' in row) {
+    fokera.content = row.content;
+  }
+  return fokera;
 }

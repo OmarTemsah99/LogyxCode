@@ -1,60 +1,87 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ThoughtBubbleResolver } from './thought-bubble.resolver.js';
-import { ThoughtBubbleService } from './thought-bubble.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { DataloaderService } from '../dataloader/dataloader.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
-  UserSession,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import type {
+  ActorContext,
+  CoreRepositories,
+  ThoughtsBoardEntity,
+} from '@logyx/core';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
 import type { ThoughtBubble } from './entities/thought-bubble.entity.js';
-
-jest.mock('../documents/document-events.resolver.js', () => ({
-  pubSub: {
-    publish: jest.fn(),
-  },
-}));
+import { ThoughtBubbleResolver } from './thought-bubble.resolver.js';
+import { ThoughtBubbleService } from './thought-bubble.service.js';
 
 describe('ThoughtBubbleResolver', () => {
   let resolver: ThoughtBubbleResolver;
-  let service: ThoughtBubbleService;
-  let mockPrisma8: any;
-
-  const mockDataloaderService = {
-    createFokerasByBubbleIdLoader: jest
-      .fn()
-      .mockReturnValue({ load: jest.fn() }),
-    createSubBubblesByBubbleIdLoader: jest
-      .fn()
-      .mockReturnValue({ load: jest.fn() }),
+  let mockThoughtBubbleService: Record<keyof ThoughtBubbleService, jest.Mock>;
+  let mockRepos: {
+    thoughtsBoards: { findByIds: jest.Mock };
   };
-
-  const mockThoughtBubbleService = {
-    createThoughtBubble: jest.fn(),
-    updateThoughtBubble: jest.fn(),
-    updateThoughtBubblePosition: jest.fn(),
-    updateThoughtBubbleSize: jest.fn(),
-    deleteThoughtBubble: jest.fn(),
-    deleteThoughtBubbles: jest.fn(),
+  let mockFokerasLoader: { load: jest.Mock };
+  let mockSubBubblesLoader: { load: jest.Mock };
+  let mockDataloaderService: {
+    createFokerasByBubbleIdLoader: jest.Mock;
+    createSubBubblesByBubbleIdLoader: jest.Mock;
   };
 
   const mockSession = {
-    user: { id: 'u1', name: 'User' },
-    session: { id: 's1' },
-  } as UserSession;
+    user: {
+      id: 'u1',
+      name: 'User',
+      email: 'u1@example.com',
+      emailVerified: true,
+    },
+    session: { id: 's1', activeOrganizationId: 'org-1' },
+  } as unknown as UserSession;
+
+  const expectedActor: ActorContext = {
+    userId: 'u1',
+    name: 'User',
+    email: 'u1@example.com',
+    emailVerified: true,
+    activeOrganizationId: 'org-1',
+    mode: 'cloud',
+    readOnly: false,
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
+    mockFokerasLoader = { load: jest.fn() };
+    mockSubBubblesLoader = { load: jest.fn() };
+    mockDataloaderService = {
+      createFokerasByBubbleIdLoader: jest
+        .fn()
+        .mockReturnValue(mockFokerasLoader),
+      createSubBubblesByBubbleIdLoader: jest
+        .fn()
+        .mockReturnValue(mockSubBubblesLoader),
+    };
+    mockThoughtBubbleService = {
+      getById: jest.fn(),
+      createThoughtBubble: jest.fn(),
+      updateThoughtBubble: jest.fn(),
+      updateThoughtBubblePosition: jest.fn(),
+      updateThoughtBubbleSize: jest.fn(),
+      deleteThoughtBubble: jest.fn(),
+      deleteThoughtBubbles: jest.fn(),
+    };
+    mockRepos = {
+      thoughtsBoards: { findByIds: jest.fn() },
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ThoughtBubbleResolver,
         { provide: ThoughtBubbleService, useValue: mockThoughtBubbleService },
-        { provide: Prisma8Service, useValue: mockPrisma8 },
+        {
+          provide: CORE_REPOSITORIES,
+          useValue: mockRepos as unknown as CoreRepositories,
+        },
         { provide: DataloaderService, useValue: mockDataloaderService },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
@@ -64,7 +91,6 @@ describe('ThoughtBubbleResolver', () => {
       .compile();
 
     resolver = module.get<ThoughtBubbleResolver>(ThoughtBubbleResolver);
-    service = module.get<ThoughtBubbleService>(ThoughtBubbleService);
   });
 
   it('should be defined', () => {
@@ -72,9 +98,11 @@ describe('ThoughtBubbleResolver', () => {
   });
 
   describe('createThoughtBubble', () => {
-    it('should create a thought bubble and publish update', async () => {
+    it('should create a thought bubble with actor context', async () => {
       const bubble = { id: 'tb1', thoughtsBoardId: 'b1' };
-      (service.createThoughtBubble as any).mockResolvedValue(bubble);
+      mockThoughtBubbleService.createThoughtBubble.mockResolvedValue(
+        bubble as never,
+      );
 
       const result = await resolver.createThoughtBubble(
         'b1',
@@ -83,13 +111,14 @@ describe('ThoughtBubbleResolver', () => {
         mockSession,
         'Test',
         'tb_parent',
+        { req: { apiKeyReadOnly: true } },
       );
       expect(result).toEqual(bubble);
-      expect(service.createThoughtBubble).toHaveBeenCalledWith(
+      expect(mockThoughtBubbleService.createThoughtBubble).toHaveBeenCalledWith(
         'b1',
         10,
         20,
-        'u1',
+        { ...expectedActor, readOnly: true },
         'Test',
         'tb_parent',
       );
@@ -99,8 +128,10 @@ describe('ThoughtBubbleResolver', () => {
   describe('update operations', () => {
     const bubble = { id: 'tb1', thoughtsBoardId: 'b1' };
 
-    it('should update thought bubble', async () => {
-      (service.updateThoughtBubble as any).mockResolvedValue(bubble);
+    it('should update thought bubble with actor context', async () => {
+      mockThoughtBubbleService.updateThoughtBubble.mockResolvedValue(
+        bubble as never,
+      );
       const result = await resolver.updateThoughtBubble(
         'tb1',
         mockSession,
@@ -109,17 +140,19 @@ describe('ThoughtBubbleResolver', () => {
         'parent1',
       );
       expect(result).toEqual(bubble);
-      expect(service.updateThoughtBubble).toHaveBeenCalledWith(
+      expect(mockThoughtBubbleService.updateThoughtBubble).toHaveBeenCalledWith(
         'tb1',
-        'u1',
+        expectedActor,
         'NewLabel',
         '#fff',
         'parent1',
       );
     });
 
-    it('should update position', async () => {
-      (service.updateThoughtBubblePosition as any).mockResolvedValue(bubble);
+    it('should update position with actor context', async () => {
+      mockThoughtBubbleService.updateThoughtBubblePosition.mockResolvedValue(
+        bubble as never,
+      );
       const result = await resolver.updateThoughtBubblePosition(
         'tb1',
         10,
@@ -128,17 +161,15 @@ describe('ThoughtBubbleResolver', () => {
         'parent1',
       );
       expect(result).toEqual(bubble);
-      expect(service.updateThoughtBubblePosition).toHaveBeenCalledWith(
-        'tb1',
-        10,
-        20,
-        'u1',
-        'parent1',
-      );
+      expect(
+        mockThoughtBubbleService.updateThoughtBubblePosition,
+      ).toHaveBeenCalledWith('tb1', 10, 20, expectedActor, 'parent1');
     });
 
-    it('should update size', async () => {
-      (service.updateThoughtBubbleSize as any).mockResolvedValue(bubble);
+    it('should update size with actor context', async () => {
+      mockThoughtBubbleService.updateThoughtBubbleSize.mockResolvedValue(
+        bubble as never,
+      );
       const result = await resolver.updateThoughtBubbleSize(
         'tb1',
         800,
@@ -146,21 +177,17 @@ describe('ThoughtBubbleResolver', () => {
         mockSession,
       );
       expect(result).toEqual(bubble);
-      expect(service.updateThoughtBubbleSize).toHaveBeenCalledWith(
-        'tb1',
-        800,
-        600,
-        'u1',
-      );
+      expect(
+        mockThoughtBubbleService.updateThoughtBubbleSize,
+      ).toHaveBeenCalledWith('tb1', 800, 600, expectedActor);
     });
   });
 
   describe('delete operations', () => {
-    it('should delete a bubble and publish event', async () => {
-      mockPrisma8.orm.public.ThoughtBubble.first.mockResolvedValue({
-        thoughtsBoardId: 'b1',
-      });
-      (service.deleteThoughtBubble as any).mockResolvedValue(true);
+    it('should delete a bubble with actor context', async () => {
+      mockThoughtBubbleService.deleteThoughtBubble.mockResolvedValue(
+        true as never,
+      );
 
       const result = await resolver.deleteThoughtBubble(
         'tb1',
@@ -168,15 +195,17 @@ describe('ThoughtBubbleResolver', () => {
         mockSession,
       );
       expect(result).toBe(true);
-      expect(service.deleteThoughtBubble).toHaveBeenCalledWith(
+      expect(mockThoughtBubbleService.deleteThoughtBubble).toHaveBeenCalledWith(
         'tb1',
         true,
-        'u1',
+        expectedActor,
       );
     });
 
-    it('should delete multiple bubbles', async () => {
-      (service.deleteThoughtBubbles as any).mockResolvedValue(true);
+    it('should delete multiple bubbles with actor context', async () => {
+      mockThoughtBubbleService.deleteThoughtBubbles.mockResolvedValue(
+        true as never,
+      );
 
       const result = await resolver.deleteThoughtBubbles(
         ['tb1', 'tb2'],
@@ -184,19 +213,30 @@ describe('ThoughtBubbleResolver', () => {
         mockSession,
       );
       expect(result).toBe(true);
-      expect(service.deleteThoughtBubbles).toHaveBeenCalledWith(
-        ['tb1', 'tb2'],
-        true,
-        'u1',
-      );
+      expect(
+        mockThoughtBubbleService.deleteThoughtBubbles,
+      ).toHaveBeenCalledWith(['tb1', 'tb2'], true, expectedActor);
     });
   });
 
-  describe('thoughtsBoard field resolver with DataLoader', () => {
-    it('should batch resolve thoughtsBoard for multiple bubbles', async () => {
-      const mockBoards = [{ id: 'b1', name: 'Board 1', _type: 'PERSONAL' }];
-      mockPrisma8.orm.public.ThoughtsBoard.all.mockResolvedValue(mockBoards);
+  describe('field resolvers', () => {
+    it('should batch resolve thoughtsBoard via core DataLoader', async () => {
+      const updatedAt = new Date('2026-01-01T00:00:00.000Z');
+      const board: ThoughtsBoardEntity = {
+        id: 'b1',
+        type: 'PERSONAL',
+        projectId: null,
+        userId: 'u1',
+        isPublic: false,
+        shareToken: null,
+        strings: [],
+        seq: 1,
+        engineVersion: 2,
+        updatedAt,
+      };
+      mockRepos.thoughtsBoards.findByIds.mockResolvedValue([board] as never);
 
+      const reqContext = { req: {} };
       const bubble1 = {
         id: 'tb1',
         thoughtsBoardId: 'b1',
@@ -207,13 +247,39 @@ describe('ThoughtBubbleResolver', () => {
       } as unknown as ThoughtBubble;
 
       const [res1, res2] = await Promise.all([
-        resolver.thoughtsBoard(bubble1),
-        resolver.thoughtsBoard(bubble2),
+        resolver.thoughtsBoard(bubble1, reqContext),
+        resolver.thoughtsBoard(bubble2, reqContext),
       ]);
 
-      expect(res1).toEqual({ id: 'b1', name: 'Board 1', _type: 'PERSONAL', type: 'PERSONAL' });
-      expect(res2).toEqual({ id: 'b1', name: 'Board 1', _type: 'PERSONAL', type: 'PERSONAL' });
-      expect(mockPrisma8.orm.public.ThoughtsBoard.where).toHaveBeenCalledTimes(1);
+      expect(res1).toEqual({
+        id: 'b1',
+        type: 'PERSONAL',
+        projectId: undefined,
+        userId: 'u1',
+        isPublic: false,
+        shareToken: undefined,
+        strings: [],
+        seq: 1,
+        engineVersion: 2,
+        updatedAt,
+      });
+      expect(res2).toEqual(res1);
+      expect(mockRepos.thoughtsBoards.findByIds).toHaveBeenCalledTimes(1);
+      expect(mockRepos.thoughtsBoards.findByIds).toHaveBeenCalledWith(['b1']);
+    });
+
+    it('should delegate fokeras and subBubbles to DataloaderService loaders', async () => {
+      const bubble = {
+        id: 'tb1',
+        thoughtsBoardId: 'b1',
+      } as unknown as ThoughtBubble;
+      mockFokerasLoader.load.mockResolvedValue([{ id: 'f1' }] as never);
+      mockSubBubblesLoader.load.mockResolvedValue([{ id: 'tb2' }] as never);
+
+      expect(await resolver.fokeras(bubble)).toEqual([{ id: 'f1' }]);
+      expect(await resolver.subBubbles(bubble)).toEqual([{ id: 'tb2' }]);
+      expect(mockFokerasLoader.load).toHaveBeenCalledWith('tb1');
+      expect(mockSubBubblesLoader.load).toHaveBeenCalledWith('tb1');
     });
   });
 });

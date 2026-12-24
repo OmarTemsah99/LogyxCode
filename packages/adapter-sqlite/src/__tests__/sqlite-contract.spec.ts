@@ -2,10 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
-import { UploadContext, UploadType } from '@logyx/core/domain';
+import { BoardType, UploadContext, UploadType } from '@logyx/core/domain';
 import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
+  defineWave2bRepositoryContractTests,
 } from '@logyx/core/testing';
 import { NodeSqliteExecutor } from '../node.js';
 import { TauriIpcSqliteExecutor } from '../tauri.js';
@@ -100,6 +101,74 @@ defineWave2aRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', asyn
   };
 });
 
+defineWave2bRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', async () => {
+  const executor = new NodeSqliteExecutor(':memory:');
+  let currentMs = new Date('2026-01-01T00:00:00.000Z').getTime();
+  const persistence = createSqlitePersistence(executor, {
+    clock: { now: () => new Date(currentMs) },
+  });
+  await persistence.runMigrations();
+
+  return {
+    repos: persistence.repositories,
+    unitOfWork: persistence.unitOfWork,
+    async seedWorkspace(seed) {
+      const nowIso = new Date(currentMs).toISOString();
+      await executor.transaction(async (tx) => {
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'User One', ?, 1, ?, ?)`,
+          [seed.userId, `${seed.userId}@local.test`, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'User Two', ?, 1, ?, ?)`,
+          [seed.otherUserId, `${seed.otherUserId}@local.test`, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, 'Org A', ?, ?)`,
+          [seed.orgAId, seed.orgAId, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, 'Org B', ?, ?)`,
+          [seed.orgBId, seed.orgBId, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'owner', ?)`,
+          [`mem_${seed.orgAId}_${seed.userId}`, seed.orgAId, seed.userId, `${seed.userId}@local.test`, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'owner', ?)`,
+          [`mem_${seed.orgBId}_${seed.userId}`, seed.orgBId, seed.userId, `${seed.userId}@local.test`, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Project A1', ?, ?, 0, ?, ?)`,
+          [seed.projectA1Id, seed.userId, seed.orgAId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Project A2', ?, ?, 1, ?, ?)`,
+          [seed.projectA2Id, seed.userId, seed.orgAId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Project B1', ?, ?, 0, ?, ?)`,
+          [seed.projectB1Id, seed.userId, seed.orgBId, nowIso, nowIso],
+        );
+      });
+    },
+    advanceTime(ms: number) {
+      currentMs += ms;
+    },
+    dispose: () => executor.close(),
+  };
+});
+
 describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () => {
   it('runs migrations idempotently and enables WAL mode for file databases', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'logyx-sqlite-wal-'));
@@ -108,7 +177,11 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
     try {
       const first = await runSqliteMigrations(executor);
       const second = await runSqliteMigrations(executor);
-      expect(first).toEqual(['0001_init_pilot', '0002_wave2a_workspace_identity']);
+      expect(first).toEqual([
+        '0001_init_pilot',
+        '0002_wave2a_workspace_identity',
+        '0003_wave2b_ideation_canvas',
+      ]);
       expect(second).toEqual([]);
 
       const journalRows = await executor.query<{ journal_mode: string }>(
@@ -511,5 +584,97 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
       }),
     ).rejects.toThrow('outer fail');
     expect(calls[calls.length - 1]?.cmd).toBe('sqlite_rollback');
+  });
+
+  it('covers Wave 2B empty-array guards, FK cascades, and not-found updates', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_w2b_edge',
+      projectId: 'proj_w2b_edge',
+      userId: 'user_w2b_edge',
+    });
+
+    try {
+      const { thoughtsBoards, boardElements, thoughtBubbles, fokeras } =
+        persistence.repositories;
+
+      expect(await thoughtsBoards.findByIds([])).toEqual([]);
+      expect(await boardElements.createMany([])).toEqual([]);
+      expect(await thoughtBubbles.findByIds([])).toEqual([]);
+      expect(await thoughtBubbles.createMany([])).toEqual([]);
+      expect(await thoughtBubbles.clearParentReference([])).toBe(0);
+      expect(await thoughtBubbles.deleteByIds([])).toBe(0);
+      expect(await fokeras.findByIds([])).toEqual([]);
+      expect(await fokeras.findByElementIds([])).toEqual([]);
+      expect(await fokeras.createMany([])).toEqual([]);
+      expect(await fokeras.clearBubbleReference([])).toBe(0);
+      expect(await fokeras.deleteByIds([])).toBe(0);
+      expect(await fokeras.deleteByBubbleIds([])).toBe(0);
+
+      await expect(thoughtsBoards.update('missing', { seq: 1 })).rejects.toThrow(
+        'ThoughtsBoard missing not found',
+      );
+      await expect(boardElements.update('missing', { seq: 1 })).rejects.toThrow(
+        'BoardElement missing not found',
+      );
+      await expect(thoughtBubbles.update('missing', { label: 'x' })).rejects.toThrow(
+        'ThoughtBubble missing not found',
+      );
+      await expect(fokeras.update('missing', { name: 'x' })).rejects.toThrow(
+        'Fokera missing not found',
+      );
+
+      const board = await thoughtsBoards.create({
+        type: BoardType.TEAM,
+        projectId: 'proj_w2b_edge',
+      });
+      const parentEl = await boardElements.create({
+        id: 'el_parent',
+        thoughtsBoardId: board.id,
+        type: 'frame',
+        index: 'a0001',
+        data: { label: 'Frame' },
+        version: 1,
+        versionNonce: 1,
+        seq: 1,
+        isDeleted: false,
+        createdById: 'user_w2b_edge',
+      });
+      await boardElements.create({
+        id: 'el_child',
+        thoughtsBoardId: board.id,
+        type: 'card',
+        parentId: parentEl.id,
+        index: 'a0002',
+        data: {},
+        version: 1,
+        versionNonce: 2,
+        seq: 2,
+        isDeleted: true,
+      });
+      await boardElements.deleteById(parentEl.id);
+      const remainingEls = await boardElements.listByBoard(board.id);
+      expect(remainingEls[0]?.parentId).toBeNull();
+      expect(remainingEls[0]?.isDeleted).toBe(true);
+
+      const fokera = await fokeras.create({
+        thoughtsBoardId: board.id,
+        name: 'Standalone',
+        positionX: 1,
+        positionY: 2,
+      });
+      expect(await fokeras.deleteByIds([fokera.id])).toBe(1);
+
+      await thoughtsBoards.create({
+        type: BoardType.PERSONAL,
+        userId: 'user_w2b_edge',
+      });
+      await persistence.repositories.projects.hardDelete('proj_w2b_edge');
+      expect(await thoughtsBoards.findByProjectId('proj_w2b_edge')).toBeNull();
+    } finally {
+      await executor.close();
+    }
   });
 });

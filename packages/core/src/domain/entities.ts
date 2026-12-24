@@ -292,3 +292,104 @@ export interface PluginRecord {
   installedAt: Date;
   updatedAt: Date;
 }
+
+export const BoardType = {
+  PERSONAL: 'PERSONAL',
+  TEAM: 'TEAM',
+} as const;
+export type BoardType = (typeof BoardType)[keyof typeof BoardType];
+
+export interface RedStringRecord {
+  id?: string;
+  fromFokeraId: string;
+  toFokeraId: string;
+  color?: string | null;
+  label?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ThoughtsBoardEntity {
+  id: string;
+  type: BoardType;
+  projectId: string | null;
+  userId: string | null;
+  isPublic: boolean;
+  shareToken: string | null;
+  strings: unknown;
+  seq: number;
+  engineVersion: number;
+  updatedAt: Date;
+}
+
+export interface BoardElementEntity {
+  id: string;
+  thoughtsBoardId: string;
+  type: string;
+  parentId: string | null;
+  index: string;
+  data: Record<string, unknown>;
+  version: number;
+  versionNonce: number;
+  seq: number;
+  isDeleted: boolean;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface BoardElementOp {
+  id: string;
+  type: string;
+  parentId?: string | null;
+  index: string;
+  data: Record<string, unknown>;
+  version: number;
+  versionNonce: number;
+  isDeleted: boolean;
+}
+
+export interface ApplyBoardOpsResult {
+  seq: number;
+  accepted: BoardElementEntity[];
+  rejected: BoardElementEntity[];
+}
+
+export interface BoardCollaboratorPresence {
+  boardId: string;
+  userId: string;
+  name: string;
+  color: string;
+  cursor: { x: number; y: number } | null;
+  selectedIds: string[];
+  updatedAt: number;
+}
+
+export interface ThoughtBubbleEntity {
+  id: string;
+  thoughtsBoardId: string;
+  label: string | null;
+  color: string | null;
+  positionX: number;
+  positionY: number;
+  width: number;
+  height: number;
+  thoughtBubbleId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface FokeraEntity {
+  id: string;
+  thoughtsBoardId: string;
+  elementId: string | null;
+  name: string | null;
+  content?: unknown;
+  positionX: number;
+  positionY: number;
+  width: number;
+  height: number;
+  color: string | null;
+  thoughtBubbleId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}

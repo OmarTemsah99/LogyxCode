@@ -1,36 +1,55 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import { Inject, UseGuards } from '@nestjs/common';
 import {
-  Resolver,
-  Mutation,
   Args,
-  ID,
-  Float,
-  ResolveField,
-  Parent,
   Context,
+  Float,
+  ID,
+  Mutation,
+  Parent,
+  ResolveField,
+  Resolver,
 } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { pubSub } from '../documents/document-events.resolver.js';
-import { ThoughtBubbleService } from './thought-bubble.service.js';
-import { ThoughtBubble } from './entities/thought-bubble.entity.js';
-import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
-import { Fokera } from '../fokera/entities/fokera.entity.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { DataloaderService } from '../dataloader/dataloader.service.js';
+import type { CoreRepositories } from '@logyx/core';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
-  getEntityDataLoaders,
+  getCoreEntityDataLoaders,
   type GraphQLRequestContext,
 } from '../common/dataloaders/entity-dataloaders.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
+import { DataloaderService } from '../dataloader/dataloader.service.js';
+import { Fokera } from '../fokera/entities/fokera.entity.js';
+import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
+import { ThoughtBubble } from './entities/thought-bubble.entity.js';
+import {
+  ThoughtBubbleService,
+  type ThoughtBubbleRecord,
+} from './thought-bubble.service.js';
+
+interface ThoughtBubbleGraphQLContext extends GraphQLRequestContext {
+  readonly req?: RequestActorFlags & object;
+}
+
+type FokerasByBubbleLoader = ReturnType<
+  DataloaderService['createFokerasByBubbleIdLoader']
+>;
+type SubBubblesByBubbleLoader = ReturnType<
+  DataloaderService['createSubBubblesByBubbleIdLoader']
+>;
 
 @Resolver(() => ThoughtBubble)
 export class ThoughtBubbleResolver {
-  private fokerasLoader;
-  private subBubblesLoader;
+  private readonly fokerasLoader: FokerasByBubbleLoader;
+  private readonly subBubblesLoader: SubBubblesByBubbleLoader;
+
   constructor(
     private readonly thoughtBubbleService: ThoughtBubbleService,
-    private readonly prisma8: Prisma8Service,
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
     private readonly dataloaderService: DataloaderService,
   ) {
     this.fokerasLoader = this.dataloaderService.createFokerasByBubbleIdLoader();
@@ -48,26 +67,16 @@ export class ThoughtBubbleResolver {
     @Args('label', { type: () => String, nullable: true }) label?: string,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
-  ) {
-    const bubble = await this.thoughtBubbleService.createThoughtBubble(
+    @Context() context?: ThoughtBubbleGraphQLContext,
+  ): Promise<ThoughtBubbleRecord> {
+    return this.thoughtBubbleService.createThoughtBubble(
       thoughtsBoardId,
       positionX,
       positionY,
-      session.user.id,
+      toActorContext(session, context?.req),
       label,
       thoughtBubbleId,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return bubble;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -79,25 +88,15 @@ export class ThoughtBubbleResolver {
     @Args('color', { type: () => String, nullable: true }) color?: string,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
-  ) {
-    const bubble = await this.thoughtBubbleService.updateThoughtBubble(
+    @Context() context?: ThoughtBubbleGraphQLContext,
+  ): Promise<ThoughtBubbleRecord> {
+    return this.thoughtBubbleService.updateThoughtBubble(
       id,
-      session.user.id,
+      toActorContext(session, context?.req),
       label,
       color,
       thoughtBubbleId,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: bubble.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return bubble;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -109,25 +108,15 @@ export class ThoughtBubbleResolver {
     @Session() session: UserSession,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
-  ) {
-    const bubble = await this.thoughtBubbleService.updateThoughtBubblePosition(
+    @Context() context?: ThoughtBubbleGraphQLContext,
+  ): Promise<ThoughtBubbleRecord> {
+    return this.thoughtBubbleService.updateThoughtBubblePosition(
       id,
       positionX,
       positionY,
-      session.user.id,
+      toActorContext(session, context?.req),
       thoughtBubbleId,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: bubble.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return bubble;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -137,24 +126,14 @@ export class ThoughtBubbleResolver {
     @Args('width', { type: () => Float }) width: number,
     @Args('height', { type: () => Float }) height: number,
     @Session() session: UserSession,
-  ) {
-    const bubble = await this.thoughtBubbleService.updateThoughtBubbleSize(
+    @Context() context?: ThoughtBubbleGraphQLContext,
+  ): Promise<ThoughtBubbleRecord> {
+    return this.thoughtBubbleService.updateThoughtBubbleSize(
       id,
       width,
       height,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: bubble.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return bubble;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -163,30 +142,13 @@ export class ThoughtBubbleResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('deleteFokeras', { type: () => Boolean }) deleteFokeras: boolean,
     @Session() session: UserSession,
-  ) {
-    const bubble = await this.prisma8.orm.public.ThoughtBubble.first({
-      id,
-    });
-    const boardId = bubble?.thoughtsBoardId;
-
-    const result = await this.thoughtBubbleService.deleteThoughtBubble(
+    @Context() context?: ThoughtBubbleGraphQLContext,
+  ): Promise<boolean> {
+    return this.thoughtBubbleService.deleteThoughtBubble(
       id,
       deleteFokeras,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    if (boardId) {
-      await pubSub.publish('documentUpdated', {
-        documentUpdated: {
-          documentId: boardId,
-          updatedBy: session.user.id,
-          documentName: 'Thoughts Board',
-          updatedByName: session.user.name || session.user.email,
-        },
-      });
-    }
-
-    return result;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -195,33 +157,38 @@ export class ThoughtBubbleResolver {
     @Args('ids', { type: () => [ID] }) ids: string[],
     @Args('deleteFokeras', { type: () => Boolean }) deleteFokeras: boolean,
     @Session() session: UserSession,
-  ) {
+    @Context() context?: ThoughtBubbleGraphQLContext,
+  ): Promise<boolean> {
     return this.thoughtBubbleService.deleteThoughtBubbles(
       ids,
       deleteFokeras,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
   }
 
   @ResolveField(() => ThoughtsBoard)
   async thoughtsBoard(
     @Parent() bubble: ThoughtBubble,
-    @Context() context?: GraphQLRequestContext,
-  ) {
-    const loaders = getEntityDataLoaders(this.prisma8, context);
+    @Context() context?: ThoughtBubbleGraphQLContext,
+  ): Promise<ThoughtsBoard | null> {
+    const loaders = getCoreEntityDataLoaders(this.repos, context);
     return loaders.boardByIdLoader.load(bubble.thoughtsBoardId);
   }
 
   @ResolveField(() => [Fokera])
-  async fokeras(@Parent() bubble: ThoughtBubble) {
-    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+  async fokeras(
+    @Parent() bubble: ThoughtBubble,
+  ): ReturnType<FokerasByBubbleLoader['load']> {
+    // PERF: Uses DataLoader to avoid N+1 query problem.
     // Reduces database round trips from O(N) to O(1) when fetching multiple bubbles.
     return this.fokerasLoader.load(bubble.id);
   }
 
   @ResolveField(() => [ThoughtBubble])
-  async subBubbles(@Parent() bubble: ThoughtBubble) {
-    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
+  async subBubbles(
+    @Parent() bubble: ThoughtBubble,
+  ): ReturnType<SubBubblesByBubbleLoader['load']> {
+    // PERF: Uses DataLoader to avoid N+1 query problem.
     // Reduces database round trips from O(N) to O(1) when fetching multiple sub-bubbles.
     return this.subBubblesLoader.load(bubble.id);
   }

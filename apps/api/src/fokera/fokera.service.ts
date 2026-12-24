@@ -1,342 +1,194 @@
-import { Injectable } from '@nestjs/common';
-import { GraphQLError } from 'graphql';
-import { Prisma8Service } from '../prisma8.service.js';
+import { Inject, Injectable } from '@nestjs/common';
+import type { ActorContext, FokeraEntity, LogyxKernel } from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
-import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
-import { NotificationService } from '../notifications/notifications.service.js';
-import { sanitizeJson } from '../lib/json-utils.js';
-import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
-export type FokeraRecord = Scalars<Models.public_Fokera>;
+export type FokeraRecord = FokeraEntity;
 
+async function runCommand<T>(
+  kernel: LogyxKernel,
+  name: string,
+  input: unknown,
+  actor: ActorContext | null,
+): Promise<T> {
+  try {
+    return await kernel.executeCommand<T>(name, input, actor);
+  } catch (error) {
+    return mapDomainErrorToNest(error);
+  }
+}
+
+async function runQuery<T>(
+  kernel: LogyxKernel,
+  name: string,
+  input: unknown,
+  actor: ActorContext | null,
+): Promise<T> {
+  try {
+    return await kernel.executeQuery<T>(name, input, actor);
+  } catch (error) {
+    return mapDomainErrorToNest(error);
+  }
+}
+
+/**
+ * FokeraService is a thin NestJS facade over `@logyx/core`'s `core.fokera`
+ * plugin commands and queries.
+ */
 @Injectable()
 export class FokeraService {
-  constructor(
-    private prisma8: Prisma8Service,
-    private thoughtsBoardService: ThoughtsBoardService,
-    private notificationService: NotificationService,
-  ) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
-  async fokeras(params: {
-    where?: any;
-    orderBy?: any;
-    select?: any;
-  }): Promise<FokeraRecord[]> {
-    const { where, orderBy, select } = params;
-    let query: any = this.prisma8.orm.public.Fokera;
-    if (where) {
-      query = query.where(where);
-    }
-    if (orderBy?.createdAt === 'desc') {
-      query = query.orderBy((f: any) => f.createdAt.desc());
-    } else if (orderBy?.createdAt === 'asc') {
-      query = query.orderBy((f: any) => f.createdAt.asc());
-    }
-    if (select) {
-      if (Array.isArray(select)) {
-        query = query.select(...select);
-      } else if (typeof select === 'object') {
-        const fields = Object.keys(select as object).filter((k) => (select as Record<string, unknown>)[k]);
-        query = query.select(...fields);
-      } else {
-        query = query.select(select);
-      }
-    }
-    return query.all();
+  async listByWorkspace(
+    workspaceId: string,
+    projectId?: string | null,
+    includeContent: boolean = false,
+    actor: ActorContext | null = null,
+  ): Promise<FokeraRecord[]> {
+    const normalizedProjectId =
+      typeof projectId === 'string' && projectId.length > 0
+        ? projectId
+        : undefined;
+
+    return runQuery<FokeraRecord[]>(
+      this.kernel,
+      'fokera.listByWorkspace',
+      {
+        workspaceId,
+        ...(normalizedProjectId ? { projectId: normalizedProjectId } : {}),
+        includeContent,
+      },
+      actor,
+    );
   }
 
   async createFokera(
     thoughtsBoardId: string,
     positionX: number,
     positionY: number,
-    actorId?: string,
-    name?: string,
+    actor: ActorContext | null = null,
+    name?: string | null,
   ): Promise<FokeraRecord> {
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        thoughtsBoardId,
-        actorId,
-      );
-    }
-
-    return (this.prisma8.orm.public.Fokera as any).create({
-      thoughtsBoardId,
-      positionX,
-      positionY,
-      name: name ?? null,
-      width: 400,
-      height: 300,
-    });
-  }
-
-  async updateFokeraContent(
-    id: string,
-    content: any,
-    actorId?: string,
-  ): Promise<FokeraRecord> {
-    const focus = await this.prisma8.orm.public.Fokera.first({ id });
-    if (!focus)
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        focus.thoughtsBoardId,
-        actorId,
-      );
-    }
-
-    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
-      content: sanitizeJson(content),
-    });
-
-    if (actorId) {
-      await this.notifyBoardChange(fokera, actorId);
-    }
-
-    return fokera;
+    return runCommand<FokeraRecord>(
+      this.kernel,
+      'fokera.create',
+      { thoughtsBoardId, positionX, positionY, name },
+      actor,
+    );
   }
 
   async updateFokeraName(
     id: string,
     name: string,
-    actorId?: string,
+    actor: ActorContext | null = null,
   ): Promise<FokeraRecord> {
-    const focus = await this.prisma8.orm.public.Fokera.first({ id });
-    if (!focus)
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        focus.thoughtsBoardId,
-        actorId,
-      );
-    }
+    return runCommand<FokeraRecord>(
+      this.kernel,
+      'fokera.updateName',
+      { id, name },
+      actor,
+    );
+  }
 
-    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
-      name,
-    });
-
-    if (actorId) {
-      await this.notifyBoardChange(fokera, actorId);
-    }
-
-    return fokera;
+  async updateFokeraContent(
+    id: string,
+    content: unknown,
+    actor: ActorContext | null = null,
+  ): Promise<FokeraRecord> {
+    return runCommand<FokeraRecord>(
+      this.kernel,
+      'fokera.updateContent',
+      { id, content },
+      actor,
+    );
   }
 
   async updateFokeraPosition(
     id: string,
     positionX: number,
     positionY: number,
-    actorId?: string,
+    actor: ActorContext | null = null,
     thoughtBubbleId?: string | null,
   ): Promise<FokeraRecord> {
-    const focus = await this.prisma8.orm.public.Fokera.first({ id });
-    if (!focus)
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        focus.thoughtsBoardId,
-        actorId,
-      );
-    }
-
-    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
-      positionX,
-      positionY,
-      ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
-    });
+    return runCommand<FokeraRecord>(
+      this.kernel,
+      'fokera.updatePosition',
+      {
+        id,
+        positionX,
+        positionY,
+        ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
+      },
+      actor,
+    );
   }
 
   async updateFokeraSize(
     id: string,
     width: number,
     height: number,
-    actorId?: string,
+    actor: ActorContext | null = null,
   ): Promise<FokeraRecord> {
-    const focus = await this.prisma8.orm.public.Fokera.first({ id });
-    if (!focus)
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        focus.thoughtsBoardId,
-        actorId,
-      );
-    }
-
-    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
-      width,
-      height,
-    });
+    return runCommand<FokeraRecord>(
+      this.kernel,
+      'fokera.updateSize',
+      { id, width, height },
+      actor,
+    );
   }
 
   async updateFokeraColor(
     id: string,
-    color?: string,
-    actorId?: string,
+    color?: string | null,
+    actor: ActorContext | null = null,
   ): Promise<FokeraRecord> {
-    const focus = await this.prisma8.orm.public.Fokera.first({ id });
-    if (!focus)
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        focus.thoughtsBoardId,
-        actorId,
-      );
-    }
-
-    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
-      color: color ?? null,
-    });
+    return runCommand<FokeraRecord>(
+      this.kernel,
+      'fokera.updateColor',
+      { id, color },
+      actor,
+    );
   }
 
   async assignFokeraToBubble(
     id: string,
-    actorId?: string,
-    thoughtBubbleId?: string,
+    actor: ActorContext | null = null,
+    thoughtBubbleId?: string | null,
   ): Promise<FokeraRecord> {
-    const focus = await this.prisma8.orm.public.Fokera.first({ id });
-    if (!focus)
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        focus.thoughtsBoardId,
-        actorId,
-      );
-    }
-
-    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
-      thoughtBubbleId: thoughtBubbleId ?? null,
-    });
+    return runCommand<FokeraRecord>(
+      this.kernel,
+      'fokera.assignToBubble',
+      { id, thoughtBubbleId },
+      actor,
+    );
   }
 
   async deleteFokera(
     id: string,
     boardId: string,
     strings: RedStringInput[],
-    actorId?: string,
+    actor: ActorContext | null = null,
   ): Promise<boolean> {
-    const fokera = await this.prisma8.orm.public.Fokera.first({ id });
-    if (!fokera) {
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(
-        fokera.thoughtsBoardId,
-        actorId,
-      );
-    }
-
-    if (fokera.thoughtsBoardId !== boardId) {
-      throw new GraphQLError('Fokera does not belong to the specified board', {
-        extensions: { code: 'FORBIDDEN' },
-      });
-    }
-
-    return (this.prisma8 as any).transaction(async (tx: any) => {
-      // 1. Delete the fokera
-      await tx.orm.public.Fokera.where({ id }).deleteFirst();
-
-      // 2. Update the board strings
-      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).updateFirst({
-        strings: strings as any,
-      });
-
-      return true;
-    });
+    return runCommand<boolean>(
+      this.kernel,
+      'fokera.delete',
+      { id, boardId, strings },
+      actor,
+    );
   }
 
   async deleteFokeras(
     ids: string[],
     boardId: string,
     strings: RedStringInput[],
-    actorId?: string,
+    actor: ActorContext | null = null,
   ): Promise<boolean> {
-    const fokeras = await this.prisma8.orm.public.Fokera.where((f: any) =>
-      f.id.in(ids),
-    ).all();
-
-    if (fokeras.length !== ids.length) {
-      throw new GraphQLError('One or more Fokeras not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    if (actorId) {
-      await this.thoughtsBoardService.checkEditPermission(boardId, actorId);
-    }
-
-    const invalidFokeras = fokeras.filter((f) => f.thoughtsBoardId !== boardId);
-    if (invalidFokeras.length > 0) {
-      throw new GraphQLError(
-        'One or more Fokeras do not belong to the specified board',
-        {
-          extensions: { code: 'FORBIDDEN' },
-        },
-      );
-    }
-
-    return (this.prisma8 as any).transaction(async (tx: any) => {
-      // 1. Delete multiple fokeras
-      await tx.orm.public.Fokera.where((f: any) => f.id.in(ids)).deleteAll();
-
-      // 2. Update the board strings
-      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).updateFirst({
-        strings: strings as any,
-      });
-
-      return true;
-    });
-  }
-
-  private async notifyBoardChange(fokera: FokeraRecord, actorId: string) {
-    const board = await this.prisma8.orm.public.ThoughtsBoard.first({
-      id: fokera.thoughtsBoardId,
-    });
-    const project = board?.projectId
-      ? ((board as any).project ??
-        (await this.prisma8.orm.public.Project.first({
-          id: board.projectId,
-        })))
-      : null;
-
-    if (board?.projectId && project) {
-      const members = await this.prisma8.orm.public.Member.where({
-        organizationId: project.organizationId,
-      }).all();
-
-      const recipientIds: string[] = [];
-      for (const m of members) {
-        if (m.userId !== actorId) {
-          recipientIds.push(m.userId);
-        }
-      }
-
-      await this.notificationService.createNotifications(
-        {
-          actorId,
-          type: 'FOKERA_UPDATED',
-          projectId: board.projectId,
-          boardId: fokera.thoughtsBoardId,
-          action: 'updated',
-          message: `updated ${fokera.name || 'a node'} in team thoughts`,
-          metadata: { fokeraName: fokera.name },
-        },
-        recipientIds,
-      );
-    }
+    return runCommand<boolean>(
+      this.kernel,
+      'fokera.deleteMany',
+      { ids, boardId, strings },
+      actor,
+    );
   }
 }

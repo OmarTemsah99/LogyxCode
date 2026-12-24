@@ -6,6 +6,7 @@ export type {
 export {
   INIT_PILOT_STATEMENTS,
   WAVE2A_WORKSPACE_IDENTITY_STATEMENTS,
+  WAVE2B_IDEATION_CANVAS_STATEMENTS,
   SQLITE_MIGRATIONS,
   runSqliteMigrations,
   type SqliteMigration,
@@ -24,6 +25,10 @@ export {
 } from './repositories/sqlite-organization.repository.js';
 export { createSqliteProjectRepository } from './repositories/sqlite-project.repository.js';
 export { createSqliteFolderRepository } from './repositories/sqlite-folder.repository.js';
+export { createSqliteThoughtsBoardRepository } from './repositories/sqlite-thoughts-board.repository.js';
+export { createSqliteBoardElementRepository } from './repositories/sqlite-board-element.repository.js';
+export { createSqliteFokeraRepository } from './repositories/sqlite-fokera.repository.js';
+export { createSqliteThoughtBubbleRepository } from './repositories/sqlite-thought-bubble.repository.js';
 export {
   createSqliteFolderReadPort,
   createSqliteMembershipReadPort,

@@ -54,6 +54,38 @@ export function parseJson(value: unknown): unknown {
   return value;
 }
 
+export function parseJsonSafe(value: unknown): unknown {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    return value;
+  }
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+export function parseJsonObject(value: unknown): Record<string, unknown> {
+  const parsed = parseJsonSafe(value);
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>;
+  }
+  return {};
+}
+
+export function orderEntitiesByIds<T extends { id: string }>(
+  entities: readonly T[],
+  orderedIds: readonly string[],
+): T[] {
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
+  return orderedIds
+    .map((id) => byId.get(id))
+    .filter((entity): entity is T => entity !== undefined);
+}
+
 export function stringifyJson(value: unknown): string | null {
   if (value === undefined || value === null) {
     return null;

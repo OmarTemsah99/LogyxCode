@@ -1,3 +1,4 @@
 export * from './in-memory-adapters.js';
 export * from './repository-contract.suite.js';
 export * from './wave2a-repository-contract.suite.js';
+export * from './wave2b-repository-contract.suite.js';

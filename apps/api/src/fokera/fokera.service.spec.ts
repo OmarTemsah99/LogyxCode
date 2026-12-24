@@ -1,40 +1,51 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { FokeraService } from './fokera.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
-import { NotificationService } from '../notifications/notifications.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+  type ActorContext,
+  type LogyxKernel,
+} from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { FokeraService } from './fokera.service.js';
 
 describe('FokeraService', () => {
   let service: FokeraService;
-  let mockPrisma8: any;
-
-  const mockThoughtsBoardService: Partial<
-    Record<keyof ThoughtsBoardService, jest.Mock>
-  > = {
-    checkEditPermission: jest.fn(() => Promise.resolve(true as never)),
-  };
-  const mockNotificationService: Partial<
-    Record<keyof NotificationService, jest.Mock>
-  > = {
-    createNotification: jest.fn(),
-    createNotifications: jest.fn(),
+  let mockKernel: {
+    executeQuery: jest.Mock;
+    executeCommand: jest.Mock;
   };
 
-  const mockFokera = { id: 'f1', thoughtsBoardId: 'b1' };
+  const actor: ActorContext = {
+    userId: 'u1',
+    name: 'User One',
+    email: 'u1@example.com',
+    emailVerified: true,
+    activeOrganizationId: 'org-1',
+    mode: 'cloud',
+    readOnly: false,
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
-    mockPrisma8.orm.public.Fokera.first.mockResolvedValue(mockFokera);
+    mockKernel = {
+      executeQuery: jest.fn(),
+      executeCommand: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FokeraService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
-        { provide: ThoughtsBoardService, useValue: mockThoughtsBoardService },
-        { provide: NotificationService, useValue: mockNotificationService },
+        {
+          provide: LOGYX_KERNEL,
+          useValue: mockKernel as unknown as LogyxKernel,
+        },
       ],
     }).compile();
 
@@ -45,164 +56,191 @@ describe('FokeraService', () => {
     expect(service).toBeDefined();
   });
 
-  describe('fokeras', () => {
-    it('should return an array of fokeras', async () => {
+  describe('listByWorkspace', () => {
+    it('should delegate to fokera.listByWorkspace with projectId and includeContent', async () => {
       const resultData = [{ id: 'f1' }];
-      mockPrisma8.orm.public.Fokera.all.mockResolvedValue(resultData);
+      mockKernel.executeQuery.mockResolvedValue(resultData as never);
 
-      const result = await service.fokeras({
-        where: { thoughtsBoardId: 'b1' },
-      });
+      const result = await service.listByWorkspace('w1', 'p1', false, actor);
       expect(result).toEqual(resultData);
-    });
-  });
-
-  describe('createFokera', () => {
-    it('should create a fokera with default dimensions', async () => {
-      const resultData = { id: 'f1', width: 400, height: 300 };
-      mockPrisma8.orm.public.Fokera.create.mockResolvedValue(resultData);
-
-      const result = await service.createFokera('b1', 10, 20, 'u1', 'Test');
-      expect(result).toEqual(resultData);
-      expect(mockPrisma8.orm.public.Fokera.create).toHaveBeenCalledWith({
-        thoughtsBoardId: 'b1',
-        positionX: 10,
-        positionY: 20,
-        name: 'Test',
-        width: 400,
-        height: 300,
-      });
-    });
-  });
-
-  describe('update operations', () => {
-    it('should update content and notify if actorId is provided', async () => {
-      const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
-      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
-      mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue({
-        projectId: 'p1',
-        project: { organizationId: 'o1' },
-      });
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
-
-      const result = await service.updateFokeraContent('f1', {}, 'u1');
-      expect(result).toEqual(fokera);
-      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
-    });
-
-    it('should update name without notifying if actorId is absent', async () => {
-      const fokera = { id: 'f1', name: 'NewName' };
-      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
-
-      const result = await service.updateFokeraName('f1', 'NewName');
-      expect(result).toEqual(fokera);
-      expect(
-        mockNotificationService.createNotifications,
-      ).not.toHaveBeenCalled();
-    });
-
-    it('should update position', async () => {
-      const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
-
-      const result = await service.updateFokeraPosition(
-        'f1',
-        10,
-        10,
-        'u1',
-        'tb1',
-      );
-      expect(result).toEqual(fokera);
-      expect(mockPrisma8.orm.public.Fokera.where).toHaveBeenCalledWith({ id: 'f1' });
-      expect(mockPrisma8.orm.public.Fokera.updateFirst).toHaveBeenCalledWith({
-        positionX: 10,
-        positionY: 10,
-        thoughtBubbleId: 'tb1',
-      });
-    });
-
-    it('should update size', async () => {
-      const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
-
-      const result = await service.updateFokeraSize('f1', 500, 400, 'u1');
-      expect(result).toEqual(fokera);
-    });
-
-    it('should update color', async () => {
-      const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
-
-      const result = await service.updateFokeraColor('f1', '#ff0000', 'u1');
-      expect(result).toEqual(fokera);
-    });
-
-    it('should assign to thought bubble', async () => {
-      const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
-
-      const result = await service.assignFokeraToBubble('f1', 'u1', 'tb1');
-      expect(result).toEqual(fokera);
-    });
-  });
-
-  describe('deleteFokera', () => {
-    it('should throw NOT_FOUND if fokera does not exist', async () => {
-      mockPrisma8.orm.public.Fokera.first.mockResolvedValue(null);
-      await expect(
-        service.deleteFokera('non-existent', 'b1', []),
-      ).rejects.toThrow('Fokera not found');
-    });
-
-    it('should throw FORBIDDEN if fokera belongs to a different board', async () => {
-      mockPrisma8.orm.public.Fokera.first.mockResolvedValue({
-        id: 'f1',
-        thoughtsBoardId: 'other-board',
-      });
-      await expect(service.deleteFokera('f1', 'b1', [], 'u1')).rejects.toThrow(
-        'Fokera does not belong to the specified board',
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'fokera.listByWorkspace',
+        { workspaceId: 'w1', projectId: 'p1', includeContent: false },
+        actor,
       );
     });
 
-    it('should delete a fokera and update board strings in a transaction', async () => {
-      mockPrisma8.orm.public.Fokera.first.mockResolvedValue({
-        id: 'f1',
-        thoughtsBoardId: 'b1',
-      });
-      const result = await service.deleteFokera('f1', 'b1', [], 'u1');
+    it('should omit empty or null projectId', async () => {
+      mockKernel.executeQuery.mockResolvedValue([] as never);
+
+      await service.listByWorkspace('w1', null, true, actor);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'fokera.listByWorkspace',
+        { workspaceId: 'w1', includeContent: true },
+        actor,
+      );
+    });
+  });
+
+  describe('mutations', () => {
+    it('should delegate createFokera to fokera.create', async () => {
+      const created = { id: 'f1', width: 400, height: 300 };
+      mockKernel.executeCommand.mockResolvedValue(created as never);
+
+      const result = await service.createFokera('b1', 10, 20, actor, 'Test');
+      expect(result).toEqual(created);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.create',
+        { thoughtsBoardId: 'b1', positionX: 10, positionY: 20, name: 'Test' },
+        actor,
+      );
+    });
+
+    it('should delegate updateFokeraName to fokera.updateName', async () => {
+      const updated = { id: 'f1', name: 'NewName' };
+      mockKernel.executeCommand.mockResolvedValue(updated as never);
+
+      const result = await service.updateFokeraName('f1', 'NewName', actor);
+      expect(result).toEqual(updated);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.updateName',
+        { id: 'f1', name: 'NewName' },
+        actor,
+      );
+    });
+
+    it('should delegate updateFokeraContent to fokera.updateContent', async () => {
+      const updated = { id: 'f1', content: [] };
+      mockKernel.executeCommand.mockResolvedValue(updated as never);
+
+      const result = await service.updateFokeraContent('f1', [], actor);
+      expect(result).toEqual(updated);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.updateContent',
+        { id: 'f1', content: [] },
+        actor,
+      );
+    });
+
+    it('should delegate updateFokeraPosition and preserve optional thoughtBubbleId semantics', async () => {
+      const updated = { id: 'f1' };
+      mockKernel.executeCommand.mockResolvedValue(updated as never);
+
+      await service.updateFokeraPosition('f1', 10, 20, actor, 'tb1');
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.updatePosition',
+        { id: 'f1', positionX: 10, positionY: 20, thoughtBubbleId: 'tb1' },
+        actor,
+      );
+
+      await service.updateFokeraPosition('f1', 30, 40, actor);
+      expect(mockKernel.executeCommand).toHaveBeenLastCalledWith(
+        'fokera.updatePosition',
+        { id: 'f1', positionX: 30, positionY: 40 },
+        actor,
+      );
+    });
+
+    it('should delegate updateFokeraSize to fokera.updateSize', async () => {
+      const updated = { id: 'f1', width: 500, height: 400 };
+      mockKernel.executeCommand.mockResolvedValue(updated as never);
+
+      const result = await service.updateFokeraSize('f1', 500, 400, actor);
+      expect(result).toEqual(updated);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.updateSize',
+        { id: 'f1', width: 500, height: 400 },
+        actor,
+      );
+    });
+
+    it('should delegate updateFokeraColor to fokera.updateColor', async () => {
+      const updated = { id: 'f1', color: '#ff0000' };
+      mockKernel.executeCommand.mockResolvedValue(updated as never);
+
+      const result = await service.updateFokeraColor('f1', '#ff0000', actor);
+      expect(result).toEqual(updated);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.updateColor',
+        { id: 'f1', color: '#ff0000' },
+        actor,
+      );
+    });
+
+    it('should delegate assignFokeraToBubble to fokera.assignToBubble', async () => {
+      const updated = { id: 'f1', thoughtBubbleId: 'tb1' };
+      mockKernel.executeCommand.mockResolvedValue(updated as never);
+
+      const result = await service.assignFokeraToBubble('f1', actor, 'tb1');
+      expect(result).toEqual(updated);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.assignToBubble',
+        { id: 'f1', thoughtBubbleId: 'tb1' },
+        actor,
+      );
+    });
+
+    it('should delegate deleteFokera to fokera.delete', async () => {
+      mockKernel.executeCommand.mockResolvedValue(true as never);
+      const strings = [{ id: 's1', fromFokeraId: 'f1', toFokeraId: 'f2' }];
+
+      const result = await service.deleteFokera('f1', 'b1', strings, actor);
       expect(result).toBe(true);
-      expect(mockPrisma8.transaction).toHaveBeenCalled();
-    });
-  });
-
-  describe('deleteFokeras', () => {
-    it('should throw NOT_FOUND if some fokeras do not exist', async () => {
-      mockPrisma8.orm.public.Fokera.all.mockResolvedValue([{ id: 'f1' }]);
-      await expect(
-        service.deleteFokeras(['f1', 'f2'], 'b1', []),
-      ).rejects.toThrow('One or more Fokeras not found');
-    });
-
-    it('should throw FORBIDDEN if some fokeras belong to a different board', async () => {
-      mockPrisma8.orm.public.Fokera.all.mockResolvedValue([
-        { id: 'f1', thoughtsBoardId: 'b1' },
-        { id: 'f2', thoughtsBoardId: 'other-board' },
-      ]);
-      await expect(
-        service.deleteFokeras(['f1', 'f2'], 'b1', [], 'u1'),
-      ).rejects.toThrow(
-        'One or more Fokeras do not belong to the specified board',
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.delete',
+        { id: 'f1', boardId: 'b1', strings },
+        actor,
       );
     });
 
-    it('should delete multiple fokeras and update board strings in a transaction', async () => {
-      mockPrisma8.orm.public.Fokera.all.mockResolvedValue([
-        { id: 'f1', thoughtsBoardId: 'b1' },
-        { id: 'f2', thoughtsBoardId: 'b1' },
-      ]);
-      const result = await service.deleteFokeras(['f1', 'f2'], 'b1', [], 'u1');
+    it('should delegate deleteFokeras to fokera.deleteMany', async () => {
+      mockKernel.executeCommand.mockResolvedValue(true as never);
+      const strings = [{ id: 's1', fromFokeraId: 'f1', toFokeraId: 'f2' }];
+
+      const result = await service.deleteFokeras(
+        ['f1', 'f2'],
+        'b1',
+        strings,
+        actor,
+      );
       expect(result).toBe(true);
-      expect(mockPrisma8.transaction).toHaveBeenCalled();
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'fokera.deleteMany',
+        { ids: ['f1', 'f2'], boardId: 'b1', strings },
+        actor,
+      );
+    });
+  });
+
+  describe('error mapping', () => {
+    it('should map NotFoundError to NotFoundException', async () => {
+      mockKernel.executeCommand.mockRejectedValue(
+        new NotFoundError('Fokera not found') as never,
+      );
+
+      await expect(
+        service.deleteFokera('missing', 'b1', [], actor),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should map ForbiddenError to ForbiddenException', async () => {
+      mockKernel.executeCommand.mockRejectedValue(
+        new ForbiddenError('Denied') as never,
+      );
+
+      await expect(
+        service.updateFokeraName('f1', 'Name', actor),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should map ValidationError to BadRequestException', async () => {
+      mockKernel.executeQuery.mockRejectedValue(
+        new ValidationError('Invalid workspace') as never,
+      );
+
+      await expect(
+        service.listByWorkspace('', undefined, false, actor),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

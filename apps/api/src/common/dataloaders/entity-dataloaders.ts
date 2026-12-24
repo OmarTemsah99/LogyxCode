@@ -1,4 +1,10 @@
 import DataLoader from 'dataloader';
+import type {
+  CoreRepositories,
+  ThoughtBubbleEntity,
+  ThoughtsBoardEntity,
+  UserEntity,
+} from '@logyx/core';
 import type { Prisma8Service } from '../../prisma8.service.js';
 import type { ThoughtsBoard } from '../../thoughts-board/entities/thoughts-board.entity.js';
 import type { ThoughtBubble } from '../../thought-bubble/entities/thought-bubble.entity.js';
@@ -125,8 +131,167 @@ export function createEntityDataLoaders(
   };
 }
 
+function mapCoreBoardToGql(entity: ThoughtsBoardEntity): ThoughtsBoard {
+  return {
+    id: entity.id,
+    type: entity.type,
+    projectId: entity.projectId ?? undefined,
+    userId: entity.userId ?? undefined,
+    isPublic: entity.isPublic,
+    shareToken: entity.shareToken ?? undefined,
+    strings: entity.strings,
+    seq: entity.seq,
+    engineVersion: entity.engineVersion,
+    updatedAt: entity.updatedAt,
+  };
+}
+
+function mapCoreBubbleToGql(entity: ThoughtBubbleEntity): ThoughtBubble {
+  return {
+    id: entity.id,
+    thoughtsBoardId: entity.thoughtsBoardId,
+    label: entity.label ?? undefined,
+    color: entity.color ?? undefined,
+    positionX: entity.positionX,
+    positionY: entity.positionY,
+    width: entity.width,
+    height: entity.height,
+    thoughtBubbleId: entity.thoughtBubbleId ?? undefined,
+    createdAt: entity.createdAt,
+    updatedAt: entity.updatedAt,
+  };
+}
+
+function mapCoreUserToGql(entity: UserEntity): User {
+  return {
+    id: entity.id,
+    email: entity.email,
+    name: entity.name ?? undefined,
+    image: entity.image ?? undefined,
+    emailVerified: entity.emailVerified,
+    createdAt: entity.createdAt,
+    updatedAt: entity.updatedAt,
+  };
+}
+
+function resolveRequestTarget(
+  context?: GraphQLRequestContext | object,
+): object | undefined {
+  const reqCandidate =
+    context && typeof context === 'object' && 'req' in context
+      ? (context as GraphQLRequestContext).req
+      : undefined;
+  if (reqCandidate && typeof reqCandidate === 'object') {
+    return reqCandidate;
+  }
+  if (context && typeof context === 'object') {
+    return context;
+  }
+  return undefined;
+}
+
+/**
+ * Creates fresh DataLoaders backed by `@logyx/core` repositories.
+ * DataLoader de-duplicates and batches multiple load calls per request.
+ */
+export function createCoreEntityDataLoaders(
+  repos: CoreRepositories,
+): EntityDataLoaders {
+  const boardByIdLoader = new DataLoader<string, ThoughtsBoard | null>(
+    async (boardIds: readonly string[]) => {
+      const uniqueIds = Array.from(new Set(boardIds.filter(Boolean)));
+      if (uniqueIds.length === 0) {
+        return boardIds.map(() => null);
+      }
+
+      const rows = await repos.thoughtsBoards.findByIds(uniqueIds);
+      const map = new Map<string, ThoughtsBoard>();
+      for (const row of rows) {
+        map.set(row.id, mapCoreBoardToGql(row));
+      }
+
+      return boardIds.map((id) => map.get(id) ?? null);
+    },
+  );
+
+  const bubbleByIdLoader = new DataLoader<string, ThoughtBubble | null>(
+    async (bubbleIds: readonly string[]) => {
+      const uniqueIds = Array.from(new Set(bubbleIds.filter(Boolean)));
+      if (uniqueIds.length === 0) {
+        return bubbleIds.map(() => null);
+      }
+
+      const rows = await repos.thoughtBubbles.findByIds(uniqueIds);
+      const map = new Map<string, ThoughtBubble>();
+      for (const row of rows) {
+        map.set(row.id, mapCoreBubbleToGql(row));
+      }
+
+      return bubbleIds.map((id) => map.get(id) ?? null);
+    },
+  );
+
+  const userByIdLoader = new DataLoader<string, User | null>(
+    async (userIds: readonly string[]) => {
+      const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+      if (uniqueIds.length === 0) {
+        return userIds.map(() => null);
+      }
+
+      const rows = await Promise.all(
+        uniqueIds.map((id) => repos.users.findById(id)),
+      );
+      const map = new Map<string, User>();
+      for (const row of rows) {
+        if (row) {
+          map.set(row.id, mapCoreUserToGql(row));
+        }
+      }
+
+      return userIds.map((id) => map.get(id) ?? null);
+    },
+  );
+
+  return {
+    boardByIdLoader,
+    bubbleByIdLoader,
+    userByIdLoader,
+  };
+}
+
 const contextLoadersWeakMap = new WeakMap<object, EntityDataLoaders>();
 const fallbackLoaderMap = new WeakMap<Prisma8Service, EntityDataLoaders>();
+const coreContextLoadersWeakMap = new WeakMap<object, EntityDataLoaders>();
+const coreFallbackLoaderMap = new WeakMap<
+  CoreRepositories,
+  EntityDataLoaders
+>();
+
+/**
+ * Returns request-scoped DataLoaders backed by `@logyx/core` repositories.
+ * Cached separately from Prisma-backed loaders to prevent cross-backing collisions.
+ */
+export function getCoreEntityDataLoaders(
+  repos: CoreRepositories,
+  context?: GraphQLRequestContext | object,
+): EntityDataLoaders {
+  const target = resolveRequestTarget(context);
+  if (target) {
+    let existing = coreContextLoadersWeakMap.get(target);
+    if (!existing) {
+      existing = createCoreEntityDataLoaders(repos);
+      coreContextLoadersWeakMap.set(target, existing);
+    }
+    return existing;
+  }
+
+  let fallback = coreFallbackLoaderMap.get(repos);
+  if (!fallback) {
+    fallback = createCoreEntityDataLoaders(repos);
+    coreFallbackLoaderMap.set(repos, fallback);
+  }
+  return fallback;
+}
 
 /**
  * Returns request-scoped DataLoaders.
@@ -137,16 +302,7 @@ export function getEntityDataLoaders(
   prisma8: Prisma8Service,
   context?: GraphQLRequestContext | object,
 ): EntityDataLoaders {
-  const reqCandidate =
-    context && typeof context === 'object' && 'req' in context
-      ? (context as GraphQLRequestContext).req
-      : undefined;
-  const target: object | undefined =
-    reqCandidate && typeof reqCandidate === 'object'
-      ? reqCandidate
-      : context && typeof context === 'object'
-        ? context
-        : undefined;
+  const target = resolveRequestTarget(context);
   if (target) {
     let existing = contextLoadersWeakMap.get(target);
     if (!existing) {

@@ -1,38 +1,45 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import { Inject, UseGuards } from '@nestjs/common';
 import {
-  Resolver,
-  Query,
-  Mutation,
   Args,
-  ID,
-  Float,
-  ResolveField,
-  Parent,
   Context,
+  Float,
+  ID,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+  Resolver,
 } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { pubSub } from '../documents/document-events.resolver.js';
-import { FokeraService } from './fokera.service.js';
-import { Fokera } from './entities/fokera.entity.js';
-import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
-import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
-import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { and } from '@prisma/orm-postgres/orm-client';
+import type { CoreRepositories } from '@logyx/core';
 import { GraphQLJSON } from 'graphql-type-json';
-import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
-  getEntityDataLoaders,
+  getCoreEntityDataLoaders,
   type GraphQLRequestContext,
 } from '../common/dataloaders/entity-dataloaders.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { ThoughtBubble } from '../thought-bubble/entities/thought-bubble.entity.js';
+import { RedStringInput } from '../thoughts-board/dto/red-string.input.js';
+import { ThoughtsBoard } from '../thoughts-board/entities/thoughts-board.entity.js';
+import { Fokera } from './entities/fokera.entity.js';
+import { FokeraService, type FokeraRecord } from './fokera.service.js';
+
+interface FokeraGraphQLContext extends GraphQLRequestContext {
+  readonly req?: RequestActorFlags & object;
+}
 
 @Resolver(() => Fokera)
 export class FokeraResolver {
   constructor(
     private readonly fokeraService: FokeraService,
-    private readonly prisma8: Prisma8Service,
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
   ) {}
 
   @UseGuards(CustomAuthGuard, WorkspaceGuard)
@@ -40,38 +47,18 @@ export class FokeraResolver {
   findMyFokeras(
     @Args('workspaceId', { type: () => String }) workspaceId: string,
     @Args('projectId', { type: () => String, nullable: true })
-    projectId: string,
-  ) {
+    projectId: string | undefined,
+    @Session() session: UserSession,
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord[]> {
     // PERF: Exclude 'content' (Json) when fetching multiple fokeras in a list.
     // Reduces database payload size and transmission time.
-    return this.fokeraService.fokeras({
-      where: (f: any) => {
-        const orgCondition = f.thoughtsBoard.some((tb: any) =>
-          tb.project.some((p: any) => p.organizationId.eq(workspaceId)),
-        );
-        if (projectId) {
-          return and(
-            orgCondition,
-            f.thoughtsBoard.some((tb: any) => tb.projectId.eq(projectId)),
-          );
-        }
-        return orgCondition;
-      },
-      orderBy: { createdAt: 'desc' },
-      select: [
-        'id',
-        'thoughtsBoardId',
-        'name',
-        'positionX',
-        'positionY',
-        'width',
-        'height',
-        'color',
-        'thoughtBubbleId',
-        'createdAt',
-        'updatedAt',
-      ],
-    });
+    return this.fokeraService.listByWorkspace(
+      workspaceId,
+      projectId,
+      false,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -82,25 +69,15 @@ export class FokeraResolver {
     @Args('positionY', { type: () => Float }) positionY: number,
     @Session() session: UserSession,
     @Args('name', { type: () => String, nullable: true }) name?: string,
-  ) {
-    const fokera = await this.fokeraService.createFokera(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord> {
+    return this.fokeraService.createFokera(
       thoughtsBoardId,
       positionX,
       positionY,
-      session.user.id,
+      toActorContext(session, context?.req),
       name,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return fokera;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -109,48 +86,28 @@ export class FokeraResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('name', { type: () => String }) name: string,
     @Session() session: UserSession,
-  ) {
-    const fokera = await this.fokeraService.updateFokeraName(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord> {
+    return this.fokeraService.updateFokeraName(
       id,
       name,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: fokera.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return fokera;
   }
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Fokera)
   async updateFokeraContent(
     @Args('id', { type: () => ID }) id: string,
-    @Args('content', { type: () => GraphQLJSON }) content: any,
+    @Args('content', { type: () => GraphQLJSON }) content: unknown,
     @Session() session: UserSession,
-  ) {
-    const fokera = await this.fokeraService.updateFokeraContent(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord> {
+    return this.fokeraService.updateFokeraContent(
       id,
       content,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: fokera.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return fokera;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -162,25 +119,15 @@ export class FokeraResolver {
     @Session() session: UserSession,
     @Args('thoughtBubbleId', { type: () => ID, nullable: true })
     thoughtBubbleId?: string,
-  ) {
-    const fokera = await this.fokeraService.updateFokeraPosition(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord> {
+    return this.fokeraService.updateFokeraPosition(
       id,
       positionX,
       positionY,
-      session.user.id,
+      toActorContext(session, context?.req),
       thoughtBubbleId,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: fokera.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return fokera;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -190,24 +137,14 @@ export class FokeraResolver {
     @Args('width', { type: () => Float }) width: number,
     @Args('height', { type: () => Float }) height: number,
     @Session() session: UserSession,
-  ) {
-    const fokera = await this.fokeraService.updateFokeraSize(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord> {
+    return this.fokeraService.updateFokeraSize(
       id,
       width,
       height,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: fokera.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return fokera;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -216,23 +153,13 @@ export class FokeraResolver {
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
     @Args('color', { type: () => String, nullable: true }) color?: string,
-  ) {
-    const fokera = await this.fokeraService.updateFokeraColor(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord> {
+    return this.fokeraService.updateFokeraColor(
       id,
       color,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: fokera.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return fokera;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -241,23 +168,13 @@ export class FokeraResolver {
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
     @Args('bubbleId', { type: () => ID, nullable: true }) bubbleId?: string,
-  ) {
-    const fokera = await this.fokeraService.assignFokeraToBubble(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<FokeraRecord> {
+    return this.fokeraService.assignFokeraToBubble(
       fokeraId,
-      session.user.id,
+      toActorContext(session, context?.req),
       bubbleId,
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: fokera.thoughtsBoardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return fokera;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -268,24 +185,14 @@ export class FokeraResolver {
     @Args('strings', { type: () => [RedStringInput] })
     strings: RedStringInput[],
     @Session() session: UserSession,
-  ) {
-    const result = await this.fokeraService.deleteFokera(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<boolean> {
+    return this.fokeraService.deleteFokera(
       id,
       boardId,
       strings,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: boardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return result;
   }
 
   @UseGuards(CustomAuthGuard)
@@ -296,42 +203,32 @@ export class FokeraResolver {
     @Args('strings', { type: () => [RedStringInput] })
     strings: RedStringInput[],
     @Session() session: UserSession,
-  ) {
-    const result = await this.fokeraService.deleteFokeras(
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<boolean> {
+    return this.fokeraService.deleteFokeras(
       ids,
       boardId,
       strings,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
-
-    await pubSub.publish('documentUpdated', {
-      documentUpdated: {
-        documentId: boardId,
-        updatedBy: session.user.id,
-        documentName: 'Thoughts Board',
-        updatedByName: session.user.name || session.user.email,
-      },
-    });
-
-    return result;
   }
 
   @ResolveField(() => ThoughtsBoard)
   async thoughtsBoard(
     @Parent() fokera: Fokera,
-    @Context() context?: GraphQLRequestContext,
-  ) {
-    const loaders = getEntityDataLoaders(this.prisma8, context);
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<ThoughtsBoard | null> {
+    const loaders = getCoreEntityDataLoaders(this.repos, context);
     return loaders.boardByIdLoader.load(fokera.thoughtsBoardId);
   }
 
   @ResolveField(() => ThoughtBubble, { nullable: true })
   async thoughtBubble(
     @Parent() fokera: Fokera,
-    @Context() context?: GraphQLRequestContext,
-  ) {
+    @Context() context?: FokeraGraphQLContext,
+  ): Promise<ThoughtBubble | null> {
     if (!fokera.thoughtBubbleId) return null;
-    const loaders = getEntityDataLoaders(this.prisma8, context);
+    const loaders = getCoreEntityDataLoaders(this.repos, context);
     return loaders.bubbleByIdLoader.load(fokera.thoughtBubbleId);
   }
 }

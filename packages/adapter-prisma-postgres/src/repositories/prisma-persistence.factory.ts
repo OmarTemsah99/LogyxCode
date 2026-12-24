@@ -1,18 +1,22 @@
 import type { CoreRepositories, UnitOfWork } from '@logyx/core/ports';
 import type { Prisma8ClientLike } from '../types/prisma8-client.js';
 import { createPrismaApiKeyRepository } from './prisma-api-key.repository.js';
+import { createPrismaBoardElementRepository } from './prisma-board-element.repository.js';
 import { createPrismaBookmarkRepository } from './prisma-bookmark.repository.js';
 import {
   createPrismaDocumentRepository,
   createPrismaProjectGraphReadAdapter,
   type DecryptBoardElementDataFn,
 } from './prisma-document.repository.js';
+import { createPrismaFokeraRepository } from './prisma-fokera.repository.js';
 import { createPrismaFolderRepository } from './prisma-folder.repository.js';
 import {
   createPrismaMembershipRepository,
   createPrismaOrganizationRepository,
 } from './prisma-organization.repository.js';
 import { createPrismaProjectRepository } from './prisma-project.repository.js';
+import { createPrismaThoughtBubbleRepository } from './prisma-thought-bubble.repository.js';
+import { createPrismaThoughtsBoardRepository } from './prisma-thoughts-board.repository.js';
 import { createPrismaUploadRepository } from './prisma-upload.repository.js';
 import { createPrismaUserRepository } from './prisma-user.repository.js';
 
@@ -39,6 +43,10 @@ export function createPrismaRepositories(
     organizations: createPrismaOrganizationRepository(client),
     users: createPrismaUserRepository(client),
     apiKeys: createPrismaApiKeyRepository(client),
+    thoughtsBoards: createPrismaThoughtsBoardRepository(client),
+    boardElements: createPrismaBoardElementRepository(client),
+    fokeras: createPrismaFokeraRepository(client),
+    thoughtBubbles: createPrismaThoughtBubbleRepository(client),
     projectGraph: createPrismaProjectGraphReadAdapter(client, {
       decryptBoardElementData: options?.decryptBoardElementData,
     }),

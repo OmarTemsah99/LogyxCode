@@ -12,6 +12,7 @@ export {
   MYSQL_MIGRATIONS,
   runMysqlMigrations,
   WAVE2A_WORKSPACE_IDENTITY_STATEMENTS,
+  WAVE2B_IDEATION_CANVAS_STATEMENTS,
   type MysqlMigration,
 } from './migrations/runner.js';
 export {
@@ -28,6 +29,10 @@ export {
 } from './repositories/mysql-organization.repository.js';
 export { createMysqlProjectRepository } from './repositories/mysql-project.repository.js';
 export { createMysqlFolderRepository } from './repositories/mysql-folder.repository.js';
+export { createMysqlThoughtsBoardRepository } from './repositories/mysql-thoughts-board.repository.js';
+export { createMysqlBoardElementRepository } from './repositories/mysql-board-element.repository.js';
+export { createMysqlFokeraRepository } from './repositories/mysql-fokera.repository.js';
+export { createMysqlThoughtBubbleRepository } from './repositories/mysql-thought-bubble.repository.js';
 export {
   createMysqlFolderReadPort,
   createMysqlMembershipReadPort,

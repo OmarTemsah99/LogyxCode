@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { createPool, type Pool } from 'mysql2/promise';
 import {
+  BoardType,
   CapabilityDeniedError,
   createBookmarksPlugin,
   createDocumentsPlugin,
@@ -24,6 +25,7 @@ import {
 import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
+  defineWave2bRepositoryContractTests,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -38,7 +40,11 @@ import {
   MysqlPluginStorageAdapter,
   runMysqlMigrations,
 } from '../index.js';
-import { toNullableJsonString } from '../repositories/row-mappers.js';
+import {
+  parseJsonObject,
+  parseJsonSafe,
+  toNullableJsonString,
+} from '../repositories/row-mappers.js';
 
 // eslint-disable-next-line turbo/no-undeclared-env-vars
 const MYSQL_TEST_URL = process.env.MYSQL_TEST_URL;
@@ -48,6 +54,10 @@ const DATA_TABLES: readonly string[] = [
   'DocumentLink',
   'Bookmark',
   'Upload',
+  'BoardElement',
+  'Fokera',
+  'ThoughtBubble',
+  'ThoughtsBoard',
   'Document',
   'Folder',
   'Project',
@@ -321,6 +331,99 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
               seed.otherUserId,
               `${seed.otherUserId}@w2a.test`,
               seed.otherMemberCreatedAt.toISOString(),
+            ],
+          );
+        });
+      },
+      dispose: async () => {
+        await truncateAllDataTables(pool);
+      },
+    };
+  });
+
+  defineWave2bRepositoryContractTests('MySQL 9 (Mysql2Executor)', async () => {
+    await truncateAllDataTables(pool);
+    let currentMs = Date.parse('2026-06-01T00:00:00.000Z');
+    const persistence = createMysqlPersistence(executor, {
+      clock: { now: () => new Date(currentMs) },
+    });
+    return {
+      repos: persistence.repositories,
+      unitOfWork: persistence.unitOfWork,
+      advanceTime: (ms: number) => {
+        currentMs += ms;
+      },
+      seedWorkspace: async (seed) => {
+        const now = new Date(currentMs).toISOString();
+        await executor.transaction(async (tx) => {
+          await tx.execute(
+            `INSERT INTO \`User\` (\`id\`, \`name\`, \`email\`, \`emailVerified\`, \`createdAt\`, \`updatedAt\`)
+             VALUES (?, ?, ?, 1, ?, ?), (?, ?, ?, 1, ?, ?)`,
+            [
+              seed.userId,
+              'User One',
+              `${seed.userId}@w2b.test`,
+              now,
+              now,
+              seed.otherUserId,
+              'User Two',
+              `${seed.otherUserId}@w2b.test`,
+              now,
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Organization\` (\`id\`, \`name\`, \`slug\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?), (?, ?, ?, ?)`,
+            [
+              seed.orgAId,
+              'Org A',
+              seed.orgAId,
+              now,
+              seed.orgBId,
+              'Org B',
+              seed.orgBId,
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Member\` (\`id\`, \`organizationId\`, \`userId\`, \`email\`, \`role\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?, 'owner', ?), (?, ?, ?, ?, 'owner', ?)`,
+            [
+              createId(),
+              seed.orgAId,
+              seed.userId,
+              `${seed.userId}@w2b.test`,
+              now,
+              createId(),
+              seed.orgBId,
+              seed.userId,
+              `${seed.userId}@w2b.test`,
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Project\` (\`id\`, \`name\`, \`authorId\`, \`organizationId\`, \`position\`, \`createdAt\`, \`updatedAt\`)
+             VALUES (?, ?, ?, ?, 0, ?, ?), (?, ?, ?, ?, 1, ?, ?), (?, ?, ?, ?, 0, ?, ?)`,
+            [
+              seed.projectA1Id,
+              'Project A1',
+              seed.userId,
+              seed.orgAId,
+              now,
+              now,
+              seed.projectA2Id,
+              'Project A2',
+              seed.userId,
+              seed.orgAId,
+              now,
+              now,
+              seed.projectB1Id,
+              'Project B1',
+              seed.userId,
+              seed.orgBId,
+              now,
+              now,
             ],
           );
         });
@@ -744,6 +847,224 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
       expect(toNullableJsonString(undefined)).toBeNull();
       expect(toNullableJsonString('{"raw":true}')).toBe('{"raw":true}');
       expect(toNullableJsonString({ parsed: true })).toBe('{"parsed":true}');
+    });
+
+    it('covers Wave 2B migration metadata, JSON safety, empty IN batches, FKs, and error branches', async () => {
+      const migrationRows = await executor.query<{ id: string }>(
+        'SELECT `id` FROM `schema_migrations` ORDER BY `id` ASC',
+      );
+      expect(migrationRows.map((row) => row.id)).toEqual([
+        '0001_init_pilot',
+        '0002_wave2a_workspace_identity',
+        '0003_wave2b_ideation_canvas',
+      ]);
+
+      const tableMeta = await executor.query<{
+        TABLE_NAME: string;
+        ENGINE: string;
+        TABLE_COLLATION: string;
+      }>(
+        `SELECT \`TABLE_NAME\`, \`ENGINE\`, \`TABLE_COLLATION\`
+         FROM \`information_schema\`.\`TABLES\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND \`TABLE_NAME\` IN ('ThoughtsBoard', 'BoardElement', 'ThoughtBubble', 'Fokera')
+         ORDER BY \`TABLE_NAME\` ASC`,
+      );
+      expect(tableMeta).toEqual([
+        { TABLE_NAME: 'BoardElement', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'Fokera', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'ThoughtBubble', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'ThoughtsBoard', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+      ]);
+
+      const fixedNow = new Date('2026-07-01T12:00:00.000Z');
+      const persistence = createMysqlPersistence(executor, {
+        clock: { now: () => fixedNow },
+      });
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_w2b_ext',
+        projectId: 'proj_w2b_ext',
+        userId: 'user_w2b_ext',
+      });
+      await executor.execute(
+        `INSERT INTO \`User\` (\`id\`, \`name\`, \`email\`, \`emailVerified\`, \`createdAt\`, \`updatedAt\`)
+         VALUES ('user_w2b_ext_2', 'User Two', 'u2@w2b.test', 1, ?, ?)`,
+        [fixedNow.toISOString(), fixedNow.toISOString()],
+      );
+
+      // Multiple nullable UNIQUE values (projectId=null, shareToken=null, elementId=null)
+      const p1 = await persistence.repositories.thoughtsBoards.create({
+        type: BoardType.PERSONAL,
+        userId: 'user_w2b_ext',
+      });
+      const p2 = await persistence.repositories.thoughtsBoards.create({
+        type: BoardType.PERSONAL,
+        userId: 'user_w2b_ext_2',
+      });
+      expect(p1.projectId).toBeNull();
+      expect(p2.shareToken).toBeNull();
+
+      // Same-ms idempotent update must not throw false not-found
+      const unchangedBoard = await persistence.repositories.thoughtsBoards.update(p1.id, {
+        seq: 0,
+        shareToken: null,
+      });
+      expect(unchangedBoard.seq).toBe(0);
+
+      // Missing lookups return null
+      expect(await persistence.repositories.thoughtsBoards.findById('missing_b')).toBeNull();
+      expect(await persistence.repositories.thoughtsBoards.findByProjectId('missing_p')).toBeNull();
+      expect(await persistence.repositories.thoughtsBoards.findByShareToken('missing_t')).toBeNull();
+      expect(await persistence.repositories.thoughtBubbles.findById('missing_tb')).toBeNull();
+      expect(await persistence.repositories.fokeras.findById('missing_f')).toBeNull();
+      expect(await persistence.repositories.fokeras.findByElementId('missing_e')).toBeNull();
+
+      // Empty batch arrays short-circuit cleanly
+      expect(await persistence.repositories.thoughtsBoards.findByIds([])).toEqual([]);
+      expect(await persistence.repositories.boardElements.createMany([])).toEqual([]);
+      expect(await persistence.repositories.thoughtBubbles.findByIds([])).toEqual([]);
+      expect(await persistence.repositories.thoughtBubbles.createMany([])).toEqual([]);
+      expect(await persistence.repositories.thoughtBubbles.clearParentReference([])).toBe(0);
+      expect(await persistence.repositories.thoughtBubbles.deleteByIds([])).toBe(0);
+      expect(await persistence.repositories.fokeras.findByIds([])).toEqual([]);
+      expect(await persistence.repositories.fokeras.findByElementIds([])).toEqual([]);
+      expect(await persistence.repositories.fokeras.createMany([])).toEqual([]);
+      expect(await persistence.repositories.fokeras.clearBubbleReference([])).toBe(0);
+      expect(await persistence.repositories.fokeras.deleteByIds([])).toBe(0);
+      expect(await persistence.repositories.fokeras.deleteByBubbleIds([])).toBe(0);
+
+      // BoardElement quoted `index`, parent FK ON DELETE SET NULL, full update patch, and createdById FK
+      const [parentEl, childEl] = await persistence.repositories.boardElements.createMany([
+        {
+          id: 'el_parent_ext',
+          thoughtsBoardId: p1.id,
+          type: 'frame',
+          index: 'a0',
+          data: { title: 'Frame' },
+          version: 1,
+          versionNonce: 1,
+          seq: 1,
+          isDeleted: false,
+          createdById: 'user_w2b_ext_2',
+        },
+        {
+          id: 'el_child_ext',
+          thoughtsBoardId: p1.id,
+          type: 'card',
+          parentId: 'el_parent_ext',
+          index: 'a1',
+          data: { text: 'plain' },
+          version: 1,
+          versionNonce: 2,
+          seq: 2,
+          isDeleted: false,
+        },
+      ]);
+      expect(parentEl?.id).toBe('el_parent_ext');
+      expect(childEl?.parentId).toBe('el_parent_ext');
+
+      const updatedEl = await persistence.repositories.boardElements.update('el_child_ext', {
+        type: 'note',
+        index: 'a2',
+        parentId: 'el_parent_ext',
+        data: { text: 'updated' },
+        version: 2,
+        versionNonce: 9,
+        seq: 3,
+        isDeleted: true,
+      });
+      expect(updatedEl.index).toBe('a2');
+      expect(updatedEl.isDeleted).toBe(true);
+      expect(updatedEl.versionNonce).toBe(9);
+
+      await persistence.repositories.boardElements.deleteById('el_parent_ext');
+      const [remainingEl] = await persistence.repositories.boardElements.listByBoard(p1.id);
+      expect(remainingEl?.parentId).toBeNull();
+
+      // Fokera JSON strings / empty string / primitives / null without double-parse crash
+      const fText = await persistence.repositories.fokeras.create({
+        thoughtsBoardId: p1.id,
+        content: 'plain text content',
+        positionX: 1,
+        positionY: 2,
+      });
+      const fEmpty = await persistence.repositories.fokeras.create({
+        thoughtsBoardId: p1.id,
+        content: '',
+        positionX: 3,
+        positionY: 4,
+      });
+      const fBrace = await persistence.repositories.fokeras.create({
+        thoughtsBoardId: p1.id,
+        content: '{not-json',
+        positionX: 5,
+        positionY: 6,
+      });
+      const fNull = await persistence.repositories.fokeras.create({
+        thoughtsBoardId: p1.id,
+        positionX: 7,
+        positionY: 8,
+      });
+      expect(fText.content).toBe('plain text content');
+      expect(fEmpty.content).toBe('');
+      expect(fBrace.content).toBe('{not-json');
+      expect(fNull.content).toBeNull();
+
+      const updatedFokera = await persistence.repositories.fokeras.update(fText.id, {
+        elementId: 'el_f_ext',
+        name: 'Updated Name',
+        content: [{ type: 'paragraph', text: 'hi' }],
+        positionX: 10,
+        positionY: 20,
+        width: 500,
+        height: 400,
+        color: '#123456',
+        thoughtBubbleId: null,
+      });
+      expect(updatedFokera.width).toBe(500);
+      expect(updatedFokera.color).toBe('#123456');
+
+      // ThoughtBubble update with all fields + self-FK cascade to NULL
+      const bubble = await persistence.repositories.thoughtBubbles.create({
+        thoughtsBoardId: p1.id,
+        positionX: 1,
+        positionY: 2,
+      });
+      const updatedBubble = await persistence.repositories.thoughtBubbles.update(bubble.id, {
+        label: 'Cluster X',
+        color: '#00ff00',
+        positionX: 50,
+        positionY: 60,
+        width: 700,
+        height: 600,
+        thoughtBubbleId: null,
+      });
+      expect(updatedBubble.width).toBe(700);
+      expect(updatedBubble.height).toBe(600);
+
+      // Update missing rows throw descriptive errors
+      await expect(
+        persistence.repositories.thoughtsBoards.update('missing_b', { seq: 1 }),
+      ).rejects.toThrow('ThoughtsBoard missing_b not found');
+      await expect(
+        persistence.repositories.boardElements.update('missing_el', { seq: 1 }),
+      ).rejects.toThrow('BoardElement missing_el not found');
+      await expect(
+        persistence.repositories.thoughtBubbles.update('missing_tb', { label: 'X' }),
+      ).rejects.toThrow('ThoughtBubble missing_tb not found');
+      await expect(
+        persistence.repositories.fokeras.update('missing_f', { name: 'X' }),
+      ).rejects.toThrow('Fokera missing_f not found');
+
+      // Row-mapper JSON helpers handle parsed values, JSON strings, plain strings, and non-objects
+      expect(parseJsonSafe(null)).toBeNull();
+      expect(parseJsonSafe(undefined)).toBeNull();
+      expect(parseJsonSafe({ a: 1 })).toEqual({ a: 1 });
+      expect(parseJsonSafe('{"a":1}')).toEqual({ a: 1 });
+      expect(parseJsonSafe('plain-text')).toBe('plain-text');
+      expect(parseJsonObject('{"k":"v"}')).toEqual({ k: 'v' });
+      expect(parseJsonObject('[1,2]')).toEqual({});
+      expect(parseJsonObject('not-json')).toEqual({});
     });
   });
 

@@ -2,11 +2,14 @@ import type {
   ApiKeyEntity,
   ApiKeyUserSummary,
   ApiKeyWithUser,
+  BoardElementEntity,
+  BoardType,
   BookmarkEntity,
   DocumentAuthorSummary,
   DocumentEntity,
   DocumentLinkEntity,
   DocumentOperationEntity,
+  FokeraEntity,
   FolderEntity,
   FolderSummary,
   MemberSummary,
@@ -16,6 +19,8 @@ import type {
   ProjectEntity,
   ProjectSummary,
   SyncOutboxEntry,
+  ThoughtBubbleEntity,
+  ThoughtsBoardEntity,
   UploadContext,
   UploadEntity,
   UploadType,
@@ -148,6 +153,65 @@ export interface UploadDoc {
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
+}
+
+export interface ThoughtsBoardDoc {
+  _id: string;
+  type: BoardType;
+  projectId?: string | null;
+  userId?: string | null;
+  isPublic: boolean;
+  shareToken?: string | null;
+  strings: unknown;
+  seq: number;
+  engineVersion: number;
+  updatedAt: Date;
+}
+
+export interface BoardElementDoc {
+  _id: string;
+  thoughtsBoardId: string;
+  type: string;
+  parentId: string | null;
+  index: string;
+  data: Record<string, unknown>;
+  version: number;
+  versionNonce: number;
+  seq: number;
+  isDeleted: boolean;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ThoughtBubbleDoc {
+  _id: string;
+  thoughtsBoardId: string;
+  label: string | null;
+  color: string | null;
+  positionX: number;
+  positionY: number;
+  width: number;
+  height: number;
+  thoughtBubbleId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface FokeraDoc {
+  _id: string;
+  thoughtsBoardId: string;
+  elementId?: string | null;
+  name: string | null;
+  content?: unknown;
+  positionX: number;
+  positionY: number;
+  width: number;
+  height: number;
+  color: string | null;
+  thoughtBubbleId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface PluginRecordDoc {
@@ -426,6 +490,79 @@ export function mapUploadDoc(doc: UploadDoc): UploadEntity {
     updatedAt: doc.updatedAt,
     deletedAt: doc.deletedAt ?? null,
   };
+}
+
+export function mapThoughtsBoardEntity(doc: ThoughtsBoardDoc): ThoughtsBoardEntity {
+  return {
+    id: doc._id,
+    type: doc.type,
+    projectId: doc.projectId ?? null,
+    userId: doc.userId ?? null,
+    isPublic: doc.isPublic,
+    shareToken: doc.shareToken ?? null,
+    strings: doc.strings,
+    seq: doc.seq,
+    engineVersion: doc.engineVersion,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapBoardElementEntity(doc: BoardElementDoc): BoardElementEntity {
+  return {
+    id: doc._id,
+    thoughtsBoardId: doc.thoughtsBoardId,
+    type: doc.type,
+    parentId: doc.parentId ?? null,
+    index: doc.index,
+    data: { ...doc.data },
+    version: doc.version,
+    versionNonce: doc.versionNonce,
+    seq: doc.seq,
+    isDeleted: doc.isDeleted,
+    createdById: doc.createdById ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapThoughtBubbleEntity(doc: ThoughtBubbleDoc): ThoughtBubbleEntity {
+  return {
+    id: doc._id,
+    thoughtsBoardId: doc.thoughtsBoardId,
+    label: doc.label ?? null,
+    color: doc.color ?? null,
+    positionX: doc.positionX,
+    positionY: doc.positionY,
+    width: doc.width,
+    height: doc.height,
+    thoughtBubbleId: doc.thoughtBubbleId ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapFokeraEntity(
+  doc: FokeraDoc,
+  includeContent = true,
+): FokeraEntity {
+  const base: FokeraEntity = {
+    id: doc._id,
+    thoughtsBoardId: doc.thoughtsBoardId,
+    elementId: doc.elementId ?? null,
+    name: doc.name ?? null,
+    positionX: doc.positionX,
+    positionY: doc.positionY,
+    width: doc.width,
+    height: doc.height,
+    color: doc.color ?? null,
+    thoughtBubbleId: doc.thoughtBubbleId ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+  if (includeContent && doc.content !== undefined) {
+    base.content = doc.content;
+  }
+  return base;
 }
 
 export function mapOutboxDoc(doc: SyncOutboxDoc): SyncOutboxEntry {
