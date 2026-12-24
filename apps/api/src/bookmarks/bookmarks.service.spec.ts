@@ -33,6 +33,36 @@ describe('BookmarksService', () => {
     service = module.get<BookmarksService>(BookmarksService);
   });
 
+  function seedProject(id: string, organizationId: string): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.projects.set(id, {
+      id,
+      name: `Project ${id}`,
+      authorId: 'u1',
+      organizationId,
+      position: 0,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+  }
+
+  function seedMember(
+    organizationId: string,
+    userId: string,
+    role: string,
+  ): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.members.set(`${organizationId}:${userId}`, {
+      id: 'm1',
+      organizationId,
+      userId,
+      role,
+      email: `${userId}@test.local`,
+      createdAt: now,
+    });
+  }
+
   function seedDocument(
     id: string,
     projectId: string,
@@ -90,13 +120,8 @@ describe('BookmarksService', () => {
     });
 
     it('should create bookmark on a private document for workspace member', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'org1' });
-      state.members.set('org1:u1', {
-        id: 'm1',
-        organizationId: 'org1',
-        userId: 'u1',
-        role: 'member',
-      });
+      seedProject('p1', 'org1');
+      seedMember('org1', 'u1', 'member');
       seedDocument('d1', 'p1', false);
 
       const result = await service.toggleBookmark('u1', 'd1');
@@ -110,7 +135,7 @@ describe('BookmarksService', () => {
     });
 
     it('should throw UNAUTHORIZED GraphQLError if document is private and user is not member', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'org1' });
+      seedProject('p1', 'org1');
       seedDocument('d1', 'p1', false);
 
       await expect(service.toggleBookmark('u1', 'd1')).rejects.toThrow(

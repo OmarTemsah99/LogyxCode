@@ -218,8 +218,8 @@ namespace public {
     doc        Document               @relation(fields: [docId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DocumentOperation_docId_fkey", index: "DocumentOperation_docId_createdAt_idx")
     user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "DocumentOperation_userId_fkey", index: false)
 
-    @@index([blockId, createdAt], map: "DocumentOperation_blockId_createdAt_idx")
-    @@index([docId, createdAt], map: "DocumentOperation_docId_createdAt_idx")
+    @@index([blockId, sort(createdAt, Desc)], map: "DocumentOperation_blockId_createdAt_idx")
+    @@index([docId, sort(createdAt, Desc)], map: "DocumentOperation_docId_createdAt_idx")
   }
 
   model ThoughtsBoard {
@@ -409,7 +409,7 @@ namespace public {
     user        User               @relation(name: "Notification_userId_fkey", fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Notification_userId_fkey")
 
     @@index([createdAt], map: "Notification_createdAt_idx")
-    @@index([userId, createdAt], map: "Notification_userId_createdAt_idx")
+    @@index([userId, sort(createdAt, Desc)], map: "Notification_userId_createdAt_idx")
     @@index([userId], map: "Notification_userId_idx")
   }
 

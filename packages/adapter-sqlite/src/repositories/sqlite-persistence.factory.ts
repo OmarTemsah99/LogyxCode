@@ -10,20 +10,22 @@ import { createId } from '@paralleldrive/cuid2';
 import type { SqliteExecutor } from '../executor/sqlite-executor.js';
 import { runSqliteMigrations } from '../migrations/runner.js';
 import { toIso } from './row-mappers.js';
+import { createSqliteApiKeyRepository } from './sqlite-api-key.repository.js';
 import { createSqliteBookmarkRepository } from './sqlite-bookmark.repository.js';
 import {
   createSqliteDocumentRepository,
   createSqliteProjectGraphReadPort,
 } from './sqlite-document.repository.js';
+import { createSqliteFolderRepository } from './sqlite-folder.repository.js';
+import {
+  createSqliteMembershipRepository,
+  createSqliteOrganizationRepository,
+} from './sqlite-organization.repository.js';
 import { SqliteOutboxAdapter } from './sqlite-outbox.adapter.js';
 import { SqlitePluginStorageAdapter } from './sqlite-plugin-storage.adapter.js';
+import { createSqliteProjectRepository } from './sqlite-project.repository.js';
 import { createSqliteUploadRepository } from './sqlite-upload.repository.js';
-import {
-  createSqliteFolderReadPort,
-  createSqliteMembershipReadPort,
-  createSqliteProjectReadPort,
-  createSqliteUserProfilePort,
-} from './sqlite-workspace-read.adapter.js';
+import { createSqliteUserRepository } from './sqlite-user.repository.js';
 
 export interface SeedWorkspaceInput {
   readonly workspaceId: string;
@@ -67,10 +69,12 @@ function buildCoreRepositories(
     uploads: createSqliteUploadRepository(executor, clock, ids),
     bookmarks: createSqliteBookmarkRepository(executor, clock, ids),
     documents: createSqliteDocumentRepository(executor, clock, ids),
-    projects: createSqliteProjectReadPort(executor),
-    folders: createSqliteFolderReadPort(executor),
-    memberships: createSqliteMembershipReadPort(executor),
-    users: createSqliteUserProfilePort(executor, clock),
+    projects: createSqliteProjectRepository(executor, clock, ids),
+    folders: createSqliteFolderRepository(executor, clock, ids),
+    memberships: createSqliteMembershipRepository(executor),
+    organizations: createSqliteOrganizationRepository(executor),
+    users: createSqliteUserRepository(executor, clock, ids),
+    apiKeys: createSqliteApiKeyRepository(executor, clock, ids),
     projectGraph: createSqliteProjectGraphReadPort(executor),
   };
 }

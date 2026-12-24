@@ -5,6 +5,7 @@ export type {
 } from './executor/sqlite-executor.js';
 export {
   INIT_PILOT_STATEMENTS,
+  WAVE2A_WORKSPACE_IDENTITY_STATEMENTS,
   SQLITE_MIGRATIONS,
   runSqliteMigrations,
   type SqliteMigration,
@@ -15,6 +16,14 @@ export {
 } from './repositories/sqlite-document.repository.js';
 export { createSqliteBookmarkRepository } from './repositories/sqlite-bookmark.repository.js';
 export { createSqliteUploadRepository } from './repositories/sqlite-upload.repository.js';
+export { createSqliteUserRepository } from './repositories/sqlite-user.repository.js';
+export { createSqliteApiKeyRepository } from './repositories/sqlite-api-key.repository.js';
+export {
+  createSqliteMembershipRepository,
+  createSqliteOrganizationRepository,
+} from './repositories/sqlite-organization.repository.js';
+export { createSqliteProjectRepository } from './repositories/sqlite-project.repository.js';
+export { createSqliteFolderRepository } from './repositories/sqlite-folder.repository.js';
 export {
   createSqliteFolderReadPort,
   createSqliteMembershipReadPort,

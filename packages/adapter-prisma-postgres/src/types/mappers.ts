@@ -1,17 +1,25 @@
 import {
   UploadContext,
   UploadType,
+  type ApiKeyEntity,
+  type ApiKeyUserSummary,
+  type ApiKeyWithUser,
   type BookmarkEntity,
   type DocumentAuthorSummary,
   type DocumentEntity,
   type DocumentLinkEntity,
   type DocumentOperationEntity,
+  type FolderEntity,
   type FolderSummary,
   type MemberSummary,
+  type MemberWithUser,
   type OperationType,
+  type OrganizationEntity,
+  type ProjectEntity,
   type ProjectSummary,
   type UploadEntity,
   type UploadWithRelations,
+  type UserEntity,
   type UserProfileSummary,
 } from '@logyx/core/domain';
 import type { Prisma8Row } from './prisma8-client.js';
@@ -89,13 +97,19 @@ export function toCount(result: unknown, fallback = 0): number {
   if (typeof result === 'number' && Number.isFinite(result)) {
     return result;
   }
+  if (typeof result === 'bigint') {
+    return Number(result);
+  }
+  if (typeof result === 'string' && result.length > 0) {
+    return toNumber(result, fallback);
+  }
   if (Array.isArray(result)) {
     return result.length;
   }
   if (result && typeof result === 'object') {
     const count = (result as Prisma8Row).count;
-    if (typeof count === 'number' && Number.isFinite(count)) {
-      return count;
+    if (count !== undefined && count !== null) {
+      return toNumber(count, fallback);
     }
   }
   return fallback;
@@ -173,6 +187,126 @@ export function mapMemberSummary(value: unknown): MemberSummary | null {
     userId: toString(row.userId),
     role: toNullableString(row.role),
   };
+}
+
+export function mapUserEntity(value: unknown): UserEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  return {
+    id: toString(row.id),
+    name: toNullableString(row.name),
+    email: toString(row.email),
+    emailVerified: toBoolean(row.emailVerified, false),
+    image: toNullableString(row.image),
+    settings: toNullableString(row.settings),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+}
+
+function mapApiKeyUserSummary(value: unknown): ApiKeyUserSummary | null {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  const row = value as Prisma8Row;
+  return {
+    id: toString(row.id),
+    email: toString(row.email),
+    name: toNullableString(row.name),
+    image: toNullableString(row.image),
+    emailVerified: toBoolean(row.emailVerified, false),
+  };
+}
+
+export function mapApiKeyEntity(value: unknown): ApiKeyEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    name: toString(row.name),
+    keyHash: toString(row.keyHash),
+    prefix: toString(row.prefix),
+    userId: toString(row.userId),
+    lastUsedAt: toNullableDate(row.lastUsedAt),
+    createdAt: toDate(row.createdAt),
+    expiresAt: toNullableDate(row.expiresAt),
+  };
+}
+
+export function mapApiKeyWithUser(value: unknown): ApiKeyWithUser {
+  const row = asRow(value);
+  return {
+    ...mapApiKeyEntity(row),
+    user: mapApiKeyUserSummary(row.user),
+  };
+}
+
+export function mapOrganizationEntity(value: unknown): OrganizationEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    name: toString(row.name),
+    slug: toString(row.slug),
+    logo: toNullableString(row.logo),
+    metadata: toNullableString(row.metadata),
+    createdAt: toDate(row.createdAt),
+  };
+}
+
+export function mapMemberWithUser(value: unknown): MemberWithUser {
+  const row = asRow(value);
+  const member: MemberWithUser = {
+    id: toString(row.id),
+    organizationId: toString(row.organizationId),
+    userId: toString(row.userId),
+    email: toNullableString(row.email),
+    role: toNullableString(row.role),
+    createdAt: toDate(row.createdAt),
+  };
+  if (row.user !== undefined) {
+    member.user = mapUserProfile(row.user);
+  }
+  return member;
+}
+
+export function mapProjectEntity(value: unknown): ProjectEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  const project: ProjectEntity = {
+    id: toString(row.id),
+    name: toString(row.name),
+    authorId: toString(row.authorId),
+    organizationId: toString(row.organizationId),
+    position: toNumber(row.position, 0),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+    deletedAt: toNullableDate(row.deletedAt),
+  };
+  if (row.author !== undefined) {
+    project.author = mapUserProfile(row.author);
+  }
+  return project;
+}
+
+export function mapFolderEntity(value: unknown): FolderEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  const folder: FolderEntity = {
+    id: toString(row.id),
+    name: toString(row.name),
+    authorId: toString(row.authorId),
+    projectId: toString(row.projectId),
+    parentId: toNullableString(row.parentId),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+    deletedAt: toNullableDate(row.deletedAt),
+  };
+  if (row.author !== undefined) {
+    folder.author = mapUserProfile(row.author);
+  }
+  if (row.project !== undefined) {
+    folder.project = mapProjectSummary(row.project);
+  }
+  return folder;
 }
 
 export function mapDocumentEntity(value: unknown): DocumentEntity {

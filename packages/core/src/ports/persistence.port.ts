@@ -4,21 +4,25 @@ import type {
   DocumentRepository,
   ProjectGraphReadPort,
 } from './document.repository.js';
+import type { UserRepository } from './user.repository.js';
+import type { ApiKeyRepository } from './api-key.repository.js';
 import type {
-  FolderReadPort,
-  MembershipReadPort,
-  ProjectReadPort,
-  UserProfilePort,
-} from './workspace-read.port.js';
+  MembershipRepository,
+  OrganizationRepository,
+} from './organization.repository.js';
+import type { ProjectRepository } from './project.repository.js';
+import type { FolderRepository } from './folder.repository.js';
 
 export interface CoreRepositories {
   readonly uploads: UploadRepository;
   readonly bookmarks: BookmarkRepository;
   readonly documents: DocumentRepository;
-  readonly projects: ProjectReadPort;
-  readonly folders: FolderReadPort;
-  readonly memberships: MembershipReadPort;
-  readonly users: UserProfilePort;
+  readonly projects: ProjectRepository;
+  readonly folders: FolderRepository;
+  readonly memberships: MembershipRepository;
+  readonly organizations: OrganizationRepository;
+  readonly users: UserRepository;
+  readonly apiKeys: ApiKeyRepository;
   readonly projectGraph: ProjectGraphReadPort;
 }
 

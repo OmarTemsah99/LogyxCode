@@ -1,132 +1,239 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma8Service } from '../prisma8.service.js';
-import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import type { ActorContext, LogyxKernel, ProjectEntity } from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 
-export type ProjectRecord = Scalars<Models.public_Project>;
+export type ProjectRecord = ProjectEntity;
+
+const SYSTEM_ACTOR: ActorContext = {
+  userId: 'system',
+  name: 'System',
+  email: null,
+  emailVerified: true,
+  activeOrganizationId: null,
+  mode: 'cloud',
+  readOnly: false,
+};
+
+export interface ListProjectsParams {
+  skip?: number;
+  take?: number;
+  cursor?: { id?: string };
+  where?: { organizationId?: string; [key: string]: unknown };
+  orderBy?: unknown;
+  includeDeleted?: boolean;
+  userId?: string;
+}
+
+export interface CreateProjectData {
+  name: string;
+  authorId?: string;
+  organizationId: string;
+  position?: number;
+}
+
+export interface UpdateProjectData {
+  name?: string;
+  position?: number;
+}
+
+function createUserActor(userId: string): ActorContext {
+  return {
+    userId,
+    name: null,
+    email: null,
+    emailVerified: false,
+    activeOrganizationId: null,
+    mode: 'cloud',
+    readOnly: false,
+  };
+}
+
+async function runCommand<T>(
+  kernel: LogyxKernel,
+  name: string,
+  input: unknown,
+  actor: ActorContext | null,
+): Promise<T> {
+  try {
+    return await kernel.executeCommand<T>(name, input, actor);
+  } catch (error) {
+    return mapDomainErrorToNest(error);
+  }
+}
+
+async function runQuery<T>(
+  kernel: LogyxKernel,
+  name: string,
+  input: unknown,
+  actor: ActorContext | null,
+): Promise<T> {
+  try {
+    return await kernel.executeQuery<T>(name, input, actor);
+  } catch (error) {
+    return mapDomainErrorToNest(error);
+  }
+}
 
 /**
- * ProjectsService handles core domain logic for projects, including
- * creation, soft-deletion, and automated purging of expired projects.
+ * ProjectsService is a thin NestJS facade over `@logyx/core`'s `core.projects`
+ * plugin commands and queries.
  */
 @Injectable()
 export class ProjectsService {
-  constructor(private prisma8: Prisma8Service) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
-  /**
-   * Fetches a single project by a unique input (e.g., id).
-   * By default, it ignores soft-deleted projects.
-   */
   async project(
-    projectWhereUniqueInput: { id?: string; [key: string]: any },
+    projectWhereUniqueInput: { id?: string; [key: string]: unknown },
     includeDeleted: boolean = false,
-  ): Promise<ProjectRecord | null> {
-    let query: any = this.prisma8.orm.public.Project;
-    if (projectWhereUniqueInput.id) {
-      query = query.where((p: any) => p.id.eq(projectWhereUniqueInput.id!));
+    actor: ActorContext | null = null,
+  ): Promise<ProjectEntity | null> {
+    if (!projectWhereUniqueInput.id) {
+      throw new BadRequestException('Project id is required');
     }
-    if (!includeDeleted) {
-      query = query.where((p: any) => p.deletedAt.isNull());
-    }
-    return query.first();
+    return runQuery<ProjectEntity>(
+      this.kernel,
+      'projects.getById',
+      { id: projectWhereUniqueInput.id, includeDeleted },
+      actor,
+    );
   }
 
-  async projects(params: {
-    skip?: number;
-    take?: number;
-    cursor?: { id?: string };
-    where?: { organizationId?: string; [key: string]: any };
-    orderBy?: any;
-    includeDeleted?: boolean;
-    userId?: string;
-  }): Promise<ProjectRecord[]> {
+  async projects(
+    params: ListProjectsParams,
+    actor?: ActorContext | null,
+  ): Promise<ProjectEntity[]> {
     const { skip, take, where, includeDeleted = false } = params;
+    const organizationId = where?.organizationId;
 
-    let query: any = this.prisma8.orm.public.Project;
-    if (where?.organizationId) {
-      query = query.where((p: any) => p.organizationId.eq(where.organizationId));
+    if (organizationId && !includeDeleted && actor !== undefined) {
+      return runQuery<ProjectEntity[]>(
+        this.kernel,
+        'projects.listMine',
+        { workspaceId: organizationId, skip, take },
+        actor,
+      );
     }
-    if (!includeDeleted) {
-      query = query.where((p: any) => p.deletedAt.isNull());
-    }
-    query = query.orderBy((p: any) => p.createdAt.desc());
-    if (skip !== undefined) {
-      query = query.offset(skip);
-    }
-    if (take !== undefined) {
-      query = query.limit(take);
-    }
-    return query.all();
+
+    const resolvedActor = actor === undefined ? SYSTEM_ACTOR : actor;
+    return runQuery<ProjectEntity[]>(
+      this.kernel,
+      'projects.list',
+      { organizationId, skip, take, includeDeleted },
+      resolvedActor,
+    );
   }
 
   async createProject(
-    data: any,
-  ): Promise<ProjectRecord> {
-    return (this.prisma8.orm.public.Project as any).create(data);
+    data: CreateProjectData,
+    actor?: ActorContext | null,
+  ): Promise<ProjectEntity> {
+    const resolvedActor =
+      actor === undefined && data.authorId
+        ? createUserActor(data.authorId)
+        : (actor ?? null);
+
+    return runCommand<ProjectEntity>(
+      this.kernel,
+      'projects.create',
+      {
+        workspaceId: data.organizationId,
+        name: data.name,
+        position: data.position,
+      },
+      resolvedActor,
+    );
   }
 
-  async updateProject(params: {
-    where: { id: string };
-    data: any;
-  }): Promise<ProjectRecord> {
-    const { data, where } = params;
-    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).updateFirst(data);
+  async updateProject(
+    params: { where: { id: string }; data: UpdateProjectData },
+    actor: ActorContext | null = null,
+  ): Promise<ProjectEntity> {
+    const patch: { id: string; name?: string; position?: number } = {
+      id: params.where.id,
+    };
+    if (params.data.name !== undefined) {
+      patch.name = params.data.name;
+    }
+    if (params.data.position !== undefined) {
+      patch.position = params.data.position;
+    }
+    return runCommand<ProjectEntity>(
+      this.kernel,
+      'projects.update',
+      patch,
+      actor,
+    );
   }
 
-  /**
-   * Performs a soft-delete by setting the `deletedAt` timestamp.
-   * Soft-deleted projects are hidden from main queries but can be restored.
-   */
-  async deleteProject(where: { id: string }): Promise<ProjectRecord> {
-    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).updateFirst({
-      deletedAt: new Date(),
-    });
+  async renameProject(
+    params: { id: string; name: string },
+    actor: ActorContext | null = null,
+  ): Promise<ProjectEntity> {
+    return runCommand<ProjectEntity>(
+      this.kernel,
+      'projects.rename',
+      { id: params.id, name: params.name },
+      actor,
+    );
   }
 
-  // TODO: make it for admins only (before release)
+  async deleteProject(
+    where: { id: string },
+    actor: ActorContext | null = null,
+  ): Promise<ProjectEntity> {
+    return runCommand<ProjectEntity>(
+      this.kernel,
+      'projects.delete',
+      { id: where.id },
+      actor,
+    );
+  }
+
   async restoreProject(
     where: { id: string },
-  ): Promise<ProjectRecord> {
-    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).updateFirst({
-      deletedAt: null,
-    });
+    actor: ActorContext | null = null,
+  ): Promise<ProjectEntity> {
+    return runCommand<ProjectEntity>(
+      this.kernel,
+      'projects.restore',
+      { id: where.id },
+      actor,
+    );
   }
 
-  // Fetch soft-deleted projects (admin panel)
-  async deletedProjects(organizationId: string): Promise<ProjectRecord[]> {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    return ((this.prisma8.orm.public.Project
-      .where((p: any) => p.organizationId.eq(organizationId))
-      .where((p: any) => p.deletedAt.isNotNull())
-      .where((p: any) => p.deletedAt.gte(cutoff))
-      .orderBy((p: any) => p.deletedAt.desc())) as any)
-      .include('author')
-      .all();
+  async deletedProjects(
+    organizationId: string,
+    actor: ActorContext | null = null,
+  ): Promise<ProjectEntity[]> {
+    return runQuery<ProjectEntity[]>(
+      this.kernel,
+      'projects.listDeleted',
+      { workspaceId: organizationId },
+      actor,
+    );
   }
 
-  // Purge documents older than 7 days (call from a cron job)
-  /**
-   * Permanently deletes projects that have been soft-deleted for more than 7 days.
-   * Should be triggered by a scheduled task.
-   */
-  async purgeExpiredProjects(): Promise<number> {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-    const result: any = await this.prisma8.orm.public.Project
-      .where((p: any) => p.deletedAt.lte(cutoff))
-      .deleteAll();
-
-    if (typeof result === 'number') return result;
-    if (result && typeof result.count === 'number') return result.count;
-    if (Array.isArray(result)) return result.length;
-    return 0;
+  async purgeExpiredProjects(
+    actor: ActorContext | null = SYSTEM_ACTOR,
+  ): Promise<number> {
+    return runCommand<number>(
+      this.kernel,
+      'projects.purgeExpired',
+      {},
+      actor,
+    );
   }
 
-  async countDocuments(projectId: string): Promise<number> {
-    return this.prisma8.orm.public.Document
-      .where((d: any) => d.projectId.eq(projectId))
-      .where((d: any) => d.deletedAt.isNull())
-      .aggregate((a: any) => ({ count: a.count() }))
-      .then((r: any) => r?.count ?? 0);
+  async countDocuments(
+    projectId: string,
+    actor: ActorContext | null = SYSTEM_ACTOR,
+  ): Promise<number> {
+    return runQuery<number>(
+      this.kernel,
+      'projects.countDocuments',
+      { projectId },
+      actor,
+    );
   }
 }

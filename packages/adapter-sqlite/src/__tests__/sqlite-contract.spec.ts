@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import { UploadContext, UploadType } from '@logyx/core/domain';
-import { defineRepositoryContractTests } from '@logyx/core/testing';
+import {
+  defineRepositoryContractTests,
+  defineWave2aRepositoryContractTests,
+} from '@logyx/core/testing';
 import { NodeSqliteExecutor } from '../node.js';
 import { TauriIpcSqliteExecutor } from '../tauri.js';
 import {
@@ -26,6 +29,77 @@ defineRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', async () =
   };
 });
 
+defineWave2aRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', async () => {
+  const executor = new NodeSqliteExecutor(':memory:');
+  const persistence = createSqlitePersistence(executor);
+  await persistence.runMigrations();
+
+  return {
+    repos: persistence.repositories,
+    unitOfWork: persistence.unitOfWork,
+    async seedOrganizationsAndMembers(seed) {
+      const orgAIso = seed.orgACreatedAt.toISOString();
+      const orgBIso = seed.orgBCreatedAt.toISOString();
+      await executor.transaction(async (tx) => {
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'Owner User', ?, 1, ?, ?)`,
+          [seed.userId, `${seed.userId}@local.test`, orgAIso, orgAIso],
+        );
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'Other User', ?, 1, ?, ?)`,
+          [seed.otherUserId, `${seed.otherUserId}@local.test`, orgAIso, orgAIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, 'Org A', ?, ?)`,
+          [seed.orgAId, seed.orgAId, orgAIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, 'Org B', ?, ?)`,
+          [seed.orgBId, seed.orgBId, orgBIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'owner', ?)`,
+          [
+            `mem_${seed.orgAId}_${seed.userId}`,
+            seed.orgAId,
+            seed.userId,
+            `${seed.userId}@local.test`,
+            seed.memberACreatedAt.toISOString(),
+          ],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'owner', ?)`,
+          [
+            `mem_${seed.orgBId}_${seed.userId}`,
+            seed.orgBId,
+            seed.userId,
+            `${seed.userId}@local.test`,
+            seed.memberBCreatedAt.toISOString(),
+          ],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'member', ?)`,
+          [
+            `mem_${seed.orgAId}_${seed.otherUserId}`,
+            seed.orgAId,
+            seed.otherUserId,
+            `${seed.otherUserId}@local.test`,
+            seed.otherMemberCreatedAt.toISOString(),
+          ],
+        );
+      });
+    },
+    dispose: () => executor.close(),
+  };
+});
+
 describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () => {
   it('runs migrations idempotently and enables WAL mode for file databases', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'logyx-sqlite-wal-'));
@@ -34,7 +108,7 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
     try {
       const first = await runSqliteMigrations(executor);
       const second = await runSqliteMigrations(executor);
-      expect(first).toEqual(['0001_init_pilot']);
+      expect(first).toEqual(['0001_init_pilot', '0002_wave2a_workspace_identity']);
       expect(second).toEqual([]);
 
       const journalRows = await executor.query<{ journal_mode: string }>(
@@ -308,6 +382,79 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
       expect((await persistence.repositories.users.findById('user_ext'))?.image).toBe(
         'https://img/u.png',
       );
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('rolls back Wave 2A repository writes inside UnitOfWork and covers ApiKey FK cascade', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_uow_w2a',
+      projectId: 'proj_uow_w2a',
+      userId: 'user_uow_w2a',
+    });
+
+    try {
+      await expect(
+        persistence.unitOfWork.run(async (repos) => {
+          await repos.users.create({
+            id: 'user_rolled_back',
+            email: 'rb@local.test',
+          });
+          await repos.apiKeys.create({
+            name: 'RB Key',
+            keyHash: 'hash_rb',
+            prefix: 'lyx_live_rb',
+            userId: 'user_rolled_back',
+          });
+          await repos.organizations.updateMetadata('ws_uow_w2a', '{"tier":"PRO"}');
+          await repos.projects.create({
+            name: 'RB Project',
+            authorId: 'user_uow_w2a',
+            organizationId: 'ws_uow_w2a',
+          });
+          await repos.folders.create({
+            name: 'RB Folder',
+            authorId: 'user_uow_w2a',
+            projectId: 'proj_uow_w2a',
+          });
+          throw new Error('Abort Wave 2A UoW');
+        }),
+      ).rejects.toThrow('Abort Wave 2A UoW');
+
+      expect(await persistence.repositories.users.findById('user_rolled_back')).toBeNull();
+      expect(await persistence.repositories.apiKeys.findByKeyHashWithUser('hash_rb')).toBeNull();
+      expect((await persistence.repositories.organizations.findById('ws_uow_w2a'))?.metadata).toBeNull();
+      expect(await persistence.repositories.projects.countActiveByWorkspace('ws_uow_w2a')).toBe(1);
+      expect(await persistence.repositories.folders.list({ projectId: 'proj_uow_w2a' })).toHaveLength(0);
+
+      const user = await persistence.repositories.users.create({
+        id: 'user_cascade',
+        email: 'cascade@local.test',
+      });
+      await persistence.repositories.apiKeys.create({
+        name: 'Cascade Key',
+        keyHash: 'hash_cascade',
+        prefix: 'lyx_live_cas',
+        userId: user.id,
+      });
+      await persistence.repositories.users.delete(user.id);
+      expect(await persistence.repositories.apiKeys.findByKeyHashWithUser('hash_cascade')).toBeNull();
+
+      const folder = await persistence.repositories.folders.create({
+        name: 'No Project Option',
+        authorId: 'user_uow_w2a',
+        projectId: 'proj_uow_w2a',
+      });
+      const withoutProject = await persistence.repositories.folders.findById(folder.id, {
+        includeProject: false,
+      });
+      expect(withoutProject?.project).toBeUndefined();
+      expect(await persistence.repositories.folders.deleteDeletedByAuthor('user_uow_w2a')).toBe(0);
+      expect(await persistence.repositories.projects.deleteDeletedByAuthor('user_uow_w2a')).toBe(0);
     } finally {
       await executor.close();
     }

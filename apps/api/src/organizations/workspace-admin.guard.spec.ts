@@ -1,28 +1,24 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
+import type { CoreRepositories, MemberWithUser } from '@logyx/core';
 import { WorkspaceAdminGuard } from './workspace-admin.guard.js';
-import type { Prisma8Service } from '../prisma8.service.js';
+
+const NOW = new Date('2026-06-01T00:00:00.000Z');
 
 describe('WorkspaceAdminGuard', () => {
-  const mockFirst =
-    jest.fn<() => Promise<Record<string, unknown> | null>>();
-  const mockWhere = jest.fn(() => ({ first: mockFirst }));
-  const mockPrisma = {
-    orm: {
-      public: {
-        Member: {
-          where: mockWhere,
-        },
-      },
+  const mockFindMember = jest.fn<() => Promise<MemberWithUser | null>>();
+  const mockRepos = {
+    memberships: {
+      findMember: mockFindMember,
     },
-  } as unknown as Prisma8Service;
+  } as unknown as CoreRepositories;
 
   let guard: WorkspaceAdminGuard;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    guard = new WorkspaceAdminGuard(mockPrisma);
+    guard = new WorkspaceAdminGuard(mockRepos);
   });
 
   function mockGqlContext(
@@ -40,20 +36,48 @@ describe('WorkspaceAdminGuard', () => {
   }
 
   it('allows workspace owners and admins', async () => {
-    mockFirst.mockResolvedValueOnce({ id: 'm1', role: 'admin' });
+    mockFindMember.mockResolvedValueOnce({
+      id: 'm1',
+      organizationId: 'org1',
+      userId: 'u1',
+      role: 'admin',
+      email: null,
+      createdAt: NOW,
+    });
     const ctx = mockGqlContext({ workspaceId: 'org1' }, 'u1');
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
 
-    mockFirst.mockResolvedValueOnce({ id: 'm2', role: 'owner' });
+    mockFindMember.mockResolvedValueOnce({
+      id: 'm2',
+      organizationId: 'org1',
+      userId: 'u1',
+      role: 'owner',
+      email: null,
+      createdAt: NOW,
+    });
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
   });
 
   it('rejects members and viewers', async () => {
-    mockFirst.mockResolvedValueOnce({ id: 'm1', role: 'member' });
+    mockFindMember.mockResolvedValueOnce({
+      id: 'm1',
+      organizationId: 'org1',
+      userId: 'u1',
+      role: 'member',
+      email: null,
+      createdAt: NOW,
+    });
     const ctx = mockGqlContext({ workspaceId: 'org1' }, 'u1');
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
 
-    mockFirst.mockResolvedValueOnce({ id: 'm2', role: 'viewer' });
+    mockFindMember.mockResolvedValueOnce({
+      id: 'm2',
+      organizationId: 'org1',
+      userId: 'u1',
+      role: 'viewer',
+      email: null,
+      createdAt: NOW,
+    });
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
   });
 });

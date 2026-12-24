@@ -14,3 +14,35 @@ export {
   DOCUMENT_OPS_EXPIRY_MS,
   DOCUMENT_TRASH_EXPIRY_MS,
 } from './documents/documents.commands.js';
+export { createUsersPlugin } from './users/users.plugin.js';
+export {
+  createApiKeysPlugin,
+  generateRawApiKey,
+  sha256Hex,
+} from './api-keys/api-keys.plugin.js';
+export {
+  createOrganizationsPlugin,
+  type OrganizationsPluginOptions,
+} from './organizations/organizations.plugin.js';
+export {
+  buildEntitlementPayload,
+  createWebCryptoHmacSigner,
+} from './organizations/plan-signer.js';
+export {
+  DEFAULT_PLAN_CACHE_TTL_MS,
+  TRIAL_DURATION_MS,
+  UNLIMITED_QUOTA,
+  isVerifiedFounderIdentity,
+  type FounderConfig,
+  type PlanIdentity,
+} from './organizations/workspace-plan.logic.js';
+export {
+  MAX_ACTIVE_PROJECTS_PER_WORKSPACE,
+  TRASH_RETENTION_MS,
+  createProjectsPlugin,
+} from './projects/projects.plugin.js';
+export {
+  FOLDER_TRASH_RETENTION_MS,
+  createFoldersPlugin,
+  isFolderDescendant,
+} from './folders/folders.plugin.js';

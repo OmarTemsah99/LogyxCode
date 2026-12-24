@@ -1,82 +1,86 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma8Service } from '../prisma8.service.js';
-import { randomBytes, createHash } from 'crypto';
-import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  ActorContext,
+  ApiKeyEntity,
+  ApiKeyWithUser,
+  CreatedApiKeyResult,
+  LogyxKernel,
+} from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 
-export type ApiKeyRecord = Scalars<Models.public_ApiKey>;
+export type ApiKeyRecord = ApiKeyEntity;
+
+function createUserActor(userId: string): ActorContext {
+  return {
+    userId,
+    name: null,
+    email: null,
+    emailVerified: false,
+    activeOrganizationId: null,
+    mode: 'cloud',
+    readOnly: false,
+  };
+}
 
 @Injectable()
 export class ApiKeysService {
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
-  async createApiKey(
+  public async createApiKey(
     userId: string,
     name: string,
     expiresAt?: Date,
     readOnly: boolean = false,
-  ) {
-    const keyPrefix = readOnly ? 'lyx_live_ro_' : 'lyx_live_';
-    const rawKey = keyPrefix + randomBytes(32).toString('base64url');
-    const keyHash = createHash('sha256').update(rawKey).digest('hex');
-    const prefix = rawKey.slice(0, 16); // e.g. "lyx_live_ro_XXXX" or "lyx_live_XXXXXXX"
-
-    const apiKey = await (this.prisma8.orm.public.ApiKey as any).create({
-      name,
-      keyHash,
-      prefix,
-      userId,
-      expiresAt: expiresAt ?? null,
-    });
-
-    return {
-      ...apiKey,
-      key: rawKey,
-    };
+  ): Promise<CreatedApiKeyResult> {
+    try {
+      return await this.kernel.executeCommand<CreatedApiKeyResult>(
+        'apiKeys.create',
+        {
+          name,
+          expiresAt: expiresAt ?? null,
+          readOnly,
+        },
+        createUserActor(userId),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  async listApiKeys(userId: string) {
-    return this.prisma8.orm.public.ApiKey.where({ userId })
-      .orderBy((k: any) => k.createdAt.desc())
-      .all();
+  public async listApiKeys(userId: string): Promise<ApiKeyRecord[]> {
+    try {
+      return await this.kernel.executeQuery<ApiKeyRecord[]>(
+        'apiKeys.listMine',
+        {},
+        createUserActor(userId),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  async revokeApiKey(userId: string, id: string): Promise<boolean> {
-    const apiKey = await this.prisma8.orm.public.ApiKey.where({
-      id,
-      userId,
-    }).first();
-
-    if (!apiKey) {
-      throw new Error('API Key not found');
+  public async revokeApiKey(userId: string, id: string): Promise<boolean> {
+    try {
+      return await this.kernel.executeCommand<boolean>(
+        'apiKeys.revoke',
+        { id },
+        createUserActor(userId),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
-
-    await this.prisma8.orm.public.ApiKey.where({ id }).deleteFirst();
-
-    return true;
   }
 
-  async verifyApiKey(rawKey: string) {
-    const keyHash = createHash('sha256').update(rawKey).digest('hex');
-
-    const apiKey = await (this.prisma8.orm.public.ApiKey as any)
-      .where({ keyHash })
-      .include('user', (u: any) =>
-        u.select('id', 'email', 'name', 'image', 'emailVerified'),
-      )
-      .first();
-
-    if (!apiKey) {
-      return null;
+  public async verifyApiKey(rawKey: string): Promise<ApiKeyWithUser | null> {
+    try {
+      return await this.kernel.executeQuery<ApiKeyWithUser | null>(
+        'apiKeys.verify',
+        { rawKey },
+        null,
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
-
-    if (
-      apiKey.expiresAt &&
-      new Date(apiKey.expiresAt as string | Date) < new Date()
-    ) {
-      return null;
-    }
-
-    return apiKey;
   }
 }

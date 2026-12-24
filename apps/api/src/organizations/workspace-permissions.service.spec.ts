@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { ForbiddenException } from '@nestjs/common';
+import type { CoreRepositories, MemberWithUser } from '@logyx/core';
 import { WorkspacePermissionsService } from './workspace-permissions.service.js';
 import {
   canAuthorOrAdminAct,
@@ -7,7 +8,8 @@ import {
   isWorkspaceRole,
   normalizeWorkspaceRole,
 } from './workspace-roles.js';
-import type { Prisma8Service } from '../prisma8.service.js';
+
+const NOW = new Date('2026-06-01T00:00:00.000Z');
 
 describe('workspace-roles & WorkspacePermissionsService', () => {
   describe('role hierarchy helpers', () => {
@@ -43,32 +45,28 @@ describe('workspace-roles & WorkspacePermissionsService', () => {
   });
 
   describe('WorkspacePermissionsService', () => {
-    const mockFirst =
-      jest.fn<() => Promise<Record<string, unknown> | null>>();
-    const mockWhere = jest.fn(() => ({ first: mockFirst }));
-    const mockPrisma = {
-      orm: {
-        public: {
-          Member: {
-            where: mockWhere,
-          },
-        },
+    const mockFindMember = jest.fn<() => Promise<MemberWithUser | null>>();
+    const mockRepos = {
+      memberships: {
+        findMember: mockFindMember,
       },
-    } as unknown as Prisma8Service;
+    } as unknown as CoreRepositories;
 
     let service: WorkspacePermissionsService;
 
     beforeEach(() => {
       jest.clearAllMocks();
-      service = new WorkspacePermissionsService(mockPrisma);
+      service = new WorkspacePermissionsService(mockRepos);
     });
 
     it('assertMinimumRole allows member when member role is required', async () => {
-      mockFirst.mockResolvedValue({
+      mockFindMember.mockResolvedValue({
         id: 'm1',
         organizationId: 'org1',
         userId: 'u1',
         role: 'member',
+        email: null,
+        createdAt: NOW,
       });
 
       const member = await service.assertMinimumRole('org1', 'u1', 'member');
@@ -76,11 +74,13 @@ describe('workspace-roles & WorkspacePermissionsService', () => {
     });
 
     it('assertMinimumRole rejects viewer when member role is required', async () => {
-      mockFirst.mockResolvedValue({
+      mockFindMember.mockResolvedValue({
         id: 'm1',
         organizationId: 'org1',
         userId: 'u1',
         role: 'viewer',
+        email: null,
+        createdAt: NOW,
       });
 
       await expect(
@@ -89,11 +89,13 @@ describe('workspace-roles & WorkspacePermissionsService', () => {
     });
 
     it('assertAuthorOrAdmin allows author with member role and rejects non-author member', async () => {
-      mockFirst.mockResolvedValue({
+      mockFindMember.mockResolvedValue({
         id: 'm1',
         organizationId: 'org1',
         userId: 'u1',
         role: 'member',
+        email: null,
+        createdAt: NOW,
       });
 
       await expect(
@@ -108,11 +110,13 @@ describe('workspace-roles & WorkspacePermissionsService', () => {
     });
 
     it('assertServiceRole throws ForbiddenException for insufficient role', async () => {
-      mockFirst.mockResolvedValue({
+      mockFindMember.mockResolvedValue({
         id: 'm1',
         organizationId: 'org1',
         userId: 'u1',
         role: 'viewer',
+        email: null,
+        createdAt: NOW,
       });
 
       await expect(

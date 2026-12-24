@@ -8,6 +8,7 @@ import {
   UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 import type { Fokera } from './entities/fokera.entity.js';
 
@@ -53,6 +54,8 @@ describe('FokeraResolver', () => {
       ],
     })
       .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

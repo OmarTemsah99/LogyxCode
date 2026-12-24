@@ -21,7 +21,10 @@ import {
   type QueryDefinition,
   type UploadEntity,
 } from '@logyx/core';
-import { defineRepositoryContractTests } from '@logyx/core/testing';
+import {
+  defineRepositoryContractTests,
+  defineWave2aRepositoryContractTests,
+} from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
 import { PlainMarkdownFormatAdapter } from '@logyx/adapters-infra/doc-format/plain-markdown';
@@ -35,6 +38,7 @@ import {
   MysqlPluginStorageAdapter,
   runMysqlMigrations,
 } from '../index.js';
+import { toNullableJsonString } from '../repositories/row-mappers.js';
 
 // eslint-disable-next-line turbo/no-undeclared-env-vars
 const MYSQL_TEST_URL = process.env.MYSQL_TEST_URL;
@@ -48,6 +52,7 @@ const DATA_TABLES: readonly string[] = [
   'Folder',
   'Project',
   'Member',
+  'ApiKey',
   'Organization',
   'User',
   'sync_outbox',
@@ -252,6 +257,74 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
       repos: persistence.repositories,
       unitOfWork: persistence.unitOfWork,
       seedWorkspace: (seed) => persistence.seedWorkspace(seed),
+      dispose: async () => {
+        await truncateAllDataTables(pool);
+      },
+    };
+  });
+
+  defineWave2aRepositoryContractTests('MySQL 9 (Mysql2Executor)', async () => {
+    await truncateAllDataTables(pool);
+    const persistence = createMysqlPersistence(executor);
+    return {
+      repos: persistence.repositories,
+      unitOfWork: persistence.unitOfWork,
+      seedOrganizationsAndMembers: async (seed) => {
+        await executor.transaction(async (tx) => {
+          const userNow = seed.orgACreatedAt.toISOString();
+          await tx.execute(
+            `INSERT INTO \`User\` (\`id\`, \`name\`, \`email\`, \`emailVerified\`, \`createdAt\`, \`updatedAt\`)
+             VALUES (?, ?, ?, 1, ?, ?), (?, ?, ?, 1, ?, ?)`,
+            [
+              seed.userId,
+              'User One',
+              `${seed.userId}@w2a.test`,
+              userNow,
+              userNow,
+              seed.otherUserId,
+              'User Two',
+              `${seed.otherUserId}@w2a.test`,
+              userNow,
+              userNow,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Organization\` (\`id\`, \`name\`, \`slug\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?), (?, ?, ?, ?)`,
+            [
+              seed.orgAId,
+              'Org A',
+              seed.orgAId,
+              seed.orgACreatedAt.toISOString(),
+              seed.orgBId,
+              'Org B',
+              seed.orgBId,
+              seed.orgBCreatedAt.toISOString(),
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Member\` (\`id\`, \`organizationId\`, \`userId\`, \`email\`, \`role\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?, 'owner', ?), (?, ?, ?, ?, 'owner', ?), (?, ?, ?, ?, 'member', ?)`,
+            [
+              createId(),
+              seed.orgAId,
+              seed.userId,
+              `${seed.userId}@w2a.test`,
+              seed.memberACreatedAt.toISOString(),
+              createId(),
+              seed.orgBId,
+              seed.userId,
+              `${seed.userId}@w2a.test`,
+              seed.memberBCreatedAt.toISOString(),
+              createId(),
+              seed.orgAId,
+              seed.otherUserId,
+              `${seed.otherUserId}@w2a.test`,
+              seed.otherMemberCreatedAt.toISOString(),
+            ],
+          );
+        });
+      },
       dispose: async () => {
         await truncateAllDataTables(pool);
       },
@@ -580,6 +653,97 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
       expect(await persistence.repositories.folders.findById('folder_ext')).toBeNull();
       await persistence.repositories.projects.hardDelete('proj_ext');
       expect(await persistence.repositories.projects.findById('proj_ext')).toBeNull();
+    });
+
+    it('applies 0002 migration column types, rolls back Wave 2A writes atomically, and cascades ApiKey deletes', async () => {
+      const colRows = await executor.query<{ TABLE_NAME: string; COLUMN_NAME: string; DATA_TYPE: string }>(
+        `SELECT \`TABLE_NAME\`, \`COLUMN_NAME\`, \`DATA_TYPE\`
+         FROM \`information_schema\`.\`COLUMNS\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND ((\`TABLE_NAME\` = 'Organization' AND \`COLUMN_NAME\` = 'metadata')
+             OR (\`TABLE_NAME\` = 'User' AND \`COLUMN_NAME\` = 'settings'))
+         ORDER BY \`TABLE_NAME\``,
+      );
+      expect(colRows).toEqual([
+        { TABLE_NAME: 'Organization', COLUMN_NAME: 'metadata', DATA_TYPE: 'longtext' },
+        { TABLE_NAME: 'User', COLUMN_NAME: 'settings', DATA_TYPE: 'longtext' },
+      ]);
+
+      const persistence = createMysqlPersistence(executor);
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_w2a_tx',
+        projectId: 'proj_w2a_tx',
+        userId: 'user_w2a_tx',
+      });
+
+      const createdKey = await persistence.repositories.apiKeys.create({
+        name: 'Cascade Key',
+        keyHash: 'cascade_hash_1',
+        prefix: 'lyx_live_casc',
+        userId: 'user_w2a_tx',
+      });
+
+      await expect(
+        persistence.unitOfWork.run(async (txRepos) => {
+          await txRepos.organizations.updateMetadata('ws_w2a_tx', '{"tier":"PRO"}');
+          await txRepos.projects.create({
+            name: 'Rolled Back Project',
+            authorId: 'user_w2a_tx',
+            organizationId: 'ws_w2a_tx',
+          });
+          await txRepos.folders.create({
+            name: 'Rolled Back Folder',
+            authorId: 'user_w2a_tx',
+            projectId: 'proj_w2a_tx',
+          });
+          throw new Error('Rollback Wave 2A');
+        }),
+      ).rejects.toThrow('Rollback Wave 2A');
+
+      expect((await persistence.repositories.organizations.findById('ws_w2a_tx'))?.metadata).toBeNull();
+      expect(await persistence.repositories.projects.list({ organizationId: 'ws_w2a_tx' })).toHaveLength(1);
+      expect(await persistence.repositories.folders.list({ projectId: 'proj_w2a_tx' })).toHaveLength(0);
+
+      const proj = await persistence.repositories.projects.create({
+        name: 'To Delete',
+        authorId: 'user_w2a_tx',
+        organizationId: 'ws_w2a_tx',
+      });
+      const folder = await persistence.repositories.folders.create({
+        name: 'Folder No Project',
+        authorId: 'user_w2a_tx',
+        projectId: proj.id,
+      });
+      const folderWithoutProj = await persistence.repositories.folders.findById(folder.id, {
+        includeProject: false,
+      });
+      expect(folderWithoutProj?.project).toBeUndefined();
+
+      await persistence.repositories.folders.softDelete(folder.id, new Date('2026-01-01T00:00:00.000Z'));
+      expect(await persistence.repositories.folders.deleteDeletedByAuthor('user_w2a_tx')).toBe(1);
+      await persistence.repositories.projects.softDelete(proj.id, new Date('2026-01-01T00:00:00.000Z'));
+      expect(await persistence.repositories.projects.deleteDeletedByAuthor('user_w2a_tx')).toBe(1);
+
+      await expect(
+        persistence.repositories.users.update('missing_u', { name: 'Nope' }),
+      ).rejects.toThrow('User missing_u not found');
+      await expect(
+        persistence.repositories.organizations.updateMetadata('missing_o', null),
+      ).rejects.toThrow('Organization missing_o not found');
+      await expect(
+        persistence.repositories.projects.update('missing_p', { name: 'Nope' }),
+      ).rejects.toThrow('Project missing_p not found');
+      await expect(
+        persistence.repositories.folders.update('missing_f', { name: 'Nope' }),
+      ).rejects.toThrow('Folder missing_f not found');
+
+      await persistence.repositories.users.delete('user_w2a_tx');
+      expect(await persistence.repositories.apiKeys.findByIdAndUser(createdKey.id, 'user_w2a_tx')).toBeNull();
+
+      expect(toNullableJsonString(null)).toBeNull();
+      expect(toNullableJsonString(undefined)).toBeNull();
+      expect(toNullableJsonString('{"raw":true}')).toBe('{"raw":true}');
+      expect(toNullableJsonString({ parsed: true })).toBe('{"parsed":true}');
     });
   });
 

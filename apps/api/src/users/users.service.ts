@@ -1,69 +1,127 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma8Service } from '../prisma8.service.js';
-import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  ActorContext,
+  CreateUserRecordInput,
+  LogyxKernel,
+  UpdateUserRecordInput,
+  UserEntity,
+} from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 
-export type UserRecord = Scalars<Models.public_User>;
+export type UserRecord = UserEntity;
+
+export interface FindUsersParams {
+  skip?: number;
+  take?: number;
+  where?: { id?: string; email?: string; name?: string };
+  orderBy?: { createdAt?: 'asc' | 'desc' };
+}
+
+export interface UpdateUserParams {
+  where: { id: string };
+  data: UpdateUserRecordInput & { id?: string };
+}
+
+function createSystemActor(userId: string = 'system'): ActorContext {
+  return {
+    userId,
+    name: null,
+    email: null,
+    emailVerified: false,
+    activeOrganizationId: null,
+    mode: 'cloud',
+    readOnly: false,
+  };
+}
 
 /**
- * UsersService provides basic CRUD operations for User entities.
- * User creation is typically handled by the Auth module.
+ * UsersService delegates user persistence operations to the core.users plugin.
+ * User creation is typically handled by Better Auth.
  */
 @Injectable()
 export class UsersService {
-  constructor(private prisma8: Prisma8Service) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
-  async user(where: { id?: string; email?: string }): Promise<UserRecord | null> {
-    if (where.id) {
-      return this.prisma8.orm.public.User.first({ id: where.id });
+  public async user(where: {
+    id?: string;
+    email?: string;
+  }): Promise<UserRecord | null> {
+    try {
+      return await this.kernel.executeQuery<UserRecord | null>(
+        'users.get',
+        { id: where.id, email: where.email },
+        createSystemActor(),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
-    if (where.email) {
-      return this.prisma8.orm.public.User.where((u) => u.email.eq(where.email!)).first();
-    }
-    return null;
   }
 
-  async users(params: {
-    skip?: number;
-    take?: number;
-    where?: { id?: string; email?: string; name?: string };
-    orderBy?: { createdAt?: 'asc' | 'desc' };
-  }): Promise<UserRecord[]> {
-    const { skip, take, where, orderBy } = params;
-    let query: any = this.prisma8.orm.public.User;
-    if (where?.id) {
-      query = query.where((u: any) => u.id.eq(where.id!));
+  public async users(params: FindUsersParams): Promise<UserRecord[]> {
+    try {
+      return await this.kernel.executeQuery<UserRecord[]>(
+        'users.list',
+        {
+          skip: params.skip,
+          take: params.take,
+          id: params.where?.id,
+          email: params.where?.email,
+          name: params.where?.name,
+          orderByCreatedAt: params.orderBy?.createdAt,
+        },
+        createSystemActor(),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
-    if (where?.email) {
-      query = query.where((u: any) => u.email.eq(where.email!));
-    }
-    if (orderBy?.createdAt === 'asc') {
-      query = query.orderBy((u: any) => u.createdAt.asc());
-    } else if (orderBy?.createdAt === 'desc') {
-      query = query.orderBy((u: any) => u.createdAt.desc());
-    }
-    if (skip !== undefined) {
-      query = query.offset(skip);
-    }
-    if (take !== undefined) {
-      query = query.limit(take);
-    }
-    return query.all();
   }
 
-  async createUser(data: any): Promise<UserRecord> {
-    return (this.prisma8.orm.public.User as any).create(data);
+  public async createUser(data: CreateUserRecordInput): Promise<UserRecord> {
+    try {
+      return await this.kernel.executeCommand<UserRecord>(
+        'users.create',
+        data,
+        createSystemActor(),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  async updateUser(params: {
-    where: { id: string };
-    data: any;
-  }): Promise<UserRecord> {
-    const { where, data } = params;
-    return (this.prisma8.orm.public.User.where({ id: where.id }) as any).updateFirst(data);
+  public async updateUser(
+    params: UpdateUserParams,
+    actor?: ActorContext | null,
+  ): Promise<UserRecord> {
+    const command = actor === undefined ? 'users.update' : 'users.updateSelf';
+    const resolvedActor =
+      actor === undefined ? createSystemActor(params.where.id) : actor;
+    try {
+      return await this.kernel.executeCommand<UserRecord>(
+        command,
+        { ...params.data, id: params.where.id },
+        resolvedActor,
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  async deleteUser(where: { id: string }): Promise<UserRecord> {
-    return this.prisma8.orm.public.User.where({ id: where.id }).deleteFirst();
+  public async deleteUser(
+    where: { id: string },
+    actor?: ActorContext | null,
+  ): Promise<UserRecord> {
+    const command = actor === undefined ? 'users.delete' : 'users.deleteSelf';
+    const resolvedActor =
+      actor === undefined ? createSystemActor(where.id) : actor;
+    try {
+      return await this.kernel.executeCommand<UserRecord>(
+        command,
+        { id: where.id },
+        resolvedActor,
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 }

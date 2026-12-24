@@ -1,22 +1,69 @@
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { GraphQLError } from 'graphql';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createId } from '@paralleldrive/cuid2';
+import {
+  LogyxKernel,
+  createUsersPlugin,
+  type ActorContext,
+  type UserEntity,
+} from '@logyx/core';
+import {
+  createInMemoryAdapters,
+  type InMemoryDbState,
+} from '@logyx/core/testing';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
 import { UsersService } from './users.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { beforeEach, describe, expect, it } from '@jest/globals';
 
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+const NOW = new Date('2026-01-01T00:00:00.000Z');
+
+function makeActor(userId: string): ActorContext {
+  return {
+    userId,
+    name: null,
+    email: null,
+    emailVerified: false,
+    activeOrganizationId: null,
+    mode: 'cloud',
+    readOnly: false,
+  };
+}
+
+function seedUser(
+  state: InMemoryDbState,
+  overrides: Partial<UserEntity> & { id: string; email: string },
+): UserEntity {
+  const user: UserEntity = {
+    name: null,
+    emailVerified: false,
+    image: null,
+    settings: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  };
+  state.users.set(user.id, user);
+  return user;
+}
 
 describe('UsersService', () => {
   let service: UsersService;
-  let mockPrisma8: any;
+  let state: InMemoryDbState;
 
   beforeEach(async () => {
-    mockPrisma8 = createPrisma8Mock();
+    let idSeq = 0;
+    jest.mocked(createId).mockImplementation(() => `cuid-${++idSeq}`);
+
+    const setup = createInMemoryAdapters(NOW);
+    state = setup.state;
+
+    const kernel = new LogyxKernel(setup.adapters);
+    kernel.registerPlugin(createUsersPlugin());
+    await kernel.boot();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        UsersService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
-      ],
+      providers: [UsersService, { provide: LOGYX_KERNEL, useValue: kernel }],
     }).compile();
 
     service = module.get<UsersService>(UsersService);
@@ -28,77 +75,148 @@ describe('UsersService', () => {
 
   describe('user', () => {
     it('should return a user by unique identifier', async () => {
-      const user = { id: '1', name: 'John Doe' };
-      mockPrisma8.orm.public.User.first.mockResolvedValue(user);
+      const user = seedUser(state, {
+        id: '1',
+        email: 'john@example.com',
+        name: 'John Doe',
+      });
 
       const result = await service.user({ id: '1' });
       expect(result).toEqual(user);
-      expect(mockPrisma8.orm.public.User.first).toHaveBeenCalledWith({
+    });
+
+    it('should return a user by email', async () => {
+      const user = seedUser(state, {
         id: '1',
+        email: 'john@example.com',
+        name: 'John Doe',
       });
+
+      const result = await service.user({ email: 'john@example.com' });
+      expect(result).toEqual(user);
     });
 
     it('should return null if user not found', async () => {
-      mockPrisma8.orm.public.User.first.mockResolvedValue(null);
-
-      const result = await service.user({ id: '1' });
+      const result = await service.user({ id: 'missing' });
       expect(result).toBeNull();
     });
   });
 
   describe('users', () => {
-    it('should return an array of users', async () => {
-      const users = [
-        { id: '1', name: 'John Doe' },
-        { id: '2', name: 'Jane Doe' },
-      ];
-      mockPrisma8.orm.public.User.all.mockResolvedValue(users);
+    it('should return an array of users with pagination and ordering', async () => {
+      seedUser(state, {
+        id: '1',
+        email: 'john@example.com',
+        name: 'John Doe',
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      seedUser(state, {
+        id: '2',
+        email: 'jane@example.com',
+        name: 'Jane Doe',
+        createdAt: new Date('2026-01-02T00:00:00.000Z'),
+      });
 
-      const result = await service.users({ skip: 0, take: 10 });
-      expect(result).toEqual(users);
-      expect(mockPrisma8.orm.public.User.offset).toHaveBeenCalledWith(0);
-      expect(mockPrisma8.orm.public.User.limit).toHaveBeenCalledWith(10);
-      expect(mockPrisma8.orm.public.User.all).toHaveBeenCalled();
+      const result = await service.users({
+        skip: 0,
+        take: 10,
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(result.map((u) => u.id)).toEqual(['2', '1']);
     });
   });
 
   describe('createUser', () => {
     it('should create a user', async () => {
-      const userData = { id: '2', email: 'new@example.com', name: 'New User' };
-      const createdUser = { ...userData };
-      mockPrisma8.orm.public.User.create.mockResolvedValue(createdUser);
+      const created = await service.createUser({
+        id: '2',
+        email: 'new@example.com',
+        name: 'New User',
+      });
 
-      const result = await service.createUser(userData);
-      expect(result).toEqual(createdUser);
-      expect(mockPrisma8.orm.public.User.create).toHaveBeenCalledWith(userData);
+      expect(created).toMatchObject({
+        id: '2',
+        email: 'new@example.com',
+        name: 'New User',
+      });
+      expect(state.users.get('2')).toBeDefined();
     });
   });
 
   describe('updateUser', () => {
-    it('should update a user', async () => {
-      const user = { id: '1', name: 'Jane Doe' };
-      const updateData = { name: 'Jane Doe' };
-      mockPrisma8.orm.public.User.updateFirst.mockResolvedValue(user);
+    it('should update a user without actor (internal update)', async () => {
+      seedUser(state, {
+        id: '1',
+        email: 'john@example.com',
+        name: 'John Doe',
+      });
 
       const result = await service.updateUser({
         where: { id: '1' },
-        data: updateData,
+        data: { name: 'Jane Doe' },
       });
-      expect(result).toEqual(user);
-      expect(mockPrisma8.orm.public.User.where).toHaveBeenCalledWith({ id: '1' });
-      expect(mockPrisma8.orm.public.User.updateFirst).toHaveBeenCalledWith(updateData);
+      expect(result.name).toBe('Jane Doe');
+    });
+
+    it('should allow updating own profile when actor matches', async () => {
+      seedUser(state, {
+        id: '1',
+        email: 'john@example.com',
+        name: 'John Doe',
+      });
+
+      const result = await service.updateUser(
+        { where: { id: '1' }, data: { name: 'Self Updated' } },
+        makeActor('1'),
+      );
+      expect(result.name).toBe('Self Updated');
+    });
+
+    it('should reject updating another user profile when actor mismatches', async () => {
+      seedUser(state, {
+        id: '2',
+        email: 'other@example.com',
+        name: 'Other User',
+      });
+
+      await expect(
+        service.updateUser(
+          { where: { id: '2' }, data: { name: 'Hijacked' } },
+          makeActor('1'),
+        ),
+      ).rejects.toThrow(GraphQLError);
     });
   });
 
   describe('deleteUser', () => {
-    it('should delete a user', async () => {
-      const user = { id: '1', name: 'John Doe' };
-      mockPrisma8.orm.public.User.deleteFirst.mockResolvedValue(user);
+    it('should delete a user and return it', async () => {
+      const user = seedUser(state, {
+        id: '1',
+        email: 'john@example.com',
+        name: 'John Doe',
+      });
 
-      const result = await service.deleteUser({ id: '1' });
+      const result = await service.deleteUser({ id: '1' }, makeActor('1'));
       expect(result).toEqual(user);
-      expect(mockPrisma8.orm.public.User.where).toHaveBeenCalledWith({ id: '1' });
-      expect(mockPrisma8.orm.public.User.deleteFirst).toHaveBeenCalled();
+      expect(state.users.has('1')).toBe(false);
+    });
+
+    it('should throw NotFoundException if user does not exist', async () => {
+      await expect(service.deleteUser({ id: 'missing' })).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should reject deleting another user profile when actor mismatches', async () => {
+      seedUser(state, {
+        id: '2',
+        email: 'other@example.com',
+        name: 'Other User',
+      });
+
+      await expect(
+        service.deleteUser({ id: '2' }, makeActor('1')),
+      ).rejects.toThrow(GraphQLError);
     });
   });
 });

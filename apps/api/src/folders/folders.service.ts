@@ -1,131 +1,251 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma8Service } from '../prisma8.service.js';
-import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/components/runtime';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import type { ActorContext, FolderEntity, LogyxKernel } from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 
-export type FolderRecord = Scalars<Models.public_Folder>;
+export type FolderRecord = FolderEntity;
 
+const SYSTEM_ACTOR: ActorContext = {
+  userId: 'system',
+  name: 'System',
+  email: null,
+  emailVerified: true,
+  activeOrganizationId: null,
+  mode: 'cloud',
+  readOnly: false,
+};
+
+export interface ListFoldersParams {
+  skip?: number;
+  take?: number;
+  cursor?: { id?: string };
+  where?: { projectId?: string; [key: string]: unknown };
+  orderBy?: unknown;
+  includeDeleted?: boolean;
+}
+
+export interface CreateFolderData {
+  name: string;
+  projectId: string;
+  authorId?: string;
+  parentId?: string | null;
+}
+
+export interface UpdateFolderData {
+  name?: string;
+  parentId?: string | null;
+}
+
+function createUserActor(userId: string): ActorContext {
+  return {
+    userId,
+    name: null,
+    email: null,
+    emailVerified: false,
+    activeOrganizationId: null,
+    mode: 'cloud',
+    readOnly: false,
+  };
+}
+
+async function runCommand<T>(
+  kernel: LogyxKernel,
+  name: string,
+  input: unknown,
+  actor: ActorContext | null,
+): Promise<T> {
+  try {
+    return await kernel.executeCommand<T>(name, input, actor);
+  } catch (error) {
+    return mapDomainErrorToNest(error);
+  }
+}
+
+async function runQuery<T>(
+  kernel: LogyxKernel,
+  name: string,
+  input: unknown,
+  actor: ActorContext | null,
+): Promise<T> {
+  try {
+    return await kernel.executeQuery<T>(name, input, actor);
+  } catch (error) {
+    return mapDomainErrorToNest(error);
+  }
+}
+
+/**
+ * FoldersService is a thin NestJS facade over `@logyx/core`'s `core.folders`
+ * plugin commands and queries.
+ */
 @Injectable()
 export class FoldersService {
-  constructor(private prisma8: Prisma8Service) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
   async folder(
-    folderWhereUniqueInput: { id?: string; [key: string]: any },
+    folderWhereUniqueInput: { id?: string; [key: string]: unknown },
     includeDeleted: boolean = false,
-  ): Promise<FolderRecord | null> {
-    let query: any = this.prisma8.orm.public.Folder;
-    if (folderWhereUniqueInput.id) {
-      query = query.where((f: any) => f.id.eq(folderWhereUniqueInput.id!));
+    actor: ActorContext | null = null,
+  ): Promise<FolderEntity | null> {
+    if (!folderWhereUniqueInput.id) {
+      throw new BadRequestException('Folder id is required');
     }
-    if (!includeDeleted) {
-      query = query.where((f: any) => f.deletedAt.isNull());
-    }
-    return query.first();
+    return runQuery<FolderEntity>(
+      this.kernel,
+      'folders.getById',
+      { id: folderWhereUniqueInput.id, includeDeleted },
+      actor,
+    );
   }
 
-  async folders(params: {
-    skip?: number;
-    take?: number;
-    cursor?: { id?: string };
-    where?: { projectId?: string; [key: string]: any };
-    orderBy?: any;
-    includeDeleted?: boolean;
-  }): Promise<FolderRecord[]> {
+  async folders(
+    params: ListFoldersParams,
+    actor?: ActorContext | null,
+  ): Promise<FolderEntity[]> {
     const { skip, take, where, includeDeleted = false } = params;
-    let query: any = this.prisma8.orm.public.Folder;
-    if (where?.projectId) {
-      query = query.where((f: any) => f.projectId.eq(where.projectId));
+    const projectId = where?.projectId;
+
+    if (projectId && actor !== undefined) {
+      return runQuery<FolderEntity[]>(
+        this.kernel,
+        'folders.listByProject',
+        { projectId, skip, take, includeDeleted },
+        actor,
+      );
     }
-    if (!includeDeleted) {
-      query = query.where((f: any) => f.deletedAt.isNull());
+
+    const resolvedActor = actor === undefined ? SYSTEM_ACTOR : actor;
+    return runQuery<FolderEntity[]>(
+      this.kernel,
+      'folders.list',
+      { projectId, skip, take, includeDeleted },
+      resolvedActor,
+    );
+  }
+
+  async createFolder(
+    data: CreateFolderData,
+    actor?: ActorContext | null,
+  ): Promise<FolderEntity> {
+    const resolvedActor =
+      actor === undefined && data.authorId
+        ? createUserActor(data.authorId)
+        : (actor ?? null);
+
+    return runCommand<FolderEntity>(
+      this.kernel,
+      'folders.create',
+      {
+        name: data.name,
+        projectId: data.projectId,
+        parentId: data.parentId,
+      },
+      resolvedActor,
+    );
+  }
+
+  async updateFolder(
+    params: { where: { id: string }; data: UpdateFolderData },
+    actor: ActorContext | null = null,
+  ): Promise<FolderEntity> {
+    const patch: { id: string; name?: string; parentId?: string | null } = {
+      id: params.where.id,
+    };
+    if (params.data.name !== undefined) {
+      patch.name = params.data.name;
     }
-    query = query.orderBy((f: any) => f.createdAt.desc());
-    if (skip !== undefined) {
-      query = query.offset(skip);
+    if (params.data.parentId !== undefined) {
+      patch.parentId = params.data.parentId;
     }
-    if (take !== undefined) {
-      query = query.limit(take);
-    }
-    return query.all();
+    return runCommand<FolderEntity>(
+      this.kernel,
+      'folders.update',
+      patch,
+      actor,
+    );
   }
 
-  async createFolder(data: any): Promise<FolderRecord> {
-    return (this.prisma8.orm.public.Folder as any).create(data);
+  async renameFolder(
+    params: { id: string; name: string },
+    actor: ActorContext | null = null,
+  ): Promise<FolderEntity> {
+    return runCommand<FolderEntity>(
+      this.kernel,
+      'folders.rename',
+      { id: params.id, name: params.name },
+      actor,
+    );
   }
 
-  async updateFolder(params: {
-    where: { id: string };
-    data: any;
-  }): Promise<FolderRecord> {
-    const { data, where } = params;
-    return (
-      this.prisma8.orm.public.Folder.where({ id: where.id }) as any
-    ).updateFirst(data);
+  async moveFolder(
+    params: { id: string; parentId: string | null },
+    actor: ActorContext | null = null,
+  ): Promise<FolderEntity> {
+    return runCommand<FolderEntity>(
+      this.kernel,
+      'folders.move',
+      { id: params.id, parentId: params.parentId },
+      actor,
+    );
   }
 
-  async deleteFolder(where: { id: string }): Promise<FolderRecord> {
-    return (
-      this.prisma8.orm.public.Folder.where({ id: where.id }) as any
-    ).updateFirst({
-      deletedAt: new Date(),
-    });
+  async deleteFolder(
+    where: { id: string },
+    actor: ActorContext | null = null,
+  ): Promise<FolderEntity> {
+    return runCommand<FolderEntity>(
+      this.kernel,
+      'folders.delete',
+      { id: where.id },
+      actor,
+    );
   }
 
-  // TODO: make it for admins only (before release)
-  async restoreFolder(where: { id: string }): Promise<FolderRecord> {
-    return (
-      this.prisma8.orm.public.Folder.where({ id: where.id }) as any
-    ).updateFirst({
-      deletedAt: null,
-    });
+  async restoreFolder(
+    where: { id: string },
+    actor: ActorContext | null = null,
+  ): Promise<FolderEntity> {
+    return runCommand<FolderEntity>(
+      this.kernel,
+      'folders.restore',
+      { id: where.id },
+      actor,
+    );
   }
 
-  // Fetch soft-deleted folders scoped to a workspace
-  async deletedFolders(organizationId: string): Promise<FolderRecord[]> {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    return (
-      this.prisma8.orm.public.Folder.where((f: any) =>
-        f.project.some((p: any) => p.organizationId.eq(organizationId)),
-      )
-        .where((f: any) => f.deletedAt.isNotNull())
-        .where((f: any) => f.deletedAt.gte(cutoff))
-        .orderBy((f: any) => f.deletedAt.desc()) as any
-    )
-      .include('author')
-      .all();
+  async deletedFolders(
+    organizationId: string,
+    actor: ActorContext | null = null,
+  ): Promise<FolderEntity[]> {
+    return runQuery<FolderEntity[]>(
+      this.kernel,
+      'folders.listDeleted',
+      { workspaceId: organizationId },
+      actor,
+    );
   }
 
-  // Purge documents older than 7 days (call from a cron job)
-  async purgeExpiredFolders(): Promise<number> {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-    const result: any = await this.prisma8.orm.public.Folder.where((f: any) =>
-      f.deletedAt.lte(cutoff),
-    ).deleteAll();
-
-    if (typeof result === 'number') return result;
-    if (result && typeof result.count === 'number') return result.count;
-    if (Array.isArray(result)) return result.length;
-    return 0;
+  async purgeExpiredFolders(
+    actor: ActorContext | null = SYSTEM_ACTOR,
+  ): Promise<number> {
+    return runCommand<number>(
+      this.kernel,
+      'folders.purgeExpired',
+      {},
+      actor,
+    );
   }
 
   async isFolderDescendant(
     ancestorId: string,
     potentialDescendantId: string,
+    actor: ActorContext | null = SYSTEM_ACTOR,
   ): Promise<boolean> {
-    let currentId: string | null = potentialDescendantId;
-
-    while (currentId) {
-      const folder: any = await this.prisma8.orm.public.Folder.where({
-        id: currentId,
-      })
-        .select('parentId')
-        .first();
-      if (!folder) break;
-      if (folder.parentId === ancestorId) return true;
-      currentId = folder.parentId;
-    }
-
-    return false;
+    return runQuery<boolean>(
+      this.kernel,
+      'folders.isDescendant',
+      { ancestorId, potentialDescendantId },
+      actor,
+    );
   }
 }

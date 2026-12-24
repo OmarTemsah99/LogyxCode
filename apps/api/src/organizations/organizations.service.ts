@@ -1,163 +1,147 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma8Service } from '../prisma8.service.js';
-import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/components/runtime';
-import { User } from '../users/entities/user.entity.js';
-import { WorkspacePlanService } from './workspace-plan.service.js';
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  ActorContext,
+  LogyxKernel,
+  MemberWithUser,
+  OrganizationEntity,
+  PlanIdentity,
+  WorkspacePlanStatus,
+} from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 import type { WorkspacePlanStatusEntity } from './entities/workspace-plan.entity.js';
 
-export type OrganizationRecord = Scalars<Models.public_Organization>;
-export type MemberRecord = Scalars<Models.public_Member>;
+export type OrganizationRecord = OrganizationEntity;
+export type MemberRecord = MemberWithUser;
 
-// F-BE-6: In-Memory TTL Caching for workspacePlanStatus (60s TTL)
-const planStatusCache = new Map<
-  string,
-  { data: WorkspacePlanStatusEntity; expiresAt: number }
->();
-
-const originalGetWorkspacePlanStatus =
-  WorkspacePlanService.prototype.getWorkspacePlanStatus;
-
-if (originalGetWorkspacePlanStatus) {
-  WorkspacePlanService.prototype.getWorkspacePlanStatus = async function (
-    workspaceId: string,
-    sessionUser?: {
-      id?: string | null;
-      email?: string | null;
-      emailVerified?: boolean | null;
-    },
-  ): Promise<WorkspacePlanStatusEntity> {
-    const cacheKey = `${workspaceId}:${sessionUser?.id ?? 'anon'}`;
-    const cached = planStatusCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.data;
-    }
-
-    const result = await originalGetWorkspacePlanStatus.call(
-      this,
-      workspaceId,
-      sessionUser,
-    );
-
-    planStatusCache.set(cacheKey, {
-      data: result,
-      expiresAt: Date.now() + 60_000, // 60s TTL
-    });
-
-    return result;
+function createOrgActor(
+  userId: string = 'system',
+  actor?: ActorContext | null,
+  identity?: PlanIdentity,
+): ActorContext {
+  if (actor) {
+    return actor;
+  }
+  return {
+    userId,
+    name: null,
+    email: identity?.email ?? null,
+    emailVerified: Boolean(identity?.emailVerified),
+    activeOrganizationId: null,
+    mode: 'cloud',
+    readOnly: false,
   };
 }
 
 /**
- * OrganizationsService handles workspace management and membership lookup.
+ * OrganizationsService delegates workspace management and membership lookup
+ * to the core.organizations plugin via LogyxKernel.
  */
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
-  clearPlanStatusCache(workspaceId?: string) {
-    if (workspaceId) {
-      for (const key of planStatusCache.keys()) {
-        if (key.startsWith(`${workspaceId}:`)) {
-          planStatusCache.delete(key);
-        }
-      }
-    } else {
-      planStatusCache.clear();
+  public async clearPlanStatusCache(workspaceId?: string): Promise<void> {
+    try {
+      await this.kernel.executeCommand<boolean>(
+        'organizations.clearPlanStatusCache',
+        { workspaceId },
+        createOrgActor('system'),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
   }
 
-  async getWorkspacePlanStatus(
+  public async getWorkspacePlanStatus(
     workspaceId: string,
-    sessionUser?: {
-      id?: string;
-      email?: string;
-      emailVerified?: boolean;
-    },
+    sessionUser?: PlanIdentity,
+    actor?: ActorContext | null,
   ): Promise<WorkspacePlanStatusEntity> {
-    const planService = new WorkspacePlanService(this.prisma8);
-    return planService.getWorkspacePlanStatus(workspaceId, sessionUser);
+    try {
+      return await this.kernel.executeQuery<WorkspacePlanStatus>(
+        'organizations.getPlanStatus',
+        { workspaceId, sessionUser },
+        createOrgActor(sessionUser?.id ?? 'anonymous', actor, sessionUser),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  /**
-   * Fetch a single organization by ID.
-   */
-  async findOne(id: string): Promise<OrganizationRecord | null> {
-    return this.prisma8.orm.public.Organization.first({ id });
+  public async findOne(
+    id: string,
+    actor?: ActorContext | null,
+  ): Promise<OrganizationRecord | null> {
+    try {
+      return await this.kernel.executeQuery<OrganizationRecord | null>(
+        'organizations.getById',
+        { id },
+        actor ?? null,
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  /**
-   * List all organizations the user belongs to.
-   */
-  async findUserOrganizations(userId: string): Promise<OrganizationRecord[]> {
-    const memberDelegate = this.prisma8.orm.public.Member as unknown as {
-      where: (filter: { userId: string }) => {
-        include: (rel: 'organization') => {
-          orderBy: (
-            fn: (m: { createdAt: { asc: () => unknown } }) => unknown,
-          ) => {
-            all: () => Promise<Array<{ organization: OrganizationRecord }>>;
-          };
-        };
-      };
-    };
-    const memberships = await memberDelegate
-      .where({ userId })
-      .include('organization')
-      .orderBy((m) => m.createdAt.asc())
-      .all();
-
-    return memberships.map((m) => m.organization);
+  public async findUserOrganizations(
+    userId: string,
+    actor?: ActorContext | null,
+  ): Promise<OrganizationRecord[]> {
+    try {
+      return await this.kernel.executeQuery<OrganizationRecord[]>(
+        'organizations.listMine',
+        {},
+        createOrgActor(userId, actor),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  /**
-   * List all members of an organization.
-   * F-BE-5: Eliminates write-on-read side effect: returns user fallback email without mutating the database.
-   */
-  async findMembers(organizationId: string): Promise<MemberRecord[]> {
-    const memberDelegate = this.prisma8.orm.public.Member as unknown as {
-      where: (filter: { organizationId: string }) => {
-        include: (
-          rel: 'user',
-          fn: (u: { select: (...cols: string[]) => unknown }) => unknown,
-        ) => {
-          orderBy: (
-            fn: (m: { createdAt: { asc: () => unknown } }) => unknown,
-          ) => {
-            all: () => Promise<Array<MemberRecord & { user: User }>>;
-          };
-        };
-      };
-    };
-    const members = await memberDelegate
-      .where({ organizationId })
-      .include('user', (u) => u.select('id', 'name', 'email', 'image'))
-      .orderBy((m) => m.createdAt.asc())
-      .all();
-
-    return members.map((m) => ({
-      ...m,
-      email: m.email || m.user?.email,
-    }));
+  public async findMembers(
+    organizationId: string,
+    actor?: ActorContext | null,
+  ): Promise<MemberRecord[]> {
+    try {
+      return await this.kernel.executeQuery<MemberRecord[]>(
+        'organizations.listMembers',
+        { organizationId },
+        createOrgActor('system', actor),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  /**
-   * Get a user's membership record within an organization.
-   */
-  async findMembership(
+  public async findMembership(
     organizationId: string,
     userId: string,
+    actor?: ActorContext | null,
   ): Promise<MemberRecord | null> {
-    return this.prisma8.orm.public.Member
-      .where({ organizationId, userId })
-      .first();
+    try {
+      return await this.kernel.executeQuery<MemberRecord | null>(
+        'organizations.getMembership',
+        { organizationId, userId },
+        createOrgActor(userId, actor),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 
-  /**
-   * Delete an organization by ID.
-   */
-  async deleteOrganization(id: string): Promise<OrganizationRecord> {
-    return this.prisma8.orm.public.Organization.where({ id }).deleteFirst();
+  public async deleteOrganization(
+    id: string,
+    actor?: ActorContext | null,
+  ): Promise<OrganizationRecord> {
+    try {
+      return await this.kernel.executeCommand<OrganizationRecord>(
+        'organizations.delete',
+        { id },
+        actor ?? null,
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 }
-

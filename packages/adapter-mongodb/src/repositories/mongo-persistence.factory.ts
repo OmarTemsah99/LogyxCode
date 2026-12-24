@@ -15,15 +15,17 @@ import {
   createMongoDocumentRepository,
   createMongoProjectGraphReadPort,
 } from './mongo-document.repository.js';
+import { createMongoApiKeyRepository } from './mongo-api-key.repository.js';
+import { createMongoFolderRepository } from './mongo-folder.repository.js';
+import {
+  createMongoMembershipRepository,
+  createMongoOrganizationRepository,
+} from './mongo-organization.repository.js';
 import { MongoOutboxAdapter } from './mongo-outbox.adapter.js';
 import { MongoPluginStorageAdapter } from './mongo-plugin-storage.adapter.js';
+import { createMongoProjectRepository } from './mongo-project.repository.js';
 import { createMongoUploadRepository } from './mongo-upload.repository.js';
-import {
-  createMongoFolderReadPort,
-  createMongoMembershipReadPort,
-  createMongoProjectReadPort,
-  createMongoUserProfilePort,
-} from './mongo-workspace-read.adapter.js';
+import { createMongoUserRepository } from './mongo-user.repository.js';
 import {
   sessionOptions,
   type FolderDoc,
@@ -77,10 +79,12 @@ function buildCoreRepositories(
     uploads: createMongoUploadRepository(db, clock, ids, session),
     bookmarks: createMongoBookmarkRepository(db, clock, ids, session),
     documents: createMongoDocumentRepository(db, clock, ids, session),
-    projects: createMongoProjectReadPort(db, session),
-    folders: createMongoFolderReadPort(db, session),
-    memberships: createMongoMembershipReadPort(db, session),
-    users: createMongoUserProfilePort(db, clock, session),
+    projects: createMongoProjectRepository(db, clock, ids, session),
+    folders: createMongoFolderRepository(db, clock, ids, session),
+    memberships: createMongoMembershipRepository(db, session),
+    organizations: createMongoOrganizationRepository(db, session),
+    users: createMongoUserRepository(db, clock, ids, session),
+    apiKeys: createMongoApiKeyRepository(db, clock, ids, session),
     projectGraph: createMongoProjectGraphReadPort(db, session),
   };
 }
@@ -111,6 +115,7 @@ export async function seedMongoWorkspace(
           email,
           emailVerified: true,
           image: null,
+          settings: null,
           createdAt: now,
           updatedAt: now,
         },
@@ -127,6 +132,8 @@ export async function seedMongoWorkspace(
           _id: seed.workspaceId,
           name: orgName,
           slug: seed.workspaceId,
+          logo: null,
+          metadata: null,
           createdAt: now,
         },
       },
@@ -180,6 +187,7 @@ export async function seedMongoWorkspace(
             name: seed.folderName ?? 'Default Folder',
             authorId: seed.userId,
             projectId: seed.projectId,
+            parentId: null,
             createdAt: now,
             updatedAt: now,
             deletedAt: null,

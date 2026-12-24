@@ -26,3 +26,8 @@ export interface CryptoPort {
     value: string,
   ): Promise<string>;
 }
+
+export interface HmacSignerPort {
+  sign(payload: string): Promise<string>;
+  verify(payload: string, signature: string): Promise<boolean>;
+}

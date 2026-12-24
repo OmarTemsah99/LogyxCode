@@ -145,3 +145,19 @@ export function appendPatchField(
   assignments.push(`"${column}" = ?`);
   params.push(value);
 }
+
+export function buildLimitOffsetClause(
+  params: SqliteParam[],
+  skip?: number,
+  take?: number,
+): string {
+  if (take === undefined && skip === undefined) {
+    return '';
+  }
+  params.push(take ?? -1);
+  if (skip === undefined) {
+    return ' LIMIT ?';
+  }
+  params.push(skip);
+  return ' LIMIT ? OFFSET ?';
+}

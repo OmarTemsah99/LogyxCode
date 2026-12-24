@@ -9,20 +9,22 @@ import type {
 import { createId } from '@paralleldrive/cuid2';
 import type { MysqlExecutor } from '../executor/mysql-executor.js';
 import { runMysqlMigrations } from '../migrations/runner.js';
+import { createMysqlApiKeyRepository } from './mysql-api-key.repository.js';
 import { createMysqlBookmarkRepository } from './mysql-bookmark.repository.js';
 import {
   createMysqlDocumentRepository,
   createMysqlProjectGraphReadPort,
 } from './mysql-document.repository.js';
+import { createMysqlFolderRepository } from './mysql-folder.repository.js';
+import {
+  createMysqlMembershipRepository,
+  createMysqlOrganizationRepository,
+} from './mysql-organization.repository.js';
 import { MysqlOutboxAdapter } from './mysql-outbox.adapter.js';
 import { MysqlPluginStorageAdapter } from './mysql-plugin-storage.adapter.js';
+import { createMysqlProjectRepository } from './mysql-project.repository.js';
 import { createMysqlUploadRepository } from './mysql-upload.repository.js';
-import {
-  createMysqlFolderReadPort,
-  createMysqlMembershipReadPort,
-  createMysqlProjectReadPort,
-  createMysqlUserProfilePort,
-} from './mysql-workspace-read.adapter.js';
+import { createMysqlUserRepository } from './mysql-user.repository.js';
 import { toIso } from './row-mappers.js';
 
 export interface SeedWorkspaceInput {
@@ -67,10 +69,12 @@ function buildCoreRepositories(
     uploads: createMysqlUploadRepository(executor, clock, ids),
     bookmarks: createMysqlBookmarkRepository(executor, clock, ids),
     documents: createMysqlDocumentRepository(executor, clock, ids),
-    projects: createMysqlProjectReadPort(executor),
-    folders: createMysqlFolderReadPort(executor),
-    memberships: createMysqlMembershipReadPort(executor),
-    users: createMysqlUserProfilePort(executor, clock),
+    projects: createMysqlProjectRepository(executor, clock, ids),
+    folders: createMysqlFolderRepository(executor, clock, ids),
+    memberships: createMysqlMembershipRepository(executor),
+    organizations: createMysqlOrganizationRepository(executor),
+    users: createMysqlUserRepository(executor, clock, ids),
+    apiKeys: createMysqlApiKeyRepository(executor, clock, ids),
     projectGraph: createMysqlProjectGraphReadPort(executor),
   };
 }

@@ -3,8 +3,12 @@ import { UploadContext, UploadType } from '@logyx/core/domain';
 import {
   BOOKMARK_DOCUMENT_FIELDS,
   DOCUMENT_METADATA_FIELDS,
+  createPrismaFolderReadAdapter,
+  createPrismaMembershipReadAdapter,
   createPrismaPostgresPersistence,
   createPrismaProjectGraphReadAdapter,
+  createPrismaProjectReadAdapter,
+  createPrismaUserProfileAdapter,
 } from '../index.js';
 import type {
   Prisma8AggregateBuilder,
@@ -89,6 +93,7 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
     projectId: createExprMock('projectId', recorder),
     documentId: createExprMock('documentId', recorder),
     folderId: createExprMock('folderId', recorder),
+    parentId: createExprMock('parentId', recorder),
     authorId: createExprMock('authorId', recorder),
     uploadedBy: createExprMock('uploadedBy', recorder),
     organizationId: createExprMock('organizationId', recorder),
@@ -96,6 +101,10 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
     ticketId: createExprMock('ticketId', recorder),
     thoughtsBoardId: createExprMock('thoughtsBoardId', recorder),
     context: createExprMock('context', recorder),
+    email: createExprMock('email', recorder),
+    name: createExprMock('name', recorder),
+    slug: createExprMock('slug', recorder),
+    keyHash: createExprMock('keyHash', recorder),
     deletedAt: createExprMock('deletedAt', recorder),
     createdAt: createExprMock('createdAt', recorder),
     project: {
@@ -286,6 +295,8 @@ interface MockHarness {
     | 'DocumentLink'
     | 'Bookmark'
     | 'Upload'
+    | 'Organization'
+    | 'ApiKey'
     | 'Project'
     | 'Folder'
     | 'Member'
@@ -308,6 +319,8 @@ function createHarness(): MockHarness {
     DocumentLink: createMockDelegate(),
     Bookmark: createMockDelegate(),
     Upload: createMockDelegate(),
+    Organization: createMockDelegate(),
+    ApiKey: createMockDelegate(),
     Project: createMockDelegate(),
     Folder: createMockDelegate(),
     Member: createMockDelegate(),
@@ -330,6 +343,8 @@ function createHarness(): MockHarness {
         DocumentLink: models.DocumentLink.delegate,
         Bookmark: models.Bookmark.delegate,
         Upload: models.Upload.delegate,
+        Organization: models.Organization.delegate,
+        ApiKey: models.ApiKey.delegate,
         Project: models.Project.delegate,
         Folder: models.Folder.delegate,
         Member: models.Member.delegate,
@@ -357,6 +372,8 @@ function createHarness(): MockHarness {
         DocumentLink: models.DocumentLink.delegate,
         Bookmark: models.Bookmark.delegate,
         Upload: models.Upload.delegate,
+        Organization: models.Organization.delegate,
+        ApiKey: models.ApiKey.delegate,
         Project: models.Project.delegate,
         Folder: models.Folder.delegate,
         Member: models.Member.delegate,
@@ -711,6 +728,8 @@ describe('Prisma 8 Postgres Adapters', () => {
             DocumentLink: harness.models.DocumentLink.delegate,
             Bookmark: harness.models.Bookmark.delegate,
             Upload: harness.models.Upload.delegate,
+            Organization: harness.models.Organization.delegate,
+            ApiKey: harness.models.ApiKey.delegate,
             Project: harness.models.Project.delegate,
             Folder: harness.models.Folder.delegate,
             Member: harness.models.Member.delegate,
@@ -953,10 +972,339 @@ describe('Prisma 8 Postgres Adapters', () => {
     });
   });
 
-  describe('Workspace read adapters & UnitOfWork', () => {
-    it('reads memberships, projects, folders, and user profiles', async () => {
+  describe('Wave 2A repositories', () => {
+    it('supports UserRepository CRUD, filters, ordering, image update, and missing delete', async () => {
       const harness = createHarness();
       const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.User.firstResult = {
+        id: 'u_1',
+        name: 'Alice',
+        email: 'alice@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: '{}',
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      harness.models.User.allResult = [harness.models.User.firstResult];
+      harness.models.User.createResult = {
+        id: 'u_2',
+        email: 'bob@logyx.dev',
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      harness.models.User.updateResult = {
+        id: 'u_1',
+        email: 'alice@logyx.dev',
+        name: 'Alice 2',
+        createdAt: iso,
+        updatedAt: iso,
+      };
+
+      expect((await repositories.users.findById('u_1'))?.email).toBe('alice@logyx.dev');
+      expect((await repositories.users.findByEmail('alice@logyx.dev'))?.id).toBe('u_1');
+
+      await repositories.users.list({
+        id: 'u_1',
+        email: 'alice@logyx.dev',
+        name: 'Alice',
+        orderByCreatedAt: 'asc',
+        skip: 0,
+        take: 5,
+      });
+      expect(hasCall(harness.models.User, 'expr:email.eq')).toBe(true);
+      expect(hasCall(harness.models.User, 'expr:name.eq')).toBe(true);
+      expect(hasCall(harness.models.User, 'order:createdAt.asc')).toBe(true);
+
+      await repositories.users.list({ orderByCreatedAt: 'desc' });
+      expect(hasCall(harness.models.User, 'order:createdAt.desc')).toBe(true);
+
+      const created = await repositories.users.create({
+        id: 'u_2',
+        email: 'bob@logyx.dev',
+        name: 'Bob',
+        settings: '{"theme":"dark"}',
+      });
+      expect(created.id).toBe('u_2');
+
+      const updated = await repositories.users.update('u_1', {
+        name: 'Alice 2',
+        email: 'alice2@logyx.dev',
+        emailVerified: false,
+        image: 'https://cdn.test/a.png',
+        settings: '{}',
+      });
+      expect(updated.name).toBe('Alice 2');
+
+      await repositories.users.updateImage('u_1', 'https://cdn.test/avatar.png');
+      const updatePayloads = harness.models.User.calls.filter((c) => c.method === 'update');
+      expect((updatePayloads[1]?.args[0] as Record<string, unknown>).image).toBe(
+        'https://cdn.test/avatar.png',
+      );
+      expect(
+        typeof (updatePayloads[1]?.args[0] as Record<string, unknown>).updatedAt,
+      ).toBe('string');
+
+      expect((await repositories.users.delete('u_1'))?.id).toBe('u_1');
+      harness.models.User.firstResult = null;
+      expect(await repositories.users.delete('missing')).toBeNull();
+    });
+
+    it('supports ApiKeyRepository lifecycle and user projection', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.ApiKey.createResult = { id: 'k_1', createdAt: iso };
+      const created = await repositories.apiKeys.create({
+        name: 'CLI',
+        keyHash: 'hash_1',
+        prefix: 'lyx_live_1',
+        userId: 'u_1',
+        expiresAt: new Date(iso),
+      });
+      expect(created.id).toBe('k_1');
+      const createPayload = harness.models.ApiKey.calls.find(
+        (c) => c.method === 'create',
+      )?.args[0] as Record<string, unknown>;
+      expect(createPayload.expiresAt).toBe(iso);
+      expect(typeof createPayload.createdAt).toBe('string');
+
+      harness.models.ApiKey.allResult = [
+        { id: 'k_1', name: 'CLI', keyHash: 'hash_1', prefix: 'p', userId: 'u_1', createdAt: iso },
+      ];
+      expect(await repositories.apiKeys.listByUser('u_1')).toHaveLength(1);
+      expect(hasCall(harness.models.ApiKey, 'order:createdAt.desc')).toBe(true);
+
+      harness.models.ApiKey.firstResult = {
+        id: 'k_1',
+        name: 'CLI',
+        keyHash: 'hash_1',
+        prefix: 'p',
+        userId: 'u_1',
+        createdAt: iso,
+        user: {
+          id: 'u_1',
+          email: 'u@logyx.dev',
+          name: 'U',
+          image: null,
+          emailVerified: true,
+        },
+      };
+      expect((await repositories.apiKeys.findByIdAndUser('k_1', 'u_1'))?.id).toBe('k_1');
+      const withUser = await repositories.apiKeys.findByKeyHashWithUser('hash_1');
+      expect(withUser?.user?.emailVerified).toBe(true);
+      expect(hasCall(harness.models.ApiKey, 'expr:keyHash.eq')).toBe(true);
+
+      await repositories.apiKeys.deleteById('k_1');
+      expect(hasCall(harness.models.ApiKey, 'delete')).toBe(true);
+    });
+
+    it('supports OrganizationRepository and MembershipRepository', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.Organization.firstResult = {
+        id: 'org_1',
+        name: 'Acme',
+        slug: 'acme',
+        logo: null,
+        metadata: null,
+        createdAt: iso,
+      };
+      harness.models.Organization.updateResult = {
+        id: 'org_1',
+        name: 'Acme',
+        slug: 'acme',
+        createdAt: iso,
+      };
+      harness.models.Member.allResult = [
+        {
+          id: 'm_1',
+          organizationId: 'org_1',
+          userId: 'u_1',
+          email: 'u@logyx.dev',
+          role: 'owner',
+          createdAt: iso,
+          organization: {
+            id: 'org_1',
+            name: 'Acme',
+            slug: 'acme',
+            createdAt: iso,
+          },
+          user: { id: 'u_1', name: 'Alice', email: 'u@logyx.dev', image: null },
+        },
+        {
+          id: 'm_2',
+          organizationId: 'org_2',
+          userId: 'u_1',
+          role: 'member',
+          createdAt: iso,
+          organization: null,
+        },
+      ];
+      harness.models.Member.firstResult = harness.models.Member.allResult[0] ?? null;
+
+      expect((await repositories.organizations.findById('org_1'))?.slug).toBe('acme');
+      const orgs = await repositories.organizations.listByUserId('u_1');
+      expect(orgs.map((o) => o.id)).toEqual(['org_1']);
+      expect(hasCall(harness.models.Member, 'order:createdAt.asc')).toBe(true);
+
+      const updated = await repositories.organizations.updateMetadata('org_1', '{"k":1}');
+      expect(updated.metadata).toBe('{"k":1}');
+
+      expect((await repositories.organizations.delete('org_1'))?.id).toBe('org_1');
+      harness.models.Organization.firstResult = null;
+      expect(await repositories.organizations.delete('missing')).toBeNull();
+
+      expect((await repositories.memberships.findMember('org_1', 'u_1'))?.role).toBe('owner');
+      const members = await repositories.memberships.listMembers('org_1');
+      expect(members[0]?.user?.id).toBe('u_1');
+    });
+
+    it('supports ProjectRepository full lifecycle with ISO timestamps and guarded purgeExpired', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.Project.firstResult = {
+        id: 'p_1',
+        name: 'Alpha',
+        authorId: 'u_1',
+        organizationId: 'org_1',
+        position: 2,
+        createdAt: iso,
+        updatedAt: iso,
+        deletedAt: null,
+        author: { id: 'u_1', name: 'Alice' },
+      };
+      harness.models.Project.allResult = [harness.models.Project.firstResult];
+      harness.models.Project.aggregateResult = { count: BigInt(3) };
+      harness.models.Document.aggregateResult = { count: '4' };
+      harness.models.Project.deleteAllResult = { count: 2 };
+
+      expect((await repositories.projects.findById('p_1'))?.id).toBe('p_1');
+      expect(hasCall(harness.models.Project, 'expr:deletedAt.isNull')).toBe(false);
+
+      await repositories.projects.findById('p_1', { includeDeleted: false });
+      expect(hasCall(harness.models.Project, 'expr:deletedAt.isNull')).toBe(true);
+
+      await repositories.projects.list({
+        organizationId: 'org_1',
+        skip: 1,
+        take: 5,
+      });
+      expect(hasCall(harness.models.Project, 'order:createdAt.desc')).toBe(true);
+
+      expect(await repositories.projects.countActiveByWorkspace('org_1')).toBe(3);
+      expect(await repositories.projects.countActiveDocuments('p_1')).toBe(4);
+
+      const created = await repositories.projects.create({
+        name: 'Beta',
+        authorId: 'u_1',
+        organizationId: 'org_1',
+        position: 1,
+      });
+      expect(created.name).toBe('Beta');
+
+      await repositories.projects.update('p_1', { name: 'Alpha 2', position: 9 });
+      await repositories.projects.softDelete('p_1', new Date(iso));
+      const softDeleteArg = harness.models.Project.calls
+        .filter((c) => c.method === 'update')
+        .at(-1)?.args[0] as Record<string, unknown>;
+      expect(softDeleteArg.deletedAt).toBe(iso);
+
+      await repositories.projects.restore('p_1');
+      await repositories.projects.listDeletedByWorkspace('org_1', new Date(iso));
+      expect(hasCall(harness.models.Project, 'expr:deletedAt.isNotNull')).toBe(true);
+      expect(hasCall(harness.models.Project, 'expr:deletedAt.gte')).toBe(true);
+
+      harness.models.Project.calls.length = 0;
+      expect(await repositories.projects.purgeExpired(new Date(iso))).toBe(2);
+      expect(hasCall(harness.models.Project, 'expr:deletedAt.isNotNull')).toBe(true);
+      expect(hasCall(harness.models.Project, 'expr:deletedAt.lte')).toBe(true);
+
+      await repositories.projects.hardDelete('p_1');
+      expect(await repositories.projects.deleteDeletedByAuthor('u_1')).toBe(2);
+    });
+
+    it('supports FolderRepository nesting, optional project include, and guarded purgeExpired', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.Folder.firstResult = {
+        id: 'f_1',
+        name: 'Docs',
+        authorId: 'u_1',
+        projectId: 'p_1',
+        parentId: 'f_0',
+        createdAt: iso,
+        updatedAt: iso,
+        deletedAt: null,
+        author: { id: 'u_1', name: 'Alice' },
+        project: { id: 'p_1', organizationId: 'org_1' },
+      };
+      harness.models.Folder.allResult = [harness.models.Folder.firstResult];
+      harness.models.Folder.deleteAllResult = { count: 1 };
+
+      const found = await repositories.folders.findById('f_1');
+      expect(found?.project?.organizationId).toBe('org_1');
+      expect(hasCall(harness.models.Folder, 'expr:deletedAt.isNull')).toBe(false);
+
+      harness.models.Folder.calls.length = 0;
+      await repositories.folders.findById('f_1', {
+        includeDeleted: false,
+        includeProject: false,
+      });
+      expect(hasCall(harness.models.Folder, 'expr:deletedAt.isNull')).toBe(true);
+      expect(
+        harness.models.Folder.calls.some(
+          (c) => c.method === 'include' && c.args[0] === 'project',
+        ),
+      ).toBe(false);
+
+      await repositories.folders.list({ projectId: 'p_1', skip: 0, take: 10 });
+      expect(hasCall(harness.models.Folder, 'order:createdAt.desc')).toBe(true);
+
+      await repositories.folders.create({
+        name: 'Sub',
+        authorId: 'u_1',
+        projectId: 'p_1',
+        parentId: 'f_1',
+      });
+      await repositories.folders.update('f_1', { name: 'Docs 2', parentId: null });
+      await repositories.folders.softDelete('f_1', new Date(iso));
+      await repositories.folders.restore('f_1');
+
+      await repositories.folders.listDeletedByWorkspace('org_1', new Date(iso));
+      expect(hasCall(harness.models.Folder, 'expr:project.some')).toBe(true);
+      expect(hasCall(harness.models.Folder, 'expr:deletedAt.gte')).toBe(true);
+
+      harness.models.Folder.calls.length = 0;
+      expect(await repositories.folders.purgeExpired(new Date(iso))).toBe(1);
+      expect(hasCall(harness.models.Folder, 'expr:deletedAt.isNotNull')).toBe(true);
+      expect(hasCall(harness.models.Folder, 'expr:deletedAt.lte')).toBe(true);
+
+      expect(await repositories.folders.findParentId('f_1')).toBe('f_0');
+      harness.models.Folder.firstResult = null;
+      expect(await repositories.folders.findParentId('missing')).toBeNull();
+
+      await repositories.folders.hardDelete('f_1');
+      expect(await repositories.folders.deleteDeletedByAuthor('u_1')).toBe(1);
+    });
+  });
+
+  describe('Legacy workspace read adapters & UnitOfWork', () => {
+    it('reads memberships, projects, folders, and user profiles via legacy helpers', async () => {
+      const harness = createHarness();
+      const memberships = createPrismaMembershipReadAdapter(harness.client);
+      const projects = createPrismaProjectReadAdapter(harness.client);
+      const folders = createPrismaFolderReadAdapter(harness.client);
+      const users = createPrismaUserProfileAdapter(harness.client);
 
       harness.models.Member.firstResult = {
         id: 'm_1',
@@ -965,16 +1313,14 @@ describe('Prisma 8 Postgres Adapters', () => {
         role: 'owner',
       };
       harness.models.Member.allResult = [harness.models.Member.firstResult];
-      expect((await repositories.memberships.findMember('ws_1', 'u_1'))?.role).toBe(
-        'owner',
-      );
-      expect(await repositories.memberships.listMembers('ws_1')).toHaveLength(1);
+      expect((await memberships.findMember('ws_1', 'u_1'))?.role).toBe('owner');
+      expect(await memberships.listMembers('ws_1')).toHaveLength(1);
 
       harness.models.Project.firstResult = { id: 'p_1', organizationId: 'ws_1' };
       harness.models.Project.deleteAllResult = { count: 2 };
-      expect((await repositories.projects.findById('p_1'))?.organizationId).toBe('ws_1');
-      await repositories.projects.hardDelete('p_1');
-      expect(await repositories.projects.deleteDeletedByAuthor('u_1')).toBe(2);
+      expect((await projects.findById('p_1'))?.organizationId).toBe('ws_1');
+      await projects.hardDelete('p_1');
+      expect(await projects.deleteDeletedByAuthor('u_1')).toBe(2);
 
       harness.models.Folder.firstResult = {
         id: 'f_1',
@@ -982,15 +1328,13 @@ describe('Prisma 8 Postgres Adapters', () => {
         project: { id: 'p_1', organizationId: 'ws_1' },
       };
       harness.models.Folder.deleteAllResult = { count: 1 };
-      expect((await repositories.folders.findById('f_1'))?.project?.organizationId).toBe(
-        'ws_1',
-      );
-      await repositories.folders.hardDelete('f_1');
-      expect(await repositories.folders.deleteDeletedByAuthor('u_1')).toBe(1);
+      expect((await folders.findById('f_1'))?.project?.organizationId).toBe('ws_1');
+      await folders.hardDelete('f_1');
+      expect(await folders.deleteDeletedByAuthor('u_1')).toBe(1);
 
       harness.models.User.firstResult = { id: 'u_1', name: 'Omar', email: 'o@test.io' };
-      expect((await repositories.users.findById('u_1'))?.name).toBe('Omar');
-      await repositories.users.updateImage('u_1', 'https://cdn.test/avatar.png');
+      expect((await users.findById('u_1'))?.name).toBe('Omar');
+      await users.updateImage('u_1', 'https://cdn.test/avatar.png');
       expect(
         harness.models.User.calls.find((c) => c.method === 'update')?.args[0],
       ).toEqual({ image: 'https://cdn.test/avatar.png' });
@@ -1019,6 +1363,9 @@ describe('Prisma 8 Postgres Adapters', () => {
       expect(toNullableDate('not-a-date')).toBeNull();
       expect(toNumber('bad', 9)).toBe(9);
       expect(toCount({ count: 5 })).toBe(5);
+      expect(toCount({ count: BigInt(6) })).toBe(6);
+      expect(toCount(BigInt(8))).toBe(8);
+      expect(toCount('12')).toBe(12);
       expect(toCount(undefined, 7)).toBe(7);
       expect(toSumNumber({ other: 1 })).toBe(0);
 

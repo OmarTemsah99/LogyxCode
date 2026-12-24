@@ -1,6 +1,7 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { Prisma8Service } from '../prisma8.service.js';
+import type { CoreRepositories } from '@logyx/core';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
 import {
   canAuthorOrAdminAct,
   hasMinimumRole,
@@ -17,30 +18,32 @@ export interface WorkspaceMemberRecord {
 
 @Injectable()
 export class WorkspacePermissionsService {
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
+  ) {}
 
-  async findMember(
+  public async findMember(
     organizationId: string,
     userId: string,
   ): Promise<WorkspaceMemberRecord | null> {
-    const member = await this.prisma8.orm.public.Member.where({
+    const member = await this.repos.memberships.findMember(
       organizationId,
       userId,
-    }).first();
+    );
 
     if (!member) {
       return null;
     }
 
     return {
-      id: String(member.id),
+      id: String(member.id ?? ''),
       organizationId: String(member.organizationId),
       userId: String(member.userId),
       role: normalizeWorkspaceRole(member.role),
     };
   }
 
-  async assertMinimumRole(
+  public async assertMinimumRole(
     organizationId: string,
     userId: string,
     requiredRole: WorkspaceRole,
@@ -66,7 +69,7 @@ export class WorkspacePermissionsService {
     return member;
   }
 
-  async assertAuthorOrAdmin(
+  public async assertAuthorOrAdmin(
     organizationId: string,
     userId: string,
     authorId: string | null | undefined,
@@ -92,7 +95,7 @@ export class WorkspacePermissionsService {
     return member;
   }
 
-  async assertServiceRole(
+  public async assertServiceRole(
     organizationId: string,
     userId: string,
     requiredRole: WorkspaceRole,

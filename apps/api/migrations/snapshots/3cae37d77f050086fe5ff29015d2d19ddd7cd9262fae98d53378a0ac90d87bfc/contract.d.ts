@@ -21,10 +21,10 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'dbfd747411119cdf0a33c96d3751e1b655425e354aa626ed8ec8505c16a53de3'>;
+  StorageHashBase<'3cae37d77f050086fe5ff29015d2d19ddd7cd9262fae98d53378a0ac90d87bfc'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
-  ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
+  ProfileHashBase<'16d150e74372e3cf7b4a7f9529b3d447f58d14ff782342b443a20ac064fa1432'>;
 
 export type CodecTypes = PgTypes;
 export type LaneCodecTypes = CodecTypes;
@@ -261,21 +261,6 @@ export type FieldOutputTypes = {
       readonly prefix: CodecTypes['pg/text@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
-    readonly BoardElement: {
-      readonly createdAt: TimestampString<3>;
-      readonly createdById: CodecTypes['pg/text@1']['output'] | null;
-      readonly data: CodecTypes['pg/jsonb@1']['output'];
-      readonly id: CodecTypes['pg/text@1']['output'];
-      readonly index: CodecTypes['pg/text@1']['output'];
-      readonly isDeleted: CodecTypes['pg/bool@1']['output'];
-      readonly parentId: CodecTypes['pg/text@1']['output'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['output'];
-      readonly thoughtsBoardId: CodecTypes['pg/text@1']['output'];
-      readonly type: CodecTypes['pg/text@1']['output'];
-      readonly updatedAt: TimestampString<3>;
-      readonly version: CodecTypes['pg/int4@1']['output'];
-      readonly versionNonce: CodecTypes['pg/int4@1']['output'];
-    };
     readonly Bookmark: {
       readonly createdAt: TimestampString<3>;
       readonly documentId: CodecTypes['pg/text@1']['output'];
@@ -321,7 +306,6 @@ export type FieldOutputTypes = {
       readonly color: CodecTypes['pg/text@1']['output'] | null;
       readonly content: CodecTypes['pg/jsonb@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
-      readonly elementId: CodecTypes['pg/text@1']['output'] | null;
       readonly height: CodecTypes['pg/float8@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly name: CodecTypes['pg/text@1']['output'] | null;
@@ -445,11 +429,9 @@ export type FieldOutputTypes = {
     };
     readonly ThoughtsBoard: {
       readonly _type: 'PERSONAL' | 'TEAM';
-      readonly engineVersion: CodecTypes['pg/int4@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly isPublic: CodecTypes['pg/bool@1']['output'];
       readonly projectId: CodecTypes['pg/text@1']['output'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['output'];
       readonly shareToken: CodecTypes['pg/text@1']['output'] | null;
       readonly strings: CodecTypes['pg/jsonb@1']['output'];
       readonly updatedAt: TimestampString<3>;
@@ -491,11 +473,7 @@ export type FieldOutputTypes = {
     readonly Upload: {
       readonly _type: 'IMAGE' | 'VIDEO' | 'FILE';
       readonly context:
-        | 'EDITOR_INLINE'
-        | 'DOCUMENT_ATTACHMENT'
-        | 'USER_AVATAR'
-        | 'TICKET_ATTACHMENT'
-        | 'BOARD_IMAGE';
+        'EDITOR_INLINE' | 'DOCUMENT_ATTACHMENT' | 'USER_AVATAR' | 'TICKET_ATTACHMENT';
       readonly createdAt: TimestampString<3>;
       readonly deletedAt: TimestampString<3> | null;
       readonly documentId: CodecTypes['pg/text@1']['output'] | null;
@@ -556,21 +534,6 @@ export type FieldInputTypes = {
       readonly prefix: CodecTypes['pg/text@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
-    readonly BoardElement: {
-      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly createdById: CodecTypes['pg/text@1']['input'] | null;
-      readonly data: CodecTypes['pg/jsonb@1']['input'];
-      readonly id: CodecTypes['pg/text@1']['input'];
-      readonly index: CodecTypes['pg/text@1']['input'];
-      readonly isDeleted: CodecTypes['pg/bool@1']['input'];
-      readonly parentId: CodecTypes['pg/text@1']['input'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['input'];
-      readonly thoughtsBoardId: CodecTypes['pg/text@1']['input'];
-      readonly type: CodecTypes['pg/text@1']['input'];
-      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly version: CodecTypes['pg/int4@1']['input'];
-      readonly versionNonce: CodecTypes['pg/int4@1']['input'];
-    };
     readonly Bookmark: {
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly documentId: CodecTypes['pg/text@1']['input'];
@@ -616,7 +579,6 @@ export type FieldInputTypes = {
       readonly color: CodecTypes['pg/text@1']['input'] | null;
       readonly content: CodecTypes['pg/jsonb@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly elementId: CodecTypes['pg/text@1']['input'] | null;
       readonly height: CodecTypes['pg/float8@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly name: CodecTypes['pg/text@1']['input'] | null;
@@ -740,11 +702,9 @@ export type FieldInputTypes = {
     };
     readonly ThoughtsBoard: {
       readonly _type: 'PERSONAL' | 'TEAM';
-      readonly engineVersion: CodecTypes['pg/int4@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly isPublic: CodecTypes['pg/bool@1']['input'];
       readonly projectId: CodecTypes['pg/text@1']['input'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['input'];
       readonly shareToken: CodecTypes['pg/text@1']['input'] | null;
       readonly strings: CodecTypes['pg/jsonb@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -786,11 +746,7 @@ export type FieldInputTypes = {
     readonly Upload: {
       readonly _type: 'IMAGE' | 'VIDEO' | 'FILE';
       readonly context:
-        | 'EDITOR_INLINE'
-        | 'DOCUMENT_ATTACHMENT'
-        | 'USER_AVATAR'
-        | 'TICKET_ATTACHMENT'
-        | 'BOARD_IMAGE';
+        'EDITOR_INLINE' | 'DOCUMENT_ATTACHMENT' | 'USER_AVATAR' | 'TICKET_ATTACHMENT';
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly deletedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly documentId: CodecTypes['pg/text@1']['input'] | null;
@@ -851,21 +807,6 @@ export type StorageColumnTypes = {
       readonly prefix: CodecTypes['pg/text@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
-    readonly BoardElement: {
-      readonly createdAt: TimestampString<3>;
-      readonly createdById: CodecTypes['pg/text@1']['output'] | null;
-      readonly data: CodecTypes['pg/jsonb@1']['output'];
-      readonly id: CodecTypes['pg/text@1']['output'];
-      readonly index: CodecTypes['pg/text@1']['output'];
-      readonly isDeleted: CodecTypes['pg/bool@1']['output'];
-      readonly parentId: CodecTypes['pg/text@1']['output'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['output'];
-      readonly thoughtsBoardId: CodecTypes['pg/text@1']['output'];
-      readonly type: CodecTypes['pg/text@1']['output'];
-      readonly updatedAt: TimestampString<3>;
-      readonly version: CodecTypes['pg/int4@1']['output'];
-      readonly versionNonce: CodecTypes['pg/int4@1']['output'];
-    };
     readonly Bookmark: {
       readonly createdAt: TimestampString<3>;
       readonly documentId: CodecTypes['pg/text@1']['output'];
@@ -911,7 +852,6 @@ export type StorageColumnTypes = {
       readonly color: CodecTypes['pg/text@1']['output'] | null;
       readonly content: CodecTypes['pg/jsonb@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
-      readonly elementId: CodecTypes['pg/text@1']['output'] | null;
       readonly height: CodecTypes['pg/float8@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly name: CodecTypes['pg/text@1']['output'] | null;
@@ -1034,11 +974,9 @@ export type StorageColumnTypes = {
       readonly width: CodecTypes['pg/float8@1']['output'];
     };
     readonly ThoughtsBoard: {
-      readonly engineVersion: CodecTypes['pg/int4@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly isPublic: CodecTypes['pg/bool@1']['output'];
       readonly projectId: CodecTypes['pg/text@1']['output'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['output'];
       readonly shareToken: CodecTypes['pg/text@1']['output'] | null;
       readonly strings: CodecTypes['pg/jsonb@1']['output'];
       readonly type: 'PERSONAL' | 'TEAM';
@@ -1080,11 +1018,7 @@ export type StorageColumnTypes = {
     };
     readonly Upload: {
       readonly context:
-        | 'EDITOR_INLINE'
-        | 'DOCUMENT_ATTACHMENT'
-        | 'USER_AVATAR'
-        | 'TICKET_ATTACHMENT'
-        | 'BOARD_IMAGE';
+        'EDITOR_INLINE' | 'DOCUMENT_ATTACHMENT' | 'USER_AVATAR' | 'TICKET_ATTACHMENT';
       readonly createdAt: TimestampString<3>;
       readonly deletedAt: TimestampString<3> | null;
       readonly documentId: CodecTypes['pg/text@1']['output'] | null;
@@ -1146,21 +1080,6 @@ export type StorageColumnInputTypes = {
       readonly prefix: CodecTypes['pg/text@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
-    readonly BoardElement: {
-      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly createdById: CodecTypes['pg/text@1']['input'] | null;
-      readonly data: CodecTypes['pg/jsonb@1']['input'];
-      readonly id: CodecTypes['pg/text@1']['input'];
-      readonly index: CodecTypes['pg/text@1']['input'];
-      readonly isDeleted: CodecTypes['pg/bool@1']['input'];
-      readonly parentId: CodecTypes['pg/text@1']['input'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['input'];
-      readonly thoughtsBoardId: CodecTypes['pg/text@1']['input'];
-      readonly type: CodecTypes['pg/text@1']['input'];
-      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly version: CodecTypes['pg/int4@1']['input'];
-      readonly versionNonce: CodecTypes['pg/int4@1']['input'];
-    };
     readonly Bookmark: {
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly documentId: CodecTypes['pg/text@1']['input'];
@@ -1206,7 +1125,6 @@ export type StorageColumnInputTypes = {
       readonly color: CodecTypes['pg/text@1']['input'] | null;
       readonly content: CodecTypes['pg/jsonb@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly elementId: CodecTypes['pg/text@1']['input'] | null;
       readonly height: CodecTypes['pg/float8@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly name: CodecTypes['pg/text@1']['input'] | null;
@@ -1329,11 +1247,9 @@ export type StorageColumnInputTypes = {
       readonly width: CodecTypes['pg/float8@1']['input'];
     };
     readonly ThoughtsBoard: {
-      readonly engineVersion: CodecTypes['pg/int4@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly isPublic: CodecTypes['pg/bool@1']['input'];
       readonly projectId: CodecTypes['pg/text@1']['input'] | null;
-      readonly seq: CodecTypes['pg/int4@1']['input'];
       readonly shareToken: CodecTypes['pg/text@1']['input'] | null;
       readonly strings: CodecTypes['pg/jsonb@1']['input'];
       readonly type: 'PERSONAL' | 'TEAM';
@@ -1375,11 +1291,7 @@ export type StorageColumnInputTypes = {
     };
     readonly Upload: {
       readonly context:
-        | 'EDITOR_INLINE'
-        | 'DOCUMENT_ATTACHMENT'
-        | 'USER_AVATAR'
-        | 'TICKET_ATTACHMENT'
-        | 'BOARD_IMAGE';
+        'EDITOR_INLINE' | 'DOCUMENT_ATTACHMENT' | 'USER_AVATAR' | 'TICKET_ATTACHMENT';
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly deletedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly documentId: CodecTypes['pg/text@1']['input'] | null;
@@ -1444,26 +1356,6 @@ export namespace Models {
     userId: CodecTypes['pg/text@1']['output'];
     user: public_User;
     readonly [RelationKeys]?: 'user';
-  };
-  export type public_BoardElement = {
-    createdAt: TimestampString<3>;
-    createdById: CodecTypes['pg/text@1']['output'] | null;
-    data: CodecTypes['pg/jsonb@1']['output'];
-    id: CodecTypes['pg/text@1']['output'];
-    index: CodecTypes['pg/text@1']['output'];
-    isDeleted: CodecTypes['pg/bool@1']['output'];
-    parentId: CodecTypes['pg/text@1']['output'] | null;
-    seq: CodecTypes['pg/int4@1']['output'];
-    thoughtsBoardId: CodecTypes['pg/text@1']['output'];
-    type: CodecTypes['pg/text@1']['output'];
-    updatedAt: TimestampString<3>;
-    version: CodecTypes['pg/int4@1']['output'];
-    versionNonce: CodecTypes['pg/int4@1']['output'];
-    children: public_BoardElement[];
-    createdBy: public_User | null;
-    parent: public_BoardElement | null;
-    thoughtsBoard: public_ThoughtsBoard;
-    readonly [RelationKeys]?: 'children' | 'createdBy' | 'parent' | 'thoughtsBoard';
   };
   export type public_Bookmark = {
     createdAt: TimestampString<3>;
@@ -1542,7 +1434,6 @@ export namespace Models {
     color: CodecTypes['pg/text@1']['output'] | null;
     content: CodecTypes['pg/jsonb@1']['output'] | null;
     createdAt: TimestampString<3>;
-    elementId: CodecTypes['pg/text@1']['output'] | null;
     height: CodecTypes['pg/float8@1']['output'];
     id: CodecTypes['pg/text@1']['output'];
     name: CodecTypes['pg/text@1']['output'] | null;
@@ -1740,21 +1631,18 @@ export namespace Models {
   };
   export type public_ThoughtsBoard = {
     _type: 'PERSONAL' | 'TEAM';
-    engineVersion: CodecTypes['pg/int4@1']['output'];
     id: CodecTypes['pg/text@1']['output'];
     isPublic: CodecTypes['pg/bool@1']['output'];
     projectId: CodecTypes['pg/text@1']['output'] | null;
-    seq: CodecTypes['pg/int4@1']['output'];
     shareToken: CodecTypes['pg/text@1']['output'] | null;
     strings: CodecTypes['pg/jsonb@1']['output'];
     updatedAt: TimestampString<3>;
     userId: CodecTypes['pg/text@1']['output'] | null;
-    boardElements: public_BoardElement[];
     fokeras: public_Fokera[];
     project: public_Project | null;
     thoughtBubbles: public_ThoughtBubble[];
     user: public_User | null;
-    readonly [RelationKeys]?: 'boardElements' | 'fokeras' | 'project' | 'thoughtBubbles' | 'user';
+    readonly [RelationKeys]?: 'fokeras' | 'project' | 'thoughtBubbles' | 'user';
   };
   export type public_TicketAssignee = {
     id: CodecTypes['pg/text@1']['output'];
@@ -1809,8 +1697,7 @@ export namespace Models {
   };
   export type public_Upload = {
     _type: 'IMAGE' | 'VIDEO' | 'FILE';
-    context:
-      'EDITOR_INLINE' | 'DOCUMENT_ATTACHMENT' | 'USER_AVATAR' | 'TICKET_ATTACHMENT' | 'BOARD_IMAGE';
+    context: 'EDITOR_INLINE' | 'DOCUMENT_ATTACHMENT' | 'USER_AVATAR' | 'TICKET_ATTACHMENT';
     createdAt: TimestampString<3>;
     deletedAt: TimestampString<3> | null;
     documentId: CodecTypes['pg/text@1']['output'] | null;
@@ -1841,7 +1728,6 @@ export namespace Models {
     updatedAt: TimestampString<3>;
     accounts: public_Account[];
     apiKeys: public_ApiKey[];
-    boardElements: public_BoardElement[];
     bookmarks: public_Bookmark[];
     documentOperations: public_DocumentOperation[];
     documents: public_Document[];
@@ -1862,7 +1748,6 @@ export namespace Models {
     readonly [RelationKeys]?:
       | 'accounts'
       | 'apiKeys'
-      | 'boardElements'
       | 'bookmarks'
       | 'documentOperations'
       | 'documents'
@@ -1896,7 +1781,6 @@ export declare const models: {
   public: {
     Account: Models.public_Account;
     ApiKey: Models.public_ApiKey;
-    BoardElement: Models.public_BoardElement;
     Bookmark: Models.public_Bookmark;
     Document: Models.public_Document;
     DocumentLink: Models.public_DocumentLink;
@@ -2141,177 +2025,6 @@ type ContractBase = Omit<
                     readonly columns: readonly ['id'];
                   };
                   readonly name: 'ApiKey_userId_fkey';
-                },
-              ];
-            };
-            readonly BoardElement: {
-              columns: {
-                readonly createdAt: {
-                  readonly dataType: 'pg/timestamp';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly createdById: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly data: {
-                  readonly dataType: 'pg/jsonb';
-                  readonly codecId: 'pg/jsonb@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/jsonb@1', {}>;
-                  };
-                  readonly many: false;
-                };
-                readonly id: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly index: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly isDeleted: {
-                  readonly dataType: 'pg/bool';
-                  readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
-                  };
-                  readonly many: false;
-                };
-                readonly parentId: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly seq: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
-                  };
-                  readonly many: false;
-                };
-                readonly thoughtsBoardId: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly type: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly updatedAt: {
-                  readonly dataType: 'pg/timestamp';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
-                  readonly typeParams: { readonly precision: 3 };
-                  readonly many: false;
-                };
-                readonly version: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
-                  };
-                  readonly many: false;
-                };
-                readonly versionNonce: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
-                  };
-                  readonly many: false;
-                };
-              };
-              primaryKey: { readonly columns: readonly ['id']; readonly name: 'BoardElement_pkey' };
-              uniques: readonly [];
-              indexes: readonly [
-                {
-                  readonly name: 'BoardElement_createdById_idx';
-                  readonly columns: readonly ['createdById'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'BoardElement_parentId_idx';
-                  readonly columns: readonly ['parentId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'BoardElement_thoughtsBoardId_idx';
-                  readonly columns: readonly ['thoughtsBoardId'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'BoardElement_thoughtsBoardId_seq_idx';
-                  readonly columns: readonly ['thoughtsBoardId', 'seq'];
-                  readonly unique: false;
-                },
-              ];
-              foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'BoardElement';
-                    readonly columns: readonly ['thoughtsBoardId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ThoughtsBoard';
-                    readonly columns: readonly ['id'];
-                  };
-                  readonly name: 'BoardElement_thoughtsBoardId_fkey';
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'BoardElement';
-                    readonly columns: readonly ['parentId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'BoardElement';
-                    readonly columns: readonly ['id'];
-                  };
-                  readonly name: 'BoardElement_parentId_fkey';
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'BoardElement';
-                    readonly columns: readonly ['createdById'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'User';
-                    readonly columns: readonly ['id'];
-                  };
-                  readonly name: 'BoardElement_createdById_fkey';
                 },
               ];
             };
@@ -2841,12 +2554,6 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
-                readonly elementId: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
                 readonly height: {
                   readonly dataType: 'pg/float8';
                   readonly codecId: 'pg/float8@1';
@@ -2914,11 +2621,6 @@ type ContractBase = Omit<
               primaryKey: { readonly columns: readonly ['id']; readonly name: 'Fokera_pkey' };
               uniques: readonly [];
               indexes: readonly [
-                {
-                  readonly name: 'Fokera_elementId_key';
-                  readonly columns: readonly ['elementId'];
-                  readonly unique: true;
-                },
                 {
                   readonly name: 'Fokera_thoughtsBoardId_idx';
                   readonly columns: readonly ['thoughtsBoardId'];
@@ -3999,16 +3701,6 @@ type ContractBase = Omit<
             };
             readonly ThoughtsBoard: {
               columns: {
-                readonly engineVersion: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
-                  };
-                  readonly many: false;
-                };
                 readonly id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -4029,16 +3721,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly seq: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
-                  };
                   readonly many: false;
                 };
                 readonly shareToken: {
@@ -4905,7 +4587,6 @@ type ContractBase = Omit<
                 'DOCUMENT_ATTACHMENT',
                 'USER_AVATAR',
                 'TICKET_ATTACHMENT',
-                'BOARD_IMAGE',
               ];
             };
             readonly UploadType: {
@@ -4925,10 +4606,6 @@ type ContractBase = Omit<
   readonly roots: {
     readonly Account: { readonly namespace: 'public' & NamespaceId; readonly model: 'Account' };
     readonly ApiKey: { readonly namespace: 'public' & NamespaceId; readonly model: 'ApiKey' };
-    readonly BoardElement: {
-      readonly namespace: 'public' & NamespaceId;
-      readonly model: 'BoardElement';
-    };
     readonly Bookmark: { readonly namespace: 'public' & NamespaceId; readonly model: 'Bookmark' };
     readonly Document: { readonly namespace: 'public' & NamespaceId; readonly model: 'Document' };
     readonly DocumentLink: {
@@ -5179,135 +4856,6 @@ type ContractBase = Omit<
                 readonly name: { readonly column: 'name' };
                 readonly prefix: { readonly column: 'prefix' };
                 readonly userId: { readonly column: 'userId' };
-              };
-            };
-          };
-          readonly BoardElement: {
-            readonly fields: {
-              readonly createdAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly createdById: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly data: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/jsonb@1' };
-              };
-              readonly id: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly index: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly isDeleted: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
-              };
-              readonly parentId: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly seq: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
-              readonly thoughtsBoardId: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly type: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly updatedAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly version: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
-              readonly versionNonce: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
-            };
-            readonly relations: {
-              readonly children: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'BoardElement';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['parentId'];
-                };
-              };
-              readonly createdBy: {
-                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
-                readonly cardinality: 'N:1';
-                readonly nullable: true;
-                readonly on: {
-                  readonly localFields: readonly ['createdById'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly parent: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'BoardElement';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: true;
-                readonly on: {
-                  readonly localFields: readonly ['parentId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-              readonly thoughtsBoard: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'ThoughtsBoard';
-                };
-                readonly cardinality: 'N:1';
-                readonly nullable: false;
-                readonly on: {
-                  readonly localFields: readonly ['thoughtsBoardId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
-            };
-            readonly storage: {
-              readonly table: 'BoardElement';
-              readonly namespaceId: 'public';
-              readonly fields: {
-                readonly createdAt: { readonly column: 'createdAt' };
-                readonly createdById: { readonly column: 'createdById' };
-                readonly data: { readonly column: 'data' };
-                readonly id: { readonly column: 'id' };
-                readonly index: { readonly column: 'index' };
-                readonly isDeleted: { readonly column: 'isDeleted' };
-                readonly parentId: { readonly column: 'parentId' };
-                readonly seq: { readonly column: 'seq' };
-                readonly thoughtsBoardId: { readonly column: 'thoughtsBoardId' };
-                readonly type: { readonly column: 'type' };
-                readonly updatedAt: { readonly column: 'updatedAt' };
-                readonly version: { readonly column: 'version' };
-                readonly versionNonce: { readonly column: 'versionNonce' };
               };
             };
           };
@@ -5768,10 +5316,6 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
-              readonly elementId: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
               readonly height: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
@@ -5857,7 +5401,6 @@ type ContractBase = Omit<
                 readonly color: { readonly column: 'color' };
                 readonly content: { readonly column: 'content' };
                 readonly createdAt: { readonly column: 'createdAt' };
-                readonly elementId: { readonly column: 'elementId' };
                 readonly height: { readonly column: 'height' };
                 readonly id: { readonly column: 'id' };
                 readonly name: { readonly column: 'name' };
@@ -6993,10 +6536,6 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly typeName: 'BoardType' };
                 };
               };
-              readonly engineVersion: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -7008,10 +6547,6 @@ type ContractBase = Omit<
               readonly projectId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly seq: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
               readonly shareToken: {
                 readonly nullable: true;
@@ -7035,17 +6570,6 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
-              readonly boardElements: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'BoardElement';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['thoughtsBoardId'];
-                };
-              };
               readonly fokeras: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -7095,11 +6619,9 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly _type: { readonly column: 'type' };
-                readonly engineVersion: { readonly column: 'engineVersion' };
                 readonly id: { readonly column: 'id' };
                 readonly isPublic: { readonly column: 'isPublic' };
                 readonly projectId: { readonly column: 'projectId' };
-                readonly seq: { readonly column: 'seq' };
                 readonly shareToken: { readonly column: 'shareToken' };
                 readonly strings: { readonly column: 'strings' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
@@ -7647,17 +7169,6 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['userId'];
                 };
               };
-              readonly boardElements: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'BoardElement';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['createdById'];
-                };
-              };
               readonly bookmarks: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -7918,33 +7429,23 @@ type ContractBase = Omit<
       };
     };
   };
-  readonly capabilities: {
-    readonly postgres: {
-      readonly distinctOn: true;
-      readonly forKeyShare: true;
-      readonly forNoKeyUpdate: true;
-      readonly jsonAgg: true;
-      readonly lateral: true;
-      readonly limit: true;
-      readonly orderBy: true;
-      readonly returning: true;
-    };
-    readonly sql: {
-      readonly checkConstraint: true;
-      readonly defaultInInsert: true;
-      readonly enums: true;
-      readonly forShare: true;
-      readonly forUpdate: true;
-      readonly insertOnConflictSkip: true;
-      readonly insertOnConflictWithoutTarget: true;
-      readonly lateral: true;
-      readonly lockNowait: true;
-      readonly lockOf: true;
-      readonly lockSkipLocked: true;
-      readonly returning: true;
-      readonly scalarList: true;
-    };
-  };
+  readonly requiredCapabilities: readonly (
+    | 'db.checkConstraint'
+    | 'db.defaultInInsert'
+    | 'db.distinctOn'
+    | 'db.forKeyShare'
+    | 'db.forNoKeyUpdate'
+    | 'db.forShare'
+    | 'db.forUpdate'
+    | 'db.insertOnConflictSkip'
+    | 'db.insertOnConflictWithoutTarget'
+    | 'db.lateral'
+    | 'db.lockNowait'
+    | 'db.lockOf'
+    | 'db.lockSkipLocked'
+    | 'db.returning'
+    | 'db.scalarList'
+  )[];
   readonly extensions: {};
   readonly meta: {};
 

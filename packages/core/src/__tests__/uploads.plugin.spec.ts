@@ -22,16 +22,17 @@ describe('UploadsPlugin', () => {
   let docId: string;
 
   beforeEach(async () => {
-    env = createInMemoryAdapters();
-    env.state.users.set('owner_1', { id: 'owner_1', name: 'Owner' });
-    env.state.users.set('mem_1', { id: 'mem_1', name: 'Member' });
-    env.state.users.set('view_1', { id: 'view_1', name: 'Viewer' });
-    env.state.members.set('org_1:owner_1', { organizationId: 'org_1', userId: 'owner_1', role: 'owner' });
-    env.state.members.set('org_1:mem_1', { organizationId: 'org_1', userId: 'mem_1', role: 'member' });
-    env.state.members.set('org_1:view_1', { organizationId: 'org_1', userId: 'view_1', role: 'viewer' });
-    env.state.projects.set('proj_1', { id: 'proj_1', organizationId: 'org_1', authorId: 'owner_1' });
-    env.state.folders.set('folder_1', { id: 'folder_1', projectId: 'proj_1', authorId: 'owner_1' });
-    env.state.folders.set('folder_other', { id: 'folder_other', projectId: 'proj_2', authorId: 'owner_1' });
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    env = createInMemoryAdapters(now);
+    env.state.users.set('owner_1', { id: 'owner_1', name: 'Owner', email: 'owner@logyx.dev', emailVerified: true, image: null, settings: null, createdAt: now, updatedAt: now });
+    env.state.users.set('mem_1', { id: 'mem_1', name: 'Member', email: 'mem@logyx.dev', emailVerified: true, image: null, settings: null, createdAt: now, updatedAt: now });
+    env.state.users.set('view_1', { id: 'view_1', name: 'Viewer', email: 'view@logyx.dev', emailVerified: true, image: null, settings: null, createdAt: now, updatedAt: now });
+    env.state.members.set('org_1:owner_1', { id: 'm_owner', organizationId: 'org_1', userId: 'owner_1', role: 'owner', email: 'owner@logyx.dev', createdAt: now });
+    env.state.members.set('org_1:mem_1', { id: 'm_mem', organizationId: 'org_1', userId: 'mem_1', role: 'member', email: 'mem@logyx.dev', createdAt: now });
+    env.state.members.set('org_1:view_1', { id: 'm_view', organizationId: 'org_1', userId: 'view_1', role: 'viewer', email: 'view@logyx.dev', createdAt: now });
+    env.state.projects.set('proj_1', { id: 'proj_1', name: 'Proj 1', organizationId: 'org_1', authorId: 'owner_1', position: 0, createdAt: now, updatedAt: now, deletedAt: null });
+    env.state.folders.set('folder_1', { id: 'folder_1', name: 'Folder 1', projectId: 'proj_1', authorId: 'owner_1', parentId: null, createdAt: now, updatedAt: now, deletedAt: null });
+    env.state.folders.set('folder_other', { id: 'folder_other', name: 'Folder Other', projectId: 'proj_2', authorId: 'owner_1', parentId: null, createdAt: now, updatedAt: now, deletedAt: null });
     const doc = await env.adapters.repos.documents.create({
       name: 'Doc',
       authorId: 'owner_1',

@@ -30,6 +30,7 @@ export interface Prisma8WhereBuilder {
   projectId: Prisma8ScalarExpr;
   documentId: Prisma8ScalarExpr;
   folderId: Prisma8ScalarExpr;
+  parentId: Prisma8NullableExpr;
   authorId: Prisma8ScalarExpr;
   uploadedBy: Prisma8ScalarExpr;
   organizationId: Prisma8ScalarExpr;
@@ -37,6 +38,10 @@ export interface Prisma8WhereBuilder {
   ticketId: Prisma8ScalarExpr;
   thoughtsBoardId: Prisma8ScalarExpr;
   context: Prisma8ScalarExpr;
+  email: Prisma8ScalarExpr;
+  name: Prisma8NullableExpr;
+  slug: Prisma8ScalarExpr;
+  keyHash: Prisma8ScalarExpr;
   deletedAt: Prisma8NullableExpr;
   createdAt: Prisma8NullableExpr;
   project: Prisma8RelationExpr;
@@ -113,12 +118,32 @@ export async function deleteOne<TRow = Prisma8Row>(
   throw new Error('Prisma query chain does not expose deleteFirst or delete');
 }
 
+export async function deleteAndReturn<TRow = Prisma8Row>(
+  findChain: Prisma8QueryChain<TRow>,
+  deleteChain: Prisma8QueryChain<TRow>,
+): Promise<TRow | null> {
+  const existing = await findChain.first();
+  if (!existing) {
+    return null;
+  }
+  const deleted = await deleteOne(deleteChain);
+  if (deleted === null || deleted === undefined) {
+    return null;
+  }
+  if (typeof deleted === 'object' && 'id' in deleted && deleted.id !== undefined) {
+    return deleted as TRow;
+  }
+  return existing;
+}
+
 export interface Prisma8PublicNamespace {
   readonly Document: Prisma8QueryChain;
   readonly DocumentOperation: Prisma8QueryChain;
   readonly DocumentLink: Prisma8QueryChain;
   readonly Bookmark: Prisma8QueryChain;
   readonly Upload: Prisma8QueryChain;
+  readonly Organization: Prisma8QueryChain;
+  readonly ApiKey: Prisma8QueryChain;
   readonly Project: Prisma8QueryChain;
   readonly Folder: Prisma8QueryChain;
   readonly Member: Prisma8QueryChain;

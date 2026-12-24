@@ -1,9 +1,8 @@
-import { WorkspaceOwnerGuard } from './workspace-owner.guard.js';
-import { Prisma8Service } from '../prisma8.service.js';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import type { CoreRepositories, MemberWithUser } from '@logyx/core';
+import { WorkspaceOwnerGuard } from './workspace-owner.guard.js';
 
 jest.unstable_mockModule('@nestjs/graphql', () => ({
   GqlExecutionContext: {
@@ -11,20 +10,30 @@ jest.unstable_mockModule('@nestjs/graphql', () => ({
   },
 }));
 
+const NOW = new Date('2026-06-01T00:00:00.000Z');
+
 describe('WorkspaceOwnerGuard', () => {
   let guard: WorkspaceOwnerGuard;
-  let mockPrisma8: any;
+  let mockFindMember: jest.Mock<
+    (organizationId: string, userId: string) => Promise<MemberWithUser | null>
+  >;
 
   beforeEach(() => {
-    mockPrisma8 = createPrisma8Mock();
-    guard = new WorkspaceOwnerGuard(mockPrisma8 as unknown as Prisma8Service);
+    mockFindMember = jest.fn();
+    const mockRepos = {
+      memberships: { findMember: mockFindMember },
+    } as unknown as CoreRepositories;
+    guard = new WorkspaceOwnerGuard(mockRepos);
   });
 
-  const createMockContext = (args: any, req: any): ExecutionContext => {
+  const createMockContext = (
+    args: Record<string, unknown>,
+    req: Record<string, unknown>,
+  ): ExecutionContext => {
     const ctx = {
       getArgs: () => args,
       getContext: () => ({ req }),
-    } as any;
+    };
 
     jest
       .spyOn(GqlExecutionContext, 'create')
@@ -47,17 +56,21 @@ describe('WorkspaceOwnerGuard', () => {
   });
 
   it('should extract workspaceId from nested input object', async () => {
-    const req: any = { session: { user: { id: 'u1' } } };
+    const req: Record<string, unknown> = { session: { user: { id: 'u1' } } };
     const ctx = createMockContext({ input: { workspaceId: 'w1' } }, req);
-    const member = { id: 'm1', organizationId: 'w1', userId: 'u1', role: 'owner' };
-    mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
+    const member: MemberWithUser = {
+      id: 'm1',
+      organizationId: 'w1',
+      userId: 'u1',
+      role: 'owner',
+      email: null,
+      createdAt: NOW,
+    };
+    mockFindMember.mockResolvedValue(member);
 
     const result = await guard.canActivate(ctx);
     expect(result).toBe(true);
-    expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
-      organizationId: 'w1',
-      userId: 'u1',
-    });
+    expect(mockFindMember).toHaveBeenCalledWith('w1', 'u1');
     expect(req.workspaceMember).toEqual(member);
   });
 
@@ -66,7 +79,7 @@ describe('WorkspaceOwnerGuard', () => {
       { workspaceId: 'w1' },
       { session: { user: { id: 'u1' } } },
     );
-    mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
+    mockFindMember.mockResolvedValue(null);
 
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     await expect(guard.canActivate(ctx)).rejects.toThrow(
@@ -79,9 +92,13 @@ describe('WorkspaceOwnerGuard', () => {
       { workspaceId: 'w1' },
       { session: { user: { id: 'u1' } } },
     );
-    mockPrisma8.orm.public.Member.first.mockResolvedValue({
+    mockFindMember.mockResolvedValue({
       id: 'm1',
+      organizationId: 'w1',
+      userId: 'u1',
       role: 'member',
+      email: null,
+      createdAt: NOW,
     });
 
     await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
@@ -91,10 +108,17 @@ describe('WorkspaceOwnerGuard', () => {
   });
 
   it('should return true and attach workspaceMember if user is owner', async () => {
-    const req: any = { session: { user: { id: 'u1' } } };
+    const req: Record<string, unknown> = { session: { user: { id: 'u1' } } };
     const ctx = createMockContext({ workspaceId: 'w1' }, req);
-    const member = { id: 'm1', organizationId: 'w1', userId: 'u1', role: 'owner' };
-    mockPrisma8.orm.public.Member.first.mockResolvedValue(member);
+    const member: MemberWithUser = {
+      id: 'm1',
+      organizationId: 'w1',
+      userId: 'u1',
+      role: 'owner',
+      email: null,
+      createdAt: NOW,
+    };
+    mockFindMember.mockResolvedValue(member);
 
     const result = await guard.canActivate(ctx);
     expect(result).toBe(true);

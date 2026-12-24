@@ -3,6 +3,7 @@ import type { CounterDoc } from '../repositories/types.js';
 
 export const MONGO_COLLECTIONS = {
   users: 'User',
+  apiKeys: 'ApiKey',
   organizations: 'Organization',
   members: 'Member',
   projects: 'Project',
@@ -57,6 +58,30 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
   await ensureCollectionsExist(db);
 
   await Promise.all([
+    db.collection(MONGO_COLLECTIONS.users).createIndexes([
+      { key: { email: 1 }, name: 'user_email_unique', unique: true },
+    ]),
+    db.collection(MONGO_COLLECTIONS.apiKeys).createIndexes([
+      { key: { keyHash: 1 }, name: 'api_key_hash_unique', unique: true },
+      { key: { userId: 1 }, name: 'api_key_user_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.organizations).createIndexes([
+      { key: { slug: 1 }, name: 'organization_slug_unique', unique: true },
+    ]),
+    db.collection(MONGO_COLLECTIONS.members).createIndexes([
+      {
+        key: { organizationId: 1, userId: 1 },
+        name: 'member_org_user_unique',
+        unique: true,
+      },
+      { key: { userId: 1 }, name: 'member_user_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.projects).createIndexes([
+      { key: { organizationId: 1, deletedAt: 1 }, name: 'project_org_deleted_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.folders).createIndexes([
+      { key: { projectId: 1, deletedAt: 1 }, name: 'folder_project_deleted_idx' },
+    ]),
     db.collection(MONGO_COLLECTIONS.documents).createIndexes([
       { key: { sid: 1 }, name: 'document_sid_unique', unique: true },
       { key: { projectId: 1, deletedAt: 1 }, name: 'document_project_deleted_idx' },

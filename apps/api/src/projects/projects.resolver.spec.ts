@@ -1,55 +1,75 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ProjectsResolver } from './projects.resolver.js';
-import { ProjectsService } from './projects.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { Prisma8Service } from '../prisma8.service.js';
+import { GraphQLError } from 'graphql';
 import { DataloaderService } from '../dataloader/dataloader.service.js';
+import { WorkspaceAdminGuard } from '../organizations/workspace-admin.guard.js';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
 import { Project } from './entities/project.entity.js';
-import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import { ProjectsResolver } from './projects.resolver.js';
+import { ProjectsService } from './projects.service.js';
+
+const session = {
+  user: {
+    id: 'u1',
+    name: 'Alice',
+    email: 'alice@example.com',
+    emailVerified: true,
+  },
+  session: { activeOrganizationId: 'w1' },
+} as unknown as UserSession;
+
+const expectedActor = {
+  userId: 'u1',
+  name: 'Alice',
+  email: 'alice@example.com',
+  emailVerified: true,
+  activeOrganizationId: 'w1',
+  mode: 'cloud',
+  readOnly: false,
+};
+
+type AsyncMock = jest.Mock<(...args: unknown[]) => Promise<unknown>>;
 
 describe('ProjectsResolver', () => {
   let resolver: ProjectsResolver;
-  let service: ProjectsService;
-  let dataloaderService: DataloaderService;
-  let mockPrisma8: any;
-
-  const mockProjectsService = {
-    createProject: jest.fn(),
-    projects: jest.fn(),
-    project: jest.fn(),
-    updateProject: jest.fn(),
-    deleteProject: jest.fn(),
-    restoreProject: jest.fn(),
-    deletedProjects: jest.fn(),
-    countDocuments: jest.fn(),
-  };
-
-  const mockDataloaderService = {
-    createDocumentCountByProjectIdLoader: jest.fn(() => ({
-      load: jest.fn(),
-    })),
+  let mockProjectsService: Record<keyof ProjectsService, AsyncMock>;
+  let mockDataloaderService: {
+    createDocumentCountByProjectIdLoader: jest.Mock;
   };
 
   beforeEach(async () => {
-    mockPrisma8 = createPrisma8Mock();
-    mockPrisma8.orm.public.Project.aggregate.mockResolvedValue({ count: 0 });
-    mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
+    jest.clearAllMocks();
+    mockProjectsService = {
+      project: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      projects: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      createProject: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      updateProject: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      renameProject: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      deleteProject: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      restoreProject: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      deletedProjects: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      purgeExpiredProjects:
+        jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      countDocuments: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+    };
+
+    mockDataloaderService = {
+      createDocumentCountByProjectIdLoader: jest.fn(() => ({
+        load: jest.fn(),
+      })),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProjectsResolver,
         { provide: ProjectsService, useValue: mockProjectsService },
         { provide: DataloaderService, useValue: mockDataloaderService },
-        {
-          provide: Prisma8Service,
-          useValue: mockPrisma8,
-        },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })
@@ -57,11 +77,11 @@ describe('ProjectsResolver', () => {
       .useValue({ canActivate: () => true })
       .overrideGuard(WorkspaceGuard)
       .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceAdminGuard)
+      .useValue({ canActivate: () => true })
       .compile();
 
     resolver = module.get<ProjectsResolver>(ProjectsResolver);
-    service = module.get<ProjectsService>(ProjectsService);
-    dataloaderService = module.get<DataloaderService>(DataloaderService);
   });
 
   it('should be defined', () => {
@@ -69,241 +89,182 @@ describe('ProjectsResolver', () => {
   });
 
   describe('createProject', () => {
-    it('should create a project', async () => {
+    it('should delegate createProject with ActorContext', async () => {
       const input = { name: 'Proj 1', workspaceId: 'w1' };
-      const session = { user: { id: 'u1' } };
       const created = {
         id: 'p1',
         name: 'Proj 1',
         authorId: 'u1',
         organizationId: 'w1',
       };
-      (service.createProject as any).mockResolvedValue(created);
+      mockProjectsService.createProject.mockResolvedValue(created);
 
-      const result = await resolver.createProject(
-        input,
-        session as unknown as UserSession,
-      );
+      const result = await resolver.createProject(input, session);
       expect(result).toEqual(created);
-      expect(service.createProject).toHaveBeenCalledWith({
-        name: 'Proj 1',
-        authorId: 'u1',
-        organizationId: 'w1',
-      });
+      expect(mockProjectsService.createProject).toHaveBeenCalledWith(
+        {
+          name: 'Proj 1',
+          authorId: 'u1',
+          organizationId: 'w1',
+        },
+        expectedActor,
+      );
+    });
+
+    it('should forward readOnly flag from request context', async () => {
+      mockProjectsService.createProject.mockRejectedValue(
+        new ForbiddenException('Read-only actor cannot perform write operations'),
+      );
+
+      await expect(
+        resolver.createProject(
+          { name: 'Proj 1', workspaceId: 'w1' },
+          session,
+          { req: { apiKeyReadOnly: true } },
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(mockProjectsService.createProject).toHaveBeenCalledWith(
+        { name: 'Proj 1', authorId: 'u1', organizationId: 'w1' },
+        { ...expectedActor, readOnly: true },
+      );
     });
   });
 
   describe('findMyProjects', () => {
-    it('should return projects for the user in the workspace', async () => {
-      const session = { user: { id: 'u1' } };
+    it('should delegate findMyProjects with ActorContext', async () => {
       const projects = [{ id: 'p1' }];
-      (service.projects as any).mockResolvedValue(projects);
+      mockProjectsService.projects.mockResolvedValue(projects);
 
-      const result = await resolver.findMyProjects(
-        'w1',
-        session as unknown as UserSession,
-      );
+      const result = await resolver.findMyProjects('w1', session);
       expect(result).toEqual(projects);
-      expect(service.projects).toHaveBeenCalledWith({
-        where: { organizationId: 'w1' },
-        userId: 'u1',
-      });
+      expect(mockProjectsService.projects).toHaveBeenCalledWith(
+        {
+          where: { organizationId: 'w1' },
+          userId: 'u1',
+        },
+        expectedActor,
+      );
     });
   });
 
   describe('findOne', () => {
-    it('should return a project by id if user is a member of the workspace', async () => {
-      const session = { user: { id: 'u1' } };
+    it('should delegate findOne with includeDeleted=false and ActorContext', async () => {
       const project = { id: 'p1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({ id: 'm1' });
+      mockProjectsService.project.mockResolvedValue(project);
 
-      const result = await resolver.findOne(
-        'p1',
-        session as unknown as UserSession,
-      );
+      const result = await resolver.findOne('p1', session);
       expect(result).toEqual(project);
-      expect(service.project).toHaveBeenCalledWith({ id: 'p1' });
-      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalled();
-      expect(mockPrisma8.orm.public.Member.first).toHaveBeenCalled();
+      expect(mockProjectsService.project).toHaveBeenCalledWith(
+        { id: 'p1' },
+        false,
+        expectedActor,
+      );
     });
 
-    it('should throw an error if the user is not a member of the workspace', async () => {
-      const session = { user: { id: 'u1' } };
-      const project = { id: 'p1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue(null);
+    it('should propagate unauthorized error from service', async () => {
+      mockProjectsService.project.mockRejectedValue(
+        new GraphQLError('Unauthorized: You are not a member of this workspace', {
+          extensions: { code: 'UNAUTHORIZED' },
+        }),
+      );
 
-      await expect(
-        resolver.findOne('p1', session as unknown as UserSession),
-      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
+      await expect(resolver.findOne('p1', session)).rejects.toThrow(
+        'Unauthorized: You are not a member of this workspace',
+      );
     });
 
-    it('should throw an error if project is not found', async () => {
-      const session = { user: { id: 'u1' } };
-      (service.project as any).mockResolvedValue(null);
+    it('should propagate not found error from service', async () => {
+      mockProjectsService.project.mockRejectedValue(
+        new NotFoundException('Project not found'),
+      );
 
-      await expect(
-        resolver.findOne('p1', session as unknown as UserSession),
-      ).rejects.toThrow('Project not found');
+      await expect(resolver.findOne('p1', session)).rejects.toThrow(
+        'Project not found',
+      );
     });
   });
 
   describe('updateProject / renameProject', () => {
-    it('should update the project if user is active owner', async () => {
-      const session = { user: { id: 'u1' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
-        id: 'm1',
-        role: 'owner',
-      });
+    it('should delegate updateProject with ActorContext', async () => {
       const updated = { id: 'p1', name: 'New Name' };
-      (service.updateProject as any).mockResolvedValue(updated);
+      mockProjectsService.updateProject.mockResolvedValue(updated);
 
       const result = await resolver.updateProject(
         { id: 'p1', name: 'New Name' },
-        session as unknown as UserSession,
+        session,
       );
       expect(result).toEqual(updated);
-      expect(service.updateProject).toHaveBeenCalledWith({
-        where: { id: 'p1' },
-        data: { name: 'New Name' },
-      });
-    });
-
-    it('should update the project if user is active admin/owner even if not author', async () => {
-      const session = { user: { id: 'u2' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
-        id: 'm1',
-        role: 'admin',
-      });
-      const updated = { id: 'p1', name: 'New Name' };
-      (service.updateProject as any).mockResolvedValue(updated);
-
-      const result = await resolver.updateProject(
-        { id: 'p1', name: 'New Name' },
-        session as unknown as UserSession,
+      expect(mockProjectsService.updateProject).toHaveBeenCalledWith(
+        { where: { id: 'p1' }, data: { name: 'New Name' } },
+        expectedActor,
       );
-      expect(result).toEqual(updated);
     });
 
-    it('should throw an error if user is not a member of the workspace (offboarded)', async () => {
-      const session = { user: { id: 'u1' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue(null);
+    it('should delegate renameProject with ActorContext', async () => {
+      const renamed = { id: 'p1', name: 'Renamed' };
+      mockProjectsService.renameProject.mockResolvedValue(renamed);
 
-      await expect(
-        resolver.updateProject(
-          { id: 'p1', name: 'New' },
-          session as unknown as UserSession,
-        ),
-      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
-    });
-
-    it('should throw an error if user is member and not admin/owner', async () => {
-      const session = { user: { id: 'u2' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
-        id: 'm1',
-        role: 'member',
-      });
-
-      await expect(
-        resolver.updateProject(
-          { id: 'p1', name: 'New' },
-          session as unknown as UserSession,
-        ),
-      ).rejects.toThrow(
-        'Unauthorized: Only workspace owners and admins can update projects',
+      const result = await resolver.renameProject(
+        { id: 'p1', name: 'Renamed' },
+        session,
+      );
+      expect(result).toEqual(renamed);
+      expect(mockProjectsService.renameProject).toHaveBeenCalledWith(
+        { id: 'p1', name: 'Renamed' },
+        expectedActor,
       );
     });
   });
 
-  describe('removeProject', () => {
-    it('should soft delete the project if user is active admin', async () => {
-      const session = { user: { id: 'u1' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
-        id: 'm1',
-        role: 'admin',
-      });
+  describe('removeProject / restoreProject / deletedProjects', () => {
+    it('should delegate removeProject with ActorContext', async () => {
       const deleted = { id: 'p1', deletedAt: new Date() };
-      (service.deleteProject as any).mockResolvedValue(deleted);
+      mockProjectsService.deleteProject.mockResolvedValue(deleted);
 
-      const result = await resolver.removeProject(
-        'p1',
-        session as unknown as UserSession,
-      );
+      const result = await resolver.removeProject('p1', session);
       expect(result).toEqual(deleted);
-      expect(service.deleteProject).toHaveBeenCalledWith({ id: 'p1' });
-    });
-
-    it('should soft delete the project if user is active admin/owner even if not author', async () => {
-      const session = { user: { id: 'u2' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
-        id: 'm1',
-        role: 'owner',
-      });
-      const deleted = { id: 'p1', deletedAt: new Date() };
-      (service.deleteProject as any).mockResolvedValue(deleted);
-
-      const result = await resolver.removeProject(
-        'p1',
-        session as unknown as UserSession,
+      expect(mockProjectsService.deleteProject).toHaveBeenCalledWith(
+        { id: 'p1' },
+        expectedActor,
       );
+    });
+
+    it('should delegate restoreProject with ActorContext', async () => {
+      const restored = { id: 'p1', deletedAt: null };
+      mockProjectsService.restoreProject.mockResolvedValue(restored);
+
+      const result = await resolver.restoreProject('p1', session);
+      expect(result).toEqual(restored);
+      expect(mockProjectsService.restoreProject).toHaveBeenCalledWith(
+        { id: 'p1' },
+        expectedActor,
+      );
+    });
+
+    it('should delegate deletedProjects with ActorContext', async () => {
+      const deleted = [{ id: 'p1', deletedAt: new Date() }];
+      mockProjectsService.deletedProjects.mockResolvedValue(deleted);
+
+      const result = await resolver.deletedProjects('w1', session);
       expect(result).toEqual(deleted);
-    });
-
-    it('should throw an error if user is not a member (offboarded)', async () => {
-      const session = { user: { id: 'u1' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue(null);
-
-      await expect(
-        resolver.removeProject('p1', session as unknown as UserSession),
-      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
-    });
-
-    it('should throw an error if user is member and not admin/owner', async () => {
-      const session = { user: { id: 'u2' } };
-      const project = { id: 'p1', authorId: 'u1', organizationId: 'w1' };
-      (service.project as any).mockResolvedValue(project);
-      (mockPrisma8.orm.public.Member.first as any).mockResolvedValue({
-        id: 'm1',
-        role: 'member',
-      });
-
-      await expect(
-        resolver.removeProject('p1', session as unknown as UserSession),
-      ).rejects.toThrow(
-        'Unauthorized: Only workspace owners and admins can delete projects',
+      expect(mockProjectsService.deletedProjects).toHaveBeenCalledWith(
+        'w1',
+        expectedActor,
       );
     });
   });
 
   describe('documentCount', () => {
-    it('should return the number of documents in the project', async () => {
+    it('should return the number of documents using DataLoader', async () => {
       const mockLoad = jest.fn().mockResolvedValue(5 as never);
-      (
-        dataloaderService.createDocumentCountByProjectIdLoader as jest.Mock
-      ).mockReturnValue({
-        load: mockLoad,
-      });
+      mockDataloaderService.createDocumentCountByProjectIdLoader.mockReturnValue(
+        { load: mockLoad },
+      );
 
-      // Re-initialize resolver to pick up the updated mock
       resolver = new ProjectsResolver(
-        service,
-        dataloaderService,
-        mockPrisma8 as unknown as Prisma8Service,
+        mockProjectsService as unknown as ProjectsService,
+        mockDataloaderService as unknown as DataloaderService,
       );
 
       const result = await resolver.documentCount({

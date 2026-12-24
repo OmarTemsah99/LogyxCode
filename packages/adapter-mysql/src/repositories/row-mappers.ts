@@ -61,6 +61,33 @@ export function stringifyJson(value: unknown): string | null {
   return JSON.stringify(value);
 }
 
+export function toNullableJsonString(value: unknown): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  return JSON.stringify(value);
+}
+
+const MYSQL_MAX_BIGINT_LIMIT = '18446744073709551615';
+
+export function buildPaginationClause(skip?: number, take?: number): string {
+  const parts: string[] = [];
+  if (take !== undefined) {
+    const safeTake = Number.isFinite(take) ? Math.max(0, Math.floor(take)) : 0;
+    parts.push(`LIMIT ${safeTake}`);
+  } else if (skip !== undefined) {
+    parts.push(`LIMIT ${MYSQL_MAX_BIGINT_LIMIT}`);
+  }
+  if (skip !== undefined) {
+    const safeSkip = Number.isFinite(skip) ? Math.max(0, Math.floor(skip)) : 0;
+    parts.push(`OFFSET ${safeSkip}`);
+  }
+  return parts.length > 0 ? ` ${parts.join(' ')}` : '';
+}
+
 export function toBool(value: number | boolean): boolean {
   return typeof value === 'boolean' ? value : value !== 0;
 }

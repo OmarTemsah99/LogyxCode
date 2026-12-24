@@ -60,6 +60,59 @@ describe('UploadsService - Trash & Attachments Management', () => {
     service = module.get<UploadsService>(UploadsService);
   });
 
+  function seedProject(
+    id: string,
+    organizationId: string,
+    overrides: Partial<{ authorId: string; deletedAt: Date | null }> = {},
+  ): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.projects.set(id, {
+      id,
+      name: id,
+      authorId: overrides.authorId ?? 'user1',
+      organizationId,
+      position: 0,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: overrides.deletedAt ?? null,
+    });
+  }
+
+  function seedMember(
+    organizationId: string,
+    userId: string,
+    role: string,
+    id = 'm1',
+  ): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.members.set(`${organizationId}:${userId}`, {
+      id,
+      organizationId,
+      userId,
+      role,
+      email: `${userId}@test.local`,
+      createdAt: now,
+    });
+  }
+
+  function seedFolder(
+    id: string,
+    projectId: string,
+    overrides: Partial<{ authorId: string; deletedAt: Date | null }> = {},
+  ): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.folders.set(id, {
+      id,
+      name: id,
+      authorId: overrides.authorId ?? 'user1',
+      projectId,
+      parentId: null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: overrides.deletedAt ?? null,
+    });
+  }
+
   function seedUpload(
     id: string,
     overrides: Partial<{
@@ -94,13 +147,8 @@ describe('UploadsService - Trash & Attachments Management', () => {
 
   describe('restoreUpload', () => {
     it('should restore an upload if user is workspace owner', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'owner',
-      });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'owner');
       seedUpload('u1', { projectId: 'p1', deletedAt: new Date() });
 
       const result = await service.restoreUpload('user1', 'u1');
@@ -109,13 +157,8 @@ describe('UploadsService - Trash & Attachments Management', () => {
     });
 
     it('should throw ForbiddenException if user is only a member', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'member',
-      });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'member');
       seedUpload('u1', { projectId: 'p1', deletedAt: new Date() });
 
       await expect(service.restoreUpload('user1', 'u1')).rejects.toThrow(
@@ -132,13 +175,8 @@ describe('UploadsService - Trash & Attachments Management', () => {
 
   describe('hardDeleteUpload', () => {
     it('should delete from storage and database when user is workspace owner', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'owner',
-      });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'owner');
       await putBlob(
         'attachments',
         'ws1/file.pdf',
@@ -161,12 +199,7 @@ describe('UploadsService - Trash & Attachments Management', () => {
   describe('emptyAllTrash', () => {
     it('should purge all deleted uploads, docs, folders, and projects for owner', async () => {
       const deletedAt = new Date('2026-01-01T00:00:00.000Z');
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'owner',
-      });
+      seedMember('ws1', 'user1', 'owner');
       await putBlob(
         'editor-uploads',
         'f1.png',
@@ -204,18 +237,8 @@ describe('UploadsService - Trash & Attachments Management', () => {
         updatedAt: deletedAt,
         deletedAt,
       });
-      state.folders.set('f1', {
-        id: 'f1',
-        projectId: 'p1',
-        authorId: 'user1',
-        deletedAt,
-      });
-      state.projects.set('p1', {
-        id: 'p1',
-        organizationId: 'ws1',
-        authorId: 'user1',
-        deletedAt,
-      });
+      seedFolder('f1', 'p1', { authorId: 'user1', deletedAt });
+      seedProject('p1', 'ws1', { authorId: 'user1', deletedAt });
 
       const totalDeleted = await service.emptyAllTrash('user1', 'ws1');
       expect(totalDeleted).toBe(5);
@@ -231,14 +254,9 @@ describe('UploadsService - Trash & Attachments Management', () => {
 
   describe('deletedUploads', () => {
     it('should return deleted uploads filtered by workspace for admin', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.projects.set('p2', { id: 'p2', organizationId: 'ws2' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'admin',
-      });
+      seedProject('p1', 'ws1');
+      seedProject('p2', 'ws2');
+      seedMember('ws1', 'user1', 'admin');
       seedUpload('u1', { projectId: 'p1', deletedAt: new Date() });
       seedUpload('u2', { projectId: 'p2', deletedAt: new Date() });
 
@@ -252,12 +270,7 @@ describe('UploadsService - Trash & Attachments Management', () => {
     });
 
     it('should throw ForbiddenException when caller is only a member', async () => {
-      state.members.set('ws1:user2', {
-        id: 'm2',
-        organizationId: 'ws1',
-        userId: 'user2',
-        role: 'member',
-      });
+      seedMember('ws1', 'user2', 'member', 'm2');
       await expect(
         service.deletedUploads('ws1', makeActor('user2', 'ws1')),
       ).rejects.toThrow(ForbiddenException);
@@ -266,13 +279,8 @@ describe('UploadsService - Trash & Attachments Management', () => {
 
   describe('attachments queries', () => {
     it('should fetch document attachments for authorized viewer', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'viewer',
-      });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'viewer');
       state.documents.set('doc1', {
         id: 'doc1',
         sid: 1,
@@ -305,7 +313,7 @@ describe('UploadsService - Trash & Attachments Management', () => {
     });
 
     it('should throw ForbiddenException for non-member document attachments access', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
+      seedProject('p1', 'ws1');
       state.documents.set('doc1', {
         id: 'doc1',
         sid: 1,
@@ -327,13 +335,8 @@ describe('UploadsService - Trash & Attachments Management', () => {
     });
 
     it('should fetch project attachments for authorized viewer', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'viewer',
-      });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'viewer');
       seedUpload('u2', { projectId: 'p1' });
 
       const result = await service.projectAttachments(
@@ -347,13 +350,8 @@ describe('UploadsService - Trash & Attachments Management', () => {
 
   describe('hardDelete cascading operations', () => {
     it('should hard delete a document for workspace owner', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'owner',
-      });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'owner');
       state.documents.set('d1', {
         id: 'd1',
         sid: 1,
@@ -377,27 +375,17 @@ describe('UploadsService - Trash & Attachments Management', () => {
     });
 
     it('should hard delete a folder for workspace owner', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'owner',
-      });
-      state.folders.set('f1', { id: 'f1', projectId: 'p1' });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'owner');
+      seedFolder('f1', 'p1');
 
       await expect(service.hardDeleteFolder('user1', 'f1')).resolves.toBe(true);
       expect(state.folders.has('f1')).toBe(false);
     });
 
     it('should hard delete a project for workspace owner', async () => {
-      state.projects.set('p1', { id: 'p1', organizationId: 'ws1' });
-      state.members.set('ws1:user1', {
-        id: 'm1',
-        organizationId: 'ws1',
-        userId: 'user1',
-        role: 'owner',
-      });
+      seedProject('p1', 'ws1');
+      seedMember('ws1', 'user1', 'owner');
 
       await expect(service.hardDeleteProject('user1', 'p1')).resolves.toBe(
         true,

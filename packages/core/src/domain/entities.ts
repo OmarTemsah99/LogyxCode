@@ -54,6 +54,112 @@ export interface UserProfileSummary {
   image?: string | null;
 }
 
+export interface UserEntity {
+  id: string;
+  name: string | null;
+  email: string;
+  emailVerified: boolean;
+  image: string | null;
+  settings: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ApiKeyEntity {
+  id: string;
+  name: string;
+  keyHash: string;
+  prefix: string;
+  userId: string;
+  lastUsedAt: Date | null;
+  createdAt: Date;
+  expiresAt: Date | null;
+}
+
+export interface ApiKeyUserSummary {
+  id: string;
+  email: string;
+  name: string | null;
+  image: string | null;
+  emailVerified: boolean;
+}
+
+export interface ApiKeyWithUser extends ApiKeyEntity {
+  user: ApiKeyUserSummary | null;
+}
+
+export interface CreatedApiKeyResult extends ApiKeyEntity {
+  key: string;
+}
+
+export interface OrganizationEntity {
+  id: string;
+  name: string;
+  slug: string;
+  logo: string | null;
+  metadata: string | null;
+  createdAt: Date;
+}
+
+export interface MemberWithUser extends MemberSummary {
+  id: string;
+  email: string | null;
+  createdAt: Date;
+  user?: UserProfileSummary | null;
+}
+
+export type PlanTier =
+  | 'FREE'
+  | 'PRO_TRIAL'
+  | 'PRO'
+  | 'TEAM'
+  | 'FOUNDER_UNLIMITED';
+
+export interface StoredPlanMetadata {
+  readonly tier?: PlanTier;
+  readonly expiresAt?: string;
+  readonly externalSubscriptionId?: string;
+  readonly signature?: string;
+}
+
+export interface WorkspacePlanStatus {
+  workspaceId: string;
+  tier: PlanTier;
+  isTrialActive: boolean;
+  trialDaysRemaining: number;
+  trialEndsAt: string | null;
+  isFounderUnlimited: boolean;
+  maxProjects: number;
+  maxDocuments: number;
+  maxCanvasElements: number;
+  mcpWriteEnabled: boolean;
+}
+
+export interface ProjectEntity {
+  id: string;
+  name: string;
+  authorId: string;
+  organizationId: string;
+  position: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+  author?: UserProfileSummary | null;
+}
+
+export interface FolderEntity {
+  id: string;
+  name: string;
+  authorId: string;
+  projectId: string;
+  parentId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+  author?: UserProfileSummary | null;
+  project?: ProjectSummary | null;
+}
+
 export interface DocumentEntity {
   id: string;
   sid: number;

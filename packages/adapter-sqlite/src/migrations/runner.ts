@@ -208,10 +208,29 @@ export const INIT_PILOT_STATEMENTS: readonly string[] = [
   END`,
 ];
 
+export const WAVE2A_WORKSPACE_IDENTITY_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS "ApiKey" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL,
+    "keyHash" TEXT NOT NULL UNIQUE,
+    "prefix" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "lastUsedAt" TEXT,
+    "createdAt" TEXT NOT NULL,
+    "expiresAt" TEXT,
+    FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ApiKey_userId_idx" ON "ApiKey"("userId")`,
+];
+
 export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   {
     id: '0001_init_pilot',
     statements: INIT_PILOT_STATEMENTS,
+  },
+  {
+    id: '0002_wave2a_workspace_identity',
+    statements: WAVE2A_WORKSPACE_IDENTITY_STATEMENTS,
   },
 ];
 

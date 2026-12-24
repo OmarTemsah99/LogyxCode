@@ -2,10 +2,12 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
-import { Prisma8Service } from '../prisma8.service.js';
+import type { CoreRepositories } from '@logyx/core';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
 import { hasMinimumRole } from './workspace-roles.js';
 
 /**
@@ -15,31 +17,31 @@ import { hasMinimumRole } from './workspace-roles.js';
  */
 @Injectable()
 export class WorkspaceAdminGuard implements CanActivate {
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
+  ) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  public async canActivate(context: ExecutionContext): Promise<boolean> {
     const gqlCtx = GqlExecutionContext.create(context);
-    const args = gqlCtx.getArgs();
-    const req = gqlCtx.getContext().req;
+    const args = gqlCtx.getArgs() as Record<string, unknown>;
+    const req = gqlCtx.getContext().req as {
+      session?: { user?: { id?: string } };
+      workspaceMember?: unknown;
+    };
 
-    const userId: string | undefined = req?.session?.user?.id;
+    const userId = req?.session?.user?.id;
     if (!userId) {
       throw new ForbiddenException('Unauthenticated');
     }
 
-    const workspaceId = this.extractWorkspaceId(
-      args as Record<string, unknown>,
-    );
+    const workspaceId = this.extractWorkspaceId(args);
     if (!workspaceId) {
       throw new ForbiddenException(
         'workspaceId is required for admin-authorized operations',
       );
     }
 
-    const member = await this.prisma8.orm.public.Member.where({
-      organizationId: workspaceId,
-      userId,
-    }).first();
+    const member = await this.repos.memberships.findMember(workspaceId, userId);
 
     if (!member || !hasMinimumRole(member.role, 'admin')) {
       throw new ForbiddenException(
@@ -64,7 +66,9 @@ export class WorkspaceAdminGuard implements CanActivate {
         'workspaceId' in (value as Record<string, unknown>)
       ) {
         const nested = (value as Record<string, unknown>).workspaceId;
-        if (typeof nested === 'string') return nested;
+        if (typeof nested === 'string') {
+          return nested;
+        }
       }
     }
 

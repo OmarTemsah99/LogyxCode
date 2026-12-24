@@ -1,61 +1,79 @@
 import { createId } from '@paralleldrive/cuid2';
 import type {
+  ApiKeyEntity,
+  ApiKeyUserSummary,
   BookmarkEntity,
   DocumentEntity,
   DocumentLinkEntity,
   DocumentOperationEntity,
-  FolderSummary,
-  MemberSummary,
+  FolderEntity,
+  MemberWithUser,
+  OrganizationEntity,
+  ProjectEntity,
   ProjectGraphSnapshot,
-  ProjectSummary,
   SyncOutboxEntry,
   UploadContext,
   UploadEntity,
   UploadWithRelations,
+  UserEntity,
   UserProfileSummary,
 } from '../domain/entities.js';
 import type {
+  ApiKeyRepository,
   BlobStoragePort,
   BookmarkRepository,
   ClockPort,
   CoreRepositories,
+  CreateApiKeyRecordInput,
   CreateBookmarkRecordInput,
   CreateDocumentOperationInput,
   CreateDocumentRecordInput,
+  CreateFolderRecordInput,
+  CreateProjectRecordInput,
   CreateUploadRecordInput,
+  CreateUserRecordInput,
   CryptoPort,
   DocumentFormatPort,
   DocumentRepository,
   EventBusPort,
   EventHandler,
-  FolderReadPort,
+  FolderRepository,
   IdGeneratorPort,
   ListDocumentsParams,
+  ListFoldersParams,
+  ListProjectsParams,
+  ListUsersParams,
   LoggerPort,
   MailMessage,
   MailPort,
-  MembershipReadPort,
+  MembershipRepository,
   NotificationDispatchPort,
   NotificationPayload,
+  OrganizationRepository,
   OutboxAppendInput,
   OutboxPort,
   PluginStoragePort,
   PluginStorageScope,
   ProjectGraphReadPort,
-  ProjectReadPort,
+  ProjectRepository,
   UnitOfWork,
   UpdateDocumentRecordInput,
+  UpdateFolderRecordInput,
+  UpdateProjectRecordInput,
   UpdateUploadRecordInput,
+  UpdateUserRecordInput,
   UploadRepository,
-  UserProfilePort,
+  UserRepository,
 } from '../ports/index.js';
 import type { LogyxKernelAdapters } from '../kernel/types.js';
 
 export interface InMemoryDbState {
-  users: Map<string, UserProfileSummary>;
-  members: Map<string, MemberSummary>;
-  projects: Map<string, ProjectSummary>;
-  folders: Map<string, FolderSummary>;
+  users: Map<string, UserEntity>;
+  apiKeys: Map<string, ApiKeyEntity>;
+  organizations: Map<string, OrganizationEntity>;
+  members: Map<string, MemberWithUser>;
+  projects: Map<string, ProjectEntity>;
+  folders: Map<string, FolderEntity>;
   documents: Map<string, DocumentEntity>;
   documentOperations: DocumentOperationEntity[];
   documentLinks: DocumentLinkEntity[];
@@ -74,6 +92,8 @@ export interface InMemoryDbState {
 export function createInMemoryDbState(): InMemoryDbState {
   return {
     users: new Map(),
+    apiKeys: new Map(),
+    organizations: new Map(),
     members: new Map(),
     projects: new Map(),
     folders: new Map(),
@@ -101,17 +121,23 @@ export function createInMemoryDbState(): InMemoryDbState {
   };
 }
 
+function cloneMap<T extends object>(source: Map<string, T>): Map<string, T> {
+  return new Map(Array.from(source.entries()).map(([k, v]) => [k, { ...v }]));
+}
+
 function cloneState(state: InMemoryDbState): InMemoryDbState {
   return {
-    users: new Map(state.users),
-    members: new Map(state.members),
-    projects: new Map(state.projects),
-    folders: new Map(state.folders),
-    documents: new Map(Array.from(state.documents.entries()).map(([k, v]) => [k, { ...v }])),
+    users: cloneMap(state.users),
+    apiKeys: cloneMap(state.apiKeys),
+    organizations: cloneMap(state.organizations),
+    members: cloneMap(state.members),
+    projects: cloneMap(state.projects),
+    folders: cloneMap(state.folders),
+    documents: cloneMap(state.documents),
     documentOperations: [...state.documentOperations],
     documentLinks: [...state.documentLinks],
-    bookmarks: new Map(Array.from(state.bookmarks.entries()).map(([k, v]) => [k, { ...v }])),
-    uploads: new Map(Array.from(state.uploads.entries()).map(([k, v]) => [k, { ...v }])),
+    bookmarks: cloneMap(state.bookmarks),
+    uploads: cloneMap(state.uploads),
     notifications: [...state.notifications],
     outbox: [...state.outbox],
     blobs: new Map(state.blobs),
@@ -125,6 +151,8 @@ function cloneState(state: InMemoryDbState): InMemoryDbState {
 
 function restoreState(target: InMemoryDbState, snapshot: InMemoryDbState): void {
   target.users = snapshot.users;
+  target.apiKeys = snapshot.apiKeys;
+  target.organizations = snapshot.organizations;
   target.members = snapshot.members;
   target.projects = snapshot.projects;
   target.folders = snapshot.folders;
@@ -523,20 +551,187 @@ export function createInMemoryRepos(
     },
   };
 
-  const memberships: MembershipReadPort = {
-    async findMember(organizationId, userId) {
-      return state.members.get(`${organizationId}:${userId}`) ?? null;
+  const toUserProfile = (userId: string): UserProfileSummary | null => {
+    const user = state.users.get(userId);
+    if (!user) return null;
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image,
+    };
+  };
+
+  const toApiKeyUser = (userId: string): ApiKeyUserSummary | null => {
+    const user = state.users.get(userId);
+    if (!user) return null;
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      image: user.image,
+      emailVerified: user.emailVerified,
+    };
+  };
+
+  const organizations: OrganizationRepository = {
+    async findById(id) {
+      const org = state.organizations.get(id);
+      return org ? { ...org } : null;
     },
-    async listMembers(organizationId) {
-      return Array.from(state.members.values()).filter(
-        (m) => m.organizationId === organizationId,
-      );
+    async listByUserId(userId) {
+      const memberRows = Array.from(state.members.values())
+        .filter((m) => m.userId === userId)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      const result: OrganizationEntity[] = [];
+      for (const member of memberRows) {
+        const org = state.organizations.get(member.organizationId);
+        if (org) {
+          result.push({ ...org });
+        }
+      }
+      return result;
+    },
+    async updateMetadata(id, metadata) {
+      const org = state.organizations.get(id);
+      if (!org) throw new Error(`Organization ${id} not found`);
+      const next: OrganizationEntity = { ...org, metadata };
+      state.organizations.set(id, next);
+      return { ...next };
+    },
+    async delete(id) {
+      const org = state.organizations.get(id);
+      if (!org) return null;
+      state.organizations.delete(id);
+      return { ...org };
     },
   };
 
-  const projects: ProjectReadPort = {
-    async findById(projectId) {
-      return state.projects.get(projectId) ?? null;
+  const memberships: MembershipRepository = {
+    async findMember(organizationId, userId) {
+      const direct = state.members.get(`${organizationId}:${userId}`);
+      const member =
+        direct ??
+        Array.from(state.members.values()).find(
+          (m) => m.organizationId === organizationId && m.userId === userId,
+        );
+      if (!member) return null;
+      return { ...member, user: toUserProfile(member.userId) ?? member.user ?? null };
+    },
+    async listMembers(organizationId) {
+      return Array.from(state.members.values())
+        .filter((m) => m.organizationId === organizationId)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map((m) => ({
+          ...m,
+          user: toUserProfile(m.userId) ?? m.user ?? null,
+        }));
+    },
+  };
+
+  const projects: ProjectRepository = {
+    async findById(projectId, options) {
+      const proj = state.projects.get(projectId);
+      if (!proj) return null;
+      const includeDeleted = options?.includeDeleted ?? true;
+      if (!includeDeleted && proj.deletedAt !== null) return null;
+      return { ...proj, author: toUserProfile(proj.authorId) };
+    },
+    async list(params: ListProjectsParams) {
+      const includeDeleted = params.includeDeleted ?? false;
+      let rows = Array.from(state.projects.values()).filter((proj) => {
+        if (params.organizationId && proj.organizationId !== params.organizationId) {
+          return false;
+        }
+        if (!includeDeleted && proj.deletedAt !== null) {
+          return false;
+        }
+        return true;
+      });
+      rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      if (params.skip !== undefined) rows = rows.slice(params.skip);
+      if (params.take !== undefined) rows = rows.slice(0, params.take);
+      return rows.map((proj) => ({ ...proj, author: toUserProfile(proj.authorId) }));
+    },
+    async countActiveByWorkspace(organizationId) {
+      let count = 0;
+      for (const proj of state.projects.values()) {
+        if (proj.organizationId === organizationId && proj.deletedAt === null) {
+          count++;
+        }
+      }
+      return count;
+    },
+    async create(input: CreateProjectRecordInput) {
+      const now = clock.now();
+      const entity: ProjectEntity = {
+        id: ids.cuid(),
+        name: input.name,
+        authorId: input.authorId,
+        organizationId: input.organizationId,
+        position: input.position ?? 0,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      state.projects.set(entity.id, entity);
+      return { ...entity, author: toUserProfile(entity.authorId) };
+    },
+    async update(projectId, patch: UpdateProjectRecordInput) {
+      const existing = state.projects.get(projectId);
+      if (!existing) throw new Error(`Project ${projectId} not found`);
+      const next: ProjectEntity = {
+        ...existing,
+        name: patch.name !== undefined ? patch.name : existing.name,
+        position: patch.position !== undefined ? patch.position : existing.position,
+        updatedAt: clock.now(),
+      };
+      state.projects.set(projectId, next);
+      return { ...next, author: toUserProfile(next.authorId) };
+    },
+    async softDelete(projectId, deletedAt) {
+      const existing = state.projects.get(projectId);
+      if (!existing) throw new Error(`Project ${projectId} not found`);
+      const next: ProjectEntity = { ...existing, deletedAt, updatedAt: clock.now() };
+      state.projects.set(projectId, next);
+      return { ...next, author: toUserProfile(next.authorId) };
+    },
+    async restore(projectId) {
+      const existing = state.projects.get(projectId);
+      if (!existing) throw new Error(`Project ${projectId} not found`);
+      const next: ProjectEntity = { ...existing, deletedAt: null, updatedAt: clock.now() };
+      state.projects.set(projectId, next);
+      return { ...next, author: toUserProfile(next.authorId) };
+    },
+    async listDeletedByWorkspace(organizationId, since) {
+      return Array.from(state.projects.values())
+        .filter(
+          (proj) =>
+            proj.organizationId === organizationId &&
+            proj.deletedAt !== null &&
+            proj.deletedAt.getTime() >= since.getTime(),
+        )
+        .sort((a, b) => (b.deletedAt?.getTime() ?? 0) - (a.deletedAt?.getTime() ?? 0))
+        .map((proj) => ({ ...proj, author: toUserProfile(proj.authorId) }));
+    },
+    async purgeExpired(cutoff) {
+      let count = 0;
+      for (const [id, proj] of state.projects.entries()) {
+        if (proj.deletedAt !== null && proj.deletedAt.getTime() <= cutoff.getTime()) {
+          state.projects.delete(id);
+          count++;
+        }
+      }
+      return count;
+    },
+    async countActiveDocuments(projectId) {
+      let count = 0;
+      for (const doc of state.documents.values()) {
+        if (doc.projectId === projectId && doc.deletedAt === null) {
+          count++;
+        }
+      }
+      return count;
     },
     async hardDelete(projectId) {
       state.projects.delete(projectId);
@@ -544,7 +739,7 @@ export function createInMemoryRepos(
     async deleteDeletedByAuthor(authorId) {
       let count = 0;
       for (const [id, proj] of state.projects.entries()) {
-        if (proj.authorId === authorId && proj.deletedAt) {
+        if (proj.authorId === authorId && proj.deletedAt !== null) {
           state.projects.delete(id);
           count++;
         }
@@ -553,9 +748,102 @@ export function createInMemoryRepos(
     },
   };
 
-  const folders: FolderReadPort = {
-    async findById(folderId) {
-      return state.folders.get(folderId) ?? null;
+  const folders: FolderRepository = {
+    async findById(folderId, options) {
+      const folder = state.folders.get(folderId);
+      if (!folder) return null;
+      const includeDeleted = options?.includeDeleted ?? true;
+      if (!includeDeleted && folder.deletedAt !== null) return null;
+      const includeProject = options?.includeProject ?? true;
+      const project = includeProject
+        ? state.projects.get(folder.projectId) ?? null
+        : undefined;
+      return {
+        ...folder,
+        author: toUserProfile(folder.authorId),
+        ...(includeProject ? { project } : {}),
+      };
+    },
+    async list(params: ListFoldersParams) {
+      const includeDeleted = params.includeDeleted ?? false;
+      let rows = Array.from(state.folders.values()).filter((folder) => {
+        if (params.projectId && folder.projectId !== params.projectId) {
+          return false;
+        }
+        if (!includeDeleted && folder.deletedAt !== null) {
+          return false;
+        }
+        return true;
+      });
+      rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      if (params.skip !== undefined) rows = rows.slice(params.skip);
+      if (params.take !== undefined) rows = rows.slice(0, params.take);
+      return rows.map((folder) => ({ ...folder, author: toUserProfile(folder.authorId) }));
+    },
+    async create(input: CreateFolderRecordInput) {
+      const now = clock.now();
+      const entity: FolderEntity = {
+        id: ids.cuid(),
+        name: input.name,
+        authorId: input.authorId,
+        projectId: input.projectId,
+        parentId: input.parentId ?? null,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      state.folders.set(entity.id, entity);
+      return { ...entity, author: toUserProfile(entity.authorId) };
+    },
+    async update(folderId, patch: UpdateFolderRecordInput) {
+      const existing = state.folders.get(folderId);
+      if (!existing) throw new Error(`Folder ${folderId} not found`);
+      const next: FolderEntity = {
+        ...existing,
+        name: patch.name !== undefined ? patch.name : existing.name,
+        parentId: patch.parentId !== undefined ? patch.parentId : existing.parentId,
+        updatedAt: clock.now(),
+      };
+      state.folders.set(folderId, next);
+      return { ...next, author: toUserProfile(next.authorId) };
+    },
+    async softDelete(folderId, deletedAt) {
+      const existing = state.folders.get(folderId);
+      if (!existing) throw new Error(`Folder ${folderId} not found`);
+      const next: FolderEntity = { ...existing, deletedAt, updatedAt: clock.now() };
+      state.folders.set(folderId, next);
+      return { ...next, author: toUserProfile(next.authorId) };
+    },
+    async restore(folderId) {
+      const existing = state.folders.get(folderId);
+      if (!existing) throw new Error(`Folder ${folderId} not found`);
+      const next: FolderEntity = { ...existing, deletedAt: null, updatedAt: clock.now() };
+      state.folders.set(folderId, next);
+      return { ...next, author: toUserProfile(next.authorId) };
+    },
+    async listDeletedByWorkspace(organizationId, since) {
+      return Array.from(state.folders.values())
+        .filter((folder) => {
+          if (folder.deletedAt === null || folder.deletedAt.getTime() < since.getTime()) {
+            return false;
+          }
+          return state.projects.get(folder.projectId)?.organizationId === organizationId;
+        })
+        .sort((a, b) => (b.deletedAt?.getTime() ?? 0) - (a.deletedAt?.getTime() ?? 0))
+        .map((folder) => ({ ...folder, author: toUserProfile(folder.authorId) }));
+    },
+    async purgeExpired(cutoff) {
+      let count = 0;
+      for (const [id, folder] of state.folders.entries()) {
+        if (folder.deletedAt !== null && folder.deletedAt.getTime() <= cutoff.getTime()) {
+          state.folders.delete(id);
+          count++;
+        }
+      }
+      return count;
+    },
+    async findParentId(folderId) {
+      return state.folders.get(folderId)?.parentId ?? null;
     },
     async hardDelete(folderId) {
       state.folders.delete(folderId);
@@ -563,7 +851,7 @@ export function createInMemoryRepos(
     async deleteDeletedByAuthor(authorId) {
       let count = 0;
       for (const [id, folder] of state.folders.entries()) {
-        if (folder.authorId === authorId && folder.deletedAt) {
+        if (folder.authorId === authorId && folder.deletedAt !== null) {
           state.folders.delete(id);
           count++;
         }
@@ -572,13 +860,120 @@ export function createInMemoryRepos(
     },
   };
 
-  const users: UserProfilePort = {
+  const users: UserRepository = {
     async findById(userId) {
-      return state.users.get(userId) ?? null;
+      const user = state.users.get(userId);
+      return user ? { ...user } : null;
+    },
+    async findByEmail(email) {
+      for (const user of state.users.values()) {
+        if (user.email === email) return { ...user };
+      }
+      return null;
+    },
+    async list(params: ListUsersParams = {}) {
+      let rows = Array.from(state.users.values()).filter((u) => {
+        if (params.id && u.id !== params.id) return false;
+        if (params.email && u.email !== params.email) return false;
+        if (params.name !== undefined && u.name !== params.name) return false;
+        return true;
+      });
+      if (params.orderByCreatedAt === 'asc') {
+        rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      } else if (params.orderByCreatedAt === 'desc') {
+        rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      }
+      if (params.skip !== undefined) rows = rows.slice(params.skip);
+      if (params.take !== undefined) rows = rows.slice(0, params.take);
+      return rows.map((u) => ({ ...u }));
+    },
+    async create(input: CreateUserRecordInput) {
+      const now = clock.now();
+      const entity: UserEntity = {
+        id: input.id ?? ids.cuid(),
+        name: input.name ?? null,
+        email: input.email,
+        emailVerified: input.emailVerified ?? false,
+        image: input.image ?? null,
+        settings: input.settings ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state.users.set(entity.id, entity);
+      return { ...entity };
+    },
+    async update(userId, patch: UpdateUserRecordInput) {
+      const existing = state.users.get(userId);
+      if (!existing) throw new Error(`User ${userId} not found`);
+      const next: UserEntity = {
+        ...existing,
+        name: patch.name !== undefined ? patch.name : existing.name,
+        email: patch.email !== undefined ? patch.email : existing.email,
+        emailVerified:
+          patch.emailVerified !== undefined
+            ? patch.emailVerified
+            : existing.emailVerified,
+        image: patch.image !== undefined ? patch.image : existing.image,
+        settings: patch.settings !== undefined ? patch.settings : existing.settings,
+        updatedAt: clock.now(),
+      };
+      state.users.set(userId, next);
+      return { ...next };
     },
     async updateImage(userId, imageUrl) {
       const existing = state.users.get(userId);
-      if (existing) state.users.set(userId, { ...existing, image: imageUrl });
+      if (existing) {
+        state.users.set(userId, {
+          ...existing,
+          image: imageUrl,
+          updatedAt: clock.now(),
+        });
+      }
+    },
+    async delete(userId) {
+      const existing = state.users.get(userId);
+      if (!existing) return null;
+      state.users.delete(userId);
+      return { ...existing };
+    },
+  };
+
+  const apiKeys: ApiKeyRepository = {
+    async create(input: CreateApiKeyRecordInput) {
+      const entity: ApiKeyEntity = {
+        id: ids.cuid(),
+        name: input.name,
+        keyHash: input.keyHash,
+        prefix: input.prefix,
+        userId: input.userId,
+        lastUsedAt: null,
+        createdAt: clock.now(),
+        expiresAt: input.expiresAt ?? null,
+      };
+      state.apiKeys.set(entity.id, entity);
+      return { ...entity };
+    },
+    async listByUser(userId) {
+      return Array.from(state.apiKeys.values())
+        .filter((k) => k.userId === userId)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((k) => ({ ...k }));
+    },
+    async findByIdAndUser(id, userId) {
+      const key = state.apiKeys.get(id);
+      if (!key || key.userId !== userId) return null;
+      return { ...key };
+    },
+    async findByKeyHashWithUser(keyHash) {
+      for (const key of state.apiKeys.values()) {
+        if (key.keyHash === keyHash) {
+          return { ...key, user: toApiKeyUser(key.userId) };
+        }
+      }
+      return null;
+    },
+    async deleteById(id) {
+      state.apiKeys.delete(id);
     },
   };
 
@@ -598,7 +993,18 @@ export function createInMemoryRepos(
     },
   };
 
-  return { uploads, bookmarks, documents, projects, folders, memberships, users, projectGraph };
+  return {
+    uploads,
+    bookmarks,
+    documents,
+    projects,
+    folders,
+    memberships,
+    organizations,
+    users,
+    apiKeys,
+    projectGraph,
+  };
 }
 
 export function createInMemoryAdapters(

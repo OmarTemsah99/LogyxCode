@@ -19,9 +19,26 @@ describe('BookmarksPlugin', () => {
   let publicDocId: string;
 
   beforeEach(async () => {
-    env = createInMemoryAdapters();
-    env.state.projects.set('proj_1', { id: 'proj_1', organizationId: 'org_1' });
-    env.state.members.set('org_1:mem_1', { organizationId: 'org_1', userId: 'mem_1', role: 'member' });
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    env = createInMemoryAdapters(now);
+    env.state.projects.set('proj_1', {
+      id: 'proj_1',
+      name: 'Proj 1',
+      organizationId: 'org_1',
+      authorId: 'mem_1',
+      position: 0,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+    env.state.members.set('org_1:mem_1', {
+      id: 'm_1',
+      organizationId: 'org_1',
+      userId: 'mem_1',
+      role: 'member',
+      email: 'mem@logyx.dev',
+      createdAt: now,
+    });
     const priv = await env.adapters.repos.documents.create({
       name: 'Private',
       authorId: 'mem_1',

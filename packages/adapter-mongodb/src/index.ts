@@ -18,6 +18,19 @@ export { createMongoBookmarkRepository } from './repositories/mongo-bookmark.rep
 
 export { createMongoUploadRepository } from './repositories/mongo-upload.repository.js';
 
+export { createMongoUserRepository } from './repositories/mongo-user.repository.js';
+
+export { createMongoApiKeyRepository } from './repositories/mongo-api-key.repository.js';
+
+export {
+  createMongoMembershipRepository,
+  createMongoOrganizationRepository,
+} from './repositories/mongo-organization.repository.js';
+
+export { createMongoProjectRepository } from './repositories/mongo-project.repository.js';
+
+export { createMongoFolderRepository } from './repositories/mongo-folder.repository.js';
+
 export {
   createMongoFolderReadPort,
   createMongoMembershipReadPort,
@@ -39,6 +52,7 @@ export {
 
 export {
   escapeRegex,
+  type ApiKeyDoc,
   type BookmarkDoc,
   type CounterDoc,
   type DocumentDoc,

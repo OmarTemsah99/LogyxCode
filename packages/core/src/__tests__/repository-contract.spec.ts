@@ -1,32 +1,140 @@
 import {
   createInMemoryAdapters,
   defineRepositoryContractTests,
+  defineWave2aRepositoryContractTests,
 } from '../testing/index.js';
 
+const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
+
 defineRepositoryContractTests('InMemory', async () => {
-  const { state, adapters } = createInMemoryAdapters();
+  const { state, adapters } = createInMemoryAdapters(BASE_TIME);
   return {
     repos: adapters.repos,
     unitOfWork: adapters.unitOfWork,
     async seedWorkspace({ workspaceId, projectId, folderId, userId, role = 'owner' }) {
-      state.users.set(userId, { id: userId, name: 'Test User', email: 'test@logyx.dev' });
+      state.users.set(userId, {
+        id: userId,
+        name: 'Test User',
+        email: 'test@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
       state.members.set(`${workspaceId}:${userId}`, {
+        id: `mem_${workspaceId}_${userId}`,
         organizationId: workspaceId,
         userId,
         role,
+        email: 'test@logyx.dev',
+        createdAt: BASE_TIME,
       });
       state.projects.set(projectId, {
         id: projectId,
+        name: 'Contract Project',
         organizationId: workspaceId,
         authorId: userId,
+        position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
       });
       if (folderId) {
         state.folders.set(folderId, {
           id: folderId,
+          name: 'Contract Folder',
           projectId,
           authorId: userId,
+          parentId: null,
+          createdAt: BASE_TIME,
+          updatedAt: BASE_TIME,
+          deletedAt: null,
         });
       }
+    },
+    async dispose() {
+      // No external resources to dispose for in-memory fixture.
+    },
+  };
+});
+
+defineWave2aRepositoryContractTests('InMemory', async () => {
+  const { state, adapters } = createInMemoryAdapters(BASE_TIME);
+  return {
+    repos: adapters.repos,
+    unitOfWork: adapters.unitOfWork,
+    async seedOrganizationsAndMembers({
+      userId,
+      otherUserId,
+      orgAId,
+      orgBId,
+      orgACreatedAt,
+      orgBCreatedAt,
+      memberACreatedAt,
+      memberBCreatedAt,
+      otherMemberCreatedAt,
+    }) {
+      state.users.set(userId, {
+        id: userId,
+        name: 'Primary User',
+        email: 'primary@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: orgACreatedAt,
+        updatedAt: orgACreatedAt,
+      });
+      state.users.set(otherUserId, {
+        id: otherUserId,
+        name: 'Secondary User',
+        email: 'secondary@logyx.dev',
+        emailVerified: false,
+        image: null,
+        settings: null,
+        createdAt: orgBCreatedAt,
+        updatedAt: orgBCreatedAt,
+      });
+      state.organizations.set(orgAId, {
+        id: orgAId,
+        name: 'Org A',
+        slug: 'org-a',
+        logo: null,
+        metadata: null,
+        createdAt: orgACreatedAt,
+      });
+      state.organizations.set(orgBId, {
+        id: orgBId,
+        name: 'Org B',
+        slug: 'org-b',
+        logo: null,
+        metadata: null,
+        createdAt: orgBCreatedAt,
+      });
+      state.members.set(`${orgAId}:${userId}`, {
+        id: `m_${orgAId}_${userId}`,
+        organizationId: orgAId,
+        userId,
+        role: 'owner',
+        email: 'primary@logyx.dev',
+        createdAt: memberACreatedAt,
+      });
+      state.members.set(`${orgBId}:${userId}`, {
+        id: `m_${orgBId}_${userId}`,
+        organizationId: orgBId,
+        userId,
+        role: 'member',
+        email: 'primary@logyx.dev',
+        createdAt: memberBCreatedAt,
+      });
+      state.members.set(`${orgAId}:${otherUserId}`, {
+        id: `m_${orgAId}_${otherUserId}`,
+        organizationId: orgAId,
+        userId: otherUserId,
+        role: 'member',
+        email: 'secondary@logyx.dev',
+        createdAt: otherMemberCreatedAt,
+      });
     },
     async dispose() {
       // No external resources to dispose for in-memory fixture.

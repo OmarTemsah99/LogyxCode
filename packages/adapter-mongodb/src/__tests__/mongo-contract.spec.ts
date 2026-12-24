@@ -27,7 +27,10 @@ import {
   type QueryDefinition,
   type UploadEntity,
 } from '@logyx/core';
-import { defineRepositoryContractTests } from '@logyx/core/testing';
+import {
+  defineRepositoryContractTests,
+  defineWave2aRepositoryContractTests,
+} from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
 import { PlainMarkdownFormatAdapter } from '@logyx/adapters-infra/doc-format/plain-markdown';
@@ -42,7 +45,10 @@ import {
   MONGO_COLLECTIONS,
   MongoOutboxAdapter,
   MongoPluginStorageAdapter,
+  type MemberDoc,
   type MongoPersistence,
+  type OrganizationDoc,
+  type UserDoc,
 } from '../index.js';
 
 // eslint-disable-next-line turbo/no-undeclared-env-vars
@@ -236,6 +242,85 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
     };
   });
 
+  defineWave2aRepositoryContractTests('MongoDB 9.0.9', async () => {
+    await clearAllCollections(db);
+    return {
+      repos: persistence.repositories,
+      unitOfWork: persistence.unitOfWork,
+      seedOrganizationsAndMembers: async (seed) => {
+        await db.collection<UserDoc>(MONGO_COLLECTIONS.users).insertMany([
+          {
+            _id: seed.userId,
+            name: 'Owner User',
+            email: `${seed.userId}@logyx.test`,
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: seed.orgACreatedAt,
+            updatedAt: seed.orgACreatedAt,
+          },
+          {
+            _id: seed.otherUserId,
+            name: 'Member User',
+            email: `${seed.otherUserId}@logyx.test`,
+            emailVerified: false,
+            image: null,
+            settings: null,
+            createdAt: seed.orgBCreatedAt,
+            updatedAt: seed.orgBCreatedAt,
+          },
+        ]);
+        await db.collection<OrganizationDoc>(MONGO_COLLECTIONS.organizations).insertMany([
+          {
+            _id: seed.orgAId,
+            name: 'Org A',
+            slug: seed.orgAId,
+            logo: null,
+            metadata: null,
+            createdAt: seed.orgACreatedAt,
+          },
+          {
+            _id: seed.orgBId,
+            name: 'Org B',
+            slug: seed.orgBId,
+            logo: null,
+            metadata: null,
+            createdAt: seed.orgBCreatedAt,
+          },
+        ]);
+        await db.collection<MemberDoc>(MONGO_COLLECTIONS.members).insertMany([
+          {
+            _id: createId(),
+            organizationId: seed.orgAId,
+            userId: seed.userId,
+            email: `${seed.userId}@logyx.test`,
+            role: 'owner',
+            createdAt: seed.memberACreatedAt,
+          },
+          {
+            _id: createId(),
+            organizationId: seed.orgBId,
+            userId: seed.userId,
+            email: `${seed.userId}@logyx.test`,
+            role: 'owner',
+            createdAt: seed.memberBCreatedAt,
+          },
+          {
+            _id: createId(),
+            organizationId: seed.orgAId,
+            userId: seed.otherUserId,
+            email: `${seed.otherUserId}@logyx.test`,
+            role: 'member',
+            createdAt: seed.otherMemberCreatedAt,
+          },
+        ]);
+      },
+      dispose: async () => {
+        await clearAllCollections(db);
+      },
+    };
+  });
+
   describe('Indexes, Text Search, Transactions & Adapters', () => {
     const workspaceId = 'ws_mongo_extra';
     const projectId = 'proj_mongo_extra';
@@ -268,6 +353,94 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
       expect(outboxIndexes.map((idx) => idx.name)).toContain(
         'sync_outbox_workspace_synced_created_idx',
       );
+
+      const userIndexes = await db.collection(MONGO_COLLECTIONS.users).indexes();
+      expect(userIndexes.map((idx) => idx.name)).toContain('user_email_unique');
+
+      const apiKeyIndexes = await db.collection(MONGO_COLLECTIONS.apiKeys).indexes();
+      const apiKeyIndexNames = apiKeyIndexes.map((idx) => idx.name);
+      expect(apiKeyIndexNames).toContain('api_key_hash_unique');
+      expect(apiKeyIndexNames).toContain('api_key_user_idx');
+
+      const orgIndexes = await db.collection(MONGO_COLLECTIONS.organizations).indexes();
+      expect(orgIndexes.map((idx) => idx.name)).toContain('organization_slug_unique');
+
+      const memberIndexes = await db.collection(MONGO_COLLECTIONS.members).indexes();
+      const memberIndexNames = memberIndexes.map((idx) => idx.name);
+      expect(memberIndexNames).toContain('member_org_user_unique');
+      expect(memberIndexNames).toContain('member_user_idx');
+
+      const projectIndexes = await db.collection(MONGO_COLLECTIONS.projects).indexes();
+      expect(projectIndexes.map((idx) => idx.name)).toContain('project_org_deleted_idx');
+
+      const folderIndexes = await db.collection(MONGO_COLLECTIONS.folders).indexes();
+      expect(folderIndexes.map((idx) => idx.name)).toContain('folder_project_deleted_idx');
+    });
+
+    it('rolls back Wave 2A repository writes cleanly inside a UnitOfWork transaction', async () => {
+      await expect(
+        persistence.unitOfWork.run(async (tx) => {
+          const createdUser = await tx.users.create({
+            name: 'Tx User',
+            email: 'tx-rollback@logyx.test',
+          });
+          await tx.apiKeys.create({
+            name: 'Tx Key',
+            keyHash: 'hash_tx_rollback',
+            prefix: 'lyx_live_tx',
+            userId: createdUser.id,
+          });
+          await tx.organizations.updateMetadata(workspaceId, '{"tier":"PRO"}');
+          const createdProj = await tx.projects.create({
+            name: 'Tx Project',
+            authorId: createdUser.id,
+            organizationId: workspaceId,
+          });
+          await tx.folders.create({
+            name: 'Tx Folder',
+            authorId: createdUser.id,
+            projectId: createdProj.id,
+          });
+          throw new Error('Abort Wave 2A tx');
+        }),
+      ).rejects.toThrow('Abort Wave 2A tx');
+
+      expect(await persistence.repositories.users.findByEmail('tx-rollback@logyx.test')).toBeNull();
+      expect(
+        await persistence.repositories.apiKeys.findByKeyHashWithUser('hash_tx_rollback'),
+      ).toBeNull();
+      expect((await persistence.repositories.organizations.findById(workspaceId))?.metadata).toBeNull();
+      expect(await persistence.repositories.projects.countActiveByWorkspace(workspaceId)).toBe(1);
+      expect(await persistence.repositories.folders.list({ projectId })).toHaveLength(1);
+    });
+
+    it('handles Wave 2A edge cases, pagination take=0, optional relations, and missing errors', async () => {
+      const repos = persistence.repositories;
+
+      expect(await repos.users.list({ take: 0 })).toEqual([]);
+      expect(await repos.projects.list({ organizationId: workspaceId, take: 0 })).toEqual([]);
+      expect(await repos.folders.list({ projectId, take: 0 })).toEqual([]);
+      expect(await repos.organizations.listByUserId('missing_user')).toEqual([]);
+      expect(await repos.memberships.findMember(workspaceId, 'missing_user')).toBeNull();
+      expect(await repos.memberships.listMembers('missing_org')).toEqual([]);
+      expect(await repos.apiKeys.findByKeyHashWithUser('missing_hash')).toBeNull();
+      expect(await repos.folders.listDeletedByWorkspace('missing_org', new Date(0))).toEqual([]);
+
+      const folderNoProj = await repos.folders.findById(folderId, { includeProject: false });
+      expect(folderNoProj?.project).toBeUndefined();
+
+      await repos.folders.softDelete(folderId, new Date());
+      expect(await repos.folders.deleteDeletedByAuthor(userId)).toBe(1);
+
+      await repos.projects.softDelete(projectId, new Date());
+      expect(await repos.projects.deleteDeletedByAuthor(userId)).toBe(1);
+
+      await expect(repos.users.update('missing_u', { name: 'X' })).rejects.toThrow('not found');
+      await expect(
+        repos.organizations.updateMetadata('missing_o', null),
+      ).rejects.toThrow('not found');
+      await expect(repos.projects.update('missing_p', { name: 'X' })).rejects.toThrow('not found');
+      await expect(repos.folders.update('missing_f', { name: 'X' })).rejects.toThrow('not found');
     });
 
     it('supports MongoDB text index search on Document name and rawContent', async () => {

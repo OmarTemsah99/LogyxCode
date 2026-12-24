@@ -70,25 +70,63 @@ describe('UploadsService', () => {
     service = module.get<UploadsService>(UploadsService);
   });
 
+  function seedProject(
+    projectId: string,
+    orgId: string,
+    authorId = 'user1',
+  ): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.projects.set(projectId, {
+      id: projectId,
+      organizationId: orgId,
+      name: projectId,
+      authorId,
+      position: 0,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+  }
+
+  function seedMember(
+    orgId: string,
+    userId: string,
+    role: string,
+    id = `m-${orgId}-${userId}`,
+  ): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.members.set(`${orgId}:${userId}`, {
+      id,
+      organizationId: orgId,
+      userId,
+      role,
+      email: `${userId}@test.local`,
+      createdAt: now,
+    });
+  }
+
+  function seedFolder(id: string, projectId: string, name: string): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.folders.set(id, {
+      id,
+      projectId,
+      name,
+      authorId: 'user1',
+      parentId: null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+  }
+
   function seedProjectAndMember(
     projectId: string,
     orgId: string,
     userId: string,
     role: string,
   ): void {
-    state.projects.set(projectId, {
-      id: projectId,
-      organizationId: orgId,
-      name: projectId,
-      authorId: userId,
-      deletedAt: null,
-    });
-    state.members.set(`${orgId}:${userId}`, {
-      id: `m-${orgId}-${userId}`,
-      organizationId: orgId,
-      userId,
-      role,
-    });
+    seedProject(projectId, orgId, userId);
+    seedMember(orgId, userId, role);
   }
 
   function seedDocument(
@@ -249,11 +287,16 @@ describe('UploadsService', () => {
     });
 
     it('should rotate previous user avatar and update user profile image', async () => {
+      const now = new Date('2026-01-01T00:00:00.000Z');
       state.users.set('user1', {
         id: 'user1',
         name: 'User 1',
         email: 'user1@test.local',
+        emailVerified: true,
         image: 'https://cdn.fake.storage/avatars/user1/old.jpg',
+        settings: null,
+        createdAt: now,
+        updatedAt: now,
       });
       await putBlob('avatars', 'user1/old.jpg', JPEG_BYTES, 'image/jpeg');
       await putBlob('avatars', 'user1/new.jpg', JPEG_BYTES, 'image/jpeg');
@@ -325,7 +368,7 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is not member of document workspace', async () => {
-        state.projects.set('p1', { id: 'p1', organizationId: 'o1' });
+        seedProject('p1', 'o1');
         seedDocument('doc1', 'p1', 'user1');
 
         await expect(
@@ -387,17 +430,8 @@ describe('UploadsService', () => {
       });
 
       it('should confirm project upload if user is active admin even if not project owner', async () => {
-        state.projects.set('p1', {
-          id: 'p1',
-          organizationId: 'o1',
-          authorId: 'user2',
-        });
-        state.members.set('o1:user1', {
-          id: 'm1',
-          organizationId: 'o1',
-          userId: 'user1',
-          role: 'admin',
-        });
+        seedProject('p1', 'o1', 'user2');
+        seedMember('o1', 'user1', 'admin', 'm1');
         await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
 
         const result = await service.confirmUpload('user1', {
@@ -412,7 +446,7 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is not member of project workspace', async () => {
-        state.projects.set('p1', { id: 'p1', organizationId: 'o1' });
+        seedProject('p1', 'o1');
 
         await expect(
           service.confirmUpload('user1', {
@@ -526,7 +560,7 @@ describe('UploadsService', () => {
   describe('updateUpload', () => {
     it('should update filename and folderId within the same project', async () => {
       seedProjectAndMember('p1', 'org1', 'user1', 'member');
-      state.folders.set('f1', { id: 'f1', projectId: 'p1', name: 'Assets' });
+      seedFolder('f1', 'p1', 'Assets');
       await putBlob('editor-uploads', 'user1/a.jpg', JPEG_BYTES, 'image/jpeg');
       const created = await service.confirmUpload('user1', {
         key: 'user1/a.jpg',
@@ -548,7 +582,7 @@ describe('UploadsService', () => {
 
     it('should throw ForbiddenException when moving to a folder in another project', async () => {
       seedProjectAndMember('p1', 'org1', 'user1', 'member');
-      state.folders.set('f2', { id: 'f2', projectId: 'p2', name: 'Other' });
+      seedFolder('f2', 'p2', 'Other');
       await putBlob('editor-uploads', 'user1/a.jpg', JPEG_BYTES, 'image/jpeg');
       const created = await service.confirmUpload('user1', {
         key: 'user1/a.jpg',

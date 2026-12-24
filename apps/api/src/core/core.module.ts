@@ -13,9 +13,14 @@ import path from 'node:path';
 import {
   LogyxKernel,
   NoopOutboxAdapter,
+  createApiKeysPlugin,
   createBookmarksPlugin,
   createDocumentsPlugin,
+  createFoldersPlugin,
+  createOrganizationsPlugin,
+  createProjectsPlugin,
   createUploadsPlugin,
+  createUsersPlugin,
   type BlobStoragePort,
   type ClockPort,
   type CoreRepositories,
@@ -111,6 +116,16 @@ function formatMeta(message: string, meta?: Record<string, unknown>): string {
     return message;
   }
   return `${message} ${JSON.stringify(meta)}`;
+}
+
+function parseCsv(raw: string | undefined): string[] {
+  if (!raw) {
+    return [];
+  }
+  return raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
 }
 
 function ensureSqliteParentDir(dbPath: string): void {
@@ -409,6 +424,22 @@ function createCryptoAdapter(
         kernel.registerPlugin(createUploadsPlugin());
         kernel.registerPlugin(createBookmarksPlugin());
         kernel.registerPlugin(createDocumentsPlugin());
+        kernel.registerPlugin(createUsersPlugin());
+        kernel.registerPlugin(createApiKeysPlugin());
+        kernel.registerPlugin(
+          createOrganizationsPlugin({
+            getMasterSecret: () =>
+              process.env.ENCRYPTION_MASTER_KEY?.trim() ||
+              process.env.BETTER_AUTH_SECRET?.trim() ||
+              config.encryptionMasterKey,
+            getFounderConfig: () => ({
+              userIds: parseCsv(process.env.FOUNDER_USER_IDS),
+              userEmails: parseCsv(process.env.FOUNDER_USER_EMAILS),
+            }),
+          }),
+        );
+        kernel.registerPlugin(createProjectsPlugin());
+        kernel.registerPlugin(createFoldersPlugin());
         return kernel;
       },
     },

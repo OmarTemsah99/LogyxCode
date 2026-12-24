@@ -19,6 +19,17 @@ function assertCapability(
   }
 }
 
+function assertAnyCapability(
+  pluginId: string,
+  granted: ReadonlySet<PluginCapability>,
+  primary: PluginCapability,
+  legacy: PluginCapability,
+): void {
+  if (!granted.has(primary) && !granted.has(legacy)) {
+    throw new CapabilityDeniedError(pluginId, primary);
+  }
+}
+
 function createScopedStorage(
   pluginId: string,
   storage: PluginStoragePort,
@@ -61,20 +72,28 @@ function createGuardedRepositories(
       return repos.documents;
     },
     get projects() {
-      assertCapability(pluginId, granted, 'persistence:workspace');
+      assertAnyCapability(pluginId, granted, 'persistence:projects', 'persistence:workspace');
       return repos.projects;
     },
     get folders() {
-      assertCapability(pluginId, granted, 'persistence:workspace');
+      assertAnyCapability(pluginId, granted, 'persistence:folders', 'persistence:workspace');
       return repos.folders;
     },
     get memberships() {
-      assertCapability(pluginId, granted, 'persistence:workspace');
+      assertAnyCapability(pluginId, granted, 'persistence:organizations', 'persistence:workspace');
       return repos.memberships;
     },
+    get organizations() {
+      assertAnyCapability(pluginId, granted, 'persistence:organizations', 'persistence:workspace');
+      return repos.organizations;
+    },
     get users() {
-      assertCapability(pluginId, granted, 'persistence:workspace');
+      assertAnyCapability(pluginId, granted, 'persistence:users', 'persistence:workspace');
       return repos.users;
+    },
+    get apiKeys() {
+      assertCapability(pluginId, granted, 'persistence:api-keys');
+      return repos.apiKeys;
     },
     get projectGraph() {
       assertCapability(pluginId, granted, 'persistence:documents');

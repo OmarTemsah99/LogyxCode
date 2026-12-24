@@ -1,34 +1,50 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { OrganizationsResolver } from './organizations.resolver.js';
-import { OrganizationsService } from './organizations.service.js';
+import { GraphQLError } from 'graphql';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
-  UserSession,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
+import { toActorContext } from '../core/actor-context.helper.js';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
+import { OrganizationsResolver } from './organizations.resolver.js';
+import {
+  OrganizationsService,
+  type MemberRecord,
+  type OrganizationRecord,
+} from './organizations.service.js';
 import { WorkspaceGuard } from './workspace.guard.js';
 import { WorkspaceOwnerGuard } from './workspace-owner.guard.js';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { Prisma8Service } from '../prisma8.service.js';
+
+const NOW = new Date('2026-06-01T00:00:00.000Z');
 
 describe('OrganizationsResolver', () => {
   let resolver: OrganizationsResolver;
-  let service: OrganizationsService;
+
+  const mockFindUserOrganizations =
+    jest.fn<OrganizationsService['findUserOrganizations']>();
+  const mockFindOne = jest.fn<OrganizationsService['findOne']>();
+  const mockFindMembers = jest.fn<OrganizationsService['findMembers']>();
+  const mockFindMembership = jest.fn<OrganizationsService['findMembership']>();
+  const mockDeleteOrganization =
+    jest.fn<OrganizationsService['deleteOrganization']>();
 
   const mockOrganizationsService = {
-    findUserOrganizations: jest.fn(),
-    findOne: jest.fn(),
-    findMembers: jest.fn(),
-    findMembership: jest.fn(),
-    deleteOrganization: jest.fn(),
+    findUserOrganizations: mockFindUserOrganizations,
+    findOne: mockFindOne,
+    findMembers: mockFindMembers,
+    findMembership: mockFindMembership,
+    deleteOrganization: mockDeleteOrganization,
   };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrganizationsResolver,
         { provide: OrganizationsService, useValue: mockOrganizationsService },
-        { provide: Prisma8Service, useValue: {} },
+        { provide: CORE_REPOSITORIES, useValue: {} },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })
@@ -41,7 +57,6 @@ describe('OrganizationsResolver', () => {
       .compile();
 
     resolver = module.get<OrganizationsResolver>(OrganizationsResolver);
-    service = module.get<OrganizationsService>(OrganizationsService);
   });
 
   it('should be defined', () => {
@@ -50,58 +65,104 @@ describe('OrganizationsResolver', () => {
 
   describe('findMyOrganizations', () => {
     it('should return organizations for the current user session', async () => {
-      const session = { user: { id: 'user1' } };
-      const orgs = [{ id: 'org1', name: 'Test Org' }];
-      (service.findUserOrganizations as any).mockResolvedValue(orgs);
+      const session = { user: { id: 'user1' } } as UserSession;
+      const orgs: OrganizationRecord[] = [
+        {
+          id: 'org1',
+          name: 'Test Org',
+          slug: 'test-org',
+          logo: null,
+          metadata: null,
+          createdAt: NOW,
+        },
+      ];
+      mockFindUserOrganizations.mockResolvedValue(orgs);
 
-      const result = await resolver.findMyOrganizations(session as UserSession);
+      const result = await resolver.findMyOrganizations(session);
       expect(result).toEqual(orgs);
-      expect(service.findUserOrganizations).toHaveBeenCalledWith('user1');
+      expect(mockFindUserOrganizations).toHaveBeenCalledWith(
+        'user1',
+        toActorContext(session),
+      );
     });
   });
 
   describe('findOne', () => {
-    it('should return an organization by id if user is a member', async () => {
-      const org = { id: 'org1', name: 'Test Org' };
-      const session = { user: { id: 'user1' } };
-      (service.findMembership as any).mockResolvedValue({ id: 'm1' });
-      (service.findOne as any).mockResolvedValue(org);
+    it('should delegate organization lookup with actor context', async () => {
+      const org: OrganizationRecord = {
+        id: 'org1',
+        name: 'Test Org',
+        slug: 'test-org',
+        logo: null,
+        metadata: null,
+        createdAt: NOW,
+      };
+      const session = { user: { id: 'user1' } } as UserSession;
+      mockFindOne.mockResolvedValue(org);
 
-      const result = await resolver.findOne('org1', session as UserSession);
+      const result = await resolver.findOne('org1', session);
       expect(result).toEqual(org);
-      expect(service.findMembership).toHaveBeenCalledWith('org1', 'user1');
-      expect(service.findOne).toHaveBeenCalledWith('org1');
+      expect(mockFindOne).toHaveBeenCalledWith('org1', toActorContext(session));
     });
 
-    it('should throw an error if the user is not a member of the organization', async () => {
-      const session = { user: { id: 'user1' } };
-      (service.findMembership as any).mockResolvedValue(null);
+    it('should propagate UNAUTHORIZED error for non-members', async () => {
+      const session = { user: { id: 'user1' } } as UserSession;
+      mockFindOne.mockRejectedValue(
+        new GraphQLError(
+          'Unauthorized: You are not a member of this workspace',
+          { extensions: { code: 'UNAUTHORIZED' } },
+        ),
+      );
 
-      await expect(
-        resolver.findOne('org1', session as UserSession),
-      ).rejects.toThrow('Unauthorized: You are not a member of this workspace');
+      await expect(resolver.findOne('org1', session)).rejects.toThrow(
+        'Unauthorized: You are not a member of this workspace',
+      );
     });
   });
 
   describe('findMembers', () => {
     it('should return members for a workspace', async () => {
-      const members = [{ id: 'm1', userId: 'user1', organizationId: 'org1' }];
-      (service.findMembers as any).mockResolvedValue(members);
+      const session = { user: { id: 'user1' } } as UserSession;
+      const members: MemberRecord[] = [
+        {
+          id: 'm1',
+          userId: 'user1',
+          organizationId: 'org1',
+          role: 'member',
+          email: 'user1@example.com',
+          createdAt: NOW,
+        },
+      ];
+      mockFindMembers.mockResolvedValue(members);
 
-      const result = await resolver.findMembers('org1');
+      const result = await resolver.findMembers('org1', session);
       expect(result).toEqual(members);
-      expect(service.findMembers).toHaveBeenCalledWith('org1');
+      expect(mockFindMembers).toHaveBeenCalledWith(
+        'org1',
+        toActorContext(session),
+      );
     });
   });
 
   describe('deleteOrganization', () => {
     it('should delete an organization and return it', async () => {
-      const org = { id: 'org1', name: 'Test Org' };
-      (service.deleteOrganization as any).mockResolvedValue(org);
+      const session = { user: { id: 'owner1' } } as UserSession;
+      const org: OrganizationRecord = {
+        id: 'org1',
+        name: 'Test Org',
+        slug: 'test-org',
+        logo: null,
+        metadata: null,
+        createdAt: NOW,
+      };
+      mockDeleteOrganization.mockResolvedValue(org);
 
-      const result = await resolver.deleteOrganization('org1');
+      const result = await resolver.deleteOrganization('org1', session);
       expect(result).toEqual(org);
-      expect(service.deleteOrganization).toHaveBeenCalledWith('org1');
+      expect(mockDeleteOrganization).toHaveBeenCalledWith(
+        'org1',
+        toActorContext(session),
+      );
     });
   });
 });

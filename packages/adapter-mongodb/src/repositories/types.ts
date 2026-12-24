@@ -1,17 +1,25 @@
 import type {
+  ApiKeyEntity,
+  ApiKeyUserSummary,
+  ApiKeyWithUser,
   BookmarkEntity,
   DocumentAuthorSummary,
   DocumentEntity,
   DocumentLinkEntity,
   DocumentOperationEntity,
+  FolderEntity,
   FolderSummary,
   MemberSummary,
+  MemberWithUser,
   OperationType,
+  OrganizationEntity,
+  ProjectEntity,
   ProjectSummary,
   SyncOutboxEntry,
   UploadContext,
   UploadEntity,
   UploadType,
+  UserEntity,
   UserProfileSummary,
 } from '@logyx/core/domain';
 import type { ClientSession, Db } from 'mongodb';
@@ -23,14 +31,28 @@ export interface UserDoc {
   email: string;
   emailVerified: boolean;
   image: string | null;
+  settings?: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface ApiKeyDoc {
+  _id: string;
+  name: string;
+  keyHash: string;
+  prefix: string;
+  userId: string;
+  lastUsedAt: Date | null;
+  createdAt: Date;
+  expiresAt: Date | null;
 }
 
 export interface OrganizationDoc {
   _id: string;
   name: string;
   slug: string;
+  logo?: string | null;
+  metadata?: string | null;
   createdAt: Date;
 }
 
@@ -59,6 +81,7 @@ export interface FolderDoc {
   name: string;
   authorId: string;
   projectId: string;
+  parentId?: string | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt: Date | null;
@@ -175,6 +198,63 @@ export function mapUserProfileSummary(doc: UserDoc): UserProfileSummary {
   };
 }
 
+export function mapUserEntity(doc: UserDoc): UserEntity {
+  return {
+    id: doc._id,
+    name: doc.name ?? null,
+    email: doc.email,
+    emailVerified: doc.emailVerified,
+    image: doc.image ?? null,
+    settings: doc.settings ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapApiKeyEntity(doc: ApiKeyDoc): ApiKeyEntity {
+  return {
+    id: doc._id,
+    name: doc.name,
+    keyHash: doc.keyHash,
+    prefix: doc.prefix,
+    userId: doc.userId,
+    lastUsedAt: doc.lastUsedAt ?? null,
+    createdAt: doc.createdAt,
+    expiresAt: doc.expiresAt ?? null,
+  };
+}
+
+export function mapApiKeyUserSummary(doc: UserDoc): ApiKeyUserSummary {
+  return {
+    id: doc._id,
+    email: doc.email,
+    name: doc.name ?? null,
+    image: doc.image ?? null,
+    emailVerified: doc.emailVerified,
+  };
+}
+
+export function mapApiKeyWithUser(
+  doc: ApiKeyDoc,
+  user: ApiKeyUserSummary | null = null,
+): ApiKeyWithUser {
+  return {
+    ...mapApiKeyEntity(doc),
+    user,
+  };
+}
+
+export function mapOrganizationEntity(doc: OrganizationDoc): OrganizationEntity {
+  return {
+    id: doc._id,
+    name: doc.name,
+    slug: doc.slug,
+    logo: doc.logo ?? null,
+    metadata: doc.metadata ?? null,
+    createdAt: doc.createdAt,
+  };
+}
+
 export function mapAuthorSummary(doc: UserDoc): DocumentAuthorSummary {
   return mapUserProfileSummary(doc);
 }
@@ -188,6 +268,21 @@ export function mapMemberSummary(doc: MemberDoc): MemberSummary {
   };
 }
 
+export function mapMemberWithUser(
+  doc: MemberDoc,
+  user: UserProfileSummary | null = null,
+): MemberWithUser {
+  return {
+    id: doc._id,
+    organizationId: doc.organizationId,
+    userId: doc.userId,
+    email: doc.email ?? null,
+    role: doc.role ?? null,
+    createdAt: doc.createdAt,
+    user,
+  };
+}
+
 export function mapProjectSummary(doc: ProjectDoc): ProjectSummary {
   return {
     id: doc._id,
@@ -195,6 +290,23 @@ export function mapProjectSummary(doc: ProjectDoc): ProjectSummary {
     name: doc.name,
     authorId: doc.authorId,
     deletedAt: doc.deletedAt ?? null,
+  };
+}
+
+export function mapProjectEntity(
+  doc: ProjectDoc,
+  author: UserProfileSummary | null = null,
+): ProjectEntity {
+  return {
+    id: doc._id,
+    name: doc.name,
+    authorId: doc.authorId,
+    organizationId: doc.organizationId,
+    position: doc.position,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+    deletedAt: doc.deletedAt ?? null,
+    author,
   };
 }
 
@@ -209,6 +321,25 @@ export function mapFolderSummary(
     authorId: doc.authorId,
     deletedAt: doc.deletedAt ?? null,
     project,
+  };
+}
+
+export function mapFolderEntity(
+  doc: FolderDoc,
+  author: UserProfileSummary | null = null,
+  project?: ProjectSummary | null,
+): FolderEntity {
+  return {
+    id: doc._id,
+    name: doc.name,
+    authorId: doc.authorId,
+    projectId: doc.projectId,
+    parentId: doc.parentId ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+    deletedAt: doc.deletedAt ?? null,
+    author,
+    ...(project !== undefined ? { project } : {}),
   };
 }
 

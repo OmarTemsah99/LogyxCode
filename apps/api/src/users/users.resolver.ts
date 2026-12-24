@@ -2,16 +2,16 @@ import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import { Resolver, Query, Mutation, Args, ID } from '@nestjs/graphql';
 import { GraphQLError } from 'graphql';
 import { UseGuards } from '@nestjs/common';
-import { UsersService } from './users.service.js';
+import { Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { toActorContext } from '../core/actor-context.helper.js';
+import { UsersService, type UserRecord } from './users.service.js';
 import { User } from './entities/user.entity.js';
 import { UpdateUserInput } from './dto/update-user.input.js';
 
-import { Session } from '@thallesp/nestjs-better-auth';
-import type { UserSession } from '@thallesp/nestjs-better-auth';
-
 /**
  * UsersResolver exposes user management operations via GraphQL.
- * Access is mostly public for onboarding/profile lookup.
+ * Directory and direct lookup remain restricted.
  */
 @Resolver(() => User)
 export class UsersResolver {
@@ -19,7 +19,7 @@ export class UsersResolver {
 
   @UseGuards(CustomAuthGuard)
   @Query(() => [User], { name: 'users' })
-  findAll() {
+  public findAll(): never {
     throw new GraphQLError('Access to user directory is restricted.', {
       extensions: { code: 'FORBIDDEN' },
     });
@@ -27,7 +27,7 @@ export class UsersResolver {
 
   @UseGuards(CustomAuthGuard)
   @Query(() => User, { name: 'user' })
-  findOne(@Args('id', { type: () => ID }) id: string) {
+  public findOne(@Args('id', { type: () => ID }) id: string): never {
     void id;
     throw new GraphQLError('Direct user lookup is restricted.', {
       extensions: { code: 'FORBIDDEN' },
@@ -36,34 +36,37 @@ export class UsersResolver {
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => User)
-  updateUser(
+  public updateUser(
     @Args('updateUserInput') updateUserInput: UpdateUserInput,
     @Session() session: UserSession,
-  ) {
+  ): Promise<UserRecord> {
     if (updateUserInput.id !== session.user.id) {
       throw new GraphQLError(
         'Unauthorized: You can only update your own user profile',
         { extensions: { code: 'UNAUTHORIZED' } },
       );
     }
-    return this.usersService.updateUser({
-      where: { id: updateUserInput.id },
-      data: updateUserInput,
-    });
+    return this.usersService.updateUser(
+      {
+        where: { id: updateUserInput.id },
+        data: updateUserInput,
+      },
+      toActorContext(session),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => User)
-  removeUser(
+  public removeUser(
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
-  ) {
+  ): Promise<UserRecord> {
     if (id !== session.user.id) {
       throw new GraphQLError(
         'Unauthorized: You can only delete your own user profile',
         { extensions: { code: 'UNAUTHORIZED' } },
       );
     }
-    return this.usersService.deleteUser({ id });
+    return this.usersService.deleteUser({ id }, toActorContext(session));
   }
 }

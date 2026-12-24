@@ -2,10 +2,12 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
-import { Prisma8Service } from '../prisma8.service.js';
+import type { CoreRepositories } from '@logyx/core';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
 
 /**
  * WorkspaceGuard prevents cross-workspace data access.
@@ -16,7 +18,9 @@ import { Prisma8Service } from '../prisma8.service.js';
  */
 @Injectable()
 export class WorkspaceGuard implements CanActivate {
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
+  ) {}
 
   /**
    * Determines if the current user can activate the route based on workspace membership.
@@ -24,48 +28,42 @@ export class WorkspaceGuard implements CanActivate {
    * @param context The execution context.
    * @returns A promise that resolves to true if the user is a member of the workspace, otherwise throws a ForbiddenException.
    */
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  public async canActivate(context: ExecutionContext): Promise<boolean> {
     const gqlCtx = GqlExecutionContext.create(context);
-    const args = gqlCtx.getArgs();
-    const req = gqlCtx.getContext().req;
+    const args = gqlCtx.getArgs() as Record<string, unknown>;
+    const req = gqlCtx.getContext().req as {
+      session?: { user?: { id?: string } };
+      workspaceMember?: unknown;
+    };
 
-    const userId: string | undefined = req?.session?.user?.id;
+    const userId = req?.session?.user?.id;
     if (!userId) {
       throw new ForbiddenException('Unauthenticated');
     }
 
-    // Extract workspaceId from args (top-level or inside any *Input object)
-    const workspaceId = this.extractWorkspaceId(
-      args as Record<string, unknown>,
-    );
+    const workspaceId = this.extractWorkspaceId(args);
     if (!workspaceId) {
       throw new ForbiddenException(
         'workspaceId is required for workspace-scoped operations',
       );
     }
 
-    const member = await this.prisma8.orm.public.Member.where({
-      organizationId: workspaceId,
-      userId,
-    }).first();
+    const member = await this.repos.memberships.findMember(workspaceId, userId);
 
     if (!member) {
       throw new ForbiddenException('You are not a member of this workspace');
     }
 
-    // Attach member info to the request for downstream use
     req.workspaceMember = member;
 
     return true;
   }
 
   private extractWorkspaceId(args: Record<string, unknown>): string | null {
-    // 1. Check top-level arg
     if (typeof args.workspaceId === 'string') {
       return args.workspaceId;
     }
 
-    // 2. Check inside input objects (e.g., createProjectInput.workspaceId)
     for (const value of Object.values(args)) {
       if (
         value &&
@@ -73,11 +71,12 @@ export class WorkspaceGuard implements CanActivate {
         'workspaceId' in (value as Record<string, unknown>)
       ) {
         const nested = (value as Record<string, unknown>).workspaceId;
-        if (typeof nested === 'string') return nested;
+        if (typeof nested === 'string') {
+          return nested;
+        }
       }
     }
 
     return null;
   }
 }
-
