@@ -125,7 +125,7 @@ export async function transferPersonalBoardElements(
     | {
         where: (filter: unknown) => {
           all: () => Promise<RawBoardElementRow[]>;
-          delete: () => Promise<unknown>;
+          deleteFirst: () => Promise<unknown>;
         };
         createAll: (rows: Record<string, unknown>[]) => Promise<unknown>;
       }
@@ -199,10 +199,10 @@ export async function transferPersonalBoardElements(
     );
   }
   for (const row of toTransfer) {
-    await prisma8.orm.public.Fokera.where({ elementId: row.id }).delete();
-    await boardElementModel.where({ id: row.id }).delete();
+    await prisma8.orm.public.Fokera.where({ elementId: row.id }).deleteFirst();
+    await boardElementModel.where({ id: row.id }).deleteFirst();
   }
-  await prisma8.orm.public.ThoughtsBoard.where({ id: targetBoard.id }).update({
+  await prisma8.orm.public.ThoughtsBoard.where({ id: targetBoard.id }).updateFirst({
     seq: nextSeq,
     engineVersion: 2,
   } as never);

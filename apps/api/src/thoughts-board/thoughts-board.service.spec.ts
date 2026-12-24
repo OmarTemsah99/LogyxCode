@@ -75,14 +75,14 @@ describe('ThoughtsBoardService', () => {
     it('should toggle public status if user is owner', async () => {
       const board = { id: 'b1', userId: 'u1', type: 'PERSONAL' };
       mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
-      mockPrisma8.orm.public.ThoughtsBoard.update.mockResolvedValue({
+      mockPrisma8.orm.public.ThoughtsBoard.updateFirst.mockResolvedValue({
         ...board,
         isPublic: true,
       });
 
       const result = await service.toggleBoardPublic('b1', 'u1', true);
       expect(result.isPublic).toBe(true);
-      expect(mockPrisma8.orm.public.ThoughtsBoard.update).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ThoughtsBoard.updateFirst).toHaveBeenCalled();
     });
 
     it('should throw Forbidden if user is not owner', async () => {
@@ -106,7 +106,7 @@ describe('ThoughtsBoardService', () => {
       mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue(board);
       mockPrisma8.orm.public.Project.first.mockResolvedValue({ organizationId: 'o1' });
       mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
-      mockPrisma8.orm.public.ThoughtsBoard.update.mockResolvedValue(board);
+      mockPrisma8.orm.public.ThoughtsBoard.updateFirst.mockResolvedValue(board);
       mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
 
       const result = await service.updateStrings('b1', [], 'u1');
@@ -216,7 +216,7 @@ describe('ThoughtsBoardService', () => {
           },
         ]),
         createAll: jest.fn<any>().mockResolvedValue({}),
-        delete: jest.fn<any>().mockResolvedValue({}),
+        deleteFirst: jest.fn<any>().mockResolvedValue({}),
       };
       boardElementChain.where = jest.fn(() => boardElementChain);
       mockPrisma8.orm.public.BoardElement = boardElementChain;
@@ -238,7 +238,7 @@ describe('ThoughtsBoardService', () => {
           }),
         ]),
       );
-      expect(boardElementChain.delete).toHaveBeenCalledTimes(2);
+      expect(boardElementChain.deleteFirst).toHaveBeenCalledTimes(2);
     });
   });
 });

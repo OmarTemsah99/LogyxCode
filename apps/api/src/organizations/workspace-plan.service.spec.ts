@@ -27,7 +27,7 @@ describe('WorkspacePlanService (14-Day Pro Trial & HMAC-Signed Founder Entitleme
               id === current.id ? current : null,
             ),
             where: jest.fn(({ id }: { id: string }) => ({
-              update: jest.fn(async (patch: { metadata: string }) => {
+              updateFirst: jest.fn(async (patch: { metadata: string }) => {
                 if (id === current.id) {
                   current = { ...current, metadata: patch.metadata };
                 }

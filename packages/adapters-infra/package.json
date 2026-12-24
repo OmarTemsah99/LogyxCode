@@ -93,9 +93,9 @@
   "dependencies": {
     "@blocknote/core": "^0.56.0",
     "@logyx/core": "workspace:*",
-    "@supabase/supabase-js": "^2.118.0",
+    "@supabase/supabase-js": "^2.121.0",
     "jsdom": "^26.1.0",
-    "resend": "^6.34.1"
+    "resend": "^6.51.2"
   },
   "devDependencies": {
     "@jest/globals": "^29.7.0",

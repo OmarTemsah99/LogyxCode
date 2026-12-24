@@ -164,7 +164,10 @@ function wrapModelDelegate<T extends object>(
           );
       }
       if (
-        (prop === 'update' || prop === 'updateAll') &&
+        (prop === 'update' ||
+          prop === 'updateFirst' ||
+          prop === 'updateAll' ||
+          prop === 'updateAndCount') &&
         typeof value === 'function'
       ) {
         return (data: Record<string, unknown>) =>
@@ -465,7 +468,7 @@ describeLive('Live PostgreSQL 19.0 – Prisma 8 Adapter', () => {
     pool = new pg.Pool({ connectionString: POSTGRES_TEST_URL });
     const rawPrisma8 = postgres({
       url: POSTGRES_TEST_URL!,
-      contractJson: contractJson as never,
+      contract: contractJson as never,
     }) as unknown as {
       orm: Record<string, unknown>;
       transaction: <R>(fn: (tx: unknown) => Promise<R>) => Promise<R>;
@@ -479,9 +482,15 @@ describeLive('Live PostgreSQL 19.0 – Prisma 8 Adapter', () => {
 
   afterAll(async () => {
     globalThis.structuredClone = originalStructuredClone;
-    await truncatePilotTables(pool);
-    await closePrisma();
-    await pool.end();
+    if (pool) {
+      await truncatePilotTables(pool);
+    }
+    if (closePrisma) {
+      await closePrisma();
+    }
+    if (pool) {
+      await pool.end();
+    }
   });
 
   defineRepositoryContractTests(

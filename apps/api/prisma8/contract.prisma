@@ -1,6 +1,11 @@
 // use prisma-8
 // Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
 
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
 namespace public {
   model User {
     id                        String              @id(map: "User_pkey")
@@ -572,68 +577,138 @@ namespace public {
   policy_all Members_can_manage_BoardElement {
     target = BoardElement
     roles = [public]
-    using = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"BoardElement\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
-    withCheck = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"BoardElement\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    using = sql`
+(EXISTS ( SELECT 1
+   FROM (("ThoughtsBoard"
+     JOIN "Project" ON (("Project".id = "ThoughtsBoard"."projectId")))
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("ThoughtsBoard".id = "BoardElement"."thoughtsBoardId") AND ("Member"."userId" = (auth.uid())::text))))
+`
+    withCheck = sql`
+(EXISTS ( SELECT 1
+   FROM (("ThoughtsBoard"
+     JOIN "Project" ON (("Project".id = "ThoughtsBoard"."projectId")))
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("ThoughtsBoard".id = "BoardElement"."thoughtsBoardId") AND ("Member"."userId" = (auth.uid())::text))))
+`
   }
 
   policy_all Members_can_manage_Bookmark {
     target = Bookmark
     roles = [public]
-    using = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Bookmark\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
-    withCheck = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Bookmark\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    using = sql`
+(EXISTS ( SELECT 1
+   FROM ("Project"
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("Project".id = "Bookmark"."projectId") AND ("Member"."userId" = (auth.uid())::text))))
+`
+    withCheck = sql`
+(EXISTS ( SELECT 1
+   FROM ("Project"
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("Project".id = "Bookmark"."projectId") AND ("Member"."userId" = (auth.uid())::text))))
+`
     @@map("Members can manage Bookmark")
   }
 
   policy_all Members_can_manage_Fokera {
     target = Fokera
     roles = [public]
-    using = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"Fokera\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
-    withCheck = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"Fokera\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    using = sql`
+(EXISTS ( SELECT 1
+   FROM (("ThoughtsBoard"
+     JOIN "Project" ON (("Project".id = "ThoughtsBoard"."projectId")))
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("ThoughtsBoard".id = "Fokera"."thoughtsBoardId") AND ("Member"."userId" = (auth.uid())::text))))
+`
+    withCheck = sql`
+(EXISTS ( SELECT 1
+   FROM (("ThoughtsBoard"
+     JOIN "Project" ON (("Project".id = "ThoughtsBoard"."projectId")))
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("ThoughtsBoard".id = "Fokera"."thoughtsBoardId") AND ("Member"."userId" = (auth.uid())::text))))
+`
     @@map("Members can manage Fokera")
   }
 
   policy_all Members_can_manage_ThoughtBubble {
     target = ThoughtBubble
     roles = [public]
-    using = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"ThoughtBubble\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
-    withCheck = "(EXISTS ( SELECT 1\n   FROM ((\"ThoughtsBoard\"\n     JOIN \"Project\" ON ((\"Project\".id = \"ThoughtsBoard\".\"projectId\")))\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"ThoughtsBoard\".id = \"ThoughtBubble\".\"thoughtsBoardId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    using = sql`
+(EXISTS ( SELECT 1
+   FROM (("ThoughtsBoard"
+     JOIN "Project" ON (("Project".id = "ThoughtsBoard"."projectId")))
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("ThoughtsBoard".id = "ThoughtBubble"."thoughtsBoardId") AND ("Member"."userId" = (auth.uid())::text))))
+`
+    withCheck = sql`
+(EXISTS ( SELECT 1
+   FROM (("ThoughtsBoard"
+     JOIN "Project" ON (("Project".id = "ThoughtsBoard"."projectId")))
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("ThoughtsBoard".id = "ThoughtBubble"."thoughtsBoardId") AND ("Member"."userId" = (auth.uid())::text))))
+`
     @@map("Members can manage ThoughtBubble")
   }
 
   policy_all Members_can_manage_ThoughtsBoard {
     target = ThoughtsBoard
     roles = [public]
-    using = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"ThoughtsBoard\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
-    withCheck = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"ThoughtsBoard\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    using = sql`
+(EXISTS ( SELECT 1
+   FROM ("Project"
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("Project".id = "ThoughtsBoard"."projectId") AND ("Member"."userId" = (auth.uid())::text))))
+`
+    withCheck = sql`
+(EXISTS ( SELECT 1
+   FROM ("Project"
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("Project".id = "ThoughtsBoard"."projectId") AND ("Member"."userId" = (auth.uid())::text))))
+`
     @@map("Members can manage ThoughtsBoard")
   }
 
   policy_all Members_can_manage_workspace_documents {
     target = Document
     roles = [public]
-    using = "((\"isPublic\" = true) OR (EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Document\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text)))))"
+    using = sql`
+(("isPublic" = true) OR (EXISTS ( SELECT 1
+   FROM ("Project"
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("Project".id = "Document"."projectId") AND ("Member"."userId" = (auth.uid())::text)))))
+`
     @@map("Members can manage workspace documents")
   }
 
   policy_all Members_can_manage_workspace_folders {
     target = Folder
     roles = [public]
-    using = "(EXISTS ( SELECT 1\n   FROM (\"Project\"\n     JOIN \"Member\" ON ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\")))\n  WHERE ((\"Project\".id = \"Folder\".\"projectId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    using = sql`
+(EXISTS ( SELECT 1
+   FROM ("Project"
+     JOIN "Member" ON (("Member"."organizationId" = "Project"."organizationId")))
+  WHERE (("Project".id = "Folder"."projectId") AND ("Member"."userId" = (auth.uid())::text))))
+`
     @@map("Members can manage workspace folders")
   }
 
   policy_all Members_can_manage_workspace_projects {
     target = Project
     roles = [public]
-    using = "(EXISTS ( SELECT 1\n   FROM \"Member\"\n  WHERE ((\"Member\".\"organizationId\" = \"Project\".\"organizationId\") AND (\"Member\".\"userId\" = (auth.uid())::text))))"
+    using = sql`
+(EXISTS ( SELECT 1
+   FROM "Member"
+  WHERE (("Member"."organizationId" = "Project"."organizationId") AND ("Member"."userId" = (auth.uid())::text))))
+`
     @@map("Members can manage workspace projects")
   }
 
   policy_all Users_can_manage_their_own_profile {
     target = User
     roles = [public]
-    using = "((auth.uid())::text = id)"
-    withCheck = "((auth.uid())::text = id)"
+    using = sql`((auth.uid())::text = id)`
+    withCheck = sql`((auth.uid())::text = id)`
     @@map("Users can manage their own profile")
   }
 }

@@ -29,13 +29,13 @@ describe('BoardElementsResolver & Presence Collaboration', () => {
               engineVersion: 2,
               strings: [],
             })),
-            where: jest.fn(() => ({ update: jest.fn(async () => ({})) })),
+            where: jest.fn(() => ({ updateFirst: jest.fn(async () => ({})) })),
           },
           BoardElement: {
             create: jest.fn(async (input: Record<string, unknown>) => input),
             where: jest.fn(() => ({
               all: jest.fn(async () => []),
-              update: jest.fn(async (patch: Record<string, unknown>) => patch),
+              updateFirst: jest.fn(async (patch: Record<string, unknown>) => patch),
             })),
           },
           Fokera: {

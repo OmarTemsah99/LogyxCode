@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma8Service } from '../prisma8.service.js';
 import { randomBytes, createHash } from 'crypto';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type ApiKeyRecord = Scalars<Models.public_ApiKey>;
 
@@ -51,7 +51,7 @@ export class ApiKeysService {
       throw new Error('API Key not found');
     }
 
-    await this.prisma8.orm.public.ApiKey.where({ id }).delete();
+    await this.prisma8.orm.public.ApiKey.where({ id }).deleteFirst();
 
     return true;
   }

@@ -97,7 +97,7 @@ export class KanbanCleanupService implements OnModuleInit {
         activeBackfills.map((tb) =>
           this.prisma8.orm.public.KanbanTicket.where((t) =>
             t.id.eq(tb.id),
-          ).update({
+          ).updateFirst({
             completedAt: tb.completedAt.toISOString() as any,
           }),
         ),

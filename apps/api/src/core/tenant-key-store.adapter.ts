@@ -49,7 +49,7 @@ export class PrismaTenantKeyStore implements TenantKeyStore {
         return;
       }
       const metadata = parseJsonRecord(org.metadata);
-      await this.prisma8.orm.public.Organization.where({ id: scopeId }).update({
+      await this.prisma8.orm.public.Organization.where({ id: scopeId }).updateFirst({
         metadata: JSON.stringify({ ...metadata, encryption: record }),
       });
       return;
@@ -60,7 +60,7 @@ export class PrismaTenantKeyStore implements TenantKeyStore {
       return;
     }
     const settings = parseJsonRecord(user.settings);
-    await this.prisma8.orm.public.User.where({ id: scopeId }).update({
+    await this.prisma8.orm.public.User.where({ id: scopeId }).updateFirst({
       settings: JSON.stringify({ ...settings, encryption: record }),
     });
   }

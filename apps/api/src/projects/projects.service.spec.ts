@@ -78,7 +78,7 @@ describe('ProjectsService', () => {
     it('should update a project', async () => {
       const updateData = { name: 'Updated Proj' };
       const project = { id: '1', name: 'Updated Proj' };
-      mockPrisma8.orm.public.Project.update.mockResolvedValue(project);
+      mockPrisma8.orm.public.Project.updateFirst.mockResolvedValue(project);
 
       const result = await service.updateProject({
         where: { id: '1' },
@@ -86,19 +86,19 @@ describe('ProjectsService', () => {
       });
       expect(result).toEqual(project);
       expect(mockPrisma8.orm.public.Project.where).toHaveBeenCalledWith({ id: '1' });
-      expect(mockPrisma8.orm.public.Project.update).toHaveBeenCalledWith(updateData);
+      expect(mockPrisma8.orm.public.Project.updateFirst).toHaveBeenCalledWith(updateData);
     });
   });
 
   describe('deleteProject', () => {
     it('should soft delete a project', async () => {
       const project = { id: '1', deletedAt: new Date() };
-      mockPrisma8.orm.public.Project.update.mockResolvedValue(project);
+      mockPrisma8.orm.public.Project.updateFirst.mockResolvedValue(project);
 
       const result = await service.deleteProject({ id: '1' });
       expect(result).toEqual(project);
       expect(mockPrisma8.orm.public.Project.where).toHaveBeenCalledWith({ id: '1' });
-      expect(mockPrisma8.orm.public.Project.update).toHaveBeenCalledWith(
+      expect(mockPrisma8.orm.public.Project.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           deletedAt: expect.any(Date),
         }),
@@ -109,12 +109,12 @@ describe('ProjectsService', () => {
   describe('restoreProject', () => {
     it('should restore a soft-deleted project', async () => {
       const project = { id: '1', deletedAt: null };
-      mockPrisma8.orm.public.Project.update.mockResolvedValue(project);
+      mockPrisma8.orm.public.Project.updateFirst.mockResolvedValue(project);
 
       const result = await service.restoreProject({ id: '1' });
       expect(result).toEqual(project);
       expect(mockPrisma8.orm.public.Project.where).toHaveBeenCalledWith({ id: '1' });
-      expect(mockPrisma8.orm.public.Project.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.Project.updateFirst).toHaveBeenCalledWith({
         deletedAt: null,
       });
     });

@@ -4,7 +4,7 @@ import type {
   CreateBookmarkRecordInput,
 } from '@logyx/core/ports';
 import { mapBookmarkEntity } from '../types/mappers.js';
-import type { Prisma8ClientLike } from '../types/prisma8-client.js';
+import { deleteOne, type Prisma8ClientLike } from '../types/prisma8-client.js';
 
 export const BOOKMARK_DOCUMENT_FIELDS = [
   'id',
@@ -47,7 +47,7 @@ export function createPrismaBookmarkRepository(
     },
 
     async deleteById(id: string): Promise<void> {
-      await bookmarks().where({ id }).delete();
+      await deleteOne(bookmarks().where({ id }));
     },
 
     async listByUser(

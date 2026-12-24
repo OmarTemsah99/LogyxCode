@@ -144,7 +144,7 @@ describe('NotificationService', () => {
   describe('markAsRead', () => {
     it('should return the deleted notification when found and owner', async () => {
       const n = { id: '1', userId: 'u1' };
-      mockPrisma8.orm.public.Notification.delete.mockResolvedValue(n);
+      mockPrisma8.orm.public.Notification.deleteFirst.mockResolvedValue(n);
 
       const res = await service.markAsRead('1', 'u1');
       expect(res).toBe(n);
@@ -152,13 +152,13 @@ describe('NotificationService', () => {
         id: '1',
         userId: 'u1',
       });
-      expect(mockPrisma8.orm.public.Notification.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Notification.deleteFirst).toHaveBeenCalled();
     });
 
     it('should return null when notification to delete is not found (P2025)', async () => {
       const error = new Error() as any;
       error.code = 'P2025';
-      mockPrisma8.orm.public.Notification.delete.mockRejectedValue(error);
+      mockPrisma8.orm.public.Notification.deleteFirst.mockRejectedValue(error);
 
       const res = await service.markAsRead('1', 'u1');
       expect(res).toBeNull();
@@ -166,7 +166,7 @@ describe('NotificationService', () => {
 
     it('should rethrow other errors', async () => {
       const error = new Error('Random error');
-      mockPrisma8.orm.public.Notification.delete.mockRejectedValue(error);
+      mockPrisma8.orm.public.Notification.deleteFirst.mockRejectedValue(error);
 
       await expect(service.markAsRead('1', 'u1')).rejects.toThrow(
         'Random error',

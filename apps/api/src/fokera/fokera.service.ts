@@ -6,7 +6,7 @@ import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.j
 import { NotificationService } from '../notifications/notifications.service.js';
 import { sanitizeJson } from '../lib/json-utils.js';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type FokeraRecord = Scalars<Models.public_Fokera>;
 
@@ -87,7 +87,7 @@ export class FokeraService {
       );
     }
 
-    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).update({
+    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
       content: sanitizeJson(content),
     });
 
@@ -115,7 +115,7 @@ export class FokeraService {
       );
     }
 
-    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).update({
+    const fokera = await this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
       name,
     });
 
@@ -145,7 +145,7 @@ export class FokeraService {
       );
     }
 
-    return this.prisma8.orm.public.Fokera.where({ id }).update({
+    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
       positionX,
       positionY,
       ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
@@ -170,7 +170,7 @@ export class FokeraService {
       );
     }
 
-    return this.prisma8.orm.public.Fokera.where({ id }).update({
+    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
       width,
       height,
     });
@@ -193,7 +193,7 @@ export class FokeraService {
       );
     }
 
-    return this.prisma8.orm.public.Fokera.where({ id }).update({
+    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
       color: color ?? null,
     });
   }
@@ -215,7 +215,7 @@ export class FokeraService {
       );
     }
 
-    return this.prisma8.orm.public.Fokera.where({ id }).update({
+    return this.prisma8.orm.public.Fokera.where({ id }).updateFirst({
       thoughtBubbleId: thoughtBubbleId ?? null,
     });
   }
@@ -248,10 +248,10 @@ export class FokeraService {
 
     return (this.prisma8 as any).transaction(async (tx: any) => {
       // 1. Delete the fokera
-      await tx.orm.public.Fokera.where({ id }).delete();
+      await tx.orm.public.Fokera.where({ id }).deleteFirst();
 
       // 2. Update the board strings
-      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).updateFirst({
         strings: strings as any,
       });
 
@@ -294,7 +294,7 @@ export class FokeraService {
       await tx.orm.public.Fokera.where((f: any) => f.id.in(ids)).deleteAll();
 
       // 2. Update the board strings
-      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).updateFirst({
         strings: strings as any,
       });
 

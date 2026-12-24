@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma8Service } from '../prisma8.service.js';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 import { User } from '../users/entities/user.entity.js';
 import { WorkspacePlanService } from './workspace-plan.service.js';
 import type { WorkspacePlanStatusEntity } from './entities/workspace-plan.entity.js';
@@ -157,7 +157,7 @@ export class OrganizationsService {
    * Delete an organization by ID.
    */
   async deleteOrganization(id: string): Promise<OrganizationRecord> {
-    return this.prisma8.orm.public.Organization.where({ id }).delete();
+    return this.prisma8.orm.public.Organization.where({ id }).deleteFirst();
   }
 }
 

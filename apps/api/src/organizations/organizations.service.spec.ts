@@ -80,7 +80,7 @@ describe('OrganizationsService', () => {
       expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
         organizationId: 'org1',
       });
-      expect(mockPrisma8.orm.public.Member.update).not.toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Member.updateFirst).not.toHaveBeenCalled();
     });
 
     it('should return members without updating if email exists', async () => {
@@ -97,7 +97,7 @@ describe('OrganizationsService', () => {
       const result = await service.findMembers('org1');
 
       expect(result).toEqual([member]);
-      expect(mockPrisma8.orm.public.Member.update).not.toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Member.updateFirst).not.toHaveBeenCalled();
     });
   });
 
@@ -140,14 +140,14 @@ describe('OrganizationsService', () => {
   describe('deleteOrganization', () => {
     it('should delete an organization by id', async () => {
       const org = { id: 'org1', name: 'Test Org' };
-      mockPrisma8.orm.public.Organization.delete.mockResolvedValue(org);
+      mockPrisma8.orm.public.Organization.deleteFirst.mockResolvedValue(org);
 
       const result = await service.deleteOrganization('org1');
       expect(result).toEqual(org);
       expect(mockPrisma8.orm.public.Organization.where).toHaveBeenCalledWith({
         id: 'org1',
       });
-      expect(mockPrisma8.orm.public.Organization.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.Organization.deleteFirst).toHaveBeenCalled();
     });
   });
 });

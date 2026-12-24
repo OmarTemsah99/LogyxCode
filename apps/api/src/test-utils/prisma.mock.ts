@@ -76,8 +76,10 @@ export const createPrisma8Mock = () => {
     chain.create = jest.fn();
     chain.createAll = jest.fn();
     chain.update = jest.fn();
+    chain.updateFirst = jest.fn();
     chain.updateAll = jest.fn();
     chain.delete = jest.fn();
+    chain.deleteFirst = jest.fn();
     chain.deleteAll = jest.fn();
     chain.count = jest.fn();
     chain.aggregate = jest.fn();

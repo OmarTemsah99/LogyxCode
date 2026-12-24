@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma8Service } from '../prisma8.service.js';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type FolderRecord = Scalars<Models.public_Folder>;
 
@@ -60,13 +60,13 @@ export class FoldersService {
     const { data, where } = params;
     return (
       this.prisma8.orm.public.Folder.where({ id: where.id }) as any
-    ).update(data);
+    ).updateFirst(data);
   }
 
   async deleteFolder(where: { id: string }): Promise<FolderRecord> {
     return (
       this.prisma8.orm.public.Folder.where({ id: where.id }) as any
-    ).update({
+    ).updateFirst({
       deletedAt: new Date(),
     });
   }
@@ -75,7 +75,7 @@ export class FoldersService {
   async restoreFolder(where: { id: string }): Promise<FolderRecord> {
     return (
       this.prisma8.orm.public.Folder.where({ id: where.id }) as any
-    ).update({
+    ).updateFirst({
       deletedAt: null,
     });
   }

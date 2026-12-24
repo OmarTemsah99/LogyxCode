@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma8Service } from '../prisma8.service.js';
 import { and, or } from '@prisma/orm-postgres/orm-client';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 import { TicketPriority } from './entities/kanban-ticket.entity.js';
 import { pubSub } from '../pubsub.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -98,7 +98,7 @@ export class KanbanService {
         activeBackfills.map((b) =>
           this.prisma8.orm.public.KanbanTicket.where((t) =>
             t.id.eq(b.id),
-          ).update({
+          ).updateFirst({
             completedAt: b.completedAt.toISOString() as any,
           }),
         ),
@@ -424,7 +424,7 @@ export class KanbanService {
       }
     }
 
-    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).update({
+    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).updateFirst({
       ...restData,
       completedAt,
     });
@@ -470,7 +470,7 @@ export class KanbanService {
       ? new Date(existingTicket.completedAt as string | Date)
       : new Date();
 
-    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).update({
+    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({ id }).updateFirst({
       status,
       position,
       completedAt: isCompleted ? preservedCompletedAt : null,
@@ -492,7 +492,7 @@ export class KanbanService {
 
   async deleteTicket(id: string) {
     // We can't publish update for a deleted ticket easily as watchers might need the ID
-    await this.prisma8.orm.public.KanbanTicket.where({ id }).delete();
+    await this.prisma8.orm.public.KanbanTicket.where({ id }).deleteFirst();
     return true;
   }
 
@@ -549,7 +549,7 @@ export class KanbanService {
   }
 
   async deleteComment(id: string) {
-    await this.prisma8.orm.public.TicketComment.where({ id }).delete();
+    await this.prisma8.orm.public.TicketComment.where({ id }).deleteFirst();
     return true;
   }
 
@@ -572,7 +572,7 @@ export class KanbanService {
     await this.prisma8.orm.public.TicketDocumentLink.where({
       ticketId,
       documentId,
-    }).delete();
+    }).deleteFirst();
     await this.publishUpdate(
       ticketId as string,
       userId as string,
@@ -600,7 +600,7 @@ export class KanbanService {
     await this.prisma8.orm.public.TicketFokeraLink.where({
       ticketId,
       fokeraId,
-    }).delete();
+    }).deleteFirst();
     await this.publishUpdate(
       ticketId as string,
       userId as string,
@@ -629,7 +629,7 @@ export class KanbanService {
     await this.prisma8.orm.public.TicketAttachment.where({
       ticketId,
       uploadId,
-    }).delete();
+    }).deleteFirst();
 
     // Permanently delete the upload from DB and Storage (since it's a ticket attachment)
     await this.uploadsService.hardDeleteUpload(userId, uploadId);
@@ -653,7 +653,7 @@ export class KanbanService {
     if (existing) {
       await this.prisma8.orm.public.TicketWatcher.where({
         id: existing.id,
-      }).delete();
+      }).deleteFirst();
       return false; // removed
     }
 
@@ -740,14 +740,14 @@ export class KanbanService {
   }
 
   async updateColumn(id: string, name: string, color?: string | null) {
-    return this.prisma8.orm.public.KanbanColumn.where({ id }).update({
+    return this.prisma8.orm.public.KanbanColumn.where({ id }).updateFirst({
       name,
       color: color !== undefined ? color : undefined,
     });
   }
 
   async deleteColumn(id: string) {
-    await this.prisma8.orm.public.KanbanColumn.where({ id }).delete();
+    await this.prisma8.orm.public.KanbanColumn.where({ id }).deleteFirst();
     return true;
   }
 
@@ -775,7 +775,7 @@ export class KanbanService {
       ).all();
       await Promise.all(
         (affected ?? []).map((col) =>
-          this.prisma8.orm.public.KanbanColumn.where({ id: col.id }).update({
+          this.prisma8.orm.public.KanbanColumn.where({ id: col.id }).updateFirst({
             position: col.position - 1,
           }),
         ),
@@ -790,14 +790,14 @@ export class KanbanService {
       ).all();
       await Promise.all(
         (affected ?? []).map((col) =>
-          this.prisma8.orm.public.KanbanColumn.where({ id: col.id }).update({
+          this.prisma8.orm.public.KanbanColumn.where({ id: col.id }).updateFirst({
             position: col.position + 1,
           }),
         ),
       );
     }
 
-    return this.prisma8.orm.public.KanbanColumn.where({ id }).update({
+    return this.prisma8.orm.public.KanbanColumn.where({ id }).updateFirst({
       position,
     });
   }

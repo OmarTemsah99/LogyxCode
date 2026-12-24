@@ -31,7 +31,7 @@ describe('TenantCryptoService & AES-256-GCM Envelope Cipher', () => {
           Organization: {
             first: jest.fn(async ({ id }: { id: string }) => orgStore.get(id) ?? null),
             where: jest.fn(({ id }: { id: string }) => ({
-              update: jest.fn(async (patch: { metadata: string }) => {
+              updateFirst: jest.fn(async (patch: { metadata: string }) => {
                 const existing = orgStore.get(id);
                 if (existing) {
                   orgStore.set(id, { ...existing, metadata: patch.metadata });
@@ -42,7 +42,7 @@ describe('TenantCryptoService & AES-256-GCM Envelope Cipher', () => {
           User: {
             first: jest.fn(async ({ id }: { id: string }) => userStore.get(id) ?? null),
             where: jest.fn(({ id }: { id: string }) => ({
-              update: jest.fn(async (patch: { settings: string }) => {
+              updateFirst: jest.fn(async (patch: { settings: string }) => {
                 const existing = userStore.get(id);
                 if (existing) {
                   userStore.set(id, { ...existing, settings: patch.settings });

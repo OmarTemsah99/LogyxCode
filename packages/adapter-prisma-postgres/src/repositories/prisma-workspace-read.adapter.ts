@@ -17,7 +17,11 @@ import {
   mapUserProfile,
   toCount,
 } from '../types/mappers.js';
-import type { Prisma8ClientLike } from '../types/prisma8-client.js';
+import {
+  deleteOne,
+  updateOne,
+  type Prisma8ClientLike,
+} from '../types/prisma8-client.js';
 
 export function createPrismaMembershipReadAdapter(
   client: Prisma8ClientLike,
@@ -61,7 +65,7 @@ export function createPrismaProjectReadAdapter(
     },
 
     async hardDelete(projectId: string): Promise<void> {
-      await client.orm.public.Project.where({ id: projectId }).delete();
+      await deleteOne(client.orm.public.Project.where({ id: projectId }));
     },
 
     async deleteDeletedByAuthor(authorId: string): Promise<number> {
@@ -87,7 +91,7 @@ export function createPrismaFolderReadAdapter(
     },
 
     async hardDelete(folderId: string): Promise<void> {
-      await client.orm.public.Folder.where({ id: folderId }).delete();
+      await deleteOne(client.orm.public.Folder.where({ id: folderId }));
     },
 
     async deleteDeletedByAuthor(authorId: string): Promise<number> {
@@ -111,7 +115,7 @@ export function createPrismaUserProfileAdapter(
     },
 
     async updateImage(userId: string, imageUrl: string | null): Promise<void> {
-      await client.orm.public.User.where({ id: userId }).update({
+      await updateOne(client.orm.public.User.where({ id: userId }), {
         image: imageUrl,
       });
     },

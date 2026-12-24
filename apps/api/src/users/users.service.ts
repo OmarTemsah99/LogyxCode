@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma8Service } from '../prisma8.service.js';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type UserRecord = Scalars<Models.public_User>;
 
@@ -60,10 +60,10 @@ export class UsersService {
     data: any;
   }): Promise<UserRecord> {
     const { where, data } = params;
-    return (this.prisma8.orm.public.User.where({ id: where.id }) as any).update(data);
+    return (this.prisma8.orm.public.User.where({ id: where.id }) as any).updateFirst(data);
   }
 
   async deleteUser(where: { id: string }): Promise<UserRecord> {
-    return this.prisma8.orm.public.User.where({ id: where.id }).delete();
+    return this.prisma8.orm.public.User.where({ id: where.id }).deleteFirst();
   }
 }

@@ -51,8 +51,8 @@ export class FokeraResolver {
         );
         if (projectId) {
           return and(
-            orgCondition as unknown as Parameters<typeof and>[0],
-            f.thoughtsBoard.some((tb: any) => tb.projectId.eq(projectId)) as unknown as Parameters<typeof and>[0],
+            orgCondition,
+            f.thoughtsBoard.some((tb: any) => tb.projectId.eq(projectId)),
           );
         }
         return orgCondition;

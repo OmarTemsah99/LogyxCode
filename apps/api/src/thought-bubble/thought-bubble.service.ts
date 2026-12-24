@@ -3,7 +3,7 @@ import { GraphQLError } from 'graphql';
 import { Prisma8Service } from '../prisma8.service.js';
 import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type ThoughtBubbleRecord = Scalars<Models.public_ThoughtBubble>;
 
@@ -61,7 +61,7 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma8.orm.public.ThoughtBubble.where({ id }).update({
+    return this.prisma8.orm.public.ThoughtBubble.where({ id }).updateFirst({
       ...(label !== undefined ? { label } : {}),
       ...(color !== undefined ? { color } : {}),
       ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
@@ -89,7 +89,7 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma8.orm.public.ThoughtBubble.where({ id }).update({
+    return this.prisma8.orm.public.ThoughtBubble.where({ id }).updateFirst({
       positionX,
       positionY,
       ...(thoughtBubbleId !== undefined ? { thoughtBubbleId } : {}),
@@ -116,7 +116,7 @@ export class ThoughtBubbleService {
       );
     }
 
-    return this.prisma8.orm.public.ThoughtBubble.where({ id }).update({
+    return this.prisma8.orm.public.ThoughtBubble.where({ id }).updateFirst({
       width,
       height,
     });
@@ -158,7 +158,7 @@ export class ThoughtBubbleService {
     }).updateAll({ thoughtBubbleId: null });
 
     // 3. Delete the bubble
-    await this.prisma8.orm.public.ThoughtBubble.where({ id }).delete();
+    await this.prisma8.orm.public.ThoughtBubble.where({ id }).deleteFirst();
 
     return true;
   }

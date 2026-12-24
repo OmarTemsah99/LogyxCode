@@ -92,7 +92,7 @@ export class TenantCryptoService {
     if (org) {
       await this.prisma8.orm.public.Organization.where({
         id: organizationId,
-      }).update({
+      }).updateFirst({
         metadata: JSON.stringify({ ...metadata, encryption: wrapped }),
       });
     }
@@ -113,7 +113,7 @@ export class TenantCryptoService {
     const freshDek = generateRandomDek();
     const wrapped = wrapDek(freshDek, this.kek, 'user', userId);
     if (user) {
-      await this.prisma8.orm.public.User.where({ id: userId }).update({
+      await this.prisma8.orm.public.User.where({ id: userId }).updateFirst({
         settings: JSON.stringify({ ...settings, encryption: wrapped }),
       });
     }

@@ -74,7 +74,7 @@ describe('KanbanCleanupService', () => {
       ]);
       mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue(tickets);
       mockPrisma8.orm.public.KanbanTicket.deleteAll.mockResolvedValue({ count: 2 });
-      mockPrisma8.orm.public.KanbanTicket.update.mockResolvedValue({});
+      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue({});
 
       await service.handleCleanup();
 
@@ -104,7 +104,7 @@ describe('KanbanCleanupService', () => {
         { id: 'col_cmp' },
       ]);
       mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue(tickets);
-      mockPrisma8.orm.public.KanbanTicket.update.mockResolvedValue({});
+      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue({});
 
       await service.handleCleanup();
 
@@ -112,7 +112,7 @@ describe('KanbanCleanupService', () => {
       expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith(
         expect.any(Function),
       );
-      expect(mockPrisma8.orm.public.KanbanTicket.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.KanbanTicket.updateFirst).toHaveBeenCalledWith({
         completedAt: updatedAtDate.toISOString(),
       });
     });

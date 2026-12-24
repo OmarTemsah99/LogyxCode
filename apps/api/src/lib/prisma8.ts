@@ -99,7 +99,10 @@ export function wrapModelDelegate<T extends object>(
           );
       }
       if (
-        (prop === 'update' || prop === 'updateAll') &&
+        (prop === 'update' ||
+          prop === 'updateFirst' ||
+          prop === 'updateAll' ||
+          prop === 'updateAndCount') &&
         typeof value === 'function'
       ) {
         return (data: Record<string, unknown>) =>
@@ -137,7 +140,7 @@ function wrapOrmNamespace<T extends Record<string, object>>(ns: T): T {
 
 const rawPrisma8 = postgres<Contract>({
   url: connectionString,
-  contractJson: contractJson as never,
+  contract: contractJson as never,
 });
 
 const wrappedOrm = new Proxy(rawPrisma8.orm, {

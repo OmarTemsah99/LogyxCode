@@ -3,7 +3,7 @@ import DataLoader from 'dataloader';
 import { Prisma8Service } from '../prisma8.service.js';
 import { and } from '@prisma/orm-postgres/orm-client';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 import { User } from '../users/entities/user.entity.js';
 
 type Fokera = Scalars<Models.public_Fokera>;

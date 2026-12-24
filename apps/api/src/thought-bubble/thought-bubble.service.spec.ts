@@ -73,7 +73,7 @@ describe('ThoughtBubbleService', () => {
   describe('update operations', () => {
     it('updateThoughtBubble should update properties', async () => {
       const bubble = { id: 'tb1' };
-      mockPrisma8.orm.public.ThoughtBubble.update.mockResolvedValue(bubble);
+      mockPrisma8.orm.public.ThoughtBubble.updateFirst.mockResolvedValue(bubble);
 
       const result = await service.updateThoughtBubble(
         'tb1',
@@ -84,7 +84,7 @@ describe('ThoughtBubbleService', () => {
       );
       expect(result).toEqual(bubble);
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({ id: 'tb1' });
-      expect(mockPrisma8.orm.public.ThoughtBubble.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.ThoughtBubble.updateFirst).toHaveBeenCalledWith({
         label: 'NewLabel',
         color: '#fff',
         thoughtBubbleId: 'parent1',
@@ -93,7 +93,7 @@ describe('ThoughtBubbleService', () => {
 
     it('updateThoughtBubblePosition should update position', async () => {
       const bubble = { id: 'tb1' };
-      mockPrisma8.orm.public.ThoughtBubble.update.mockResolvedValue(bubble);
+      mockPrisma8.orm.public.ThoughtBubble.updateFirst.mockResolvedValue(bubble);
 
       const result = await service.updateThoughtBubblePosition(
         'tb1',
@@ -104,7 +104,7 @@ describe('ThoughtBubbleService', () => {
       );
       expect(result).toEqual(bubble);
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({ id: 'tb1' });
-      expect(mockPrisma8.orm.public.ThoughtBubble.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.ThoughtBubble.updateFirst).toHaveBeenCalledWith({
         positionX: 10,
         positionY: 20,
         thoughtBubbleId: 'parent1',
@@ -113,7 +113,7 @@ describe('ThoughtBubbleService', () => {
 
     it('updateThoughtBubbleSize should update dimensions', async () => {
       const bubble = { id: 'tb1' };
-      mockPrisma8.orm.public.ThoughtBubble.update.mockResolvedValue(bubble);
+      mockPrisma8.orm.public.ThoughtBubble.updateFirst.mockResolvedValue(bubble);
 
       const result = await service.updateThoughtBubbleSize(
         'tb1',
@@ -123,7 +123,7 @@ describe('ThoughtBubbleService', () => {
       );
       expect(result).toEqual(bubble);
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({ id: 'tb1' });
-      expect(mockPrisma8.orm.public.ThoughtBubble.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.ThoughtBubble.updateFirst).toHaveBeenCalledWith({
         width: 800,
         height: 600,
       });
@@ -148,7 +148,7 @@ describe('ThoughtBubbleService', () => {
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({
         id: 'tb1',
       });
-      expect(mockPrisma8.orm.public.ThoughtBubble.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ThoughtBubble.deleteFirst).toHaveBeenCalled();
     });
 
     it('should delete a bubble and delete fokeras if deleteFokeras is true', async () => {
@@ -160,7 +160,7 @@ describe('ThoughtBubbleService', () => {
       expect(mockPrisma8.orm.public.ThoughtBubble.where).toHaveBeenCalledWith({
         id: 'tb1',
       });
-      expect(mockPrisma8.orm.public.ThoughtBubble.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ThoughtBubble.deleteFirst).toHaveBeenCalled();
     });
   });
 

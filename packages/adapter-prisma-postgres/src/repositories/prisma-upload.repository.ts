@@ -14,9 +14,11 @@ import {
   toCount,
   toSumNumber,
 } from '../types/mappers.js';
-import type {
-  Prisma8ClientLike,
-  Prisma8QueryChain,
+import {
+  deleteOne,
+  updateOne,
+  type Prisma8ClientLike,
+  type Prisma8QueryChain,
 } from '../types/prisma8-client.js';
 
 function withUploadRelations(query: Prisma8QueryChain): Prisma8QueryChain {
@@ -91,20 +93,20 @@ export function createPrismaUploadRepository(
       if (patch.folderId !== undefined) {
         data.folderId = patch.folderId;
       }
-      const row = await uploads().where({ id }).update(data);
+      const row = await updateOne(uploads().where({ id }), data);
       return mapUploadEntity(row);
     },
 
     async softDelete(id: string, deletedAt: Date): Promise<void> {
-      await uploads().where({ id }).update({ deletedAt });
+      await updateOne(uploads().where({ id }), { deletedAt });
     },
 
     async restore(id: string): Promise<void> {
-      await uploads().where({ id }).update({ deletedAt: null });
+      await updateOne(uploads().where({ id }), { deletedAt: null });
     },
 
     async hardDelete(id: string): Promise<void> {
-      await uploads().where({ id }).delete();
+      await deleteOne(uploads().where({ id }));
     },
 
     async hardDeleteManyByIds(ids: string[]): Promise<number> {
@@ -149,7 +151,7 @@ export function createPrismaUploadRepository(
     async listExpiredDeleted(cutoff: Date): Promise<UploadEntity[]> {
       const rows =
         (await uploads()
-          .where((u) => u.deletedAt.lte(cutoff))
+          .where((u) => u.deletedAt.lte(cutoff.toISOString()))
           .all()) ?? [];
       return rows.map((row) => mapUploadEntity(row));
     },

@@ -69,7 +69,7 @@ describe('ApiKeysService', () => {
         id: 'key1',
         userId: 'user1',
       });
-      mockPrisma8.orm.public.ApiKey.delete.mockResolvedValue({ id: 'key1' });
+      mockPrisma8.orm.public.ApiKey.deleteFirst.mockResolvedValue({ id: 'key1' });
 
       const result = await service.revokeApiKey('user1', 'key1');
       expect(result).toBe(true);
@@ -80,7 +80,7 @@ describe('ApiKeysService', () => {
       expect(mockPrisma8.orm.public.ApiKey.where).toHaveBeenCalledWith({
         id: 'key1',
       });
-      expect(mockPrisma8.orm.public.ApiKey.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ApiKey.deleteFirst).toHaveBeenCalled();
     });
 
     it('should throw an error if the key does not exist or user mismatch', async () => {
@@ -89,7 +89,7 @@ describe('ApiKeysService', () => {
       await expect(service.revokeApiKey('user1', 'key1')).rejects.toThrow(
         'API Key not found',
       );
-      expect(mockPrisma8.orm.public.ApiKey.delete).not.toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.ApiKey.deleteFirst).not.toHaveBeenCalled();
     });
   });
 

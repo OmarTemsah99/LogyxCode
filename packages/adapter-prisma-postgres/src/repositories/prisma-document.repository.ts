@@ -16,7 +16,12 @@ import {
   mapDocumentOperationEntity,
   toCount,
 } from '../types/mappers.js';
-import type { Prisma8ClientLike, Prisma8Row } from '../types/prisma8-client.js';
+import {
+  deleteOne,
+  updateOne,
+  type Prisma8ClientLike,
+  type Prisma8Row,
+} from '../types/prisma8-client.js';
 
 export {
   createPrismaProjectGraphReadAdapter,
@@ -168,7 +173,7 @@ export function createPrismaDocumentRepository(
             d.project.some((p) => p.organizationId.eq(workspaceId)),
           )
           .where((d) => d.deletedAt.isNotNull())
-          .where((d) => d.deletedAt.gte(since))
+          .where((d) => d.deletedAt.gte(since.toISOString()))
           .orderBy((d) => d.deletedAt.desc())
           .include('author')
           .all()) ?? [];
@@ -196,30 +201,31 @@ export function createPrismaDocumentRepository(
       id: string,
       patch: UpdateDocumentRecordInput,
     ): Promise<DocumentEntity> {
-      const row = await documents()
-        .where((d) => d.id.eq(id))
-        .update(buildDocumentPatch(patch));
+      const row = await updateOne(
+        documents().where((d) => d.id.eq(id)),
+        buildDocumentPatch(patch),
+      );
       return mapDocumentEntity(row);
     },
 
     async softDelete(id: string, deletedAt: Date): Promise<DocumentEntity> {
-      const row = await documents()
-        .where((d) => d.id.eq(id))
-        .update({ deletedAt });
+      const row = await updateOne(
+        documents().where((d) => d.id.eq(id)),
+        { deletedAt },
+      );
       return mapDocumentEntity(row);
     },
 
     async restore(id: string): Promise<DocumentEntity> {
-      const row = await documents()
-        .where((d) => d.id.eq(id))
-        .update({ deletedAt: null });
+      const row = await updateOne(
+        documents().where((d) => d.id.eq(id)),
+        { deletedAt: null },
+      );
       return mapDocumentEntity(row);
     },
 
     async hardDelete(id: string): Promise<void> {
-      await documents()
-        .where((d) => d.id.eq(id))
-        .delete();
+      await deleteOne(documents().where((d) => d.id.eq(id)));
     },
 
     async deleteDeletedByAuthor(authorId: string): Promise<number> {
@@ -232,7 +238,7 @@ export function createPrismaDocumentRepository(
 
     async purgeExpired(cutoff: Date): Promise<number> {
       const result = await documents()
-        .where((d) => d.deletedAt.lte(cutoff))
+        .where((d) => d.deletedAt.lte(cutoff.toISOString()))
         .deleteAll();
       return toCount(result);
     },
@@ -265,7 +271,7 @@ export function createPrismaDocumentRepository(
 
     async purgeExpiredOperations(cutoff: Date): Promise<number> {
       const result = await operations()
-        .where((op) => op.createdAt.lte(cutoff))
+        .where((op) => op.createdAt.lte(cutoff.toISOString()))
         .deleteAll();
       return toCount(result);
     },

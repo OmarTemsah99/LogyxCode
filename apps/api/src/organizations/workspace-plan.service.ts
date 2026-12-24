@@ -100,7 +100,7 @@ export class WorkspacePlanService {
 
     await this.prisma8.orm.public.Organization.where({
       id: workspaceId,
-    }).update({
+    }).updateFirst({
       metadata: JSON.stringify({ ...metadata, plan }),
     });
 

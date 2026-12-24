@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma8Service } from '../prisma8.service.js';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type ProjectRecord = Scalars<Models.public_Project>;
 
@@ -70,7 +70,7 @@ export class ProjectsService {
     data: any;
   }): Promise<ProjectRecord> {
     const { data, where } = params;
-    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).update(data);
+    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).updateFirst(data);
   }
 
   /**
@@ -78,7 +78,7 @@ export class ProjectsService {
    * Soft-deleted projects are hidden from main queries but can be restored.
    */
   async deleteProject(where: { id: string }): Promise<ProjectRecord> {
-    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).update({
+    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).updateFirst({
       deletedAt: new Date(),
     });
   }
@@ -87,7 +87,7 @@ export class ProjectsService {
   async restoreProject(
     where: { id: string },
   ): Promise<ProjectRecord> {
-    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).update({
+    return (this.prisma8.orm.public.Project.where({ id: where.id }) as any).updateFirst({
       deletedAt: null,
     });
   }

@@ -74,12 +74,43 @@ export interface Prisma8QueryChain<TRow = Prisma8Row> {
   all(): Promise<TRow[] | null | undefined>;
   create(data: Record<string, unknown>): Promise<TRow>;
   createAll?(rows: Record<string, unknown>[]): Promise<unknown>;
-  update(data: Record<string, unknown>): Promise<TRow>;
-  delete(): Promise<unknown>;
+  update?(data: Record<string, unknown>): Promise<TRow>;
+  updateFirst?(data: Record<string, unknown>): Promise<TRow | null>;
+  delete?(): Promise<unknown>;
+  deleteFirst?(): Promise<unknown>;
   deleteAll(): Promise<unknown>;
   aggregate(
     builder: (agg: Prisma8AggregateBuilder) => Record<string, unknown>,
   ): Promise<unknown>;
+}
+
+export async function updateOne<TRow = Prisma8Row>(
+  chain: Prisma8QueryChain<TRow>,
+  data: Record<string, unknown>,
+): Promise<TRow> {
+  if (typeof chain.updateFirst === 'function') {
+    const row = await chain.updateFirst(data);
+    if (row === null || row === undefined) {
+      throw new Error('Prisma updateFirst matched no row');
+    }
+    return row;
+  }
+  if (typeof chain.update === 'function') {
+    return chain.update(data);
+  }
+  throw new Error('Prisma query chain does not expose updateFirst or update');
+}
+
+export async function deleteOne<TRow = Prisma8Row>(
+  chain: Prisma8QueryChain<TRow>,
+): Promise<unknown> {
+  if (typeof chain.deleteFirst === 'function') {
+    return chain.deleteFirst();
+  }
+  if (typeof chain.delete === 'function') {
+    return chain.delete();
+  }
+  throw new Error('Prisma query chain does not expose deleteFirst or delete');
 }
 
 export interface Prisma8PublicNamespace {

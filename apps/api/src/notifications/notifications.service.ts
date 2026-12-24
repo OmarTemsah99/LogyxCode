@@ -3,7 +3,7 @@ import { Prisma8Service } from '../prisma8.service.js';
 import { pubSub } from '../pubsub.js';
 import { createId } from '@paralleldrive/cuid2';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type NotificationRecord = Scalars<Models.public_Notification>;
 
@@ -126,7 +126,7 @@ export class NotificationService {
 
   async markAsRead(id: string, userId: string) {
     try {
-      return await this.prisma8.orm.public.Notification.where({ id, userId }).delete();
+      return await this.prisma8.orm.public.Notification.where({ id, userId }).deleteFirst();
     } catch (error) {
       // Prisma error for "Record to delete not found"
       if ((error as any).code === 'P2025') {

@@ -260,7 +260,7 @@ export class BoardElementsService {
       const scope = await resolveBoardTenantScope(this.prisma8, board);
       await Promise.all([
         this.persistBatchOps(boardId, pendingWrites, userId, scope),
-        this.prisma8.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+        this.prisma8.orm.public.ThoughtsBoard.where({ id: boardId }).updateFirst({
           seq: nextSeq,
         }),
       ]);
@@ -371,7 +371,7 @@ export class BoardElementsService {
 
       await Promise.all(
         updatePayloads.map(({ id, patch }) =>
-          this.prisma8.orm.public.BoardElement.where({ id }).update(patch),
+          this.prisma8.orm.public.BoardElement.where({ id }).updateFirst(patch),
         ),
       );
     }
@@ -491,10 +491,10 @@ export class BoardElementsService {
     }
 
     const deletePromises = toDeleteIds.map((id) =>
-      this.prisma8.orm.public.Fokera.where({ id }).delete(),
+      this.prisma8.orm.public.Fokera.where({ id }).deleteFirst(),
     );
     const updatePromises = toUpdate.map(({ id, patch }) =>
-      this.prisma8.orm.public.Fokera.where({ id }).update(patch),
+      this.prisma8.orm.public.Fokera.where({ id }).updateFirst(patch),
     );
     const createPromises = toCreate.map((row) =>
       (
@@ -528,7 +528,7 @@ export class BoardElementsService {
     if (exists) {
       const updated = await this.prisma8.orm.public.BoardElement.where({
         id: op.id,
-      }).update({
+      }).updateFirst({
         type: op.type,
         parentId: op.parentId ?? null,
         index: op.index,
@@ -574,7 +574,7 @@ export class BoardElementsService {
 
     if (op.isDeleted) {
       if (existingFokera) {
-        await this.prisma8.orm.public.Fokera.where({ id: existingFokera.id }).delete();
+        await this.prisma8.orm.public.Fokera.where({ id: existingFokera.id }).deleteFirst();
       }
       return;
     }
@@ -589,7 +589,7 @@ export class BoardElementsService {
 
     const nowIso = new Date().toISOString();
     if (existingFokera) {
-      await this.prisma8.orm.public.Fokera.where({ id: existingFokera.id }).update({
+      await this.prisma8.orm.public.Fokera.where({ id: existingFokera.id }).updateFirst({
         name,
         content: text as never,
         positionX,

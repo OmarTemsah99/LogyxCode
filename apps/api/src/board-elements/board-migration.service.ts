@@ -246,11 +246,11 @@ export class BoardMigrationService {
         }).createAll(allRows);
       }
       for (const entry of cardEntries) {
-        await tx.orm.public.Fokera.where({ id: entry.fokeraId }).update({
+        await tx.orm.public.Fokera.where({ id: entry.fokeraId }).updateFirst({
           elementId: entry.elementId,
         });
       }
-      await tx.orm.public.ThoughtsBoard.where({ id: board.id }).update({
+      await tx.orm.public.ThoughtsBoard.where({ id: board.id }).updateFirst({
         engineVersion: 2,
         seq,
       });

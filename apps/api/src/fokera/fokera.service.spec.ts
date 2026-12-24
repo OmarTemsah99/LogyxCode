@@ -78,7 +78,7 @@ describe('FokeraService', () => {
   describe('update operations', () => {
     it('should update content and notify if actorId is provided', async () => {
       const fokera = { id: 'f1', thoughtsBoardId: 'b1' };
-      mockPrisma8.orm.public.Fokera.update.mockResolvedValue(fokera);
+      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
       mockPrisma8.orm.public.ThoughtsBoard.first.mockResolvedValue({
         projectId: 'p1',
         project: { organizationId: 'o1' },
@@ -92,7 +92,7 @@ describe('FokeraService', () => {
 
     it('should update name without notifying if actorId is absent', async () => {
       const fokera = { id: 'f1', name: 'NewName' };
-      mockPrisma8.orm.public.Fokera.update.mockResolvedValue(fokera);
+      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
 
       const result = await service.updateFokeraName('f1', 'NewName');
       expect(result).toEqual(fokera);
@@ -103,7 +103,7 @@ describe('FokeraService', () => {
 
     it('should update position', async () => {
       const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.update.mockResolvedValue(fokera);
+      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
 
       const result = await service.updateFokeraPosition(
         'f1',
@@ -114,7 +114,7 @@ describe('FokeraService', () => {
       );
       expect(result).toEqual(fokera);
       expect(mockPrisma8.orm.public.Fokera.where).toHaveBeenCalledWith({ id: 'f1' });
-      expect(mockPrisma8.orm.public.Fokera.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.Fokera.updateFirst).toHaveBeenCalledWith({
         positionX: 10,
         positionY: 10,
         thoughtBubbleId: 'tb1',
@@ -123,7 +123,7 @@ describe('FokeraService', () => {
 
     it('should update size', async () => {
       const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.update.mockResolvedValue(fokera);
+      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
 
       const result = await service.updateFokeraSize('f1', 500, 400, 'u1');
       expect(result).toEqual(fokera);
@@ -131,7 +131,7 @@ describe('FokeraService', () => {
 
     it('should update color', async () => {
       const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.update.mockResolvedValue(fokera);
+      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
 
       const result = await service.updateFokeraColor('f1', '#ff0000', 'u1');
       expect(result).toEqual(fokera);
@@ -139,7 +139,7 @@ describe('FokeraService', () => {
 
     it('should assign to thought bubble', async () => {
       const fokera = { id: 'f1' };
-      mockPrisma8.orm.public.Fokera.update.mockResolvedValue(fokera);
+      mockPrisma8.orm.public.Fokera.updateFirst.mockResolvedValue(fokera);
 
       const result = await service.assignFokeraToBubble('f1', 'u1', 'tb1');
       expect(result).toEqual(fokera);

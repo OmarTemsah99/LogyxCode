@@ -30,7 +30,7 @@ describe('BoardElementsService & BoardMigrationService', () => {
         public: {
           ThoughtsBoard: {
             first: boardFirstMock,
-            where: jest.fn(() => ({ update: jest.fn(async (patch: Record<string, unknown>) => patch) })),
+            where: jest.fn(() => ({ updateFirst: jest.fn(async (patch: Record<string, unknown>) => patch) })),
           },
           ThoughtBubble: {
             where: (...args: unknown[]) => bubbleWhereMock(...args),
@@ -46,7 +46,7 @@ describe('BoardElementsService & BoardMigrationService', () => {
             }),
             where: jest.fn((filter: { id?: string; thoughtsBoardId?: string }) => ({
               all: jest.fn(async () => Array.from(fokeraStore.values())),
-              update: jest.fn(async (patch: Record<string, unknown>) => {
+              updateFirst: jest.fn(async (patch: Record<string, unknown>) => {
                 if (filter.id && fokeraStore.has(filter.id)) {
                   const next = { ...fokeraStore.get(filter.id), ...patch };
                   fokeraStore.set(filter.id, next);
@@ -54,7 +54,7 @@ describe('BoardElementsService & BoardMigrationService', () => {
                 }
                 return patch;
               }),
-              delete: jest.fn(async () => { if (filter.id) fokeraStore.delete(filter.id); }),
+              deleteFirst: jest.fn(async () => { if (filter.id) fokeraStore.delete(filter.id); }),
             })),
           },
           BoardElement: {
@@ -72,7 +72,7 @@ describe('BoardElementsService & BoardMigrationService', () => {
                   (r) => !filter.thoughtsBoardId || r.thoughtsBoardId === filter.thoughtsBoardId,
                 ),
               ),
-              update: jest.fn(async (patch: Record<string, unknown>) => {
+              updateFirst: jest.fn(async (patch: Record<string, unknown>) => {
                 const current = filter.id ? boardElementStore.get(filter.id) : undefined;
                 const next = { ...(current ?? {}), ...patch };
                 if (filter.id) boardElementStore.set(filter.id, next);

@@ -68,7 +68,7 @@ describe('FoldersService', () => {
     it('should update a folder', async () => {
       const updateData = { name: 'Updated' };
       const folder = { id: 'f1', name: 'Updated' };
-      mockPrisma8.orm.public.Folder.update.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.updateFirst.mockResolvedValue(folder);
 
       const result = await service.updateFolder({
         where: { id: 'f1' },
@@ -76,19 +76,19 @@ describe('FoldersService', () => {
       });
       expect(result).toEqual(folder);
       expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({ id: 'f1' });
-      expect(mockPrisma8.orm.public.Folder.update).toHaveBeenCalledWith(updateData);
+      expect(mockPrisma8.orm.public.Folder.updateFirst).toHaveBeenCalledWith(updateData);
     });
   });
 
   describe('deleteFolder', () => {
     it('should soft delete a folder', async () => {
       const folder = { id: 'f1', deletedAt: new Date() };
-      mockPrisma8.orm.public.Folder.update.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.updateFirst.mockResolvedValue(folder);
 
       const result = await service.deleteFolder({ id: 'f1' });
       expect(result).toEqual(folder);
       expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({ id: 'f1' });
-      expect(mockPrisma8.orm.public.Folder.update).toHaveBeenCalledWith(
+      expect(mockPrisma8.orm.public.Folder.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           deletedAt: expect.any(Date),
         }),
@@ -99,12 +99,12 @@ describe('FoldersService', () => {
   describe('restoreFolder', () => {
     it('should restore a soft-deleted folder', async () => {
       const folder = { id: '1', deletedAt: null };
-      mockPrisma8.orm.public.Folder.update.mockResolvedValue(folder);
+      mockPrisma8.orm.public.Folder.updateFirst.mockResolvedValue(folder);
 
       const result = await service.restoreFolder({ id: '1' });
       expect(result).toEqual(folder);
       expect(mockPrisma8.orm.public.Folder.where).toHaveBeenCalledWith({ id: '1' });
-      expect(mockPrisma8.orm.public.Folder.update).toHaveBeenCalledWith({
+      expect(mockPrisma8.orm.public.Folder.updateFirst).toHaveBeenCalledWith({
         deletedAt: null,
       });
     });

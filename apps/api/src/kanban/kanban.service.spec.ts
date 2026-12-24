@@ -137,7 +137,7 @@ describe('KanbanService', () => {
         assignees: [],
         watchers: [],
       };
-      mockPrisma8.orm.public.KanbanTicket.update.mockResolvedValue(ticket);
+      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue(ticket);
       mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(ticket);
       mockPrisma8.orm.public.TicketAssignee.deleteAll.mockResolvedValue({});
       mockPrisma8.orm.public.TicketAssignee.createAll.mockResolvedValue({});
@@ -149,7 +149,7 @@ describe('KanbanService', () => {
       );
       expect(result).toEqual(ticket);
       expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({ id: 't1' });
-      expect(mockPrisma8.orm.public.KanbanTicket.update).toHaveBeenCalledWith(
+      expect(mockPrisma8.orm.public.KanbanTicket.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Updated',
         }),
@@ -176,13 +176,13 @@ describe('KanbanService', () => {
         id: 'col_inp',
         name: 'In Progress',
       });
-      mockPrisma8.orm.public.KanbanTicket.update.mockResolvedValue(ticket);
+      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue(ticket);
       mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(ticket);
 
       const result = await service.moveTicket('t1', 'col_inp', 2, 'u1');
       expect(result).toEqual(ticket);
       expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({ id: 't1' });
-      expect(mockPrisma8.orm.public.KanbanTicket.update).toHaveBeenCalledWith(
+      expect(mockPrisma8.orm.public.KanbanTicket.updateFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           status: 'col_inp',
           position: 2,
@@ -198,7 +198,7 @@ describe('KanbanService', () => {
       expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({
         id: 't1',
       });
-      expect(mockPrisma8.orm.public.KanbanTicket.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.KanbanTicket.deleteFirst).toHaveBeenCalled();
     });
   });
 
@@ -226,7 +226,7 @@ describe('KanbanService', () => {
       expect(mockPrisma8.orm.public.TicketComment.where).toHaveBeenCalledWith({
         id: 'c1',
       });
-      expect(mockPrisma8.orm.public.TicketComment.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.TicketComment.deleteFirst).toHaveBeenCalled();
     });
   });
 
@@ -248,7 +248,7 @@ describe('KanbanService', () => {
         ticketId: 't1',
         uploadId: 'u1',
       });
-      expect(mockPrisma8.orm.public.TicketAttachment.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.TicketAttachment.deleteFirst).toHaveBeenCalled();
       expect(mockUploadsService.hardDeleteUpload).toHaveBeenCalled();
     });
   });
@@ -276,7 +276,7 @@ describe('KanbanService', () => {
 
   describe('unlinkDocument', () => {
     it('should unlink a document', async () => {
-      mockPrisma8.orm.public.TicketDocumentLink.delete.mockResolvedValue({
+      mockPrisma8.orm.public.TicketDocumentLink.deleteFirst.mockResolvedValue({
         ticketId: 't1',
         documentId: 'd1',
       });
@@ -292,7 +292,7 @@ describe('KanbanService', () => {
         ticketId: 't1',
         documentId: 'd1',
       });
-      expect(mockPrisma8.orm.public.TicketDocumentLink.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.TicketDocumentLink.deleteFirst).toHaveBeenCalled();
     });
   });
 
@@ -319,7 +319,7 @@ describe('KanbanService', () => {
 
   describe('unlinkFokera', () => {
     it('should unlink a fokera', async () => {
-      mockPrisma8.orm.public.TicketFokeraLink.delete.mockResolvedValue({
+      mockPrisma8.orm.public.TicketFokeraLink.deleteFirst.mockResolvedValue({
         ticketId: 't1',
         fokeraId: 'f1',
       });
@@ -335,7 +335,7 @@ describe('KanbanService', () => {
         ticketId: 't1',
         fokeraId: 'f1',
       });
-      expect(mockPrisma8.orm.public.TicketFokeraLink.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.TicketFokeraLink.deleteFirst).toHaveBeenCalled();
     });
   });
 
@@ -362,7 +362,7 @@ describe('KanbanService', () => {
       expect(mockPrisma8.orm.public.TicketWatcher.where).toHaveBeenCalledWith({
         id: 'w1',
       });
-      expect(mockPrisma8.orm.public.TicketWatcher.delete).toHaveBeenCalled();
+      expect(mockPrisma8.orm.public.TicketWatcher.deleteFirst).toHaveBeenCalled();
     });
   });
 
@@ -414,7 +414,7 @@ describe('KanbanService', () => {
 
     describe('deleteColumn', () => {
       it('should delete columns successfully', async () => {
-        mockPrisma8.orm.public.KanbanColumn.delete.mockResolvedValue({
+        mockPrisma8.orm.public.KanbanColumn.deleteFirst.mockResolvedValue({
           id: 'col1',
         });
 
@@ -423,13 +423,13 @@ describe('KanbanService', () => {
         expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith({
           id: 'col1',
         });
-        expect(mockPrisma8.orm.public.KanbanColumn.delete).toHaveBeenCalled();
+        expect(mockPrisma8.orm.public.KanbanColumn.deleteFirst).toHaveBeenCalled();
       });
     });
 
     describe('updateColumn', () => {
       it('should update columns name and color successfully', async () => {
-        mockPrisma8.orm.public.KanbanColumn.update.mockResolvedValue({
+        mockPrisma8.orm.public.KanbanColumn.updateFirst.mockResolvedValue({
           id: 'col1',
           name: 'New Name',
           color: '#3b82f6',
@@ -441,7 +441,7 @@ describe('KanbanService', () => {
         expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith({
           id: 'col1',
         });
-        expect(mockPrisma8.orm.public.KanbanColumn.update).toHaveBeenCalledWith({
+        expect(mockPrisma8.orm.public.KanbanColumn.updateFirst).toHaveBeenCalledWith({
           name: 'New Name',
           color: '#3b82f6',
         });

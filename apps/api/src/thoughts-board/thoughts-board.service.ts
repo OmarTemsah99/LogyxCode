@@ -14,7 +14,7 @@ import { BoardType } from '../common/enums/db-enums.js';
 import { RedStringInput } from './dto/red-string.input.js';
 import { transferPersonalBoardElements } from './personal-board-elements-transfer.js';
 import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import type { Scalars } from '@prisma/orm-postgres/components/runtime';
 
 export type ThoughtsBoardRecord = Scalars<Models.public_ThoughtsBoard> & {
   type: BoardType;
@@ -161,7 +161,7 @@ export class ThoughtsBoardService {
 
     const updated = await this.prisma8.orm.public.ThoughtsBoard.where({
       id: boardId,
-    }).update({ isPublic });
+    }).updateFirst({ isPublic });
 
     return toBoardRecord(updated);
   }
@@ -334,7 +334,7 @@ export class ThoughtsBoardService {
 
       const mergedStrings = [...existingStrings, ...clonedStrings];
 
-      await tx.orm.public.ThoughtsBoard.where({ id: targetBoard.id }).update({
+      await tx.orm.public.ThoughtsBoard.where({ id: targetBoard.id }).updateFirst({
         strings: mergedStrings as any,
       });
 
@@ -356,7 +356,7 @@ export class ThoughtsBoardService {
           !clonedFokeraIdsSet.has(s.toFokeraId),
       );
 
-      await tx.orm.public.ThoughtsBoard.where({ id: personalBoard.id }).update({
+      await tx.orm.public.ThoughtsBoard.where({ id: personalBoard.id }).updateFirst({
         strings: updatedPersonalStrings as any,
       });
     });
@@ -418,7 +418,7 @@ export class ThoughtsBoardService {
 
     const updatedBoard = await this.prisma8.orm.public.ThoughtsBoard.where({
       id: boardId,
-    }).update({ strings: strings as any });
+    }).updateFirst({ strings: strings as any });
 
     const project =
       (updatedBoard as any).project ??
@@ -479,7 +479,7 @@ export class ThoughtsBoardService {
       await tx.orm.public.ThoughtBubble.where({
         thoughtsBoardId: boardId,
       }).deleteAll();
-      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).update({
+      await tx.orm.public.ThoughtsBoard.where({ id: boardId }).updateFirst({
         strings: [],
         seq: 0,
       });
