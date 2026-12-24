@@ -31,6 +31,11 @@ export {
   createPrismaFokeraRepository,
 } from './repositories/prisma-fokera.repository.js';
 export { createPrismaFolderRepository } from './repositories/prisma-folder.repository.js';
+export { createPrismaKanbanColumnRepository } from './repositories/prisma-kanban-column.repository.js';
+export {
+  TICKET_METADATA_FIELDS,
+  createPrismaKanbanTicketRepository,
+} from './repositories/prisma-kanban-ticket.repository.js';
 export {
   createPrismaMembershipRepository,
   createPrismaOrganizationRepository,
@@ -45,6 +50,8 @@ export {
 export { createPrismaProjectRepository } from './repositories/prisma-project.repository.js';
 export { createPrismaThoughtBubbleRepository } from './repositories/prisma-thought-bubble.repository.js';
 export { createPrismaThoughtsBoardRepository } from './repositories/prisma-thoughts-board.repository.js';
+export { createPrismaTicketCollaborationRepository } from './repositories/prisma-ticket-collaboration.repository.js';
+export { createPrismaTicketLinksRepository } from './repositories/prisma-ticket-links.repository.js';
 export { createPrismaUploadRepository } from './repositories/prisma-upload.repository.js';
 export { createPrismaUserRepository } from './repositories/prisma-user.repository.js';
 export {

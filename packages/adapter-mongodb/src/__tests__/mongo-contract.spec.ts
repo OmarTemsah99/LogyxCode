@@ -32,6 +32,7 @@ import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
+  defineWave2cRepositoryContractTests,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -43,6 +44,7 @@ import { MongoClient, type Db } from 'mongodb';
 import {
   createMongoPersistence,
   ensureMongoIndexes,
+  hasMongoErrorCode,
   initReplicaSetIfNeeded,
   MONGO_COLLECTIONS,
   MongoOutboxAdapter,
@@ -418,6 +420,98 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
     };
   });
 
+  defineWave2cRepositoryContractTests('MongoDB 9.0.9', async () => {
+    await clearAllCollections(db);
+    let timeOffsetMs = 0;
+    const baseMs = Date.now();
+    const w2cPersistence = createMongoPersistence(client, undefined, {
+      clock: { now: () => new Date(baseMs + timeOffsetMs) },
+    });
+    return {
+      repos: w2cPersistence.repositories,
+      unitOfWork: w2cPersistence.unitOfWork,
+      advanceTime: (ms: number) => {
+        timeOffsetMs += ms;
+      },
+      seedKanbanWorkspace: async (seed) => {
+        const now = new Date(baseMs);
+        await db.collection<UserDoc>(MONGO_COLLECTIONS.users).insertMany([
+          {
+            _id: seed.userId,
+            name: 'W2C User 1',
+            email: `${seed.userId}@logyx.test`,
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            _id: seed.otherUserId,
+            name: 'W2C User 2',
+            email: `${seed.otherUserId}@logyx.test`,
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ]);
+        await db.collection<OrganizationDoc>(MONGO_COLLECTIONS.organizations).insertOne({
+          _id: seed.orgAId,
+          name: 'Org W2C A',
+          slug: seed.orgAId,
+          logo: null,
+          metadata: null,
+          createdAt: now,
+        });
+        await db.collection<MemberDoc>(MONGO_COLLECTIONS.members).insertMany([
+          {
+            _id: createId(),
+            organizationId: seed.orgAId,
+            userId: seed.userId,
+            email: `${seed.userId}@logyx.test`,
+            role: 'owner',
+            createdAt: now,
+          },
+          {
+            _id: createId(),
+            organizationId: seed.orgAId,
+            userId: seed.otherUserId,
+            email: `${seed.otherUserId}@logyx.test`,
+            role: 'member',
+            createdAt: now,
+          },
+        ]);
+        await db.collection<ProjectDoc>(MONGO_COLLECTIONS.projects).insertMany([
+          {
+            _id: seed.projectA1Id,
+            name: 'Project W2C A1',
+            authorId: seed.userId,
+            organizationId: seed.orgAId,
+            position: 0,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+          {
+            _id: seed.projectA2Id,
+            name: 'Project W2C A2',
+            authorId: seed.userId,
+            organizationId: seed.orgAId,
+            position: 1,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+        ]);
+      },
+      dispose: async () => {
+        await clearAllCollections(db);
+      },
+    };
+  });
+
   describe('Indexes, Text Search, Transactions & Adapters', () => {
     const workspaceId = 'ws_mongo_extra';
     const projectId = 'proj_mongo_extra';
@@ -493,6 +587,166 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
       const fokeraIndexNames = fokeraIndexes.map((idx) => idx.name);
       expect(fokeraIndexNames).toContain('fokera_element_unique_sparse');
       expect(fokeraIndexNames).toContain('fokera_board_idx');
+
+      const kanbanColIndexes = await db.collection(MONGO_COLLECTIONS.kanbanColumns).indexes();
+      expect(kanbanColIndexes.map((idx) => idx.name)).toContain(
+        'kanban_column_project_position_idx',
+      );
+
+      const kanbanTicketIndexes = await db.collection(MONGO_COLLECTIONS.kanbanTickets).indexes();
+      const kanbanTicketIndexNames = kanbanTicketIndexes.map((idx) => idx.name);
+      expect(kanbanTicketIndexNames).toContain('kanban_ticket_project_position_idx');
+      expect(kanbanTicketIndexNames).toContain('kanban_ticket_project_status_position_idx');
+      expect(kanbanTicketIndexNames).toContain('kanban_ticket_status_idx');
+      expect(kanbanTicketIndexNames).toContain('kanban_ticket_author_idx');
+
+      const assigneeIndexes = await db.collection(MONGO_COLLECTIONS.ticketAssignees).indexes();
+      expect(assigneeIndexes.find((idx) => idx.name === 'ticket_assignee_ticket_user_unique')?.unique).toBe(true);
+      expect(assigneeIndexes.map((idx) => idx.name)).toContain('ticket_assignee_user_idx');
+
+      const attachmentIndexes = await db.collection(MONGO_COLLECTIONS.ticketAttachments).indexes();
+      expect(attachmentIndexes.find((idx) => idx.name === 'ticket_attachment_ticket_upload_unique')?.unique).toBe(true);
+      expect(attachmentIndexes.map((idx) => idx.name)).toContain('ticket_attachment_upload_idx');
+
+      const commentIndexes = await db.collection(MONGO_COLLECTIONS.ticketComments).indexes();
+      const commentIndexNames = commentIndexes.map((idx) => idx.name);
+      expect(commentIndexNames).toContain('ticket_comment_ticket_created_idx');
+      expect(commentIndexNames).toContain('ticket_comment_author_idx');
+
+      const docLinkIndexes = await db.collection(MONGO_COLLECTIONS.ticketDocumentLinks).indexes();
+      expect(docLinkIndexes.find((idx) => idx.name === 'ticket_doc_link_ticket_doc_unique')?.unique).toBe(true);
+      expect(docLinkIndexes.map((idx) => idx.name)).toContain('ticket_doc_link_doc_idx');
+
+      const fokeraLinkIndexes = await db.collection(MONGO_COLLECTIONS.ticketFokeraLinks).indexes();
+      expect(fokeraLinkIndexes.find((idx) => idx.name === 'ticket_fokera_link_ticket_fokera_unique')?.unique).toBe(true);
+      expect(fokeraLinkIndexes.map((idx) => idx.name)).toContain('ticket_fokera_link_fokera_idx');
+
+      const watcherIndexes = await db.collection(MONGO_COLLECTIONS.ticketWatchers).indexes();
+      const watcherIndexNames = watcherIndexes.map((idx) => idx.name);
+      expect(watcherIndexNames).toContain('ticket_watcher_ticket_user_idx');
+      expect(watcherIndexNames).toContain('ticket_watcher_user_idx');
+    });
+
+    it('populates projectGraph tickets/links, enforces Wave 2C uniques, cascades all 6 child collections, and handles edge cases', async () => {
+      const repos = persistence.repositories;
+
+      const doc = await repos.documents.create({
+        name: 'Graph Doc',
+        authorId: userId,
+        projectId,
+      });
+      const board = await repos.thoughtsBoards.create({
+        type: BoardType.TEAM,
+        projectId,
+      });
+      const fokera = await repos.fokeras.create({
+        thoughtsBoardId: board.id,
+        name: 'Graph Fokera',
+        positionX: 0,
+        positionY: 0,
+      });
+      const upload = await repos.uploads.create({
+        key: `${userId}/graph-att.png`,
+        url: 'https://cdn.test/graph-att.png',
+        filename: 'graph-att.png',
+        mimeType: 'image/png',
+        size: 64,
+        type: UploadType.IMAGE,
+        context: UploadContext.TICKET_ATTACHMENT,
+        uploadedBy: userId,
+        projectId,
+      });
+      const col = await repos.kanbanColumns.create({
+        name: 'Todo',
+        projectId,
+        position: 0,
+      });
+      const ticket = await repos.kanbanTickets.create({
+        title: 'Graph Ticket',
+        projectId,
+        authorId: userId,
+        status: col.id,
+        position: 0,
+      });
+
+      await repos.ticketCollaboration.replaceAssignees(ticket.id, [userId]);
+      await repos.ticketCollaboration.toggleWatcher(ticket.id, userId);
+      await repos.ticketCollaboration.addComment({
+        ticketId: ticket.id,
+        authorId: userId,
+        content: 'Cascade check',
+      });
+      await repos.ticketLinks.addAttachment(ticket.id, upload.id);
+      await repos.ticketLinks.linkDocument(ticket.id, doc.id);
+      await repos.ticketLinks.linkFokera(ticket.id, fokera.id);
+
+      const snapshot = await repos.projectGraph.loadSnapshot(projectId, workspaceId);
+      expect(snapshot.tickets).toEqual([{ id: ticket.id, title: 'Graph Ticket' }]);
+      expect(snapshot.ticketDocumentLinks).toEqual([
+        { ticketId: ticket.id, documentId: doc.id },
+      ]);
+      expect(snapshot.ticketFokeraLinks).toEqual([
+        { ticketId: ticket.id, fokeraId: fokera.id },
+      ]);
+
+      // Enforce E11000 on all 4 unique join collections.
+      const expectDuplicateKey = async (action: Promise<unknown>): Promise<void> => {
+        let caught: unknown = null;
+        try {
+          await action;
+        } catch (error) {
+          caught = error;
+        }
+        expect(hasMongoErrorCode(caught, 11000)).toBe(true);
+      };
+      await expectDuplicateKey(
+        db.collection(MONGO_COLLECTIONS.ticketAssignees).insertOne({
+          _id: createId(),
+          ticketId: ticket.id,
+          userId,
+        }),
+      );
+      await expectDuplicateKey(repos.ticketLinks.addAttachment(ticket.id, upload.id));
+      await expectDuplicateKey(repos.ticketLinks.linkDocument(ticket.id, doc.id));
+      await expectDuplicateKey(repos.ticketLinks.linkFokera(ticket.id, fokera.id));
+
+      // Missing-record errors and empty-project guard.
+      expect(await repos.kanbanTickets.listByProject('proj_empty')).toEqual([]);
+      expect(
+        await repos.kanbanTickets.deleteByProjectAndStatuses(projectId, ['missing_status']),
+      ).toBe(0);
+      await expect(repos.kanbanColumns.update('missing_col', { name: 'X' })).rejects.toThrow(
+        'not found',
+      );
+      await expect(repos.kanbanTickets.update('missing_ticket', { title: 'X' })).rejects.toThrow(
+        'not found',
+      );
+      await expect(
+        repos.ticketCollaboration.addComment({
+          ticketId: ticket.id,
+          authorId: 'missing_author',
+          content: 'Nope',
+        }),
+      ).rejects.toThrow('not found');
+
+      // Deleting the column cascades the ticket and all 6 child collections in MongoDB.
+      expect(await repos.kanbanColumns.delete(col.id)).toBe(true);
+      for (const childCol of [
+        MONGO_COLLECTIONS.kanbanTickets,
+        MONGO_COLLECTIONS.ticketAssignees,
+        MONGO_COLLECTIONS.ticketAttachments,
+        MONGO_COLLECTIONS.ticketComments,
+        MONGO_COLLECTIONS.ticketDocumentLinks,
+        MONGO_COLLECTIONS.ticketFokeraLinks,
+        MONGO_COLLECTIONS.ticketWatchers,
+      ]) {
+        expect(await db.collection(childCol).countDocuments({})).toBe(0);
+      }
+
+      const emptySnapshot = await repos.projectGraph.loadSnapshot(projectId, workspaceId);
+      expect(emptySnapshot.tickets).toEqual([]);
+      expect(emptySnapshot.ticketDocumentLinks).toEqual([]);
+      expect(emptySnapshot.ticketFokeraLinks).toEqual([]);
     });
 
     it('allows multiple null sparse-unique fields on ThoughtsBoard and Fokera without E11000', async () => {

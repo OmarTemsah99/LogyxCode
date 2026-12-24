@@ -1,27 +1,43 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
-import { KanbanEventsResolver } from './kanban-events.resolver.js';
-import { Prisma8Service } from '../prisma8.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
-import { pubSub } from '../pubsub.js';
 import { GraphQLError } from 'graphql';
+import { UnauthorizedError, type LogyxKernel } from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { pubSub } from '../pubsub.js';
+import { KanbanEventsResolver } from './kanban-events.resolver.js';
 
 describe('KanbanEventsResolver', () => {
   let resolver: KanbanEventsResolver;
-  let mockPrisma8: any;
+  let mockKernel: { executeQuery: jest.Mock };
+
+  const session = {
+    user: {
+      id: 'u1',
+      name: 'User',
+      email: 'u1@example.com',
+      emailVerified: true,
+    },
+    session: { id: 's1', activeOrganizationId: 'org-1' },
+  } as unknown as UserSession;
 
   beforeEach(async () => {
-    mockPrisma8 = createPrisma8Mock();
+    jest.clearAllMocks();
+    mockKernel = {
+      executeQuery: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         KanbanEventsResolver,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
+        {
+          provide: LOGYX_KERNEL,
+          useValue: mockKernel as unknown as LogyxKernel,
+        },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })
@@ -37,45 +53,47 @@ describe('KanbanEventsResolver', () => {
   });
 
   describe('ticketUpdated', () => {
-    it('should return asyncIterator if authorized', async () => {
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        project: { organizationId: 'org1' },
+    it('should authorize via kernel and return asyncIterableIterator', async () => {
+      mockKernel.executeQuery.mockResolvedValue(true as never);
+      const iterator = {} as AsyncIterableIterator<unknown>;
+      const iteratorSpy = jest
+        .spyOn(pubSub, 'asyncIterableIterator')
+        .mockReturnValue(iterator);
+
+      const result = await resolver.ticketUpdated('t1', session, {
+        req: { apiKeyReadOnly: true },
       });
-      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
-
-      // pubSub.asyncIterableIterator is part of GraphQL pubsub
-      jest
-        .spyOn(pubSub as any, 'asyncIterableIterator')
-        .mockReturnValue({} as any);
-
-      const result = await resolver.ticketUpdated('t1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toBeDefined();
-      expect((pubSub as any).asyncIterableIterator).toHaveBeenCalledWith(
-        'ticketUpdated',
+      expect(result).toBe(iterator);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'kanban.assertTicketSubscriptionAccess',
+        { ticketId: 't1' },
+        {
+          userId: 'u1',
+          name: 'User',
+          email: 'u1@example.com',
+          emailVerified: true,
+          activeOrganizationId: 'org-1',
+          mode: 'cloud',
+          readOnly: true,
+        },
       );
+      expect(iteratorSpy).toHaveBeenCalledWith('ticketUpdated');
     });
 
-    it('should throw unauthorized if ticket is not found', async () => {
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(null);
+    it('should map UnauthorizedError to GraphQLError with UNAUTHORIZED code', async () => {
+      mockKernel.executeQuery.mockRejectedValue(
+        new UnauthorizedError('Unauthorized') as never,
+      );
 
-      await expect(
-        resolver.ticketUpdated('t1', { user: { id: 'u1' } } as unknown as UserSession),
-      ).rejects.toThrow(GraphQLError);
-    });
+      let caught: unknown;
+      try {
+        await resolver.ticketUpdated('t1', session);
+      } catch (error) {
+        caught = error;
+      }
 
-    it('should throw unauthorized if user is not member of project org', async () => {
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        project: { organizationId: 'org1' },
-      });
-      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
-
-      await expect(
-        resolver.ticketUpdated('t1', { user: { id: 'u1' } } as unknown as UserSession),
-      ).rejects.toThrow(GraphQLError);
+      expect(caught).toBeInstanceOf(GraphQLError);
+      expect((caught as GraphQLError).extensions.code).toBe('UNAUTHORIZED');
     });
   });
 });

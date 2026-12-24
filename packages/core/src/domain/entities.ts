@@ -393,3 +393,135 @@ export interface FokeraEntity {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export const TicketPriority = {
+  LOW: 'LOW',
+  MEDIUM: 'MEDIUM',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+export type TicketPriority =
+  (typeof TicketPriority)[keyof typeof TicketPriority];
+
+export interface KanbanColumnEntity {
+  id: string;
+  name: string;
+  projectId: string;
+  position: number;
+  color: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface KanbanTicketEntity {
+  id: string;
+  title: string;
+  description: unknown | null;
+  priority: TicketPriority;
+  position: number;
+  projectId: string;
+  authorId: string;
+  status: string;
+  dueDate: Date | null;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface TicketAssigneeEntity {
+  id: string;
+  ticketId: string;
+  userId: string;
+}
+
+export interface TicketAssigneeWithUser extends TicketAssigneeEntity {
+  user: UserEntity;
+}
+
+export interface TicketAttachmentEntity {
+  id: string;
+  ticketId: string;
+  uploadId: string;
+}
+
+export interface TicketAttachmentWithUpload extends TicketAttachmentEntity {
+  upload: UploadEntity;
+}
+
+export interface TicketCommentEntity {
+  id: string;
+  content: string;
+  ticketId: string;
+  authorId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface TicketCommentWithAuthor extends TicketCommentEntity {
+  author: UserEntity;
+}
+
+export interface TicketDocumentLinkEntity {
+  id: string;
+  ticketId: string;
+  documentId: string;
+}
+
+export interface TicketDocumentLinkWithDocument
+  extends TicketDocumentLinkEntity {
+  document: DocumentEntity;
+}
+
+export interface TicketFokeraLinkEntity {
+  id: string;
+  ticketId: string;
+  fokeraId: string;
+}
+
+export interface TicketFokeraLinkWithFokera extends TicketFokeraLinkEntity {
+  fokera: FokeraEntity;
+}
+
+export interface TicketWatcherEntity {
+  id: string;
+  ticketId: string;
+  userId: string;
+}
+
+export interface TicketWatcherWithUser extends TicketWatcherEntity {
+  user: UserEntity;
+}
+
+export interface KanbanTicketCounts {
+  comments: number;
+  attachments: number;
+}
+
+export interface KanbanTicketListItem extends KanbanTicketEntity {
+  author?: UserEntity;
+  assignees?: TicketAssigneeWithUser[];
+  _count?: KanbanTicketCounts;
+}
+
+export interface KanbanTicketDetails extends KanbanTicketEntity {
+  author?: UserEntity;
+  assignees: TicketAssigneeWithUser[];
+  comments: TicketCommentWithAuthor[];
+  attachments: TicketAttachmentWithUpload[];
+  documentLinks: TicketDocumentLinkWithDocument[];
+  fokeraLinks: TicketFokeraLinkWithFokera[];
+  watchers: TicketWatcherWithUser[];
+}
+
+export interface TicketUpdatedEventPayload {
+  ticketId: string;
+  updatedBy: string;
+  updatedByName: string;
+  ticketTitle: string;
+  changeType: string;
+}
+
+export interface KanbanCleanupResult {
+  backfilledCount: number;
+  deletedCount: number;
+}

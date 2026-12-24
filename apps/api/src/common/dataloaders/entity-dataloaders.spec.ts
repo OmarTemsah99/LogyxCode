@@ -1,10 +1,49 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+import type { CoreRepositories, TicketAssigneeWithUser } from '@logyx/core';
 import {
   createEntityDataLoaders,
+  getCoreEntityDataLoaders,
   getEntityDataLoaders,
 } from './entity-dataloaders.js';
 import { createPrisma8Mock } from '../../test-utils/prisma.mock.js';
 import type { Prisma8Service } from '../../prisma8.service.js';
+
+function createCoreReposMock(
+  findAssigneesByTicketIds: jest.MockedFunction<
+    CoreRepositories['ticketCollaboration']['findAssigneesByTicketIds']
+  >,
+): CoreRepositories {
+  return {
+    ticketCollaboration: {
+      findAssigneesByTicketIds,
+    },
+  } as unknown as CoreRepositories;
+}
+
+function makeAssignee(
+  overrides: Partial<TicketAssigneeWithUser> & {
+    id: string;
+    ticketId: string;
+    userId: string;
+  },
+): TicketAssigneeWithUser {
+  const now = new Date('2026-01-01T00:00:00.000Z');
+  return {
+    id: overrides.id,
+    ticketId: overrides.ticketId,
+    userId: overrides.userId,
+    user: overrides.user ?? {
+      id: overrides.userId,
+      email: `${overrides.userId}@example.com`,
+      name: `User ${overrides.userId}`,
+      image: null,
+      emailVerified: true,
+      settings: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+  };
+}
 
 describe('EntityDataLoaders', () => {
   let mockPrisma8: ReturnType<typeof createPrisma8Mock>;
@@ -116,6 +155,133 @@ describe('EntityDataLoaders', () => {
 
       expect(loadersA).not.toBe(loadersB);
       expect(loadersA.boardByIdLoader).not.toBe(loadersB.boardByIdLoader);
+    });
+  });
+
+  describe('getCoreEntityDataLoaders assigneesByTicketIdLoader', () => {
+    it('should batch load assignees by ticket id, deduplicate keys, and map users', async () => {
+      const findAssigneesByTicketIds = jest.fn<
+        CoreRepositories['ticketCollaboration']['findAssigneesByTicketIds']
+      >();
+      const alice = makeAssignee({
+        id: 'ta1',
+        ticketId: 't1',
+        userId: 'u1',
+      });
+      const bob = makeAssignee({
+        id: 'ta2',
+        ticketId: 't1',
+        userId: 'u2',
+        user: {
+          id: 'u2',
+          email: 'bob@example.com',
+          name: null,
+          image: 'https://example.com/bob.png',
+          emailVerified: false,
+          settings: null,
+          createdAt: new Date('2026-01-02T00:00:00.000Z'),
+          updatedAt: new Date('2026-01-03T00:00:00.000Z'),
+        },
+      });
+      findAssigneesByTicketIds.mockResolvedValue([alice, bob]);
+
+      const loaders = getCoreEntityDataLoaders(
+        createCoreReposMock(findAssigneesByTicketIds),
+        { req: { id: 'req-batch' } },
+      );
+
+      const [t1First, t1Dup, t2Empty] = await Promise.all([
+        loaders.assigneesByTicketIdLoader.load('t1'),
+        loaders.assigneesByTicketIdLoader.load('t1'),
+        loaders.assigneesByTicketIdLoader.load('t2'),
+      ]);
+
+      expect(findAssigneesByTicketIds).toHaveBeenCalledTimes(1);
+      expect(findAssigneesByTicketIds).toHaveBeenCalledWith(['t1', 't2']);
+      expect(t1First).toEqual([
+        {
+          id: 'ta1',
+          ticketId: 't1',
+          userId: 'u1',
+          user: {
+            id: 'u1',
+            email: 'u1@example.com',
+            name: 'User u1',
+            image: undefined,
+            emailVerified: true,
+            createdAt: alice.user.createdAt,
+            updatedAt: alice.user.updatedAt,
+          },
+        },
+        {
+          id: 'ta2',
+          ticketId: 't1',
+          userId: 'u2',
+          user: {
+            id: 'u2',
+            email: 'bob@example.com',
+            name: undefined,
+            image: 'https://example.com/bob.png',
+            emailVerified: false,
+            createdAt: bob.user.createdAt,
+            updatedAt: bob.user.updatedAt,
+          },
+        },
+      ]);
+      expect(t1Dup).toBe(t1First);
+      expect(t2Empty).toEqual([]);
+    });
+
+    it('should return empty arrays without querying when all ticket ids are blank', async () => {
+      const findAssigneesByTicketIds = jest.fn<
+        CoreRepositories['ticketCollaboration']['findAssigneesByTicketIds']
+      >();
+      const loaders = getCoreEntityDataLoaders(
+        createCoreReposMock(findAssigneesByTicketIds),
+        { req: { id: 'req-empty' } },
+      );
+
+      const [blankResult, emptyMany] = await Promise.all([
+        loaders.assigneesByTicketIdLoader.load(''),
+        loaders.assigneesByTicketIdLoader.loadMany([]),
+      ]);
+
+      expect(blankResult).toEqual([]);
+      expect(emptyMany).toEqual([]);
+      expect(findAssigneesByTicketIds).not.toHaveBeenCalled();
+    });
+
+    it('should scope core loaders per request context and per fallback repos instance', () => {
+      const findA = jest.fn<
+        CoreRepositories['ticketCollaboration']['findAssigneesByTicketIds']
+      >();
+      const findB = jest.fn<
+        CoreRepositories['ticketCollaboration']['findAssigneesByTicketIds']
+      >();
+      const reposA = createCoreReposMock(findA);
+      const reposB = createCoreReposMock(findB);
+      const contextA = { req: { id: 'coreReqA' } };
+      const contextB = { req: { id: 'coreReqB' } };
+
+      const reqA1 = getCoreEntityDataLoaders(reposA, contextA);
+      const reqA2 = getCoreEntityDataLoaders(reposA, contextA);
+      const reqB = getCoreEntityDataLoaders(reposA, contextB);
+
+      expect(reqA1).toBe(reqA2);
+      expect(reqA1.assigneesByTicketIdLoader).toBe(
+        reqA2.assigneesByTicketIdLoader,
+      );
+      expect(reqA1).not.toBe(reqB);
+      expect(reqA1.assigneesByTicketIdLoader).not.toBe(
+        reqB.assigneesByTicketIdLoader,
+      );
+
+      const fallbackA1 = getCoreEntityDataLoaders(reposA);
+      const fallbackA2 = getCoreEntityDataLoaders(reposA);
+      const fallbackB = getCoreEntityDataLoaders(reposB);
+
+      expect(fallbackA1).toBe(fallbackA2);
+      expect(fallbackA1).not.toBe(fallbackB);
     });
   });
 });

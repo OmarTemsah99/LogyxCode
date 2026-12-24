@@ -10,6 +10,8 @@ import {
 } from './prisma-document.repository.js';
 import { createPrismaFokeraRepository } from './prisma-fokera.repository.js';
 import { createPrismaFolderRepository } from './prisma-folder.repository.js';
+import { createPrismaKanbanColumnRepository } from './prisma-kanban-column.repository.js';
+import { createPrismaKanbanTicketRepository } from './prisma-kanban-ticket.repository.js';
 import {
   createPrismaMembershipRepository,
   createPrismaOrganizationRepository,
@@ -17,6 +19,8 @@ import {
 import { createPrismaProjectRepository } from './prisma-project.repository.js';
 import { createPrismaThoughtBubbleRepository } from './prisma-thought-bubble.repository.js';
 import { createPrismaThoughtsBoardRepository } from './prisma-thoughts-board.repository.js';
+import { createPrismaTicketCollaborationRepository } from './prisma-ticket-collaboration.repository.js';
+import { createPrismaTicketLinksRepository } from './prisma-ticket-links.repository.js';
 import { createPrismaUploadRepository } from './prisma-upload.repository.js';
 import { createPrismaUserRepository } from './prisma-user.repository.js';
 
@@ -47,6 +51,10 @@ export function createPrismaRepositories(
     boardElements: createPrismaBoardElementRepository(client),
     fokeras: createPrismaFokeraRepository(client),
     thoughtBubbles: createPrismaThoughtBubbleRepository(client),
+    kanbanColumns: createPrismaKanbanColumnRepository(client),
+    kanbanTickets: createPrismaKanbanTicketRepository(client),
+    ticketCollaboration: createPrismaTicketCollaborationRepository(client),
+    ticketLinks: createPrismaTicketLinksRepository(client),
     projectGraph: createPrismaProjectGraphReadAdapter(client, {
       decryptBoardElementData: options?.decryptBoardElementData,
     }),

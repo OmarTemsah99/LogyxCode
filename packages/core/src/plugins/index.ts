@@ -65,3 +65,8 @@ export {
 } from './board-elements/board-elements.plugin.js';
 export { createFokeraPlugin } from './fokera/fokera.plugin.js';
 export { createThoughtBubblePlugin } from './thought-bubble/thought-bubble.plugin.js';
+export { createKanbanPlugin } from './kanban/kanban.plugin.js';
+export {
+  isCompletedColumn,
+  isCompletedTicketExpired,
+} from './kanban/kanban.helpers.js';

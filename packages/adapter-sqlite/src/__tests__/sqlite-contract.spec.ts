@@ -7,6 +7,7 @@ import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
+  defineWave2cRepositoryContractTests,
 } from '@logyx/core/testing';
 import { NodeSqliteExecutor } from '../node.js';
 import { TauriIpcSqliteExecutor } from '../tauri.js';
@@ -169,6 +170,64 @@ defineWave2bRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', asyn
   };
 });
 
+defineWave2cRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', async () => {
+  const executor = new NodeSqliteExecutor(':memory:');
+  let currentMs = new Date('2026-01-01T00:00:00.000Z').getTime();
+  const persistence = createSqlitePersistence(executor, {
+    clock: { now: () => new Date(currentMs) },
+  });
+  await persistence.runMigrations();
+
+  return {
+    repos: persistence.repositories,
+    unitOfWork: persistence.unitOfWork,
+    async seedKanbanWorkspace(seed) {
+      const nowIso = new Date(currentMs).toISOString();
+      await executor.transaction(async (tx) => {
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'User One', ?, 1, ?, ?)`,
+          [seed.userId, `${seed.userId}@local.test`, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'User Two', ?, 1, ?, ?)`,
+          [seed.otherUserId, `${seed.otherUserId}@local.test`, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, 'Org A', ?, ?)`,
+          [seed.orgAId, seed.orgAId, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'owner', ?)`,
+          [`mem_${seed.orgAId}_${seed.userId}`, seed.orgAId, seed.userId, `${seed.userId}@local.test`, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'member', ?)`,
+          [`mem_${seed.orgAId}_${seed.otherUserId}`, seed.orgAId, seed.otherUserId, `${seed.otherUserId}@local.test`, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Project A1', ?, ?, 0, ?, ?)`,
+          [seed.projectA1Id, seed.userId, seed.orgAId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Project A2', ?, ?, 1, ?, ?)`,
+          [seed.projectA2Id, seed.userId, seed.orgAId, nowIso, nowIso],
+        );
+      });
+    },
+    advanceTime(ms: number) {
+      currentMs += ms;
+    },
+    dispose: () => executor.close(),
+  };
+});
+
 describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () => {
   it('runs migrations idempotently and enables WAL mode for file databases', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'logyx-sqlite-wal-'));
@@ -181,6 +240,7 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
         '0001_init_pilot',
         '0002_wave2a_workspace_identity',
         '0003_wave2b_ideation_canvas',
+        '0004_wave2c_kanban',
       ]);
       expect(second).toEqual([]);
 
@@ -673,6 +733,85 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
       });
       await persistence.repositories.projects.hardDelete('proj_w2b_edge');
       expect(await thoughtsBoards.findByProjectId('proj_w2b_edge')).toBeNull();
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('populates projectGraph Kanban nodes/links and guards Wave 2C edge cases', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_w2c_edge',
+      projectId: 'proj_w2c_edge',
+      userId: 'user_w2c_edge',
+    });
+
+    try {
+      const {
+        kanbanColumns,
+        kanbanTickets,
+        ticketLinks,
+        documents,
+        thoughtsBoards,
+        fokeras,
+        projectGraph,
+      } = persistence.repositories;
+
+      expect(await kanbanTickets.listByProject('proj_w2c_edge')).toEqual([]);
+      await expect(kanbanColumns.update('missing_col', { name: 'x' })).rejects.toThrow(
+        'KanbanColumn missing_col not found',
+      );
+      await expect(kanbanTickets.update('missing_tkt', { title: 'x' })).rejects.toThrow(
+        'KanbanTicket missing_tkt not found',
+      );
+
+      const col = await kanbanColumns.create({
+        id: 'col_w2c_edge',
+        name: 'Todo',
+        projectId: 'proj_w2c_edge',
+        position: 0,
+      });
+      const doc = await documents.create({
+        name: 'Spec Doc',
+        authorId: 'user_w2c_edge',
+        projectId: 'proj_w2c_edge',
+      });
+      const board = await thoughtsBoards.create({
+        type: BoardType.TEAM,
+        projectId: 'proj_w2c_edge',
+      });
+      const fokera = await fokeras.create({
+        thoughtsBoardId: board.id,
+        name: 'Idea Node',
+        positionX: 0,
+        positionY: 0,
+      });
+      const ticket = await kanbanTickets.create({
+        title: 'Graph Ticket',
+        description: { ops: ['ok'] },
+        position: 0,
+        projectId: 'proj_w2c_edge',
+        authorId: 'user_w2c_edge',
+        status: col.id,
+      });
+      await ticketLinks.linkDocument(ticket.id, doc.id);
+      await ticketLinks.linkFokera(ticket.id, fokera.id);
+
+      const snapshot = await projectGraph.loadSnapshot('proj_w2c_edge', 'ws_w2c_edge');
+      expect(snapshot.tickets).toEqual([{ id: ticket.id, title: 'Graph Ticket' }]);
+      expect(snapshot.ticketDocumentLinks).toEqual([
+        { ticketId: ticket.id, documentId: doc.id },
+      ]);
+      expect(snapshot.ticketFokeraLinks).toEqual([
+        { ticketId: ticket.id, fokeraId: fokera.id },
+      ]);
+
+      const wrongWorkspace = await projectGraph.loadSnapshot('proj_w2c_edge', 'ws_other');
+      expect(wrongWorkspace.tickets).toEqual([]);
+      expect(wrongWorkspace.ticketDocumentLinks).toEqual([]);
+      expect(wrongWorkspace.ticketFokeraLinks).toEqual([]);
     } finally {
       await executor.close();
     }

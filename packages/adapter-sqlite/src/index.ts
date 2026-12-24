@@ -7,6 +7,7 @@ export {
   INIT_PILOT_STATEMENTS,
   WAVE2A_WORKSPACE_IDENTITY_STATEMENTS,
   WAVE2B_IDEATION_CANVAS_STATEMENTS,
+  WAVE2C_KANBAN_STATEMENTS,
   SQLITE_MIGRATIONS,
   runSqliteMigrations,
   type SqliteMigration,
@@ -29,6 +30,10 @@ export { createSqliteThoughtsBoardRepository } from './repositories/sqlite-thoug
 export { createSqliteBoardElementRepository } from './repositories/sqlite-board-element.repository.js';
 export { createSqliteFokeraRepository } from './repositories/sqlite-fokera.repository.js';
 export { createSqliteThoughtBubbleRepository } from './repositories/sqlite-thought-bubble.repository.js';
+export { createSqliteKanbanColumnRepository } from './repositories/sqlite-kanban-column.repository.js';
+export { createSqliteKanbanTicketRepository } from './repositories/sqlite-kanban-ticket.repository.js';
+export { createSqliteTicketCollaborationRepository } from './repositories/sqlite-ticket-collaboration.repository.js';
+export { createSqliteTicketLinksRepository } from './repositories/sqlite-ticket-links.repository.js';
 export {
   createSqliteFolderReadPort,
   createSqliteMembershipReadPort,

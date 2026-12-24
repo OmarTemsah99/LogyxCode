@@ -18,6 +18,8 @@ import {
 } from './mysql-document.repository.js';
 import { createMysqlFokeraRepository } from './mysql-fokera.repository.js';
 import { createMysqlFolderRepository } from './mysql-folder.repository.js';
+import { createMysqlKanbanColumnRepository } from './mysql-kanban-column.repository.js';
+import { createMysqlKanbanTicketRepository } from './mysql-kanban-ticket.repository.js';
 import {
   createMysqlMembershipRepository,
   createMysqlOrganizationRepository,
@@ -27,6 +29,8 @@ import { MysqlPluginStorageAdapter } from './mysql-plugin-storage.adapter.js';
 import { createMysqlProjectRepository } from './mysql-project.repository.js';
 import { createMysqlThoughtBubbleRepository } from './mysql-thought-bubble.repository.js';
 import { createMysqlThoughtsBoardRepository } from './mysql-thoughts-board.repository.js';
+import { createMysqlTicketCollaborationRepository } from './mysql-ticket-collaboration.repository.js';
+import { createMysqlTicketLinksRepository } from './mysql-ticket-links.repository.js';
 import { createMysqlUploadRepository } from './mysql-upload.repository.js';
 import { createMysqlUserRepository } from './mysql-user.repository.js';
 import { toIso } from './row-mappers.js';
@@ -84,6 +88,10 @@ function buildCoreRepositories(
     boardElements: createMysqlBoardElementRepository(executor, clock, ids),
     fokeras: createMysqlFokeraRepository(executor, clock, ids),
     thoughtBubbles: createMysqlThoughtBubbleRepository(executor, clock, ids),
+    kanbanColumns: createMysqlKanbanColumnRepository(executor, clock, ids),
+    kanbanTickets: createMysqlKanbanTicketRepository(executor, clock, ids),
+    ticketCollaboration: createMysqlTicketCollaborationRepository(executor, clock, ids),
+    ticketLinks: createMysqlTicketLinksRepository(executor, ids),
   };
 }
 

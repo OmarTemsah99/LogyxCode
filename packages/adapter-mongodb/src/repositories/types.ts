@@ -12,6 +12,8 @@ import type {
   FokeraEntity,
   FolderEntity,
   FolderSummary,
+  KanbanColumnEntity,
+  KanbanTicketEntity,
   MemberSummary,
   MemberWithUser,
   OperationType,
@@ -21,6 +23,13 @@ import type {
   SyncOutboxEntry,
   ThoughtBubbleEntity,
   ThoughtsBoardEntity,
+  TicketAssigneeEntity,
+  TicketAttachmentEntity,
+  TicketCommentEntity,
+  TicketDocumentLinkEntity,
+  TicketFokeraLinkEntity,
+  TicketPriority,
+  TicketWatcherEntity,
   UploadContext,
   UploadEntity,
   UploadType,
@@ -212,6 +221,70 @@ export interface FokeraDoc {
   thoughtBubbleId: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface KanbanColumnDoc {
+  _id: string;
+  name: string;
+  projectId: string;
+  position: number;
+  color: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface KanbanTicketDoc {
+  _id: string;
+  title: string;
+  description?: unknown | null;
+  priority: TicketPriority;
+  position: number;
+  projectId: string;
+  authorId: string;
+  status: string;
+  dueDate: Date | null;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface TicketAssigneeDoc {
+  _id: string;
+  ticketId: string;
+  userId: string;
+}
+
+export interface TicketAttachmentDoc {
+  _id: string;
+  ticketId: string;
+  uploadId: string;
+}
+
+export interface TicketCommentDoc {
+  _id: string;
+  content: string;
+  ticketId: string;
+  authorId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface TicketDocumentLinkDoc {
+  _id: string;
+  ticketId: string;
+  documentId: string;
+}
+
+export interface TicketFokeraLinkDoc {
+  _id: string;
+  ticketId: string;
+  fokeraId: string;
+}
+
+export interface TicketWatcherDoc {
+  _id: string;
+  ticketId: string;
+  userId: string;
 }
 
 export interface PluginRecordDoc {
@@ -565,6 +638,89 @@ export function mapFokeraEntity(
   return base;
 }
 
+export function mapKanbanColumnEntity(doc: KanbanColumnDoc): KanbanColumnEntity {
+  return {
+    id: doc._id,
+    name: doc.name,
+    projectId: doc.projectId,
+    position: doc.position,
+    color: doc.color ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapKanbanTicketEntity(
+  doc: KanbanTicketDoc,
+  includeDescription = true,
+): KanbanTicketEntity {
+  return {
+    id: doc._id,
+    title: doc.title,
+    description: includeDescription ? (doc.description ?? null) : null,
+    priority: doc.priority,
+    position: doc.position,
+    projectId: doc.projectId,
+    authorId: doc.authorId,
+    status: doc.status,
+    dueDate: doc.dueDate ?? null,
+    completedAt: doc.completedAt ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapTicketAssigneeEntity(doc: TicketAssigneeDoc): TicketAssigneeEntity {
+  return {
+    id: doc._id,
+    ticketId: doc.ticketId,
+    userId: doc.userId,
+  };
+}
+
+export function mapTicketAttachmentEntity(doc: TicketAttachmentDoc): TicketAttachmentEntity {
+  return {
+    id: doc._id,
+    ticketId: doc.ticketId,
+    uploadId: doc.uploadId,
+  };
+}
+
+export function mapTicketCommentEntity(doc: TicketCommentDoc): TicketCommentEntity {
+  return {
+    id: doc._id,
+    content: doc.content,
+    ticketId: doc.ticketId,
+    authorId: doc.authorId,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapTicketDocumentLinkEntity(doc: TicketDocumentLinkDoc): TicketDocumentLinkEntity {
+  return {
+    id: doc._id,
+    ticketId: doc.ticketId,
+    documentId: doc.documentId,
+  };
+}
+
+export function mapTicketFokeraLinkEntity(doc: TicketFokeraLinkDoc): TicketFokeraLinkEntity {
+  return {
+    id: doc._id,
+    ticketId: doc.ticketId,
+    fokeraId: doc.fokeraId,
+  };
+}
+
+export function mapTicketWatcherEntity(doc: TicketWatcherDoc): TicketWatcherEntity {
+  return {
+    id: doc._id,
+    ticketId: doc.ticketId,
+    userId: doc.userId,
+  };
+}
+
 export function mapOutboxDoc(doc: SyncOutboxDoc): SyncOutboxEntry {
   return {
     id: doc._id,
@@ -578,6 +734,26 @@ export function mapOutboxDoc(doc: SyncOutboxDoc): SyncOutboxEntry {
     syncedAt: doc.syncedAt ?? null,
     error: doc.error ?? null,
   };
+}
+
+export async function loadUsersById(
+  db: Db,
+  userIds: string[],
+  session?: ClientSession,
+): Promise<Map<string, UserEntity>> {
+  const uniqueIds = [...new Set(userIds)];
+  const map = new Map<string, UserEntity>();
+  if (uniqueIds.length === 0) {
+    return map;
+  }
+  const users = await db
+    .collection<UserDoc>(MONGO_COLLECTIONS.users)
+    .find({ _id: { $in: uniqueIds } }, sessionOptions(session))
+    .toArray();
+  for (const user of users) {
+    map.set(user._id, mapUserEntity(user));
+  }
+  return map;
 }
 
 export async function loadAuthorsById(

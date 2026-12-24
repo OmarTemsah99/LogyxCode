@@ -1,21 +1,20 @@
 import { Module } from '@nestjs/common';
-import { KanbanService } from './kanban.service.js';
-import { KanbanResolver } from './kanban.resolver.js';
-import { KanbanEventsResolver } from './kanban-events.resolver.js';
 import { KanbanCleanupService } from './kanban-cleanup.service.js';
-import { UploadsModule } from '../uploads/uploads.module.js';
-import { NotificationsModule } from '../notifications/notifications.module.js';
-import { DataloaderService } from '../dataloader/dataloader.service.js';
+import { KanbanColumnsService } from './kanban-columns.service.js';
+import { KanbanEventsResolver } from './kanban-events.resolver.js';
+import { KanbanRelationsService } from './kanban-relations.service.js';
+import { KanbanResolver } from './kanban.resolver.js';
+import { KanbanService } from './kanban.service.js';
 
 @Module({
-  imports: [UploadsModule, NotificationsModule],
   providers: [
     KanbanService,
+    KanbanColumnsService,
+    KanbanRelationsService,
     KanbanResolver,
     KanbanEventsResolver,
     KanbanCleanupService,
-    DataloaderService,
   ],
-  exports: [KanbanService],
+  exports: [KanbanService, KanbanColumnsService, KanbanRelationsService],
 })
 export class KanbanModule {}

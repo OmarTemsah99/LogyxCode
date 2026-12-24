@@ -21,4 +21,8 @@ export * from './thoughts-board.repository.js';
 export * from './board-element.repository.js';
 export * from './fokera.repository.js';
 export * from './thought-bubble.repository.js';
+export * from './kanban-column.repository.js';
+export * from './kanban-ticket.repository.js';
+export * from './ticket-collaboration.repository.js';
+export * from './ticket-links.repository.js';
 export * from './persistence.port.js';

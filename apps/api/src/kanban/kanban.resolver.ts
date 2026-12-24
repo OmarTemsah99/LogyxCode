@@ -1,236 +1,65 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import { Inject, UseGuards } from '@nestjs/common';
 import {
-  Resolver,
-  Query,
-  Mutation,
   Args,
-  Int,
-  ResolveField,
-  Parent,
-  ID,
   Context,
+  ID,
+  Int,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+  Resolver,
 } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { KanbanService } from './kanban.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { DataloaderService } from '../dataloader/dataloader.service.js';
-import { GraphQLError } from 'graphql';
-import { KanbanTicket } from './entities/kanban-ticket.entity.js';
-import { TicketComment } from './entities/ticket-comment.entity.js';
-import { User } from '../users/entities/user.entity.js';
-import { CreateTicketInput } from './dto/create-ticket.input.js';
-import { UpdateTicketInput } from './dto/update-ticket.input.js';
-import { MoveTicketInput } from './dto/move-ticket.input.js';
-import { CreateCommentInput } from './dto/create-comment.input.js';
-import { KanbanColumn } from './entities/kanban-column.entity.js';
+import type {
+  CoreRepositories,
+  KanbanTicketDetails,
+  KanbanTicketListItem,
+  TicketCommentWithAuthor,
+} from '@logyx/core';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
-  canAuthorOrAdminAct,
-  hasMinimumRole,
-  type WorkspaceRole,
-} from '../organizations/workspace-roles.js';
-import {
-  getEntityDataLoaders,
+  getCoreEntityDataLoaders,
   type GraphQLRequestContext,
 } from '../common/dataloaders/entity-dataloaders.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
+import { CORE_REPOSITORIES } from '../core/core.tokens.js';
+import { User } from '../users/entities/user.entity.js';
+import { CreateCommentInput } from './dto/create-comment.input.js';
+import { CreateTicketInput } from './dto/create-ticket.input.js';
+import { MoveTicketInput } from './dto/move-ticket.input.js';
+import { UpdateTicketInput } from './dto/update-ticket.input.js';
+import { KanbanColumn } from './entities/kanban-column.entity.js';
+import { KanbanTicket } from './entities/kanban-ticket.entity.js';
+import { TicketComment } from './entities/ticket-comment.entity.js';
+import { KanbanColumnsService } from './kanban-columns.service.js';
+import { KanbanRelationsService } from './kanban-relations.service.js';
+import {
+  KanbanService,
+  type KanbanColumnRecord,
+  type KanbanTicketRecord,
+} from './kanban.service.js';
+
+interface KanbanGraphQLContext extends GraphQLRequestContext {
+  readonly req?: RequestActorFlags & object;
+}
 
 /**
  * KanbanResolver provides the GraphQL interface for Kanban board operations.
- * All mutations require authentication via AuthGuard.
+ * All queries and mutations delegate authorization and domain logic to `core.kanban`.
  */
 @Resolver(() => KanbanTicket)
 export class KanbanResolver {
-  private assigneesLoader: ReturnType<
-    DataloaderService['createAssigneesByTicketIdLoader']
-  >;
   constructor(
     private readonly kanbanService: KanbanService,
-    private readonly prisma8: Prisma8Service,
-    private readonly dataloaderService: DataloaderService,
-  ) {
-    this.assigneesLoader =
-      this.dataloaderService.createAssigneesByTicketIdLoader();
-  }
-
-  // ── Authorization Helpers ───────────────────────────────────────────────
-
-  private async assertCanAccessProject(
-    projectId: string,
-    userId: string,
-    minRole: WorkspaceRole = 'viewer',
-  ) {
-    const project = await this.prisma8.orm.public.Project.where({
-      id: projectId,
-    })
-      .select('organizationId')
-      .first();
-
-    if (!project) {
-      throw new GraphQLError('Project not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    const member = await this.prisma8.orm.public.Member.where({
-      organizationId: project.organizationId,
-      userId: userId,
-    }).first();
-
-    if (!member) {
-      throw new GraphQLError('Unauthorized', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
-    }
-
-    if (member.role && !hasMinimumRole(member.role, minRole)) {
-      throw new GraphQLError(
-        `Forbidden: Requires at least '${minRole}' role in this workspace`,
-        {
-          extensions: { code: 'FORBIDDEN' },
-        },
-      );
-    }
-
-    return member;
-  }
-
-  private async assertCanAccessTicket(
-    ticketId: string,
-    userId: string,
-    minRole: WorkspaceRole = 'viewer',
-  ) {
-    const ticket = await this.prisma8.orm.public.KanbanTicket.where({
-      id: ticketId,
-    })
-      .select('projectId', 'authorId')
-      .first();
-
-    if (!ticket) {
-      throw new GraphQLError('Ticket not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    const member = await this.assertCanAccessProject(
-      ticket.projectId,
-      userId,
-      minRole,
-    );
-    return { ticket, member };
-  }
-
-  private async assertCanAccessComment(
-    commentId: string,
-    userId: string,
-    minRole: WorkspaceRole = 'viewer',
-  ) {
-    const comment = await this.prisma8.orm.public.TicketComment.where({
-      id: commentId,
-    })
-      .select('ticketId', 'authorId')
-      .first();
-
-    if (!comment) {
-      throw new GraphQLError('Comment not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    const { member } = await this.assertCanAccessTicket(
-      comment.ticketId,
-      userId,
-      minRole,
-    );
-    return { comment, member };
-  }
-
-  private async assertCanAccessDocument(documentId: string, userId: string) {
-    const document = await this.prisma8.orm.public.Document.where({
-      id: documentId,
-    })
-      .select('projectId')
-      .first();
-
-    if (!document) {
-      throw new GraphQLError('Document not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    await this.assertCanAccessProject(document.projectId, userId);
-  }
-
-  private async assertCanAccessFokera(fokeraId: string, userId: string) {
-    const fokera = await this.prisma8.orm.public.Fokera.where({
-      id: fokeraId,
-    })
-      .select('thoughtsBoardId')
-      .first();
-
-    if (!fokera) {
-      throw new GraphQLError('Fokera not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    const board = await this.prisma8.orm.public.ThoughtsBoard.where({
-      id: fokera.thoughtsBoardId,
-    })
-      .select('_type', 'userId', 'projectId')
-      .first();
-
-    if (!board) {
-      throw new GraphQLError('Thoughts board not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    if (board._type === 'PERSONAL') {
-      if (board.userId !== userId) {
-        throw new GraphQLError('Unauthorized', {
-          extensions: { code: 'UNAUTHORIZED' },
-        });
-      }
-    } else if (board.projectId) {
-      await this.assertCanAccessProject(board.projectId, userId);
-    } else {
-      throw new GraphQLError('Unauthorized', {
-        extensions: { code: 'UNAUTHORIZED' },
-      });
-    }
-  }
-
-  private async assertCanAccessUpload(uploadId: string, userId: string) {
-    const upload = await this.prisma8.orm.public.Upload.where({
-      id: uploadId,
-    })
-      .select('uploadedBy', 'projectId', 'documentId')
-      .first();
-
-    if (!upload) {
-      throw new GraphQLError('Upload not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-
-    // Owner always has access
-    if (upload.uploadedBy === userId) return;
-
-    if (upload.projectId) {
-      await this.assertCanAccessProject(upload.projectId, userId);
-      return;
-    }
-
-    if (upload.documentId) {
-      await this.assertCanAccessDocument(upload.documentId, userId);
-      return;
-    }
-
-    throw new GraphQLError('Unauthorized', {
-      extensions: { code: 'UNAUTHORIZED' },
-    });
-  }
+    private readonly kanbanColumnsService: KanbanColumnsService,
+    private readonly kanbanRelationsService: KanbanRelationsService,
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
+  ) {}
 
   // ── Queries ─────────────────────────────────────────────────────────────
 
@@ -239,26 +68,20 @@ export class KanbanResolver {
   async findTickets(
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
-  ) {
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanTicketListItem[]> {
     // PERF: Exclude 'description' (Json) when fetching multiple tickets.
     // Reduces database payload size and transmission time for large boards.
-    await this.assertCanAccessProject(projectId, session.user.id);
-    return this.kanbanService.findTicketsByProject(projectId, {
-      id: true,
-      title: true,
-      status: true,
-      priority: true,
-      position: true,
-      projectId: true,
-      authorId: true,
-      dueDate: true,
-      completedAt: true,
-      createdAt: true,
-      updatedAt: true,
-      author: true,
-      // PERF: Exclude 'assignees' here. It's fetched dynamically via the @ResolveField handlers if needed.
-      _count: { select: { comments: true, attachments: true } },
-    });
+    return this.kanbanService.findTicketsByProject(
+      projectId,
+      {
+        includeDescription: false,
+        includeAuthor: true,
+        includeAssignees: false,
+        includeCounts: true,
+      },
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -266,9 +89,12 @@ export class KanbanResolver {
   async findTicket(
     @Args('id', { type: () => String }) id: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(id, session.user.id);
-    return this.kanbanService.findTicketById(id);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanTicketDetails | null> {
+    return this.kanbanService.findTicketById(
+      id,
+      toActorContext(session, context?.req),
+    );
   }
 
   // ── Ticket Mutations ──────────────────────────────────────────────────
@@ -278,18 +104,19 @@ export class KanbanResolver {
   async createKanbanTicket(
     @Args('input') input: CreateTicketInput,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessProject(input.projectId, session.user.id, 'member');
-
-    return this.kanbanService.createTicket({
-      title: input.title,
-      projectId: input.projectId,
-      authorId: session.user.id,
-      description: input.description,
-      priority: input.priority,
-      assigneeIds: input.assigneeIds,
-      dueDate: input.dueDate,
-    });
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanTicketRecord> {
+    return this.kanbanService.createTicket(
+      {
+        title: input.title,
+        projectId: input.projectId,
+        description: input.description,
+        priority: input.priority,
+        assigneeIds: input.assigneeIds,
+        dueDate: input.dueDate,
+      },
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -297,11 +124,14 @@ export class KanbanResolver {
   async updateKanbanTicket(
     @Args('input') input: UpdateTicketInput,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(input.id, session.user.id, 'member');
-
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanTicketRecord> {
     const { id, ...data } = input;
-    return this.kanbanService.updateTicket(id, data, session.user.id);
+    return this.kanbanService.updateTicket(
+      id,
+      data,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -309,14 +139,13 @@ export class KanbanResolver {
   async moveKanbanTicket(
     @Args('input') input: MoveTicketInput,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(input.id, session.user.id, 'member');
-
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanTicketRecord> {
     return this.kanbanService.moveTicket(
       input.id,
       input.status,
       input.position,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
   }
 
@@ -325,23 +154,12 @@ export class KanbanResolver {
   async deleteKanbanTicket(
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
-  ) {
-    const { ticket, member } = await this.assertCanAccessTicket(
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanService.deleteTicket(
       id,
-      session.user.id,
-      'member',
+      toActorContext(session, context?.req),
     );
-    if (
-      member.role &&
-      ticket.authorId &&
-      !canAuthorOrAdminAct(member.role, session.user.id, ticket.authorId)
-    ) {
-      throw new GraphQLError(
-        'Unauthorized: Only the ticket author or a workspace admin/owner can delete this ticket',
-        { extensions: { code: 'UNAUTHORIZED' } },
-      );
-    }
-    return this.kanbanService.deleteTicket(id);
   }
 
   @UseGuards(CustomAuthGuard)
@@ -349,9 +167,12 @@ export class KanbanResolver {
   async clearCompletedTickets(
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessProject(projectId, session.user.id, 'member');
-    return this.kanbanService.clearCompletedTickets(projectId);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanService.clearCompletedTickets(
+      projectId,
+      toActorContext(session, context?.req),
+    );
   }
 
   // ── Comment Mutations ─────────────────────────────────────────────────
@@ -361,13 +182,12 @@ export class KanbanResolver {
   async addTicketComment(
     @Args('input') input: CreateCommentInput,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(input.ticketId, session.user.id, 'member');
-
-    return this.kanbanService.addComment(
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<TicketCommentWithAuthor> {
+    return this.kanbanRelationsService.addComment(
       input.ticketId,
-      session.user.id,
       input.content,
+      toActorContext(session, context?.req),
     );
   }
 
@@ -376,23 +196,12 @@ export class KanbanResolver {
   async deleteTicketComment(
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
-  ) {
-    const { comment, member } = await this.assertCanAccessComment(
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.deleteComment(
       id,
-      session.user.id,
-      'member',
+      toActorContext(session, context?.req),
     );
-    if (
-      member.role &&
-      comment.authorId &&
-      !canAuthorOrAdminAct(member.role, session.user.id, comment.authorId)
-    ) {
-      throw new GraphQLError(
-        'Unauthorized: Only the comment author or a workspace admin/owner can delete this comment',
-        { extensions: { code: 'UNAUTHORIZED' } },
-      );
-    }
-    return this.kanbanService.deleteComment(id);
   }
 
   // ── Link Mutations ────────────────────────────────────────────────────
@@ -403,13 +212,13 @@ export class KanbanResolver {
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
-    await this.assertCanAccessDocument(documentId, session.user.id);
-
-    return this.kanbanService
-      .linkDocument(ticketId, documentId, session.user.id)
-      .then(() => true);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.linkDocument(
+      ticketId,
+      documentId,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -418,15 +227,12 @@ export class KanbanResolver {
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('documentId', { type: () => ID }) documentId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
-    // SECURITY: Verify user has access to target document before unlinking to prevent IDOR
-    await this.assertCanAccessDocument(documentId, session.user.id);
-
-    return this.kanbanService.unlinkDocument(
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.unlinkDocument(
       ticketId,
       documentId,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
   }
 
@@ -436,13 +242,13 @@ export class KanbanResolver {
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
-    await this.assertCanAccessFokera(fokeraId, session.user.id);
-
-    return this.kanbanService
-      .linkFokera(ticketId, fokeraId, session.user.id)
-      .then(() => true);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.linkFokera(
+      ticketId,
+      fokeraId,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -451,12 +257,13 @@ export class KanbanResolver {
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('fokeraId', { type: () => ID }) fokeraId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
-    // SECURITY: Verify user has access to target fokera before unlinking to prevent IDOR
-    await this.assertCanAccessFokera(fokeraId, session.user.id);
-
-    return this.kanbanService.unlinkFokera(ticketId, fokeraId, session.user.id);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.unlinkFokera(
+      ticketId,
+      fokeraId,
+      toActorContext(session, context?.req),
+    );
   }
 
   // ── Attachment Mutations ──────────────────────────────────────────────
@@ -467,13 +274,13 @@ export class KanbanResolver {
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
-    await this.assertCanAccessUpload(uploadId, session.user.id);
-
-    return this.kanbanService
-      .addAttachment(ticketId, uploadId, session.user.id)
-      .then(() => true);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.addAttachment(
+      ticketId,
+      uploadId,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -482,15 +289,12 @@ export class KanbanResolver {
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('uploadId', { type: () => ID }) uploadId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
-    // SECURITY: Verify user has access to target upload before removing attachment to prevent IDOR
-    await this.assertCanAccessUpload(uploadId, session.user.id);
-
-    return this.kanbanService.removeAttachment(
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.removeAttachment(
       ticketId,
       uploadId,
-      session.user.id,
+      toActorContext(session, context?.req),
     );
   }
 
@@ -502,10 +306,13 @@ export class KanbanResolver {
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Args('userId', { type: () => ID }) userId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessTicket(ticketId, session.user.id, 'member');
-
-    return this.kanbanService.toggleWatcher(ticketId, userId);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanRelationsService.toggleWatcher(
+      ticketId,
+      userId,
+      toActorContext(session, context?.req),
+    );
   }
 
   // ── Resolved Fields ───────────────────────────────────────────────────
@@ -513,10 +320,10 @@ export class KanbanResolver {
   @ResolveField(() => User)
   async author(
     @Parent() ticket: KanbanTicket & { author?: User },
-    @Context() context?: GraphQLRequestContext,
+    @Context() context?: KanbanGraphQLContext,
   ): Promise<User | null> {
     if (ticket.author) return ticket.author;
-    const loaders = getEntityDataLoaders(this.prisma8, context);
+    const loaders = getCoreEntityDataLoaders(this.repos, context);
     return loaders.userByIdLoader.load(ticket.authorId);
   }
 
@@ -527,7 +334,7 @@ export class KanbanResolver {
       _count?: { comments: number };
       comments?: unknown[];
     },
-  ) {
+  ): number {
     return ticket._count?.comments ?? ticket.comments?.length ?? 0;
   }
 
@@ -538,7 +345,7 @@ export class KanbanResolver {
       _count?: { attachments: number };
       attachments?: unknown[];
     },
-  ) {
+  ): number {
     return ticket._count?.attachments ?? ticket.attachments?.length ?? 0;
   }
 
@@ -548,7 +355,8 @@ export class KanbanResolver {
     ticket: Omit<KanbanTicket, 'assignees'> & {
       assignees?: { userId?: string }[];
     },
-  ) {
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<string[]> {
     if (
       ticket.assignees &&
       (ticket.assignees.length === 0 ||
@@ -556,8 +364,8 @@ export class KanbanResolver {
     ) {
       return ticket.assignees.map((a) => a.userId as string);
     }
-    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
-    const assignees = await this.assigneesLoader.load(ticket.id);
+    const loaders = getCoreEntityDataLoaders(this.repos, context);
+    const assignees = await loaders.assigneesByTicketIdLoader.load(ticket.id);
     return assignees.map((a) => a.userId);
   }
 
@@ -567,7 +375,8 @@ export class KanbanResolver {
     ticket: Omit<KanbanTicket, 'assignees'> & {
       assignees?: { user?: User }[];
     },
-  ) {
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<User[]> {
     if (
       ticket.assignees &&
       (ticket.assignees.length === 0 ||
@@ -575,11 +384,9 @@ export class KanbanResolver {
     ) {
       return ticket.assignees.map((a) => a.user as User);
     }
-    // PERF: Replaced Prisma `findMany` with DataLoader to avoid N+1 query problem.
-    const assignees = await this.assigneesLoader.load(ticket.id);
-    return assignees
-      .map((a) => a.user)
-      .filter((u): u is User => Boolean(u));
+    const loaders = getCoreEntityDataLoaders(this.repos, context);
+    const assignees = await loaders.assigneesByTicketIdLoader.load(ticket.id);
+    return assignees.map((a) => a.user).filter((u): u is User => Boolean(u));
   }
 
   // ── Columns ─────────────────────────────────────────────────────────────
@@ -589,9 +396,12 @@ export class KanbanResolver {
   async findColumns(
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessProject(projectId, session.user.id);
-    return this.kanbanService.findColumnsByProject(projectId);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanColumnRecord[]> {
+    return this.kanbanColumnsService.findColumnsByProject(
+      projectId,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -600,9 +410,13 @@ export class KanbanResolver {
     @Args('name', { type: () => String }) name: string,
     @Args('projectId', { type: () => String }) projectId: string,
     @Session() session: UserSession,
-  ) {
-    await this.assertCanAccessProject(projectId, session.user.id, 'member');
-    return this.kanbanService.createColumn(projectId, name);
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanColumnRecord> {
+    return this.kanbanColumnsService.createColumn(
+      projectId,
+      name,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -612,19 +426,14 @@ export class KanbanResolver {
     @Args('name', { type: () => String }) name: string,
     @Args('color', { type: () => String, nullable: true }) color: string | null,
     @Session() session: UserSession,
-  ) {
-    const column = await this.prisma8.orm.public.KanbanColumn.where({
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanColumnRecord> {
+    return this.kanbanColumnsService.updateColumn(
       id,
-    })
-      .select('projectId')
-      .first();
-    if (!column) {
-      throw new GraphQLError('Column not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-    await this.assertCanAccessProject(column.projectId, session.user.id, 'member');
-    return this.kanbanService.updateColumn(id, name, color);
+      name,
+      color,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -632,19 +441,12 @@ export class KanbanResolver {
   async deleteKanbanColumn(
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
-  ) {
-    const column = await this.prisma8.orm.public.KanbanColumn.where({
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<boolean> {
+    return this.kanbanColumnsService.deleteColumn(
       id,
-    })
-      .select('projectId')
-      .first();
-    if (!column) {
-      throw new GraphQLError('Column not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-    await this.assertCanAccessProject(column.projectId, session.user.id, 'member');
-    return this.kanbanService.deleteColumn(id);
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
@@ -653,18 +455,12 @@ export class KanbanResolver {
     @Args('id', { type: () => ID }) id: string,
     @Args('position', { type: () => Int }) position: number,
     @Session() session: UserSession,
-  ) {
-    const column = await this.prisma8.orm.public.KanbanColumn.where({
+    @Context() context?: KanbanGraphQLContext,
+  ): Promise<KanbanColumnRecord> {
+    return this.kanbanColumnsService.moveColumn(
       id,
-    })
-      .select('projectId')
-      .first();
-    if (!column) {
-      throw new GraphQLError('Column not found', {
-        extensions: { code: 'NOT_FOUND' },
-      });
-    }
-    await this.assertCanAccessProject(column.projectId, session.user.id, 'member');
-    return this.kanbanService.moveColumn(id, position);
+      position,
+      toActorContext(session, context?.req),
+    );
   }
 }

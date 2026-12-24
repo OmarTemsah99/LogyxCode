@@ -1,4 +1,5 @@
 import { createId } from '@paralleldrive/cuid2';
+import { TicketPriority } from '../domain/entities.js';
 import type {
   ApiKeyEntity,
   ApiKeyUserSummary,
@@ -9,6 +10,9 @@ import type {
   DocumentOperationEntity,
   FokeraEntity,
   FolderEntity,
+  KanbanColumnEntity,
+  KanbanTicketEntity,
+  KanbanTicketListItem,
   MemberWithUser,
   OrganizationEntity,
   ProjectEntity,
@@ -16,6 +20,18 @@ import type {
   SyncOutboxEntry,
   ThoughtBubbleEntity,
   ThoughtsBoardEntity,
+  TicketAssigneeEntity,
+  TicketAssigneeWithUser,
+  TicketAttachmentEntity,
+  TicketAttachmentWithUpload,
+  TicketCommentEntity,
+  TicketCommentWithAuthor,
+  TicketDocumentLinkEntity,
+  TicketDocumentLinkWithDocument,
+  TicketFokeraLinkEntity,
+  TicketFokeraLinkWithFokera,
+  TicketWatcherEntity,
+  TicketWatcherWithUser,
   UploadContext,
   UploadEntity,
   UploadWithRelations,
@@ -36,9 +52,12 @@ import type {
   CreateDocumentRecordInput,
   CreateFokeraRecordInput,
   CreateFolderRecordInput,
+  CreateKanbanColumnInput,
+  CreateKanbanTicketRecordInput,
   CreateProjectRecordInput,
   CreateThoughtBubbleRecordInput,
   CreateThoughtsBoardRecordInput,
+  CreateTicketCommentRecordInput,
   CreateUploadRecordInput,
   CreateUserRecordInput,
   CryptoPort,
@@ -49,9 +68,12 @@ import type {
   FokeraRepository,
   FolderRepository,
   IdGeneratorPort,
+  KanbanColumnRepository,
+  KanbanTicketRepository,
   ListDocumentsParams,
   ListFokerasByWorkspaceParams,
   ListFoldersParams,
+  ListProjectTicketsOptions,
   ListProjectsParams,
   ListUsersParams,
   LoggerPort,
@@ -69,11 +91,15 @@ import type {
   ProjectRepository,
   ThoughtBubbleRepository,
   ThoughtsBoardRepository,
+  TicketCollaborationRepository,
+  TicketLinksRepository,
   UnitOfWork,
   UpdateBoardElementRecordInput,
   UpdateDocumentRecordInput,
   UpdateFokeraRecordInput,
   UpdateFolderRecordInput,
+  UpdateKanbanColumnInput,
+  UpdateKanbanTicketRecordInput,
   UpdateProjectRecordInput,
   UpdateThoughtBubbleRecordInput,
   UpdateThoughtsBoardRecordInput,
@@ -100,6 +126,14 @@ export interface InMemoryDbState {
   boardElements: Map<string, BoardElementEntity>;
   fokeras: Map<string, FokeraEntity>;
   thoughtBubbles: Map<string, ThoughtBubbleEntity>;
+  kanbanColumns: Map<string, KanbanColumnEntity>;
+  kanbanTickets: Map<string, KanbanTicketEntity>;
+  ticketAssignees: Map<string, TicketAssigneeEntity>;
+  ticketAttachments: Map<string, TicketAttachmentEntity>;
+  ticketComments: Map<string, TicketCommentEntity>;
+  ticketDocumentLinks: Map<string, TicketDocumentLinkEntity>;
+  ticketFokeraLinks: Map<string, TicketFokeraLinkEntity>;
+  ticketWatchers: Map<string, TicketWatcherEntity>;
   notifications: Array<NotificationPayload & { recipientId: string }>;
   outbox: SyncOutboxEntry[];
   blobs: Map<string, { data: Uint8Array; contentType: string }>;
@@ -127,6 +161,14 @@ export function createInMemoryDbState(): InMemoryDbState {
     boardElements: new Map(),
     fokeras: new Map(),
     thoughtBubbles: new Map(),
+    kanbanColumns: new Map(),
+    kanbanTickets: new Map(),
+    ticketAssignees: new Map(),
+    ticketAttachments: new Map(),
+    ticketComments: new Map(),
+    ticketDocumentLinks: new Map(),
+    ticketFokeraLinks: new Map(),
+    ticketWatchers: new Map(),
     notifications: [],
     outbox: [],
     blobs: new Map(),
@@ -167,6 +209,14 @@ function cloneState(state: InMemoryDbState): InMemoryDbState {
     boardElements: cloneMap(state.boardElements),
     fokeras: cloneMap(state.fokeras),
     thoughtBubbles: cloneMap(state.thoughtBubbles),
+    kanbanColumns: cloneMap(state.kanbanColumns),
+    kanbanTickets: cloneMap(state.kanbanTickets),
+    ticketAssignees: cloneMap(state.ticketAssignees),
+    ticketAttachments: cloneMap(state.ticketAttachments),
+    ticketComments: cloneMap(state.ticketComments),
+    ticketDocumentLinks: cloneMap(state.ticketDocumentLinks),
+    ticketFokeraLinks: cloneMap(state.ticketFokeraLinks),
+    ticketWatchers: cloneMap(state.ticketWatchers),
     notifications: [...state.notifications],
     outbox: [...state.outbox],
     blobs: new Map(state.blobs),
@@ -194,6 +244,14 @@ function restoreState(target: InMemoryDbState, snapshot: InMemoryDbState): void 
   target.boardElements = snapshot.boardElements;
   target.fokeras = snapshot.fokeras;
   target.thoughtBubbles = snapshot.thoughtBubbles;
+  target.kanbanColumns = snapshot.kanbanColumns;
+  target.kanbanTickets = snapshot.kanbanTickets;
+  target.ticketAssignees = snapshot.ticketAssignees;
+  target.ticketAttachments = snapshot.ticketAttachments;
+  target.ticketComments = snapshot.ticketComments;
+  target.ticketDocumentLinks = snapshot.ticketDocumentLinks;
+  target.ticketFokeraLinks = snapshot.ticketFokeraLinks;
+  target.ticketWatchers = snapshot.ticketWatchers;
   target.notifications = snapshot.notifications;
   target.outbox = snapshot.outbox;
   target.blobs = snapshot.blobs;
@@ -1429,6 +1487,452 @@ export function createInMemoryRepos(
     },
   };
 
+  const deleteByTicketId = <T extends { ticketId: string }>(
+    table: Map<string, T>,
+    ticketId: string,
+  ): void => {
+    for (const [id, row] of table.entries()) {
+      if (row.ticketId === ticketId) {
+        table.delete(id);
+      }
+    }
+  };
+
+  const cascadeDeleteTicket = (ticketId: string): boolean => {
+    const deleted = state.kanbanTickets.delete(ticketId);
+    if (!deleted) return false;
+    deleteByTicketId(state.ticketAssignees, ticketId);
+    deleteByTicketId(state.ticketAttachments, ticketId);
+    deleteByTicketId(state.ticketComments, ticketId);
+    deleteByTicketId(state.ticketDocumentLinks, ticketId);
+    deleteByTicketId(state.ticketFokeraLinks, ticketId);
+    deleteByTicketId(state.ticketWatchers, ticketId);
+    return true;
+  };
+
+  const matchesRange = (
+    pos: number,
+    range: { gt?: number; gte?: number; lt?: number; lte?: number },
+  ): boolean => {
+    if (range.gt !== undefined && !(pos > range.gt)) return false;
+    if (range.gte !== undefined && !(pos >= range.gte)) return false;
+    if (range.lt !== undefined && !(pos < range.lt)) return false;
+    if (range.lte !== undefined && !(pos <= range.lte)) return false;
+    return true;
+  };
+
+  const kanbanColumns: KanbanColumnRepository = {
+    async findById(id) {
+      const col = state.kanbanColumns.get(id);
+      return col ? { ...col } : null;
+    },
+    async listByProject(projectId) {
+      return Array.from(state.kanbanColumns.values())
+        .filter((col) => col.projectId === projectId)
+        .sort((a, b) => a.position - b.position)
+        .map((col) => ({ ...col }));
+    },
+    async listAll() {
+      return Array.from(state.kanbanColumns.values()).map((col) => ({ ...col }));
+    },
+    async getMaxPosition(projectId) {
+      let max: number | null = null;
+      for (const col of state.kanbanColumns.values()) {
+        if (col.projectId === projectId && (max === null || col.position > max)) {
+          max = col.position;
+        }
+      }
+      return max;
+    },
+    async create(input: CreateKanbanColumnInput) {
+      const now = clock.now();
+      const entity: KanbanColumnEntity = {
+        id: input.id ?? ids.cuid(),
+        name: input.name,
+        projectId: input.projectId,
+        position: input.position,
+        color: input.color ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state.kanbanColumns.set(entity.id, entity);
+      return { ...entity };
+    },
+    async update(id, data: UpdateKanbanColumnInput) {
+      const existing = state.kanbanColumns.get(id);
+      if (!existing) throw new Error(`KanbanColumn ${id} not found`);
+      const next: KanbanColumnEntity = {
+        ...existing,
+        name: data.name !== undefined ? data.name : existing.name,
+        color: data.color !== undefined ? data.color : existing.color,
+        position: data.position !== undefined ? data.position : existing.position,
+        updatedAt: clock.now(),
+      };
+      state.kanbanColumns.set(id, next);
+      return { ...next };
+    },
+    async shiftPositions(projectId, range, delta) {
+      const now = clock.now();
+      for (const [id, col] of state.kanbanColumns.entries()) {
+        if (col.projectId === projectId && matchesRange(col.position, range)) {
+          state.kanbanColumns.set(id, {
+            ...col,
+            position: col.position + delta,
+            updatedAt: now,
+          });
+        }
+      }
+    },
+    async delete(id) {
+      const existing = state.kanbanColumns.get(id);
+      if (!existing) return false;
+      state.kanbanColumns.delete(id);
+      const dependentIds = Array.from(state.kanbanTickets.values())
+        .filter((t) => t.status === id && t.projectId === existing.projectId)
+        .map((t) => t.id);
+      for (const ticketId of dependentIds) {
+        cascadeDeleteTicket(ticketId);
+      }
+      return true;
+    },
+  };
+
+  const countByTicketId = <T extends { ticketId: string }>(
+    table: Map<string, T>,
+    ticketId: string,
+  ): number => {
+    let count = 0;
+    for (const row of table.values()) {
+      if (row.ticketId === ticketId) count++;
+    }
+    return count;
+  };
+
+  const hydrateAssigneesForTicket = (ticketId: string): TicketAssigneeWithUser[] => {
+    const result: TicketAssigneeWithUser[] = [];
+    for (const row of state.ticketAssignees.values()) {
+      if (row.ticketId !== ticketId) continue;
+      const user = state.users.get(row.userId);
+      if (user) {
+        result.push({ ...row, user: { ...user } });
+      }
+    }
+    return result;
+  };
+
+  const kanbanTickets: KanbanTicketRepository = {
+    async findById(id) {
+      const ticket = state.kanbanTickets.get(id);
+      return ticket ? { ...ticket } : null;
+    },
+    async findByIdHydrated(id) {
+      const ticket = state.kanbanTickets.get(id);
+      if (!ticket) return null;
+      const author = state.users.get(ticket.authorId);
+      const assignees = hydrateAssigneesForTicket(id);
+      const comments: TicketCommentWithAuthor[] = Array.from(
+        state.ticketComments.values(),
+      )
+        .filter((c) => c.ticketId === id)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map((c) => {
+          const commentAuthor = state.users.get(c.authorId);
+          return commentAuthor ? { ...c, author: { ...commentAuthor } } : null;
+        })
+        .filter((c): c is TicketCommentWithAuthor => c !== null);
+      const attachments: TicketAttachmentWithUpload[] = Array.from(
+        state.ticketAttachments.values(),
+      )
+        .filter((a) => a.ticketId === id)
+        .map((a) => {
+          const upload = state.uploads.get(a.uploadId);
+          return upload ? { ...a, upload: { ...upload } } : null;
+        })
+        .filter((a): a is TicketAttachmentWithUpload => a !== null);
+      const documentLinks: TicketDocumentLinkWithDocument[] = Array.from(
+        state.ticketDocumentLinks.values(),
+      )
+        .filter((l) => l.ticketId === id)
+        .map((l) => {
+          const doc = state.documents.get(l.documentId);
+          return doc ? { ...l, document: { ...doc } } : null;
+        })
+        .filter((l): l is TicketDocumentLinkWithDocument => l !== null);
+      const fokeraLinks: TicketFokeraLinkWithFokera[] = Array.from(
+        state.ticketFokeraLinks.values(),
+      )
+        .filter((l) => l.ticketId === id)
+        .map((l) => {
+          const fokera = state.fokeras.get(l.fokeraId);
+          return fokera ? { ...l, fokera: { ...fokera } } : null;
+        })
+        .filter((l): l is TicketFokeraLinkWithFokera => l !== null);
+      const watchers: TicketWatcherWithUser[] = Array.from(
+        state.ticketWatchers.values(),
+      )
+        .filter((w) => w.ticketId === id)
+        .map((w) => {
+          const user = state.users.get(w.userId);
+          return user ? { ...w, user: { ...user } } : null;
+        })
+        .filter((w): w is TicketWatcherWithUser => w !== null);
+
+      return {
+        ...ticket,
+        ...(author ? { author: { ...author } } : {}),
+        assignees,
+        comments,
+        attachments,
+        documentLinks,
+        fokeraLinks,
+        watchers,
+      };
+    },
+    async listByProject(projectId, options?: ListProjectTicketsOptions) {
+      const rows = Array.from(state.kanbanTickets.values())
+        .filter((t) => t.projectId === projectId)
+        .sort((a, b) => a.position - b.position);
+      return rows.map((t): KanbanTicketListItem => {
+        const item: KanbanTicketListItem = {
+          ...t,
+          description: options?.includeDescription === false ? null : t.description,
+        };
+        if (options?.includeAuthor) {
+          const author = state.users.get(t.authorId);
+          if (author) item.author = { ...author };
+        }
+        if (options?.includeAssignees) {
+          item.assignees = hydrateAssigneesForTicket(t.id);
+        }
+        if (options?.includeCounts) {
+          item._count = {
+            comments: countByTicketId(state.ticketComments, t.id),
+            attachments: countByTicketId(state.ticketAttachments, t.id),
+          };
+        }
+        return item;
+      });
+    },
+    async listCompletedCandidates(completedColumnIds, statusPrefix = 'col_cmp_') {
+      const idSet = new Set(completedColumnIds);
+      return Array.from(state.kanbanTickets.values())
+        .filter(
+          (t) => idSet.has(t.status) || t.status.startsWith(statusPrefix),
+        )
+        .map((t) => ({ ...t }));
+    },
+    async getMaxPosition(projectId, status) {
+      let max: number | null = null;
+      for (const t of state.kanbanTickets.values()) {
+        if (
+          t.projectId === projectId &&
+          t.status === status &&
+          (max === null || t.position > max)
+        ) {
+          max = t.position;
+        }
+      }
+      return max;
+    },
+    async create(input: CreateKanbanTicketRecordInput) {
+      const now = clock.now();
+      const entity: KanbanTicketEntity = {
+        id: input.id ?? ids.cuid(),
+        title: input.title,
+        description: input.description ?? null,
+        priority: input.priority ?? TicketPriority.MEDIUM,
+        position: input.position,
+        projectId: input.projectId,
+        authorId: input.authorId,
+        status: input.status,
+        dueDate: input.dueDate ?? null,
+        completedAt: input.completedAt ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state.kanbanTickets.set(entity.id, entity);
+      return { ...entity };
+    },
+    async update(id, data: UpdateKanbanTicketRecordInput) {
+      const existing = state.kanbanTickets.get(id);
+      if (!existing) throw new Error(`KanbanTicket ${id} not found`);
+      const next: KanbanTicketEntity = {
+        ...existing,
+        title: data.title !== undefined ? data.title : existing.title,
+        description:
+          data.description !== undefined ? data.description : existing.description,
+        priority: data.priority !== undefined ? data.priority : existing.priority,
+        position: data.position !== undefined ? data.position : existing.position,
+        status: data.status !== undefined ? data.status : existing.status,
+        dueDate: data.dueDate !== undefined ? data.dueDate : existing.dueDate,
+        completedAt:
+          data.completedAt !== undefined ? data.completedAt : existing.completedAt,
+        updatedAt: clock.now(),
+      };
+      state.kanbanTickets.set(id, next);
+      return { ...next };
+    },
+    async delete(id) {
+      return cascadeDeleteTicket(id);
+    },
+    async deleteMany(targetIds) {
+      if (targetIds.length === 0) return 0;
+      let count = 0;
+      for (const id of targetIds) {
+        if (cascadeDeleteTicket(id)) count++;
+      }
+      return count;
+    },
+    async deleteByProjectAndStatuses(projectId, statuses) {
+      if (statuses.length === 0) return 0;
+      const statusSet = new Set(statuses);
+      const matchingIds = Array.from(state.kanbanTickets.values())
+        .filter((t) => t.projectId === projectId && statusSet.has(t.status))
+        .map((t) => t.id);
+      let count = 0;
+      for (const id of matchingIds) {
+        if (cascadeDeleteTicket(id)) count++;
+      }
+      return count;
+    },
+  };
+
+  const ticketCollaboration: TicketCollaborationRepository = {
+    async replaceAssignees(ticketId, userIds) {
+      deleteByTicketId(state.ticketAssignees, ticketId);
+      const uniqueIds = Array.from(new Set(userIds));
+      return uniqueIds.map((userId) => {
+        const entity: TicketAssigneeEntity = {
+          id: ids.cuid(),
+          ticketId,
+          userId,
+        };
+        state.ticketAssignees.set(entity.id, entity);
+        return { ...entity };
+      });
+    },
+    async findAssigneesByTicketIds(ticketIds) {
+      if (ticketIds.length === 0) return [];
+      const idSet = new Set(ticketIds);
+      const result: TicketAssigneeWithUser[] = [];
+      for (const row of state.ticketAssignees.values()) {
+        if (!idSet.has(row.ticketId)) continue;
+        const user = state.users.get(row.userId);
+        if (user) {
+          result.push({ ...row, user: { ...user } });
+        }
+      }
+      return result;
+    },
+    async findWatcherUserIds(ticketId) {
+      return Array.from(state.ticketWatchers.values())
+        .filter((w) => w.ticketId === ticketId)
+        .map((w) => w.userId);
+    },
+    async toggleWatcher(ticketId, userId) {
+      for (const [id, row] of state.ticketWatchers.entries()) {
+        if (row.ticketId === ticketId && row.userId === userId) {
+          state.ticketWatchers.delete(id);
+          return { added: false };
+        }
+      }
+      const entity: TicketWatcherEntity = {
+        id: ids.cuid(),
+        ticketId,
+        userId,
+      };
+      state.ticketWatchers.set(entity.id, entity);
+      return { added: true };
+    },
+    async addComment(input: CreateTicketCommentRecordInput) {
+      const now = clock.now();
+      const entity: TicketCommentEntity = {
+        id: input.id ?? ids.cuid(),
+        ticketId: input.ticketId,
+        authorId: input.authorId,
+        content: input.content,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state.ticketComments.set(entity.id, entity);
+      const author = state.users.get(input.authorId);
+      if (!author) throw new Error(`User ${input.authorId} not found`);
+      return { ...entity, author: { ...author } };
+    },
+    async findCommentById(id) {
+      const row = state.ticketComments.get(id);
+      return row ? { ...row } : null;
+    },
+    async deleteComment(id) {
+      return state.ticketComments.delete(id);
+    },
+  };
+
+  const deleteByPair = <T extends { ticketId: string }>(
+    table: Map<string, T>,
+    ticketId: string,
+    predicate: (row: T) => boolean,
+  ): boolean => {
+    for (const [id, row] of table.entries()) {
+      if (row.ticketId === ticketId && predicate(row)) {
+        table.delete(id);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const ticketLinks: TicketLinksRepository = {
+    async addAttachment(ticketId, uploadId) {
+      const entity: TicketAttachmentEntity = {
+        id: ids.cuid(),
+        ticketId,
+        uploadId,
+      };
+      state.ticketAttachments.set(entity.id, entity);
+      return { ...entity };
+    },
+    async removeAttachment(ticketId, uploadId) {
+      return deleteByPair(
+        state.ticketAttachments,
+        ticketId,
+        (row) => row.uploadId === uploadId,
+      );
+    },
+    async linkDocument(ticketId, documentId) {
+      const entity: TicketDocumentLinkEntity = {
+        id: ids.cuid(),
+        ticketId,
+        documentId,
+      };
+      state.ticketDocumentLinks.set(entity.id, entity);
+      return { ...entity };
+    },
+    async unlinkDocument(ticketId, documentId) {
+      return deleteByPair(
+        state.ticketDocumentLinks,
+        ticketId,
+        (row) => row.documentId === documentId,
+      );
+    },
+    async linkFokera(ticketId, fokeraId) {
+      const entity: TicketFokeraLinkEntity = {
+        id: ids.cuid(),
+        ticketId,
+        fokeraId,
+      };
+      state.ticketFokeraLinks.set(entity.id, entity);
+      return { ...entity };
+    },
+    async unlinkFokera(ticketId, fokeraId) {
+      return deleteByPair(
+        state.ticketFokeraLinks,
+        ticketId,
+        (row) => row.fokeraId === fokeraId,
+      );
+    },
+  };
+
   return {
     uploads,
     bookmarks,
@@ -1444,6 +1948,10 @@ export function createInMemoryRepos(
     boardElements,
     fokeras,
     thoughtBubbles,
+    kanbanColumns,
+    kanbanTickets,
+    ticketCollaboration,
+    ticketLinks,
   };
 }
 

@@ -3,6 +3,9 @@ export type Prisma8Row = Record<string, unknown>;
 export interface Prisma8ScalarExpr {
   eq(value: unknown): unknown;
   in(values: readonly unknown[]): unknown;
+  like(pattern: string): unknown;
+  gt(value: unknown): unknown;
+  lt(value: unknown): unknown;
 }
 
 export interface Prisma8NullableExpr extends Prisma8ScalarExpr {
@@ -36,6 +39,12 @@ export interface Prisma8WhereBuilder {
   organizationId: Prisma8ScalarExpr;
   userId: Prisma8ScalarExpr;
   ticketId: Prisma8ScalarExpr;
+  uploadId: Prisma8ScalarExpr;
+  fokeraId: Prisma8ScalarExpr;
+  status: Prisma8ScalarExpr;
+  position: Prisma8NullableExpr;
+  completedAt: Prisma8NullableExpr;
+  dueDate: Prisma8NullableExpr;
   thoughtsBoardId: Prisma8ScalarExpr;
   elementId: Prisma8NullableExpr;
   thoughtBubbleId: Prisma8NullableExpr;
@@ -56,10 +65,12 @@ export interface Prisma8WhereBuilder {
 export interface Prisma8OrderBuilder {
   createdAt: Prisma8OrderExpr;
   deletedAt: Prisma8OrderExpr;
+  position: Prisma8OrderExpr;
 }
 
 export interface Prisma8AggregateBuilder {
   sum?(field: string): unknown;
+  max?(field: string): unknown;
   count(): unknown;
 }
 
@@ -184,13 +195,18 @@ export interface Prisma8PublicNamespace {
   readonly Folder: Prisma8QueryChain;
   readonly Member: Prisma8QueryChain;
   readonly User: Prisma8QueryChain;
-  readonly KanbanTicket?: Prisma8QueryChain;
+  readonly KanbanColumn: Prisma8QueryChain;
+  readonly KanbanTicket: Prisma8QueryChain;
+  readonly TicketAssignee: Prisma8QueryChain;
+  readonly TicketAttachment: Prisma8QueryChain;
+  readonly TicketComment: Prisma8QueryChain;
+  readonly TicketWatcher: Prisma8QueryChain;
   readonly ThoughtsBoard: Prisma8QueryChain;
   readonly BoardElement: Prisma8QueryChain;
   readonly ThoughtBubble: Prisma8QueryChain;
   readonly Fokera: Prisma8QueryChain;
-  readonly TicketDocumentLink?: Prisma8QueryChain;
-  readonly TicketFokeraLink?: Prisma8QueryChain;
+  readonly TicketDocumentLink: Prisma8QueryChain;
+  readonly TicketFokeraLink: Prisma8QueryChain;
 }
 
 export interface Prisma8ClientLike {

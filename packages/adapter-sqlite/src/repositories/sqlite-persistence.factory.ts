@@ -19,6 +19,8 @@ import {
 } from './sqlite-document.repository.js';
 import { createSqliteFokeraRepository } from './sqlite-fokera.repository.js';
 import { createSqliteFolderRepository } from './sqlite-folder.repository.js';
+import { createSqliteKanbanColumnRepository } from './sqlite-kanban-column.repository.js';
+import { createSqliteKanbanTicketRepository } from './sqlite-kanban-ticket.repository.js';
 import {
   createSqliteMembershipRepository,
   createSqliteOrganizationRepository,
@@ -28,6 +30,8 @@ import { SqlitePluginStorageAdapter } from './sqlite-plugin-storage.adapter.js';
 import { createSqliteProjectRepository } from './sqlite-project.repository.js';
 import { createSqliteThoughtBubbleRepository } from './sqlite-thought-bubble.repository.js';
 import { createSqliteThoughtsBoardRepository } from './sqlite-thoughts-board.repository.js';
+import { createSqliteTicketCollaborationRepository } from './sqlite-ticket-collaboration.repository.js';
+import { createSqliteTicketLinksRepository } from './sqlite-ticket-links.repository.js';
 import { createSqliteUploadRepository } from './sqlite-upload.repository.js';
 import { createSqliteUserRepository } from './sqlite-user.repository.js';
 
@@ -84,6 +88,10 @@ function buildCoreRepositories(
     boardElements: createSqliteBoardElementRepository(executor, clock, ids),
     fokeras: createSqliteFokeraRepository(executor, clock, ids),
     thoughtBubbles: createSqliteThoughtBubbleRepository(executor, clock, ids),
+    kanbanColumns: createSqliteKanbanColumnRepository(executor, clock, ids),
+    kanbanTickets: createSqliteKanbanTicketRepository(executor, clock, ids),
+    ticketCollaboration: createSqliteTicketCollaborationRepository(executor, clock, ids),
+    ticketLinks: createSqliteTicketLinksRepository(executor, ids),
   };
 }
 

@@ -26,6 +26,7 @@ import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
+  defineWave2cRepositoryContractTests,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -50,6 +51,14 @@ import {
 const MYSQL_TEST_URL = process.env.MYSQL_TEST_URL;
 
 const DATA_TABLES: readonly string[] = [
+  'TicketWatcher',
+  'TicketFokeraLink',
+  'TicketDocumentLink',
+  'TicketComment',
+  'TicketAttachment',
+  'TicketAssignee',
+  'KanbanTicket',
+  'KanbanColumn',
   'DocumentOperation',
   'DocumentLink',
   'Bookmark',
@@ -422,6 +431,84 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
               'Project B1',
               seed.userId,
               seed.orgBId,
+              now,
+              now,
+            ],
+          );
+        });
+      },
+      dispose: async () => {
+        await truncateAllDataTables(pool);
+      },
+    };
+  });
+
+  defineWave2cRepositoryContractTests('MySQL 9 (Mysql2Executor)', async () => {
+    await truncateAllDataTables(pool);
+    let currentMs = Date.parse('2026-08-01T00:00:00.000Z');
+    const persistence = createMysqlPersistence(executor, {
+      clock: { now: () => new Date(currentMs) },
+    });
+    return {
+      repos: persistence.repositories,
+      unitOfWork: persistence.unitOfWork,
+      advanceTime: (ms: number) => {
+        currentMs += ms;
+      },
+      seedKanbanWorkspace: async (seed) => {
+        const now = new Date(currentMs).toISOString();
+        await executor.transaction(async (tx) => {
+          await tx.execute(
+            `INSERT INTO \`User\` (\`id\`, \`name\`, \`email\`, \`emailVerified\`, \`createdAt\`, \`updatedAt\`)
+             VALUES (?, ?, ?, 1, ?, ?), (?, ?, ?, 1, ?, ?)`,
+            [
+              seed.userId,
+              'Kanban User One',
+              `${seed.userId}@w2c.test`,
+              now,
+              now,
+              seed.otherUserId,
+              'Kanban User Two',
+              `${seed.otherUserId}@w2c.test`,
+              now,
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Organization\` (\`id\`, \`name\`, \`slug\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?)`,
+            [seed.orgAId, 'Kanban Org A', seed.orgAId, now],
+          );
+          await tx.execute(
+            `INSERT INTO \`Member\` (\`id\`, \`organizationId\`, \`userId\`, \`email\`, \`role\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?, 'owner', ?), (?, ?, ?, ?, 'member', ?)`,
+            [
+              createId(),
+              seed.orgAId,
+              seed.userId,
+              `${seed.userId}@w2c.test`,
+              now,
+              createId(),
+              seed.orgAId,
+              seed.otherUserId,
+              `${seed.otherUserId}@w2c.test`,
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Project\` (\`id\`, \`name\`, \`authorId\`, \`organizationId\`, \`position\`, \`createdAt\`, \`updatedAt\`)
+             VALUES (?, ?, ?, ?, 0, ?, ?), (?, ?, ?, ?, 1, ?, ?)`,
+            [
+              seed.projectA1Id,
+              'Kanban Project A1',
+              seed.userId,
+              seed.orgAId,
+              now,
+              now,
+              seed.projectA2Id,
+              'Kanban Project A2',
+              seed.userId,
+              seed.orgAId,
               now,
               now,
             ],
@@ -857,6 +944,7 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
         '0001_init_pilot',
         '0002_wave2a_workspace_identity',
         '0003_wave2b_ideation_canvas',
+        '0004_wave2c_kanban',
       ]);
 
       const tableMeta = await executor.query<{
@@ -1065,6 +1153,184 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
       expect(parseJsonObject('{"k":"v"}')).toEqual({ k: 'v' });
       expect(parseJsonObject('[1,2]')).toEqual({});
       expect(parseJsonObject('not-json')).toEqual({});
+    });
+
+    it('covers Wave 2C migration metadata, DATETIME(3) UTC, LIKE escaping, projectGraph, and error branches', async () => {
+      const tableMeta = await executor.query<{
+        TABLE_NAME: string;
+        ENGINE: string;
+        TABLE_COLLATION: string;
+      }>(
+        `SELECT \`TABLE_NAME\`, \`ENGINE\`, \`TABLE_COLLATION\`
+         FROM \`information_schema\`.\`TABLES\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND \`TABLE_NAME\` IN (
+             'KanbanColumn', 'KanbanTicket', 'TicketAssignee', 'TicketAttachment',
+             'TicketComment', 'TicketDocumentLink', 'TicketFokeraLink', 'TicketWatcher'
+           )
+         ORDER BY \`TABLE_NAME\` ASC`,
+      );
+      expect(tableMeta).toEqual([
+        { TABLE_NAME: 'KanbanColumn', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'KanbanTicket', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'TicketAssignee', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'TicketAttachment', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'TicketComment', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'TicketDocumentLink', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'TicketFokeraLink', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'TicketWatcher', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+      ]);
+
+      const colTypes = await executor.query<{
+        TABLE_NAME: string;
+        COLUMN_NAME: string;
+        DATA_TYPE: string;
+        DATETIME_PRECISION: number | null;
+      }>(
+        `SELECT \`TABLE_NAME\`, \`COLUMN_NAME\`, \`DATA_TYPE\`, \`DATETIME_PRECISION\`
+         FROM \`information_schema\`.\`COLUMNS\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND (
+             (\`TABLE_NAME\` = 'KanbanTicket' AND \`COLUMN_NAME\` IN ('description', 'priority', 'dueDate', 'completedAt', 'createdAt', 'updatedAt'))
+             OR (\`TABLE_NAME\` = 'KanbanColumn' AND \`COLUMN_NAME\` IN ('createdAt', 'updatedAt'))
+             OR (\`TABLE_NAME\` = 'TicketComment' AND \`COLUMN_NAME\` IN ('content', 'createdAt', 'updatedAt'))
+           )
+         ORDER BY \`TABLE_NAME\` ASC, \`COLUMN_NAME\` ASC`,
+      );
+      expect(colTypes).toEqual([
+        { TABLE_NAME: 'KanbanColumn', COLUMN_NAME: 'createdAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'KanbanColumn', COLUMN_NAME: 'updatedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'KanbanTicket', COLUMN_NAME: 'completedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'KanbanTicket', COLUMN_NAME: 'createdAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'KanbanTicket', COLUMN_NAME: 'description', DATA_TYPE: 'json', DATETIME_PRECISION: null },
+        { TABLE_NAME: 'KanbanTicket', COLUMN_NAME: 'dueDate', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'KanbanTicket', COLUMN_NAME: 'priority', DATA_TYPE: 'enum', DATETIME_PRECISION: null },
+        { TABLE_NAME: 'KanbanTicket', COLUMN_NAME: 'updatedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'TicketComment', COLUMN_NAME: 'content', DATA_TYPE: 'text', DATETIME_PRECISION: null },
+        { TABLE_NAME: 'TicketComment', COLUMN_NAME: 'createdAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'TicketComment', COLUMN_NAME: 'updatedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+      ]);
+
+      const fixedNow = new Date('2026-09-15T14:22:33.456Z');
+      const persistence = createMysqlPersistence(executor, {
+        clock: { now: () => fixedNow },
+      });
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_w2c_ext',
+        projectId: 'proj_w2c_ext',
+        userId: 'user_w2c_ext',
+      });
+
+      const emptyList = await persistence.repositories.kanbanTickets.listByProject('proj_w2c_ext', {
+        includeAuthor: true,
+        includeAssignees: true,
+        includeCounts: true,
+      });
+      expect(emptyList).toEqual([]);
+
+      const colA = await persistence.repositories.kanbanColumns.create({
+        id: 'col_cmp_proj_w2c_ext',
+        name: 'Completed',
+        projectId: 'proj_w2c_ext',
+        position: 0,
+      });
+      const colTrap = await persistence.repositories.kanbanColumns.create({
+        id: 'colXcmpYtrap',
+        name: 'Wildcard Trap',
+        projectId: 'proj_w2c_ext',
+        position: 1,
+      });
+
+      // Exact millisecond UTC preservation on DATETIME(3)
+      expect(colA.createdAt.toISOString()).toBe('2026-09-15T14:22:33.456Z');
+      expect(colA.updatedAt.toISOString()).toBe('2026-09-15T14:22:33.456Z');
+
+      const doc = await persistence.repositories.documents.create({
+        name: 'Graph Doc',
+        authorId: 'user_w2c_ext',
+        projectId: 'proj_w2c_ext',
+      });
+      const board = await persistence.repositories.thoughtsBoards.create({
+        type: BoardType.TEAM,
+        projectId: 'proj_w2c_ext',
+      });
+      const fokera = await persistence.repositories.fokeras.create({
+        thoughtsBoardId: board.id,
+        name: 'Graph Fokera',
+        positionX: 0,
+        positionY: 0,
+      });
+
+      const tDone = await persistence.repositories.kanbanTickets.create({
+        title: 'Done Ticket',
+        description: 'plain text description',
+        projectId: 'proj_w2c_ext',
+        authorId: 'user_w2c_ext',
+        status: colA.id,
+        position: 0,
+        dueDate: new Date('2026-10-01T23:59:59.789Z'),
+        completedAt: fixedNow,
+      });
+      const tTrap = await persistence.repositories.kanbanTickets.create({
+        title: 'Trap Ticket',
+        description: '{not-json',
+        projectId: 'proj_w2c_ext',
+        authorId: 'user_w2c_ext',
+        status: colTrap.id,
+        position: 0,
+      });
+
+      expect(tDone.description).toBe('plain text description');
+      expect(tDone.dueDate?.toISOString()).toBe('2026-10-01T23:59:59.789Z');
+      expect(tDone.completedAt?.toISOString()).toBe('2026-09-15T14:22:33.456Z');
+      expect(tTrap.description).toBe('{not-json');
+
+      // Underscore in default prefix 'col_cmp_' must NOT match 'colXcmpYtrap'
+      const completed = await persistence.repositories.kanbanTickets.listCompletedCandidates([]);
+      expect(completed.map((t) => t.id)).toEqual([tDone.id]);
+      expect(await persistence.repositories.kanbanTickets.listCompletedCandidates([], '')).toEqual([]);
+
+      // listByProject with includeDescription=true and optional flags omitted
+      const fullList = await persistence.repositories.kanbanTickets.listByProject('proj_w2c_ext');
+      expect(fullList).toHaveLength(2);
+      expect(fullList.find((t) => t.id === tDone.id)?.description).toBe('plain text description');
+      expect(fullList[0]?.author).toBeUndefined();
+      expect(fullList[0]?.assignees).toBeUndefined();
+      expect(fullList[0]?._count).toBeUndefined();
+
+      // projectGraph populates tickets, ticketDocumentLinks, ticketFokeraLinks with workspace scoping
+      await persistence.repositories.ticketLinks.linkDocument(tDone.id, doc.id);
+      await persistence.repositories.ticketLinks.linkFokera(tDone.id, fokera.id);
+      const graph = await persistence.repositories.projectGraph.loadSnapshot(
+        'proj_w2c_ext',
+        'ws_w2c_ext',
+      );
+      expect(graph.tickets.map((t) => t.id).sort()).toEqual([tDone.id, tTrap.id].sort());
+      expect(graph.ticketDocumentLinks).toEqual([{ ticketId: tDone.id, documentId: doc.id }]);
+      expect(graph.ticketFokeraLinks).toEqual([{ ticketId: tDone.id, fokeraId: fokera.id }]);
+
+      const otherWsGraph = await persistence.repositories.projectGraph.loadSnapshot(
+        'proj_w2c_ext',
+        'other_ws',
+      );
+      expect(otherWsGraph.tickets).toEqual([]);
+      expect(otherWsGraph.ticketDocumentLinks).toEqual([]);
+      expect(otherWsGraph.ticketFokeraLinks).toEqual([]);
+
+      // Unique constraint enforcement on link tables
+      await expect(
+        persistence.repositories.ticketLinks.linkDocument(tDone.id, doc.id),
+      ).rejects.toThrow();
+
+      // Same-ms idempotent updates and missing-row errors
+      expect((await persistence.repositories.kanbanColumns.update(colA.id, { name: 'Completed' })).name).toBe('Completed');
+      expect((await persistence.repositories.kanbanTickets.update(tDone.id, { title: 'Done Ticket' })).title).toBe('Done Ticket');
+      await expect(
+        persistence.repositories.kanbanColumns.update('missing_col', { name: 'X' }),
+      ).rejects.toThrow('KanbanColumn missing_col not found');
+      await expect(
+        persistence.repositories.kanbanTickets.update('missing_t', { title: 'X' }),
+      ).rejects.toThrow('KanbanTicket missing_t not found');
     });
   });
 

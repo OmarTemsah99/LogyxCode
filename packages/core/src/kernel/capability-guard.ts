@@ -115,6 +115,22 @@ function createGuardedRepositories(
       assertCapability(pluginId, granted, 'persistence:thought-bubbles');
       return repos.thoughtBubbles;
     },
+    get kanbanColumns() {
+      assertCapability(pluginId, granted, 'persistence:kanban');
+      return repos.kanbanColumns;
+    },
+    get kanbanTickets() {
+      assertCapability(pluginId, granted, 'persistence:kanban');
+      return repos.kanbanTickets;
+    },
+    get ticketCollaboration() {
+      assertCapability(pluginId, granted, 'persistence:kanban');
+      return repos.ticketCollaboration;
+    },
+    get ticketLinks() {
+      assertCapability(pluginId, granted, 'persistence:kanban');
+      return repos.ticketLinks;
+    },
   };
 }
 

@@ -1,9 +1,15 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { BoardType, UploadContext, UploadType } from '@logyx/core/domain';
+import {
+  BoardType,
+  TicketPriority,
+  UploadContext,
+  UploadType,
+} from '@logyx/core/domain';
 import {
   BOOKMARK_DOCUMENT_FIELDS,
   DOCUMENT_METADATA_FIELDS,
   FOKERA_METADATA_FIELDS,
+  TICKET_METADATA_FIELDS,
   createPrismaFolderReadAdapter,
   createPrismaMembershipReadAdapter,
   createPrismaPostgresPersistence,
@@ -19,6 +25,7 @@ import {
   type Prisma8IncludeBuilder,
   type Prisma8OrderBuilder,
   type Prisma8OrderInput,
+  type Prisma8PublicNamespace,
   type Prisma8QueryChain,
   type Prisma8Row,
   type Prisma8WhereBuilder,
@@ -27,10 +34,19 @@ import {
   mapBoardElementEntity,
   mapDocumentEntity,
   mapFokeraEntity,
+  mapKanbanColumnEntity,
+  mapKanbanTicketEntity,
   mapThoughtBubbleEntity,
   mapThoughtsBoardEntity,
+  mapTicketAssigneeEntity,
+  mapTicketAttachmentEntity,
+  mapTicketCommentEntity,
+  mapTicketDocumentLinkEntity,
+  mapTicketFokeraLinkEntity,
+  mapTicketWatcherEntity,
   toCount,
   toDate,
+  toMaxNumber,
   toNullableDate,
   toNumber,
   toSumNumber,
@@ -60,6 +76,7 @@ interface MockDelegateState {
   omitUpdateAll?: boolean;
   omitForUpdate?: boolean;
   omitSum?: boolean;
+  omitMax?: boolean;
   includeNestedSelects: string[][];
 }
 
@@ -72,6 +89,18 @@ function createExprMock(field: string, recorder: RecordedCall[]) {
     in: jest.fn((values: readonly unknown[]) => {
       recorder.push({ method: `expr:${field}.in`, args: [values] });
       return { op: 'in', field, values };
+    }),
+    like: jest.fn((pattern: string) => {
+      recorder.push({ method: `expr:${field}.like`, args: [pattern] });
+      return { op: 'like', field, pattern };
+    }),
+    gt: jest.fn((value: unknown) => {
+      recorder.push({ method: `expr:${field}.gt`, args: [value] });
+      return { op: 'gt', field, value };
+    }),
+    lt: jest.fn((value: unknown) => {
+      recorder.push({ method: `expr:${field}.lt`, args: [value] });
+      return { op: 'lt', field, value };
     }),
     isNull: jest.fn(() => {
       recorder.push({ method: `expr:${field}.isNull`, args: [] });
@@ -108,6 +137,12 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
     organizationId: createExprMock('organizationId', recorder),
     userId: createExprMock('userId', recorder),
     ticketId: createExprMock('ticketId', recorder),
+    uploadId: createExprMock('uploadId', recorder),
+    fokeraId: createExprMock('fokeraId', recorder),
+    status: createExprMock('status', recorder),
+    position: createExprMock('position', recorder),
+    completedAt: createExprMock('completedAt', recorder),
+    dueDate: createExprMock('dueDate', recorder),
     thoughtsBoardId: createExprMock('thoughtsBoardId', recorder),
     elementId: createExprMock('elementId', recorder),
     thoughtBubbleId: createExprMock('thoughtBubbleId', recorder),
@@ -159,13 +194,23 @@ function createOrderBuilder(recorder: RecordedCall[]): Prisma8OrderBuilder {
         return { field: 'deletedAt', dir: 'desc' };
       }),
     },
+    position: {
+      asc: jest.fn(() => {
+        recorder.push({ method: 'order:position.asc', args: [] });
+        return { field: 'position', dir: 'asc' };
+      }),
+      desc: jest.fn(() => {
+        recorder.push({ method: 'order:position.desc', args: [] });
+        return { field: 'position', dir: 'desc' };
+      }),
+    },
   };
 }
 
 function createMockDelegate(
   options?: Pick<
     MockDelegateState,
-    'omitCreateAll' | 'omitUpdateAll' | 'omitForUpdate' | 'omitSum'
+    'omitCreateAll' | 'omitUpdateAll' | 'omitForUpdate' | 'omitSum' | 'omitMax'
   >,
 ): MockDelegateState {
   const calls: RecordedCall[] = [];
@@ -189,6 +234,7 @@ function createMockDelegate(
     omitUpdateAll: options?.omitUpdateAll,
     omitForUpdate: options?.omitForUpdate,
     omitSum: options?.omitSum,
+    omitMax: options?.omitMax,
     delegate: null as unknown as Prisma8QueryChain,
   };
 
@@ -269,23 +315,24 @@ function createMockDelegate(
     async aggregate(
       builder: (agg: Prisma8AggregateBuilder) => Record<string, unknown>,
     ): Promise<unknown> {
-      const agg: Prisma8AggregateBuilder = state.omitSum
-        ? {
-            count: jest.fn(() => {
-              calls.push({ method: 'aggregate:count', args: [] });
-              return 'count';
-            }),
-          }
-        : {
-            sum: jest.fn((field: string) => {
-              calls.push({ method: 'aggregate:sum', args: [field] });
-              return `sum:${field}`;
-            }),
-            count: jest.fn(() => {
-              calls.push({ method: 'aggregate:count', args: [] });
-              return 'count';
-            }),
-          };
+      const agg: Prisma8AggregateBuilder = {
+        count: jest.fn(() => {
+          calls.push({ method: 'aggregate:count', args: [] });
+          return 'count';
+        }),
+      };
+      if (!state.omitSum) {
+        agg.sum = jest.fn((field: string) => {
+          calls.push({ method: 'aggregate:sum', args: [field] });
+          return `sum:${field}`;
+        });
+      }
+      if (!state.omitMax) {
+        agg.max = jest.fn((field: string) => {
+          calls.push({ method: 'aggregate:max', args: [field] });
+          return `max:${field}`;
+        });
+      }
       calls.push({ method: 'aggregate', args: [builder(agg)] });
       return state.aggregateResult;
     },
@@ -334,7 +381,12 @@ interface MockHarness {
     | 'Folder'
     | 'Member'
     | 'User'
+    | 'KanbanColumn'
     | 'KanbanTicket'
+    | 'TicketAssignee'
+    | 'TicketAttachment'
+    | 'TicketComment'
+    | 'TicketWatcher'
     | 'ThoughtsBoard'
     | 'ThoughtBubble'
     | 'Fokera'
@@ -359,7 +411,12 @@ function createHarness(): MockHarness {
     Folder: createMockDelegate(),
     Member: createMockDelegate(),
     User: createMockDelegate(),
+    KanbanColumn: createMockDelegate(),
     KanbanTicket: createMockDelegate(),
+    TicketAssignee: createMockDelegate(),
+    TicketAttachment: createMockDelegate(),
+    TicketComment: createMockDelegate(),
+    TicketWatcher: createMockDelegate(),
     ThoughtsBoard: createMockDelegate(),
     ThoughtBubble: createMockDelegate(),
     Fokera: createMockDelegate(),
@@ -384,10 +441,18 @@ function createHarness(): MockHarness {
         Folder: models.Folder.delegate,
         Member: models.Member.delegate,
         User: models.User.delegate,
+        KanbanColumn: models.KanbanColumn.delegate,
+        KanbanTicket: models.KanbanTicket.delegate,
+        TicketAssignee: models.TicketAssignee.delegate,
+        TicketAttachment: models.TicketAttachment.delegate,
+        TicketComment: models.TicketComment.delegate,
+        TicketWatcher: models.TicketWatcher.delegate,
         ThoughtsBoard: models.ThoughtsBoard.delegate,
         BoardElement: models.BoardElement.delegate,
         ThoughtBubble: models.ThoughtBubble.delegate,
         Fokera: models.Fokera.delegate,
+        TicketDocumentLink: models.TicketDocumentLink.delegate,
+        TicketFokeraLink: models.TicketFokeraLink.delegate,
       },
     },
     async transaction<TResult>(
@@ -417,7 +482,12 @@ function createHarness(): MockHarness {
         Folder: models.Folder.delegate,
         Member: models.Member.delegate,
         User: models.User.delegate,
+        KanbanColumn: models.KanbanColumn.delegate,
         KanbanTicket: models.KanbanTicket.delegate,
+        TicketAssignee: models.TicketAssignee.delegate,
+        TicketAttachment: models.TicketAttachment.delegate,
+        TicketComment: models.TicketComment.delegate,
+        TicketWatcher: models.TicketWatcher.delegate,
         ThoughtsBoard: models.ThoughtsBoard.delegate,
         BoardElement: models.BoardElement.delegate,
         ThoughtBubble: models.ThoughtBubble.delegate,
@@ -774,7 +844,7 @@ describe('Prisma 8 Postgres Adapters', () => {
             Folder: harness.models.Folder.delegate,
             Member: harness.models.Member.delegate,
             User: harness.models.User.delegate,
-          },
+          } as unknown as Prisma8PublicNamespace,
         },
         transaction: harness.transactionSpy,
       };
@@ -1657,10 +1727,261 @@ describe('Prisma 8 Postgres Adapters', () => {
     });
   });
 
+  describe('Wave 2C repositories', () => {
+    it('supports KanbanColumnRepository CRUD, max aggregate, shiftPositions, and delete boolean', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.KanbanColumn.firstResult = {
+        id: 'col_1',
+        name: 'Todo',
+        projectId: 'p_1',
+        position: 0,
+        color: '#fff',
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      harness.models.KanbanColumn.allResult = [
+        { id: 'col_1', name: 'Todo', projectId: 'p_1', position: 0, createdAt: iso, updatedAt: iso },
+        { id: 'col_2', name: 'Doing', projectId: 'p_1', position: 1, createdAt: iso, updatedAt: iso },
+      ];
+      harness.models.KanbanColumn.aggregateResult = { max: 1 };
+
+      expect((await repositories.kanbanColumns.findById('col_1'))?.name).toBe('Todo');
+      expect(await repositories.kanbanColumns.listByProject('p_1')).toHaveLength(2);
+      expect(await repositories.kanbanColumns.listAll()).toHaveLength(2);
+      expect(await repositories.kanbanColumns.getMaxPosition('p_1')).toBe(1);
+      expect(hasCall(harness.models.KanbanColumn, 'aggregate:max')).toBe(true);
+
+      await repositories.kanbanColumns.create({
+        id: 'col_3',
+        name: 'Done',
+        projectId: 'p_1',
+        position: 2,
+      });
+      await repositories.kanbanColumns.update('col_1', {
+        name: 'Backlog',
+        color: null,
+        position: 3,
+      });
+      await repositories.kanbanColumns.shiftPositions('p_1', { gt: 0, lte: 2 }, -1);
+      expect(hasCall(harness.models.KanbanColumn, 'expr:position.gt')).toBe(true);
+      expect(hasCall(harness.models.KanbanColumn, 'expr:position.lte')).toBe(true);
+      expect(hasCall(harness.models.KanbanColumn, 'order:position.asc')).toBe(true);
+
+      await repositories.kanbanColumns.shiftPositions('p_1', { gte: 0, lt: 2 }, 1);
+      expect(hasCall(harness.models.KanbanColumn, 'expr:position.gte')).toBe(true);
+      expect(hasCall(harness.models.KanbanColumn, 'expr:position.lt')).toBe(true);
+      expect(hasCall(harness.models.KanbanColumn, 'order:position.desc')).toBe(true);
+
+      expect(await repositories.kanbanColumns.delete('col_1')).toBe(true);
+      harness.models.KanbanColumn.firstResult = null;
+      expect(await repositories.kanbanColumns.delete('missing')).toBe(false);
+
+      const noMax = createMockDelegate({ omitMax: true });
+      noMax.aggregateResult = { count: 0 };
+      const fallbackClient: Prisma8ClientLike = {
+        ...harness.client,
+        orm: {
+          public: {
+            ...harness.client.orm.public,
+            KanbanColumn: noMax.delegate,
+          },
+        },
+      };
+      expect(
+        await createPrismaPostgresPersistence(fallbackClient).repositories.kanbanColumns.getMaxPosition('p_1'),
+      ).toBeNull();
+    });
+
+    it('supports KanbanTicketRepository listByProject, findByIdHydrated, completed candidates, and deletes', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.KanbanTicket.firstResult = {
+        id: 't_1',
+        title: 'Task',
+        description: { blocks: [] },
+        priority: 'HIGH',
+        position: 0,
+        projectId: 'p_1',
+        authorId: 'u_1',
+        status: 'col_1',
+        dueDate: iso,
+        completedAt: null,
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      harness.models.KanbanTicket.allResult = [harness.models.KanbanTicket.firstResult];
+      harness.models.KanbanTicket.aggregateResult = { max: 0 };
+      harness.models.KanbanTicket.deleteAllResult = { count: 2 };
+      harness.models.User.allResult = [
+        { id: 'u_1', name: 'Alice', email: 'a@test.io', emailVerified: true, createdAt: iso, updatedAt: iso },
+      ];
+      harness.models.TicketAssignee.allResult = [{ id: 'ta_1', ticketId: 't_1', userId: 'u_1' }];
+      harness.models.TicketComment.allResult = [
+        { id: 'tc_1', ticketId: 't_1', authorId: 'u_1', content: 'Hi', createdAt: iso, updatedAt: iso },
+      ];
+      harness.models.TicketAttachment.allResult = [{ id: 'tat_1', ticketId: 't_1', uploadId: 'up_1' }];
+      harness.models.TicketDocumentLink.allResult = [{ id: 'tdl_1', ticketId: 't_1', documentId: 'd_1' }];
+      harness.models.TicketFokeraLink.allResult = [{ id: 'tfl_1', ticketId: 't_1', fokeraId: 'f_1' }];
+      harness.models.TicketWatcher.allResult = [{ id: 'tw_1', ticketId: 't_1', userId: 'u_1' }];
+      harness.models.Upload.allResult = [{ id: 'up_1', _type: 'IMAGE', context: 'TICKET_ATTACHMENT', createdAt: iso }];
+      harness.models.Document.allResult = [{ id: 'd_1', name: 'Spec', createdAt: iso, updatedAt: iso }];
+      harness.models.Fokera.allResult = [{ id: 'f_1', thoughtsBoardId: 'tb_1', createdAt: iso, updatedAt: iso }];
+
+      const listed = await repositories.kanbanTickets.listByProject('p_1', {
+        includeDescription: false,
+        includeAuthor: true,
+        includeAssignees: true,
+        includeCounts: true,
+      });
+      expect(listed[0]?._count).toEqual({ comments: 1, attachments: 1 });
+      expect(
+        harness.models.KanbanTicket.calls.find((c) => c.method === 'select')?.args,
+      ).toEqual([...TICKET_METADATA_FIELDS]);
+
+      const hydrated = await repositories.kanbanTickets.findByIdHydrated('t_1');
+      expect(hydrated?.assignees).toHaveLength(1);
+      expect(hydrated?.comments).toHaveLength(1);
+      expect(hydrated?.attachments).toHaveLength(1);
+      expect(hydrated?.documentLinks).toHaveLength(1);
+      expect(hydrated?.fokeraLinks).toHaveLength(1);
+      expect(hydrated?.watchers).toHaveLength(1);
+      expect(hasCall(harness.models.TicketComment, 'order:createdAt.asc')).toBe(true);
+
+      harness.models.KanbanTicket.allResult = [
+        { id: 't_cmp', status: 'col_cmp_p1', title: 'Done', createdAt: iso, updatedAt: iso },
+      ];
+      const candidates = await repositories.kanbanTickets.listCompletedCandidates(['col_done']);
+      expect(candidates).toHaveLength(1);
+      expect(hasCall(harness.models.KanbanTicket, 'expr:status.in')).toBe(true);
+      expect(hasCall(harness.models.KanbanTicket, 'expr:status.like')).toBe(true);
+
+      expect(await repositories.kanbanTickets.getMaxPosition('p_1', 'col_1')).toBe(0);
+      await repositories.kanbanTickets.create({
+        id: 't_2',
+        title: 'New',
+        position: 1,
+        projectId: 'p_1',
+        authorId: 'u_1',
+        status: 'col_1',
+        dueDate: new Date(iso),
+        completedAt: new Date(iso),
+      });
+      await repositories.kanbanTickets.update('t_2', {
+        title: 'Edited',
+        description: null,
+        priority: TicketPriority.URGENT,
+        position: 2,
+        status: 'col_2',
+        dueDate: null,
+        completedAt: new Date(iso),
+      });
+      const updatePayload = harness.models.KanbanTicket.calls
+        .filter((c) => c.method === 'update')
+        .at(-1)?.args[0] as Record<string, unknown>;
+      expect(updatePayload.dueDate).toBeNull();
+      expect(updatePayload.completedAt).toBe(iso);
+
+      expect(await repositories.kanbanTickets.delete('t_1')).toBe(true);
+      expect(await repositories.kanbanTickets.deleteMany([])).toBe(0);
+      expect(await repositories.kanbanTickets.deleteMany(['t_1'])).toBe(2);
+      expect(await repositories.kanbanTickets.deleteByProjectAndStatuses('p_1', [])).toBe(0);
+      expect(await repositories.kanbanTickets.deleteByProjectAndStatuses('p_1', ['col_1'])).toBe(2);
+
+      harness.models.KanbanTicket.firstResult = null;
+      expect(await repositories.kanbanTickets.findByIdHydrated('missing')).toBeNull();
+      harness.models.KanbanTicket.allResult = [];
+      expect(await repositories.kanbanTickets.listByProject('p_1')).toEqual([]);
+    });
+
+    it('supports TicketCollaborationRepository and TicketLinksRepository edge cases', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-01-10T00:00:00.000Z';
+
+      harness.models.TicketAssignee.createAllResult = [
+        { id: 'ta_1', ticketId: 't_1', userId: 'u_1' },
+      ];
+      harness.models.TicketAssignee.allResult = [
+        { id: 'ta_1', ticketId: 't_1', userId: 'u_1' },
+        { id: 'ta_2', ticketId: 't_1', userId: 'orphan' },
+      ];
+      harness.models.User.allResult = [
+        { id: 'u_1', name: 'Alice', email: 'a@test.io', createdAt: iso, updatedAt: iso },
+      ];
+      expect(await repositories.ticketCollaboration.replaceAssignees('t_1', ['u_1', 'u_1'])).toHaveLength(1);
+      expect(await repositories.ticketCollaboration.replaceAssignees('t_1', [])).toEqual([]);
+      expect(await repositories.ticketCollaboration.findAssigneesByTicketIds([])).toEqual([]);
+      expect(await repositories.ticketCollaboration.findAssigneesByTicketIds(['t_1'])).toHaveLength(1);
+
+      harness.models.TicketWatcher.firstResult = null;
+      expect(await repositories.ticketCollaboration.toggleWatcher('t_1', 'u_1')).toEqual({ added: true });
+      harness.models.TicketWatcher.firstResult = { id: 'tw_1', ticketId: 't_1', userId: 'u_1' };
+      expect(await repositories.ticketCollaboration.toggleWatcher('t_1', 'u_1')).toEqual({ added: false });
+      harness.models.TicketWatcher.allResult = [{ id: 'tw_1', ticketId: 't_1', userId: 'u_1' }];
+      expect(await repositories.ticketCollaboration.findWatcherUserIds('t_1')).toEqual(['u_1']);
+
+      harness.models.User.firstResult = null;
+      await expect(
+        repositories.ticketCollaboration.addComment({
+          id: 'tc_x',
+          ticketId: 't_1',
+          authorId: 'missing',
+          content: 'boom',
+        }),
+      ).rejects.toThrow('User missing not found');
+
+      harness.models.User.firstResult = {
+        id: 'u_1',
+        email: 'a@test.io',
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      harness.models.TicketComment.firstResult = {
+        id: 'tc_1',
+        ticketId: 't_1',
+        authorId: 'u_1',
+        content: 'ok',
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      const comment = await repositories.ticketCollaboration.addComment({
+        id: 'tc_1',
+        ticketId: 't_1',
+        authorId: 'u_1',
+        content: 'ok',
+      });
+      expect(comment.author.id).toBe('u_1');
+      expect((await repositories.ticketCollaboration.findCommentById('tc_1'))?.id).toBe('tc_1');
+      expect(await repositories.ticketCollaboration.deleteComment('tc_1')).toBe(true);
+
+      harness.models.TicketAttachment.firstResult = { id: 'a_1', ticketId: 't_1', uploadId: 'up_1' };
+      harness.models.TicketDocumentLink.firstResult = { id: 'dl_1', ticketId: 't_1', documentId: 'd_1' };
+      harness.models.TicketFokeraLink.firstResult = { id: 'fl_1', ticketId: 't_1', fokeraId: 'f_1' };
+
+      expect((await repositories.ticketLinks.addAttachment('t_1', 'up_1')).uploadId).toBe('up_1');
+      expect(await repositories.ticketLinks.removeAttachment('t_1', 'up_1')).toBe(true);
+      expect((await repositories.ticketLinks.linkDocument('t_1', 'd_1')).documentId).toBe('d_1');
+      expect(await repositories.ticketLinks.unlinkDocument('t_1', 'd_1')).toBe(true);
+      expect((await repositories.ticketLinks.linkFokera('t_1', 'f_1')).fokeraId).toBe('f_1');
+      expect(await repositories.ticketLinks.unlinkFokera('t_1', 'f_1')).toBe(true);
+    });
+  });
+
   describe('mappers edge cases', () => {
     it('coerces invalid dates, numbers, counts, sums, and projects cleanly', () => {
       const fallback = new Date('2026-01-01T00:00:00.000Z');
       expect(toDate('not-a-date', fallback)).toBe(fallback);
+      expect(toDate('2026-06-15 00:00:00.000').toISOString()).toBe(
+        '2026-06-15T00:00:00.000Z',
+      );
+      expect(toNullableDate('2026-06-15T00:00:00.000')?.toISOString()).toBe(
+        '2026-06-15T00:00:00.000Z',
+      );
       expect(toNullableDate('not-a-date')).toBeNull();
       expect(toNumber('bad', 9)).toBe(9);
       expect(toCount({ count: 5 })).toBe(5);
@@ -1687,6 +2008,20 @@ describe('Prisma 8 Postgres Adapters', () => {
         a: 1,
       });
       expect(mapFokeraEntity({ id: 'f_2' }).content).toBeUndefined();
+      expect(toMaxNumber({ max: null })).toBeNull();
+      expect(toMaxNumber({ max: 0 })).toBe(0);
+      expect(toMaxNumber({ _max: { position: 4 } })).toBe(4);
+      expect(toMaxNumber(null)).toBeNull();
+      expect(mapKanbanColumnEntity({ id: 'c_1' }).position).toBe(0);
+      expect(mapKanbanTicketEntity({ id: 't_1', priority: 'INVALID' }).priority).toBe(
+        TicketPriority.MEDIUM,
+      );
+      expect(mapTicketAssigneeEntity({ id: 'a_1', ticketId: 't_1', userId: 'u_1' }).userId).toBe('u_1');
+      expect(mapTicketAttachmentEntity({ id: 'at_1', ticketId: 't_1', uploadId: 'up_1' }).uploadId).toBe('up_1');
+      expect(mapTicketCommentEntity({ id: 'cm_1', content: 'hi', ticketId: 't_1', authorId: 'u_1' }).content).toBe('hi');
+      expect(mapTicketDocumentLinkEntity({ id: 'dl_1', ticketId: 't_1', documentId: 'd_1' }).documentId).toBe('d_1');
+      expect(mapTicketFokeraLinkEntity({ id: 'fl_1', ticketId: 't_1', fokeraId: 'f_1' }).fokeraId).toBe('f_1');
+      expect(mapTicketWatcherEntity({ id: 'w_1', ticketId: 't_1', userId: 'u_1' }).userId).toBe('u_1');
     });
 
     it('throws when updateMany is called on a chain without updateAll', async () => {

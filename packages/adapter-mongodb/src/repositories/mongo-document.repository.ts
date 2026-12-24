@@ -27,7 +27,10 @@ import {
   type DocumentDoc,
   type DocumentLinkDoc,
   type DocumentOperationDoc,
+  type KanbanTicketDoc,
   type ProjectDoc,
+  type TicketDocumentLinkDoc,
+  type TicketFokeraLinkDoc,
   type UploadDoc,
 } from './types.js';
 
@@ -451,15 +454,46 @@ export function createMongoProjectGraphReadPort(
         .collection<DocumentLinkDoc>(MONGO_COLLECTIONS.documentLinks)
         .find({ projectId }, { projection: { sourceId: 1, targetId: 1 }, ...opts })
         .toArray();
+      const ticketDocs = await db
+        .collection<KanbanTicketDoc>(MONGO_COLLECTIONS.kanbanTickets)
+        .find({ projectId }, { projection: { _id: 1, title: 1 }, ...opts })
+        .toArray();
+      const ticketIds = ticketDocs.map((ticket) => ticket._id);
+      const ticketDocumentLinkDocs =
+        ticketIds.length > 0
+          ? await db
+              .collection<TicketDocumentLinkDoc>(MONGO_COLLECTIONS.ticketDocumentLinks)
+              .find(
+                { ticketId: { $in: ticketIds } },
+                { projection: { ticketId: 1, documentId: 1 }, ...opts },
+              )
+              .toArray()
+          : [];
+      const ticketFokeraLinkDocs =
+        ticketIds.length > 0
+          ? await db
+              .collection<TicketFokeraLinkDoc>(MONGO_COLLECTIONS.ticketFokeraLinks)
+              .find(
+                { ticketId: { $in: ticketIds } },
+                { projection: { ticketId: 1, fokeraId: 1 }, ...opts },
+              )
+              .toArray()
+          : [];
       return {
         documents: docs.map((doc) => ({ id: doc._id, name: doc.name })),
         documentLinks: linkDocs.map((link) => ({
           sourceId: link.sourceId,
           targetId: link.targetId,
         })),
-        tickets: [],
-        ticketDocumentLinks: [],
-        ticketFokeraLinks: [],
+        tickets: ticketDocs.map((ticket) => ({ id: ticket._id, title: ticket.title })),
+        ticketDocumentLinks: ticketDocumentLinkDocs.map((link) => ({
+          ticketId: link.ticketId,
+          documentId: link.documentId,
+        })),
+        ticketFokeraLinks: ticketFokeraLinkDocs.map((link) => ({
+          ticketId: link.ticketId,
+          fokeraId: link.fokeraId,
+        })),
         fokeras: [],
         boardElements: [],
       };

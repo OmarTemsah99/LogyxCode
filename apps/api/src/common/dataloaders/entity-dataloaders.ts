@@ -3,6 +3,7 @@ import type {
   CoreRepositories,
   ThoughtBubbleEntity,
   ThoughtsBoardEntity,
+  TicketAssigneeWithUser,
   UserEntity,
 } from '@logyx/core';
 import type { Prisma8Service } from '../../prisma8.service.js';
@@ -14,6 +15,17 @@ export interface EntityDataLoaders {
   boardByIdLoader: DataLoader<string, ThoughtsBoard | null>;
   bubbleByIdLoader: DataLoader<string, ThoughtBubble | null>;
   userByIdLoader: DataLoader<string, User | null>;
+}
+
+export type CoreTicketAssigneeWithUser = Omit<
+  TicketAssigneeWithUser,
+  'user'
+> & {
+  user: User;
+};
+
+export interface CoreEntityDataLoaders extends EntityDataLoaders {
+  assigneesByTicketIdLoader: DataLoader<string, CoreTicketAssigneeWithUser[]>;
 }
 
 export interface GraphQLRequestContext {
@@ -174,6 +186,17 @@ function mapCoreUserToGql(entity: UserEntity): User {
   };
 }
 
+function mapCoreAssigneeToGql(
+  entity: TicketAssigneeWithUser,
+): CoreTicketAssigneeWithUser {
+  return {
+    id: entity.id,
+    ticketId: entity.ticketId,
+    userId: entity.userId,
+    user: mapCoreUserToGql(entity.user),
+  };
+}
+
 function resolveRequestTarget(
   context?: GraphQLRequestContext | object,
 ): object | undefined {
@@ -196,7 +219,7 @@ function resolveRequestTarget(
  */
 export function createCoreEntityDataLoaders(
   repos: CoreRepositories,
-): EntityDataLoaders {
+): CoreEntityDataLoaders {
   const boardByIdLoader = new DataLoader<string, ThoughtsBoard | null>(
     async (boardIds: readonly string[]) => {
       const uniqueIds = Array.from(new Set(boardIds.filter(Boolean)));
@@ -252,19 +275,45 @@ export function createCoreEntityDataLoaders(
     },
   );
 
+  const assigneesByTicketIdLoader = new DataLoader<
+    string,
+    CoreTicketAssigneeWithUser[]
+  >(async (ticketIds: readonly string[]) => {
+    const uniqueIds = Array.from(new Set(ticketIds.filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return ticketIds.map(() => []);
+    }
+
+    const rows =
+      await repos.ticketCollaboration.findAssigneesByTicketIds(uniqueIds);
+    const map = new Map<string, CoreTicketAssigneeWithUser[]>();
+    for (const row of rows) {
+      const mapped = mapCoreAssigneeToGql(row);
+      const bucket = map.get(row.ticketId);
+      if (bucket) {
+        bucket.push(mapped);
+      } else {
+        map.set(row.ticketId, [mapped]);
+      }
+    }
+
+    return ticketIds.map((id) => map.get(id) ?? []);
+  });
+
   return {
     boardByIdLoader,
     bubbleByIdLoader,
     userByIdLoader,
+    assigneesByTicketIdLoader,
   };
 }
 
 const contextLoadersWeakMap = new WeakMap<object, EntityDataLoaders>();
 const fallbackLoaderMap = new WeakMap<Prisma8Service, EntityDataLoaders>();
-const coreContextLoadersWeakMap = new WeakMap<object, EntityDataLoaders>();
+const coreContextLoadersWeakMap = new WeakMap<object, CoreEntityDataLoaders>();
 const coreFallbackLoaderMap = new WeakMap<
   CoreRepositories,
-  EntityDataLoaders
+  CoreEntityDataLoaders
 >();
 
 /**
@@ -274,7 +323,7 @@ const coreFallbackLoaderMap = new WeakMap<
 export function getCoreEntityDataLoaders(
   repos: CoreRepositories,
   context?: GraphQLRequestContext | object,
-): EntityDataLoaders {
+): CoreEntityDataLoaders {
   const target = resolveRequestTarget(context);
   if (target) {
     let existing = coreContextLoadersWeakMap.get(target);

@@ -19,6 +19,8 @@ import {
 import { createMongoApiKeyRepository } from './mongo-api-key.repository.js';
 import { createMongoFokeraRepository } from './mongo-fokera.repository.js';
 import { createMongoFolderRepository } from './mongo-folder.repository.js';
+import { createMongoKanbanColumnRepository } from './mongo-kanban-column.repository.js';
+import { createMongoKanbanTicketRepository } from './mongo-kanban-ticket.repository.js';
 import {
   createMongoMembershipRepository,
   createMongoOrganizationRepository,
@@ -28,6 +30,8 @@ import { MongoPluginStorageAdapter } from './mongo-plugin-storage.adapter.js';
 import { createMongoProjectRepository } from './mongo-project.repository.js';
 import { createMongoThoughtBubbleRepository } from './mongo-thought-bubble.repository.js';
 import { createMongoThoughtsBoardRepository } from './mongo-thoughts-board.repository.js';
+import { createMongoTicketCollaborationRepository } from './mongo-ticket-collaboration.repository.js';
+import { createMongoTicketLinksRepository } from './mongo-ticket-links.repository.js';
 import { createMongoUploadRepository } from './mongo-upload.repository.js';
 import { createMongoUserRepository } from './mongo-user.repository.js';
 import {
@@ -94,6 +98,10 @@ function buildCoreRepositories(
     boardElements: createMongoBoardElementRepository(db, clock, ids, session),
     fokeras: createMongoFokeraRepository(db, clock, ids, session),
     thoughtBubbles: createMongoThoughtBubbleRepository(db, clock, ids, session),
+    kanbanColumns: createMongoKanbanColumnRepository(db, clock, ids, session),
+    kanbanTickets: createMongoKanbanTicketRepository(db, clock, ids, session),
+    ticketCollaboration: createMongoTicketCollaborationRepository(db, clock, ids, session),
+    ticketLinks: createMongoTicketLinksRepository(db, ids, session),
   };
 }
 

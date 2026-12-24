@@ -19,6 +19,7 @@ import {
   createDocumentsPlugin,
   createFokeraPlugin,
   createFoldersPlugin,
+  createKanbanPlugin,
   createOrganizationsPlugin,
   createProjectsPlugin,
   createThoughtBubblePlugin,
@@ -42,14 +43,8 @@ import {
   createPrismaPostgresPersistence,
   type Prisma8ClientLike,
 } from '@logyx/adapter-prisma-postgres';
-import {
-  MongoClient,
-  createMongoPersistence,
-} from '@logyx/adapter-mongodb';
-import {
-  Mysql2Executor,
-  createMysqlPersistence,
-} from '@logyx/adapter-mysql';
+import { MongoClient, createMongoPersistence } from '@logyx/adapter-mongodb';
+import { Mysql2Executor, createMysqlPersistence } from '@logyx/adapter-mysql';
 import { createSqlitePersistence } from '@logyx/adapter-sqlite';
 import { NodeSqliteExecutor } from '@logyx/adapter-sqlite/node';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
@@ -448,6 +443,7 @@ function createCryptoAdapter(
         kernel.registerPlugin(createBoardElementsPlugin());
         kernel.registerPlugin(createFokeraPlugin());
         kernel.registerPlugin(createThoughtBubblePlugin());
+        kernel.registerPlugin(createKanbanPlugin());
         return kernel;
       },
     },

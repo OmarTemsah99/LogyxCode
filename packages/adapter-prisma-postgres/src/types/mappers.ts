@@ -1,5 +1,6 @@
 import {
   BoardType,
+  TicketPriority,
   UploadContext,
   UploadType,
   type ApiKeyEntity,
@@ -14,6 +15,8 @@ import {
   type FokeraEntity,
   type FolderEntity,
   type FolderSummary,
+  type KanbanColumnEntity,
+  type KanbanTicketEntity,
   type MemberSummary,
   type MemberWithUser,
   type OperationType,
@@ -22,6 +25,12 @@ import {
   type ProjectSummary,
   type ThoughtBubbleEntity,
   type ThoughtsBoardEntity,
+  type TicketAssigneeEntity,
+  type TicketAttachmentEntity,
+  type TicketCommentEntity,
+  type TicketDocumentLinkEntity,
+  type TicketFokeraLinkEntity,
+  type TicketWatcherEntity,
   type UploadEntity,
   type UploadWithRelations,
   type UserEntity,
@@ -36,12 +45,22 @@ export function asRow(value: unknown): Prisma8Row {
   return {};
 }
 
+const NAIVE_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
+
+function parseTimestamp(value: string | number): Date {
+  if (typeof value === 'string' && NAIVE_TIMESTAMP_RE.test(value)) {
+    return new Date(`${value.replace(' ', 'T')}Z`);
+  }
+  return new Date(value);
+}
+
 export function toDate(value: unknown, fallback?: Date): Date {
   if (value instanceof Date) {
     return value;
   }
   if (typeof value === 'string' || typeof value === 'number') {
-    const parsed = new Date(value);
+    const parsed = parseTimestamp(value);
     if (!Number.isNaN(parsed.getTime())) {
       return parsed;
     }
@@ -57,7 +76,7 @@ export function toNullableDate(value: unknown): Date | null {
     return value;
   }
   if (typeof value === 'string' || typeof value === 'number') {
-    const parsed = new Date(value);
+    const parsed = parseTimestamp(value);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
   return null;
@@ -133,6 +152,23 @@ export function toSumNumber(result: unknown): number {
     return toNumber((nestedSum as Prisma8Row).size, 0);
   }
   return 0;
+}
+
+export function toMaxNumber(result: unknown, field = 'position'): number | null {
+  if (!result || typeof result !== 'object') {
+    return null;
+  }
+  const record = result as Prisma8Row;
+  const direct = record.max;
+  if (direct !== undefined) {
+    return direct === null ? null : toNumber(direct, 0);
+  }
+  const nestedMax = record._max;
+  if (nestedMax && typeof nestedMax === 'object') {
+    const val = (nestedMax as Prisma8Row)[field];
+    return val === undefined || val === null ? null : toNumber(val, 0);
+  }
+  return null;
 }
 
 export function mapAuthorSummary(value: unknown): DocumentAuthorSummary | null {
@@ -530,4 +566,110 @@ export function mapFokeraEntity(value: unknown): FokeraEntity {
     fokera.content = row.content;
   }
   return fokera;
+}
+
+const TICKET_PRIORITIES = new Set<string>(Object.values(TicketPriority));
+
+function resolveTicketPriority(value: unknown): TicketPriority {
+  if (typeof value === 'string' && TICKET_PRIORITIES.has(value)) {
+    return value as TicketPriority;
+  }
+  return TicketPriority.MEDIUM;
+}
+
+export function mapKanbanColumnEntity(value: unknown): KanbanColumnEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  return {
+    id: toString(row.id),
+    name: toString(row.name),
+    projectId: toString(row.projectId),
+    position: toNumber(row.position, 0),
+    color: toNullableString(row.color),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+}
+
+export function mapKanbanTicketEntity(value: unknown): KanbanTicketEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  return {
+    id: toString(row.id),
+    title: toString(row.title),
+    description: row.description === undefined ? null : row.description,
+    priority: resolveTicketPriority(row.priority),
+    position: toNumber(row.position, 0),
+    projectId: toString(row.projectId),
+    authorId: toString(row.authorId),
+    status: toString(row.status),
+    dueDate: toNullableDate(row.dueDate),
+    completedAt: toNullableDate(row.completedAt),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+}
+
+export function mapTicketAssigneeEntity(value: unknown): TicketAssigneeEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    ticketId: toString(row.ticketId),
+    userId: toString(row.userId),
+  };
+}
+
+export function mapTicketAttachmentEntity(
+  value: unknown,
+): TicketAttachmentEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    ticketId: toString(row.ticketId),
+    uploadId: toString(row.uploadId),
+  };
+}
+
+export function mapTicketCommentEntity(value: unknown): TicketCommentEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  return {
+    id: toString(row.id),
+    content: toString(row.content),
+    ticketId: toString(row.ticketId),
+    authorId: toString(row.authorId),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+}
+
+export function mapTicketDocumentLinkEntity(
+  value: unknown,
+): TicketDocumentLinkEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    ticketId: toString(row.ticketId),
+    documentId: toString(row.documentId),
+  };
+}
+
+export function mapTicketFokeraLinkEntity(
+  value: unknown,
+): TicketFokeraLinkEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    ticketId: toString(row.ticketId),
+    fokeraId: toString(row.fokeraId),
+  };
+}
+
+export function mapTicketWatcherEntity(value: unknown): TicketWatcherEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    ticketId: toString(row.ticketId),
+    userId: toString(row.userId),
+  };
 }

@@ -13,6 +13,7 @@ export {
   runMysqlMigrations,
   WAVE2A_WORKSPACE_IDENTITY_STATEMENTS,
   WAVE2B_IDEATION_CANVAS_STATEMENTS,
+  WAVE2C_KANBAN_STATEMENTS,
   type MysqlMigration,
 } from './migrations/runner.js';
 export {
@@ -33,6 +34,10 @@ export { createMysqlThoughtsBoardRepository } from './repositories/mysql-thought
 export { createMysqlBoardElementRepository } from './repositories/mysql-board-element.repository.js';
 export { createMysqlFokeraRepository } from './repositories/mysql-fokera.repository.js';
 export { createMysqlThoughtBubbleRepository } from './repositories/mysql-thought-bubble.repository.js';
+export { createMysqlKanbanColumnRepository } from './repositories/mysql-kanban-column.repository.js';
+export { createMysqlKanbanTicketRepository } from './repositories/mysql-kanban-ticket.repository.js';
+export { createMysqlTicketCollaborationRepository } from './repositories/mysql-ticket-collaboration.repository.js';
+export { createMysqlTicketLinksRepository } from './repositories/mysql-ticket-links.repository.js';
 export {
   createMysqlFolderReadPort,
   createMysqlMembershipReadPort,

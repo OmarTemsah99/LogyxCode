@@ -1,26 +1,22 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { KanbanCleanupService } from './kanban-cleanup.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
 import { KanbanService } from './kanban.service.js';
-import { beforeEach, describe, expect, it } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
 
 describe('KanbanCleanupService', () => {
   let service: KanbanCleanupService;
-  let mockPrisma8: any;
-
-  const mockKanbanService = {
-    isCompletedTicketExpired:
-      KanbanService.prototype.isCompletedTicketExpired,
-  };
+  let mockKanbanService: { cleanupExpiredCompleted: jest.Mock };
 
   beforeEach(async () => {
-    mockPrisma8 = createPrisma8Mock();
+    jest.clearAllMocks();
+    mockKanbanService = {
+      cleanupExpiredCompleted: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         KanbanCleanupService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: KanbanService, useValue: mockKanbanService },
       ],
     }).compile();
@@ -33,88 +29,67 @@ describe('KanbanCleanupService', () => {
   });
 
   describe('handleCleanup', () => {
-    it('should delete late tickets immediately and on-time tickets after 3 days', async () => {
-      const now = new Date();
-
-      const lateTicketDate = new Date(now);
-      lateTicketDate.setDate(lateTicketDate.getDate() - 1);
-
-      const onTimeTicketOldDate = new Date(now);
-      onTimeTicketOldDate.setDate(onTimeTicketOldDate.getDate() - 4);
-
-      const onTimeTicketRecentDate = new Date(now);
-      onTimeTicketRecentDate.setDate(onTimeTicketRecentDate.getDate() - 1);
-
-      const tickets = [
-        {
-          id: 'late_ticket',
-          status: 'col_cmp',
-          completedAt: lateTicketDate,
-          dueDate: new Date(lateTicketDate.getTime() - 86400000), // Due 1 day before completion
-          updatedAt: lateTicketDate,
-        },
-        {
-          id: 'ontime_old',
-          status: 'col_cmp',
-          completedAt: onTimeTicketOldDate,
-          dueDate: onTimeTicketOldDate,
-          updatedAt: onTimeTicketOldDate,
-        },
-        {
-          id: 'ontime_recent',
-          status: 'col_cmp',
-          completedAt: onTimeTicketRecentDate,
-          dueDate: onTimeTicketRecentDate,
-          updatedAt: onTimeTicketRecentDate,
-        },
-      ];
-
-      mockPrisma8.orm.public.KanbanColumn.all.mockResolvedValue([
-        { id: 'col_cmp' },
-      ]);
-      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue(tickets);
-      mockPrisma8.orm.public.KanbanTicket.deleteAll.mockResolvedValue({ count: 2 });
-      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue({});
+    it('should log backfilled and deleted counts when both are non-zero', async () => {
+      const logSpy = jest
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      mockKanbanService.cleanupExpiredCompleted.mockResolvedValue({
+        backfilledCount: 2,
+        deletedCount: 3,
+      } as never);
 
       await service.handleCleanup();
 
-      expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith(
-        expect.any(Function),
+      expect(mockKanbanService.cleanupExpiredCompleted).toHaveBeenCalledTimes(
+        1,
       );
-
-      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith(
-        expect.any(Function),
+      expect(logSpy).toHaveBeenCalledWith('Starting Kanban cleanup job...');
+      expect(logSpy).toHaveBeenCalledWith(
+        'Backfilled completedAt for 2 tickets.',
       );
-
-      expect(mockPrisma8.orm.public.KanbanTicket.deleteAll).toHaveBeenCalled();
+      expect(logSpy).toHaveBeenCalledWith(
+        'Kanban cleanup job finished. Deleted 3 tickets.',
+      );
     });
 
-    it('should handle tickets without completedAt gracefully (should not happen due to query, but test branch)', async () => {
-      const updatedAtDate = new Date();
-      const tickets = [
-        {
-          id: 't1',
-          status: 'col_cmp',
-          completedAt: null,
-          dueDate: null,
-          updatedAt: updatedAtDate,
-        },
-      ];
-      mockPrisma8.orm.public.KanbanColumn.all.mockResolvedValue([
-        { id: 'col_cmp' },
-      ]);
-      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue(tickets);
-      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue({});
+    it('should skip backfill log when backfilledCount is zero', async () => {
+      const logSpy = jest
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      mockKanbanService.cleanupExpiredCompleted.mockResolvedValue({
+        backfilledCount: 0,
+        deletedCount: 1,
+      } as never);
 
       await service.handleCleanup();
 
-      expect(mockPrisma8.orm.public.KanbanTicket.deleteAll).not.toHaveBeenCalled();
-      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith(
-        expect.any(Function),
+      expect(logSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining('Backfilled completedAt'),
       );
-      expect(mockPrisma8.orm.public.KanbanTicket.updateFirst).toHaveBeenCalledWith({
-        completedAt: updatedAtDate.toISOString(),
-      });
+      expect(logSpy).toHaveBeenCalledWith(
+        'Kanban cleanup job finished. Deleted 1 tickets.',
+      );
+    });
+  });
+
+  describe('onModuleInit', () => {
+    it('should catch and log errors from initial cleanup', async () => {
+      const errorSpy = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      const failure = new Error('cleanup boom');
+      mockKanbanService.cleanupExpiredCompleted.mockRejectedValue(
+        failure as never,
+      );
+
+      service.onModuleInit();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        'Initial Kanban cleanup failed:',
+        failure,
+      );
     });
   });
 });

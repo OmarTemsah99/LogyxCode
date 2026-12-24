@@ -16,6 +16,10 @@ import type { ThoughtsBoardRepository } from './thoughts-board.repository.js';
 import type { BoardElementRepository } from './board-element.repository.js';
 import type { FokeraRepository } from './fokera.repository.js';
 import type { ThoughtBubbleRepository } from './thought-bubble.repository.js';
+import type { KanbanColumnRepository } from './kanban-column.repository.js';
+import type { KanbanTicketRepository } from './kanban-ticket.repository.js';
+import type { TicketCollaborationRepository } from './ticket-collaboration.repository.js';
+import type { TicketLinksRepository } from './ticket-links.repository.js';
 
 export interface CoreRepositories {
   readonly uploads: UploadRepository;
@@ -32,6 +36,10 @@ export interface CoreRepositories {
   readonly boardElements: BoardElementRepository;
   readonly fokeras: FokeraRepository;
   readonly thoughtBubbles: ThoughtBubbleRepository;
+  readonly kanbanColumns: KanbanColumnRepository;
+  readonly kanbanTickets: KanbanTicketRepository;
+  readonly ticketCollaboration: TicketCollaborationRepository;
+  readonly ticketLinks: TicketLinksRepository;
 }
 
 export interface UnitOfWork {

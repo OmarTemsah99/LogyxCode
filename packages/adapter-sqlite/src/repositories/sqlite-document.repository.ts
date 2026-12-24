@@ -447,12 +447,41 @@ export function createSqliteProjectGraphReadPort(
          WHERE l."projectId" = ? AND p."organizationId" = ?`,
         [projectId, workspaceId],
       );
+      const tickets = await executor.query<{ id: string; title: string }>(
+        `SELECT t."id", t."title"
+         FROM "KanbanTicket" t
+         INNER JOIN "Project" p ON p."id" = t."projectId"
+         WHERE t."projectId" = ? AND p."organizationId" = ?`,
+        [projectId, workspaceId],
+      );
+      const ticketDocumentLinks = await executor.query<{
+        ticketId: string;
+        documentId: string;
+      }>(
+        `SELECT tdl."ticketId", tdl."documentId"
+         FROM "TicketDocumentLink" tdl
+         INNER JOIN "KanbanTicket" t ON t."id" = tdl."ticketId"
+         INNER JOIN "Project" p ON p."id" = t."projectId"
+         WHERE t."projectId" = ? AND p."organizationId" = ?`,
+        [projectId, workspaceId],
+      );
+      const ticketFokeraLinks = await executor.query<{
+        ticketId: string;
+        fokeraId: string;
+      }>(
+        `SELECT tfl."ticketId", tfl."fokeraId"
+         FROM "TicketFokeraLink" tfl
+         INNER JOIN "KanbanTicket" t ON t."id" = tfl."ticketId"
+         INNER JOIN "Project" p ON p."id" = t."projectId"
+         WHERE t."projectId" = ? AND p."organizationId" = ?`,
+        [projectId, workspaceId],
+      );
       return {
         documents,
         documentLinks,
-        tickets: [],
-        ticketDocumentLinks: [],
-        ticketFokeraLinks: [],
+        tickets,
+        ticketDocumentLinks,
+        ticketFokeraLinks,
         fokeras: [],
         boardElements: [],
       };

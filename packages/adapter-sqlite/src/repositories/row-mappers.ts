@@ -2,6 +2,7 @@ import type {
   DocumentAuthorSummary,
   DocumentEntity,
   ProjectSummary,
+  UserEntity,
 } from '@logyx/core/domain';
 import type { SqliteParam } from '../executor/sqlite-executor.js';
 
@@ -63,6 +64,40 @@ export function fromBool(value: boolean): number {
 
 export function buildPlaceholders(count: number): string {
   return Array.from({ length: count }, () => '?').join(', ');
+}
+
+export interface JoinedUserRow {
+  user_id: string | null;
+  user_name: string | null;
+  user_email: string | null;
+  user_emailVerified: number | null;
+  user_image: string | null;
+  user_settings: string | null;
+  user_createdAt: string | null;
+  user_updatedAt: string | null;
+}
+
+export const USER_JOIN_COLUMNS = `
+  u."id" AS "user_id", u."name" AS "user_name", u."email" AS "user_email",
+  u."emailVerified" AS "user_emailVerified", u."image" AS "user_image",
+  u."settings" AS "user_settings", u."createdAt" AS "user_createdAt",
+  u."updatedAt" AS "user_updatedAt"
+`;
+
+export function mapJoinedUserEntity(row: JoinedUserRow): UserEntity | null {
+  if (!row.user_id || !row.user_email || !row.user_createdAt || !row.user_updatedAt) {
+    return null;
+  }
+  return {
+    id: row.user_id,
+    name: row.user_name ?? null,
+    email: row.user_email,
+    emailVerified: toBool(Number(row.user_emailVerified ?? 0)),
+    image: row.user_image ?? null,
+    settings: row.user_settings ?? null,
+    createdAt: parseDate(row.user_createdAt),
+    updatedAt: parseDate(row.user_updatedAt),
+  };
 }
 
 export function mapAuthorSummary(row: {

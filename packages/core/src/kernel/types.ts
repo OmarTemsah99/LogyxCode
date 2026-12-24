@@ -30,6 +30,7 @@ export type PluginCapability =
   | 'persistence:board-elements'
   | 'persistence:fokeras'
   | 'persistence:thought-bubbles'
+  | 'persistence:kanban'
   | 'persistence:workspace'
   | 'persistence:uow'
   | 'blobs'

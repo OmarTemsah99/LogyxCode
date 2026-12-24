@@ -1,21 +1,33 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
-import { Resolver, Subscription, Args, ID } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
+import { Inject, UseGuards } from '@nestjs/common';
+import { Args, Context, ID, Resolver, Subscription } from '@nestjs/graphql';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
+import type { LogyxKernel } from '@logyx/core';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 import { pubSub } from '../pubsub.js';
 import { TicketUpdatedEvent } from './entities/ticket-updated.entity.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { GraphQLError } from 'graphql';
+
+interface KanbanEventsGraphQLContext {
+  readonly req?: RequestActorFlags & object;
+}
 
 @Resolver()
 export class KanbanEventsResolver {
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
   @UseGuards(CustomAuthGuard)
   @Subscription(() => TicketUpdatedEvent, {
     name: 'ticketUpdated',
-    filter: (payload, variables) => {
+    filter: (
+      payload: { ticketUpdated: { ticketId: string } },
+      variables: { ticketId: string },
+    ) => {
       // payload corresponds to { ticketUpdated: { ticketId: '...', ... } }
       return payload.ticketUpdated.ticketId === variables.ticketId;
     },
@@ -23,27 +35,16 @@ export class KanbanEventsResolver {
   async ticketUpdated(
     @Args('ticketId', { type: () => ID }) ticketId: string,
     @Session() session: UserSession,
-  ) {
-    const ticket = await (this.prisma8.orm.public.KanbanTicket as any).where({
-      id: ticketId,
-    })
-      .include('project')
-      .first();
-
-    if (!ticket) {
-      throw new GraphQLError('Unauthorized');
-    }
-
-    const orgId = ticket.project?.organizationId;
-    const member = orgId
-      ? await this.prisma8.orm.public.Member.where({
-          organizationId: orgId,
-          userId: session.user.id,
-        }).first()
-      : null;
-
-    if (!member) {
-      throw new GraphQLError('Unauthorized');
+    @Context() context?: KanbanEventsGraphQLContext,
+  ): Promise<AsyncIterableIterator<unknown>> {
+    try {
+      await this.kernel.executeQuery<boolean>(
+        'kanban.assertTicketSubscriptionAccess',
+        { ticketId },
+        toActorContext(session, context?.req),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
 
     return pubSub.asyncIterableIterator('ticketUpdated');

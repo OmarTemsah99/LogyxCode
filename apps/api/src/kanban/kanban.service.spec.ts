@@ -1,451 +1,566 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { KanbanService } from './kanban.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { UploadsService } from '../uploads/uploads.service.js';
-import { NotificationService } from '../notifications/notifications.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { GraphQLError } from 'graphql';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+  type ActorContext,
+  type LogyxKernel,
+} from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { KanbanColumnsService } from './kanban-columns.service.js';
+import { KanbanRelationsService } from './kanban-relations.service.js';
+import { KanbanService } from './kanban.service.js';
 
-jest.mock('./kanban-events.resolver.js', () => ({
-  kanbanPubSub: { publish: jest.fn() },
-}));
+describe('Kanban services', () => {
+  let kanbanService: KanbanService;
+  let columnsService: KanbanColumnsService;
+  let relationsService: KanbanRelationsService;
+  let mockKernel: {
+    executeQuery: jest.Mock;
+    executeCommand: jest.Mock;
+  };
 
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
-
-describe('KanbanService', () => {
-  let service: KanbanService;
-  let mockPrisma8: any;
-
-  const mockUploadsService = { hardDeleteUpload: jest.fn() };
-  const mockNotificationService = {
-    createNotification: jest.fn(),
-    createNotifications: jest.fn(),
+  const actor: ActorContext = {
+    userId: 'u1',
+    name: 'User One',
+    email: 'u1@example.com',
+    emailVerified: true,
+    activeOrganizationId: 'org-1',
+    mode: 'cloud',
+    readOnly: false,
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
+    mockKernel = {
+      executeQuery: jest.fn(),
+      executeCommand: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         KanbanService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
-        { provide: UploadsService, useValue: mockUploadsService },
-        { provide: NotificationService, useValue: mockNotificationService },
+        KanbanColumnsService,
+        KanbanRelationsService,
+        {
+          provide: LOGYX_KERNEL,
+          useValue: mockKernel as unknown as LogyxKernel,
+        },
       ],
     }).compile();
 
-    service = module.get<KanbanService>(KanbanService);
+    kanbanService = module.get<KanbanService>(KanbanService);
+    columnsService = module.get<KanbanColumnsService>(KanbanColumnsService);
+    relationsService = module.get<KanbanRelationsService>(
+      KanbanRelationsService,
+    );
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
-  });
-
-  describe('findTicketsByProject', () => {
-    it('should return tickets', async () => {
-      const tickets = [{ id: 't1' }];
-      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue(tickets);
-
-      const result = await service.findTicketsByProject('p1');
-      expect(result).toEqual(tickets);
+  describe('KanbanService', () => {
+    it('should be defined', () => {
+      expect(kanbanService).toBeDefined();
     });
 
-    it('should purge expired completed tickets older than 3 days on board load', async () => {
-      const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000);
-      const oneDayAgo = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
-      const tickets = [
-        {
-          id: 'expired_done',
-          status: 'col_cmp_p1',
-          completedAt: fourDaysAgo,
-          updatedAt: fourDaysAgo,
-        },
-        {
-          id: 'recent_done',
-          status: 'col_cmp_p1',
-          completedAt: oneDayAgo,
-          updatedAt: oneDayAgo,
-        },
-      ];
-      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue(tickets);
-      mockPrisma8.orm.public.KanbanTicket.deleteAll.mockResolvedValue({
-        count: 1,
+    describe('isCompletedTicketExpired', () => {
+      it('should delegate expiry calculation to @logyx/core', () => {
+        const now = new Date('2026-06-10T12:00:00.000Z');
+        expect(
+          kanbanService.isCompletedTicketExpired(
+            { completedAt: new Date('2026-06-06T11:00:00.000Z') },
+            now,
+          ),
+        ).toBe(true);
+        expect(
+          kanbanService.isCompletedTicketExpired(
+            { completedAt: new Date('2026-06-09T11:00:00.000Z') },
+            now,
+          ),
+        ).toBe(false);
+        expect(kanbanService.isCompletedTicketExpired({}, now)).toBe(false);
+      });
+    });
+
+    describe('findTicketsByProject', () => {
+      it('should default to full list options when options are omitted', async () => {
+        const tickets = [{ id: 't1' }];
+        mockKernel.executeQuery.mockResolvedValue(tickets as never);
+
+        const result = await kanbanService.findTicketsByProject(
+          'p1',
+          undefined,
+          actor,
+        );
+        expect(result).toEqual(tickets);
+        expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+          'kanban.listTickets',
+          {
+            projectId: 'p1',
+            includeDescription: true,
+            includeAuthor: true,
+            includeAssignees: true,
+            includeCounts: false,
+          },
+          actor,
+        );
       });
 
-      const result = await service.findTicketsByProject('p1');
+      it('should forward ListProjectTicketsOptions directly', async () => {
+        mockKernel.executeQuery.mockResolvedValue([] as never);
+
+        await kanbanService.findTicketsByProject(
+          'p1',
+          {
+            includeDescription: false,
+            includeAuthor: true,
+            includeAssignees: false,
+            includeCounts: true,
+          },
+          actor,
+        );
+        expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+          'kanban.listTickets',
+          {
+            projectId: 'p1',
+            includeDescription: false,
+            includeAuthor: true,
+            includeAssignees: false,
+            includeCounts: true,
+          },
+          actor,
+        );
+
+        await kanbanService.findTicketsByProject('p1', {
+          includeDescription: true,
+        });
+        expect(mockKernel.executeQuery).toHaveBeenLastCalledWith(
+          'kanban.listTickets',
+          { projectId: 'p1', includeDescription: true },
+          null,
+        );
+      });
+
+      it('should normalize legacy select-object shapes', async () => {
+        mockKernel.executeQuery.mockResolvedValue([] as never);
+
+        await kanbanService.findTicketsByProject(
+          'p1',
+          { title: true, author: true },
+          actor,
+        );
+        expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+          'kanban.listTickets',
+          {
+            projectId: 'p1',
+            includeDescription: false,
+            includeAuthor: true,
+            includeAssignees: false,
+            includeCounts: true,
+          },
+          actor,
+        );
+
+        await kanbanService.findTicketsByProject(
+          'p1',
+          { description: true, author: false, assignees: true, _count: false },
+          actor,
+        );
+        expect(mockKernel.executeQuery).toHaveBeenLastCalledWith(
+          'kanban.listTickets',
+          {
+            projectId: 'p1',
+            includeDescription: true,
+            includeAuthor: false,
+            includeAssignees: true,
+            includeCounts: false,
+          },
+          actor,
+        );
+      });
+    });
+
+    describe('findTicketById', () => {
+      it('should delegate to kanban.getTicket', async () => {
+        const ticket = { id: 't1', title: 'Test Ticket' };
+        mockKernel.executeQuery.mockResolvedValue(ticket as never);
+
+        const result = await kanbanService.findTicketById('t1', actor);
+        expect(result).toEqual(ticket);
+        expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+          'kanban.getTicket',
+          { id: 't1' },
+          actor,
+        );
+      });
+    });
+
+    describe('ticket mutations', () => {
+      it('should delegate createTicket with optional fields preserved', async () => {
+        const created = { id: 't1', title: 'New Ticket' };
+        const dueDate = new Date('2026-07-01T00:00:00.000Z');
+        mockKernel.executeCommand.mockResolvedValue(created as never);
+
+        const result = await kanbanService.createTicket(
+          {
+            title: 'New Ticket',
+            projectId: 'p1',
+            description: 'Details',
+            priority: 'HIGH',
+            assigneeIds: ['u2'],
+            dueDate,
+            status: 'col_todo_p1',
+          },
+          actor,
+        );
+        expect(result).toEqual(created);
+        expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+          'kanban.createTicket',
+          {
+            title: 'New Ticket',
+            projectId: 'p1',
+            description: 'Details',
+            priority: 'HIGH',
+            assigneeIds: ['u2'],
+            dueDate,
+            status: 'col_todo_p1',
+          },
+          actor,
+        );
+
+        await kanbanService.createTicket({ title: 'Min', projectId: 'p1' });
+        expect(mockKernel.executeCommand).toHaveBeenLastCalledWith(
+          'kanban.createTicket',
+          { title: 'Min', projectId: 'p1' },
+          null,
+        );
+      });
+
+      it('should delegate updateTicket with optional fields preserved', async () => {
+        const updated = { id: 't1', title: 'Updated' };
+        const dueDate = new Date('2026-07-02T00:00:00.000Z');
+        mockKernel.executeCommand.mockResolvedValue(updated as never);
+
+        const result = await kanbanService.updateTicket(
+          't1',
+          {
+            title: 'Updated',
+            description: 'Body',
+            status: 'col_inp_p1',
+            priority: 'URGENT',
+            assigneeIds: ['u2'],
+            dueDate,
+          },
+          actor,
+        );
+        expect(result).toEqual(updated);
+        expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+          'kanban.updateTicket',
+          {
+            id: 't1',
+            title: 'Updated',
+            description: 'Body',
+            status: 'col_inp_p1',
+            priority: 'URGENT',
+            assigneeIds: ['u2'],
+            dueDate,
+          },
+          actor,
+        );
+
+        await kanbanService.updateTicket('t1', { title: 'Only title' });
+        expect(mockKernel.executeCommand).toHaveBeenLastCalledWith(
+          'kanban.updateTicket',
+          { id: 't1', title: 'Only title' },
+          null,
+        );
+      });
+
+      it('should delegate moveTicket, deleteTicket, and clearCompletedTickets', async () => {
+        mockKernel.executeCommand
+          .mockResolvedValueOnce({ id: 't1', position: 2 } as never)
+          .mockResolvedValueOnce(true as never)
+          .mockResolvedValueOnce(true as never);
+
+        expect(
+          await kanbanService.moveTicket('t1', 'col_inp_p1', 2, actor),
+        ).toEqual({ id: 't1', position: 2 });
+        expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+          1,
+          'kanban.moveTicket',
+          { id: 't1', status: 'col_inp_p1', position: 2 },
+          actor,
+        );
+
+        expect(await kanbanService.deleteTicket('t1', actor)).toBe(true);
+        expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+          2,
+          'kanban.deleteTicket',
+          { id: 't1' },
+          actor,
+        );
+
+        expect(await kanbanService.clearCompletedTickets('p1', actor)).toBe(
+          true,
+        );
+        expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+          3,
+          'kanban.clearCompletedTickets',
+          { projectId: 'p1' },
+          actor,
+        );
+      });
+
+      it('should delegate cleanupExpiredCompleted using a system actor', async () => {
+        const cleanupResult = { backfilledCount: 2, deletedCount: 3 };
+        mockKernel.executeCommand.mockResolvedValue(cleanupResult as never);
+
+        const result = await kanbanService.cleanupExpiredCompleted();
+        expect(result).toEqual(cleanupResult);
+        expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+          'kanban.cleanupExpiredCompleted',
+          {},
+          expect.objectContaining({
+            userId: 'system',
+            mode: 'cloud',
+            readOnly: false,
+          }),
+        );
+      });
+    });
+
+    describe('error mapping', () => {
+      it('should map domain errors to Nest and GraphQL exceptions', async () => {
+        mockKernel.executeQuery.mockRejectedValueOnce(
+          new NotFoundError('Ticket not found') as never,
+        );
+        await expect(
+          kanbanService.findTicketById('missing', actor),
+        ).rejects.toThrow(NotFoundException);
+
+        mockKernel.executeCommand.mockRejectedValueOnce(
+          new ForbiddenError('Denied') as never,
+        );
+        await expect(
+          kanbanService.deleteTicket('t1', actor),
+        ).rejects.toThrow(ForbiddenException);
+
+        mockKernel.executeCommand.mockRejectedValueOnce(
+          new ValidationError('Bad input') as never,
+        );
+        await expect(
+          kanbanService.moveTicket('t1', 'col', -1, actor),
+        ).rejects.toThrow(BadRequestException);
+
+        mockKernel.executeCommand.mockRejectedValueOnce(
+          new UnauthorizedError('Unauthorized') as never,
+        );
+        await expect(
+          kanbanService.deleteTicket('t1', actor),
+        ).rejects.toThrow(GraphQLError);
+
+        mockKernel.executeCommand.mockRejectedValueOnce(
+          new ConflictError('Conflict') as never,
+        );
+        await expect(
+          kanbanService.createTicket({ title: 'Dup', projectId: 'p1' }, actor),
+        ).rejects.toThrow(GraphQLError);
+      });
+    });
+  });
+
+  describe('KanbanColumnsService', () => {
+    it('should delegate column queries and commands', async () => {
+      const col = { id: 'col1', name: 'Todo', projectId: 'p1', position: 0 };
+      mockKernel.executeQuery.mockResolvedValue([col] as never);
+      mockKernel.executeCommand
+        .mockResolvedValueOnce(col as never)
+        .mockResolvedValueOnce({ ...col, name: 'Done', color: '#fff' } as never)
+        .mockResolvedValueOnce({ ...col, name: 'OnlyName' } as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce({ ...col, position: 2 } as never);
+
+      expect(await columnsService.findColumnsByProject('p1', actor)).toEqual([
+        col,
+      ]);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'kanban.listColumns',
+        { projectId: 'p1' },
+        actor,
+      );
+
+      expect(await columnsService.createColumn('p1', 'Todo', actor)).toEqual(
+        col,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        1,
+        'kanban.createColumn',
+        { projectId: 'p1', name: 'Todo' },
+        actor,
+      );
+
       expect(
-        mockPrisma8.orm.public.KanbanTicket.deleteAll,
-      ).toHaveBeenCalledTimes(1);
-      expect(result).toHaveLength(1);
-      expect(result[0]?.id).toBe('recent_done');
-    });
-  });
+        await columnsService.updateColumn('col1', 'Done', '#fff', actor),
+      ).toEqual({ ...col, name: 'Done', color: '#fff' });
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        2,
+        'kanban.updateColumn',
+        { id: 'col1', name: 'Done', color: '#fff' },
+        actor,
+      );
 
-  describe('findTicketById', () => {
-    it('should return a ticket by id', async () => {
-      const ticket = { id: 't1', title: 'Test Ticket' };
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(ticket);
-
-      const result = await service.findTicketById('t1');
-      expect(result).toEqual(ticket);
-    });
-  });
-
-  describe('createTicket', () => {
-    it('should calculate position and create a ticket', async () => {
-      mockPrisma8.orm.public.KanbanColumn.all.mockResolvedValue([
-        { id: 'col_todo', name: 'Todo' },
-      ]);
-      mockPrisma8.orm.public.KanbanColumn.first.mockResolvedValue({
-        id: 'col_todo',
-        name: 'Todo',
+      expect(await columnsService.updateColumn('col1', 'OnlyName')).toEqual({
+        ...col,
+        name: 'OnlyName',
       });
-      mockPrisma8.orm.public.KanbanTicket.aggregate.mockResolvedValue({
-        maxPosition: 5,
-        _max: { position: 5 },
-      });
-      const ticket = {
-        id: 't1',
-        title: 'New',
-        projectId: 'p1',
-        authorId: 'u1',
-        assignees: [],
-        watchers: [],
-      };
-      mockPrisma8.orm.public.KanbanTicket.create.mockResolvedValue(ticket);
-      mockPrisma8.orm.public.User.first.mockResolvedValue({ name: 'User' });
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(ticket);
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        3,
+        'kanban.updateColumn',
+        { id: 'col1', name: 'OnlyName' },
+        null,
+      );
 
-      const result = await service.createTicket({
-        title: 'New',
-        projectId: 'p1',
-        authorId: 'u1',
+      expect(await columnsService.deleteColumn('col1', actor)).toBe(true);
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        4,
+        'kanban.deleteColumn',
+        { id: 'col1' },
+        actor,
+      );
+
+      expect(await columnsService.moveColumn('col1', 2, actor)).toEqual({
+        ...col,
+        position: 2,
       });
-      expect(result).toEqual(ticket);
-      expect(mockPrisma8.orm.public.KanbanTicket.aggregate).toHaveBeenCalled();
-      expect(mockPrisma8.orm.public.KanbanTicket.create).toHaveBeenCalledWith(
-        expect.objectContaining({ position: 6, status: 'col_todo' }),
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        5,
+        'kanban.moveColumn',
+        { id: 'col1', position: 2 },
+        actor,
       );
     });
-  });
 
-  describe('updateTicket', () => {
-    it('should update assignees via TicketAssignee if provided, and update ticket', async () => {
-      const ticket = {
-        id: 't1',
-        title: 'Updated',
-        assignees: [],
-        watchers: [],
-      };
-      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue(ticket);
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(ticket);
-      mockPrisma8.orm.public.TicketAssignee.deleteAll.mockResolvedValue({});
-      mockPrisma8.orm.public.TicketAssignee.createAll.mockResolvedValue({});
-
-      const result = await service.updateTicket(
-        't1',
-        { title: 'Updated', assigneeIds: ['u2'] },
-        'u1',
+    it('should map domain errors from column operations', async () => {
+      mockKernel.executeQuery.mockRejectedValueOnce(
+        new NotFoundError('Project not found') as never,
       );
-      expect(result).toEqual(ticket);
-      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({ id: 't1' });
-      expect(mockPrisma8.orm.public.KanbanTicket.updateFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: 'Updated',
-        }),
+      await expect(
+        columnsService.findColumnsByProject('missing', actor),
+      ).rejects.toThrow(NotFoundException);
+
+      mockKernel.executeCommand.mockRejectedValueOnce(
+        new ForbiddenError('Read-only') as never,
       );
-      expect(mockPrisma8.orm.public.TicketAssignee.where).toHaveBeenCalledWith({
-        ticketId: 't1',
-      });
-      expect(mockPrisma8.orm.public.TicketAssignee.deleteAll).toHaveBeenCalled();
-      expect(mockPrisma8.orm.public.TicketAssignee.createAll).toHaveBeenCalledWith([
-        { ticketId: 't1', userId: 'u2' },
-      ]);
+      await expect(
+        columnsService.createColumn('p1', 'Blocked', actor),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
-  describe('moveTicket', () => {
-    it('should update position and status', async () => {
-      const ticket = {
-        id: 't1',
-        status: 'col_inp',
-        assignees: [],
-        watchers: [],
-      };
-      mockPrisma8.orm.public.KanbanColumn.first.mockResolvedValue({
-        id: 'col_inp',
-        name: 'In Progress',
-      });
-      mockPrisma8.orm.public.KanbanTicket.updateFirst.mockResolvedValue(ticket);
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue(ticket);
+  describe('KanbanRelationsService', () => {
+    it('should delegate comments, links, attachments, and watchers', async () => {
+      const comment = { id: 'c1', ticketId: 't1', content: 'Hello' };
+      mockKernel.executeCommand
+        .mockResolvedValueOnce(comment as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce(true as never)
+        .mockResolvedValueOnce(false as never);
 
-      const result = await service.moveTicket('t1', 'col_inp', 2, 'u1');
-      expect(result).toEqual(ticket);
-      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({ id: 't1' });
-      expect(mockPrisma8.orm.public.KanbanTicket.updateFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'col_inp',
-          position: 2,
-          completedAt: null,
-        }),
+      expect(await relationsService.addComment('t1', 'Hello', actor)).toEqual(
+        comment,
+      );
+      expect(await relationsService.deleteComment('c1', actor)).toBe(true);
+      expect(await relationsService.linkDocument('t1', 'd1', actor)).toBe(true);
+      expect(await relationsService.unlinkDocument('t1', 'd1', actor)).toBe(
+        true,
+      );
+      expect(await relationsService.linkFokera('t1', 'f1', actor)).toBe(true);
+      expect(await relationsService.unlinkFokera('t1', 'f1', actor)).toBe(true);
+      expect(await relationsService.addAttachment('t1', 'up1', actor)).toBe(
+        true,
+      );
+      expect(await relationsService.removeAttachment('t1', 'up1', actor)).toBe(
+        true,
+      );
+      expect(await relationsService.toggleWatcher('t1', 'u1', actor)).toBe(
+        false,
+      );
+
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        1,
+        'kanban.addComment',
+        { ticketId: 't1', content: 'Hello' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        2,
+        'kanban.deleteComment',
+        { id: 'c1' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        3,
+        'kanban.linkDocument',
+        { ticketId: 't1', documentId: 'd1' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        4,
+        'kanban.unlinkDocument',
+        { ticketId: 't1', documentId: 'd1' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        5,
+        'kanban.linkFokera',
+        { ticketId: 't1', fokeraId: 'f1' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        6,
+        'kanban.unlinkFokera',
+        { ticketId: 't1', fokeraId: 'f1' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        7,
+        'kanban.addAttachment',
+        { ticketId: 't1', uploadId: 'up1' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        8,
+        'kanban.removeAttachment',
+        { ticketId: 't1', uploadId: 'up1' },
+        actor,
+      );
+      expect(mockKernel.executeCommand).toHaveBeenNthCalledWith(
+        9,
+        'kanban.toggleWatcher',
+        { ticketId: 't1', userId: 'u1' },
+        actor,
       );
     });
-  });
 
-  describe('deleteTicket', () => {
-    it('should delete ticket', async () => {
-      await service.deleteTicket('t1');
-      expect(mockPrisma8.orm.public.KanbanTicket.where).toHaveBeenCalledWith({
-        id: 't1',
-      });
-      expect(mockPrisma8.orm.public.KanbanTicket.deleteFirst).toHaveBeenCalled();
-    });
-  });
-
-  describe('comments', () => {
-    it('should add comment', async () => {
-      const comment = { id: 'c1' };
-      mockPrisma8.orm.public.TicketComment.create.mockResolvedValue(comment);
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        assignees: [],
-        watchers: [],
-      });
-
-      const result = await service.addComment('t1', 'u1', 'Hello');
-      expect(result).toEqual(comment);
-      expect(mockPrisma8.orm.public.TicketComment.create).toHaveBeenCalledWith({
-        ticketId: 't1',
-        authorId: 'u1',
-        content: 'Hello',
-      });
-    });
-
-    it('should delete comment', async () => {
-      await service.deleteComment('c1');
-      expect(mockPrisma8.orm.public.TicketComment.where).toHaveBeenCalledWith({
-        id: 'c1',
-      });
-      expect(mockPrisma8.orm.public.TicketComment.deleteFirst).toHaveBeenCalled();
-    });
-  });
-
-  describe('links and attachments', () => {
-    it('should add and remove attachment', async () => {
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        assignees: [],
-        watchers: [],
-      });
-      await service.addAttachment('t1', 'u1', 'u1');
-      expect(mockPrisma8.orm.public.TicketAttachment.create).toHaveBeenCalledWith({
-        ticketId: 't1',
-        uploadId: 'u1',
-      });
-
-      await service.removeAttachment('t1', 'u1', 'u1');
-      expect(mockPrisma8.orm.public.TicketAttachment.where).toHaveBeenCalledWith({
-        ticketId: 't1',
-        uploadId: 'u1',
-      });
-      expect(mockPrisma8.orm.public.TicketAttachment.deleteFirst).toHaveBeenCalled();
-      expect(mockUploadsService.hardDeleteUpload).toHaveBeenCalled();
-    });
-  });
-
-  describe('linkDocument', () => {
-    it('should link a document', async () => {
-      mockPrisma8.orm.public.TicketDocumentLink.create.mockResolvedValue({
-        ticketId: 't1',
-        documentId: 'd1',
-      });
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        projectId: 'p1',
-        assignees: [],
-        watchers: [],
-      });
-
-      await service.linkDocument('t1', 'd1', 'u1');
-      expect(mockPrisma8.orm.public.TicketDocumentLink.create).toHaveBeenCalledWith({
-        ticketId: 't1',
-        documentId: 'd1',
-      });
-    });
-  });
-
-  describe('unlinkDocument', () => {
-    it('should unlink a document', async () => {
-      mockPrisma8.orm.public.TicketDocumentLink.deleteFirst.mockResolvedValue({
-        ticketId: 't1',
-        documentId: 'd1',
-      });
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        projectId: 'p1',
-        assignees: [],
-        watchers: [],
-      });
-
-      await service.unlinkDocument('t1', 'd1', 'u1');
-      expect(mockPrisma8.orm.public.TicketDocumentLink.where).toHaveBeenCalledWith({
-        ticketId: 't1',
-        documentId: 'd1',
-      });
-      expect(mockPrisma8.orm.public.TicketDocumentLink.deleteFirst).toHaveBeenCalled();
-    });
-  });
-
-  describe('linkFokera', () => {
-    it('should link a fokera', async () => {
-      mockPrisma8.orm.public.TicketFokeraLink.create.mockResolvedValue({
-        ticketId: 't1',
-        fokeraId: 'f1',
-      });
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        projectId: 'p1',
-        assignees: [],
-        watchers: [],
-      });
-
-      await service.linkFokera('t1', 'f1', 'u1');
-      expect(mockPrisma8.orm.public.TicketFokeraLink.create).toHaveBeenCalledWith({
-        ticketId: 't1',
-        fokeraId: 'f1',
-      });
-    });
-  });
-
-  describe('unlinkFokera', () => {
-    it('should unlink a fokera', async () => {
-      mockPrisma8.orm.public.TicketFokeraLink.deleteFirst.mockResolvedValue({
-        ticketId: 't1',
-        fokeraId: 'f1',
-      });
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        projectId: 'p1',
-        assignees: [],
-        watchers: [],
-      });
-
-      await service.unlinkFokera('t1', 'f1', 'u1');
-      expect(mockPrisma8.orm.public.TicketFokeraLink.where).toHaveBeenCalledWith({
-        ticketId: 't1',
-        fokeraId: 'f1',
-      });
-      expect(mockPrisma8.orm.public.TicketFokeraLink.deleteFirst).toHaveBeenCalled();
-    });
-  });
-
-  describe('toggleWatcher', () => {
-    it('should add watcher if not exists', async () => {
-      mockPrisma8.orm.public.TicketWatcher.first.mockResolvedValue(null);
-      mockPrisma8.orm.public.KanbanTicket.first.mockResolvedValue({
-        id: 't1',
-        assignees: [],
-        watchers: [],
-      });
-      const res = await service.toggleWatcher('t1', 'u1');
-      expect(res).toBe(true);
-      expect(mockPrisma8.orm.public.TicketWatcher.create).toHaveBeenCalledWith({
-        ticketId: 't1',
-        userId: 'u1',
-      });
-    });
-
-    it('should remove watcher if exists', async () => {
-      mockPrisma8.orm.public.TicketWatcher.first.mockResolvedValue({ id: 'w1' });
-      const res = await service.toggleWatcher('t1', 'u1');
-      expect(res).toBe(false);
-      expect(mockPrisma8.orm.public.TicketWatcher.where).toHaveBeenCalledWith({
-        id: 'w1',
-      });
-      expect(mockPrisma8.orm.public.TicketWatcher.deleteFirst).toHaveBeenCalled();
-    });
-  });
-
-  describe('columns CRUD', () => {
-    describe('findColumnsByProject', () => {
-      it('should return existing columns if they exist', async () => {
-        const cols = [{ id: 'col1', name: 'Custom' }];
-        mockPrisma8.orm.public.KanbanColumn.all.mockResolvedValue(cols);
-
-        const res = await service.findColumnsByProject('p1');
-        expect(res).toEqual(cols);
-        expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith({
-          projectId: 'p1',
-        });
-        expect(mockPrisma8.orm.public.KanbanColumn.all).toHaveBeenCalled();
-      });
-
-      it('should initialize 4 default columns if none exist', async () => {
-        mockPrisma8.orm.public.KanbanColumn.all
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([
-            { id: 'col_todo_p1', name: 'Todo', projectId: 'p1', position: 0 },
-            {
-              id: 'col_inp_p1',
-              name: 'In Progress',
-              projectId: 'p1',
-              position: 1,
-            },
-            {
-              id: 'col_rev_p1',
-              name: 'In Review',
-              projectId: 'p1',
-              position: 2,
-            },
-            {
-              id: 'col_cmp_p1',
-              name: 'Completed',
-              projectId: 'p1',
-              position: 3,
-            },
-          ]);
-
-        const res = await service.findColumnsByProject('p1');
-        expect(res.length).toBe(4);
-        expect(res[0].name).toBe('Todo');
-        expect(mockPrisma8.orm.public.KanbanColumn.create).toHaveBeenCalledTimes(4);
-      });
-    });
-
-    describe('deleteColumn', () => {
-      it('should delete columns successfully', async () => {
-        mockPrisma8.orm.public.KanbanColumn.deleteFirst.mockResolvedValue({
-          id: 'col1',
-        });
-
-        const res = await service.deleteColumn('col1');
-        expect(res).toBe(true);
-        expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith({
-          id: 'col1',
-        });
-        expect(mockPrisma8.orm.public.KanbanColumn.deleteFirst).toHaveBeenCalled();
-      });
-    });
-
-    describe('updateColumn', () => {
-      it('should update columns name and color successfully', async () => {
-        mockPrisma8.orm.public.KanbanColumn.updateFirst.mockResolvedValue({
-          id: 'col1',
-          name: 'New Name',
-          color: '#3b82f6',
-        });
-
-        const res = await service.updateColumn('col1', 'New Name', '#3b82f6');
-        expect(res.name).toBe('New Name');
-        expect(res.color).toBe('#3b82f6');
-        expect(mockPrisma8.orm.public.KanbanColumn.where).toHaveBeenCalledWith({
-          id: 'col1',
-        });
-        expect(mockPrisma8.orm.public.KanbanColumn.updateFirst).toHaveBeenCalledWith({
-          name: 'New Name',
-          color: '#3b82f6',
-        });
-      });
+    it('should map domain errors from relation operations', async () => {
+      mockKernel.executeCommand.mockRejectedValueOnce(
+        new UnauthorizedError('Unauthorized') as never,
+      );
+      await expect(
+        relationsService.deleteComment('c1', actor),
+      ).rejects.toThrow(GraphQLError);
     });
   });
 });

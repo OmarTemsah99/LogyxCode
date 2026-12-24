@@ -17,6 +17,14 @@ export const MONGO_COLLECTIONS = {
   boardElements: 'BoardElement',
   thoughtBubbles: 'ThoughtBubble',
   fokeras: 'Fokera',
+  kanbanColumns: 'KanbanColumn',
+  kanbanTickets: 'KanbanTicket',
+  ticketAssignees: 'TicketAssignee',
+  ticketAttachments: 'TicketAttachment',
+  ticketComments: 'TicketComment',
+  ticketDocumentLinks: 'TicketDocumentLink',
+  ticketFokeraLinks: 'TicketFokeraLink',
+  ticketWatchers: 'TicketWatcher',
   pluginRecords: 'plugin_records',
   syncOutbox: 'sync_outbox',
   counters: 'counters',
@@ -152,6 +160,70 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
         sparse: true,
       },
       { key: { thoughtsBoardId: 1 }, name: 'fokera_board_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.kanbanColumns).createIndexes([
+      {
+        key: { projectId: 1, position: 1 },
+        name: 'kanban_column_project_position_idx',
+      },
+    ]),
+    db.collection(MONGO_COLLECTIONS.kanbanTickets).createIndexes([
+      {
+        key: { projectId: 1, position: 1 },
+        name: 'kanban_ticket_project_position_idx',
+      },
+      {
+        key: { projectId: 1, status: 1, position: 1 },
+        name: 'kanban_ticket_project_status_position_idx',
+      },
+      { key: { status: 1 }, name: 'kanban_ticket_status_idx' },
+      { key: { authorId: 1 }, name: 'kanban_ticket_author_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.ticketAssignees).createIndexes([
+      {
+        key: { ticketId: 1, userId: 1 },
+        name: 'ticket_assignee_ticket_user_unique',
+        unique: true,
+      },
+      { key: { userId: 1 }, name: 'ticket_assignee_user_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.ticketAttachments).createIndexes([
+      {
+        key: { ticketId: 1, uploadId: 1 },
+        name: 'ticket_attachment_ticket_upload_unique',
+        unique: true,
+      },
+      { key: { uploadId: 1 }, name: 'ticket_attachment_upload_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.ticketComments).createIndexes([
+      {
+        key: { ticketId: 1, createdAt: 1 },
+        name: 'ticket_comment_ticket_created_idx',
+      },
+      { key: { authorId: 1 }, name: 'ticket_comment_author_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.ticketDocumentLinks).createIndexes([
+      {
+        key: { ticketId: 1, documentId: 1 },
+        name: 'ticket_doc_link_ticket_doc_unique',
+        unique: true,
+      },
+      { key: { documentId: 1 }, name: 'ticket_doc_link_doc_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.ticketFokeraLinks).createIndexes([
+      {
+        key: { ticketId: 1, fokeraId: 1 },
+        name: 'ticket_fokera_link_ticket_fokera_unique',
+        unique: true,
+      },
+      { key: { fokeraId: 1 }, name: 'ticket_fokera_link_fokera_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.ticketWatchers).createIndexes([
+      {
+        key: { ticketId: 1, userId: 1 },
+        name: 'ticket_watcher_ticket_user_idx',
+      },
+      { key: { userId: 1 }, name: 'ticket_watcher_user_idx' },
     ]),
     db.collection(MONGO_COLLECTIONS.pluginRecords).createIndexes([
       {

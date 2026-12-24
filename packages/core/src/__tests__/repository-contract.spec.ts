@@ -3,6 +3,7 @@ import {
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
+  defineWave2cRepositoryContractTests,
 } from '../testing/index.js';
 
 const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
@@ -236,6 +237,90 @@ defineWave2bRepositoryContractTests('InMemory', async () => {
         organizationId: orgBId,
         authorId: otherUserId,
         position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+    },
+    async dispose() {
+      // No external resources to dispose for in-memory fixture.
+    },
+  };
+});
+
+defineWave2cRepositoryContractTests('InMemory', async () => {
+  const { state, adapters, advanceTime } = createInMemoryAdapters(BASE_TIME);
+  return {
+    repos: adapters.repos,
+    unitOfWork: adapters.unitOfWork,
+    advanceTime,
+    async seedKanbanWorkspace({
+      userId,
+      otherUserId,
+      orgAId,
+      projectA1Id,
+      projectA2Id,
+    }) {
+      state.users.set(userId, {
+        id: userId,
+        name: 'Kanban Owner',
+        email: 'kanban@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
+      state.users.set(otherUserId, {
+        id: otherUserId,
+        name: 'Kanban Teammate',
+        email: 'teammate@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
+      state.organizations.set(orgAId, {
+        id: orgAId,
+        name: 'Org A',
+        slug: 'org-a',
+        logo: null,
+        metadata: null,
+        createdAt: BASE_TIME,
+      });
+      state.members.set(`${orgAId}:${userId}`, {
+        id: `m_${orgAId}_${userId}`,
+        organizationId: orgAId,
+        userId,
+        role: 'owner',
+        email: 'kanban@logyx.dev',
+        createdAt: BASE_TIME,
+      });
+      state.members.set(`${orgAId}:${otherUserId}`, {
+        id: `m_${orgAId}_${otherUserId}`,
+        organizationId: orgAId,
+        userId: otherUserId,
+        role: 'member',
+        email: 'teammate@logyx.dev',
+        createdAt: BASE_TIME,
+      });
+      state.projects.set(projectA1Id, {
+        id: projectA1Id,
+        name: 'Kanban Project A1',
+        organizationId: orgAId,
+        authorId: userId,
+        position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+      state.projects.set(projectA2Id, {
+        id: projectA2Id,
+        name: 'Kanban Project A2',
+        organizationId: orgAId,
+        authorId: userId,
+        position: 1,
         createdAt: BASE_TIME,
         updatedAt: BASE_TIME,
         deletedAt: null,

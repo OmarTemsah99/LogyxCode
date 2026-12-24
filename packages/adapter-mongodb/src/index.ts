@@ -39,6 +39,17 @@ export { createMongoFokeraRepository } from './repositories/mongo-fokera.reposit
 
 export { createMongoThoughtBubbleRepository } from './repositories/mongo-thought-bubble.repository.js';
 
+export { createMongoKanbanColumnRepository } from './repositories/mongo-kanban-column.repository.js';
+
+export {
+  cascadeDeleteTicketChildren,
+  createMongoKanbanTicketRepository,
+} from './repositories/mongo-kanban-ticket.repository.js';
+
+export { createMongoTicketCollaborationRepository } from './repositories/mongo-ticket-collaboration.repository.js';
+
+export { createMongoTicketLinksRepository } from './repositories/mongo-ticket-links.repository.js';
+
 export {
   createMongoFolderReadPort,
   createMongoMembershipReadPort,
@@ -69,6 +80,8 @@ export {
   type DocumentOperationDoc,
   type FokeraDoc,
   type FolderDoc,
+  type KanbanColumnDoc,
+  type KanbanTicketDoc,
   type MemberDoc,
   type OrganizationDoc,
   type PluginRecordDoc,
@@ -76,6 +89,12 @@ export {
   type SyncOutboxDoc,
   type ThoughtBubbleDoc,
   type ThoughtsBoardDoc,
+  type TicketAssigneeDoc,
+  type TicketAttachmentDoc,
+  type TicketCommentDoc,
+  type TicketDocumentLinkDoc,
+  type TicketFokeraLinkDoc,
+  type TicketWatcherDoc,
   type UploadDoc,
   type UserDoc,
 } from './repositories/types.js';

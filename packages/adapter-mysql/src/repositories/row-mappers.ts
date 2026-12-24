@@ -1,7 +1,16 @@
 import type {
   DocumentAuthorSummary,
   DocumentEntity,
+  FokeraEntity,
+  KanbanColumnEntity,
+  KanbanTicketEntity,
   ProjectSummary,
+  TicketCommentEntity,
+  TicketPriority,
+  UploadContext,
+  UploadEntity,
+  UploadType,
+  UserEntity,
 } from '@logyx/core/domain';
 import type { MysqlParam } from '../executor/mysql-executor.js';
 
@@ -31,6 +40,21 @@ export interface DocumentRow {
 
 export function toIso(date: Date): string {
   return date.toISOString();
+}
+
+export function toMysqlDateTime(date: Date): string {
+  return date.toISOString().slice(0, 23).replace('T', ' ');
+}
+
+export function toNullableMysqlDateTime(date: Date | null | undefined): string | null {
+  if (date === null || date === undefined) {
+    return null;
+  }
+  return toMysqlDateTime(date);
+}
+
+export function mysqlDateTimeSelect(columnExpr: string, alias: string): string {
+  return `DATE_FORMAT(${columnExpr}, '%Y-%m-%dT%H:%i:%s.%fZ') AS \`${alias}\``;
 }
 
 export function parseDate(value: MysqlDateValue): Date {
@@ -212,3 +236,203 @@ export function appendPatchField(
   assignments.push(`\`${column}\` = ?`);
   params.push(value);
 }
+
+export interface KanbanColumnRow {
+  id: string;
+  name: string;
+  projectId: string;
+  position: number | string;
+  color: string | null;
+  createdAt: MysqlDateValue;
+  updatedAt: MysqlDateValue;
+}
+
+export interface KanbanTicketRow {
+  id: string;
+  title: string;
+  description?: unknown;
+  priority: TicketPriority;
+  position: number | string;
+  projectId: string;
+  authorId: string;
+  status: string;
+  dueDate: MysqlDateValue | null;
+  completedAt: MysqlDateValue | null;
+  createdAt: MysqlDateValue;
+  updatedAt: MysqlDateValue;
+}
+
+export interface TicketCommentRow {
+  id: string;
+  content: string;
+  ticketId: string;
+  authorId: string;
+  createdAt: MysqlDateValue;
+  updatedAt: MysqlDateValue;
+}
+
+export interface PrefixedUserRow {
+  u_id: string;
+  u_name: string | null;
+  u_email: string;
+  u_emailVerified: number | boolean;
+  u_image: string | null;
+  u_settings: unknown;
+  u_createdAt: MysqlDateValue;
+  u_updatedAt: MysqlDateValue;
+}
+
+export interface PrefixedUploadRow {
+  up_id: string;
+  up_key: string;
+  up_url: string;
+  up_filename: string;
+  up_mimeType: string;
+  up_size: number | string;
+  up_type: UploadType;
+  up_context: UploadContext;
+  up_uploadedBy: string;
+  up_documentId: string | null;
+  up_projectId: string | null;
+  up_folderId: string | null;
+  up_createdAt: MysqlDateValue;
+  up_updatedAt: MysqlDateValue;
+  up_deletedAt: MysqlDateValue | null;
+}
+
+export interface PrefixedFokeraRow {
+  f_id: string;
+  f_thoughtsBoardId: string;
+  f_elementId: string | null;
+  f_name: string | null;
+  f_content: unknown;
+  f_positionX: number | string;
+  f_positionY: number | string;
+  f_width: number | string;
+  f_height: number | string;
+  f_color: string | null;
+  f_thoughtBubbleId: string | null;
+  f_createdAt: MysqlDateValue;
+  f_updatedAt: MysqlDateValue;
+}
+
+export function mapKanbanColumnRow(row: KanbanColumnRow): KanbanColumnEntity {
+  return {
+    id: row.id,
+    name: row.name,
+    projectId: row.projectId,
+    position: Number(row.position),
+    color: row.color ?? null,
+    createdAt: parseDate(row.createdAt),
+    updatedAt: parseDate(row.updatedAt),
+  };
+}
+
+export function mapKanbanTicketRow(
+  row: KanbanTicketRow,
+  includeDescription = true,
+): KanbanTicketEntity {
+  return {
+    id: row.id,
+    title: row.title,
+    description: includeDescription ? parseJsonSafe(row.description) : null,
+    priority: row.priority,
+    position: Number(row.position),
+    projectId: row.projectId,
+    authorId: row.authorId,
+    status: row.status,
+    dueDate: parseNullableDate(row.dueDate),
+    completedAt: parseNullableDate(row.completedAt),
+    createdAt: parseDate(row.createdAt),
+    updatedAt: parseDate(row.updatedAt),
+  };
+}
+
+export function mapTicketCommentRow(row: TicketCommentRow): TicketCommentEntity {
+  return {
+    id: row.id,
+    content: row.content,
+    ticketId: row.ticketId,
+    authorId: row.authorId,
+    createdAt: parseDate(row.createdAt),
+    updatedAt: parseDate(row.updatedAt),
+  };
+}
+
+export function mapPrefixedUserRow(row: PrefixedUserRow): UserEntity {
+  return {
+    id: row.u_id,
+    name: row.u_name ?? null,
+    email: row.u_email,
+    emailVerified: toBool(row.u_emailVerified),
+    image: row.u_image ?? null,
+    settings: toNullableJsonString(row.u_settings),
+    createdAt: parseDate(row.u_createdAt),
+    updatedAt: parseDate(row.u_updatedAt),
+  };
+}
+
+export function mapPrefixedUploadRow(row: PrefixedUploadRow): UploadEntity {
+  return {
+    id: row.up_id,
+    key: row.up_key,
+    url: row.up_url,
+    filename: row.up_filename,
+    mimeType: row.up_mimeType,
+    size: Number(row.up_size),
+    type: row.up_type,
+    context: row.up_context,
+    uploadedBy: row.up_uploadedBy,
+    documentId: row.up_documentId ?? null,
+    projectId: row.up_projectId ?? null,
+    folderId: row.up_folderId ?? null,
+    createdAt: parseDate(row.up_createdAt),
+    updatedAt: parseDate(row.up_updatedAt),
+    deletedAt: parseNullableDate(row.up_deletedAt),
+  };
+}
+
+export function mapPrefixedFokeraRow(row: PrefixedFokeraRow): FokeraEntity {
+  return {
+    id: row.f_id,
+    thoughtsBoardId: row.f_thoughtsBoardId,
+    elementId: row.f_elementId ?? null,
+    name: row.f_name ?? null,
+    content: parseJsonSafe(row.f_content),
+    positionX: Number(row.f_positionX),
+    positionY: Number(row.f_positionY),
+    width: Number(row.f_width),
+    height: Number(row.f_height),
+    color: row.f_color ?? null,
+    thoughtBubbleId: row.f_thoughtBubbleId ?? null,
+    createdAt: parseDate(row.f_createdAt),
+    updatedAt: parseDate(row.f_updatedAt),
+  };
+}
+
+export const PREFIXED_USER_SELECT = `
+  u.\`id\` AS \`u_id\`, u.\`name\` AS \`u_name\`, u.\`email\` AS \`u_email\`,
+  u.\`emailVerified\` AS \`u_emailVerified\`, u.\`image\` AS \`u_image\`,
+  u.\`settings\` AS \`u_settings\`, u.\`createdAt\` AS \`u_createdAt\`,
+  u.\`updatedAt\` AS \`u_updatedAt\`
+`;
+
+export const PREFIXED_UPLOAD_SELECT = `
+  up.\`id\` AS \`up_id\`, up.\`key\` AS \`up_key\`, up.\`url\` AS \`up_url\`,
+  up.\`filename\` AS \`up_filename\`, up.\`mimeType\` AS \`up_mimeType\`,
+  up.\`size\` AS \`up_size\`, up.\`type\` AS \`up_type\`, up.\`context\` AS \`up_context\`,
+  up.\`uploadedBy\` AS \`up_uploadedBy\`, up.\`documentId\` AS \`up_documentId\`,
+  up.\`projectId\` AS \`up_projectId\`, up.\`folderId\` AS \`up_folderId\`,
+  up.\`createdAt\` AS \`up_createdAt\`, up.\`updatedAt\` AS \`up_updatedAt\`,
+  up.\`deletedAt\` AS \`up_deletedAt\`
+`;
+
+export const PREFIXED_FOKERA_SELECT = `
+  f.\`id\` AS \`f_id\`, f.\`thoughtsBoardId\` AS \`f_thoughtsBoardId\`,
+  f.\`elementId\` AS \`f_elementId\`, f.\`name\` AS \`f_name\`,
+  f.\`content\` AS \`f_content\`, f.\`positionX\` AS \`f_positionX\`,
+  f.\`positionY\` AS \`f_positionY\`, f.\`width\` AS \`f_width\`,
+  f.\`height\` AS \`f_height\`, f.\`color\` AS \`f_color\`,
+  f.\`thoughtBubbleId\` AS \`f_thoughtBubbleId\`,
+  f.\`createdAt\` AS \`f_createdAt\`, f.\`updatedAt\` AS \`f_updatedAt\`
+`;
