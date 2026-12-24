@@ -1,0 +1,157 @@
+import { CapabilityDeniedError } from '../errors/domain-errors.js';
+import type {
+  CoreRepositories,
+  PluginStoragePort,
+  PluginStorageScope,
+} from '../ports/index.js';
+import type {
+  LogyxKernelAdapters,
+  PluginCapability,
+} from './types.js';
+
+function assertCapability(
+  pluginId: string,
+  granted: ReadonlySet<PluginCapability>,
+  required: PluginCapability,
+): void {
+  if (!granted.has(required)) {
+    throw new CapabilityDeniedError(pluginId, required);
+  }
+}
+
+function createScopedStorage(
+  pluginId: string,
+  storage: PluginStoragePort,
+): PluginStoragePort {
+  const enforceScope = (scope: PluginStorageScope): PluginStorageScope => {
+    if (scope.pluginId !== pluginId) {
+      throw new CapabilityDeniedError(
+        pluginId,
+        'storage',
+        `Plugin '${pluginId}' cannot access storage for plugin '${scope.pluginId}'`,
+      );
+    }
+    return scope;
+  };
+
+  return {
+    get: (scope, key) => storage.get(enforceScope(scope), key),
+    set: (scope, key, value) => storage.set(enforceScope(scope), key, value),
+    delete: (scope, key) => storage.delete(enforceScope(scope), key),
+    list: (scope, prefix) => storage.list(enforceScope(scope), prefix),
+  };
+}
+
+function createGuardedRepositories(
+  pluginId: string,
+  granted: ReadonlySet<PluginCapability>,
+  repos: CoreRepositories,
+): CoreRepositories {
+  return {
+    get uploads() {
+      assertCapability(pluginId, granted, 'persistence:uploads');
+      return repos.uploads;
+    },
+    get bookmarks() {
+      assertCapability(pluginId, granted, 'persistence:bookmarks');
+      return repos.bookmarks;
+    },
+    get documents() {
+      assertCapability(pluginId, granted, 'persistence:documents');
+      return repos.documents;
+    },
+    get projects() {
+      assertCapability(pluginId, granted, 'persistence:workspace');
+      return repos.projects;
+    },
+    get folders() {
+      assertCapability(pluginId, granted, 'persistence:workspace');
+      return repos.folders;
+    },
+    get memberships() {
+      assertCapability(pluginId, granted, 'persistence:workspace');
+      return repos.memberships;
+    },
+    get users() {
+      assertCapability(pluginId, granted, 'persistence:workspace');
+      return repos.users;
+    },
+    get projectGraph() {
+      assertCapability(pluginId, granted, 'persistence:documents');
+      return repos.projectGraph;
+    },
+  };
+}
+
+export function createGuardedAdapters(
+  pluginId: string,
+  permissions: readonly PluginCapability[],
+  adapters: LogyxKernelAdapters,
+): LogyxKernelAdapters {
+  const granted = new Set<PluginCapability>(permissions);
+  const guardedRepos = createGuardedRepositories(pluginId, granted, adapters.repos);
+  const scopedStorage = createScopedStorage(pluginId, adapters.storage);
+
+  return {
+    repos: guardedRepos,
+    ids: adapters.ids,
+    clock: adapters.clock,
+    logger: adapters.logger,
+    config: adapters.config,
+    get unitOfWork() {
+      assertCapability(pluginId, granted, 'persistence:uow');
+      return {
+        run: <T>(work: (repos: CoreRepositories) => Promise<T>): Promise<T> =>
+          adapters.unitOfWork.run((txRepos) =>
+            work(createGuardedRepositories(pluginId, granted, txRepos)),
+          ),
+      };
+    },
+    get blobs() {
+      assertCapability(pluginId, granted, 'blobs');
+      return adapters.blobs;
+    },
+    get mail() {
+      assertCapability(pluginId, granted, 'mail');
+      return adapters.mail;
+    },
+    get events() {
+      assertCapability(pluginId, granted, 'events');
+      return adapters.events;
+    },
+    get docFormat() {
+      assertCapability(pluginId, granted, 'docFormat');
+      return adapters.docFormat;
+    },
+    get crypto() {
+      assertCapability(pluginId, granted, 'crypto');
+      return adapters.crypto;
+    },
+    get storage() {
+      assertCapability(pluginId, granted, 'storage');
+      return scopedStorage;
+    },
+    get notifications() {
+      assertCapability(pluginId, granted, 'notifications');
+      return adapters.notifications;
+    },
+    get outbox() {
+      assertCapability(pluginId, granted, 'outbox');
+      return adapters.outbox;
+    },
+    get search() {
+      assertCapability(pluginId, granted, 'search');
+      return adapters.search;
+    },
+  };
+}
+
+export function ensureCapability(
+  pluginId: string,
+  permissions: readonly PluginCapability[],
+  required: PluginCapability,
+): void {
+  if (!permissions.includes(required)) {
+    throw new CapabilityDeniedError(pluginId, required);
+  }
+}

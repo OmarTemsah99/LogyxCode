@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PresenceState, LockState } from './entities/presence.entity.js';
-import { PubSub } from 'graphql-subscriptions';
+import { pubSub } from '../pubsub.js';
 
-export const presencePubSub = new PubSub();
+export const presencePubSub = pubSub;
 
 /**
  * PresenceService manages real-time user activity tracking and document locking.

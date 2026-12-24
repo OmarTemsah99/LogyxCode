@@ -1,0 +1,40 @@
+export type {
+  Prisma8AggregateBuilder,
+  Prisma8ClientLike,
+  Prisma8FilterInput,
+  Prisma8IncludeBuilder,
+  Prisma8NullableExpr,
+  Prisma8OrderBuilder,
+  Prisma8OrderExpr,
+  Prisma8OrderInput,
+  Prisma8PublicNamespace,
+  Prisma8QueryChain,
+  Prisma8RelationExpr,
+  Prisma8Row,
+  Prisma8ScalarExpr,
+} from './types/prisma8-client.js';
+
+export {
+  BOOKMARK_DOCUMENT_FIELDS,
+  createPrismaBookmarkRepository,
+} from './repositories/prisma-bookmark.repository.js';
+export {
+  DOCUMENT_METADATA_FIELDS,
+  createPrismaDocumentRepository,
+  createPrismaProjectGraphReadAdapter,
+  type DecryptBoardElementDataFn,
+} from './repositories/prisma-document.repository.js';
+export {
+  createPrismaPostgresPersistence,
+  createPrismaRepositories,
+  createPrismaUnitOfWork,
+  type PrismaPostgresPersistence,
+  type PrismaPostgresPersistenceOptions,
+} from './repositories/prisma-persistence.factory.js';
+export { createPrismaUploadRepository } from './repositories/prisma-upload.repository.js';
+export {
+  createPrismaFolderReadAdapter,
+  createPrismaMembershipReadAdapter,
+  createPrismaProjectReadAdapter,
+  createPrismaUserProfileAdapter,
+} from './repositories/prisma-workspace-read.adapter.js';

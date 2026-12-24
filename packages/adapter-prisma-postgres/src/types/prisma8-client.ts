@@ -1,0 +1,110 @@
+export type Prisma8Row = Record<string, unknown>;
+
+export interface Prisma8ScalarExpr {
+  eq(value: unknown): unknown;
+  in(values: readonly unknown[]): unknown;
+}
+
+export interface Prisma8NullableExpr extends Prisma8ScalarExpr {
+  isNull(): unknown;
+  isNotNull(): unknown;
+  gte(value: unknown): unknown;
+  lte(value: unknown): unknown;
+}
+
+export interface Prisma8OrderExpr {
+  asc(): unknown;
+  desc(): unknown;
+}
+
+export interface Prisma8RelationExpr {
+  some(predicate: (row: Prisma8WhereBuilder) => unknown): unknown;
+}
+
+export interface Prisma8WhereBuilder {
+  id: Prisma8ScalarExpr;
+  sid: Prisma8ScalarExpr;
+  docId: Prisma8ScalarExpr;
+  sourceId: Prisma8ScalarExpr;
+  targetId: Prisma8ScalarExpr;
+  projectId: Prisma8ScalarExpr;
+  documentId: Prisma8ScalarExpr;
+  folderId: Prisma8ScalarExpr;
+  authorId: Prisma8ScalarExpr;
+  uploadedBy: Prisma8ScalarExpr;
+  organizationId: Prisma8ScalarExpr;
+  userId: Prisma8ScalarExpr;
+  ticketId: Prisma8ScalarExpr;
+  thoughtsBoardId: Prisma8ScalarExpr;
+  context: Prisma8ScalarExpr;
+  deletedAt: Prisma8NullableExpr;
+  createdAt: Prisma8NullableExpr;
+  project: Prisma8RelationExpr;
+}
+
+export interface Prisma8OrderBuilder {
+  createdAt: Prisma8OrderExpr;
+  deletedAt: Prisma8OrderExpr;
+}
+
+export interface Prisma8AggregateBuilder {
+  sum?(field: string): unknown;
+  count(): unknown;
+}
+
+export type Prisma8FilterInput =
+  | Record<string, unknown>
+  | ((row: Prisma8WhereBuilder) => unknown);
+
+export type Prisma8OrderInput = (row: Prisma8OrderBuilder) => unknown;
+
+export type Prisma8IncludeBuilder = (
+  chain: Prisma8QueryChain,
+) => Prisma8QueryChain;
+
+export interface Prisma8QueryChain<TRow = Prisma8Row> {
+  where(filter: Prisma8FilterInput): Prisma8QueryChain<TRow>;
+  select(...columns: string[]): Prisma8QueryChain<TRow>;
+  include(relation: string, nested?: Prisma8IncludeBuilder): Prisma8QueryChain<TRow>;
+  orderBy(order: Prisma8OrderInput): Prisma8QueryChain<TRow>;
+  offset(count: number): Prisma8QueryChain<TRow>;
+  limit(count: number): Prisma8QueryChain<TRow>;
+  forUpdate?(): Prisma8QueryChain<TRow>;
+  first(filter?: Prisma8FilterInput): Promise<TRow | null>;
+  all(): Promise<TRow[] | null | undefined>;
+  create(data: Record<string, unknown>): Promise<TRow>;
+  createAll?(rows: Record<string, unknown>[]): Promise<unknown>;
+  update(data: Record<string, unknown>): Promise<TRow>;
+  delete(): Promise<unknown>;
+  deleteAll(): Promise<unknown>;
+  aggregate(
+    builder: (agg: Prisma8AggregateBuilder) => Record<string, unknown>,
+  ): Promise<unknown>;
+}
+
+export interface Prisma8PublicNamespace {
+  readonly Document: Prisma8QueryChain;
+  readonly DocumentOperation: Prisma8QueryChain;
+  readonly DocumentLink: Prisma8QueryChain;
+  readonly Bookmark: Prisma8QueryChain;
+  readonly Upload: Prisma8QueryChain;
+  readonly Project: Prisma8QueryChain;
+  readonly Folder: Prisma8QueryChain;
+  readonly Member: Prisma8QueryChain;
+  readonly User: Prisma8QueryChain;
+  readonly KanbanTicket?: Prisma8QueryChain;
+  readonly ThoughtsBoard?: Prisma8QueryChain;
+  readonly Fokera?: Prisma8QueryChain;
+  readonly BoardElement?: Prisma8QueryChain;
+  readonly TicketDocumentLink?: Prisma8QueryChain;
+  readonly TicketFokeraLink?: Prisma8QueryChain;
+}
+
+export interface Prisma8ClientLike {
+  readonly orm: {
+    readonly public: Prisma8PublicNamespace;
+  };
+  transaction<TResult>(
+    callback: (tx: Prisma8ClientLike) => Promise<TResult>,
+  ): Promise<TResult>;
+}

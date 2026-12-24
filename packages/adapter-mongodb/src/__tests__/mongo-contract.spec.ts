@@ -1,0 +1,725 @@
+import { access, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from '@jest/globals';
+import {
+  CapabilityDeniedError,
+  createBookmarksPlugin,
+  createDocumentsPlugin,
+  createUploadsPlugin,
+  ForbiddenError,
+  LogyxKernel,
+  UPLOAD_BUCKET_MAP,
+  UploadContext,
+  UploadType,
+  ValidationError,
+  type ActorContext,
+  type DocumentEntity,
+  type LogyxPlugin,
+  type NotificationDispatchPort,
+  type QueryDefinition,
+  type UploadEntity,
+} from '@logyx/core';
+import { defineRepositoryContractTests } from '@logyx/core/testing';
+import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
+import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
+import { PlainMarkdownFormatAdapter } from '@logyx/adapters-infra/doc-format/plain-markdown';
+import { InMemoryEventBusAdapter } from '@logyx/adapters-infra/events/memory';
+import { NoopConsoleMailAdapter } from '@logyx/adapters-infra/mail/noop';
+import { createId } from '@paralleldrive/cuid2';
+import { MongoClient, type Db } from 'mongodb';
+import {
+  createMongoPersistence,
+  ensureMongoIndexes,
+  initReplicaSetIfNeeded,
+  MONGO_COLLECTIONS,
+  MongoOutboxAdapter,
+  MongoPluginStorageAdapter,
+  type MongoPersistence,
+} from '../index.js';
+
+// eslint-disable-next-line turbo/no-undeclared-env-vars
+const MONGODB_TEST_URL = process.env.MONGODB_TEST_URL;
+const describeMongo = MONGODB_TEST_URL ? describe : describe.skip;
+
+const WORDS_PER_MINUTE = 200;
+
+interface ReadingTimeStats {
+  readonly documentId: string;
+  readonly wordCount: number;
+  readonly readingTimeMinutes: number;
+}
+
+function createInputSchema<T>(
+  validate: (input: unknown) => T | null,
+): QueryDefinition<T, unknown>['inputSchema'] {
+  return {
+    safeParse(input: unknown) {
+      const parsed = validate(input);
+      if (parsed === null) {
+        return { success: false, error: { issues: [{ message: 'Invalid input' }] } };
+      }
+      return { success: true, data: parsed };
+    },
+  } as unknown as QueryDefinition<T, unknown>['inputSchema'];
+}
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function extractDocumentText(doc: DocumentEntity): string {
+  if (typeof doc.rawContent === 'string' && doc.rawContent.trim().length > 0) {
+    return doc.rawContent;
+  }
+  return doc.name;
+}
+
+function createReadingTimeStatsPlugin(workspaceId: string): LogyxPlugin {
+  let hookDisposers: Array<() => void> = [];
+  let ctxRef: Parameters<LogyxPlugin['setup']>[0] | null = null;
+
+  const computeAndSave = async (output: unknown): Promise<void> => {
+    if (!ctxRef || !output || typeof output !== 'object') {
+      return;
+    }
+    const doc = output as DocumentEntity;
+    if (!doc.id) {
+      return;
+    }
+    const wordCount = countWords(extractDocumentText(doc));
+    const stats: ReadingTimeStats = {
+      documentId: doc.id,
+      wordCount,
+      readingTimeMinutes: Math.max(1, Math.ceil(wordCount / WORDS_PER_MINUTE)),
+    };
+    await ctxRef.adapters.storage.set(
+      { workspaceId, pluginId: 'reading-time-stats', namespace: 'stats' },
+      doc.id,
+      stats,
+    );
+  };
+
+  const attachHooks = (): void => {
+    if (!ctxRef || hookDisposers.length > 0) {
+      return;
+    }
+    hookDisposers = [
+      ctxRef.registerHook('after:documents.create', (event) => computeAndSave(event.output)),
+      ctxRef.registerHook('after:documents.update', (event) => computeAndSave(event.output)),
+    ];
+  };
+
+  const detachHooks = (): void => {
+    for (const dispose of hookDisposers) {
+      dispose();
+    }
+    hookDisposers = [];
+  };
+
+  return {
+    id: 'reading-time-stats',
+    name: 'Reading Time Stats',
+    version: '1.0.0',
+    permissions: ['storage', 'hooks'],
+    setup(ctx): void {
+      ctxRef = ctx;
+      ctx.registerQuery<{ documentId: string }, ReadingTimeStats | null>({
+        name: 'reading-time-stats.getStats',
+        inputSchema: createInputSchema((raw) => {
+          if (!raw || typeof raw !== 'object') {
+            return null;
+          }
+          const rec = raw as Record<string, unknown>;
+          return typeof rec.documentId === 'string' && rec.documentId.length > 0
+            ? { documentId: rec.documentId }
+            : null;
+        }),
+        handler: async (input) =>
+          ctx.adapters.storage.get<ReadingTimeStats>(
+            { workspaceId, pluginId: 'reading-time-stats', namespace: 'stats' },
+            input.documentId,
+          ),
+      });
+    },
+    onEnable: attachHooks,
+    onDisable: detachHooks,
+    onShutdown: detachHooks,
+  };
+}
+
+function createRoguePlugin(workspaceId: string): LogyxPlugin {
+  return {
+    id: 'rogue-plugin',
+    name: 'Rogue Plugin',
+    version: '1.0.0',
+    permissions: ['storage'],
+    setup(ctx): void {
+      ctx.registerCommand<Record<string, never>, void>({
+        name: 'rogue.tryWriteDocument',
+        inputSchema: createInputSchema(() => ({})),
+        handler: async () => {
+          await ctx.adapters.repos.documents.create({
+            name: 'Unauthorized',
+            authorId: 'user_mongo_e2e',
+            projectId: 'proj_mongo_e2e',
+          });
+        },
+      });
+      ctx.registerQuery<Record<string, never>, unknown>({
+        name: 'rogue.tryReadOtherPluginStorage',
+        inputSchema: createInputSchema(() => ({})),
+        handler: async () =>
+          ctx.adapters.storage.get(
+            { workspaceId, pluginId: 'reading-time-stats', namespace: 'stats' },
+            'any-doc',
+          ),
+      });
+    },
+  };
+}
+
+const VALID_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
+const SPOOFED_PNG_BYTES = new TextEncoder().encode('<script>alert(1)</script>');
+
+async function clearAllCollections(db: Db): Promise<void> {
+  for (const name of Object.values(MONGO_COLLECTIONS)) {
+    await db.collection(name).deleteMany({});
+  }
+}
+
+describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
+  let client: MongoClient;
+  let db: Db;
+  let persistence: MongoPersistence;
+
+  beforeAll(async () => {
+    const mongoUrl = MONGODB_TEST_URL as string;
+    const host = new URL(mongoUrl).host || '127.0.0.1:27018';
+    client = new MongoClient(mongoUrl);
+    await client.connect();
+    await initReplicaSetIfNeeded(client, { setName: 'rs0', host });
+    // Second call verifies replica set initialization is idempotent.
+    await initReplicaSetIfNeeded(client, { setName: 'rs0', host });
+    persistence = createMongoPersistence(client);
+    db = persistence.db;
+    await persistence.ensureIndexes();
+    await ensureMongoIndexes(db);
+  }, 30_000);
+
+  afterAll(async () => {
+    await clearAllCollections(db);
+    await client.close();
+  });
+
+  defineRepositoryContractTests('MongoDB 9.0.9', async () => {
+    await clearAllCollections(db);
+    return {
+      repos: persistence.repositories,
+      unitOfWork: persistence.unitOfWork,
+      seedWorkspace: (seed) => persistence.seedWorkspace(seed),
+      dispose: async () => {
+        await clearAllCollections(db);
+      },
+    };
+  });
+
+  describe('Indexes, Text Search, Transactions & Adapters', () => {
+    const workspaceId = 'ws_mongo_extra';
+    const projectId = 'proj_mongo_extra';
+    const folderId = 'folder_mongo_extra';
+    const userId = 'user_mongo_extra';
+
+    beforeEach(async () => {
+      await clearAllCollections(db);
+      await persistence.seedWorkspace({
+        workspaceId,
+        projectId,
+        folderId,
+        userId,
+        role: 'owner',
+      });
+    });
+
+    it('creates all required idempotent indexes', async () => {
+      const docIndexes = await db.collection(MONGO_COLLECTIONS.documents).indexes();
+      const docIndexNames = docIndexes.map((idx) => idx.name);
+      expect(docIndexNames).toContain('document_sid_unique');
+      expect(docIndexNames).toContain('document_project_deleted_idx');
+      expect(docIndexNames).toContain('document_share_token_unique_sparse');
+      expect(docIndexNames).toContain('document_text_idx');
+
+      const pluginIndexes = await db.collection(MONGO_COLLECTIONS.pluginRecords).indexes();
+      expect(pluginIndexes.map((idx) => idx.name)).toContain('plugin_records_scope_key_unique');
+
+      const outboxIndexes = await db.collection(MONGO_COLLECTIONS.syncOutbox).indexes();
+      expect(outboxIndexes.map((idx) => idx.name)).toContain(
+        'sync_outbox_workspace_synced_created_idx',
+      );
+    });
+
+    it('supports MongoDB text index search on Document name and rawContent', async () => {
+      await persistence.repositories.documents.create({
+        name: 'Hexagonal Architecture Guide',
+        rawContent: 'Ports and adapters decouple MongoDB transactions from plugins.',
+        authorId: userId,
+        projectId,
+      });
+      await persistence.repositories.documents.create({
+        name: 'Grocery Checklist',
+        rawContent: 'Apples oranges bananas and oat milk.',
+        authorId: userId,
+        projectId,
+      });
+
+      const matches = await db
+        .collection<{ name: string }>(MONGO_COLLECTIONS.documents)
+        .find({ $text: { $search: 'decouple MongoDB' }, deletedAt: null })
+        .toArray();
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.name).toBe('Hexagonal Architecture Guide');
+    });
+
+    it('reuses active ClientSession for nested UnitOfWork calls on commit and rollback', async () => {
+      const committed = await persistence.unitOfWork.run(async (outerTx) => {
+        const doc = await outerTx.documents.create({
+          name: 'Nested Commit Doc',
+          authorId: userId,
+          projectId,
+        });
+        await persistence.unitOfWork.run(async (innerTx) => {
+          await innerTx.documents.update(doc.id, { name: 'Nested Updated', version: 2 });
+          await innerTx.bookmarks.create({ userId, documentId: doc.id, projectId });
+        });
+        return doc;
+      });
+
+      const reloaded = await persistence.repositories.documents.findById(committed.id);
+      expect(reloaded?.name).toBe('Nested Updated');
+      expect(reloaded?.version).toBe(2);
+      expect(
+        await persistence.repositories.bookmarks.findByUserAndDocument(userId, committed.id),
+      ).not.toBeNull();
+
+      await expect(
+        persistence.unitOfWork.run(async (outerTx) => {
+          const doc = await outerTx.documents.create({
+            name: 'Nested Rollback Doc',
+            authorId: userId,
+            projectId,
+          });
+          await persistence.unitOfWork.run(async (innerTx) => {
+            await innerTx.bookmarks.create({ userId, documentId: doc.id, projectId });
+            throw new Error('Inner failure');
+          });
+        }),
+      ).rejects.toThrow('Inner failure');
+
+      const docs = await persistence.repositories.documents.list({ workspaceId, projectId });
+      expect(docs).toHaveLength(1);
+
+      const afterRollback = await persistence.repositories.documents.create({
+        name: 'Post Rollback Doc',
+        authorId: userId,
+        projectId,
+      });
+      expect(afterRollback.sid).toBeGreaterThan(0);
+    });
+
+    it('supports MongoPluginStorageAdapter CRUD, isolation, and regex-escaped prefix listing', async () => {
+      const storage = new MongoPluginStorageAdapter(db);
+      const scopeA = { workspaceId, pluginId: 'plugin-a', namespace: 'ns' };
+      const scopeB = { workspaceId, pluginId: 'plugin-b', namespace: 'ns' };
+
+      await storage.set(scopeA, 'a.b[0]', { ok: true });
+      await storage.set(scopeA, 'aXb0', { ok: false });
+      await storage.set(scopeA, 'a.b[0]/child', { nested: 1 });
+      await storage.set(scopeB, 'a.b[0]', { other: true });
+
+      expect(await storage.get(scopeA, 'a.b[0]')).toEqual({ ok: true });
+      expect(await storage.get(scopeA, 'missing')).toBeNull();
+      expect(await storage.list(scopeA, 'a.b[0]')).toEqual(['a.b[0]', 'a.b[0]/child']);
+      expect(await storage.list(scopeA)).toEqual(['a.b[0]', 'a.b[0]/child', 'aXb0']);
+
+      await storage.delete(scopeA, 'a.b[0]');
+      expect(await storage.get(scopeA, 'a.b[0]')).toBeNull();
+      expect(await storage.get(scopeB, 'a.b[0]')).toEqual({ other: true });
+    });
+
+    it('supports MongoOutboxAdapter append, ordered pending queries, and markSynced', async () => {
+      const outbox = new MongoOutboxAdapter(db);
+      const first = await outbox.append({
+        workspaceId,
+        entityType: 'document',
+        entityId: 'd1',
+        operation: 'upsert',
+        payload: { v: 1 },
+      });
+      const second = await outbox.append({
+        workspaceId,
+        entityType: 'document',
+        entityId: 'd2',
+        operation: 'delete',
+        payload: { v: 2 },
+      });
+
+      const limited = await outbox.listPending(workspaceId, 1);
+      expect(limited).toHaveLength(1);
+      expect(limited[0]?.id).toBe(first.id);
+
+      const syncedAt = new Date('2026-06-01T00:00:00.000Z');
+      await outbox.markSynced([first.id], syncedAt);
+      await outbox.markSynced([]);
+
+      const remaining = await outbox.listPending(workspaceId);
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0]?.id).toBe(second.id);
+    });
+
+    it('covers extended document, upload, graph, and workspace read-port methods', async () => {
+      const repos = persistence.repositories;
+      const doc1 = await repos.documents.create({
+        name: 'Doc One',
+        content: [{ type: 'paragraph' }],
+        rawContent: 'Hello world',
+        authorId: userId,
+        projectId,
+        folderId,
+      });
+      const doc2 = await repos.documents.create({
+        name: 'Doc Two',
+        authorId: userId,
+        projectId,
+      });
+
+      expect((await repos.documents.findBySid(doc1.sid))?.id).toBe(doc1.id);
+      await repos.documents.update(doc1.id, {
+        isPublic: true,
+        shareToken: 'tok_mongo_123',
+        folderId: null,
+        updatedBy: userId,
+      });
+      expect((await repos.documents.findByShareToken('tok_mongo_123'))?.id).toBe(doc1.id);
+      await repos.documents.update(doc2.id, { isPublic: true, shareToken: 'tok_mongo_456' });
+      const revoked1 = await repos.documents.update(doc1.id, { isPublic: false, shareToken: null });
+      const revoked2 = await repos.documents.update(doc2.id, { isPublic: false, shareToken: null });
+      expect(revoked1.shareToken).toBeNull();
+      expect(revoked2.shareToken).toBeNull();
+      expect(await repos.documents.findByShareToken('tok_mongo_123')).toBeNull();
+
+      const page = await repos.documents.list({
+        workspaceId,
+        skip: 0,
+        take: 1,
+        includeContent: false,
+      });
+      expect(page).toHaveLength(1);
+      expect(page[0]?.content).toBeUndefined();
+      expect(await repos.documents.list({ workspaceId, take: 0 })).toEqual([]);
+      expect(await repos.documents.list({ workspaceId: 'ws_missing' })).toEqual([]);
+
+      await repos.documents.replaceLinks(doc1.id, projectId, [doc2.id], []);
+      const snapshot = await repos.projectGraph.loadSnapshot(projectId, workspaceId);
+      expect(snapshot.documents).toHaveLength(2);
+      expect(snapshot.documentLinks).toEqual([{ sourceId: doc1.id, targetId: doc2.id }]);
+      expect((await repos.projectGraph.loadSnapshot(projectId, 'ws_other')).documents).toEqual([]);
+
+      const upload = await repos.uploads.create({
+        key: `${userId}/asset.png`,
+        url: 'https://storage.test/asset.png',
+        filename: 'asset.png',
+        mimeType: 'image/png',
+        size: 512,
+        type: UploadType.IMAGE,
+        context: UploadContext.DOCUMENT_ATTACHMENT,
+        uploadedBy: userId,
+        documentId: doc1.id,
+        projectId,
+        folderId,
+      });
+      const withRel = await repos.uploads.findByIdWithRelations(upload.id);
+      expect(withRel?.user?.id).toBe(userId);
+      expect(withRel?.project?.id).toBe(projectId);
+      expect(withRel?.document?.id).toBe(doc1.id);
+      expect(withRel?.folder?.id).toBe(folderId);
+
+      const updatedUpload = await repos.uploads.update(upload.id, {
+        filename: 'renamed.png',
+        folderId: null,
+      });
+      expect(updatedUpload.filename).toBe('renamed.png');
+      expect(updatedUpload.folderId).toBeNull();
+      expect(
+        await repos.uploads.listByUploaderAndContext(userId, UploadContext.DOCUMENT_ATTACHMENT),
+      ).toHaveLength(1);
+
+      const expiredDate = new Date('2025-01-01T00:00:00.000Z');
+      await repos.uploads.softDelete(upload.id, expiredDate);
+      expect(await repos.uploads.listDeletedByUploader(userId)).toHaveLength(1);
+      expect(await repos.uploads.listExpiredDeleted(new Date('2025-06-01T00:00:00.000Z'))).toHaveLength(1);
+      expect(await repos.uploads.hardDeleteManyByIds([upload.id])).toBe(1);
+      expect(await repos.uploads.hardDeleteManyByIds([])).toBe(0);
+
+      await repos.documents.hardDelete(doc1.id);
+      expect(await repos.documents.findById(doc1.id, { includeDeleted: true })).toBeNull();
+
+      await repos.documents.softDelete(doc2.id, expiredDate);
+      expect(await repos.documents.purgeExpired(new Date('2025-06-01T00:00:00.000Z'))).toBe(1);
+
+      const doc3 = await repos.documents.create({ name: 'Author Del', authorId: userId, projectId });
+      await repos.documents.softDelete(doc3.id, new Date());
+      expect(await repos.documents.deleteDeletedByAuthor(userId)).toBe(1);
+
+      expect((await repos.memberships.findMember(workspaceId, userId))?.role).toBe('owner');
+      expect(await repos.memberships.listMembers(workspaceId)).toHaveLength(1);
+      expect((await repos.projects.findById(projectId))?.organizationId).toBe(workspaceId);
+      expect((await repos.folders.findById(folderId))?.project?.id).toBe(projectId);
+      await repos.users.updateImage(userId, 'https://img.test/avatar.png');
+      expect((await repos.users.findById(userId))?.image).toBe('https://img.test/avatar.png');
+      await repos.folders.hardDelete(folderId);
+      expect(await repos.folders.findById(folderId)).toBeNull();
+      await repos.projects.hardDelete(projectId);
+      expect(await repos.projects.findById(projectId)).toBeNull();
+    });
+  });
+
+  describe('Dynamic Plugin & Local-First Runtime E2E (MongoDB 9.0.9 + LocalFsBlob)', () => {
+    const workspaceId = 'ws_mongo_e2e';
+    const projectId = 'proj_mongo_e2e';
+    const userId = 'user_mongo_e2e';
+    const actor: ActorContext = {
+      userId,
+      name: 'Mongo E2E Owner',
+      email: 'mongo-e2e@local.test',
+      activeOrganizationId: workspaceId,
+      mode: 'local',
+    };
+
+    let tempDir = '';
+    let blobAdapter: LocalFsBlobAdapter;
+    let outbox: MongoOutboxAdapter;
+    let pluginStorage: MongoPluginStorageAdapter;
+    let kernel: LogyxKernel;
+
+    beforeAll(async () => {
+      await clearAllCollections(db);
+      tempDir = await mkdtemp(join(tmpdir(), 'logyx-mongo-e2e-blobs-'));
+      await persistence.seedWorkspace({ workspaceId, projectId, userId, role: 'owner' });
+
+      outbox = new MongoOutboxAdapter(db);
+      pluginStorage = new MongoPluginStorageAdapter(db);
+      blobAdapter = new LocalFsBlobAdapter({
+        rootDir: tempDir,
+        baseUrl: 'http://localhost:8000/local-blobs',
+        signingSecret: 'mongo-e2e-secret',
+      });
+
+      const noopNotifications: NotificationDispatchPort = {
+        dispatchToMembers: async () => undefined,
+        hasNotification: async () => false,
+      };
+
+      kernel = new LogyxKernel({
+        repos: persistence.repositories,
+        unitOfWork: persistence.unitOfWork,
+        ids: { cuid: () => createId(), uuid: () => globalThis.crypto.randomUUID() },
+        clock: { now: () => new Date() },
+        logger: {
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: () => undefined,
+        },
+        blobs: blobAdapter,
+        mail: new NoopConsoleMailAdapter(),
+        events: new InMemoryEventBusAdapter(),
+        docFormat: new PlainMarkdownFormatAdapter(),
+        crypto: new NoopCryptoAdapter(),
+        storage: pluginStorage,
+        notifications: noopNotifications,
+        outbox,
+      });
+
+      kernel
+        .registerPlugin(createDocumentsPlugin())
+        .registerPlugin(createBookmarksPlugin())
+        .registerPlugin(createUploadsPlugin())
+        .registerPlugin(createReadingTimeStatsPlugin(workspaceId))
+        .registerPlugin(createRoguePlugin(workspaceId));
+
+      await kernel.boot();
+    });
+
+    afterAll(async () => {
+      await kernel.shutdown();
+      await rm(tempDir, { recursive: true, force: true });
+    });
+
+    it('computes reading-time stats via hooks, isolates capabilities, supports hot toggle, and persists outbox entries', async () => {
+      const created = await kernel.executeCommand<DocumentEntity>(
+        'documents.create',
+        {
+          name: 'Mongo Local Note',
+          rawContent: 'one two three four five',
+          projectId,
+        },
+        actor,
+      );
+
+      expect(
+        await kernel.executeQuery<ReadingTimeStats | null>(
+          'reading-time-stats.getStats',
+          { documentId: created.id },
+          actor,
+        ),
+      ).toEqual({
+        documentId: created.id,
+        wordCount: 5,
+        readingTimeMinutes: 1,
+      });
+
+      const rawRecords = await db
+        .collection<{ pluginId: string; key: string }>(MONGO_COLLECTIONS.pluginRecords)
+        .find({ workspaceId, key: created.id }, { projection: { pluginId: 1, key: 1, _id: 0 } })
+        .toArray();
+      expect(rawRecords).toEqual([{ pluginId: 'reading-time-stats', key: created.id }]);
+
+      await expect(
+        kernel.executeCommand('rogue.tryWriteDocument', {}, actor),
+      ).rejects.toBeInstanceOf(CapabilityDeniedError);
+      await expect(
+        kernel.executeQuery('rogue.tryReadOtherPluginStorage', {}, actor),
+      ).rejects.toBeInstanceOf(CapabilityDeniedError);
+
+      await kernel.disablePlugin('reading-time-stats');
+      await expect(
+        kernel.executeQuery('reading-time-stats.getStats', { documentId: created.id }, actor),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+
+      await kernel.executeCommand(
+        'documents.update',
+        { id: created.id, rawContent: 'only three words' },
+        actor,
+      );
+
+      await kernel.enablePlugin('reading-time-stats');
+      expect(
+        (
+          await kernel.executeQuery<ReadingTimeStats | null>(
+            'reading-time-stats.getStats',
+            { documentId: created.id },
+            actor,
+          )
+        )?.wordCount,
+      ).toBe(5);
+
+      const longText = Array.from({ length: 250 }, (_, i) => `word${i}`).join(' ');
+      await kernel.executeCommand(
+        'documents.update',
+        { id: created.id, rawContent: longText },
+        actor,
+      );
+
+      expect(
+        await kernel.executeQuery<ReadingTimeStats | null>(
+          'reading-time-stats.getStats',
+          { documentId: created.id },
+          actor,
+        ),
+      ).toEqual({
+        documentId: created.id,
+        wordCount: 250,
+        readingTimeMinutes: 2,
+      });
+
+      const pending = await outbox.listPending(workspaceId);
+      const docEvents = pending.filter(
+        (entry) => entry.entityType === 'document' && entry.entityId === created.id,
+      );
+      expect(docEvents).toHaveLength(3);
+      expect(docEvents.every((entry) => entry.operation === 'upsert')).toBe(true);
+    });
+
+    it('verifies local-fs blob uploads with magic-byte checks and removes files on hard delete', async () => {
+      const signed = await kernel.executeCommand<{ uploadUrl: string; key: string; token: string }>(
+        'uploads.getUploadUrl',
+        {
+          filename: 'diagram.png',
+          mimeType: 'image/png',
+          size: VALID_PNG_BYTES.byteLength,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId,
+        },
+        actor,
+      );
+
+      const bucket = UPLOAD_BUCKET_MAP[UploadContext.EDITOR_INLINE];
+      expect(blobAdapter.verifyUploadToken(bucket, signed.key, signed.token)).toBe(true);
+      await blobAdapter.putObject(bucket, signed.key, VALID_PNG_BYTES, 'image/png');
+
+      const upload = await kernel.executeCommand<UploadEntity>(
+        'uploads.confirmUpload',
+        {
+          key: signed.key,
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'diagram.png',
+          mimeType: 'image/png',
+          size: VALID_PNG_BYTES.byteLength,
+          projectId,
+        },
+        actor,
+      );
+
+      const diskBytes = await blobAdapter.downloadObject(bucket, signed.key);
+      expect(Array.from(diskBytes)).toEqual(Array.from(VALID_PNG_BYTES));
+
+      const filePath = join(tempDir, bucket, signed.key);
+      await expect(access(filePath)).resolves.toBeUndefined();
+
+      await kernel.executeCommand('uploads.hardDelete', { id: upload.id }, actor);
+      await expect(access(filePath)).rejects.toThrow();
+
+      const badSigned = await kernel.executeCommand<{ uploadUrl: string; key: string; token: string }>(
+        'uploads.getUploadUrl',
+        {
+          filename: 'evil.png',
+          mimeType: 'image/png',
+          size: SPOOFED_PNG_BYTES.byteLength,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId,
+        },
+        actor,
+      );
+      await blobAdapter.putObject(bucket, badSigned.key, SPOOFED_PNG_BYTES, 'image/png');
+
+      await expect(
+        kernel.executeCommand(
+          'uploads.confirmUpload',
+          {
+            key: badSigned.key,
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'evil.png',
+            mimeType: 'image/png',
+            size: SPOOFED_PNG_BYTES.byteLength,
+            projectId,
+          },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(ValidationError);
+
+      await expect(access(join(tempDir, bucket, badSigned.key))).rejects.toThrow();
+    });
+  });
+});

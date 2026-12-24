@@ -1,0 +1,334 @@
+# Plan: Hexagonal Local-First Backend & Dynamic Plugin Kernel Architecture
+
+| Field        | Value                             |
+| :----------- | :-------------------------------- |
+| Status       | ✅ Phase 1 completed – Phases 2–4 planned |
+| Branch       | `staging`                         |
+| Owner        | @OmarTemsah99                     |
+| Created      | 2026-12-24                        |
+| Last updated | 2026-12-24                        |
+
+> Living document. Update the **Progress log** (§8) and phase status table whenever work lands, and record new architectural decisions in §0.
+
+> [!IMPORTANT]
+> Every phase that modifies `apps/api/prisma8/contract.prisma` (Phase 3), alters auth behavior, adds dependencies, or introduces environment variables requires explicit approval under Rules §4, §5, and §8.
+
+---
+
+## 0. Decisions so far
+
+| #   | Decision                                                                                                                                                                                   |
+| :-- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | **Framework-agnostic Core Kernel (`@logyx/core`)**: Pure TypeScript domain, ports, command/query bus, and plugin kernel with zero NestJS, Prisma, Supabase, or Node FS deps.               |
+| D2  | **Capability-gated dynamic plugins**: First-party domains and future third-party plugins register through `LogyxKernel` with explicit declared `permissions` and hooks.                    |
+| D3  | **ActorContext separation**: Better Auth remains the sole server authentication system (Rule §5); offline desktop mode resolves a local-owner profile via an identity port.                |
+| D4  | **Zero `contract.prisma` edits in Phase 1**: Pilot migrations reuse the existing PostgreSQL schema verbatim via `@logyx/adapter-prisma-postgres`.                                          |
+| D5  | **Driver-agnostic SQLite adapter (`@logyx/adapter-sqlite`)**: Targets a minimal 3-method `SqliteExecutor` so `node:sqlite` (Node/tests) and Rust `rusqlite` (Tauri IPC) share one adapter. |
+| D6  | **Default-preserving env switches**: All 11 adapter driver env vars default to current production behavior (Prisma Postgres, Supabase, Resend, AES-256-GCM, BlockNote).                                  |
+| D7  | **Sync-ready mutations from day 1**: Commands declaring `syncEntity` automatically append change records to `OutboxPort` (no-op in Phase 1, cloud sync driver in Phase 3).                               |
+| D8  | **No circular package dependencies**: `@logyx/adapters-infra` depends only on `@logyx/core`; DB adapters use `@logyx/adapters-infra` as a devDependency only for E2E tests.                               |
+| D9  | **Multi-DB persistence parity (4 engines)**: `@logyx/core` ports and `defineRepositoryContractTests` are verified live against PostgreSQL 19.0, SQLite (`node:sqlite`), MySQL 9.7.4, and MongoDB 9.0.9 (`rs0`). |
+
+---
+
+## 1. Architecture overview
+
+The hexagonal architecture isolates LogyxCode business rules from cloud infrastructure so the same core kernel can run on:
+
+1. **Cloud / Self-Hosted Server (`apps/api`)**: NestJS 12 + Apollo GraphQL + Better Auth + Prisma 8 PostgreSQL + Supabase Storage.
+2. **Local-First Node Mode (`apps/api` with driver flags)**: Local SQLite database + filesystem blob storage (`LocalBlobTransportController`).
+3. **Offline Desktop App (`apps/desktop`, Phase 4)**: Tauri v2 + Rust `rusqlite` IPC + native filesystem + OS Keychain + optional cloud sync.
+
+### 1.1 Hexagonal topology
+
+```mermaid
+flowchart TD
+    subgraph hosts["Host Runtimes & Transports"]
+        api["apps/api (NestJS 12, Apollo GraphQL, Better Auth)"]
+        gateway["PluginGatewayResolver & CoreModule"]
+        localCtrl["LocalBlobTransportController (when STORAGE_DRIVER=local-fs)"]
+        desktop["apps/desktop (Phase 4: Tauri v2 Host)"]
+    end
+
+    subgraph core["@logyx/core (Framework-Agnostic Kernel)"]
+        kernel["LogyxKernel (Command & Query Bus, Lifecycle, Hooks)"]
+        guard["CapabilityGuard (Permission Enforcement)"]
+        plugins["First-Party & Dynamic Plugins (uploads, bookmarks, documents, ...)"]
+        ports["Ports (Repositories, Blob, Mail, EventBus, Crypto, DocFormat, PluginStorage, Outbox, Identity)"]
+        domain["Pure Domain Logic (file-signature, knowledge-graph, workspace-policy)"]
+        kernel --> guard
+        kernel --> plugins
+        plugins --> domain
+        plugins --> ports
+    end
+
+    subgraph adapters["Swappable Adapter Packages"]
+        pg["@logyx/adapter-prisma-postgres (Prisma 8 Repositories)"]
+        sqlite["@logyx/adapter-sqlite (3-method SqliteExecutor)"]
+        mysql["@logyx/adapter-mysql (mysql2/promise Pool)"]
+        mongo["@logyx/adapter-mongodb (MongoDB Driver + rs0 Tx)"]
+        infra["@logyx/adapters-infra (Supabase/LocalFS/Memory Blobs, Resend/Noop Mail, AES-GCM/Noop Crypto, BlockNote/Markdown, Memory Events, PluginStorage, LocalIdentity)"]
+    end
+
+    subgraph backing["Backing Stores & Services"]
+        postgres[("PostgreSQL 19.0 (contract.prisma)")]
+        sqlitedb[("SQLite (.db / :memory: + FTS5)")]
+        mysqldb[("MySQL 9.7.4 (InnoDB + FULLTEXT)")]
+        mongodb[("MongoDB 9.0.9 (rs0 + $text)")]
+        supa["Supabase Storage & Resend API"]
+        fs["Device Filesystem Blobs"]
+    end
+
+    api --> gateway
+    api --> localCtrl
+    gateway --> kernel
+    localCtrl --> infra
+    desktop --> kernel
+
+    ports -.-> pg
+    ports -.-> sqlite
+    ports -.-> mysql
+    ports -.-> mongo
+    ports -.-> infra
+
+    pg --> postgres
+    sqlite --> sqlitedb
+    mysql --> mysqldb
+    mongo --> mongodb
+    infra --> supa
+    infra --> fs
+```
+
+### 1.2 Packages and boundaries
+
+| Package                          | Path                               | Role                                                                                                                                                                                                                                                         |
+| :------------------------------- | :--------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@logyx/core`                    | `packages/core`                    | `LogyxKernel`, Command/Query Bus, hook pipeline, `CapabilityGuard`, pure domain helpers, all port interfaces, pilot plugins, and reusable repository contract test suite.                                                                                    |
+| `@logyx/adapter-prisma-postgres` | `packages/adapter-prisma-postgres` | PostgreSQL repository implementations backed by the existing Prisma 8 contract (zero schema changes in Phase 1).                                                                                                                                             |
+| `@logyx/adapter-sqlite`          | `packages/adapter-sqlite`          | Driver-agnostic SQLite repository, migration, `PluginStoragePort`, and `OutboxPort` adapter over a 3-method `SqliteExecutor` (`node:sqlite` driver + future Tauri IPC driver, FTS5 search).                                                                  |
+| `@logyx/adapter-mysql`           | `packages/adapter-mysql`           | MySQL 9 repository, migration, `PluginStoragePort`, and `OutboxPort` adapter over `mysql2/promise` (InnoDB `utf8mb4_unicode_ci`, savepoint-safe nested tx, `FULLTEXT`).                                                                                      |
+| `@logyx/adapter-mongodb`         | `packages/adapter-mongodb`         | MongoDB 9 repository, index, `PluginStoragePort`, and `OutboxPort` adapter over replica-set ACID sessions (`AsyncLocalStorage` nested tx, sparse unique indexes, `$text`).                                                                                   |
+| `@logyx/adapters-infra`          | `packages/adapters-infra`          | Infrastructure adapters: blobs (`supabase`, `local-fs`, `memory`), mail (`resend`, `noop`), events (`memory`), doc-format (`blocknote`, `plain-markdown`), crypto (`aes-gcm`, `noop`), `plugin-storage` (`memory`, `local-fs`), and `identity/local-device`. |
+
+> [!NOTE]
+> `@logyx/core` enforces hexagonal isolation via ESLint `no-restricted-imports`, forbidding `@nestjs/*`, `@prisma/*`, `@supabase/*`, `resend`, `pg`, `better-auth`, `@blocknote/*`, `express`, `graphql`, `next`, `react`, `node:fs`, and `node:path`.
+
+### 1.3 Key kernel concepts
+
+- **`LogyxKernel`**: Manages plugin lifecycle (`registerPlugin`, `boot`, `shutdown`, `enablePlugin`, `disablePlugin`, `unregisterPlugin`, `listPlugins`), Zod-validated `executeCommand` / `executeQuery`, and wildcard/targeted hooks (`before`, `after`, `onError`).
+- **Capability-Gated Plugins**: Every `LogyxPlugin` declares explicit `permissions` (`PluginCapability`). Plugin setup contexts wrap ports behind `CapabilityGuard`, throwing `CapabilityDeniedError` if an undeclared capability is invoked.
+- **`PluginStoragePort`**: Key-value / record storage scoped strictly by `{ workspaceId, pluginId, namespace }` so dynamic plugins persist state without mutating core relational tables.
+- **`OutboxPort`**: Append-only mutation log capturing pending sync records (`append`, `listPending`, `markSynced`). `LogyxKernel` records outbox entries automatically for commands declaring `syncEntity`. Defaults to `NoopOutboxAdapter` in cloud-only mode.
+- **`ActorContext`**: Normalized caller context passed into every command/query. On `apps/api`, `ActorContext` is constructed exclusively from Better Auth sessions/API keys (Rule §5); on offline desktop runtimes, it resolves a local-owner profile via `identity/local-device`.
+
+---
+
+## 2. Command & query execution pipeline
+
+```mermaid
+sequenceDiagram
+    participant Client as "Client / Transport (GraphQL, MCP, Desktop)"
+    participant Host as "Host Bridge (CoreModule / PluginGatewayResolver)"
+    participant Kernel as "LogyxKernel"
+    participant Guard as "CapabilityGuard"
+    participant Hooks as "Hook Registry (before / after / onError)"
+    participant Plugin as "Plugin Handler"
+    participant Repo as "Repository & Ports (PG / SQLite / Infra)"
+    participant Outbox as "OutboxPort"
+
+    Client->>Host: "Request + Auth (Better Auth or Local Owner)"
+    Host->>Kernel: "executeCommand / executeQuery (input, ActorContext)"
+    Kernel->>Kernel: "Validate plugin enabled & Zod input schema"
+    Kernel->>Guard: "Verify declared permissions for scoped context"
+    Kernel->>Hooks: "Run before:<name> and before:* hooks"
+    Kernel->>Plugin: "Invoke handler (validated input, guarded ctx, actor)"
+    Plugin->>Repo: "Persist / read / publish events / encrypt"
+    alt Handler succeeds
+        Repo-->>Plugin: "Typed result"
+        Plugin-->>Kernel: "Command / Query output"
+        opt Command declares syncEntity
+            Kernel->>Outbox: "append(sync record)"
+        end
+        Kernel->>Hooks: "Run after:<name> and after:* hooks"
+        Kernel-->>Host: "Typed output"
+    else Handler throws
+        Kernel->>Hooks: "Run onError:<name> and onError:* hooks"
+        Kernel-->>Host: "Propagated typed error"
+    end
+    Host-->>Client: "Response payload"
+```
+
+---
+
+## 3. Future desktop bridge (Tauri v2 + Rust `rusqlite`)
+
+`@logyx/adapter-sqlite` isolates all SQL dialect, repository, and migration logic behind a minimal 3-method `SqliteExecutor` contract (statement execution, parameterized query, and atomic transaction). In Phase 4, `apps/desktop` plugs in a Tauri IPC executor backed by Rust `rusqlite` without changing `@logyx/core` or plugin code.
+
+```mermaid
+flowchart LR
+    subgraph ui["Tauri WebView (Next.js / TS Runtime)"]
+        kernel["@logyx/core (LogyxKernel + Plugins)"]
+        sqliteAdapter["@logyx/adapter-sqlite"]
+        exec["SqliteExecutor (3-method IPC interface)"]
+        blobClient["Blob & Vault Client (logyx-blob://)"]
+        kernel --> sqliteAdapter
+        sqliteAdapter --> exec
+        kernel --> blobClient
+    end
+
+    subgraph rust["Rust Host Process (apps/desktop)"]
+        ipc["Tauri IPC Commands"]
+        rusqlite["rusqlite Connection Pool & Migrations"]
+        nativefs["Native FS & logyx-blob:// Protocol"]
+        keychain["OS Keychain (KeyManagementPort)"]
+        sync["Background Sync Daemon"]
+        watcher["Optional Markdown Vault Mirror / Watcher"]
+        ipc --> rusqlite
+        ipc --> nativefs
+        ipc --> keychain
+        sync --> rusqlite
+        sync --> nativefs
+        watcher --> rusqlite
+    end
+
+    subgraph cloud["Remote Cloud (apps/api)"]
+        api["GraphQL Sync & Auth (Better Auth)"]
+    end
+
+    exec --> ipc
+    blobClient --> nativefs
+    sync --> api
+```
+
+---
+
+## 4. Environment configuration
+
+All 11 optional adapter variables are documented in [apps/api/.env.example](../../apps/api/.env.example) (Section 8) and registered in [turbo.json](../../turbo.json) (`globalEnv`). Omitting them preserves existing production behavior.
+
+| Variable               | Values / Format                                               | Default                                  | Purpose                                                                         |
+| :--------------------- | :------------------------------------------------------------ | :--------------------------------------- | :------------------------------------------------------------------------------ |
+| `DB_DRIVER`            | `"prisma-postgres"` \| `"sqlite"` \| `"mysql"` \| `"mongodb"` | `"prisma-postgres"`                      | Selects primary persistence adapter.                                            |
+| `LOCAL_SQLITE_PATH`    | File path or `":memory:"`                                     | `"./.logyx-data/logyx.db"` (when sqlite) | SQLite database location when `DB_DRIVER=sqlite`.                               |
+| `MYSQL_URL`            | MySQL connection URI                                          | `""` (required when `DB_DRIVER=mysql`)   | MySQL connection string when `DB_DRIVER=mysql`.                                 |
+| `MONGODB_URL`          | MongoDB connection URI                                        | `""` (required when `DB_DRIVER=mongodb`) | MongoDB connection string when `DB_DRIVER=mongodb`.                             |
+| `MONGODB_DB_NAME`      | Database name string                                          | `"logyxcode"`                            | Target MongoDB database name when `DB_DRIVER=mongodb`.                          |
+| `STORAGE_DRIVER`       | `"supabase"` \| `"local-fs"` \| `"memory"`                    | `"supabase"`                             | Selects blob storage adapter.                                                   |
+| `LOCAL_STORAGE_DIR`    | Directory path                                                | `"./.logyx-data/blobs"`                  | Filesystem root directory for blobs when `STORAGE_DRIVER=local-fs`.             |
+| `LOCAL_STORAGE_SECRET` | Random secret string                                          | Falls back to `BETTER_AUTH_SECRET` (dev) | HMAC secret for signing local upload/download URLs (`STORAGE_DRIVER=local-fs`). |
+| `MAIL_DRIVER`          | `"resend"` \| `"noop"`                                        | `"resend"` (when `RESEND_API_KEY` set)   | Selects transactional mail adapter.                                             |
+| `CRYPTO_DRIVER`        | `"aes-gcm"` \| `"noop"`                                       | `"aes-gcm"`                              | Selects per-tenant encryption adapter.                                          |
+| `DOC_FORMAT_DRIVER`    | `"blocknote"` \| `"plain-markdown"`                           | `"blocknote"`                            | Selects document serialization and mention/image extraction adapter.            |
+
+---
+
+## 5. Phased roadmap & status
+
+| Phase                                          | Status         | Primary Deliverables                                                                                                                                                                                                                                                                | Exit Criteria                                                                                 |
+| :--------------------------------------------- | :------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| **Phase 1: Core Kernel, 4-DB Adapters & Pilot Migrations** | ✅ Completed | `@logyx/core`, `@logyx/adapters-infra`, `@logyx/adapter-sqlite`, `@logyx/adapter-prisma-postgres`, `@logyx/adapter-mysql`, `@logyx/adapter-mongodb`, `CoreModule` (4 drivers), `PluginGatewayResolver`, conditional `LocalBlobTransportController`, pilot plugins (`uploads`, `bookmarks`, `documents`), live 4-DB contract tests, dynamic plugin E2E proof | Zero `contract.prisma` edits; all 4 DB engines pass shared contract suite (0 skipped); `apps/api` pilot modules decoupled & green. |
+| **Phase 2: Remaining Core Plugins**            | ⏳ Planned     | Migrate `projects`, `folders`, `organizations`, `kanban`, `thoughts-board`/`board-elements`/`fokera`/`thought-bubble`, `notifications`, `search` (with SQLite FTS5), `api-keys`, `users`                                                                                            | Full `apps/api` boots and operates locally on `DB_DRIVER=sqlite STORAGE_DRIVER=local-fs`.     |
+| **Phase 3: Bidirectional Sync & Cloud Schema** | ⏳ Planned     | Formal Rule §4 migration proposal adding `PluginRecord` and `SyncCursor` tables to PostgreSQL; delta push/pull sync via `OutboxPort`, LWW + block-op conflict resolution, local-to-cloud workspace claim (local owner ID -> Better Auth `userId`)                                   | Approved migration applied; two-way sync converges cleanly without data loss.                 |
+| **Phase 4: Rust Desktop App (Tauri v2)**       | ⏳ Planned     | Scaffold `apps/desktop` (macOS & Windows) exposing `rusqlite` `SqliteExecutor` IPC, native FS + `logyx-blob://`, OS Keychain `KeyManagementPort`, background sync daemon, optional Markdown vault mirror/watcher                                                                    | Packaged desktop builds run offline end-to-end and sync when reconnected.                     |
+
+### Detailed phase scope
+
+#### Phase 1 – Core Kernel, 4-DB Adapters & Pilot Migrations (Completed)
+
+- Implemented `@logyx/core` (`LogyxKernel`, capability guard, plugin-aware hook enable/disable gating, `PluginStoragePort`, `OutboxPort`, domain helpers, pilot plugins `uploads` / `bookmarks` / `documents`, and `defineRepositoryContractTests`).
+- Implemented `@logyx/adapters-infra` plus all 4 persistence adapters: `@logyx/adapter-sqlite` (`node:sqlite` + `TauriIpcExecutor` + FTS5), `@logyx/adapter-prisma-postgres`, `@logyx/adapter-mysql` (`mysql2/promise` + InnoDB + `FULLTEXT`), and `@logyx/adapter-mongodb` (`rs0` ACID sessions + `$text`).
+- Wired `CoreModule` (supporting `DB_DRIVER` = `prisma-postgres | sqlite | mysql | mongodb`), `PluginGatewayResolver`, and conditional `LocalBlobTransportController` (`STORAGE_DRIVER=local-fs`) inside `apps/api`, preserving GraphQL contracts and Better Auth guards.
+- Decoupled `apps/api/src/uploads`, `apps/api/src/bookmarks`, `apps/api/src/documents`, `MailService`, `pubSub` (`sharedEventBus`), and `auth.ts` onto kernel/port abstractions with zero `contract.prisma` or `.env` edits.
+- Verified live across PostgreSQL 19.0, SQLite (`node:sqlite`), MySQL 9.7.4, and MongoDB 9.0.9 (`rs0`) with 0 skipped tests.
+
+### Verified Phase 1 4-Database Live Matrix & Package Verification
+
+Local isolated test database documentation (ports, URIs, GUI instructions, start/stop commands, and local Supabase `auth.uid()` shim notes): `/Users/omartemsah/logyxcode-test-dbs/README.md`.
+
+| Package / Module                   | Backend / Scope                                                              | Suites / Tests                       | Coverage (Stmts / Branch / Funcs / Lines)       | Status |
+| :--------------------------------- | :--------------------------------------------------------------------------- | :----------------------------------- | :---------------------------------------------- | :----- |
+| `@logyx/core`                      | Kernel, capability guard, hooks, domain helpers, 3 pilot plugins             | 6/6 suites, 21/21 passed             | 89.38% / 76.83% / 84.86% / 89.38%               | ✅     |
+| `@logyx/adapters-infra`            | Blobs, mail, events, doc-format, crypto, plugin-storage, identity            | 7/7 suites, 25/25 passed             | 78.89% / 78.04% / 93.93% / 78.89%               | ✅     |
+| `@logyx/adapter-sqlite`            | Native `node:sqlite` + FTS5 + `TauriIpcExecutor` + E2E                       | 2/2 suites, 15/15 passed             | 95.29% / 78.92% / 92.24% / 95.29%               | ✅     |
+| `@logyx/adapter-prisma-postgres`   | Live **PostgreSQL 19.0** (`127.0.0.1:5439/logyxcode_test`) + unit            | 2/2 suites, 23/23 passed (0 skipped) | 91.43% / 87.83% / 98.98% / 91.43%               | ✅     |
+| `@logyx/adapter-mysql`             | Live **MySQL 9.7.4** (`127.0.0.1:3307/logyxcode_test`)                       | 1/1 suite, 14/14 passed (0 skipped)  | 96.58% / 82.62% / 96.06% / 96.58%               | ✅     |
+| `@logyx/adapter-mongodb`           | Live **MongoDB 9.0.9 (`rs0`)** (`127.0.0.1:27018/logyxcode_test`)            | 1/1 suite, 14/14 passed (0 skipped)  | 95.74% / 81.2% / 95.86% / 95.74%                | ✅     |
+| `apps/api/src/core`                | 4-driver `CoreModule`, `PluginGatewayResolver`, `LocalBlobTransportController` | 4/4 suites, 27/27 passed           | 70.12% / 74.19% (stmts / branch)                | ✅     |
+| `apps/api/src/{uploads,bookmarks}` | Thin NestJS facades over `core.uploads` & `core.bookmarks`                   | 6/6 suites, 76/76 passed             | `uploads` 97.94% stmts / `bookmarks` 88.88% stmts | ✅     |
+| `apps/api/src/documents`           | Thin NestJS facade over `core.documents` (incl. `presence`)                  | 4/4 suites, 55/55 passed             | 76.84% / 67.25% / 61.79% / 76.84%               | ✅     |
+
+> [!NOTE]
+> Architecture purity verified in module reports: 0 matches for `@supabase/supabase-js`, `Prisma8Service`, or `Prisma8Module` in `apps/api/src/{uploads,bookmarks}`, and 0 matches for `Prisma8Service` or `@blocknote/core` in `apps/api/src/documents`. Full cross-repo Step 4 audit is tracked separately in the Progress log (§8).
+
+### Real Bugs Caught & Fixed by Live Database Testing
+
+1. **MongoDB sparse-unique `shareToken: null` (`@logyx/adapter-mongodb`)**: MongoDB's sparse unique index `{ shareToken: 1 }` rejects multiple documents storing an explicit `shareToken: null` with `E11000`. Fixed in `mongo-document.repository.ts` by omitting `shareToken` on insert and issuing `$unset: { shareToken: '' }` when `patch.shareToken === null`; verified live by revoking two shared documents back to `null`.
+2. **PostgreSQL `TimestampString(3)` local-TZ `DEFAULT now()` vs UTC cutoffs (`@logyx/adapter-prisma-postgres`)**: `TIMESTAMP(3) WITHOUT TIME ZONE` evaluates Postgres `DEFAULT now()` in the server OS timezone (e.g., `Africa/Cairo`, UTC+2), whereas JS `Date`/ISO cutoffs are UTC — causing `purgeExpiredOperations(now + 60s)` to return `0`. Fixed in `prisma-document.repository.ts` by setting `createdAt: now` explicitly in `createOperations` so stored timestamps are UTC ISO-normalized. *(Operational note: ensure production Postgres uses `TimeZone=UTC` or sets `createdAt` explicitly for tables queried with UTC cutoffs.)*
+3. **Test-harness note (`@logyx/adapter-prisma-postgres`)**: Under Jest `--experimental-vm-modules`, Prisma 8's `frozenCodecRef` calls host `structuredClone(typeParams)` whose prototype fails VM-realm `isPlainRecord` for `pg/enum` (normal Node ESM is unaffected). Handled strictly inside `prisma-live-postgres.spec.ts` with a scoped, restored-in-`afterAll` `structuredClone` normalizer.
+
+#### Phase 2 – Remaining Core Plugins
+
+- Port remaining backend modules into first-party `@logyx/core` plugins:
+  - Workspace & access: `organizations`, `users`, `api-keys`, `projects`, `folders`
+  - Agile & ideation: `kanban`, `thoughts-board`, `board-elements`, `fokera`, `thought-bubble`
+  - Platform services: `notifications`, `search` (with SQLite FTS5 indexing)
+- Verify full local boot of `apps/api` using `DB_DRIVER=sqlite` and `STORAGE_DRIVER=local-fs` with no cloud credentials required.
+
+#### Phase 3 – Bidirectional Sync Engine & Cloud Schema Migration
+
+- Present formal Rule §4 schema change proposal (motivation, data impact, code impact, rollback plan) before modifying `contract.prisma` to add:
+  - `PluginRecord` (cloud mirror of scoped `{ workspaceId, pluginId, namespace }` records)
+  - `SyncCursor` (per-device / per-workspace delta checkpoints)
+- Build push/pull delta sync engine consuming `OutboxPort` entries.
+- Apply LWW reconciliation for entity metadata/records and block-op reconciliation for `Document` edits.
+- Implement local-to-cloud workspace claim flow mapping an offline local owner ID to an authenticated Better Auth `userId`.
+
+#### Phase 4 – macOS & Windows Rust Desktop App (Tauri v2)
+
+- Scaffold `apps/desktop` using Tauri v2 targeting macOS and Windows.
+- Expose a Rust `rusqlite` implementation of the 3-method `SqliteExecutor` across Tauri IPC.
+- Provide native filesystem storage with custom `logyx-blob://` protocol handler.
+- Implement `KeyManagementPort` backed by OS Keychain (macOS Keychain / Windows Credential Manager).
+- Add background sync daemon calling Phase 3 delta sync endpoints when online.
+- Add optional two-way Markdown vault mirror and filesystem watcher for local-first note interoperability.
+
+---
+
+## 6. Governance & non-overridable invariants
+
+| Invariant                   | Rule    | Enforcement in this plan                                                                            |
+| :-------------------------- | :------ | :-------------------------------------------------------------------------------------------------- |
+| Schema Safety               | Rule §4 | Zero `contract.prisma` edits in Phases 1–2; Phase 3 requires formal approval & rollback plan.       |
+| Authentication Exclusive    | Rule §5 | Better Auth remains the sole auth provider in `apps/api`; offline profile limited to local desktop. |
+| Mandatory `.js` ESM Imports | Rule §3 | All relative imports in `apps/api` and `packages/*` explicitly end in `.js`.                        |
+| Package Manager             | Rule §1 | `pnpm` exclusively across monorepo and workspace commands.                                          |
+| Env Governance              | Rule §8 | Never edit `apps/api/.env`; document defaults in `apps/api/.env.example` and `turbo.json`.          |
+
+---
+
+## 7. Testing strategy
+
+- **Core unit tests (`packages/core`)**: Kernel lifecycle, capability denial, hook execution order (`before`, `after`, `onError`), `OutboxPort` recording, pure domain helpers (`file-signature`, `knowledge-graph`, `workspace-policy`), and pilot plugins against in-memory fakes.
+- **Shared repository contract tests**: `defineRepositoryContractTests` executed against both `@logyx/adapter-prisma-postgres` and `@logyx/adapter-sqlite` (covering uploads, bookmarks, documents, operations, links, soft deletes, restore, and `UnitOfWork` rollback).
+- **Dynamic plugin E2E proof**: Registers an external-style plugin with scoped permissions and `PluginStoragePort` over SQLite + `adapters-infra`, proving runtime enable/disable, hook interception, and capability rejection.
+- **Host integration tests (`apps/api`)**: Verify GraphQL compatibility, Better Auth guards, and `LocalBlobTransportController` HMAC signature validation.
+
+---
+
+## 8. Progress log
+
+| Phase / Wave                         | Status         | Notes                                                                                                                                                                                                                                                                       |
+| :----------------------------------- | :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 1 – Wave 1 (Docs & Env Config) | ✅ Completed   | Created living plan, linked in `.agents/AGENTS.md`, added Section 8 optional adapter env vars to `apps/api/.env.example` and `turbo.json`.                                                                                                                                  |
+| Phase 1 – Wave 1 (Core Kernel)       | ✅ Completed   | `@logyx/core` implemented (`LogyxKernel`, capability guard, plugin-aware hooks, domain helpers, 3 pilot plugins, contract suite); 6/6 suites, 21/21 passed (89.38% stmts).                                                                                                  |
+| Phase 1 – Wave 2 (4-DB + Infra)      | ✅ Completed   | `@logyx/adapters-infra` (25/25), `@logyx/adapter-sqlite` (15/15), `@logyx/adapter-prisma-postgres` live PG 19.0 (23/23), `@logyx/adapter-mysql` live MySQL 9.7.4 (14/14), `@logyx/adapter-mongodb` live MongoDB 9.0.9 `rs0` (14/14); 2 live DB bugs caught & fixed.         |
+| Phase 1 – Wave 3 (API Wiring & Docs) | ✅ Completed   | `CoreModule` wired for all 4 `DB_DRIVER` backends, `uploads`/`bookmarks` (76/76) & `documents` (55/55) migrated to kernel facades, `apps/api/.env.example` & `turbo.json` extended with MySQL/MongoDB vars (11 optional vars total).                                        |
+| Phase 1 – Step 4 (Full Verification) | 🚧 In progress | Independent read-only monorepo verification audit (`apps/api`, `apps/web`, `apps/mcp`, all 6 packages, hygiene & rule checks).                                                                                                                                              |
+| Phase 2 – Remaining Core Plugins     | ⏳ Planned     | Full local `apps/api` boot on SQLite + `local-fs` with FTS5 search.                                                                                                                                                                                                         |
+| Phase 3 – Sync & Cloud Schema        | ⏳ Planned     | Formal Rule §4 migration proposal (`PluginRecord`, `SyncCursor`), delta sync, conflict resolution, local-to-cloud claim.                                                                                                                                                    |
+| Phase 4 – Tauri v2 Desktop App       | ⏳ Planned     | `apps/desktop` with Rust `rusqlite` IPC, `logyx-blob://`, OS Keychain, background sync, optional Markdown vault mirror.                                                                                                                                                     |
+
+### Changelog
+
+- **2026-12-24** – Living plan created on `staging`; Phase 1–4 architecture and env contract documented; Section 8 optional adapter variables added to `apps/api/.env.example` and `turbo.json`.
+- **2026-12-24** – Phase 1 completed with full 4-database live matrix (PostgreSQL 19.0, SQLite `node:sqlite`, MySQL 9.7.4, MongoDB 9.0.9 `rs0`), `uploads`/`bookmarks`/`documents` migrated to `@logyx/core` facades, `CoreModule` extended to all 4 `DB_DRIVER` values, `MYSQL_URL`/`MONGODB_URL`/`MONGODB_DB_NAME` added to `apps/api/.env.example` and `turbo.json`, two real live-DB bugs recorded (MongoDB sparse-unique `shareToken: null` → `$unset`; Postgres `TimestampString(3)` local-TZ `DEFAULT now()` vs UTC cutoffs), and local test DB docs referenced (`/Users/omartemsah/logyxcode-test-dbs/README.md`).

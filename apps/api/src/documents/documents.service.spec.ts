@@ -1,39 +1,56 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { DocumentsService } from './documents.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { NotificationService } from '../notifications/notifications.service.js';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { GraphQLError } from 'graphql';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+  type ActorContext,
+} from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { DocumentsService } from './documents.service.js';
 
-jest.mock('../lib/blocknote-utils.js', () => ({
-  markdownToBlocks: jest.fn(() => Promise.resolve([] as any)),
-  blocksToMarkdown: jest.fn(() => Promise.resolve('' as any)),
-  extractDocumentMentions: jest.fn(() => [] as any),
-  sanitizeJson: jest.fn((val: any) =>
-    val === undefined || val === null ? val : JSON.parse(JSON.stringify(val)),
-  ),
-}));
+const testActor: ActorContext = {
+  userId: 'u1',
+  name: 'Alice',
+  email: 'alice@example.com',
+  emailVerified: true,
+  activeOrganizationId: 'org1',
+  mode: 'cloud',
+  readOnly: false,
+};
+
+type KernelExecFn = (
+  name: string,
+  rawInput: unknown,
+  actor: ActorContext | null,
+) => Promise<unknown>;
 
 describe('DocumentsService', () => {
   let service: DocumentsService;
-  let mockPrisma8: any;
-
-  const mockNotificationService = {
-    createNotification: jest.fn(),
-    createNotifications: jest.fn(),
+  let mockKernel: {
+    executeCommand: jest.Mock<KernelExecFn>;
+    executeQuery: jest.Mock<KernelExecFn>;
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
+    mockKernel = {
+      executeCommand: jest.fn<KernelExecFn>(),
+      executeQuery: jest.fn<KernelExecFn>(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DocumentsService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
-        { provide: NotificationService, useValue: mockNotificationService },
+        { provide: LOGYX_KERNEL, useValue: mockKernel },
       ],
     }).compile();
 
@@ -45,448 +62,372 @@ describe('DocumentsService', () => {
   });
 
   describe('document', () => {
-    it('should return a document by unique input', async () => {
-      const doc = { id: 'd1', name: 'Doc 1' } as any;
-      mockPrisma8.orm.public.Document.first.mockResolvedValue(doc);
+    it('should query documents.findOne when id is provided', async () => {
+      const doc = { id: 'd1', name: 'Doc 1' };
+      mockKernel.executeQuery.mockResolvedValue(doc);
 
-      const result = await service.document({ id: 'd1' });
+      const result = await service.document({ id: 'd1' }, testActor);
       expect(result).toEqual(doc);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'documents.findOne',
+        { id: 'd1' },
+        testActor,
+      );
+    });
+
+    it('should query documents.findBySid when sid is provided', async () => {
+      const doc = { id: 'd1', sid: 7 };
+      mockKernel.executeQuery.mockResolvedValue(doc);
+
+      const result = await service.document({ sid: 7 }, testActor);
+      expect(result).toEqual(doc);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'documents.findBySid',
+        { sid: 7 },
+        testActor,
+      );
+    });
+
+    it('should throw BadRequestException when neither id nor sid is provided', async () => {
+      await expect(service.document({}, testActor)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('should map NotFoundError to NotFoundException', async () => {
+      mockKernel.executeQuery.mockRejectedValue(
+        new NotFoundError('Document not found'),
+      );
+
+      await expect(
+        service.document({ id: 'missing' }, testActor),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('documents', () => {
-    it('should return an array of documents', async () => {
-      const docs = [{ id: 'd1', name: 'Doc 1' }] as any[];
-      mockPrisma8.orm.public.Document.all.mockResolvedValue(docs);
+    it('should query documents.list with includeContent defaulting to false', async () => {
+      const docs = [{ id: 'd1', name: 'Doc 1' }];
+      mockKernel.executeQuery.mockResolvedValue(docs);
 
-      const result = await service.documents({ where: { projectId: 'p1' } });
+      const result = await service.documents(
+        { workspaceId: 'org1', projectId: 'p1' },
+        testActor,
+      );
       expect(result).toEqual(docs);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'documents.list',
+        {
+          workspaceId: 'org1',
+          projectId: 'p1',
+          skip: undefined,
+          take: undefined,
+          includeContent: false,
+        },
+        testActor,
+      );
     });
   });
 
   describe('createDocument', () => {
-    it('should create a new document and notify members', async () => {
-      const data = {
-        name: 'New Doc',
-        projectId: 'p1',
-        authorId: 'u1',
-      };
-      const doc = { id: 'd1', ...data } as any;
-      mockPrisma8.orm.public.Document.create.mockResolvedValue(doc);
-      mockPrisma8.orm.public.Project.first.mockResolvedValue({
-        organizationId: 'org1',
-      });
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
+    it('should execute documents.create with normalized optional fields', async () => {
+      const doc = { id: 'd1', name: 'New Doc', projectId: 'p1' };
+      mockKernel.executeCommand.mockResolvedValue(doc);
 
-      const result = await service.createDocument(data);
+      const result = await service.createDocument(
+        { name: 'New Doc', projectId: 'p1', rawContent: null, folderId: 'f1' },
+        testActor,
+      );
       expect(result).toEqual(doc);
-      expect(mockPrisma8.orm.public.Document.create).toHaveBeenCalled();
-      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.create',
+        {
+          name: 'New Doc',
+          rawContent: undefined,
+          content: undefined,
+          projectId: 'p1',
+          folderId: 'f1',
+        },
+        testActor,
+      );
     });
 
-    it('should not throw if project is not found during notification', async () => {
-      const data = {
-        name: 'New Doc',
-        projectId: 'p1',
-        authorId: 'u1',
-      };
-      const doc = { id: 'd1', ...data } as any;
-      mockPrisma8.orm.public.Document.create.mockResolvedValue(doc);
-      mockPrisma8.orm.public.Project.first.mockResolvedValue(null);
+    it('should default missing name to Untitled', async () => {
+      mockKernel.executeCommand.mockResolvedValue({ id: 'd1' });
 
-      const result = await service.createDocument(data);
-      expect(result).toEqual(doc);
-      expect(
-        mockNotificationService.createNotifications,
-      ).not.toHaveBeenCalled();
+      await service.createDocument({ projectId: 'p1' }, testActor);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.create',
+        expect.objectContaining({ name: 'Untitled', projectId: 'p1' }),
+        testActor,
+      );
     });
   });
 
-  describe('updateDocument', () => {
-    it('should update a document', async () => {
-      const doc = { id: 'd1', name: 'Updated Doc' } as any;
-      mockPrisma8.orm.public.Document.update.mockResolvedValue(doc);
+  describe('update / rename / move / reorder', () => {
+    it('should execute documents.update', async () => {
+      const doc = { id: 'd1', name: 'Updated' };
+      mockKernel.executeCommand.mockResolvedValue(doc);
 
-      const result = await service.updateDocument({
-        where: { id: 'd1' },
-        data: { name: 'Updated Doc' },
-      });
+      const result = await service.updateDocument(
+        { where: { id: 'd1' }, data: { name: 'Updated', updatedBy: 'u1' } },
+        testActor,
+      );
       expect(result).toEqual(doc);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.update',
+        {
+          id: 'd1',
+          name: 'Updated',
+          rawContent: undefined,
+          content: undefined,
+          projectId: undefined,
+          folderId: undefined,
+        },
+        testActor,
+      );
+    });
+
+    it('should execute documents.rename', async () => {
+      mockKernel.executeCommand.mockResolvedValue({ id: 'd1', name: 'Renamed' });
+      await service.renameDocument('d1', 'Renamed', testActor);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.rename',
+        { id: 'd1', name: 'Renamed' },
+        testActor,
+      );
+    });
+
+    it('should execute documents.move', async () => {
+      mockKernel.executeCommand.mockResolvedValue({ id: 'd1', folderId: null });
+      await service.moveDocument('d1', null, testActor);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.move',
+        { id: 'd1', folderId: null },
+        testActor,
+      );
+    });
+
+    it('should execute documents.reorder', async () => {
+      mockKernel.executeCommand.mockResolvedValue([]);
+      const items = [{ id: 'd1', order: 0 }];
+      await expect(
+        service.reorderDocuments('org1', items, testActor),
+      ).resolves.toEqual([]);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.reorder',
+        { workspaceId: 'org1', items },
+        testActor,
+      );
     });
   });
 
   describe('syncDocumentBlocks', () => {
-    it('should sync document blocks successfully when there are changes', async () => {
-      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 } as any;
-      const initialDoc = {
-        id: 'd1',
-        version: 1,
-        content: [
-          { id: 'b1', data: 'old' },
-          { id: 'b2', data: 'old2' },
-        ],
-      };
+    it('should execute documents.syncBlocks', async () => {
+      const updated = { id: 'd1', version: 2 };
+      const changes = [{ id: 'b1', type: 'paragraph' }];
+      mockKernel.executeCommand.mockResolvedValue(updated);
 
-      mockPrisma8.transaction.mockImplementation(async (callback: any) => {
-        const tx: any = {
-          orm: {
-            public: {
-              Document: {
-                where: jest.fn(() => ({
-                  forUpdate: jest.fn(() => ({
-                    first: (jest.fn() as any).mockResolvedValue(initialDoc),
-                  })),
-                  first: (jest.fn() as any).mockResolvedValue(initialDoc),
-                  update: (jest.fn() as any).mockResolvedValue(updatedDoc),
-                })),
-              },
-              DocumentOperation: {
-                createAll: (jest.fn() as any).mockResolvedValue({}),
-              },
-            },
-          },
-        };
-        return callback(tx);
-      });
-
-      mockPrisma8.orm.public.Notification.first.mockResolvedValue(null);
-      mockPrisma8.orm.public.Project.first.mockResolvedValue({
-        organizationId: 'org1',
-      });
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
-
-      const changes = [
-        { id: 'b1', data: 'new' },
-        { id: 'b2', _deleted: true },
-        { id: 'b3', data: 'added' },
-        { id: 'b4', _deleted: true },
-      ];
-
-      const result = await service.syncDocumentBlocks('d1', 1, changes, 'u1');
-      expect(result).toEqual(updatedDoc);
-      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
-    });
-
-    it('should just return dbDoc if no operations to create', async () => {
-      const dbDoc = { id: 'd1', name: 'Doc 1', version: 1, content: [] } as any;
-
-      mockPrisma8.transaction.mockImplementation(async (callback: any) => {
-        const tx: any = {
-          orm: {
-            public: {
-              Document: {
-                where: jest.fn(() => ({
-                  forUpdate: jest.fn(() => ({
-                    first: (jest.fn() as any).mockResolvedValue(dbDoc),
-                  })),
-                  first: (jest.fn() as any).mockResolvedValue(dbDoc),
-                  update: (jest.fn() as any).mockResolvedValue(dbDoc),
-                })),
-              },
-              DocumentOperation: {
-                createAll: (jest.fn() as any).mockResolvedValue({}),
-              },
-            },
-          },
-        };
-        return callback(tx);
-      });
-
-      const result = await service.syncDocumentBlocks('d1', 1, [], 'u1');
-      expect(result).toEqual(dbDoc);
-    });
-
-    it('should throw NotFoundException if document not found', async () => {
-      mockPrisma8.transaction.mockImplementation(async (callback: any) => {
-        const tx: any = {
-          orm: {
-            public: {
-              Document: {
-                where: jest.fn(() => ({
-                  forUpdate: jest.fn(() => ({
-                    first: (jest.fn() as any).mockResolvedValue(null),
-                  })),
-                  first: (jest.fn() as any).mockResolvedValue(null),
-                })),
-              },
-            },
-          },
-        };
-        return callback(tx);
-      });
-
-      await expect(
-        service.syncDocumentBlocks('d1', 1, [], 'u1'),
-      ).rejects.toThrow(NotFoundException);
-    });
-
-    it('should throw Conflict Exception if version mismatch', async () => {
-      const dbDoc = { id: 'd1', name: 'Doc 1', version: 2, content: [] } as any;
-      mockPrisma8.transaction.mockImplementation(async (callback: any) => {
-        const tx: any = {
-          orm: {
-            public: {
-              Document: {
-                where: jest.fn(() => ({
-                  forUpdate: jest.fn(() => ({
-                    first: (jest.fn() as any).mockResolvedValue(dbDoc),
-                  })),
-                  first: (jest.fn() as any).mockResolvedValue(dbDoc),
-                })),
-              },
-            },
-          },
-        };
-        return callback(tx);
-      });
-
-      await expect(
-        service.syncDocumentBlocks('d1', 1, [], 'u1'),
-      ).rejects.toThrow(GraphQLError);
-    });
-
-    it('should not notify if existing notification found', async () => {
-      const updatedDoc = { id: 'd1', name: 'Doc 1', version: 2 } as any;
-      const initialDoc = { id: 'd1', version: 1, content: [] };
-
-      mockPrisma8.transaction.mockImplementation(async (callback: any) => {
-        const tx: any = {
-          orm: {
-            public: {
-              Document: {
-                where: jest.fn(() => ({
-                  forUpdate: jest.fn(() => ({
-                    first: (jest.fn() as any).mockResolvedValue(initialDoc),
-                  })),
-                  first: (jest.fn() as any).mockResolvedValue(initialDoc),
-                  update: (jest.fn() as any).mockResolvedValue(updatedDoc),
-                })),
-              },
-              DocumentOperation: {
-                createAll: (jest.fn() as any).mockResolvedValue({}),
-              },
-            },
-          },
-        };
-        return callback(tx);
-      });
-
-      mockPrisma8.orm.public.Notification.first.mockResolvedValue({ id: 'n1' });
-
-      await service.syncDocumentBlocks(
+      const result = await service.syncDocumentBlocks(
         'd1',
         1,
-        [{ id: 'b1', data: 'new' }],
-        'u1',
+        changes,
+        testActor,
       );
-      expect(
-        mockNotificationService.createNotifications,
-      ).not.toHaveBeenCalled();
+      expect(result).toEqual(updated);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.syncBlocks',
+        { docId: 'd1', clientVersion: 1, changes },
+        testActor,
+      );
     });
-  });
 
-  describe('deleteDocument', () => {
-    it('should soft delete a document and notify', async () => {
-      const doc = { id: 'd1', name: 'Doc 1', projectId: 'p1' } as any;
-      mockPrisma8.orm.public.Document.update.mockResolvedValue(doc);
-      mockPrisma8.orm.public.Project.first.mockResolvedValue({
-        organizationId: 'org1',
+    it('should map ConflictError to GraphQLError preserving extensions.response', async () => {
+      const details = { currentDoc: { id: 'd1', version: 3 }, version: 3 };
+      mockKernel.executeCommand.mockRejectedValue(
+        new ConflictError('Conflict Exception', details),
+      );
+
+      await expect(
+        service.syncDocumentBlocks('d1', 1, [], testActor),
+      ).rejects.toMatchObject({
+        message: 'Conflict Exception',
+        extensions: { code: 'CONFLICT', response: details },
       });
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
-
-      const result = await service.deleteDocument({ id: 'd1' }, 'u1');
-      expect(result).toEqual(doc);
-      expect(mockPrisma8.orm.public.Document.update).toHaveBeenCalled();
-      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
     });
 
-    it('should soft delete without notification if userId not provided', async () => {
-      const doc = { id: 'd1', name: 'Doc 1', projectId: 'p1' } as any;
-      mockPrisma8.orm.public.Document.update.mockResolvedValue(doc);
+    it('should map ForbiddenError and UnauthorizedError cleanly', async () => {
+      mockKernel.executeCommand.mockRejectedValueOnce(
+        new ForbiddenError('Denied'),
+      );
+      await expect(
+        service.syncDocumentBlocks('d1', 1, [], testActor),
+      ).rejects.toThrow(ForbiddenException);
 
-      const result = await service.deleteDocument({ id: 'd1' });
-      expect(result).toEqual(doc);
-      expect(
-        mockNotificationService.createNotifications,
-      ).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('restoreDocument', () => {
-    it('should restore a soft-deleted document and notify', async () => {
-      const doc = {
-        id: 'd1',
-        name: 'Doc 1',
-        projectId: 'p1',
-        deletedAt: null,
-      } as any;
-      mockPrisma8.orm.public.Document.update.mockResolvedValue(doc);
-      mockPrisma8.orm.public.Project.first.mockResolvedValue({
-        organizationId: 'org1',
-      });
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([{ userId: 'u2' }]);
-
-      const result = await service.restoreDocument({ id: 'd1' }, 'u1');
-      expect(result).toEqual(doc);
-      expect(mockPrisma8.orm.public.Document.update).toHaveBeenCalled();
-      expect(mockNotificationService.createNotifications).toHaveBeenCalled();
+      mockKernel.executeCommand.mockRejectedValueOnce(
+        new UnauthorizedError('No access'),
+      );
+      await expect(
+        service.syncDocumentBlocks('d1', 1, [], testActor),
+      ).rejects.toThrow(GraphQLError);
     });
   });
 
-  describe('deletedDocuments', () => {
-    it('should return soft-deleted documents', async () => {
-      const docs = [{ id: 'd1', deletedAt: new Date() }] as any[];
-      mockPrisma8.orm.public.Document.all.mockResolvedValue(docs);
+  describe('delete / restore / deletedDocuments', () => {
+    it('should soft delete a document', async () => {
+      mockKernel.executeCommand.mockResolvedValue({ id: 'd1' });
+      await service.deleteDocument({ id: 'd1' }, testActor);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.softDelete',
+        { id: 'd1' },
+        testActor,
+      );
+    });
 
-      const result = await service.deletedDocuments('org1');
+    it('should reject deleteDocument without id', async () => {
+      await expect(service.deleteDocument({}, testActor)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('should restore a document', async () => {
+      mockKernel.executeCommand.mockResolvedValue({ id: 'd1' });
+      await service.restoreDocument({ id: 'd1' }, testActor);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.restore',
+        { id: 'd1' },
+        testActor,
+      );
+    });
+
+    it('should reject restoreDocument without id', async () => {
+      await expect(service.restoreDocument({}, testActor)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('should query deletedDocuments', async () => {
+      const docs = [{ id: 'd1', deletedAt: new Date() }];
+      mockKernel.executeQuery.mockResolvedValue(docs);
+      const result = await service.deletedDocuments('org1', testActor);
       expect(result).toEqual(docs);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'documents.deleted',
+        { workspaceId: 'org1' },
+        testActor,
+      );
     });
   });
 
   describe('purge functionality', () => {
-    it('purgeExpiredDocuments should delete expired documents', async () => {
-      mockPrisma8.orm.public.Document.deleteAll.mockResolvedValue({
-        count: 5,
-      });
+    it('should execute documents.purgeExpired with system actor', async () => {
+      mockKernel.executeCommand.mockResolvedValue(5);
       const result = await service.purgeExpiredDocuments();
-      expect(result).toEqual(5);
-    });
-
-    it('purgeExpiredDocumentOperations should delete expired operations', async () => {
-      mockPrisma8.orm.public.DocumentOperation.deleteAll.mockResolvedValue({
-        count: 10,
-      });
-      const result = await service.purgeExpiredDocumentOperations();
-      expect(result).toEqual(10);
-    });
-  });
-
-  describe('syncDocumentLinks', () => {
-    it('should delete and create document links', async () => {
-      mockPrisma8.orm.public.DocumentLink.all.mockResolvedValue([
-        { targetId: 't1' },
-        { targetId: 't2' },
-      ]);
-      mockPrisma8.orm.public.DocumentLink.deleteAll.mockResolvedValue({} as any);
-      mockPrisma8.orm.public.DocumentLink.createAll.mockResolvedValue({} as any);
-
-      await service.syncDocumentLinks('s1', 'p1', ['t2', 't3']);
-      expect(mockPrisma8.orm.public.DocumentLink.deleteAll).toHaveBeenCalled();
-      expect(mockPrisma8.orm.public.DocumentLink.createAll).toHaveBeenCalled();
-    });
-  });
-
-  describe('graph functionality', () => {
-    it('getDocumentGraph should return nodes and edges', async () => {
-      mockPrisma8.orm.public.Document.all.mockResolvedValue([
-        { id: 'd1', name: 'Doc 1' },
-        { id: 'd2', name: 'Doc 2' },
-      ]);
-      mockPrisma8.orm.public.DocumentLink.all.mockResolvedValue([
-        { sourceId: 'd1', targetId: 'd2' },
-      ]);
-
-      const result = await service.getDocumentGraph('p1', 'w1');
-      expect(result.nodes).toEqual([
-        { id: 'd1', name: 'Doc 1', linkCount: 1, kind: 'DOCUMENT' },
-        { id: 'd2', name: 'Doc 2', linkCount: 1, kind: 'DOCUMENT' },
-      ]);
-      expect(result.edges).toEqual([
-        { sourceId: 'd1', targetId: 'd2', relation: 'DOC_TO_DOC' },
-      ]);
-    });
-
-    it('getDocumentBacklinks should return backlinks', async () => {
-      mockPrisma8.orm.public.DocumentLink.all.mockResolvedValue([
-        { source: { id: 's1' } },
-      ]);
-      const result = await service.getDocumentBacklinks('t1');
-      expect(result).toEqual([{ id: 's1' }]);
-    });
-
-    it('getDocumentOutgoingLinks should return outgoing links', async () => {
-      mockPrisma8.orm.public.DocumentLink.all.mockResolvedValue([
-        { target: { id: 't1' } },
-      ]);
-      const result = await service.getDocumentOutgoingLinks('s1');
-      expect(result).toEqual([{ id: 't1' }]);
-    });
-  });
-
-  describe('share functionality', () => {
-    it('generateShareLink should generate a public url', async () => {
-      mockPrisma8.orm.public.Document.first.mockResolvedValue({
-        shareToken: null,
-      });
-      mockPrisma8.orm.public.Document.update.mockResolvedValue({});
-
-      const url = await service.generateShareLink('d1');
-      expect(url).toContain('/share/');
-      expect(mockPrisma8.orm.public.Document.update).toHaveBeenCalled();
-    });
-
-    it('revokeShareLink should revoke the public share link', async () => {
-      mockPrisma8.orm.public.Document.update.mockResolvedValue({});
-      const result = await service.revokeShareLink('d1');
-      expect(result).toBe(true);
-      expect(mockPrisma8.orm.public.Document.update).toHaveBeenCalledWith({
-        isPublic: false,
-        shareToken: null,
-      });
-    });
-
-    it('publicDocument should return document if found and serve from in-memory cache on subsequent call', async () => {
-      const doc = { id: 'd1', isPublic: true } as any;
-      mockPrisma8.orm.public.Document.first.mockResolvedValue(doc);
-
-      service.clearPublicDocumentCache();
-      const result1 = await service.publicDocument('token_cache_test');
-      expect(result1).toEqual(doc);
-      expect(mockPrisma8.orm.public.Document.first).toHaveBeenCalledTimes(1);
-
-      // Second call within TTL should hit in-memory cache and not query database again
-      const result2 = await service.publicDocument('token_cache_test');
-      expect(result2).toEqual(doc);
-      expect(mockPrisma8.orm.public.Document.first).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('performance optimizations: projection and graph caching', () => {
-    it('documents() should select only metadata columns when includeContent is omitted or false', async () => {
-      const docs: Array<Record<string, unknown>> = [
-        { id: 'd1', name: 'Doc 1' },
-      ];
-      mockPrisma8.orm.public.Document.all.mockResolvedValue(docs);
-
-      await service.documents({ where: { projectId: 'p1' } });
-      expect(mockPrisma8.orm.public.Document.select).toHaveBeenCalledWith(
-        'id',
-        'sid',
-        'name',
-        'authorId',
-        'projectId',
-        'folderId',
-        'isPublic',
-        'shareToken',
-        'createdAt',
-        'updatedAt',
-        'version',
-        'deletedAt',
+      expect(result).toBe(5);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.purgeExpired',
+        {},
+        expect.objectContaining({ userId: 'system', mode: 'cloud' }),
       );
     });
 
-    it('getDocumentGraph should cache result and invalidate on link changes', async () => {
-      service.clearDocumentGraphCache();
-      const res1 = await service.getDocumentGraph('p1', 'w1');
-      expect(res1).toBeDefined();
+    it('should execute documents.purgeExpiredOps with system actor', async () => {
+      mockKernel.executeCommand.mockResolvedValue(10);
+      const result = await service.purgeExpiredDocumentOperations();
+      expect(result).toBe(10);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.purgeExpiredOps',
+        {},
+        expect.objectContaining({ userId: 'system', mode: 'cloud' }),
+      );
+    });
+  });
 
-      const res2 = await service.getDocumentGraph('p1', 'w1');
-      expect(res2).toEqual(res1);
+  describe('links and knowledge graph', () => {
+    it('should execute documents.syncLinks and map ValidationError to BadRequestException', async () => {
+      mockKernel.executeCommand.mockResolvedValueOnce(true);
+      await expect(
+        service.syncDocumentLinks('s1', 'p1', ['t2'], testActor),
+      ).resolves.toBe(true);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'documents.syncLinks',
+        { sourceId: 's1', projectId: 'p1', newTargetIds: ['t2'] },
+        testActor,
+      );
 
-      // Trigger cache invalidation
-      service.clearDocumentGraphCache('p1');
-      const res3 = await service.getDocumentGraph('p1', 'w1');
-      expect(res3).toBeDefined();
+      mockKernel.executeCommand.mockRejectedValueOnce(
+        new ValidationError('Project mismatch'),
+      );
+      await expect(
+        service.syncDocumentLinks('s1', 'p2', [], testActor),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should query documents.graph, documents.backlinks, and documents.outgoingLinks', async () => {
+      mockKernel.executeQuery
+        .mockResolvedValueOnce({ nodes: [], edges: [] })
+        .mockResolvedValueOnce([{ id: 's1' }])
+        .mockResolvedValueOnce([{ id: 't1' }]);
+
+      await expect(
+        service.getDocumentGraph('p1', 'org1', testActor),
+      ).resolves.toEqual({ nodes: [], edges: [] });
+      await expect(
+        service.getDocumentBacklinks('d1', testActor),
+      ).resolves.toEqual([{ id: 's1' }]);
+      await expect(
+        service.getDocumentOutgoingLinks('d1', testActor),
+      ).resolves.toEqual([{ id: 't1' }]);
+
+      expect(mockKernel.executeQuery).toHaveBeenNthCalledWith(
+        1,
+        'documents.graph',
+        { projectId: 'p1', workspaceId: 'org1' },
+        testActor,
+      );
+      expect(mockKernel.executeQuery).toHaveBeenNthCalledWith(
+        2,
+        'documents.backlinks',
+        { documentId: 'd1' },
+        testActor,
+      );
+      expect(mockKernel.executeQuery).toHaveBeenNthCalledWith(
+        3,
+        'documents.outgoingLinks',
+        { documentId: 'd1' },
+        testActor,
+      );
+    });
+  });
+
+  describe('share and cache compatibility', () => {
+    it('should execute share commands', async () => {
+      mockKernel.executeCommand
+        .mockResolvedValueOnce('http://localhost:3001/share/tok')
+        .mockResolvedValueOnce(true);
+
+      await expect(service.generateShareLink('d1', testActor)).resolves.toBe(
+        'http://localhost:3001/share/tok',
+      );
+      await expect(service.revokeShareLink('d1', testActor)).resolves.toBe(true);
+    });
+
+    it('should query documents.publicByToken with anonymous actor by default', async () => {
+      const doc = { id: 'd1', isPublic: true };
+      mockKernel.executeQuery.mockResolvedValue(doc);
+
+      const result = await service.publicDocument('token123');
+      expect(result).toEqual(doc);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'documents.publicByToken',
+        { shareToken: 'token123' },
+        expect.objectContaining({ userId: 'anonymous', readOnly: true }),
+      );
+    });
+
+    it('should expose no-op cache invalidation methods', () => {
+      expect(() => service.clearDocumentGraphCache('p1')).not.toThrow();
+      expect(() => service.clearPublicDocumentCache('tok')).not.toThrow();
     });
   });
 });

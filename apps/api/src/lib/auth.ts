@@ -1,8 +1,10 @@
 import { betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { organization, bearer } from 'better-auth/plugins';
 import * as dotenv from 'dotenv';
-import { pubSub } from '../pubsub.js';
-import { MailService } from '../mail/mail.service.js';
+import type { EventBusPort, MailPort } from '@logyx/core';
+import { NoopConsoleMailAdapter } from '@logyx/adapters-infra/mail/noop';
+import { ResendMailAdapter } from '@logyx/adapters-infra/mail/resend';
+import { sharedEventBus } from '../pubsub.js';
 import {
   countOwnedWorkspaces,
   findAuthUser,
@@ -45,7 +47,26 @@ interface MemberHookData {
 // ---------------------------------------------------------------------------
 
 const isProd = process.env.NODE_ENV === 'production';
-const mailService = new MailService();
+
+export interface CreateAuthOptions {
+  readonly mailPort?: MailPort;
+  readonly eventBus?: EventBusPort;
+}
+
+function createDefaultMailPort(): MailPort {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) {
+    return new NoopConsoleMailAdapter();
+  }
+  const from = isProd
+    ? process.env.MAIL_FROM?.trim() || 'noreply@logyxcode.dev'
+    : 'onboarding@resend.dev';
+  return new ResendMailAdapter({
+    apiKey,
+    from,
+    logLinks: !isProd,
+  });
+}
 
 const getCookieDomain = () => {
   if (!isProd) return undefined;
@@ -77,7 +98,11 @@ const getCookieDomain = () => {
   }
 };
 
-export const auth = betterAuth({
+export function createAuth(options: CreateAuthOptions = {}) {
+  const mailPort = options.mailPort ?? createDefaultMailPort();
+  const eventBus = options.eventBus ?? sharedEventBus;
+
+  return betterAuth({
   // Built-in Kysely/pg path. Tables are PascalCase (see prisma8/contract.prisma),
   // so model names are mapped explicitly below.
   database: authDb,
@@ -116,7 +141,7 @@ export const auth = betterAuth({
         resetUrl.searchParams.set(key, value);
       });
 
-      await mailService.sendPasswordResetEmail(user.email, resetUrl.toString());
+      await mailPort.sendPasswordResetEmail(user.email, resetUrl.toString());
     },
   },
 
@@ -134,7 +159,7 @@ export const auth = betterAuth({
         verifyUrl.searchParams.set(key, value);
       });
 
-      await mailService.sendVerificationEmail(user.email, verifyUrl.toString());
+      await mailPort.sendVerificationEmail(user.email, verifyUrl.toString());
     },
     expiresIn: 3600, // 1 hour
   },
@@ -259,7 +284,7 @@ export const auth = betterAuth({
           const userId = invitedUser?.id ?? '';
 
           if (userId) {
-            await pubSub.publish('onNotification', {
+            await eventBus.publish('onNotification', {
               onNotification: {
                 id: invitation.id,
                 userId,
@@ -295,4 +320,7 @@ export const auth = betterAuth({
       },
     },
   },
-});
+  });
+}
+
+export const auth = createAuth();

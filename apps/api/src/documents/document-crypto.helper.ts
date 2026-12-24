@@ -1,10 +1,21 @@
-import type { Prisma8Service } from '../prisma8.service.js';
 import type { TenantCryptoService } from '../common/crypto/tenant-crypto.service.js';
+
+export interface ProjectOrgLookupClient {
+  orm?: {
+    public?: {
+      Project?: {
+        where: (filter: { id: string }) => {
+          first: () => Promise<{ organizationId?: unknown } | null>;
+        };
+      };
+    };
+  };
+}
 
 const projectOrgCache = new Map<string, string>();
 
 export async function resolveOrganizationIdForProject(
-  prisma8: Prisma8Service,
+  client: ProjectOrgLookupClient,
   projectId: string | undefined | null,
 ): Promise<string | null> {
   if (!projectId) return null;
@@ -12,7 +23,7 @@ export async function resolveOrganizationIdForProject(
   if (cached) return cached;
 
   try {
-    const project = await prisma8.orm?.public?.Project?.where({
+    const project = await client.orm?.public?.Project?.where({
       id: projectId,
     }).first();
     if (project?.organizationId) {
@@ -27,13 +38,13 @@ export async function resolveOrganizationIdForProject(
 }
 
 export async function encryptDocumentWritePayload(
-  prisma8: Prisma8Service,
+  client: ProjectOrgLookupClient,
   tenantCrypto: TenantCryptoService | undefined,
   projectId: string | undefined | null,
   data: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   if (!tenantCrypto) return data;
-  const orgId = await resolveOrganizationIdForProject(prisma8, projectId);
+  const orgId = await resolveOrganizationIdForProject(client, projectId);
   if (!orgId) return data;
 
   const next = { ...data };
@@ -57,7 +68,7 @@ export async function encryptDocumentWritePayload(
 }
 
 export async function decryptDocumentRow<T = Record<string, unknown> | null>(
-  prisma8: Prisma8Service,
+  client: ProjectOrgLookupClient,
   tenantCrypto: TenantCryptoService | undefined,
   rawRow: T,
 ): Promise<T> {
@@ -65,7 +76,7 @@ export async function decryptDocumentRow<T = Record<string, unknown> | null>(
   const row = rawRow as Record<string, unknown>;
   const projectId =
     typeof row.projectId === 'string' ? row.projectId : undefined;
-  const orgId = await resolveOrganizationIdForProject(prisma8, projectId);
+  const orgId = await resolveOrganizationIdForProject(client, projectId);
   if (!orgId) return rawRow;
 
   const content =

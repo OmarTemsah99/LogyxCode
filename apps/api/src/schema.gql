@@ -321,6 +321,7 @@ type Mutation {
   deleteTicketComment(id: ID!): Boolean!
   deleteUpload(id: ID!): Boolean!
   emptyAllTrash(workspaceId: ID): Int!
+  executePluginCommand(command: String!, input: JSON, pluginId: String!): JSON
   forgotPassword(email: String!): Boolean!
   generateShareLink(id: String!): String!
 
@@ -420,6 +421,16 @@ type PinnedItem {
   type: String!
 }
 
+type PluginInfoType {
+  commands: [String!]!
+  enabled: Boolean!
+  id: ID!
+  name: String!
+  permissions: [String!]!
+  queries: [String!]!
+  version: String!
+}
+
 type PresenceState {
   blockId: String!
   lastSeen: DateTime!
@@ -463,6 +474,7 @@ type Query {
   getNotifications(userId: ID!): [Notification!]!
   hello: String!
   helloUser(name: String!): String!
+  installedPlugins: [PluginInfoType!]!
   kanbanColumns(projectId: String!): [KanbanColumn!]!
   kanbanTicket(id: String!): KanbanTicket!
   kanbanTickets(projectId: String!): [KanbanTicket!]!
@@ -480,6 +492,7 @@ type Query {
   project(id: String!): Project!
   projectAttachments(projectId: ID!): [Upload!]!
   publicDocument(shareToken: String!): Document
+  queryPlugin(input: JSON, pluginId: String!, query: String!): JSON
   resolveResource(hint: String!, projectId: String, type: String!, workspaceId: String): ResolvedResource
   searchWorkspace(limit: Int, query: String!, type: String, workspaceId: String): [SearchResult!]!
   thoughtsBoard(projectId: ID, shareToken: String): ThoughtsBoard!

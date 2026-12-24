@@ -1,16 +1,23 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BookmarksResolver } from './bookmarks.resolver.js';
-import { BookmarksService } from './bookmarks.service.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
   type UserSession,
 } from '@thallesp/nestjs-better-auth';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { BookmarksResolver } from './bookmarks.resolver.js';
+import { BookmarksService } from './bookmarks.service.js';
 
 describe('BookmarksResolver', () => {
   let resolver: BookmarksResolver;
   let service: BookmarksService;
+
+  const session = { user: { id: 'u1' } } as unknown as UserSession;
+  const expectedActor = expect.objectContaining({
+    userId: 'u1',
+    mode: 'cloud',
+    readOnly: false,
+  });
 
   const mockBookmarksService = {
     toggleBookmark: jest.fn(),
@@ -18,6 +25,8 @@ describe('BookmarksResolver', () => {
   };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BookmarksResolver,
@@ -38,25 +47,33 @@ describe('BookmarksResolver', () => {
   });
 
   describe('toggleBookmark', () => {
-    it('should toggle a bookmark and return its new state', async () => {
-      const session = { user: { id: 'u1' } };
-      (service.toggleBookmark as any).mockResolvedValue({ bookmarked: true });
+    it('should toggle a bookmark and return its new state with ActorContext', async () => {
+      mockBookmarksService.toggleBookmark.mockResolvedValue({
+        bookmarked: true,
+      } as never);
 
-      const result = await resolver.toggleBookmark('d1', session as unknown as UserSession);
+      const result = await resolver.toggleBookmark('d1', session);
       expect(result).toBe(true);
-      expect(service.toggleBookmark).toHaveBeenCalledWith('u1', 'd1');
+      expect(service.toggleBookmark).toHaveBeenCalledWith(
+        'u1',
+        'd1',
+        expectedActor,
+      );
     });
   });
 
   describe('myBookmarks', () => {
-    it('should return a users bookmarks', async () => {
-      const session = { user: { id: 'u1' } };
+    it('should return a users bookmarks with ActorContext', async () => {
       const bookmarks = [{ id: 'b1' }];
-      (service.myBookmarks as any).mockResolvedValue(bookmarks);
+      mockBookmarksService.myBookmarks.mockResolvedValue(bookmarks as never);
 
-      const result = await resolver.myBookmarks('p1', session as unknown as UserSession);
+      const result = await resolver.myBookmarks('p1', session);
       expect(result).toEqual(bookmarks);
-      expect(service.myBookmarks).toHaveBeenCalledWith('u1', 'p1');
+      expect(service.myBookmarks).toHaveBeenCalledWith(
+        'u1',
+        'p1',
+        expectedActor,
+      );
     });
   });
 });

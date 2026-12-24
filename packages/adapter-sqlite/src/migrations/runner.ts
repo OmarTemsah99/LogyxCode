@@ -1,0 +1,255 @@
+import type { ClockPort } from '@logyx/core/ports';
+import type { SqliteExecutor } from '../executor/sqlite-executor.js';
+
+export interface SqliteMigration {
+  readonly id: string;
+  readonly statements: readonly string[];
+}
+
+export const INIT_PILOT_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS "schema_migrations" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "appliedAt" TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "User" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "name" TEXT,
+    "email" TEXT NOT NULL UNIQUE,
+    "emailVerified" INTEGER NOT NULL DEFAULT 0,
+    "image" TEXT,
+    "settings" TEXT DEFAULT '{}',
+    "createdAt" TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "Organization" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL,
+    "slug" TEXT NOT NULL UNIQUE,
+    "logo" TEXT,
+    "metadata" TEXT,
+    "createdAt" TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS "Member" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "email" TEXT,
+    "role" TEXT NOT NULL,
+    "createdAt" TEXT NOT NULL,
+    FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    UNIQUE ("organizationId", "userId")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Member_organizationId_idx" ON "Member"("organizationId")`,
+  `CREATE INDEX IF NOT EXISTS "Member_userId_idx" ON "Member"("userId")`,
+  `CREATE TABLE IF NOT EXISTS "Project" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL,
+    "authorId" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL,
+    "deletedAt" TEXT,
+    FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Project_authorId_idx" ON "Project"("authorId")`,
+  `CREATE INDEX IF NOT EXISTS "Project_organizationId_idx" ON "Project"("organizationId")`,
+  `CREATE TABLE IF NOT EXISTS "Folder" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "name" TEXT NOT NULL,
+    "authorId" TEXT NOT NULL,
+    "projectId" TEXT NOT NULL,
+    "parentId" TEXT,
+    "createdAt" TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL,
+    "deletedAt" TEXT,
+    FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("parentId") REFERENCES "Folder"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Folder_authorId_idx" ON "Folder"("authorId")`,
+  `CREATE INDEX IF NOT EXISTS "Folder_parentId_idx" ON "Folder"("parentId")`,
+  `CREATE INDEX IF NOT EXISTS "Folder_projectId_idx" ON "Folder"("projectId")`,
+  `CREATE TABLE IF NOT EXISTS "Document" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "sid" INTEGER NOT NULL UNIQUE,
+    "name" TEXT NOT NULL DEFAULT 'New Document',
+    "content" TEXT,
+    "rawContent" TEXT,
+    "authorId" TEXT NOT NULL,
+    "projectId" TEXT NOT NULL,
+    "folderId" TEXT,
+    "isPublic" INTEGER NOT NULL DEFAULT 0,
+    "shareToken" TEXT UNIQUE,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "updatedBy" TEXT,
+    "createdAt" TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL,
+    "deletedAt" TEXT,
+    FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("folderId") REFERENCES "Folder"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    FOREIGN KEY ("updatedBy") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Document_authorId_idx" ON "Document"("authorId")`,
+  `CREATE INDEX IF NOT EXISTS "Document_createdAt_idx" ON "Document"("createdAt")`,
+  `CREATE INDEX IF NOT EXISTS "Document_folderId_idx" ON "Document"("folderId")`,
+  `CREATE INDEX IF NOT EXISTS "Document_projectId_idx" ON "Document"("projectId")`,
+  `CREATE TABLE IF NOT EXISTS "DocumentOperation" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "docId" TEXT NOT NULL,
+    "blockId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "opType" TEXT NOT NULL CHECK("opType" IN ('update', 'insert', 'delete')),
+    "beforeData" TEXT,
+    "afterData" TEXT,
+    "createdAt" TEXT NOT NULL,
+    FOREIGN KEY ("docId") REFERENCES "Document"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "DocumentOperation_blockId_createdAt_idx" ON "DocumentOperation"("blockId", "createdAt")`,
+  `CREATE INDEX IF NOT EXISTS "DocumentOperation_docId_createdAt_idx" ON "DocumentOperation"("docId", "createdAt")`,
+  `CREATE TABLE IF NOT EXISTS "DocumentLink" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "sourceId" TEXT NOT NULL,
+    "targetId" TEXT NOT NULL,
+    "projectId" TEXT NOT NULL,
+    "createdAt" TEXT NOT NULL,
+    FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("sourceId") REFERENCES "Document"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("targetId") REFERENCES "Document"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    UNIQUE ("sourceId", "targetId")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "DocumentLink_projectId_idx" ON "DocumentLink"("projectId")`,
+  `CREATE INDEX IF NOT EXISTS "DocumentLink_sourceId_idx" ON "DocumentLink"("sourceId")`,
+  `CREATE INDEX IF NOT EXISTS "DocumentLink_targetId_idx" ON "DocumentLink"("targetId")`,
+  `CREATE TABLE IF NOT EXISTS "Bookmark" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "userId" TEXT NOT NULL,
+    "documentId" TEXT NOT NULL,
+    "projectId" TEXT NOT NULL,
+    "createdAt" TEXT NOT NULL,
+    FOREIGN KEY ("documentId") REFERENCES "Document"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    UNIQUE ("userId", "documentId")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Bookmark_documentId_idx" ON "Bookmark"("documentId")`,
+  `CREATE INDEX IF NOT EXISTS "Bookmark_userId_projectId_idx" ON "Bookmark"("userId", "projectId")`,
+  `CREATE TABLE IF NOT EXISTS "Upload" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "key" TEXT NOT NULL UNIQUE,
+    "url" TEXT NOT NULL,
+    "filename" TEXT NOT NULL,
+    "mimeType" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "type" TEXT NOT NULL CHECK("type" IN ('IMAGE', 'VIDEO', 'FILE')),
+    "context" TEXT NOT NULL CHECK("context" IN ('EDITOR_INLINE', 'DOCUMENT_ATTACHMENT', 'USER_AVATAR', 'TICKET_ATTACHMENT', 'BOARD_IMAGE')),
+    "uploadedBy" TEXT NOT NULL,
+    "documentId" TEXT,
+    "projectId" TEXT,
+    "folderId" TEXT,
+    "createdAt" TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL,
+    "deletedAt" TEXT,
+    FOREIGN KEY ("uploadedBy") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY ("documentId") REFERENCES "Document"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    FOREIGN KEY ("folderId") REFERENCES "Folder"("id") ON DELETE SET NULL ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Upload_documentId_idx" ON "Upload"("documentId")`,
+  `CREATE INDEX IF NOT EXISTS "Upload_folderId_idx" ON "Upload"("folderId")`,
+  `CREATE INDEX IF NOT EXISTS "Upload_projectId_idx" ON "Upload"("projectId")`,
+  `CREATE INDEX IF NOT EXISTS "Upload_uploadedBy_idx" ON "Upload"("uploadedBy")`,
+  `CREATE TABLE IF NOT EXISTS "sync_outbox" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "entityType" TEXT NOT NULL,
+    "entityId" TEXT NOT NULL,
+    "operation" TEXT NOT NULL CHECK("operation" IN ('upsert', 'delete')),
+    "payload" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'pending' CHECK("status" IN ('pending', 'synced', 'failed')),
+    "createdAt" TEXT NOT NULL,
+    "syncedAt" TEXT,
+    "error" TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS "sync_outbox_workspace_status_idx" ON "sync_outbox"("workspaceId", "status", "createdAt")`,
+  `CREATE TABLE IF NOT EXISTS "plugin_records" (
+    "workspaceId" TEXT NOT NULL,
+    "pluginId" TEXT NOT NULL,
+    "namespace" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "value" TEXT NOT NULL,
+    "updatedAt" TEXT NOT NULL,
+    PRIMARY KEY ("workspaceId", "pluginId", "namespace", "key")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "plugin_records_scope_idx" ON "plugin_records"("workspaceId", "pluginId", "namespace")`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS "documents_fts" USING fts5(
+    "name",
+    "rawContent",
+    content='Document',
+    content_rowid='rowid'
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS "documents_ai" AFTER INSERT ON "Document" BEGIN
+    INSERT INTO "documents_fts"("rowid", "name", "rawContent")
+    VALUES (new."rowid", new."name", COALESCE(new."rawContent", ''));
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS "documents_ad" AFTER DELETE ON "Document" BEGIN
+    INSERT INTO "documents_fts"("documents_fts", "rowid", "name", "rawContent")
+    VALUES ('delete', old."rowid", old."name", COALESCE(old."rawContent", ''));
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS "documents_au" AFTER UPDATE OF "name", "rawContent" ON "Document" BEGIN
+    INSERT INTO "documents_fts"("documents_fts", "rowid", "name", "rawContent")
+    VALUES ('delete', old."rowid", old."name", COALESCE(old."rawContent", ''));
+    INSERT INTO "documents_fts"("rowid", "name", "rawContent")
+    VALUES (new."rowid", new."name", COALESCE(new."rawContent", ''));
+  END`,
+];
+
+export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
+  {
+    id: '0001_init_pilot',
+    statements: INIT_PILOT_STATEMENTS,
+  },
+];
+
+export async function runSqliteMigrations(
+  executor: SqliteExecutor,
+  options: { migrations?: readonly SqliteMigration[]; clock?: ClockPort } = {},
+): Promise<string[]> {
+  const migrations = options.migrations ?? SQLITE_MIGRATIONS;
+  const clock = options.clock ?? { now: () => new Date() };
+
+  await executor.execute(
+    `CREATE TABLE IF NOT EXISTS "schema_migrations" (
+      "id" TEXT PRIMARY KEY NOT NULL,
+      "appliedAt" TEXT NOT NULL
+    )`,
+  );
+
+  const existingRows = await executor.query<{ id: string }>(
+    'SELECT "id" FROM "schema_migrations"',
+  );
+  const appliedIds = new Set(existingRows.map((row) => row.id));
+  const newlyApplied: string[] = [];
+
+  for (const migration of migrations) {
+    if (appliedIds.has(migration.id)) {
+      continue;
+    }
+    await executor.transaction(async (tx) => {
+      for (const statement of migration.statements) {
+        await tx.execute(statement);
+      }
+      await tx.execute(
+        'INSERT INTO "schema_migrations" ("id", "appliedAt") VALUES (?, ?)',
+        [migration.id, clock.now().toISOString()],
+      );
+    });
+    newlyApplied.push(migration.id);
+  }
+
+  return newlyApplied;
+}

@@ -1,64 +1,118 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { UploadsService } from './uploads.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { UploadContext } from '../common/enums/db-enums.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { createId } from '@paralleldrive/cuid2';
+import {
+  LogyxKernel,
+  createUploadsPlugin,
+  type ActorContext,
+} from '@logyx/core';
+import {
+  createInMemoryAdapters,
+  type InMemoryDbState,
+} from '@logyx/core/testing';
+import { UploadContext } from '../common/enums/db-enums.js';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { UploadsService } from './uploads.service.js';
 
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+const PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
 
-jest.mock('@supabase/supabase-js', () => ({
-  createClient: jest.fn().mockReturnValue({
-    storage: {
-      from: jest.fn().mockReturnThis(),
-      createSignedUploadUrl: jest.fn(),
-      remove: jest.fn(),
-      getPublicUrl: jest.fn(),
-    },
-  }),
-}));
+function makeActor(
+  userId: string,
+  activeOrganizationId: string | null = null,
+): ActorContext {
+  return {
+    userId,
+    name: userId,
+    email: `${userId}@test.local`,
+    emailVerified: true,
+    activeOrganizationId,
+    mode: 'cloud',
+    readOnly: false,
+  };
+}
 
 describe('UploadsService', () => {
   let service: UploadsService;
-  let mockPrisma8: any;
-  let supabaseMock: any;
+  let state: InMemoryDbState;
+  let advanceTime: (ms: number) => void;
+  let putBlob: (
+    bucket: string,
+    key: string,
+    data: Uint8Array,
+    contentType: string,
+  ) => Promise<void>;
 
   beforeEach(async () => {
-    process.env.PROJECT_URL = 'http://localhost';
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'secret';
+    let idSeq = 0;
+    jest.mocked(createId).mockImplementation(() => `cuid-${++idSeq}`);
 
-    jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
+    const setup = createInMemoryAdapters(new Date('2026-01-01T00:00:00.000Z'));
+    state = setup.state;
+    advanceTime = setup.advanceTime;
+    putBlob = setup.adapters.blobs.putObject;
+
+    const kernel = new LogyxKernel(setup.adapters);
+    kernel.registerPlugin(createUploadsPlugin());
+    await kernel.boot();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        UploadsService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
-      ],
+      providers: [UploadsService, { provide: LOGYX_KERNEL, useValue: kernel }],
     }).compile();
 
     service = module.get<UploadsService>(UploadsService);
-
-    // Create a mock manually instead of relying on the jest.mock which behaves differently in ESM
-    supabaseMock = {
-      storage: {
-        from: jest.fn().mockReturnThis(),
-        createSignedUploadUrl: jest.fn(),
-        remove: jest.fn(),
-        getPublicUrl: jest.fn(),
-        download: (jest.fn() as any).mockResolvedValue({
-          data: {
-            arrayBuffer: (jest.fn() as any).mockResolvedValue(
-              Buffer.from([0xff, 0xd8, 0xff]),
-            ),
-          },
-          error: null,
-        }),
-      },
-    };
-    (service as any).supabase = supabaseMock;
   });
 
+  function seedProjectAndMember(
+    projectId: string,
+    orgId: string,
+    userId: string,
+    role: string,
+  ): void {
+    state.projects.set(projectId, {
+      id: projectId,
+      organizationId: orgId,
+      name: projectId,
+      authorId: userId,
+      deletedAt: null,
+    });
+    state.members.set(`${orgId}:${userId}`, {
+      id: `m-${orgId}-${userId}`,
+      organizationId: orgId,
+      userId,
+      role,
+    });
+  }
+
+  function seedDocument(
+    docId: string,
+    projectId: string,
+    authorId: string,
+  ): void {
+    const now = new Date('2026-01-01T00:00:00.000Z');
+    state.documents.set(docId, {
+      id: docId,
+      sid: state.nextSid++,
+      name: docId,
+      authorId,
+      projectId,
+      folderId: null,
+      isPublic: false,
+      shareToken: null,
+      version: 1,
+      updatedBy: null,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+  }
 
   it('should be defined', () => {
     expect(service).toBeDefined();
@@ -66,88 +120,120 @@ describe('UploadsService', () => {
 
   describe('getPresignedUploadUrl', () => {
     it('should throw BadRequestException if context requires valid mime type but receives an invalid one', async () => {
-      const input = {
-        filename: 'test.exe',
-        mimeType: 'application/x-msdownload',
-        size: 1000,
-        context: UploadContext.EDITOR_INLINE,
-        organizationId: 'org1',
-      };
       await expect(
-        service.getPresignedUploadUrl('user1', input),
+        service.getPresignedUploadUrl('user1', {
+          filename: 'test.exe',
+          mimeType: 'application/x-msdownload',
+          size: 1000,
+          context: UploadContext.EDITOR_INLINE,
+        }),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should generate a presigned url and create an upload record for EDITOR_INLINE', async () => {
-      const input = {
-        filename: 'test.jpg',
-        mimeType: 'image/jpeg',
-        size: 1000,
-        context: UploadContext.EDITOR_INLINE,
-        organizationId: 'org1',
-      };
+    it('should throw BadRequestException if image exceeds 5MB limit', async () => {
+      await expect(
+        service.getPresignedUploadUrl('user1', {
+          filename: 'huge.jpg',
+          mimeType: 'image/jpeg',
+          size: 6 * 1024 * 1024,
+          context: UploadContext.EDITOR_INLINE,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
 
-      mockPrisma8.orm.public.Member.first.mockResolvedValue({
-        id: 'member1',
-      });
-      supabaseMock.storage.from().createSignedUploadUrl.mockResolvedValue({
-        data: {
-          signedUrl: 'http://upload-url',
-          path: 'org1/uuid.jpg',
-          token: 'token',
+    it('should throw BadRequestException if ticket attachment is neither image nor video', async () => {
+      await expect(
+        service.getPresignedUploadUrl('user1', {
+          filename: 'doc.pdf',
+          mimeType: 'application/pdf',
+          size: 1000,
+          context: UploadContext.TICKET_ATTACHMENT,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should generate a presigned url for EDITOR_INLINE', async () => {
+      seedProjectAndMember('p1', 'org1', 'user1', 'member');
+
+      const result = await service.getPresignedUploadUrl(
+        'user1',
+        {
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 1000,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId: 'org1',
         },
-        error: null,
-      });
-      mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
+        makeActor('user1', 'org1'),
+      );
 
-      const result = await service.getPresignedUploadUrl('user1', input);
-      expect(result.uploadUrl).toBe('http://upload-url');
+      expect(result.uploadUrl).toContain('editor-uploads/user1/');
+      expect(result.key).toMatch(/^user1\/.+\.jpg$/);
+      expect(result.token).toBeTruthy();
     });
 
     it('should throw ForbiddenException if workspaceId is provided but user is not member of that workspace', async () => {
-      const input = {
-        filename: 'test.jpg',
-        mimeType: 'image/jpeg',
-        size: 1000,
-        context: UploadContext.EDITOR_INLINE,
-        workspaceId: 'org1',
-      };
-      mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
-
       await expect(
-        service.getPresignedUploadUrl('user1', input),
+        service.getPresignedUploadUrl('user1', {
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 1000,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId: 'org1',
+        }),
       ).rejects.toThrow('You are not a member of this workspace');
     });
 
+    it('should throw ForbiddenException if user is viewer in workspace', async () => {
+      seedProjectAndMember('p1', 'org1', 'user1', 'viewer');
+
+      await expect(
+        service.getPresignedUploadUrl('user1', {
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 1000,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId: 'org1',
+        }),
+      ).rejects.toThrow('Viewers cannot upload files in this workspace');
+    });
+
     it('should throw ForbiddenException if quota is exceeded', async () => {
-      const input = {
-        filename: 'test.jpg',
-        mimeType: 'image/jpeg',
-        size: 4 * 1024 * 1024, // 4MB (below 5MB image limit)
-        context: UploadContext.EDITOR_INLINE,
-        workspaceId: 'org1',
-      };
-      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
-      mockPrisma8.orm.public.Upload.aggregate.mockResolvedValue({
+      seedProjectAndMember('p1', 'org1', 'user1', 'member');
+      const now = new Date('2026-01-01T00:00:00.000Z');
+      state.uploads.set('existing-large', {
+        id: 'existing-large',
+        key: 'user1/large.bin',
+        url: 'https://cdn.fake.storage/editor-uploads/user1/large.bin',
+        filename: 'large.bin',
+        mimeType: 'application/octet-stream',
         size: 197 * 1024 * 1024,
-        _sum: { size: 197 * 1024 * 1024 }, // 197MB used (total 201MB > 200MB)
+        type: 'FILE',
+        context: UploadContext.DOCUMENT_ATTACHMENT,
+        uploadedBy: 'user1',
+        documentId: null,
+        projectId: 'p1',
+        folderId: null,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
       });
 
       await expect(
-        service.getPresignedUploadUrl('user1', input),
+        service.getPresignedUploadUrl('user1', {
+          filename: 'test.jpg',
+          mimeType: 'image/jpeg',
+          size: 4 * 1024 * 1024,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId: 'org1',
+        }),
       ).rejects.toThrow('Workspace storage limit reached (200MB).');
     });
   });
 
   describe('confirmUpload', () => {
-    it('should confirm an upload by setting status to COMPLETED', async () => {
-      mockPrisma8.orm.public.Upload.create.mockResolvedValue({
-        id: 'u1',
-        status: 'COMPLETED',
-      });
-      supabaseMock.storage.from().getPublicUrl.mockReturnValue({
-        data: { publicUrl: 'http://public-url' },
-      });
+    it('should confirm an upload and create a typed upload record', async () => {
+      await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
 
       const result = await service.confirmUpload('user1', {
         key: 'user1/test.jpg',
@@ -156,7 +242,41 @@ describe('UploadsService', () => {
         mimeType: 'image/jpeg',
         size: 100,
       });
-      expect(result.id).toBe('u1');
+
+      expect(result.id).toBeTruthy();
+      expect(result.type).toBe('IMAGE');
+      expect(result.url).toContain('editor-uploads/user1/test.jpg');
+    });
+
+    it('should rotate previous user avatar and update user profile image', async () => {
+      state.users.set('user1', {
+        id: 'user1',
+        name: 'User 1',
+        email: 'user1@test.local',
+        image: 'https://cdn.fake.storage/avatars/user1/old.jpg',
+      });
+      await putBlob('avatars', 'user1/old.jpg', JPEG_BYTES, 'image/jpeg');
+      await putBlob('avatars', 'user1/new.jpg', JPEG_BYTES, 'image/jpeg');
+
+      const first = await service.confirmUpload('user1', {
+        key: 'user1/old.jpg',
+        context: UploadContext.USER_AVATAR,
+        filename: 'old.jpg',
+        mimeType: 'image/jpeg',
+        size: 100,
+      });
+      const second = await service.confirmUpload('user1', {
+        key: 'user1/new.jpg',
+        context: UploadContext.USER_AVATAR,
+        filename: 'new.jpg',
+        mimeType: 'image/jpeg',
+        size: 100,
+      });
+
+      expect(state.uploads.has(first.id)).toBe(false);
+      expect(state.uploads.has(second.id)).toBe(true);
+      expect(state.blobs.has('avatars:user1/old.jpg')).toBe(false);
+      expect(state.users.get('user1')?.image).toBe(second.url);
     });
 
     it('should throw ForbiddenException if key prefix does not match userId', async () => {
@@ -172,20 +292,10 @@ describe('UploadsService', () => {
     });
 
     describe('with documentId context', () => {
-      it('should confirm document upload if user is active member and document owner', async () => {
-        mockPrisma8.orm.public.Document.first.mockResolvedValue({
-          id: 'doc1',
-          authorId: 'user1',
-          project: { organizationId: 'o1' },
-        });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue({
-          id: 'm1',
-          role: 'member',
-        });
-        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
-        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
-          data: { publicUrl: 'http://public-url' },
-        });
+      it('should confirm document upload if user is active member', async () => {
+        seedProjectAndMember('p1', 'o1', 'user1', 'member');
+        seedDocument('doc1', 'p1', 'user1');
+        await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
 
         const result = await service.confirmUpload('user1', {
           key: 'user1/test.jpg',
@@ -195,23 +305,13 @@ describe('UploadsService', () => {
           size: 100,
           documentId: 'doc1',
         });
-        expect(result.id).toBe('u1');
+        expect(result.documentId).toBe('doc1');
       });
 
       it('should confirm document upload if user is active admin even if not document owner', async () => {
-        mockPrisma8.orm.public.Document.first.mockResolvedValue({
-          id: 'doc1',
-          authorId: 'user2',
-          project: { organizationId: 'o1' },
-        });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue({
-          id: 'm1',
-          role: 'admin',
-        });
-        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
-        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
-          data: { publicUrl: 'http://public-url' },
-        });
+        seedProjectAndMember('p1', 'o1', 'user1', 'admin');
+        seedDocument('doc1', 'p1', 'user2');
+        await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
 
         const result = await service.confirmUpload('user1', {
           key: 'user1/test.jpg',
@@ -221,16 +321,12 @@ describe('UploadsService', () => {
           size: 100,
           documentId: 'doc1',
         });
-        expect(result.id).toBe('u1');
+        expect(result.documentId).toBe('doc1');
       });
 
-      it('should throw ForbiddenException if user is not member of document workspace (offboarded)', async () => {
-        mockPrisma8.orm.public.Document.first.mockResolvedValue({
-          id: 'doc1',
-          authorId: 'user1',
-          project: { organizationId: 'o1' },
-        });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
+      it('should throw ForbiddenException if user is not member of document workspace', async () => {
+        state.projects.set('p1', { id: 'p1', organizationId: 'o1' });
+        seedDocument('doc1', 'p1', 'user1');
 
         await expect(
           service.confirmUpload('user1', {
@@ -245,15 +341,8 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is viewer', async () => {
-        mockPrisma8.orm.public.Document.first.mockResolvedValue({
-          id: 'doc1',
-          authorId: 'user2',
-          project: { organizationId: 'o1' },
-        });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue({
-          id: 'm1',
-          role: 'viewer',
-        });
+        seedProjectAndMember('p1', 'o1', 'user1', 'viewer');
+        seedDocument('doc1', 'p1', 'user2');
 
         await expect(
           service.confirmUpload('user1', {
@@ -268,8 +357,6 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if document does not exist', async () => {
-        mockPrisma8.orm.public.Document.first.mockResolvedValue(null);
-
         await expect(
           service.confirmUpload('user1', {
             key: 'user1/test.jpg',
@@ -277,28 +364,16 @@ describe('UploadsService', () => {
             filename: 'test.jpg',
             mimeType: 'image/jpeg',
             size: 100,
-            documentId: 'doc1',
+            documentId: 'missing',
           }),
         ).rejects.toThrow('Document not found');
       });
     });
 
-
     describe('with projectId context', () => {
-      it('should confirm project upload if user is active member and project owner', async () => {
-        mockPrisma8.orm.public.Project.first.mockResolvedValue({
-          id: 'p1',
-          authorId: 'user1',
-          organizationId: 'o1',
-        });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue({
-          id: 'm1',
-          role: 'member',
-        });
-        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
-        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
-          data: { publicUrl: 'http://public-url' },
-        });
+      it('should confirm project upload if user is active member', async () => {
+        seedProjectAndMember('p1', 'o1', 'user1', 'member');
+        await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
 
         const result = await service.confirmUpload('user1', {
           key: 'user1/test.jpg',
@@ -308,23 +383,22 @@ describe('UploadsService', () => {
           size: 100,
           projectId: 'p1',
         });
-        expect(result.id).toBe('u1');
+        expect(result.projectId).toBe('p1');
       });
 
       it('should confirm project upload if user is active admin even if not project owner', async () => {
-        mockPrisma8.orm.public.Project.first.mockResolvedValue({
+        state.projects.set('p1', {
           id: 'p1',
-          authorId: 'user2',
           organizationId: 'o1',
+          authorId: 'user2',
         });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue({
+        state.members.set('o1:user1', {
           id: 'm1',
+          organizationId: 'o1',
+          userId: 'user1',
           role: 'admin',
         });
-        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
-        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
-          data: { publicUrl: 'http://public-url' },
-        });
+        await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
 
         const result = await service.confirmUpload('user1', {
           key: 'user1/test.jpg',
@@ -334,16 +408,11 @@ describe('UploadsService', () => {
           size: 100,
           projectId: 'p1',
         });
-        expect(result.id).toBe('u1');
+        expect(result.projectId).toBe('p1');
       });
 
-      it('should throw ForbiddenException if user is not member of project workspace (offboarded)', async () => {
-        mockPrisma8.orm.public.Project.first.mockResolvedValue({
-          id: 'p1',
-          authorId: 'user1',
-          organizationId: 'o1',
-        });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue(null);
+      it('should throw ForbiddenException if user is not member of project workspace', async () => {
+        state.projects.set('p1', { id: 'p1', organizationId: 'o1' });
 
         await expect(
           service.confirmUpload('user1', {
@@ -358,15 +427,7 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if user is viewer in project workspace', async () => {
-        mockPrisma8.orm.public.Project.first.mockResolvedValue({
-          id: 'p1',
-          authorId: 'user2',
-          organizationId: 'o1',
-        });
-        mockPrisma8.orm.public.Member.first.mockResolvedValue({
-          id: 'm1',
-          role: 'viewer',
-        });
+        seedProjectAndMember('p1', 'o1', 'user1', 'viewer');
 
         await expect(
           service.confirmUpload('user1', {
@@ -381,8 +442,6 @@ describe('UploadsService', () => {
       });
 
       it('should throw ForbiddenException if project does not exist', async () => {
-        mockPrisma8.orm.public.Project.first.mockResolvedValue(null);
-
         await expect(
           service.confirmUpload('user1', {
             key: 'user1/test.jpg',
@@ -390,7 +449,7 @@ describe('UploadsService', () => {
             filename: 'test.jpg',
             mimeType: 'image/jpeg',
             size: 100,
-            projectId: 'p1',
+            projectId: 'missing',
           }),
         ).rejects.toThrow('Project not found');
       });
@@ -398,18 +457,7 @@ describe('UploadsService', () => {
 
     describe('signature and magic bytes validation', () => {
       it('should succeed with valid PNG signature', async () => {
-        (supabaseMock.storage.from().download as any).mockResolvedValue({
-          data: {
-            arrayBuffer: (jest.fn() as any).mockResolvedValue(
-              Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-            ),
-          },
-          error: null,
-        });
-        mockPrisma8.orm.public.Upload.create.mockResolvedValue({ id: 'u1' });
-        supabaseMock.storage.from().getPublicUrl.mockReturnValue({
-          data: { publicUrl: 'http://public-url' },
-        });
+        await putBlob('editor-uploads', 'user1/test.png', PNG_BYTES, 'image/png');
 
         const result = await service.confirmUpload('user1', {
           key: 'user1/test.png',
@@ -418,18 +466,16 @@ describe('UploadsService', () => {
           mimeType: 'image/png',
           size: 100,
         });
-        expect(result.id).toBe('u1');
+        expect(result.id).toBeTruthy();
       });
 
-      it('should throw BadRequestException if JPEG magic bytes are invalid', async () => {
-        (supabaseMock.storage.from().download as any).mockResolvedValue({
-          data: {
-            arrayBuffer: (jest.fn() as any).mockResolvedValue(
-              Buffer.from([0x00, 0x00, 0x00]),
-            ),
-          },
-          error: null,
-        });
+      it('should throw BadRequestException and remove blob if JPEG magic bytes are invalid', async () => {
+        await putBlob(
+          'editor-uploads',
+          'user1/test.jpg',
+          new Uint8Array([0x00, 0x00, 0x00]),
+          'image/jpeg',
+        );
 
         await expect(
           service.confirmUpload('user1', {
@@ -440,20 +486,16 @@ describe('UploadsService', () => {
             size: 100,
           }),
         ).rejects.toThrow(BadRequestException);
-        expect(supabaseMock.storage.from().remove).toHaveBeenCalledWith([
-          'user1/test.jpg',
-        ]);
+        expect(state.blobs.has('editor-uploads:user1/test.jpg')).toBe(false);
       });
 
-      it('should throw BadRequestException if text file contains html/script tags', async () => {
-        (supabaseMock.storage.from().download as any).mockResolvedValue({
-          data: {
-            arrayBuffer: (jest.fn() as any).mockResolvedValue(
-              Buffer.from('<script>alert(1)</script>'),
-            ),
-          },
-          error: null,
-        });
+      it('should throw BadRequestException and remove blob if text file contains script tags', async () => {
+        await putBlob(
+          'editor-uploads',
+          'user1/test.txt',
+          Buffer.from('<script>alert(1)</script>'),
+          'text/plain',
+        );
 
         await expect(
           service.confirmUpload('user1', {
@@ -464,22 +506,15 @@ describe('UploadsService', () => {
             size: 100,
           }),
         ).rejects.toThrow(BadRequestException);
-        expect(supabaseMock.storage.from().remove).toHaveBeenCalledWith([
-          'user1/test.txt',
-        ]);
+        expect(state.blobs.has('editor-uploads:user1/test.txt')).toBe(false);
       });
 
       it('should throw BadRequestException if download from storage fails', async () => {
-        (supabaseMock.storage.from().download as any).mockResolvedValue({
-          data: null,
-          error: new Error('Storage error'),
-        });
-
         await expect(
           service.confirmUpload('user1', {
-            key: 'user1/test.jpg',
+            key: 'user1/missing.jpg',
             context: UploadContext.EDITOR_INLINE,
-            filename: 'test.jpg',
+            filename: 'missing.jpg',
             mimeType: 'image/jpeg',
             size: 100,
           }),
@@ -488,44 +523,90 @@ describe('UploadsService', () => {
     });
   });
 
-  describe('deleteUpload', () => {
-    it('should delete upload from storage and database', async () => {
-      mockPrisma8.orm.public.Upload.first.mockResolvedValue({
-        id: 'u1',
-        uploaderId: 'user1',
-        uploadedBy: 'user1',
-        bucket: 'editor-uploads',
-        path: 'test.jpg',
-      });
-      supabaseMock.storage.from().remove.mockResolvedValue({ error: null });
-      mockPrisma8.orm.public.Upload.update.mockResolvedValue({
-        id: 'u1',
-        deletedAt: new Date(),
+  describe('updateUpload', () => {
+    it('should update filename and folderId within the same project', async () => {
+      seedProjectAndMember('p1', 'org1', 'user1', 'member');
+      state.folders.set('f1', { id: 'f1', projectId: 'p1', name: 'Assets' });
+      await putBlob('editor-uploads', 'user1/a.jpg', JPEG_BYTES, 'image/jpeg');
+      const created = await service.confirmUpload('user1', {
+        key: 'user1/a.jpg',
+        context: UploadContext.EDITOR_INLINE,
+        filename: 'a.jpg',
+        mimeType: 'image/jpeg',
+        size: 100,
+        projectId: 'p1',
       });
 
-      const result = await service.deleteUpload('user1', 'u1');
+      const updated = await service.updateUpload('user1', {
+        id: created.id,
+        filename: 'renamed.jpg',
+        folderId: 'f1',
+      });
+      expect(updated.filename).toBe('renamed.jpg');
+      expect(updated.folderId).toBe('f1');
+    });
+
+    it('should throw ForbiddenException when moving to a folder in another project', async () => {
+      seedProjectAndMember('p1', 'org1', 'user1', 'member');
+      state.folders.set('f2', { id: 'f2', projectId: 'p2', name: 'Other' });
+      await putBlob('editor-uploads', 'user1/a.jpg', JPEG_BYTES, 'image/jpeg');
+      const created = await service.confirmUpload('user1', {
+        key: 'user1/a.jpg',
+        context: UploadContext.EDITOR_INLINE,
+        filename: 'a.jpg',
+        mimeType: 'image/jpeg',
+        size: 100,
+        projectId: 'p1',
+      });
+
+      await expect(
+        service.updateUpload('user1', { id: created.id, folderId: 'f2' }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('deleteUpload', () => {
+    it('should soft delete upload while retaining blob in storage', async () => {
+      await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
+      const created = await service.confirmUpload('user1', {
+        key: 'user1/test.jpg',
+        context: UploadContext.EDITOR_INLINE,
+        filename: 'test.jpg',
+        mimeType: 'image/jpeg',
+        size: 100,
+      });
+
+      const result = await service.deleteUpload('user1', created.id);
       expect(result).toBe(true);
-      expect(mockPrisma8.orm.public.Upload.update).toHaveBeenCalled();
+      expect(state.uploads.get(created.id)?.deletedAt).toBeInstanceOf(Date);
+      expect(state.blobs.has('editor-uploads:user1/test.jpg')).toBe(true);
+    });
+
+    it('should throw NotFoundException if upload does not exist', async () => {
+      await expect(service.deleteUpload('user1', 'missing')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
   describe('purgeExpiredUploads', () => {
-    it('should purge expired pending uploads', async () => {
-      const expiredUploads = [
-        {
-          id: 'u1',
-          key: 'user1/test.jpg',
-          context: UploadContext.EDITOR_INLINE,
-        },
-      ];
-      mockPrisma8.orm.public.Upload.all.mockResolvedValue(expiredUploads);
-      supabaseMock.storage.from().remove.mockResolvedValue({ error: null });
-      mockPrisma8.orm.public.Upload.deleteAll.mockResolvedValue({ count: 1 });
+    it('should purge expired soft-deleted uploads using a system actor', async () => {
+      await putBlob('editor-uploads', 'user1/test.jpg', JPEG_BYTES, 'image/jpeg');
+      const created = await service.confirmUpload('user1', {
+        key: 'user1/test.jpg',
+        context: UploadContext.EDITOR_INLINE,
+        filename: 'test.jpg',
+        mimeType: 'image/jpeg',
+        size: 100,
+      });
+      await service.deleteUpload('user1', created.id);
 
-      const result = await service.purgeExpiredUploads();
-      expect(result).toBe(1);
-      expect(supabaseMock.storage.from().remove).toHaveBeenCalled();
+      advanceTime(4 * 24 * 60 * 60 * 1000);
+      const purged = await service.purgeExpiredUploads();
+
+      expect(purged).toBe(1);
+      expect(state.uploads.has(created.id)).toBe(false);
+      expect(state.blobs.has('editor-uploads:user1/test.jpg')).toBe(false);
     });
   });
 });
-

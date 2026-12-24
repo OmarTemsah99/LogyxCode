@@ -1,0 +1,225 @@
+-- LogyxCode MySQL 9 Pilot Schema (0001_init_pilot)
+-- InnoDB + utf8mb4_unicode_ci; ISO-8601 UTC VARCHAR(30) timestamps preserve exact ms precision.
+
+CREATE TABLE IF NOT EXISTS `schema_migrations` (
+  `id` VARCHAR(191) NOT NULL,
+  `appliedAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `User` (
+  `id` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(512) NULL,
+  `email` VARCHAR(191) NOT NULL,
+  `emailVerified` TINYINT(1) NOT NULL DEFAULT 0,
+  `image` VARCHAR(1024) NULL,
+  `settings` JSON NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  `updatedAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `User_email_key` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `Organization` (
+  `id` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(512) NOT NULL,
+  `slug` VARCHAR(191) NOT NULL,
+  `logo` VARCHAR(1024) NULL,
+  `metadata` JSON NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `Organization_slug_key` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `Member` (
+  `id` VARCHAR(191) NOT NULL,
+  `organizationId` VARCHAR(191) NOT NULL,
+  `userId` VARCHAR(191) NOT NULL,
+  `email` VARCHAR(191) NULL,
+  `role` VARCHAR(64) NOT NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `Member_organizationId_userId_key` (`organizationId`, `userId`),
+  KEY `Member_organizationId_idx` (`organizationId`),
+  KEY `Member_userId_idx` (`userId`),
+  CONSTRAINT `fk_member_organization` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_member_user` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `Project` (
+  `id` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(512) NOT NULL,
+  `authorId` VARCHAR(191) NOT NULL,
+  `organizationId` VARCHAR(191) NOT NULL,
+  `position` INT NOT NULL DEFAULT 0,
+  `createdAt` VARCHAR(30) NOT NULL,
+  `updatedAt` VARCHAR(30) NOT NULL,
+  `deletedAt` VARCHAR(30) NULL,
+  PRIMARY KEY (`id`),
+  KEY `Project_authorId_idx` (`authorId`),
+  KEY `Project_organizationId_idx` (`organizationId`),
+  CONSTRAINT `fk_project_author` FOREIGN KEY (`authorId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_project_organization` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `Folder` (
+  `id` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(512) NOT NULL,
+  `authorId` VARCHAR(191) NOT NULL,
+  `projectId` VARCHAR(191) NOT NULL,
+  `parentId` VARCHAR(191) NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  `updatedAt` VARCHAR(30) NOT NULL,
+  `deletedAt` VARCHAR(30) NULL,
+  PRIMARY KEY (`id`),
+  KEY `Folder_authorId_idx` (`authorId`),
+  KEY `Folder_parentId_idx` (`parentId`),
+  KEY `Folder_projectId_idx` (`projectId`),
+  CONSTRAINT `fk_folder_author` FOREIGN KEY (`authorId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_folder_project` FOREIGN KEY (`projectId`) REFERENCES `Project`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_folder_parent` FOREIGN KEY (`parentId`) REFERENCES `Folder`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `Document` (
+  `id` VARCHAR(191) NOT NULL,
+  `sid` INT NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(512) NOT NULL DEFAULT 'New Document',
+  `content` JSON NULL,
+  `rawContent` LONGTEXT NULL,
+  `authorId` VARCHAR(191) NOT NULL,
+  `projectId` VARCHAR(191) NOT NULL,
+  `folderId` VARCHAR(191) NULL,
+  `isPublic` TINYINT(1) NOT NULL DEFAULT 0,
+  `shareToken` VARCHAR(191) NULL,
+  `version` INT NOT NULL DEFAULT 1,
+  `updatedBy` VARCHAR(191) NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  `updatedAt` VARCHAR(30) NOT NULL,
+  `deletedAt` VARCHAR(30) NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `Document_sid_key` (`sid`),
+  UNIQUE KEY `Document_shareToken_key` (`shareToken`),
+  KEY `Document_authorId_idx` (`authorId`),
+  KEY `Document_createdAt_idx` (`createdAt`),
+  KEY `Document_folderId_idx` (`folderId`),
+  KEY `Document_projectId_idx` (`projectId`),
+  FULLTEXT KEY `idx_document_fts` (`name`, `rawContent`),
+  CONSTRAINT `fk_document_author` FOREIGN KEY (`authorId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_document_project` FOREIGN KEY (`projectId`) REFERENCES `Project`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_document_folder` FOREIGN KEY (`folderId`) REFERENCES `Folder`(`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_document_updatedBy` FOREIGN KEY (`updatedBy`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `DocumentOperation` (
+  `id` VARCHAR(191) NOT NULL,
+  `seq` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `docId` VARCHAR(191) NOT NULL,
+  `blockId` VARCHAR(191) NOT NULL,
+  `userId` VARCHAR(191) NOT NULL,
+  `opType` VARCHAR(16) NOT NULL,
+  `beforeData` JSON NULL,
+  `afterData` JSON NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `DocumentOperation_seq_key` (`seq`),
+  KEY `DocumentOperation_blockId_createdAt_idx` (`blockId`, `createdAt`),
+  KEY `DocumentOperation_docId_createdAt_idx` (`docId`, `createdAt`),
+  CONSTRAINT `chk_doc_op_type` CHECK (`opType` IN ('update', 'insert', 'delete')),
+  CONSTRAINT `fk_doc_op_doc` FOREIGN KEY (`docId`) REFERENCES `Document`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_doc_op_user` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `DocumentLink` (
+  `id` VARCHAR(191) NOT NULL,
+  `sourceId` VARCHAR(191) NOT NULL,
+  `targetId` VARCHAR(191) NOT NULL,
+  `projectId` VARCHAR(191) NOT NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `DocumentLink_sourceId_targetId_key` (`sourceId`, `targetId`),
+  KEY `DocumentLink_projectId_idx` (`projectId`),
+  KEY `DocumentLink_sourceId_idx` (`sourceId`),
+  KEY `DocumentLink_targetId_idx` (`targetId`),
+  CONSTRAINT `fk_doc_link_project` FOREIGN KEY (`projectId`) REFERENCES `Project`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_doc_link_source` FOREIGN KEY (`sourceId`) REFERENCES `Document`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_doc_link_target` FOREIGN KEY (`targetId`) REFERENCES `Document`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `Bookmark` (
+  `id` VARCHAR(191) NOT NULL,
+  `seq` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `userId` VARCHAR(191) NOT NULL,
+  `documentId` VARCHAR(191) NOT NULL,
+  `projectId` VARCHAR(191) NOT NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `Bookmark_seq_key` (`seq`),
+  UNIQUE KEY `Bookmark_userId_documentId_key` (`userId`, `documentId`),
+  KEY `Bookmark_documentId_idx` (`documentId`),
+  KEY `Bookmark_userId_projectId_idx` (`userId`, `projectId`),
+  CONSTRAINT `fk_bookmark_document` FOREIGN KEY (`documentId`) REFERENCES `Document`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_bookmark_project` FOREIGN KEY (`projectId`) REFERENCES `Project`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_bookmark_user` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `Upload` (
+  `id` VARCHAR(191) NOT NULL,
+  `seq` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `key` VARCHAR(191) NOT NULL,
+  `url` VARCHAR(1024) NOT NULL,
+  `filename` VARCHAR(512) NOT NULL,
+  `mimeType` VARCHAR(191) NOT NULL,
+  `size` BIGINT NOT NULL,
+  `type` VARCHAR(16) NOT NULL,
+  `context` VARCHAR(32) NOT NULL,
+  `uploadedBy` VARCHAR(191) NOT NULL,
+  `documentId` VARCHAR(191) NULL,
+  `projectId` VARCHAR(191) NULL,
+  `folderId` VARCHAR(191) NULL,
+  `createdAt` VARCHAR(30) NOT NULL,
+  `updatedAt` VARCHAR(30) NOT NULL,
+  `deletedAt` VARCHAR(30) NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `Upload_seq_key` (`seq`),
+  UNIQUE KEY `Upload_key_key` (`key`),
+  KEY `Upload_documentId_idx` (`documentId`),
+  KEY `Upload_folderId_idx` (`folderId`),
+  KEY `Upload_projectId_idx` (`projectId`),
+  KEY `Upload_uploadedBy_idx` (`uploadedBy`),
+  CONSTRAINT `chk_upload_type` CHECK (`type` IN ('IMAGE', 'VIDEO', 'FILE')),
+  CONSTRAINT `chk_upload_context` CHECK (`context` IN ('EDITOR_INLINE', 'DOCUMENT_ATTACHMENT', 'USER_AVATAR', 'TICKET_ATTACHMENT', 'BOARD_IMAGE')),
+  CONSTRAINT `fk_upload_uploadedBy` FOREIGN KEY (`uploadedBy`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_upload_document` FOREIGN KEY (`documentId`) REFERENCES `Document`(`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_upload_project` FOREIGN KEY (`projectId`) REFERENCES `Project`(`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_upload_folder` FOREIGN KEY (`folderId`) REFERENCES `Folder`(`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `sync_outbox` (
+  `id` VARCHAR(191) NOT NULL,
+  `seq` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `workspaceId` VARCHAR(191) NOT NULL,
+  `entityType` VARCHAR(128) NOT NULL,
+  `entityId` VARCHAR(191) NOT NULL,
+  `operation` VARCHAR(16) NOT NULL,
+  `payload` JSON NOT NULL,
+  `status` VARCHAR(16) NOT NULL DEFAULT 'pending',
+  `createdAt` VARCHAR(30) NOT NULL,
+  `syncedAt` VARCHAR(30) NULL,
+  `error` TEXT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `sync_outbox_seq_key` (`seq`),
+  KEY `sync_outbox_workspace_status_idx` (`workspaceId`, `status`, `createdAt`),
+  CONSTRAINT `chk_outbox_operation` CHECK (`operation` IN ('upsert', 'delete')),
+  CONSTRAINT `chk_outbox_status` CHECK (`status` IN ('pending', 'synced', 'failed'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `plugin_records` (
+  `workspaceId` VARCHAR(128) NOT NULL,
+  `pluginId` VARCHAR(128) NOT NULL,
+  `namespace` VARCHAR(128) NOT NULL,
+  `key` VARCHAR(255) NOT NULL,
+  `value` JSON NOT NULL,
+  `updatedAt` VARCHAR(30) NOT NULL,
+  PRIMARY KEY (`workspaceId`, `pluginId`, `namespace`, `key`),
+  KEY `plugin_records_scope_idx` (`workspaceId`, `pluginId`, `namespace`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

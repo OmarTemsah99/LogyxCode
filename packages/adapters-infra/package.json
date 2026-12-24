@@ -1,0 +1,113 @@
+{
+  "name": "@logyx/adapters-infra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Infrastructure adapters implementing @logyx/core ports for blobs, mail, events, document formatting, crypto, plugin storage, and local identity.",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "./dist/**"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./blobs/supabase": {
+      "types": "./dist/blobs/supabase.d.ts",
+      "import": "./dist/blobs/supabase.js",
+      "default": "./dist/blobs/supabase.js"
+    },
+    "./blobs/local-fs": {
+      "types": "./dist/blobs/local-fs.d.ts",
+      "import": "./dist/blobs/local-fs.js",
+      "default": "./dist/blobs/local-fs.js"
+    },
+    "./blobs/memory": {
+      "types": "./dist/blobs/memory.d.ts",
+      "import": "./dist/blobs/memory.js",
+      "default": "./dist/blobs/memory.js"
+    },
+    "./mail/resend": {
+      "types": "./dist/mail/resend.d.ts",
+      "import": "./dist/mail/resend.js",
+      "default": "./dist/mail/resend.js"
+    },
+    "./mail/noop": {
+      "types": "./dist/mail/noop.d.ts",
+      "import": "./dist/mail/noop.js",
+      "default": "./dist/mail/noop.js"
+    },
+    "./events/memory": {
+      "types": "./dist/events/memory.d.ts",
+      "import": "./dist/events/memory.js",
+      "default": "./dist/events/memory.js"
+    },
+    "./doc-format/blocknote": {
+      "types": "./dist/doc-format/blocknote.d.ts",
+      "import": "./dist/doc-format/blocknote.js",
+      "default": "./dist/doc-format/blocknote.js"
+    },
+    "./doc-format/plain-markdown": {
+      "types": "./dist/doc-format/plain-markdown.d.ts",
+      "import": "./dist/doc-format/plain-markdown.js",
+      "default": "./dist/doc-format/plain-markdown.js"
+    },
+    "./crypto/aes-gcm": {
+      "types": "./dist/crypto/aes-gcm.d.ts",
+      "import": "./dist/crypto/aes-gcm.js",
+      "default": "./dist/crypto/aes-gcm.js"
+    },
+    "./crypto/noop": {
+      "types": "./dist/crypto/noop.d.ts",
+      "import": "./dist/crypto/noop.js",
+      "default": "./dist/crypto/noop.js"
+    },
+    "./plugin-storage/memory": {
+      "types": "./dist/plugin-storage/memory.d.ts",
+      "import": "./dist/plugin-storage/memory.js",
+      "default": "./dist/plugin-storage/memory.js"
+    },
+    "./plugin-storage/local-fs": {
+      "types": "./dist/plugin-storage/local-fs.d.ts",
+      "import": "./dist/plugin-storage/local-fs.js",
+      "default": "./dist/plugin-storage/local-fs.js"
+    },
+    "./identity/local-device": {
+      "types": "./dist/identity/local-device.d.ts",
+      "import": "./dist/identity/local-device.js",
+      "default": "./dist/identity/local-device.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint \"src/**/*.ts\" --max-warnings 0",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest"
+  },
+  "dependencies": {
+    "@blocknote/core": "^0.56.0",
+    "@logyx/core": "workspace:*",
+    "@supabase/supabase-js": "^2.118.0",
+    "jsdom": "^26.1.0",
+    "resend": "^6.34.1"
+  },
+  "devDependencies": {
+    "@jest/globals": "^29.7.0",
+    "@repo/eslint-config": "workspace:*",
+    "@repo/jest-config": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/jest": "^29.5.14",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.20.5",
+    "eslint": "^9.39.4",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "5.9.3"
+  }
+}

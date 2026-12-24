@@ -37,6 +37,7 @@ import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
 import { SearchModule } from './search/search.module.js';
 import { DateTimeScalar } from './common/scalars/date-time.scalar.js';
 import { TenantCryptoModule } from './common/crypto/tenant-crypto.module.js';
+import { CoreModule } from './core/core.module.js';
 
 @Module({
   imports: [
@@ -136,6 +137,7 @@ import { TenantCryptoModule } from './common/crypto/tenant-crypto.module.js';
     UsersModule,
     Prisma8Module,
     TenantCryptoModule,
+    CoreModule,
     AuthModule.forRoot({ auth, disableGlobalAuthGuard: true }),
     CustomAuthModule,
     DocumentsModule,

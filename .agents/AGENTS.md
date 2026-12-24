@@ -20,7 +20,8 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 │   └── 06-code-quality-testing.md # TypeScript 5.9.3 strict, limits, testing standards, conventions
 ├── plans/                     # Living feature plans (status + progress log)
 │   ├── thoughts-board-canvas-engine.md # Custom Excalidraw-style canvas engine for Thoughts Board
-│   └── market-gtm-strategy.md # Market research, pricing tiers, operational cost & GTM strategy
+│   ├── market-gtm-strategy.md # Market research, pricing tiers, operational cost & GTM strategy
+│   └── hexagonal-local-first-architecture.md # Hexagonal core kernel, dynamic plugins, SQLite & desktop roadmap
 └── skills/                    # Discovered & installed skills
     ├── prisma-client-api/     # Prisma client API patterns & queries
     ├── graphql-schema/        # Apollo GraphQL schema design & best practices
@@ -53,3 +54,4 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 - **Quality & Testing**: [`06-code-quality-testing.md`](rules/06-code-quality-testing.md)
 - **Plan – Thoughts Board Canvas Engine**: [`thoughts-board-canvas-engine.md`](plans/thoughts-board-canvas-engine.md)
 - **Plan – Market Research, Pricing & GTM Strategy**: [`market-gtm-strategy.md`](plans/market-gtm-strategy.md)
+- **Plan – Hexagonal Local-First Architecture**: [`hexagonal-local-first-architecture.md`](plans/hexagonal-local-first-architecture.md)

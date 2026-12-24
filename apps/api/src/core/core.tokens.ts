@@ -1,0 +1,12 @@
+export const LOGYX_KERNEL = Symbol('LOGYX_KERNEL');
+export const CORE_CONFIG = Symbol('CORE_CONFIG');
+export const BLOB_STORAGE_PORT = Symbol('BLOB_STORAGE_PORT');
+export const MAIL_PORT = Symbol('MAIL_PORT');
+export const EVENT_BUS_PORT = Symbol('EVENT_BUS_PORT');
+export const DOC_FORMAT_PORT = Symbol('DOC_FORMAT_PORT');
+export const CRYPTO_PORT = Symbol('CRYPTO_PORT');
+export const PLUGIN_STORAGE_PORT = Symbol('PLUGIN_STORAGE_PORT');
+export const OUTBOX_PORT = Symbol('OUTBOX_PORT');
+export const CORE_REPOSITORIES = Symbol('CORE_REPOSITORIES');
+export const UNIT_OF_WORK = Symbol('UNIT_OF_WORK');
+export const CORE_PERSISTENCE_HANDLE = Symbol('CORE_PERSISTENCE_HANDLE');

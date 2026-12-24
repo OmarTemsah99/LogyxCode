@@ -1,0 +1,26 @@
+export {
+  AesGcmTenantCryptoAdapter,
+  InMemoryTenantKeyStore,
+  type AesGcmTenantCryptoAdapterOptions,
+  type TenantKeyStore,
+} from './aes-gcm-crypto.adapter.js';
+export {
+  buildAad,
+  decryptJsonEnvelope,
+  decryptStringEnvelope,
+  deriveMasterKek,
+  encryptJsonEnvelope,
+  encryptStringEnvelope,
+  generateRandomDek,
+  isEncryptedJsonEnvelope,
+  isEncryptedStringEnvelope,
+  isWrappedDekRecord,
+  signHmacTag,
+  unwrapDek,
+  verifyHmacTag,
+  wrapDek,
+  type CipherContext,
+  type EncryptedJsonEnvelope,
+  type EncryptionScope,
+  type WrappedDekRecord,
+} from './envelope-cipher.js';

@@ -1,0 +1,368 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from '@jest/globals';
+import { UploadContext, UploadType } from '@logyx/core/domain';
+import { defineRepositoryContractTests } from '@logyx/core/testing';
+import { NodeSqliteExecutor } from '../node.js';
+import { TauriIpcSqliteExecutor } from '../tauri.js';
+import {
+  createSqlitePersistence,
+  runSqliteMigrations,
+  SqliteOutboxAdapter,
+  SqlitePluginStorageAdapter,
+} from '../index.js';
+
+defineRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', async () => {
+  const executor = new NodeSqliteExecutor(':memory:');
+  const persistence = createSqlitePersistence(executor);
+  await persistence.runMigrations();
+
+  return {
+    repos: persistence.repositories,
+    unitOfWork: persistence.unitOfWork,
+    seedWorkspace: (seed) => persistence.seedWorkspace(seed),
+    dispose: () => executor.close(),
+  };
+});
+
+describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () => {
+  it('runs migrations idempotently and enables WAL mode for file databases', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'logyx-sqlite-wal-'));
+    const dbPath = join(dir, 'pilot.db');
+    const executor = new NodeSqliteExecutor(dbPath);
+    try {
+      const first = await runSqliteMigrations(executor);
+      const second = await runSqliteMigrations(executor);
+      expect(first).toEqual(['0001_init_pilot']);
+      expect(second).toEqual([]);
+
+      const journalRows = await executor.query<{ journal_mode: string }>(
+        'PRAGMA journal_mode;',
+      );
+      expect(journalRows[0]?.journal_mode.toLowerCase()).toBe('wal');
+
+      const fkRows = await executor.query<{ foreign_keys: number }>(
+        'PRAGMA foreign_keys;',
+      );
+      expect(Number(fkRows[0]?.foreign_keys)).toBe(1);
+    } finally {
+      await executor.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('supports nested savepoints where inner rollback preserves outer commit', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_sp',
+      projectId: 'proj_sp',
+      userId: 'user_sp',
+    });
+
+    try {
+      await executor.transaction(async () => {
+        await persistence.repositories.documents.create({
+          name: 'Outer Kept',
+          authorId: 'user_sp',
+          projectId: 'proj_sp',
+        });
+
+        await expect(
+          executor.transaction(async () => {
+            await persistence.repositories.documents.create({
+              name: 'Inner Rolled Back',
+              authorId: 'user_sp',
+              projectId: 'proj_sp',
+            });
+            throw new Error('Abort inner');
+          }),
+        ).rejects.toThrow('Abort inner');
+      });
+
+      const docs = await persistence.repositories.documents.list({
+        workspaceId: 'ws_sp',
+        projectId: 'proj_sp',
+      });
+      expect(docs.map((d) => d.name)).toEqual(['Outer Kept']);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('maintains documents_fts FTS5 index across insert, update, and delete triggers', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_fts',
+      projectId: 'proj_fts',
+      userId: 'user_fts',
+    });
+
+    try {
+      const doc = await persistence.repositories.documents.create({
+        name: 'Architecture Guide',
+        rawContent: 'Hexagonal kernel design with SQLite persistence',
+        authorId: 'user_fts',
+        projectId: 'proj_fts',
+      });
+
+      const findByTerm = (term: string) =>
+        executor.query<{ id: string }>(
+          `SELECT d."id"
+           FROM "documents_fts" f
+           INNER JOIN "Document" d ON d."rowid" = f."rowid"
+           WHERE "documents_fts" MATCH ?`,
+          [term],
+        );
+
+      expect(await findByTerm('hexagonal')).toEqual([{ id: doc.id }]);
+      expect(await findByTerm('architecture')).toEqual([{ id: doc.id }]);
+
+      await persistence.repositories.documents.update(doc.id, {
+        name: 'Desktop Roadmap',
+        rawContent: 'Tauri IPC bridge and local search',
+      });
+      expect(await findByTerm('hexagonal')).toEqual([]);
+      expect(await findByTerm('tauri')).toEqual([{ id: doc.id }]);
+      expect(await findByTerm('roadmap')).toEqual([{ id: doc.id }]);
+
+      await persistence.repositories.documents.hardDelete(doc.id);
+      expect(await findByTerm('tauri')).toEqual([]);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('persists and scopes plugin records including wildcard prefix escaping', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    await runSqliteMigrations(executor);
+    const storage = new SqlitePluginStorageAdapter(executor);
+    const scopeA = { workspaceId: 'ws_1', pluginId: 'plug_a', namespace: 'stats' };
+    const scopeB = { workspaceId: 'ws_1', pluginId: 'plug_b', namespace: 'stats' };
+
+    try {
+      await storage.set(scopeA, 'doc:1', { words: 10 });
+      await storage.set(scopeA, 'doc:1', { words: 42 });
+      await storage.set(scopeA, 'doc_2', { words: 5 });
+      await storage.set(scopeA, '100%_match', { words: 99 });
+      await storage.set(scopeB, 'doc:1', { words: 7 });
+
+      expect(await storage.get<{ words: number }>(scopeA, 'doc:1')).toEqual({ words: 42 });
+      expect(await storage.get<{ words: number }>(scopeB, 'doc:1')).toEqual({ words: 7 });
+      expect(await storage.get(scopeA, 'missing')).toBeNull();
+
+      expect(await storage.list(scopeA)).toEqual(['100%_match', 'doc:1', 'doc_2']);
+      expect(await storage.list(scopeA, 'doc:')).toEqual(['doc:1']);
+      expect(await storage.list(scopeA, '100%_')).toEqual(['100%_match']);
+
+      await storage.delete(scopeA, 'doc:1');
+      expect(await storage.get(scopeA, 'doc:1')).toBeNull();
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('appends, lists pending in order, and marks outbox entries synced', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    await runSqliteMigrations(executor);
+    let tick = 1_700_000_000_000;
+    const outbox = new SqliteOutboxAdapter(executor, {
+      now: () => new Date((tick += 1000)),
+    });
+
+    try {
+      const first = await outbox.append({
+        workspaceId: 'ws_1',
+        entityType: 'document',
+        entityId: 'doc_1',
+        operation: 'upsert',
+        payload: { id: 'doc_1', name: 'One' },
+      });
+      const second = await outbox.append({
+        workspaceId: 'ws_1',
+        entityType: 'document',
+        entityId: 'doc_2',
+        operation: 'delete',
+        payload: { id: 'doc_2' },
+      });
+      await outbox.append({
+        workspaceId: 'ws_other',
+        entityType: 'document',
+        entityId: 'doc_3',
+        operation: 'upsert',
+        payload: { id: 'doc_3' },
+      });
+
+      const limited = await outbox.listPending('ws_1', 1);
+      expect(limited.map((e) => e.id)).toEqual([first.id]);
+
+      const pending = await outbox.listPending('ws_1');
+      expect(pending.map((e) => e.id)).toEqual([first.id, second.id]);
+      expect(pending[0]?.payload).toEqual({ id: 'doc_1', name: 'One' });
+
+      await outbox.markSynced([]);
+      await outbox.markSynced([first.id], new Date('2026-01-01T00:00:00.000Z'));
+
+      const remaining = await outbox.listPending('ws_1');
+      expect(remaining.map((e) => e.id)).toEqual([second.id]);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('covers extended document, upload, graph, and workspace-read repository methods', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_ext',
+      projectId: 'proj_ext',
+      folderId: 'folder_ext',
+      userId: 'user_ext',
+      role: 'owner',
+    });
+
+    try {
+      const doc = await persistence.repositories.documents.create({
+        name: 'Shared Spec',
+        content: [{ id: '1', type: 'paragraph' }],
+        rawContent: 'Shared body',
+        authorId: 'user_ext',
+        projectId: 'proj_ext',
+        folderId: 'folder_ext',
+      });
+      expect((await persistence.repositories.documents.findBySid(doc.sid))?.id).toBe(doc.id);
+
+      await persistence.repositories.documents.update(doc.id, {
+        isPublic: true,
+        shareToken: 'tok_share_1',
+      });
+      expect(
+        (await persistence.repositories.documents.findByShareToken('tok_share_1'))?.id,
+      ).toBe(doc.id);
+
+      const snapshot = await persistence.repositories.projectGraph.loadSnapshot(
+        'proj_ext',
+        'ws_ext',
+      );
+      expect(snapshot.documents).toEqual([{ id: doc.id, name: 'Shared Spec' }]);
+
+      const upload = await persistence.repositories.uploads.create({
+        key: 'user_ext/avatar.png',
+        url: 'local://avatar.png',
+        filename: 'avatar.png',
+        mimeType: 'image/png',
+        size: 512,
+        type: UploadType.IMAGE,
+        context: UploadContext.USER_AVATAR,
+        uploadedBy: 'user_ext',
+        documentId: doc.id,
+        projectId: 'proj_ext',
+        folderId: 'folder_ext',
+      });
+      const updatedUpload = await persistence.repositories.uploads.update(upload.id, {
+        filename: 'renamed.png',
+      });
+      expect(updatedUpload.filename).toBe('renamed.png');
+
+      const withRel = await persistence.repositories.uploads.findByIdWithRelations(upload.id);
+      expect(withRel?.project?.organizationId).toBe('ws_ext');
+      expect(withRel?.folder?.project?.organizationId).toBe('ws_ext');
+      expect(
+        await persistence.repositories.uploads.listByUploaderAndContext(
+          'user_ext',
+          UploadContext.USER_AVATAR,
+        ),
+      ).toHaveLength(1);
+
+      await persistence.repositories.uploads.softDelete(
+        upload.id,
+        new Date('2025-01-01T00:00:00.000Z'),
+      );
+      expect(
+        await persistence.repositories.uploads.listDeletedByUploader('user_ext'),
+      ).toHaveLength(1);
+      expect(
+        await persistence.repositories.uploads.listExpiredDeleted(
+          new Date('2025-02-01T00:00:00.000Z'),
+        ),
+      ).toHaveLength(1);
+      expect(await persistence.repositories.uploads.hardDeleteManyByIds([])).toBe(0);
+      expect(await persistence.repositories.uploads.hardDeleteManyByIds([upload.id])).toBe(1);
+
+      expect(
+        await persistence.repositories.memberships.findMember('ws_ext', 'user_ext'),
+      ).toMatchObject({ role: 'owner' });
+      expect(await persistence.repositories.memberships.listMembers('ws_ext')).toHaveLength(1);
+      expect(await persistence.repositories.projects.findById('proj_ext')).toMatchObject({
+        organizationId: 'ws_ext',
+      });
+      expect(await persistence.repositories.folders.findById('folder_ext')).toMatchObject({
+        projectId: 'proj_ext',
+      });
+      await persistence.repositories.users.updateImage('user_ext', 'https://img/u.png');
+      expect((await persistence.repositories.users.findById('user_ext'))?.image).toBe(
+        'https://img/u.png',
+      );
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('bridges queries, executions, and nested transactions via TauriIpcSqliteExecutor', async () => {
+    const calls: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+    const invoke = async (cmd: string, args?: Record<string, unknown>): Promise<unknown> => {
+      calls.push({ cmd, args });
+      if (cmd === 'sqlite_query') {
+        return [{ id: 'row_1' }];
+      }
+      if (cmd === 'sqlite_execute') {
+        return { changes: 1, lastInsertRowid: 7 };
+      }
+      return undefined;
+    };
+
+    const tauri = new TauriIpcSqliteExecutor(invoke);
+    const rows = await tauri.query<{ id: string }>('SELECT id FROM "Document" WHERE id = ?', [
+      'row_1',
+    ]);
+    expect(rows).toEqual([{ id: 'row_1' }]);
+
+    await tauri.transaction(async (tx) => {
+      const res = await tx.execute('DELETE FROM "Document" WHERE id = ?', ['row_1']);
+      expect(res).toEqual({ changes: 1, lastInsertRowid: 7 });
+
+      await expect(
+        tx.transaction(async (inner) => {
+          await inner.execute('UPDATE "Document" SET name = ?', ['x']);
+          throw new Error('inner fail');
+        }),
+      ).rejects.toThrow('inner fail');
+    });
+
+    expect(calls.map((c) => c.cmd)).toEqual([
+      'sqlite_query',
+      'sqlite_begin',
+      'sqlite_execute',
+      'sqlite_execute',
+      'sqlite_execute',
+      'sqlite_execute',
+      'sqlite_execute',
+      'sqlite_commit',
+    ]);
+    expect(calls[3]?.args?.sql).toBe('SAVEPOINT sp_1;');
+    expect(calls[5]?.args?.sql).toBe('ROLLBACK TO SAVEPOINT sp_1;');
+    expect(calls[6]?.args?.sql).toBe('RELEASE SAVEPOINT sp_1;');
+
+    await expect(
+      tauri.transaction(async () => {
+        throw new Error('outer fail');
+      }),
+    ).rejects.toThrow('outer fail');
+    expect(calls[calls.length - 1]?.cmd).toBe('sqlite_rollback');
+  });
+});

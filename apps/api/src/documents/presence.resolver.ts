@@ -1,80 +1,28 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import { Inject, UseGuards } from '@nestjs/common';
 import { Resolver, Mutation, Subscription, Args } from '@nestjs/graphql';
-import { UseGuards } from '@nestjs/common';
+import { Session } from '@thallesp/nestjs-better-auth';
+import type { UserSession } from '@thallesp/nestjs-better-auth';
+import { Throttle } from '@nestjs/throttler';
+import type { LogyxKernel } from '@logyx/core';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
+import { toActorContext } from '../core/actor-context.helper.js';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { ThoughtsBoardService } from '../thoughts-board/thoughts-board.service.js';
+import { assertCanAccessDocumentOrBoard } from './document-access.helper.js';
 import { PresenceService, presencePubSub } from './presence.service.js';
 import {
   DocumentPresenceResult,
   UpdatePresenceInput,
 } from './entities/presence.entity.js';
-import { Session } from '@thallesp/nestjs-better-auth';
-import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
-import { Throttle } from '@nestjs/throttler';
-import { Prisma8Service } from '../prisma8.service.js';
-import { GraphQLError } from 'graphql';
 
 @Resolver()
 export class PresenceResolver {
   constructor(
     private readonly presenceService: PresenceService,
-    private readonly prisma: Prisma8Service,
+    @Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel,
+    private readonly thoughtsBoardService: ThoughtsBoardService,
   ) {}
-
-  // SECURITY: Authorization helper to prevent IDOR vulnerabilities.
-  // Ensures the user is a member of the organization that owns the project containing this document.
-  private async assertCanAccessDocument(docId: string, userId: string) {
-    // 1. Check if it's a regular Document
-    const document: any = await (this.prisma.orm.public.Document as any).where({
-      id: docId,
-    })
-      .include('project')
-      .first();
-
-    if (document?.project) {
-      const member = await this.prisma.orm.public.Member.where({
-        organizationId: document.project.organizationId,
-        userId,
-      }).first();
-
-      if (!member) {
-        throw new GraphQLError('Unauthorized');
-      }
-      return;
-    }
-
-    // 2. Check if it's a ThoughtsBoard (Team or Personal)
-    const board: any = await (this.prisma.orm.public.ThoughtsBoard as any).where({
-      id: docId,
-    })
-      .include('project')
-      .first();
-
-    if (board) {
-      // Personal Thoughts: Only the owner can have presence
-      if (board._type === 'PERSONAL') {
-        if (board.userId !== userId) {
-          throw new GraphQLError('Unauthorized');
-        }
-        return;
-      }
-
-      // Team Thoughts: Any organization member (admin, owner, member) can have presence
-      if (board._type === 'TEAM' && board.project) {
-        const member = await this.prisma.orm.public.Member.where({
-          organizationId: board.project.organizationId,
-          userId,
-        }).first();
-
-        if (!member) {
-          throw new GraphQLError('Unauthorized');
-        }
-        return;
-      }
-    }
-
-    // 3. Not found in either, or unauthorized access attempt
-    throw new GraphQLError('Unauthorized');
-  }
 
   @Mutation(() => DocumentPresenceResult)
   @UseGuards(CustomAuthGuard, GqlThrottlerGuard)
@@ -82,18 +30,20 @@ export class PresenceResolver {
   async updatePresence(
     @Args('input') input: UpdatePresenceInput,
     @Session() session: UserSession,
-  ) {
-    // SECURITY: Ensure the user actually has access to this document's project
-    // to prevent IDOR vulnerabilities (e.g. sending presence data to arbitrary documents).
-    await this.assertCanAccessDocument(input.docId, session.user.id);
+  ): Promise<DocumentPresenceResult> {
+    await assertCanAccessDocumentOrBoard(
+      this.kernel,
+      this.thoughtsBoardService,
+      input.docId,
+      toActorContext(session),
+    );
 
-    const result = await this.presenceService.updatePresence(
+    return this.presenceService.updatePresence(
       input.docId,
       session.user.id,
       input.blockId,
       input.name,
     );
-    return result;
   }
 
   @Mutation(() => DocumentPresenceResult)
@@ -101,28 +51,39 @@ export class PresenceResolver {
   async removePresence(
     @Args('docId') docId: string,
     @Session() session: UserSession,
-  ) {
-    // SECURITY: Ensure the user actually has access to this document's project
-    await this.assertCanAccessDocument(docId, session.user.id);
+  ): Promise<DocumentPresenceResult> {
+    await assertCanAccessDocumentOrBoard(
+      this.kernel,
+      this.thoughtsBoardService,
+      docId,
+      toActorContext(session),
+    );
 
     return this.presenceService.removePresence(docId, session.user.id);
   }
 
   @UseGuards(CustomAuthGuard)
   @Subscription(() => DocumentPresenceResult, {
-    filter: (payload, variables) => {
+    filter: (
+      payload: { presenceChanged: { docId: string } },
+      variables: { docId: string },
+    ) => {
       return payload.presenceChanged.docId === variables.docId;
     },
-    resolve: (payload) => {
+    resolve: (payload: { presenceChanged: DocumentPresenceResult }) => {
       return payload.presenceChanged;
     },
   })
   async presenceChanged(
     @Args({ name: 'docId', type: () => String }) docId: string,
     @Session() session: UserSession,
-  ) {
-    // SECURITY: Ensure the user actually has access to this document's project
-    await this.assertCanAccessDocument(docId, session.user.id);
+  ): Promise<AsyncIterableIterator<unknown>> {
+    await assertCanAccessDocumentOrBoard(
+      this.kernel,
+      this.thoughtsBoardService,
+      docId,
+      toActorContext(session),
+    );
 
     return presencePubSub.asyncIterableIterator('presenceChanged');
   }

@@ -1,21 +1,27 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UploadsResolver } from './uploads.resolver.js';
-import { UploadsService } from './uploads.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { UploadContext } from '../common/enums/db-enums.js';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
   UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import { UploadContext } from '../common/enums/db-enums.js';
+import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
+import { WorkspaceAdminGuard } from '../organizations/workspace-admin.guard.js';
+import { WorkspaceOwnerGuard } from '../organizations/workspace-owner.guard.js';
+import { UploadsResolver } from './uploads.resolver.js';
+import { UploadsService } from './uploads.service.js';
 
 describe('UploadsResolver', () => {
   let resolver: UploadsResolver;
   let service: UploadsService;
-  let mockPrisma8: any;
+
+  const session = { user: { id: 'u1' } } as UserSession;
+  const expectedActor = expect.objectContaining({
+    userId: 'u1',
+    mode: 'cloud',
+    readOnly: false,
+  });
 
   const mockUploadsService = {
     getPresignedUploadUrl: jest.fn(),
@@ -34,13 +40,12 @@ describe('UploadsResolver', () => {
   };
 
   beforeEach(async () => {
-    mockPrisma8 = createPrisma8Mock();
+    jest.clearAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UploadsResolver,
         { provide: UploadsService, useValue: mockUploadsService },
-        { provide: Prisma8Service, useValue: mockPrisma8 },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
         { provide: 'THROTTLER:MODULE_OPTIONS', useValue: {} },
         { provide: Symbol.for('ThrottlerStorage'), useValue: {} },
@@ -50,51 +55,59 @@ describe('UploadsResolver', () => {
       .useValue({ canActivate: () => true })
       .overrideGuard(GqlThrottlerGuard)
       .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceOwnerGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceAdminGuard)
+      .useValue({ canActivate: () => true })
       .compile();
 
     resolver = module.get<UploadsResolver>(UploadsResolver);
     service = module.get<UploadsService>(UploadsService);
   });
 
-
   it('should be defined', () => {
     expect(resolver).toBeDefined();
   });
 
   describe('getUploadUrl', () => {
-    it('should return presigned URL', async () => {
+    it('should return presigned URL and forward ActorContext', async () => {
       const urlResult = {
         uploadUrl: 'http://test',
         key: 'key',
         token: 'token',
       };
-      (service.getPresignedUploadUrl as any).mockResolvedValue(urlResult);
-      const session = { user: { id: 'u1' } };
+      mockUploadsService.getPresignedUploadUrl.mockResolvedValue(
+        urlResult as never,
+      );
 
       const result = await resolver.getUploadUrl(
-        session as UserSession,
+        session,
         'file.txt',
         'text/plain',
         100,
         UploadContext.EDITOR_INLINE,
       );
       expect(result).toEqual(urlResult);
-      expect(service.getPresignedUploadUrl).toHaveBeenCalledWith('u1', {
-        filename: 'file.txt',
-        mimeType: 'text/plain',
-        size: 100,
-        context: UploadContext.EDITOR_INLINE,
-      });
+      expect(service.getPresignedUploadUrl).toHaveBeenCalledWith(
+        'u1',
+        {
+          filename: 'file.txt',
+          mimeType: 'text/plain',
+          size: 100,
+          context: UploadContext.EDITOR_INLINE,
+        },
+        expectedActor,
+      );
     });
   });
 
   describe('confirmUpload', () => {
-    it('should confirm an upload', async () => {
+    it('should confirm an upload and forward ActorContext', async () => {
       const upload = { id: 'up1' };
-      (service.confirmUpload as any).mockResolvedValue(upload);
+      mockUploadsService.confirmUpload.mockResolvedValue(upload as never);
 
       const result = await resolver.confirmUpload(
-        { user: { id: 'u1' } } as UserSession,
+        session,
         'key',
         UploadContext.EDITOR_INLINE,
         'file.txt',
@@ -104,155 +117,149 @@ describe('UploadsResolver', () => {
         'p1',
       );
       expect(result).toEqual(upload);
-      expect(service.confirmUpload).toHaveBeenCalledWith('u1', {
-        key: 'key',
-        context: UploadContext.EDITOR_INLINE,
-        filename: 'file.txt',
-        mimeType: 'text/plain',
-        size: 100,
-        documentId: 'd1',
-        projectId: 'p1',
-      });
+      expect(service.confirmUpload).toHaveBeenCalledWith(
+        'u1',
+        {
+          key: 'key',
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'file.txt',
+          mimeType: 'text/plain',
+          size: 100,
+          documentId: 'd1',
+          projectId: 'p1',
+        },
+        expectedActor,
+      );
     });
   });
 
   describe('updateUpload', () => {
-    it('should update an upload', async () => {
+    it('should update an upload and forward ActorContext', async () => {
       const upload = { id: 'up1', filename: 'new.txt' };
       const input = { id: 'up1', filename: 'new.txt' };
-      (service.updateUpload as any).mockResolvedValue(upload);
+      mockUploadsService.updateUpload.mockResolvedValue(upload as never);
 
-      const result = await resolver.updateUpload(
-        { user: { id: 'u1' } } as UserSession,
-        input,
-      );
+      const result = await resolver.updateUpload(session, input);
       expect(result).toEqual(upload);
-      expect(service.updateUpload).toHaveBeenCalledWith('u1', input);
+      expect(service.updateUpload).toHaveBeenCalledWith(
+        'u1',
+        input,
+        expectedActor,
+      );
     });
   });
 
   describe('delete/restore methods', () => {
     it('should delete upload', async () => {
-      (service.deleteUpload as any).mockResolvedValue(true);
-      expect(
-        await resolver.deleteUpload(
-          { user: { id: 'u1' } } as UserSession,
-          'up1',
-        ),
-      ).toBe(true);
-      expect(service.deleteUpload).toHaveBeenCalledWith('u1', 'up1');
+      mockUploadsService.deleteUpload.mockResolvedValue(true as never);
+      expect(await resolver.deleteUpload(session, 'up1')).toBe(true);
+      expect(service.deleteUpload).toHaveBeenCalledWith(
+        'u1',
+        'up1',
+        expectedActor,
+      );
     });
 
     it('should hard delete upload', async () => {
-      (service.hardDeleteUpload as any).mockResolvedValue(true);
-      expect(
-        await resolver.hardDeleteUpload(
-          { user: { id: 'u1' } } as UserSession,
-          'up1',
-        ),
-      ).toBe(true);
-      expect(service.hardDeleteUpload).toHaveBeenCalledWith('u1', 'up1');
+      mockUploadsService.hardDeleteUpload.mockResolvedValue(true as never);
+      expect(await resolver.hardDeleteUpload(session, 'up1')).toBe(true);
+      expect(service.hardDeleteUpload).toHaveBeenCalledWith(
+        'u1',
+        'up1',
+        expectedActor,
+      );
     });
 
     it('should hard delete document', async () => {
-      (service.hardDeleteDocument as any).mockResolvedValue(true);
-      expect(
-        await resolver.hardDeleteDocument(
-          { user: { id: 'u1' } } as UserSession,
-          'd1',
-        ),
-      ).toBe(true);
-      expect(service.hardDeleteDocument).toHaveBeenCalledWith('u1', 'd1');
+      mockUploadsService.hardDeleteDocument.mockResolvedValue(true as never);
+      expect(await resolver.hardDeleteDocument(session, 'd1')).toBe(true);
+      expect(service.hardDeleteDocument).toHaveBeenCalledWith(
+        'u1',
+        'd1',
+        expectedActor,
+      );
     });
 
     it('should hard delete folder', async () => {
-      (service.hardDeleteFolder as any).mockResolvedValue(true);
-      expect(
-        await resolver.hardDeleteFolder(
-          { user: { id: 'u1' } } as UserSession,
-          'f1',
-        ),
-      ).toBe(true);
-      expect(service.hardDeleteFolder).toHaveBeenCalledWith('u1', 'f1');
+      mockUploadsService.hardDeleteFolder.mockResolvedValue(true as never);
+      expect(await resolver.hardDeleteFolder(session, 'f1')).toBe(true);
+      expect(service.hardDeleteFolder).toHaveBeenCalledWith(
+        'u1',
+        'f1',
+        expectedActor,
+      );
     });
 
     it('should hard delete project', async () => {
-      (service.hardDeleteProject as any).mockResolvedValue(true);
-      expect(
-        await resolver.hardDeleteProject(
-          { user: { id: 'u1' } } as UserSession,
-          'p1',
-        ),
-      ).toBe(true);
-      expect(service.hardDeleteProject).toHaveBeenCalledWith('u1', 'p1');
+      mockUploadsService.hardDeleteProject.mockResolvedValue(true as never);
+      expect(await resolver.hardDeleteProject(session, 'p1')).toBe(true);
+      expect(service.hardDeleteProject).toHaveBeenCalledWith(
+        'u1',
+        'p1',
+        expectedActor,
+      );
     });
 
     it('should empty all trash', async () => {
-      (service.emptyAllTrash as any).mockResolvedValue(10);
-      expect(
-        await resolver.emptyAllTrash(
-          { user: { id: 'u1' } } as UserSession,
-          'w1',
-        ),
-      ).toBe(10);
-      expect(service.emptyAllTrash).toHaveBeenCalledWith('u1', 'w1');
+      mockUploadsService.emptyAllTrash.mockResolvedValue(10 as never);
+      expect(await resolver.emptyAllTrash(session, 'w1')).toBe(10);
+      expect(service.emptyAllTrash).toHaveBeenCalledWith(
+        'u1',
+        'w1',
+        expectedActor,
+      );
     });
 
     it('should restore upload', async () => {
-      (service.restoreUpload as any).mockResolvedValue(true);
-      expect(
-        await resolver.restoreUpload(
-          { user: { id: 'u1' } } as UserSession,
-          'up1',
-        ),
-      ).toBe(true);
-      expect(service.restoreUpload).toHaveBeenCalledWith('u1', 'up1');
+      mockUploadsService.restoreUpload.mockResolvedValue(true as never);
+      expect(await resolver.restoreUpload(session, 'up1')).toBe(true);
+      expect(service.restoreUpload).toHaveBeenCalledWith(
+        'u1',
+        'up1',
+        expectedActor,
+      );
     });
   });
 
   describe('queries', () => {
-    it('should query deleted uploads', async () => {
+    it('should query deleted uploads with ActorContext', async () => {
       const uploads = [{ id: 'up1' }];
-      (service.deletedUploads as any).mockResolvedValue(uploads);
-      expect(await resolver.deletedUploads('workspace-1')).toEqual(uploads);
-      expect(service.deletedUploads).toHaveBeenCalledWith('workspace-1');
+      mockUploadsService.deletedUploads.mockResolvedValue(uploads as never);
+      expect(await resolver.deletedUploads('workspace-1', session)).toEqual(
+        uploads,
+      );
+      expect(service.deletedUploads).toHaveBeenCalledWith(
+        'workspace-1',
+        expectedActor,
+      );
     });
-  });
 
-  describe('documentAttachments', () => {
-    it('should return attachments if user has access', async () => {
-      mockPrisma8.orm.public.Document.first.mockResolvedValue({
-        project: { organizationId: 'org1' },
-      });
-      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
+    it('should forward ActorContext to documentAttachments', async () => {
       const attachments = [{ id: 'a1' }];
-      (service.documentAttachments as any).mockResolvedValue(attachments);
+      mockUploadsService.documentAttachments.mockResolvedValue(
+        attachments as never,
+      );
 
-      const result = await resolver.documentAttachments(
-        { user: { id: 'u1' } } as UserSession,
+      const result = await resolver.documentAttachments(session, 'd1');
+      expect(result).toEqual(attachments);
+      expect(service.documentAttachments).toHaveBeenCalledWith(
         'd1',
+        expectedActor,
       );
-      expect(result).toEqual(attachments);
-      expect(service.documentAttachments).toHaveBeenCalledWith('d1');
     });
-  });
 
-  describe('projectAttachments', () => {
-    it('should return attachments if user has access', async () => {
-      mockPrisma8.orm.public.Project.first.mockResolvedValue({
-        organizationId: 'org1',
-      });
-      mockPrisma8.orm.public.Member.first.mockResolvedValue({ id: 'm1' });
+    it('should forward ActorContext to projectAttachments', async () => {
       const attachments = [{ id: 'a1' }];
-      (service.projectAttachments as any).mockResolvedValue(attachments);
-
-      const result = await resolver.projectAttachments(
-        { user: { id: 'u1' } } as UserSession,
-        'p1',
+      mockUploadsService.projectAttachments.mockResolvedValue(
+        attachments as never,
       );
+
+      const result = await resolver.projectAttachments(session, 'p1');
       expect(result).toEqual(attachments);
-      expect(service.projectAttachments).toHaveBeenCalledWith('p1');
+      expect(service.projectAttachments).toHaveBeenCalledWith(
+        'p1',
+        expectedActor,
+      );
     });
   });
 });
-

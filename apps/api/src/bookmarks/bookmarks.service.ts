@@ -1,91 +1,77 @@
-import { Injectable } from '@nestjs/common';
-import { GraphQLError } from 'graphql';
-import { Prisma8Service } from '../prisma8.service.js';
-import type { Models } from '../../generated/prisma8/contract.js';
-import type { Scalars } from '@prisma/orm-postgres/family-contract/types';
+import { Inject, Injectable } from '@nestjs/common';
+import type { ActorContext, BookmarkEntity, LogyxKernel } from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
+import { mapDomainErrorToNest } from '../core/error-mapper.js';
 
-export type BookmarkRecord = Scalars<Models.public_Bookmark>;
+export type BookmarkRecord = BookmarkEntity;
+
+function createUserActor(
+  userId: string,
+  actor?: ActorContext | null,
+): ActorContext {
+  if (actor) {
+    return actor;
+  }
+  return {
+    userId,
+    name: null,
+    email: null,
+    emailVerified: false,
+    activeOrganizationId: null,
+    mode: 'cloud',
+    readOnly: false,
+  };
+}
 
 @Injectable()
 export class BookmarksService {
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(@Inject(LOGYX_KERNEL) private readonly kernel: LogyxKernel) {}
 
-  async toggleBookmark(
+  public async toggleBookmark(
     userId: string,
     documentId: string,
+    actor?: ActorContext | null,
   ): Promise<{ bookmarked: boolean }> {
-    const existing = await this.prisma8.orm.public.Bookmark
-      .where({ userId, documentId })
-      .first();
-
-    if (existing) {
-      await this.prisma8.orm.public.Bookmark
-        .where({ id: existing.id })
-        .delete();
-      return { bookmarked: false };
+    try {
+      return await this.kernel.executeCommand<{ bookmarked: boolean }>(
+        'bookmarks.toggle',
+        { documentId },
+        createUserActor(userId, actor),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
-
-    // Fetch projectId from the document (needed for denormalization)
-    const document: any = await (this.prisma8.orm.public.Document as any)
-      .where({ id: documentId })
-      .include('project')
-      .first();
-    if (!document) throw new Error('Document not found');
-
-    if (!document.isPublic) {
-      const member = await this.prisma8.orm.public.Member
-        .where({
-          organizationId: document.project?.organizationId,
-          userId,
-        })
-        .first();
-
-      if (!member) {
-        throw new GraphQLError('Unauthorized');
-      }
-    }
-
-    await (this.prisma8.orm.public.Bookmark as any).create({
-      userId,
-      documentId,
-      projectId: document.projectId,
-    });
-    return { bookmarked: true };
   }
 
-  async myBookmarks(userId: string, projectId?: string) {
-    let query: any = this.prisma8.orm.public.Bookmark.where({ userId });
-    if (projectId) {
-      query = query.where({ projectId });
+  public async myBookmarks(
+    userId: string,
+    projectId?: string,
+    actor?: ActorContext | null,
+  ): Promise<BookmarkEntity[]> {
+    try {
+      return await this.kernel.executeQuery<BookmarkEntity[]>(
+        'bookmarks.listMine',
+        { projectId: projectId ?? undefined },
+        createUserActor(userId, actor),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
     }
-
-    return query
-      .include('document', (d: any) =>
-        d.select(
-          'id',
-          'sid',
-          'name',
-          'authorId',
-          'projectId',
-          'folderId',
-          'isPublic',
-          'shareToken',
-          'createdAt',
-          'updatedAt',
-          'updatedBy',
-          'deletedAt',
-          'version',
-        ),
-      )
-      .orderBy((b: any) => b.createdAt.desc())
-      .all();
   }
 
-  async isBookmarked(userId: string, documentId: string): Promise<boolean> {
-    const b = await this.prisma8.orm.public.Bookmark
-      .where({ userId, documentId })
-      .first();
-    return !!b;
+  public async isBookmarked(
+    userId: string,
+    documentId: string,
+    actor?: ActorContext | null,
+  ): Promise<boolean> {
+    try {
+      return await this.kernel.executeQuery<boolean>(
+        'bookmarks.isBookmarked',
+        { documentId },
+        createUserActor(userId, actor),
+      );
+    } catch (error) {
+      return mapDomainErrorToNest(error);
+    }
   }
 }
-

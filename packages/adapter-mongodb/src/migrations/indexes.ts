@@ -1,0 +1,180 @@
+import type { ClientSession, Db, MongoClient } from 'mongodb';
+import type { CounterDoc } from '../repositories/types.js';
+
+export const MONGO_COLLECTIONS = {
+  users: 'User',
+  organizations: 'Organization',
+  members: 'Member',
+  projects: 'Project',
+  folders: 'Folder',
+  documents: 'Document',
+  documentOperations: 'DocumentOperation',
+  documentLinks: 'DocumentLink',
+  bookmarks: 'Bookmark',
+  uploads: 'Upload',
+  pluginRecords: 'plugin_records',
+  syncOutbox: 'sync_outbox',
+  counters: 'counters',
+} as const;
+
+export interface InitReplicaSetOptions {
+  readonly setName?: string;
+  readonly host?: string;
+  readonly timeoutMs?: number;
+  readonly pollIntervalMs?: number;
+}
+
+const ERR_ALREADY_INITIALIZED = 23;
+const ERR_NAMESPACE_EXISTS = 48;
+const ERR_NOT_YET_INITIALIZED = 94;
+
+export function hasMongoErrorCode(error: unknown, code: number): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  return (error as { code?: unknown }).code === code;
+}
+
+async function ensureCollectionsExist(db: Db): Promise<void> {
+  const existing = await db.listCollections({}, { nameOnly: true }).toArray();
+  const existingNames = new Set(existing.map((entry) => entry.name));
+  for (const name of Object.values(MONGO_COLLECTIONS)) {
+    if (existingNames.has(name)) {
+      continue;
+    }
+    try {
+      await db.createCollection(name);
+    } catch (error) {
+      if (!hasMongoErrorCode(error, ERR_NAMESPACE_EXISTS)) {
+        throw error;
+      }
+    }
+  }
+}
+
+export async function ensureMongoIndexes(db: Db): Promise<void> {
+  // MongoDB multi-document transactions require target collections to exist beforehand.
+  await ensureCollectionsExist(db);
+
+  await Promise.all([
+    db.collection(MONGO_COLLECTIONS.documents).createIndexes([
+      { key: { sid: 1 }, name: 'document_sid_unique', unique: true },
+      { key: { projectId: 1, deletedAt: 1 }, name: 'document_project_deleted_idx' },
+      {
+        key: { shareToken: 1 },
+        name: 'document_share_token_unique_sparse',
+        unique: true,
+        sparse: true,
+      },
+      { key: { name: 'text', rawContent: 'text' }, name: 'document_text_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.bookmarks).createIndexes([
+      {
+        key: { userId: 1, documentId: 1 },
+        name: 'bookmark_user_doc_unique',
+        unique: true,
+      },
+      { key: { userId: 1, projectId: 1 }, name: 'bookmark_user_project_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.documentLinks).createIndexes([
+      {
+        key: { sourceId: 1, targetId: 1 },
+        name: 'document_link_source_target_unique',
+        unique: true,
+      },
+      { key: { projectId: 1 }, name: 'document_link_project_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.documentOperations).createIndexes([
+      { key: { docId: 1, createdAt: 1 }, name: 'document_op_doc_created_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.uploads).createIndexes([
+      { key: { projectId: 1, deletedAt: 1 }, name: 'upload_project_deleted_idx' },
+      { key: { documentId: 1, deletedAt: 1 }, name: 'upload_document_deleted_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.pluginRecords).createIndexes([
+      {
+        key: { workspaceId: 1, pluginId: 1, namespace: 1, key: 1 },
+        name: 'plugin_records_scope_key_unique',
+        unique: true,
+      },
+    ]),
+    db.collection(MONGO_COLLECTIONS.syncOutbox).createIndexes([
+      {
+        key: { workspaceId: 1, syncedAt: 1, createdAt: 1 },
+        name: 'sync_outbox_workspace_synced_created_idx',
+      },
+    ]),
+  ]);
+}
+
+export async function nextSequence(
+  db: Db,
+  sequenceName: string,
+  session?: ClientSession,
+): Promise<number> {
+  const result = await db
+    .collection<CounterDoc>(MONGO_COLLECTIONS.counters)
+    .findOneAndUpdate(
+      { _id: sequenceName },
+      { $inc: { seq: 1 } },
+      {
+        upsert: true,
+        returnDocument: 'after',
+        ...(session ? { session } : {}),
+      },
+    );
+  if (!result || typeof result.seq !== 'number') {
+    throw new Error(`Failed to increment counter sequence "${sequenceName}"`);
+  }
+  return result.seq;
+}
+
+async function waitForWritablePrimary(
+  client: MongoClient,
+  timeoutMs: number,
+  pollIntervalMs: number,
+): Promise<void> {
+  const admin = client.db('admin');
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const hello = await admin.command({ hello: 1 });
+    if (hello.isWritablePrimary === true) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+  }
+  throw new Error(`Timed out waiting for MongoDB writable PRIMARY after ${timeoutMs}ms`);
+}
+
+export async function initReplicaSetIfNeeded(
+  client: MongoClient,
+  options: InitReplicaSetOptions = {},
+): Promise<void> {
+  const setName = options.setName ?? 'rs0';
+  const host = options.host ?? '127.0.0.1:27018';
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  const pollIntervalMs = options.pollIntervalMs ?? 100;
+  const admin = client.db('admin');
+
+  try {
+    await admin.command({ replSetGetStatus: 1 });
+  } catch (error) {
+    if (!hasMongoErrorCode(error, ERR_NOT_YET_INITIALIZED)) {
+      throw error;
+    }
+    try {
+      await admin.command({
+        replSetInitiate: {
+          _id: setName,
+          members: [{ _id: 0, host }],
+        },
+      });
+    } catch (initError) {
+      if (!hasMongoErrorCode(initError, ERR_ALREADY_INITIALIZED)) {
+        throw initError;
+      }
+    }
+  }
+
+  await waitForWritablePrimary(client, timeoutMs, pollIntervalMs);
+}

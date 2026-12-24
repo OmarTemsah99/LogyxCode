@@ -1,70 +1,86 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { DocumentsResolver } from './documents.resolver.js';
-import { DocumentsService } from './documents.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
-import { UploadsService } from '../uploads/uploads.service.js';
-import { PresenceService } from './presence.service.js';
+import { NotFoundException } from '@nestjs/common';
 import {
   AuthGuard,
   AUTH_MODULE_OPTIONS_KEY,
+  type UserSession,
 } from '@thallesp/nestjs-better-auth';
-import { WorkspaceGuard } from '../organizations/workspace.guard.js';
-import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { GraphQLError } from 'graphql';
-import { CreateDocumentInput } from './dto/create-document.input.js';
-import { UpdateDocumentInput } from './dto/update-document.input.js';
-import { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
-import { RenameDocumentInput } from './dto/rename-document.input.js';
-import type { UserSession } from '@thallesp/nestjs-better-auth';
-import { pubSub } from './document-events.resolver.js';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import { WorkspaceGuard } from '../organizations/workspace.guard.js';
+import { WorkspaceAdminGuard } from '../organizations/workspace-admin.guard.js';
+import { GqlThrottlerGuard } from '../common/guards/gql-throttler.guard.js';
+import { DocumentsResolver } from './documents.resolver.js';
+import { DocumentsService } from './documents.service.js';
+import { PresenceService } from './presence.service.js';
+import type { CreateDocumentInput } from './dto/create-document.input.js';
+import type { UpdateDocumentInput } from './dto/update-document.input.js';
+import type { SyncDocumentBlocksInput } from './dto/sync-document-blocks.input.js';
+import type { RenameDocumentInput } from './dto/rename-document.input.js';
 
-jest.mock('../lib/blocknote-utils.js', () => ({
-  markdownToBlocks: jest.fn(() => Promise.resolve([] as any)),
-  blocksToMarkdown: jest.fn(() => Promise.resolve('' as any)),
-  extractDocumentMentions: jest.fn(() => [] as any),
-  sanitizeJson: jest.fn((val: any) =>
-    val === undefined || val === null ? val : JSON.parse(JSON.stringify(val)),
-  ),
-}));
+const session = {
+  user: {
+    id: 'u1',
+    name: 'Alice',
+    email: 'alice@example.com',
+    emailVerified: true,
+  },
+  session: { activeOrganizationId: 'org1' },
+} as unknown as UserSession;
+
+const expectedActor = {
+  userId: 'u1',
+  name: 'Alice',
+  email: 'alice@example.com',
+  emailVerified: true,
+  activeOrganizationId: 'org1',
+  mode: 'cloud',
+  readOnly: false,
+};
+
+type AsyncMock = jest.Mock<(...args: unknown[]) => Promise<unknown>>;
 
 describe('DocumentsResolver', () => {
   let resolver: DocumentsResolver;
-  let service: DocumentsService;
-  let mockPrisma8: any;
-  let presenceService: PresenceService;
-
-  const mockDocumentsService = {
-    createDocument: jest.fn(),
-    documents: jest.fn(),
-    document: jest.fn(),
-    updateDocument: jest.fn(),
-    syncDocumentBlocks: jest.fn(),
-    deleteDocument: jest.fn(),
-    restoreDocument: jest.fn(),
-    deletedDocuments: jest.fn(),
-    syncDocumentLinks: jest.fn(),
-    getDocumentGraph: jest.fn(),
-    getDocumentBacklinks: jest.fn(),
-    getDocumentOutgoingLinks: jest.fn(),
-    generateShareLink: jest.fn(),
-    revokeShareLink: jest.fn(),
-    publicDocument: jest.fn(),
-  };
-
-  const mockPresenceService = { getLock: jest.fn() };
-  const mockUploadsService = { cleanupOrphanedEditorUploads: jest.fn() };
+  let mockDocumentsService: Record<keyof DocumentsService, AsyncMock>;
+  let mockPresenceService: { getLock: jest.Mock };
 
   beforeEach(async () => {
-    mockPrisma8 = createPrisma8Mock();
+    jest.clearAllMocks();
+    mockDocumentsService = {
+      createDocument: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      documents: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      document: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      updateDocument: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      renameDocument: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      moveDocument: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      reorderDocuments: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      syncDocumentBlocks: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      deleteDocument: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      restoreDocument: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      deletedDocuments: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      purgeExpiredDocuments: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      purgeExpiredDocumentOperations:
+        jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      syncDocumentLinks: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      clearDocumentGraphCache:
+        jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      clearPublicDocumentCache:
+        jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      getDocumentGraph: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      getDocumentBacklinks: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      getDocumentOutgoingLinks:
+        jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      generateShareLink: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      revokeShareLink: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+      publicDocument: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+    };
+    mockPresenceService = { getLock: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DocumentsResolver,
         { provide: DocumentsService, useValue: mockDocumentsService },
-        { provide: Prisma8Service, useValue: mockPrisma8 },
-        { provide: UploadsService, useValue: mockUploadsService },
         { provide: PresenceService, useValue: mockPresenceService },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
         { provide: 'THROTTLER:MODULE_OPTIONS', useValue: {} },
@@ -75,377 +91,277 @@ describe('DocumentsResolver', () => {
       .useValue({ canActivate: () => true })
       .overrideGuard(WorkspaceGuard)
       .useValue({ canActivate: () => true })
+      .overrideGuard(WorkspaceAdminGuard)
+      .useValue({ canActivate: () => true })
       .overrideGuard(GqlThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
 
     resolver = module.get<DocumentsResolver>(DocumentsResolver);
-    service = module.get<DocumentsService>(DocumentsService);
-    presenceService = module.get<PresenceService>(PresenceService);
-  });
-
-  const setupAssertCanEdit = () => {
-    mockPrisma8.orm.public.Document.first.mockResolvedValue({
-      id: 'd1',
-      authorId: 'u1',
-      projectId: 'p1',
-      project: { organizationId: 'org1' },
-    });
-    mockPrisma8.orm.public.Project.first.mockResolvedValue({
-      id: 'p1',
-      organizationId: 'org1',
-    });
-    mockPrisma8.orm.public.Member.first.mockResolvedValue({
-      userId: 'u1',
-      organizationId: 'org1',
-    });
-  };
-
-  beforeEach(() => {
-    mockPrisma8.orm.public.Project.first.mockResolvedValue({
-      id: 'p1',
-      organizationId: 'org1',
-    });
-    mockPrisma8.orm.public.Member.first.mockResolvedValue({
-      userId: 'u1',
-      organizationId: 'org1',
-    });
   });
 
   it('should be defined', () => {
     expect(resolver).toBeDefined();
   });
 
-  describe('createDocument', () => {
-    it('should create a document', async () => {
-      const input = { name: 'Doc 1', projectId: 'p1' };
-      const session = { user: { id: 'u1' } };
-      const expected = { id: 'd1', ...input };
-      (service.createDocument as any).mockResolvedValue(expected);
+  it('createDocument delegates with ActorContext', async () => {
+    const input = { name: 'Doc 1', projectId: 'p1' } as CreateDocumentInput;
+    const expected = { id: 'd1', ...input };
+    mockDocumentsService.createDocument.mockResolvedValue(expected);
 
-      const result = await resolver.createDocument(
-        input as CreateDocumentInput,
-        session as unknown as UserSession,
-      );
-      expect(result).toEqual(expected);
-      expect(service.createDocument).toHaveBeenCalledWith({
-        ...input,
-        authorId: 'u1',
-      });
-    });
+    await expect(resolver.createDocument(input, session)).resolves.toEqual(
+      expected,
+    );
+    expect(mockDocumentsService.createDocument).toHaveBeenCalledWith(
+      { ...input, authorId: 'u1' },
+      expectedActor,
+    );
   });
 
-  describe('findMyDocuments', () => {
-    it('should query documents based on workspace', async () => {
-      const docs = [{ id: 'd1' }];
-      (service.documents as any).mockResolvedValue(docs);
+  it('createDocument forwards readOnly flag for read-only API keys', async () => {
+    const input = { name: 'Doc 1', projectId: 'p1' } as CreateDocumentInput;
+    mockDocumentsService.createDocument.mockResolvedValue({ id: 'd1' });
 
-      const result = await resolver.findMyDocuments('w1', 'p1');
-      expect(result).toEqual(docs);
-      expect(service.documents).toHaveBeenCalledWith({
-        where: expect.any(Function),
-        orderBy: expect.any(Function),
-      });
+    await resolver.createDocument(input, session, {
+      req: { apiKeyReadOnly: true },
     });
+    expect(mockDocumentsService.createDocument).toHaveBeenCalledWith(
+      { ...input, authorId: 'u1' },
+      { ...expectedActor, readOnly: true },
+    );
   });
 
-  describe('updateDocument', () => {
-    it('should update the document if user has access and there is no conflicting lock', async () => {
-      setupAssertCanEdit();
-      const session = { user: { id: 'u1' } };
-      const input = { id: 'd1', content: 'new content' };
-      const expected = { id: 'd1', name: 'Updated' };
-      (presenceService.getLock as any).mockReturnValue(null);
-      (service.updateDocument as any).mockResolvedValue(expected);
+  it('findMyDocuments delegates with workspaceId, projectId, and actor', async () => {
+    const docs = [{ id: 'd1' }];
+    mockDocumentsService.documents.mockResolvedValue(docs);
 
-      const result = await resolver.updateDocument(
-        input as UpdateDocumentInput,
-        session as unknown as UserSession,
-      );
-      expect(result).toEqual(expected);
-    });
-
-    it('should throw an error if the document is locked by someone else', async () => {
-      setupAssertCanEdit();
-      const session = { user: { id: 'u1' } };
-      const input = { id: 'd1', content: 'new content' };
-      (presenceService.getLock as any).mockReturnValue('u2'); // Locked by someone else
-
-      await expect(
-        resolver.updateDocument(
-          input as UpdateDocumentInput,
-          session as unknown as UserSession,
-        ),
-      ).rejects.toThrow(GraphQLError);
-    });
+    await expect(
+      resolver.findMyDocuments('org1', 'p1', session),
+    ).resolves.toEqual(docs);
+    expect(mockDocumentsService.documents).toHaveBeenCalledWith(
+      { workspaceId: 'org1', projectId: 'p1' },
+      expectedActor,
+    );
   });
 
-  describe('syncDocumentBlocks', () => {
-    it('should sync blocks and return updated document', async () => {
-      setupAssertCanEdit();
-      const session = { user: { id: 'u1' } };
-      const input = { docId: 'd1', clientVersion: 1, changes: [] };
-      const expected = { id: 'd1', name: 'Synced' };
-      (presenceService.getLock as any).mockReturnValue(null);
-      (service.syncDocumentBlocks as any).mockResolvedValue(expected);
+  it('findOne and findBySid delegate with ActorContext', async () => {
+    mockDocumentsService.document
+      .mockResolvedValueOnce({ id: 'd1' })
+      .mockResolvedValueOnce({ id: 'd1', sid: 42 });
 
-      const result = await resolver.syncDocumentBlocks(
-        input as SyncDocumentBlocksInput,
-        session as unknown as UserSession,
-      );
-      expect(result).toEqual(expected);
-      expect(service.syncDocumentBlocks).toHaveBeenCalledWith(
-        'd1',
-        1,
-        [],
-        'u1',
-      );
+    await expect(resolver.findOne('d1', session)).resolves.toEqual({
+      id: 'd1',
     });
+    await expect(resolver.findBySid(42, session)).resolves.toEqual({
+      id: 'd1',
+      sid: 42,
+    });
+    expect(mockDocumentsService.document).toHaveBeenNthCalledWith(
+      1,
+      { id: 'd1' },
+      expectedActor,
+    );
+    expect(mockDocumentsService.document).toHaveBeenNthCalledWith(
+      2,
+      { sid: 42 },
+      expectedActor,
+    );
   });
 
-  describe('publicDocument', () => {
-    it('should return a public document by share token', async () => {
-      const doc = { id: 'd1', isPublic: true };
-      (service.publicDocument as any).mockResolvedValue(doc);
+  it('findBySid propagates NotFoundException from kernel', async () => {
+    mockDocumentsService.document.mockRejectedValue(
+      new NotFoundException('Document not found'),
+    );
 
-      const result = await resolver.publicDocument('token123');
-      expect(result).toEqual(doc);
-      expect(service.publicDocument).toHaveBeenCalledWith('token123');
-    });
+    await expect(resolver.findBySid(999, session)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
-  describe('generateShareLink', () => {
-    it('should return a share link if authorized', async () => {
-      setupAssertCanEdit();
-      (service.generateShareLink as any).mockResolvedValue(
-        'https://example.com/share/token',
-      );
-
-      const result = await resolver.generateShareLink('d1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toBe('https://example.com/share/token');
-    });
-  });
-
-  describe('findOne', () => {
-    it('should return a document by id if authorized', async () => {
-      setupAssertCanEdit();
-      const doc = { id: 'd1', name: 'Doc' };
-      (service.document as any).mockResolvedValue(doc);
-
-      const result = await resolver.findOne('d1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toEqual(doc);
-      expect(service.document).toHaveBeenCalledWith({ id: 'd1' });
-    });
-  });
-
-  describe('findBySid', () => {
-    it('should return a document by sid if authorized', async () => {
-      setupAssertCanEdit();
-      const doc = { id: 'd1', sid: 1 };
-      (service.document as any).mockResolvedValue(doc);
-
-      const result = await resolver.findBySid(1, {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toEqual(doc);
-      expect(service.document).toHaveBeenCalledWith({ sid: 1 });
-    });
-
-    it('should throw an error if document not found by sid', async () => {
-      (service.document as any).mockResolvedValue(null);
-
-      await expect(
-        resolver.findBySid(1, { user: { id: 'u1' } } as unknown as UserSession),
-      ).rejects.toThrow('Document not found');
-    });
-  });
-
-  describe('renameDocument', () => {
-    it('should rename a document and publish event', async () => {
-      setupAssertCanEdit();
-      const session = { user: { id: 'u1', name: 'User' } };
-      const input = { id: 'd1', name: 'New Name' };
-      const expected = { id: 'd1', name: 'New Name' };
-      (service.updateDocument as any).mockResolvedValue(expected);
-
-      const pubSubSpy = jest
-        .spyOn(pubSub, 'publish')
-        .mockResolvedValue(undefined as void);
-
-      const result = await resolver.renameDocument(
-        input as RenameDocumentInput,
-        session as unknown as UserSession,
-      );
-      expect(result).toEqual(expected);
-      expect(service.updateDocument).toHaveBeenCalledWith({
-        where: { id: 'd1' },
-        data: { name: 'New Name' },
-      });
-      expect(pubSubSpy).toHaveBeenCalledWith(
-        'documentUpdated',
-        expect.any(Object),
-      );
-    });
-  });
-
-  describe('reorderDocuments', () => {
-    it('should return empty array for now', async () => {
-      const result = await resolver.reorderDocuments('w1', []);
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('removeDocument', () => {
-    it('should remove a document', async () => {
-      setupAssertCanEdit();
-      const expected = { id: 'd1', deletedAt: new Date() };
-      (service.deleteDocument as any).mockResolvedValue(expected);
-
-      const result = await resolver.removeDocument('d1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toEqual(expected);
-      expect(service.deleteDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
-    });
-  });
-
-  describe('restoreDocument', () => {
-    it('should restore a document if user is workspace owner', async () => {
-      setupAssertCanEdit();
-      mockPrisma8.orm.public.Member.first.mockResolvedValue({
-        userId: 'u1',
-        organizationId: 'org1',
-        role: 'owner',
-      });
-      const expected = { id: 'd1', deletedAt: null };
-      (service.restoreDocument as any).mockResolvedValue(expected);
-
-      const result = await resolver.restoreDocument('d1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toEqual(expected);
-      expect(service.restoreDocument).toHaveBeenCalledWith({ id: 'd1' }, 'u1');
-    });
-
-    it('should throw an error if user is neither workspace owner nor admin', async () => {
-      setupAssertCanEdit();
-      mockPrisma8.orm.public.Member.first.mockResolvedValue({
-        userId: 'u1',
-        organizationId: 'org1',
-        role: 'member',
-      });
-
-      await expect(
-        resolver.restoreDocument('d1', {
-          user: { id: 'u1' },
-        } as unknown as UserSession),
-      ).rejects.toThrow(
-        'Unauthorized: Only workspace owners and admins can restore documents',
-      );
-    });
-  });
-
-  describe('deletedDocuments', () => {
-    it('should return deleted documents', async () => {
-      const docs = [{ id: 'd1', deletedAt: new Date() }];
-      (service.deletedDocuments as any).mockResolvedValue(docs);
-
-      const result = await resolver.deletedDocuments('org1');
-      expect(result).toEqual(docs);
-      expect(service.deletedDocuments).toHaveBeenCalledWith('org1');
-    });
-  });
-
-  describe('syncDocumentLinks', () => {
-    it('should sync document links', async () => {
-      setupAssertCanEdit();
-      (service.syncDocumentLinks as any).mockResolvedValue(true);
-      mockPrisma8.orm.public.Document.first.mockResolvedValue({
+  describe('updateDocument and lock enforcement', () => {
+    it('updates when document is unlocked', async () => {
+      const input = {
         id: 'd1',
-        projectId: 'p1',
-        project: { organizationId: 'org1' },
-      });
+        content: [{ id: 'b1' }],
+      } as UpdateDocumentInput;
+      const expected = { id: 'd1', name: 'Updated' };
+      mockPresenceService.getLock.mockReturnValue(null);
+      mockDocumentsService.updateDocument.mockResolvedValue(expected);
 
-      const result = await resolver.syncDocumentLinks('d1', 'p1', ['d2'], {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toBe(true);
-      expect(service.syncDocumentLinks).toHaveBeenCalledWith('d1', 'p1', [
-        'd2',
-      ]);
+      await expect(resolver.updateDocument(input, session)).resolves.toEqual(
+        expected,
+      );
+      expect(mockDocumentsService.document).not.toHaveBeenCalled();
+      expect(mockDocumentsService.updateDocument).toHaveBeenCalledWith(
+        { where: { id: 'd1' }, data: { ...input, updatedBy: 'u1' } },
+        expectedActor,
+      );
+    });
+
+    it('verifies access before rejecting when locked by another user', async () => {
+      const input = { id: 'd1', content: [{ id: 'b1' }] } as UpdateDocumentInput;
+      mockPresenceService.getLock.mockReturnValue('u2');
+      mockDocumentsService.document.mockResolvedValue({ id: 'd1' });
+
+      await expect(resolver.updateDocument(input, session)).rejects.toThrow(
+        GraphQLError,
+      );
+      expect(mockDocumentsService.document).toHaveBeenCalledWith(
+        { id: 'd1' },
+        expectedActor,
+      );
+      expect(mockDocumentsService.updateDocument).not.toHaveBeenCalled();
+    });
+
+    it('does not leak lock state to unauthorized users', async () => {
+      const input = { id: 'd1', content: [{ id: 'b1' }] } as UpdateDocumentInput;
+      mockPresenceService.getLock.mockReturnValue('u2');
+      mockDocumentsService.document.mockRejectedValue(
+        new GraphQLError('Unauthorized', {
+          extensions: { code: 'UNAUTHORIZED' },
+        }),
+      );
+
+      await expect(resolver.updateDocument(input, session)).rejects.toThrow(
+        'Unauthorized',
+      );
     });
   });
 
-  describe('documentGraph', () => {
-    it('should return document graph', async () => {
-      const graph = { nodes: [], edges: [] };
-      (service.getDocumentGraph as any).mockResolvedValue(graph);
-
-      const result = await resolver.documentGraph('org1', 'p1');
-      expect(result).toEqual(graph);
-      expect(service.getDocumentGraph).toHaveBeenCalledWith('p1', 'org1');
+  it('syncDocumentBlocks delegates after lock check', async () => {
+    const input = {
+      docId: 'd1',
+      clientVersion: 1,
+      changes: [],
+    } as SyncDocumentBlocksInput;
+    mockPresenceService.getLock.mockReturnValue(null);
+    mockDocumentsService.syncDocumentBlocks.mockResolvedValue({
+      id: 'd1',
+      version: 2,
     });
+
+    await expect(resolver.syncDocumentBlocks(input, session)).resolves.toEqual({
+      id: 'd1',
+      version: 2,
+    });
+    expect(mockDocumentsService.syncDocumentBlocks).toHaveBeenCalledWith(
+      'd1',
+      1,
+      [],
+      expectedActor,
+    );
   });
 
-  describe('documentBacklinks', () => {
-    it('should return backlinks', async () => {
-      setupAssertCanEdit();
-      const links = [{ id: 's1' }];
-      (service.getDocumentBacklinks as any).mockResolvedValue(links);
-
-      const result = await resolver.documentBacklinks('d1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toEqual(links);
-      expect(service.getDocumentBacklinks).toHaveBeenCalledWith('d1');
+  it('renameDocument, moveDocument, reorderDocuments delegate cleanly', async () => {
+    mockDocumentsService.renameDocument.mockResolvedValue({
+      id: 'd1',
+      name: 'New',
     });
+    mockDocumentsService.moveDocument.mockResolvedValue({
+      id: 'd1',
+      folderId: 'f1',
+    });
+    mockDocumentsService.reorderDocuments.mockResolvedValue([]);
+
+    await resolver.renameDocument(
+      { id: 'd1', name: 'New' } as RenameDocumentInput,
+      session,
+    );
+    await resolver.moveDocument('d1', 'f1', session);
+    await resolver.reorderDocuments('org1', [{ id: 'd1', order: 0 }], session);
+
+    expect(mockDocumentsService.renameDocument).toHaveBeenCalledWith(
+      'd1',
+      'New',
+      expectedActor,
+    );
+    expect(mockDocumentsService.moveDocument).toHaveBeenCalledWith(
+      'd1',
+      'f1',
+      expectedActor,
+    );
+    expect(mockDocumentsService.reorderDocuments).toHaveBeenCalledWith(
+      'org1',
+      [{ id: 'd1', order: 0 }],
+      expectedActor,
+    );
   });
 
-  describe('documentOutgoingLinks', () => {
-    it('should return outgoing links', async () => {
-      setupAssertCanEdit();
-      const links = [{ id: 't1' }];
-      (service.getDocumentOutgoingLinks as any).mockResolvedValue(links);
-
-      const result = await resolver.documentOutgoingLinks('d1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toEqual(links);
-      expect(service.getDocumentOutgoingLinks).toHaveBeenCalledWith('d1');
+  it('remove, restore, deleted, links, graph, and share methods delegate with ActorContext', async () => {
+    mockDocumentsService.deleteDocument.mockResolvedValue({ id: 'd1' });
+    mockDocumentsService.restoreDocument.mockResolvedValue({ id: 'd1' });
+    mockDocumentsService.deletedDocuments.mockResolvedValue([]);
+    mockDocumentsService.syncDocumentLinks.mockResolvedValue(true);
+    mockDocumentsService.getDocumentGraph.mockResolvedValue({
+      nodes: [],
+      edges: [],
     });
+    mockDocumentsService.getDocumentBacklinks.mockResolvedValue([]);
+    mockDocumentsService.getDocumentOutgoingLinks.mockResolvedValue([]);
+    mockDocumentsService.generateShareLink.mockResolvedValue(
+      'https://example.com/share/tok',
+    );
+    mockDocumentsService.revokeShareLink.mockResolvedValue(true);
+
+    await resolver.removeDocument('d1', session);
+    await resolver.restoreDocument('d1', session);
+    await resolver.deletedDocuments('org1', session);
+    await resolver.syncDocumentLinks('d1', 'p1', ['d2'], session);
+    await resolver.documentGraph('org1', 'p1', session);
+    await resolver.documentBacklinks('d1', session);
+    await resolver.documentOutgoingLinks('d1', session);
+    await resolver.generateShareLink('d1', session);
+    await resolver.revokeShareLink('d1', session);
+
+    expect(mockDocumentsService.deleteDocument).toHaveBeenCalledWith(
+      { id: 'd1' },
+      expectedActor,
+    );
+    expect(mockDocumentsService.restoreDocument).toHaveBeenCalledWith(
+      { id: 'd1' },
+      expectedActor,
+    );
+    expect(mockDocumentsService.deletedDocuments).toHaveBeenCalledWith(
+      'org1',
+      expectedActor,
+    );
+    expect(mockDocumentsService.syncDocumentLinks).toHaveBeenCalledWith(
+      'd1',
+      'p1',
+      ['d2'],
+      expectedActor,
+    );
+    expect(mockDocumentsService.getDocumentGraph).toHaveBeenCalledWith(
+      'p1',
+      'org1',
+      expectedActor,
+    );
+    expect(mockDocumentsService.getDocumentBacklinks).toHaveBeenCalledWith(
+      'd1',
+      expectedActor,
+    );
+    expect(mockDocumentsService.getDocumentOutgoingLinks).toHaveBeenCalledWith(
+      'd1',
+      expectedActor,
+    );
+    expect(mockDocumentsService.generateShareLink).toHaveBeenCalledWith(
+      'd1',
+      expectedActor,
+    );
+    expect(mockDocumentsService.revokeShareLink).toHaveBeenCalledWith(
+      'd1',
+      expectedActor,
+    );
   });
 
-  describe('moveDocument', () => {
-    it('should move document to a folder', async () => {
-      setupAssertCanEdit();
-      const expected = { id: 'd1', folderId: 'f1' };
-      (service.updateDocument as any).mockResolvedValue(expected);
+  it('publicDocument delegates with anonymous actor', async () => {
+    const doc = { id: 'd1', isPublic: true };
+    mockDocumentsService.publicDocument.mockResolvedValue(doc);
 
-      const result = await resolver.moveDocument('d1', 'f1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toEqual(expected);
-      expect(service.updateDocument).toHaveBeenCalledWith({
-        where: { id: 'd1' },
-        data: { folderId: 'f1' },
-      });
-    });
-  });
-
-  describe('revokeShareLink', () => {
-    it('should revoke share link', async () => {
-      setupAssertCanEdit();
-      (service.revokeShareLink as any).mockResolvedValue(true);
-
-      const result = await resolver.revokeShareLink('d1', {
-        user: { id: 'u1' },
-      } as unknown as UserSession);
-      expect(result).toBe(true);
-      expect(service.revokeShareLink).toHaveBeenCalledWith('d1');
-    });
+    await expect(resolver.publicDocument('token123')).resolves.toEqual(doc);
+    expect(mockDocumentsService.publicDocument).toHaveBeenCalledWith(
+      'token123',
+      expect.objectContaining({ userId: 'anonymous', readOnly: true }),
+    );
   });
 });

@@ -1,0 +1,820 @@
+import { access, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
+import { createPool, type Pool } from 'mysql2/promise';
+import {
+  CapabilityDeniedError,
+  createBookmarksPlugin,
+  createDocumentsPlugin,
+  createUploadsPlugin,
+  ForbiddenError,
+  LogyxKernel,
+  UPLOAD_BUCKET_MAP,
+  UploadContext,
+  UploadType,
+  ValidationError,
+  type ActorContext,
+  type DocumentEntity,
+  type LogyxPlugin,
+  type NotificationDispatchPort,
+  type QueryDefinition,
+  type UploadEntity,
+} from '@logyx/core';
+import { defineRepositoryContractTests } from '@logyx/core/testing';
+import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
+import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
+import { PlainMarkdownFormatAdapter } from '@logyx/adapters-infra/doc-format/plain-markdown';
+import { InMemoryEventBusAdapter } from '@logyx/adapters-infra/events/memory';
+import { NoopConsoleMailAdapter } from '@logyx/adapters-infra/mail/noop';
+import { createId } from '@paralleldrive/cuid2';
+import {
+  createMysqlPersistence,
+  Mysql2Executor,
+  MysqlOutboxAdapter,
+  MysqlPluginStorageAdapter,
+  runMysqlMigrations,
+} from '../index.js';
+
+// eslint-disable-next-line turbo/no-undeclared-env-vars
+const MYSQL_TEST_URL = process.env.MYSQL_TEST_URL;
+
+const DATA_TABLES: readonly string[] = [
+  'DocumentOperation',
+  'DocumentLink',
+  'Bookmark',
+  'Upload',
+  'Document',
+  'Folder',
+  'Project',
+  'Member',
+  'Organization',
+  'User',
+  'sync_outbox',
+  'plugin_records',
+];
+
+async function truncateAllDataTables(pool: Pool): Promise<void> {
+  const conn = await pool.getConnection();
+  try {
+    await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+    for (const table of DATA_TABLES) {
+      await conn.query(`TRUNCATE TABLE \`${table}\``);
+    }
+  } finally {
+    try {
+      await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+    } finally {
+      conn.release();
+    }
+  }
+}
+
+interface ReadingTimeStats {
+  readonly documentId: string;
+  readonly wordCount: number;
+  readonly readingTimeMinutes: number;
+}
+
+const WORDS_PER_MINUTE = 200;
+
+function createInputSchema<T>(
+  validate: (input: unknown) => T | null,
+): QueryDefinition<T, unknown>['inputSchema'] {
+  return {
+    safeParse(input: unknown) {
+      const parsed = validate(input);
+      if (parsed === null) {
+        return { success: false, error: { issues: [{ message: 'Invalid input' }] } };
+      }
+      return { success: true, data: parsed };
+    },
+  } as unknown as QueryDefinition<T, unknown>['inputSchema'];
+}
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function extractDocumentText(doc: DocumentEntity): string {
+  if (typeof doc.rawContent === 'string' && doc.rawContent.trim().length > 0) {
+    return doc.rawContent;
+  }
+  return doc.name;
+}
+
+function createReadingTimeStatsPlugin(workspaceId: string): LogyxPlugin {
+  let hookDisposers: Array<() => void> = [];
+  let ctxRef: Parameters<LogyxPlugin['setup']>[0] | null = null;
+
+  const computeAndSave = async (output: unknown): Promise<void> => {
+    if (!ctxRef || !output || typeof output !== 'object') {
+      return;
+    }
+    const doc = output as DocumentEntity;
+    if (!doc.id) {
+      return;
+    }
+    const wordCount = countWords(extractDocumentText(doc));
+    const stats: ReadingTimeStats = {
+      documentId: doc.id,
+      wordCount,
+      readingTimeMinutes: Math.max(1, Math.ceil(wordCount / WORDS_PER_MINUTE)),
+    };
+    await ctxRef.adapters.storage.set(
+      { workspaceId, pluginId: 'reading-time-stats', namespace: 'stats' },
+      doc.id,
+      stats,
+    );
+  };
+
+  const attachHooks = (): void => {
+    if (!ctxRef || hookDisposers.length > 0) {
+      return;
+    }
+    hookDisposers = [
+      ctxRef.registerHook('after:documents.create', (event) => computeAndSave(event.output)),
+      ctxRef.registerHook('after:documents.update', (event) => computeAndSave(event.output)),
+    ];
+  };
+
+  const detachHooks = (): void => {
+    for (const dispose of hookDisposers) {
+      dispose();
+    }
+    hookDisposers = [];
+  };
+
+  return {
+    id: 'reading-time-stats',
+    name: 'Reading Time Stats',
+    version: '1.0.0',
+    permissions: ['storage', 'hooks'],
+    setup(ctx): void {
+      ctxRef = ctx;
+      ctx.registerQuery<{ documentId: string }, ReadingTimeStats | null>({
+        name: 'reading-time-stats.getStats',
+        inputSchema: createInputSchema((raw) => {
+          if (!raw || typeof raw !== 'object') {
+            return null;
+          }
+          const rec = raw as Record<string, unknown>;
+          return typeof rec.documentId === 'string' && rec.documentId.length > 0
+            ? { documentId: rec.documentId }
+            : null;
+        }),
+        handler: async (input) =>
+          ctx.adapters.storage.get<ReadingTimeStats>(
+            { workspaceId, pluginId: 'reading-time-stats', namespace: 'stats' },
+            input.documentId,
+          ),
+      });
+    },
+    onEnable: attachHooks,
+    onDisable: detachHooks,
+    onShutdown: detachHooks,
+  };
+}
+
+function createRoguePlugin(workspaceId: string): LogyxPlugin {
+  return {
+    id: 'rogue-plugin',
+    name: 'Rogue Plugin',
+    version: '1.0.0',
+    permissions: ['storage'],
+    setup(ctx): void {
+      ctx.registerCommand<Record<string, never>, void>({
+        name: 'rogue.tryWriteDocument',
+        inputSchema: createInputSchema(() => ({})),
+        handler: async () => {
+          await ctx.adapters.repos.documents.create({
+            name: 'Unauthorized',
+            authorId: 'user_mysql_e2e',
+            projectId: 'proj_mysql_e2e',
+          });
+        },
+      });
+      ctx.registerQuery<Record<string, never>, unknown>({
+        name: 'rogue.tryReadOtherPluginStorage',
+        inputSchema: createInputSchema(() => ({})),
+        handler: async () =>
+          ctx.adapters.storage.get(
+            { workspaceId, pluginId: 'reading-time-stats', namespace: 'stats' },
+            'any-doc',
+          ),
+      });
+    },
+  };
+}
+
+const VALID_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
+const SPOOFED_PNG_BYTES = new TextEncoder().encode('<script>alert(1)</script>');
+
+const describeMysql = MYSQL_TEST_URL ? describe : describe.skip;
+
+describeMysql('MySQL 9 Adapter Live Suite', () => {
+  let pool: Pool;
+  let executor: Mysql2Executor;
+  let tempDir = '';
+
+  beforeAll(async () => {
+    pool = createPool({
+      uri: MYSQL_TEST_URL,
+      charset: 'utf8mb4',
+      waitForConnections: true,
+      connectionLimit: 5,
+    });
+    executor = new Mysql2Executor({ pool });
+    await runMysqlMigrations(executor);
+    tempDir = await mkdtemp(join(tmpdir(), 'logyx-mysql-e2e-blobs-'));
+  });
+
+  afterAll(async () => {
+    if (pool) {
+      await truncateAllDataTables(pool);
+      await executor.close();
+      await pool.end();
+    }
+    if (tempDir) {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  defineRepositoryContractTests('MySQL 9 (Mysql2Executor)', async () => {
+    await truncateAllDataTables(pool);
+    const persistence = createMysqlPersistence(executor);
+    return {
+      repos: persistence.repositories,
+      unitOfWork: persistence.unitOfWork,
+      seedWorkspace: (seed) => persistence.seedWorkspace(seed),
+      dispose: async () => {
+        await truncateAllDataTables(pool);
+      },
+    };
+  });
+
+  describe('MySQL 9 – Migrations, Savepoints, FULLTEXT, Storage, Outbox & Extended Repos', () => {
+    beforeEach(async () => {
+      await truncateAllDataTables(pool);
+    });
+
+    it('runs migrations idempotently and supports URI/options constructors', async () => {
+      const rerun = await runMysqlMigrations(executor);
+      expect(rerun).toEqual([]);
+
+      const tableRows = await executor.query<{ ENGINE: string; TABLE_COLLATION: string }>(
+        `SELECT \`ENGINE\`, \`TABLE_COLLATION\`
+         FROM \`information_schema\`.\`TABLES\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE() AND \`TABLE_NAME\` = 'Document'`,
+      );
+      expect(tableRows[0]?.ENGINE).toBe('InnoDB');
+      expect(tableRows[0]?.TABLE_COLLATION).toBe('utf8mb4_unicode_ci');
+
+      const ownedByUri = new Mysql2Executor(MYSQL_TEST_URL ?? '');
+      try {
+        const versionRows = await ownedByUri.query<{ version: string }>(
+          'SELECT VERSION() AS `version`',
+        );
+        expect(versionRows[0]?.version).toMatch(/^9\./);
+      } finally {
+        await ownedByUri.close();
+      }
+    });
+
+    it('supports nested savepoints where inner rollback preserves outer commit', async () => {
+      const persistence = createMysqlPersistence(executor);
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_sp',
+        projectId: 'proj_sp',
+        userId: 'user_sp',
+      });
+
+      await executor.transaction(async (tx) => {
+        const txPersistence = createMysqlPersistence(tx);
+        await txPersistence.repositories.documents.create({
+          name: 'Outer Kept',
+          authorId: 'user_sp',
+          projectId: 'proj_sp',
+        });
+
+        await expect(
+          tx.transaction(async (innerTx) => {
+            const innerPersistence = createMysqlPersistence(innerTx);
+            await innerPersistence.repositories.documents.create({
+              name: 'Inner Rolled Back',
+              authorId: 'user_sp',
+              projectId: 'proj_sp',
+            });
+            throw new Error('Abort inner');
+          }),
+        ).rejects.toThrow('Abort inner');
+
+        const locked = await txPersistence.repositories.documents.list({
+          workspaceId: 'ws_sp',
+          projectId: 'proj_sp',
+        });
+        expect(locked.map((d) => d.name)).toEqual(['Outer Kept']);
+        if (locked[0]) {
+          const forUpdateDoc = await txPersistence.repositories.documents.findById(
+            locked[0].id,
+            { forUpdate: true },
+          );
+          expect(forUpdateDoc?.name).toBe('Outer Kept');
+        }
+      });
+
+      const docs = await persistence.repositories.documents.list({
+        workspaceId: 'ws_sp',
+        projectId: 'proj_sp',
+      });
+      expect(docs.map((d) => d.name)).toEqual(['Outer Kept']);
+    });
+
+    it('queries FULLTEXT idx_document_fts across insert, update, and delete', async () => {
+      const persistence = createMysqlPersistence(executor);
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_fts',
+        projectId: 'proj_fts',
+        userId: 'user_fts',
+      });
+
+      const doc = await persistence.repositories.documents.create({
+        name: 'Architecture Blueprint',
+        rawContent: 'Hexagonal kernel design with MySQL InnoDB persistence',
+        authorId: 'user_fts',
+        projectId: 'proj_fts',
+      });
+
+      const findByTerm = (term: string) =>
+        executor.query<{ id: string }>(
+          `SELECT \`id\` FROM \`Document\`
+           WHERE MATCH(\`name\`, \`rawContent\`) AGAINST (? IN NATURAL LANGUAGE MODE)`,
+          [term],
+        );
+
+      expect(await findByTerm('hexagonal')).toEqual([{ id: doc.id }]);
+      expect(await findByTerm('blueprint')).toEqual([{ id: doc.id }]);
+
+      await persistence.repositories.documents.update(doc.id, {
+        name: 'Distributed Roadmap',
+        rawContent: 'Replication topology and fulltext indexing',
+      });
+      expect(await findByTerm('hexagonal')).toEqual([]);
+      expect(await findByTerm('replication')).toEqual([{ id: doc.id }]);
+      expect(await findByTerm('roadmap')).toEqual([{ id: doc.id }]);
+
+      await persistence.repositories.documents.hardDelete(doc.id);
+      expect(await findByTerm('replication')).toEqual([]);
+    });
+
+    it('persists and scopes plugin records with LIKE wildcard escaping and JSON values', async () => {
+      const storage = new MysqlPluginStorageAdapter(executor);
+      const scopeA = { workspaceId: 'ws_1', pluginId: 'plug_a', namespace: 'stats' };
+      const scopeB = { workspaceId: 'ws_1', pluginId: 'plug_b', namespace: 'stats' };
+
+      await storage.set(scopeA, 'doc:1', { words: 10 });
+      await storage.set(scopeA, 'doc:1', { words: 42 });
+      await storage.set(scopeA, 'doc_2', { words: 5 });
+      await storage.set(scopeA, '100%_match', { words: 99 });
+      await storage.set(scopeA, 'pipe|key', { words: 1 });
+      await storage.set(scopeA, 'slash\\key', { words: 2 });
+      await storage.set(scopeA, 'explicit_null', null);
+      await storage.set(scopeB, 'doc:1', { words: 7 });
+
+      expect(await storage.get<{ words: number }>(scopeA, 'doc:1')).toEqual({ words: 42 });
+      expect(await storage.get<{ words: number }>(scopeB, 'doc:1')).toEqual({ words: 7 });
+      expect(await storage.get(scopeA, 'explicit_null')).toBeNull();
+      expect(await storage.get(scopeA, 'missing')).toBeNull();
+
+      expect(await storage.list(scopeA, 'doc:')).toEqual(['doc:1']);
+      expect(await storage.list(scopeA, '100%_')).toEqual(['100%_match']);
+      expect(await storage.list(scopeA, 'pipe|')).toEqual(['pipe|key']);
+      expect(await storage.list(scopeA, 'slash\\')).toEqual(['slash\\key']);
+
+      const allKeys = await storage.list(scopeA);
+      expect(allKeys).toHaveLength(6);
+
+      await storage.delete(scopeA, 'doc:1');
+      expect(await storage.get(scopeA, 'doc:1')).toBeNull();
+    });
+
+    it('appends, lists pending in deterministic order, and marks outbox entries synced', async () => {
+      let tick = 1_700_000_000_000;
+      const outbox = new MysqlOutboxAdapter(executor, {
+        now: () => new Date((tick += 1000)),
+      });
+
+      const first = await outbox.append({
+        workspaceId: 'ws_1',
+        entityType: 'document',
+        entityId: 'doc_1',
+        operation: 'upsert',
+        payload: { id: 'doc_1', name: 'One' },
+      });
+      const second = await outbox.append({
+        workspaceId: 'ws_1',
+        entityType: 'document',
+        entityId: 'doc_2',
+        operation: 'delete',
+        payload: { id: 'doc_2' },
+      });
+      await outbox.append({
+        workspaceId: 'ws_other',
+        entityType: 'document',
+        entityId: 'doc_3',
+        operation: 'upsert',
+        payload: { id: 'doc_3' },
+      });
+
+      const limited = await outbox.listPending('ws_1', 1);
+      expect(limited.map((e) => e.id)).toEqual([first.id]);
+
+      const pending = await outbox.listPending('ws_1');
+      expect(pending.map((e) => e.id)).toEqual([first.id, second.id]);
+      expect(pending[0]?.payload).toEqual({ id: 'doc_1', name: 'One' });
+
+      await outbox.markSynced([]);
+      await outbox.markSynced([first.id], new Date('2026-01-01T00:00:00.000Z'));
+
+      const remaining = await outbox.listPending('ws_1');
+      expect(remaining.map((e) => e.id)).toEqual([second.id]);
+    });
+
+    it('covers extended document, upload, graph, pagination, and workspace-read methods', async () => {
+      let tick = 1_750_000_000_000;
+      const persistence = createMysqlPersistence(executor, {
+        clock: { now: () => new Date((tick += 1000)) },
+      });
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_ext',
+        projectId: 'proj_ext',
+        folderId: 'folder_ext',
+        userId: 'user_ext',
+        role: 'owner',
+      });
+
+      const doc1 = await persistence.repositories.documents.create({
+        name: 'First Spec',
+        content: [{ id: '1', type: 'paragraph' }],
+        rawContent: 'First body',
+        authorId: 'user_ext',
+        projectId: 'proj_ext',
+        folderId: 'folder_ext',
+      });
+      const doc2 = await persistence.repositories.documents.create({
+        name: 'Second Spec',
+        content: [{ id: '2', type: 'paragraph' }],
+        rawContent: 'Second body',
+        authorId: 'user_ext',
+        projectId: 'proj_ext',
+      });
+
+      expect((await persistence.repositories.documents.findBySid(doc1.sid))?.id).toBe(doc1.id);
+      expect(doc2.sid).toBeGreaterThan(doc1.sid);
+
+      const skippedOnly = await persistence.repositories.documents.list({
+        workspaceId: 'ws_ext',
+        skip: 1,
+        includeContent: true,
+      });
+      expect(skippedOnly.map((d) => d.id)).toEqual([doc1.id]);
+      expect(skippedOnly[0]?.content).toEqual([{ id: '1', type: 'paragraph' }]);
+
+      const paged = await persistence.repositories.documents.list({
+        workspaceId: 'ws_ext',
+        take: 1,
+        skip: 0,
+      });
+      expect(paged.map((d) => d.id)).toEqual([doc2.id]);
+
+      await persistence.repositories.documents.update(doc1.id, {
+        isPublic: true,
+        shareToken: 'tok_mysql_share_1',
+      });
+      expect(
+        (await persistence.repositories.documents.findByShareToken('tok_mysql_share_1'))?.id,
+      ).toBe(doc1.id);
+
+      const snapshot = await persistence.repositories.projectGraph.loadSnapshot(
+        'proj_ext',
+        'ws_ext',
+      );
+      expect(snapshot.documents).toHaveLength(2);
+
+      const upload = await persistence.repositories.uploads.create({
+        key: 'user_ext/avatar.png',
+        url: 'local://avatar.png',
+        filename: 'avatar.png',
+        mimeType: 'image/png',
+        size: 512,
+        type: UploadType.IMAGE,
+        context: UploadContext.USER_AVATAR,
+        uploadedBy: 'user_ext',
+        documentId: doc1.id,
+        projectId: 'proj_ext',
+        folderId: 'folder_ext',
+      });
+      const updatedUpload = await persistence.repositories.uploads.update(upload.id, {
+        filename: 'renamed.png',
+      });
+      expect(updatedUpload.filename).toBe('renamed.png');
+
+      const withRel = await persistence.repositories.uploads.findByIdWithRelations(upload.id);
+      expect(withRel?.project?.organizationId).toBe('ws_ext');
+      expect(withRel?.folder?.project?.organizationId).toBe('ws_ext');
+      expect(
+        await persistence.repositories.uploads.listByUploaderAndContext(
+          'user_ext',
+          UploadContext.USER_AVATAR,
+        ),
+      ).toHaveLength(1);
+
+      await persistence.repositories.uploads.softDelete(
+        upload.id,
+        new Date('2025-01-01T00:00:00.000Z'),
+      );
+      expect(
+        await persistence.repositories.uploads.listDeletedByUploader('user_ext'),
+      ).toHaveLength(1);
+      expect(
+        await persistence.repositories.uploads.listExpiredDeleted(
+          new Date('2025-02-01T00:00:00.000Z'),
+        ),
+      ).toHaveLength(1);
+      expect(await persistence.repositories.uploads.hardDeleteManyByIds([])).toBe(0);
+      expect(await persistence.repositories.uploads.hardDeleteManyByIds([upload.id])).toBe(1);
+
+      await persistence.repositories.documents.softDelete(
+        doc2.id,
+        new Date('2025-01-01T00:00:00.000Z'),
+      );
+      expect(
+        await persistence.repositories.documents.purgeExpired(
+          new Date('2025-02-01T00:00:00.000Z'),
+        ),
+      ).toBe(1);
+
+      expect(
+        await persistence.repositories.memberships.findMember('ws_ext', 'user_ext'),
+      ).toMatchObject({ role: 'owner' });
+      expect(await persistence.repositories.memberships.listMembers('ws_ext')).toHaveLength(1);
+      expect(await persistence.repositories.projects.findById('proj_ext')).toMatchObject({
+        organizationId: 'ws_ext',
+      });
+      expect(await persistence.repositories.folders.findById('folder_ext')).toMatchObject({
+        projectId: 'proj_ext',
+      });
+      await persistence.repositories.users.updateImage('user_ext', 'https://img/u.png');
+      expect((await persistence.repositories.users.findById('user_ext'))?.image).toBe(
+        'https://img/u.png',
+      );
+      expect(await persistence.repositories.documents.deleteDeletedByAuthor('user_ext')).toBe(0);
+      expect(await persistence.repositories.folders.deleteDeletedByAuthor('user_ext')).toBe(0);
+      expect(await persistence.repositories.projects.deleteDeletedByAuthor('user_ext')).toBe(0);
+      await persistence.repositories.folders.hardDelete('folder_ext');
+      expect(await persistence.repositories.folders.findById('folder_ext')).toBeNull();
+      await persistence.repositories.projects.hardDelete('proj_ext');
+      expect(await persistence.repositories.projects.findById('proj_ext')).toBeNull();
+    });
+  });
+
+  describe('Dynamic Plugin E2E (LogyxKernel + MySQL 9 + LocalFsBlob)', () => {
+    const workspaceId = 'ws_mysql_e2e';
+    const projectId = 'proj_mysql_e2e';
+    const userId = 'user_mysql_e2e';
+    const actor: ActorContext = {
+      userId,
+      name: 'MySQL E2E Owner',
+      email: 'e2e@mysql.test',
+      activeOrganizationId: workspaceId,
+      mode: 'local',
+    };
+
+    let blobAdapter: LocalFsBlobAdapter;
+    let outbox: MysqlOutboxAdapter;
+    let pluginStorage: MysqlPluginStorageAdapter;
+    let kernel: LogyxKernel;
+
+    beforeAll(async () => {
+      await truncateAllDataTables(pool);
+      const persistence = createMysqlPersistence(executor);
+      await persistence.seedWorkspace({ workspaceId, projectId, userId, role: 'owner' });
+
+      outbox = new MysqlOutboxAdapter(executor);
+      pluginStorage = new MysqlPluginStorageAdapter(executor);
+      blobAdapter = new LocalFsBlobAdapter({
+        rootDir: tempDir,
+        baseUrl: 'http://localhost:8000/local-blobs',
+        signingSecret: 'mysql-e2e-test-secret',
+      });
+
+      const noopNotifications: NotificationDispatchPort = {
+        dispatchToMembers: async () => undefined,
+        hasNotification: async () => false,
+      };
+
+      kernel = new LogyxKernel({
+        repos: persistence.repositories,
+        unitOfWork: persistence.unitOfWork,
+        ids: { cuid: () => createId(), uuid: () => globalThis.crypto.randomUUID() },
+        clock: { now: () => new Date() },
+        logger: {
+          debug: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: () => undefined,
+        },
+        blobs: blobAdapter,
+        mail: new NoopConsoleMailAdapter(),
+        events: new InMemoryEventBusAdapter(),
+        docFormat: new PlainMarkdownFormatAdapter(),
+        crypto: new NoopCryptoAdapter(),
+        storage: pluginStorage,
+        notifications: noopNotifications,
+        outbox,
+      });
+
+      kernel
+        .registerPlugin(createDocumentsPlugin())
+        .registerPlugin(createBookmarksPlugin())
+        .registerPlugin(createUploadsPlugin())
+        .registerPlugin(createReadingTimeStatsPlugin(workspaceId))
+        .registerPlugin(createRoguePlugin(workspaceId));
+
+      await kernel.boot();
+    });
+
+    afterAll(async () => {
+      if (kernel) {
+        await kernel.shutdown();
+      }
+    });
+
+    it('computes reading-time stats via hooks, enforces capability isolation, supports hot toggle, and logs outbox entries', async () => {
+      const created = await kernel.executeCommand<DocumentEntity>(
+        'documents.create',
+        {
+          name: 'MySQL First Note',
+          rawContent: 'one two three four five',
+          projectId,
+        },
+        actor,
+      );
+
+      const initialStats = await kernel.executeQuery<ReadingTimeStats | null>(
+        'reading-time-stats.getStats',
+        { documentId: created.id },
+        actor,
+      );
+      expect(initialStats).toEqual({
+        documentId: created.id,
+        wordCount: 5,
+        readingTimeMinutes: 1,
+      });
+
+      const rawRows = await executor.query<{ pluginId: string; key: string }>(
+        'SELECT `pluginId`, `key` FROM `plugin_records` WHERE `workspaceId` = ? AND `key` = ?',
+        [workspaceId, created.id],
+      );
+      expect(rawRows).toEqual([{ pluginId: 'reading-time-stats', key: created.id }]);
+
+      await expect(
+        kernel.executeCommand('rogue.tryWriteDocument', {}, actor),
+      ).rejects.toBeInstanceOf(CapabilityDeniedError);
+
+      await expect(
+        kernel.executeQuery('rogue.tryReadOtherPluginStorage', {}, actor),
+      ).rejects.toBeInstanceOf(CapabilityDeniedError);
+
+      const longText = Array.from({ length: 250 }, (_, i) => `word${i}`).join(' ');
+      await kernel.disablePlugin('reading-time-stats');
+      await expect(
+        kernel.executeQuery(
+          'reading-time-stats.getStats',
+          { documentId: created.id },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+
+      await kernel.executeCommand(
+        'documents.update',
+        {
+          id: created.id,
+          rawContent: 'only three words',
+        },
+        actor,
+      );
+
+      await kernel.enablePlugin('reading-time-stats');
+      const unchangedStats = await kernel.executeQuery<ReadingTimeStats | null>(
+        'reading-time-stats.getStats',
+        { documentId: created.id },
+        actor,
+      );
+      expect(unchangedStats?.wordCount).toBe(5);
+
+      await kernel.executeCommand(
+        'documents.update',
+        {
+          id: created.id,
+          rawContent: longText,
+        },
+        actor,
+      );
+
+      const updatedStats = await kernel.executeQuery<ReadingTimeStats | null>(
+        'reading-time-stats.getStats',
+        { documentId: created.id },
+        actor,
+      );
+      expect(updatedStats).toEqual({
+        documentId: created.id,
+        wordCount: 250,
+        readingTimeMinutes: 2,
+      });
+
+      const pending = await outbox.listPending(workspaceId);
+      const docEvents = pending.filter(
+        (entry) => entry.entityType === 'document' && entry.entityId === created.id,
+      );
+      expect(docEvents).toHaveLength(3);
+      expect(docEvents.every((entry) => entry.operation === 'upsert')).toBe(true);
+    });
+
+    it('verifies local-fs blob uploads with magic-byte checks and removes files on hard delete', async () => {
+      const signed = await kernel.executeCommand<{ uploadUrl: string; key: string; token: string }>(
+        'uploads.getUploadUrl',
+        {
+          filename: 'diagram.png',
+          mimeType: 'image/png',
+          size: VALID_PNG_BYTES.byteLength,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId,
+        },
+        actor,
+      );
+
+      const bucket = UPLOAD_BUCKET_MAP[UploadContext.EDITOR_INLINE];
+      expect(blobAdapter.verifyUploadToken(bucket, signed.key, signed.token)).toBe(true);
+      await blobAdapter.putObject(bucket, signed.key, VALID_PNG_BYTES, 'image/png');
+
+      const upload = await kernel.executeCommand<UploadEntity>(
+        'uploads.confirmUpload',
+        {
+          key: signed.key,
+          context: UploadContext.EDITOR_INLINE,
+          filename: 'diagram.png',
+          mimeType: 'image/png',
+          size: VALID_PNG_BYTES.byteLength,
+          projectId,
+        },
+        actor,
+      );
+
+      const diskBytes = await blobAdapter.downloadObject(bucket, signed.key);
+      expect(Array.from(diskBytes)).toEqual(Array.from(VALID_PNG_BYTES));
+
+      const filePath = join(tempDir, bucket, signed.key);
+      await expect(access(filePath)).resolves.toBeUndefined();
+
+      await kernel.executeCommand('uploads.hardDelete', { id: upload.id }, actor);
+      await expect(access(filePath)).rejects.toThrow();
+
+      const badSigned = await kernel.executeCommand<{ uploadUrl: string; key: string; token: string }>(
+        'uploads.getUploadUrl',
+        {
+          filename: 'evil.png',
+          mimeType: 'image/png',
+          size: SPOOFED_PNG_BYTES.byteLength,
+          context: UploadContext.EDITOR_INLINE,
+          workspaceId,
+        },
+        actor,
+      );
+      await blobAdapter.putObject(bucket, badSigned.key, SPOOFED_PNG_BYTES, 'image/png');
+
+      await expect(
+        kernel.executeCommand(
+          'uploads.confirmUpload',
+          {
+            key: badSigned.key,
+            context: UploadContext.EDITOR_INLINE,
+            filename: 'evil.png',
+            mimeType: 'image/png',
+            size: SPOOFED_PNG_BYTES.byteLength,
+            projectId,
+          },
+          actor,
+        ),
+      ).rejects.toBeInstanceOf(ValidationError);
+
+      const badFilePath = join(tempDir, bucket, badSigned.key);
+      await expect(access(badFilePath)).rejects.toThrow();
+    });
+  });
+});

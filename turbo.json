@@ -36,7 +36,18 @@
     "GRAPHQL_INTROSPECTION",
     "IS_PUBLIC_DEPLOYMENT",
     "VERCEL",
-    "RENDER"
+    "RENDER",
+    "DB_DRIVER",
+    "LOCAL_SQLITE_PATH",
+    "STORAGE_DRIVER",
+    "LOCAL_STORAGE_DIR",
+    "LOCAL_STORAGE_SECRET",
+    "MAIL_DRIVER",
+    "CRYPTO_DRIVER",
+    "DOC_FORMAT_DRIVER",
+    "MYSQL_URL",
+    "MONGODB_URL",
+    "MONGODB_DB_NAME"
   ],
   "tasks": {
     "dev": {
