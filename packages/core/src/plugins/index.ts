@@ -70,3 +70,13 @@ export {
   isCompletedColumn,
   isCompletedTicketExpired,
 } from './kanban/kanban.helpers.js';
+export { createNotificationsPlugin } from './notifications/notifications.plugin.js';
+export {
+  createRepositoryNotificationDispatch,
+  type RepositoryNotificationDispatchDeps,
+} from './notifications/repository-notification-dispatch.js';
+export { createSearchPlugin } from './search/search.plugin.js';
+export {
+  buildSearchExcerpt,
+  looksLikeResourceId,
+} from './search/search.helpers.js';

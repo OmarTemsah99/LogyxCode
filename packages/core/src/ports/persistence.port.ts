@@ -20,6 +20,9 @@ import type { KanbanColumnRepository } from './kanban-column.repository.js';
 import type { KanbanTicketRepository } from './kanban-ticket.repository.js';
 import type { TicketCollaborationRepository } from './ticket-collaboration.repository.js';
 import type { TicketLinksRepository } from './ticket-links.repository.js';
+import type { NotificationRepository } from './notification.repository.js';
+import type { WorkspaceSearchPort } from './workspace-search.port.js';
+import type { EntityBatchReadPort } from './entity-batch.port.js';
 
 export interface CoreRepositories {
   readonly uploads: UploadRepository;
@@ -40,6 +43,9 @@ export interface CoreRepositories {
   readonly kanbanTickets: KanbanTicketRepository;
   readonly ticketCollaboration: TicketCollaborationRepository;
   readonly ticketLinks: TicketLinksRepository;
+  readonly notifications: NotificationRepository;
+  readonly workspaceSearch: WorkspaceSearchPort;
+  readonly entityBatch: EntityBatchReadPort;
 }
 
 export interface UnitOfWork {

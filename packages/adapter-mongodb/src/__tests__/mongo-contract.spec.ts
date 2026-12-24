@@ -33,6 +33,7 @@ import {
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
   defineWave2cRepositoryContractTests,
+  defineWave2dRepositoryContractTests,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -53,10 +54,10 @@ import {
   type MongoPersistence,
   type OrganizationDoc,
   type ProjectDoc,
+  type SessionDoc,
   type UserDoc,
 } from '../index.js';
 
-// eslint-disable-next-line turbo/no-undeclared-env-vars
 const MONGODB_TEST_URL = process.env.MONGODB_TEST_URL;
 const describeMongo = MONGODB_TEST_URL ? describe : describe.skip;
 
@@ -512,6 +513,141 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
     };
   });
 
+  defineWave2dRepositoryContractTests('MongoDB 9.0.9', async () => {
+    await clearAllCollections(db);
+    let timeOffsetMs = 0;
+    const baseMs = Date.now();
+    const w2dPersistence = createMongoPersistence(client, undefined, {
+      clock: { now: () => new Date(baseMs + timeOffsetMs) },
+    });
+    return {
+      repos: w2dPersistence.repositories,
+      unitOfWork: w2dPersistence.unitOfWork,
+      advanceTime: (ms: number) => {
+        timeOffsetMs += ms;
+      },
+      seedWave2dWorkspace: async (seed) => {
+        const now = new Date(baseMs);
+        await db.collection<UserDoc>(MONGO_COLLECTIONS.users).insertMany([
+          {
+            _id: seed.userId,
+            name: 'Wave2D User',
+            email: `${seed.userId}@logyx.dev`,
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            _id: seed.otherUserId,
+            name: 'Wave2D Actor',
+            email: `${seed.otherUserId}@logyx.dev`,
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            _id: seed.emailOnlyActorId,
+            name: null,
+            email: 'emailonly@logyx.dev',
+            emailVerified: true,
+            image: null,
+            settings: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ]);
+        await db.collection<OrganizationDoc>(MONGO_COLLECTIONS.organizations).insertMany([
+          {
+            _id: seed.orgAId,
+            name: 'Alpha Workspace',
+            slug: 'org-a',
+            logo: null,
+            metadata: null,
+            createdAt: now,
+          },
+          {
+            _id: seed.orgBId,
+            name: 'Beta Workspace',
+            slug: 'org-b',
+            logo: null,
+            metadata: null,
+            createdAt: now,
+          },
+        ]);
+        await db.collection<MemberDoc>(MONGO_COLLECTIONS.members).insertMany([
+          {
+            _id: createId(),
+            organizationId: seed.orgAId,
+            userId: seed.userId,
+            email: `${seed.userId}@logyx.dev`,
+            role: 'owner',
+            createdAt: now,
+          },
+          {
+            _id: createId(),
+            organizationId: seed.orgBId,
+            userId: seed.otherUserId,
+            email: `${seed.otherUserId}@logyx.dev`,
+            role: 'owner',
+            createdAt: now,
+          },
+        ]);
+        await db.collection<ProjectDoc>(MONGO_COLLECTIONS.projects).insertMany([
+          {
+            _id: seed.projectA1Id,
+            name: 'Alpha Project 1',
+            authorId: seed.userId,
+            organizationId: seed.orgAId,
+            position: 0,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+          {
+            _id: seed.projectA2Id,
+            name: 'Beta Project 2',
+            authorId: seed.userId,
+            organizationId: seed.orgAId,
+            position: 1,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+          {
+            _id: seed.projectB1Id,
+            name: 'Alpha Org B Project',
+            authorId: seed.otherUserId,
+            organizationId: seed.orgBId,
+            position: 0,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+        ]);
+      },
+      seedSession: async (session) => {
+        await db.collection<SessionDoc>(MONGO_COLLECTIONS.sessions).insertOne({
+          _id: session.id,
+          token: `tok_${session.id}`,
+          userId: session.userId,
+          activeOrganizationId: session.activeOrganizationId,
+          ipAddress: null,
+          userAgent: null,
+          createdAt: session.updatedAt,
+          updatedAt: session.updatedAt,
+          expiresAt: new Date(session.updatedAt.getTime() + 86_400_000),
+        });
+      },
+      dispose: async () => {
+        await clearAllCollections(db);
+      },
+    };
+  });
+
   describe('Indexes, Text Search, Transactions & Adapters', () => {
     const workspaceId = 'ws_mongo_extra';
     const projectId = 'proj_mongo_extra';
@@ -625,6 +761,219 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
       const watcherIndexNames = watcherIndexes.map((idx) => idx.name);
       expect(watcherIndexNames).toContain('ticket_watcher_ticket_user_idx');
       expect(watcherIndexNames).toContain('ticket_watcher_user_idx');
+
+      const notificationIndexes = await db
+        .collection(MONGO_COLLECTIONS.notifications)
+        .indexes();
+      const notificationIndexNames = notificationIndexes.map((idx) => idx.name);
+      expect(notificationIndexNames).toContain('notification_user_created_idx');
+      expect(notificationIndexNames).toContain('notification_created_idx');
+      expect(notificationIndexNames).toContain('notification_actor_type_doc_idx');
+      expect(notificationIndexNames).toContain('notification_user_idx');
+
+      const sessionIndexes = await db.collection(MONGO_COLLECTIONS.sessions).indexes();
+      expect(
+        sessionIndexes.find((idx) => idx.name === 'session_token_unique')?.unique,
+      ).toBe(true);
+      expect(sessionIndexes.map((idx) => idx.name)).toContain('session_user_updated_idx');
+
+      expect(projectIndexes.map((idx) => idx.name)).toContain('project_text_idx');
+      expect(folderIndexes.map((idx) => idx.name)).toContain('folder_text_idx');
+      expect(kanbanTicketIndexNames).toContain('kanban_ticket_text_idx');
+      expect(fokeraIndexNames).toContain('fokera_text_idx');
+    });
+
+    it('executes Wave 2D $text search hits, regex fallback, empty guards, and tx-safe search/notifications', async () => {
+      const repos = persistence.repositories;
+      const folder = await repos.folders.create({
+        name: 'Telemetry Runbooks',
+        projectId,
+        authorId: userId,
+      });
+      const doc = await repos.documents.create({
+        name: 'Observability Playbook',
+        rawContent: 'Distributed tracing with OpenTelemetry collectors.',
+        authorId: userId,
+        projectId,
+        folderId: folder.id,
+      });
+      const ticket = await repos.kanbanTickets.create({
+        title: 'Wire Telemetry Collector',
+        projectId,
+        authorId: userId,
+        status: 'col_todo',
+        position: 0,
+      });
+      const board = await repos.thoughtsBoards.create({
+        type: BoardType.TEAM,
+        projectId,
+      });
+      const fokera = await repos.fokeras.create({
+        thoughtsBoardId: board.id,
+        name: 'Telemetry Pipeline Map',
+        positionX: 0,
+        positionY: 0,
+      });
+
+      // Native $text index hits across all 5 searchable collections.
+      const textHits = await repos.workspaceSearch.searchEntities({
+        organizationIds: [workspaceId],
+        query: 'telemetry',
+        limit: 10,
+      });
+      const hitIds = textHits.map((r) => r.id);
+      expect(hitIds).toContain(folder.id);
+      expect(hitIds).toContain(doc.id);
+      expect(hitIds).toContain(ticket.id);
+      expect(hitIds).toContain(fokera.id);
+
+      // Substring/infix fallback via escaped $regex when $text returns no stemmed hit.
+      const infixHits = await repos.workspaceSearch.searchEntities({
+        organizationIds: [workspaceId],
+        query: 'servabil',
+        limit: 10,
+      });
+      expect(infixHits.map((r) => r.id)).toEqual([doc.id]);
+
+      // Empty/zero guards.
+      expect(await repos.notifications.listByUser(userId, 0)).toEqual([]);
+      expect(
+        await repos.workspaceSearch.searchEntities({
+          organizationIds: [workspaceId],
+          query: 'telemetry',
+          limit: 0,
+        }),
+      ).toEqual([]);
+      expect(
+        await repos.workspaceSearch.resolveResource({
+          organizationIds: [],
+          hint: 'anything',
+          type: 'project',
+          treatAsId: false,
+        }),
+      ).toBeNull();
+      expect(
+        await repos.workspaceSearch.listRecentActivity({
+          userId,
+          organizationIds: [workspaceId],
+          limitPerType: 0,
+        }),
+      ).toEqual([]);
+      expect(
+        await repos.workspaceSearch.listRecentActivity({
+          userId,
+          organizationIds: ['ws_empty_org'],
+        }),
+      ).toEqual([]);
+      expect(
+        await repos.workspaceSearch.resolveResource({
+          organizationIds: [workspaceId],
+          hint: 'missing',
+          type: 'workspace',
+          treatAsId: false,
+        }),
+      ).toBeNull();
+      expect(
+        await repos.workspaceSearch.resolveResource({
+          organizationIds: [workspaceId],
+          hint: 'missing',
+          type: 'document',
+          projectId: 'proj_missing',
+          treatAsId: false,
+        }),
+      ).toBeNull();
+
+      // Session unique token constraint.
+      const now = new Date();
+      await db.collection<SessionDoc>(MONGO_COLLECTIONS.sessions).insertOne({
+        _id: 'sess_dup_1',
+        token: 'dup_tok_1',
+        userId,
+        activeOrganizationId: workspaceId,
+        createdAt: now,
+        updatedAt: now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      });
+      let dupErr: unknown = null;
+      try {
+        await db.collection<SessionDoc>(MONGO_COLLECTIONS.sessions).insertOne({
+          _id: 'sess_dup_2',
+          token: 'dup_tok_1',
+          userId,
+          activeOrganizationId: workspaceId,
+          createdAt: now,
+          updatedAt: now,
+          expiresAt: new Date(now.getTime() + 60_000),
+        });
+      } catch (error) {
+        dupErr = error;
+      }
+      expect(hasMongoErrorCode(dupErr, 11000)).toBe(true);
+
+      // Inside UnitOfWork tx: search falls back safely without $text, and notifications roll back.
+      await expect(
+        persistence.unitOfWork.run(async (tx) => {
+          await tx.notifications.create({
+            userId,
+            actorId: userId,
+            type: 'TX_TEST',
+            message: 'Rollback me',
+            action: 'NONE',
+          });
+          const txHits = await tx.workspaceSearch.searchEntities({
+            organizationIds: [workspaceId],
+            query: 'telemetry',
+            limit: 10,
+          });
+          expect(txHits.length).toBeGreaterThan(0);
+          expect(
+            await tx.entityBatch.countActiveDocumentsByProjectIds([projectId]),
+          ).toEqual({ [projectId]: 1 });
+          throw new Error('Abort Wave 2D tx');
+        }),
+      ).rejects.toThrow('Abort Wave 2D tx');
+      expect(await repos.notifications.listByUser(userId)).toEqual([]);
+
+      // Direct $text index hits verify indexes exist and match on Project/Folder/Document/Ticket/Fokera.
+      const telemetryProject = await repos.projects.create({
+        name: 'Telemetry Core Project',
+        organizationId: workspaceId,
+        authorId: userId,
+      });
+      const telemetryDoc = await repos.documents.create({
+        name: 'Telemetry Design Doc',
+        rawContent: 'Pure telemetry architecture notes.',
+        authorId: userId,
+        projectId: telemetryProject.id,
+      });
+      const directTextChecks = await Promise.all([
+        db
+          .collection(MONGO_COLLECTIONS.projects)
+          .countDocuments({ $text: { $search: 'telemetry' } }),
+        db
+          .collection(MONGO_COLLECTIONS.folders)
+          .countDocuments({ $text: { $search: 'telemetry' } }),
+        db
+          .collection(MONGO_COLLECTIONS.documents)
+          .countDocuments({ _id: telemetryDoc.id, $text: { $search: 'telemetry' } }),
+        db
+          .collection(MONGO_COLLECTIONS.kanbanTickets)
+          .countDocuments({ $text: { $search: 'telemetry' } }),
+        db
+          .collection(MONGO_COLLECTIONS.fokeras)
+          .countDocuments({ $text: { $search: 'telemetry' } }),
+      ]);
+      expect(directTextChecks.every((count) => count >= 1)).toBe(true);
+
+      // Missing actor falls back to 'Unknown' actorName in MongoDB.
+      const orphanActorNote = await repos.notifications.create({
+        userId,
+        actorId: 'u_nonexistent_actor',
+        type: 'SYSTEM',
+        message: 'Fallback check',
+        action: 'NONE',
+      });
+      expect(orphanActorNote.actorName).toBe('Unknown');
     });
 
     it('populates projectGraph tickets/links, enforces Wave 2C uniques, cascades all 6 child collections, and handles edge cases', async () => {

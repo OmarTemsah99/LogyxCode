@@ -9,7 +9,7 @@ import {
   countOwnedWorkspaces,
   findAuthUser,
   findMemberRole,
-  getAuthPool,
+  getAuthDatabase,
 } from './auth-db.js';
 import { logyxOrganizationRoles } from '../organizations/workspace-roles.js';
 
@@ -26,8 +26,6 @@ if (!process.env.BETTER_AUTH_URL) {
     'Configuration Error: BETTER_AUTH_URL environment variable is not defined',
   );
 }
-
-const authDb = getAuthPool();
 
 interface InvitationHookData {
   id: string;
@@ -103,9 +101,9 @@ export function createAuth(options: CreateAuthOptions = {}) {
   const eventBus = options.eventBus ?? sharedEventBus;
 
   return betterAuth({
-  // Built-in Kysely/pg path. Tables are PascalCase (see prisma8/contract.prisma),
-  // so model names are mapped explicitly below.
-  database: authDb,
+  // Built-in Kysely path (PG Pool or node:sqlite DatabaseSync). Tables are
+  // PascalCase (see prisma8/contract.prisma), so model names are mapped explicitly below.
+  database: getAuthDatabase(),
 
   session: { modelName: 'Session' },
   account: { modelName: 'Account', encryptOAuthTokens: true },

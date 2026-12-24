@@ -1,19 +1,33 @@
-import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import { UseGuards } from '@nestjs/common';
 import {
-  Resolver,
-  Query,
-  Mutation,
   Args,
+  Context,
   ID,
+  Mutation,
+  Query,
+  Resolver,
   Subscription,
 } from '@nestjs/graphql';
-import { Notification } from './entities/notification.entity.js';
-import { NotificationService } from './notifications.service.js';
-import { pubSub } from '../pubsub.js';
-import { UseGuards } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
+import type { NotificationEntity, NotificationWithActor } from '@logyx/core';
 import { GraphQLError } from 'graphql';
+import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
+import { pubSub } from '../pubsub.js';
+import { Notification } from './entities/notification.entity.js';
+import { NotificationService } from './notifications.service.js';
+
+interface GraphQLRequestContext {
+  readonly req?: RequestActorFlags;
+}
+
+interface NotificationEventPayload {
+  readonly onNotification?: NotificationWithActor;
+}
 
 @Resolver(() => Notification)
 export class NotificationsResolver {
@@ -21,56 +35,71 @@ export class NotificationsResolver {
 
   @UseGuards(CustomAuthGuard)
   @Query(() => [Notification], { name: 'getNotifications' })
-  async getNotifications(
+  public async getNotifications(
     @Args('userId', { type: () => ID }) userId: string,
     @Session() session: UserSession,
-  ) {
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<NotificationWithActor[]> {
     if (userId !== session.user.id) {
       throw new GraphQLError('Unauthorized');
     }
-    const raw = await this.notificationService.getNotifications(userId);
+    const raw = await this.notificationService.getNotifications(
+      userId,
+      toActorContext(session, context?.req),
+    );
     return raw.map((n) => ({
       ...n,
       actorId: n.actorId,
-      actorName: (n as any).actorName,
+      actorName: n.actorName,
       createdAt: n.createdAt,
     }));
   }
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Notification, { nullable: true })
-  async markNotificationAsRead(
+  public async markNotificationAsRead(
     @Args('id', { type: () => ID }) id: string,
     @Session() session: UserSession,
-  ) {
-    return this.notificationService.markAsRead(id, session.user.id);
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<NotificationEntity | null> {
+    return this.notificationService.markAsRead(
+      id,
+      session.user.id,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
   @Mutation(() => Boolean)
-  async markAllNotificationsAsRead(
+  public async markAllNotificationsAsRead(
     @Args('userId', { type: () => ID }) userId: string,
     @Session() session: UserSession,
-  ) {
+    @Context() context?: GraphQLRequestContext,
+  ): Promise<boolean> {
     if (userId !== session.user.id) {
       throw new GraphQLError('Unauthorized');
     }
-    return this.notificationService.markAllAsRead(userId);
+    return this.notificationService.markAllAsRead(
+      userId,
+      toActorContext(session, context?.req),
+    );
   }
 
   @UseGuards(CustomAuthGuard)
   @Subscription(() => Notification, {
     name: 'onNotification',
-    filter: (payload, variables) => {
-      // payload corresponds to { onNotification: { userId: '...', ... } }
-      return payload.onNotification?.userId === variables.userId;
-    },
-    resolve: (payload) => payload.onNotification,
+    filter: (
+      payload: NotificationEventPayload,
+      variables: { userId: string },
+    ): boolean => payload.onNotification?.userId === variables.userId,
+    resolve: (
+      payload: NotificationEventPayload,
+    ): NotificationWithActor | undefined => payload.onNotification,
   })
-  onNotification(
+  public onNotification(
     @Args('userId', { type: () => ID }) userId: string,
     @Session() session: UserSession,
-  ) {
+  ): AsyncIterableIterator<unknown> {
     if (userId !== session?.user?.id) {
       throw new GraphQLError('Unauthorized');
     }

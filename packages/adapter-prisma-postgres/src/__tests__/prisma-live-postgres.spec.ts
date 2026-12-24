@@ -29,11 +29,15 @@ import {
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
   defineWave2cRepositoryContractTests,
+  defineWave2dRepositoryContractTests,
   type RepositoryContractFixture,
   type Wave2aRepositoryContractFixture,
   type Wave2bRepositoryContractFixture,
   type Wave2cRepositoryContractFixture,
   type Wave2cSeedData,
+  type Wave2dRepositoryContractFixture,
+  type Wave2dSeedData,
+  type Wave2dSessionSeed,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -46,7 +50,6 @@ import {
   type Prisma8ClientLike,
 } from '../index.js';
 
-// eslint-disable-next-line turbo/no-undeclared-env-vars
 const POSTGRES_TEST_URL = process.env.POSTGRES_TEST_URL;
 
 interface ContractJson {
@@ -273,8 +276,203 @@ function wrapPrisma8Instance(
 
 async function truncatePilotTables(pool: pg.Pool): Promise<void> {
   await pool.query(
-    'TRUNCATE TABLE "TicketWatcher", "TicketFokeraLink", "TicketDocumentLink", "TicketComment", "TicketAttachment", "TicketAssignee", "KanbanTicket", "KanbanColumn", "BoardElement", "Fokera", "ThoughtBubble", "ThoughtsBoard", "ApiKey", "DocumentOperation", "DocumentLink", "Bookmark", "Upload", "Document", "Folder", "Project", "Member", "Organization", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "Notification", "Session", "TicketWatcher", "TicketFokeraLink", "TicketDocumentLink", "TicketComment", "TicketAttachment", "TicketAssignee", "KanbanTicket", "KanbanColumn", "BoardElement", "Fokera", "ThoughtBubble", "ThoughtsBoard", "ApiKey", "DocumentOperation", "DocumentLink", "Bookmark", "Upload", "Document", "Folder", "Project", "Member", "Organization", "User" RESTART IDENTITY CASCADE',
   );
+}
+
+async function seedWave2dWorkspace(
+  pool: pg.Pool,
+  seed: Wave2dSeedData,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await pool.query(
+    `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+     VALUES
+       ($1, 'Wave2D User', $4, true, $6, $6),
+       ($2, 'Wave2D Actor', $5, true, $6, $6),
+       ($3, NULL, 'emailonly@logyx.dev', false, $6, $6)
+     ON CONFLICT ("id") DO NOTHING`,
+    [
+      seed.userId,
+      seed.otherUserId,
+      seed.emailOnlyActorId,
+      `${seed.userId}@logyx.test`,
+      `${seed.otherUserId}@logyx.test`,
+      now,
+    ],
+  );
+  await pool.query(
+    `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+     VALUES
+       ($1, 'Alpha Workspace', 'org-a', $3),
+       ($2, 'Beta Workspace', 'org-b', $3)
+     ON CONFLICT ("id") DO NOTHING`,
+    [seed.orgAId, seed.orgBId, now],
+  );
+  await pool.query(
+    `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+     VALUES
+       ($1, $2, $4, $6, 'owner', $8),
+       ($3, $2, $5, $7, 'member', $8)
+     ON CONFLICT ("id") DO NOTHING`,
+    [
+      createId(),
+      seed.orgAId,
+      createId(),
+      seed.userId,
+      seed.otherUserId,
+      `${seed.userId}@logyx.test`,
+      `${seed.otherUserId}@logyx.test`,
+      now,
+    ],
+  );
+  await pool.query(
+    `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "createdAt", "updatedAt", "position")
+     VALUES
+       ($1, 'Alpha Project', $4, $5, $7, $7, 0),
+       ($2, 'Project A2', $4, $5, $7, $7, 1),
+       ($3, 'Beta Project', $4, $6, $7, $7, 0)
+     ON CONFLICT ("id") DO NOTHING`,
+    [
+      seed.projectA1Id,
+      seed.projectA2Id,
+      seed.projectB1Id,
+      seed.userId,
+      seed.orgAId,
+      seed.orgBId,
+      now,
+    ],
+  );
+}
+
+function shiftRowTimestamps(
+  publicModels: Record<string, { fields?: Record<string, unknown> }>,
+  modelName: string,
+  row: Record<string, unknown>,
+  offsetMs: number,
+  isCreate: boolean,
+): Record<string, unknown> {
+  const fields = publicModels[modelName]?.fields ?? {};
+  const next: Record<string, unknown> = { ...row };
+  const shiftedIso = new Date(Date.now() + offsetMs).toISOString();
+  const keys = isCreate ? (['createdAt', 'updatedAt'] as const) : (['updatedAt'] as const);
+  for (const key of keys) {
+    if (!(key in fields)) {
+      continue;
+    }
+    const val = next[key];
+    if (val instanceof Date) {
+      next[key] = new Date(val.getTime() + offsetMs).toISOString();
+    } else if (typeof val === 'string') {
+      const parsed = Date.parse(val);
+      next[key] = Number.isNaN(parsed)
+        ? shiftedIso
+        : new Date(parsed + offsetMs).toISOString();
+    } else if (val === undefined || val === null) {
+      next[key] = shiftedIso;
+    }
+  }
+  return next;
+}
+
+function wrapModelWithClockOffset<T extends object>(
+  publicModels: Record<string, { fields?: Record<string, unknown> }>,
+  modelName: string,
+  delegate: T,
+  getOffsetMs: () => number,
+): T {
+  return new Proxy(delegate, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver) as unknown;
+      if (prop === 'create' && typeof value === 'function') {
+        return (data: Record<string, unknown>) =>
+          (value as (row: Record<string, unknown>) => unknown).call(
+            target,
+            shiftRowTimestamps(publicModels, modelName, data, getOffsetMs(), true),
+          );
+      }
+      if (prop === 'createAll' && typeof value === 'function') {
+        return (rows: Record<string, unknown>[]) =>
+          (value as (batch: Record<string, unknown>[]) => unknown).call(
+            target,
+            rows.map((r) =>
+              shiftRowTimestamps(publicModels, modelName, r, getOffsetMs(), true),
+            ),
+          );
+      }
+      if (
+        (prop === 'update' ||
+          prop === 'updateFirst' ||
+          prop === 'updateAll') &&
+        typeof value === 'function'
+      ) {
+        return (data: Record<string, unknown>) =>
+          (value as (patch: Record<string, unknown>) => unknown).call(
+            target,
+            shiftRowTimestamps(publicModels, modelName, data, getOffsetMs(), false),
+          );
+      }
+      if (typeof value === 'function') {
+        return (...args: unknown[]) => {
+          const result: unknown = (
+            value as (...fnArgs: unknown[]) => unknown
+          ).apply(target, args);
+          if (
+            result &&
+            typeof result === 'object' &&
+            typeof (result as Promise<unknown>).then !== 'function'
+          ) {
+            return wrapModelWithClockOffset(
+              publicModels,
+              modelName,
+              result,
+              getOffsetMs,
+            );
+          }
+          return result;
+        };
+      }
+      return value;
+    },
+  });
+}
+
+function createClockShiftedClient(
+  baseClient: Prisma8ClientLike,
+  publicModels: Record<string, { fields?: Record<string, unknown> }>,
+  getOffsetMs: () => number,
+): Prisma8ClientLike {
+  const wrapPub = (pub: Record<string, object>) =>
+    new Proxy(pub, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        if (typeof prop === 'string' && value && typeof value === 'object') {
+          return wrapModelWithClockOffset(publicModels, prop, value, getOffsetMs);
+        }
+        return value;
+      },
+    });
+  const wrapOrm = (orm: Record<string, unknown>) =>
+    new Proxy(orm, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver) as unknown;
+        if (prop === 'public' && value && typeof value === 'object') {
+          return wrapPub(value as Record<string, object>);
+        }
+        return value;
+      },
+    });
+  const wrappedOrm = wrapOrm(baseClient.orm as unknown as Record<string, unknown>);
+  return {
+    orm: wrappedOrm as unknown as Prisma8ClientLike['orm'],
+    transaction<TResult>(
+      callback: (tx: Prisma8ClientLike) => Promise<TResult>,
+    ): Promise<TResult> {
+      return baseClient.transaction((tx) =>
+        callback(createClockShiftedClient(tx, publicModels, getOffsetMs)),
+      );
+    },
+  };
 }
 
 async function seedWave2cWorkspace(
@@ -655,12 +853,14 @@ describeLive('Live PostgreSQL 19.0 – Prisma 8 Adapter', () => {
   let pool: pg.Pool;
   let closePrisma: () => Promise<void>;
   let prismaClient: Prisma8ClientLike;
+  let publicModelsMap: Record<string, { fields?: Record<string, unknown> }> = {};
   const originalStructuredClone = globalThis.structuredClone;
 
   beforeAll(async () => {
     globalThis.structuredClone = ((value: unknown, options?: StructuredSerializeOptions) =>
       toNullProtoPlainDeep(originalStructuredClone(value, options))) as typeof structuredClone;
     const { contractJson, publicModels } = loadContractJson();
+    publicModelsMap = publicModels;
     pool = new pg.Pool({ connectionString: POSTGRES_TEST_URL });
     const rawPrisma8 = postgres({
       url: POSTGRES_TEST_URL!,
@@ -740,6 +940,41 @@ describeLive('Live PostgreSQL 19.0 – Prisma 8 Adapter', () => {
         repos: persistence.repositories,
         unitOfWork: persistence.unitOfWork,
         seedKanbanWorkspace: (seed) => seedWave2cWorkspace(pool, seed),
+        dispose: async () => undefined,
+      };
+    },
+  );
+
+  defineWave2dRepositoryContractTests(
+    'Prisma 8 PostgreSQL 19.0',
+    async (): Promise<Wave2dRepositoryContractFixture> => {
+      await truncatePilotTables(pool);
+      let clockOffsetMs = 0;
+      const shiftedClient = createClockShiftedClient(
+        prismaClient,
+        publicModelsMap,
+        () => clockOffsetMs,
+      );
+      const persistence = createPrismaPostgresPersistence(shiftedClient);
+      return {
+        repos: persistence.repositories,
+        unitOfWork: persistence.unitOfWork,
+        seedWave2dWorkspace: (seed) => seedWave2dWorkspace(pool, seed),
+        seedSession: async (session: Wave2dSessionSeed): Promise<void> => {
+          const iso = session.updatedAt.toISOString();
+          await prismaClient.orm.public.Session.create({
+            id: session.id,
+            userId: session.userId,
+            token: `tok_${session.id}`,
+            expiresAt: new Date(session.updatedAt.getTime() + 3600_000).toISOString(),
+            activeOrganizationId: session.activeOrganizationId,
+            createdAt: iso,
+            updatedAt: iso,
+          });
+        },
+        advanceTime: (ms: number): void => {
+          clockOffsetMs += ms;
+        },
         dispose: async () => undefined,
       };
     },

@@ -31,6 +31,8 @@ export type PluginCapability =
   | 'persistence:fokeras'
   | 'persistence:thought-bubbles'
   | 'persistence:kanban'
+  | 'persistence:notifications'
+  | 'persistence:search'
   | 'persistence:workspace'
   | 'persistence:uow'
   | 'blobs'

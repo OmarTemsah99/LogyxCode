@@ -25,4 +25,7 @@ export * from './kanban-column.repository.js';
 export * from './kanban-ticket.repository.js';
 export * from './ticket-collaboration.repository.js';
 export * from './ticket-links.repository.js';
+export * from './notification.repository.js';
+export * from './workspace-search.port.js';
+export * from './entity-batch.port.js';
 export * from './persistence.port.js';

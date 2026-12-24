@@ -4,6 +4,7 @@ export interface Prisma8ScalarExpr {
   eq(value: unknown): unknown;
   in(values: readonly unknown[]): unknown;
   like(pattern: string): unknown;
+  ilike(pattern: string): unknown;
   gt(value: unknown): unknown;
   lt(value: unknown): unknown;
 }
@@ -35,6 +36,8 @@ export interface Prisma8WhereBuilder {
   folderId: Prisma8ScalarExpr;
   parentId: Prisma8NullableExpr;
   authorId: Prisma8ScalarExpr;
+  actorId: Prisma8ScalarExpr;
+  updatedBy: Prisma8NullableExpr;
   uploadedBy: Prisma8ScalarExpr;
   organizationId: Prisma8ScalarExpr;
   userId: Prisma8ScalarExpr;
@@ -54,6 +57,8 @@ export interface Prisma8WhereBuilder {
   context: Prisma8ScalarExpr;
   email: Prisma8ScalarExpr;
   name: Prisma8NullableExpr;
+  title: Prisma8ScalarExpr;
+  rawContent: Prisma8NullableExpr;
   slug: Prisma8ScalarExpr;
   keyHash: Prisma8ScalarExpr;
   deletedAt: Prisma8NullableExpr;
@@ -64,6 +69,7 @@ export interface Prisma8WhereBuilder {
 
 export interface Prisma8OrderBuilder {
   createdAt: Prisma8OrderExpr;
+  updatedAt: Prisma8OrderExpr;
   deletedAt: Prisma8OrderExpr;
   position: Prisma8OrderExpr;
 }
@@ -207,6 +213,8 @@ export interface Prisma8PublicNamespace {
   readonly Fokera: Prisma8QueryChain;
   readonly TicketDocumentLink: Prisma8QueryChain;
   readonly TicketFokeraLink: Prisma8QueryChain;
+  readonly Notification: Prisma8QueryChain;
+  readonly Session: Prisma8QueryChain;
 }
 
 export interface Prisma8ClientLike {

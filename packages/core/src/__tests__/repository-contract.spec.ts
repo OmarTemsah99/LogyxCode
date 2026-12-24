@@ -4,6 +4,7 @@ import {
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
   defineWave2cRepositoryContractTests,
+  defineWave2dRepositoryContractTests,
 } from '../testing/index.js';
 
 const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
@@ -325,6 +326,125 @@ defineWave2cRepositoryContractTests('InMemory', async () => {
         updatedAt: BASE_TIME,
         deletedAt: null,
       });
+    },
+    async dispose() {
+      // No external resources to dispose for in-memory fixture.
+    },
+  };
+});
+
+defineWave2dRepositoryContractTests('InMemory', async () => {
+  const { state, adapters, advanceTime, seedSession } =
+    createInMemoryAdapters(BASE_TIME);
+  return {
+    repos: adapters.repos,
+    unitOfWork: adapters.unitOfWork,
+    advanceTime,
+    async seedWave2dWorkspace({
+      userId,
+      otherUserId,
+      emailOnlyActorId,
+      orgAId,
+      orgBId,
+      projectA1Id,
+      projectA2Id,
+      projectB1Id,
+    }) {
+      state.users.set(userId, {
+        id: userId,
+        name: 'Wave2D User',
+        email: 'wave2d@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
+      state.users.set(otherUserId, {
+        id: otherUserId,
+        name: 'Wave2D Actor',
+        email: 'actor@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
+      state.users.set(emailOnlyActorId, {
+        id: emailOnlyActorId,
+        name: null,
+        email: 'emailonly@logyx.dev',
+        emailVerified: true,
+        image: null,
+        settings: null,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+      });
+      state.organizations.set(orgAId, {
+        id: orgAId,
+        name: 'Alpha Workspace',
+        slug: 'org-a',
+        logo: null,
+        metadata: null,
+        createdAt: BASE_TIME,
+      });
+      state.organizations.set(orgBId, {
+        id: orgBId,
+        name: 'Beta Workspace',
+        slug: 'org-b',
+        logo: null,
+        metadata: null,
+        createdAt: BASE_TIME,
+      });
+      state.members.set(`${orgAId}:${userId}`, {
+        id: `m_${orgAId}_${userId}`,
+        organizationId: orgAId,
+        userId,
+        role: 'owner',
+        email: 'wave2d@logyx.dev',
+        createdAt: BASE_TIME,
+      });
+      state.members.set(`${orgBId}:${otherUserId}`, {
+        id: `m_${orgBId}_${otherUserId}`,
+        organizationId: orgBId,
+        userId: otherUserId,
+        role: 'owner',
+        email: 'actor@logyx.dev',
+        createdAt: BASE_TIME,
+      });
+      state.projects.set(projectA1Id, {
+        id: projectA1Id,
+        name: 'Alpha Project A1',
+        organizationId: orgAId,
+        authorId: userId,
+        position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+      state.projects.set(projectA2Id, {
+        id: projectA2Id,
+        name: 'Gamma Project A2',
+        organizationId: orgAId,
+        authorId: userId,
+        position: 1,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+      state.projects.set(projectB1Id, {
+        id: projectB1Id,
+        name: 'Alpha Org B Project',
+        organizationId: orgBId,
+        authorId: otherUserId,
+        position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+    },
+    async seedSession(session) {
+      seedSession(session);
     },
     async dispose() {
       // No external resources to dispose for in-memory fixture.

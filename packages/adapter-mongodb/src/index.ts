@@ -50,6 +50,12 @@ export { createMongoTicketCollaborationRepository } from './repositories/mongo-t
 
 export { createMongoTicketLinksRepository } from './repositories/mongo-ticket-links.repository.js';
 
+export { createMongoNotificationRepository } from './repositories/mongo-notification.repository.js';
+
+export { createMongoWorkspaceSearchAdapter } from './repositories/mongo-workspace-search.adapter.js';
+
+export { createMongoEntityBatchAdapter } from './repositories/mongo-entity-batch.adapter.js';
+
 export {
   createMongoFolderReadPort,
   createMongoMembershipReadPort,
@@ -83,9 +89,11 @@ export {
   type KanbanColumnDoc,
   type KanbanTicketDoc,
   type MemberDoc,
+  type NotificationDoc,
   type OrganizationDoc,
   type PluginRecordDoc,
   type ProjectDoc,
+  type SessionDoc,
   type SyncOutboxDoc,
   type ThoughtBubbleDoc,
   type ThoughtsBoardDoc,

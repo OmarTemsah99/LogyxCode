@@ -20,8 +20,11 @@ import {
   createFokeraPlugin,
   createFoldersPlugin,
   createKanbanPlugin,
+  createNotificationsPlugin,
   createOrganizationsPlugin,
   createProjectsPlugin,
+  createRepositoryNotificationDispatch,
+  createSearchPlugin,
   createThoughtBubblePlugin,
   createThoughtsBoardPlugin,
   createUploadsPlugin,
@@ -50,18 +53,13 @@ import { NodeSqliteExecutor } from '@logyx/adapter-sqlite/node';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { MemoryBlobAdapter } from '@logyx/adapters-infra/blobs/memory';
 import { SupabaseBlobAdapter } from '@logyx/adapters-infra/blobs/supabase';
-import {
-  AesGcmTenantCryptoAdapter,
-  InMemoryTenantKeyStore,
-} from '@logyx/adapters-infra/crypto/aes-gcm';
+import { AesGcmTenantCryptoAdapter } from '@logyx/adapters-infra/crypto/aes-gcm';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
 import { BlockNoteFormatAdapter } from '@logyx/adapters-infra/doc-format/blocknote';
 import { PlainMarkdownFormatAdapter } from '@logyx/adapters-infra/doc-format/plain-markdown';
 import { NoopConsoleMailAdapter } from '@logyx/adapters-infra/mail/noop';
 import { ResendMailAdapter } from '@logyx/adapters-infra/mail/resend';
 import { MemoryPluginStorageAdapter } from '@logyx/adapters-infra/plugin-storage/memory';
-import { NotificationsModule } from '../notifications/notifications.module.js';
-import { NotificationService } from '../notifications/notifications.service.js';
 import { Prisma8Module } from '../prisma8.module.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { sharedEventBus } from '../pubsub.js';
@@ -81,9 +79,8 @@ import {
   UNIT_OF_WORK,
 } from './core.tokens.js';
 import { LocalBlobTransportController } from './local-blob-transport.controller.js';
-import { NotificationDispatchBridge } from './notification-dispatch.bridge.js';
 import { PluginGatewayResolver } from './plugin-gateway.resolver.js';
-import { PrismaTenantKeyStore } from './tenant-key-store.adapter.js';
+import { CoreTenantKeyStore } from './tenant-key-store.adapter.js';
 
 interface PersistenceHandle {
   readonly repositories: CoreRepositories;
@@ -285,17 +282,13 @@ function createDocFormatAdapter(config: CoreConfig): DocumentFormatPort {
 
 function createCryptoAdapter(
   config: CoreConfig,
-  prisma8: Prisma8Service,
+  repos: CoreRepositories,
 ): CryptoPort {
   if (config.cryptoDriver === 'noop') {
     return new NoopCryptoAdapter();
   }
-  const keyStore =
-    config.dbDriver === 'prisma-postgres'
-      ? new PrismaTenantKeyStore(prisma8)
-      : new InMemoryTenantKeyStore();
   return new AesGcmTenantCryptoAdapter({
-    keyStore,
+    keyStore: new CoreTenantKeyStore(repos),
     masterSecret: config.encryptionMasterKey,
     clock: clockAdapter,
   });
@@ -303,7 +296,7 @@ function createCryptoAdapter(
 
 @Global()
 @Module({
-  imports: [Prisma8Module, NotificationsModule],
+  imports: [Prisma8Module],
   controllers: [LocalBlobTransportController],
   providers: [
     PluginGatewayResolver,
@@ -365,9 +358,11 @@ function createCryptoAdapter(
     },
     {
       provide: CRYPTO_PORT,
-      inject: [CORE_CONFIG, Prisma8Service],
-      useFactory: (config: CoreConfig, prisma8: Prisma8Service): CryptoPort =>
-        createCryptoAdapter(config, prisma8),
+      inject: [CORE_CONFIG, CORE_REPOSITORIES],
+      useFactory: (
+        config: CoreConfig,
+        repos: CoreRepositories,
+      ): CryptoPort => createCryptoAdapter(config, repos),
     },
     {
       provide: LOGYX_KERNEL,
@@ -382,8 +377,6 @@ function createCryptoAdapter(
         CRYPTO_PORT,
         PLUGIN_STORAGE_PORT,
         OUTBOX_PORT,
-        NotificationService,
-        Prisma8Service,
       ],
       useFactory: (
         config: CoreConfig,
@@ -396,14 +389,13 @@ function createCryptoAdapter(
         crypto: CryptoPort,
         storage: PluginStoragePort,
         outbox: OutboxPort,
-        notificationService: NotificationService,
-        prisma8: Prisma8Service,
       ): LogyxKernel => {
-        const notifications = new NotificationDispatchBridge(
-          notificationService,
-          prisma8,
-          config.dbDriver === 'prisma-postgres',
-        );
+        const notifications = createRepositoryNotificationDispatch({
+          repos,
+          events,
+          ids: idGeneratorAdapter,
+          clock: clockAdapter,
+        });
         const kernel = new LogyxKernel({
           repos,
           unitOfWork,
@@ -444,6 +436,8 @@ function createCryptoAdapter(
         kernel.registerPlugin(createFokeraPlugin());
         kernel.registerPlugin(createThoughtBubblePlugin());
         kernel.registerPlugin(createKanbanPlugin());
+        kernel.registerPlugin(createNotificationsPlugin());
+        kernel.registerPlugin(createSearchPlugin());
         return kernel;
       },
     },

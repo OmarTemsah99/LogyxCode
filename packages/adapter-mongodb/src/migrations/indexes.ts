@@ -6,6 +6,8 @@ export const MONGO_COLLECTIONS = {
   apiKeys: 'ApiKey',
   organizations: 'Organization',
   members: 'Member',
+  notifications: 'Notification',
+  sessions: 'Session',
   projects: 'Project',
   folders: 'Folder',
   documents: 'Document',
@@ -88,11 +90,32 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
       },
       { key: { userId: 1 }, name: 'member_user_idx' },
     ]),
+    db.collection(MONGO_COLLECTIONS.notifications).createIndexes([
+      {
+        key: { userId: 1, createdAt: -1 },
+        name: 'notification_user_created_idx',
+      },
+      { key: { createdAt: 1 }, name: 'notification_created_idx' },
+      {
+        key: { actorId: 1, type: 1, docId: 1 },
+        name: 'notification_actor_type_doc_idx',
+      },
+      { key: { userId: 1 }, name: 'notification_user_idx' },
+    ]),
+    db.collection(MONGO_COLLECTIONS.sessions).createIndexes([
+      { key: { token: 1 }, name: 'session_token_unique', unique: true },
+      {
+        key: { userId: 1, updatedAt: -1 },
+        name: 'session_user_updated_idx',
+      },
+    ]),
     db.collection(MONGO_COLLECTIONS.projects).createIndexes([
       { key: { organizationId: 1, deletedAt: 1 }, name: 'project_org_deleted_idx' },
+      { key: { name: 'text' }, name: 'project_text_idx' },
     ]),
     db.collection(MONGO_COLLECTIONS.folders).createIndexes([
       { key: { projectId: 1, deletedAt: 1 }, name: 'folder_project_deleted_idx' },
+      { key: { name: 'text' }, name: 'folder_text_idx' },
     ]),
     db.collection(MONGO_COLLECTIONS.documents).createIndexes([
       { key: { sid: 1 }, name: 'document_sid_unique', unique: true },
@@ -160,6 +183,7 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
         sparse: true,
       },
       { key: { thoughtsBoardId: 1 }, name: 'fokera_board_idx' },
+      { key: { name: 'text' }, name: 'fokera_text_idx' },
     ]),
     db.collection(MONGO_COLLECTIONS.kanbanColumns).createIndexes([
       {
@@ -178,6 +202,7 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
       },
       { key: { status: 1 }, name: 'kanban_ticket_status_idx' },
       { key: { authorId: 1 }, name: 'kanban_ticket_author_idx' },
+      { key: { title: 'text' }, name: 'kanban_ticket_text_idx' },
     ]),
     db.collection(MONGO_COLLECTIONS.ticketAssignees).createIndexes([
       {

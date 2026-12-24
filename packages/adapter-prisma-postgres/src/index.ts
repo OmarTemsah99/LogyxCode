@@ -26,6 +26,7 @@ export {
   createPrismaProjectGraphReadAdapter,
   type DecryptBoardElementDataFn,
 } from './repositories/prisma-document.repository.js';
+export { createPrismaEntityBatchAdapter } from './repositories/prisma-entity-batch.adapter.js';
 export {
   FOKERA_METADATA_FIELDS,
   createPrismaFokeraRepository,
@@ -36,6 +37,7 @@ export {
   TICKET_METADATA_FIELDS,
   createPrismaKanbanTicketRepository,
 } from './repositories/prisma-kanban-ticket.repository.js';
+export { createPrismaNotificationRepository } from './repositories/prisma-notification.repository.js';
 export {
   createPrismaMembershipRepository,
   createPrismaOrganizationRepository,
@@ -60,3 +62,4 @@ export {
   createPrismaProjectReadAdapter,
   createPrismaUserProfileAdapter,
 } from './repositories/prisma-workspace-read.adapter.js';
+export { createPrismaWorkspaceSearchAdapter } from './repositories/prisma-workspace-search.adapter.js';

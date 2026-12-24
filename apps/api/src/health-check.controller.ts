@@ -1,11 +1,13 @@
 import {
   Controller,
   Get,
+  Inject,
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { Prisma8Service } from './prisma8.service.js';
+import type { CoreRepositories } from '@logyx/core';
+import { CORE_REPOSITORIES } from './core/core.tokens.js';
 
 /**
  * Controller for application health checks.
@@ -15,16 +17,18 @@ import { Prisma8Service } from './prisma8.service.js';
 export class HealthCheckController {
   private readonly logger = new Logger(HealthCheckController.name);
 
-  constructor(private readonly prisma8: Prisma8Service) {}
+  constructor(
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
+  ) {}
 
   /**
    * Health check endpoint that verifies database connectivity.
    * @returns A status object indicating the service is healthy.
    */
   @Get()
-  async check() {
+  async check(): Promise<{ status: string; timestamp: string }> {
     try {
-      await this.prisma8.orm.public.User.limit(1).all();
+      await this.repos.users.list({ take: 1 });
       return { status: 'ok', timestamp: new Date().toISOString() };
     } catch (error) {
       this.logger.error('Health check failed: Database unreachable', error);

@@ -16,10 +16,12 @@ import {
   createMysqlDocumentRepository,
   createMysqlProjectGraphReadPort,
 } from './mysql-document.repository.js';
+import { createMysqlEntityBatchAdapter } from './mysql-entity-batch.adapter.js';
 import { createMysqlFokeraRepository } from './mysql-fokera.repository.js';
 import { createMysqlFolderRepository } from './mysql-folder.repository.js';
 import { createMysqlKanbanColumnRepository } from './mysql-kanban-column.repository.js';
 import { createMysqlKanbanTicketRepository } from './mysql-kanban-ticket.repository.js';
+import { createMysqlNotificationRepository } from './mysql-notification.repository.js';
 import {
   createMysqlMembershipRepository,
   createMysqlOrganizationRepository,
@@ -33,6 +35,7 @@ import { createMysqlTicketCollaborationRepository } from './mysql-ticket-collabo
 import { createMysqlTicketLinksRepository } from './mysql-ticket-links.repository.js';
 import { createMysqlUploadRepository } from './mysql-upload.repository.js';
 import { createMysqlUserRepository } from './mysql-user.repository.js';
+import { createMysqlWorkspaceSearchAdapter } from './mysql-workspace-search.adapter.js';
 import { toIso } from './row-mappers.js';
 
 export interface SeedWorkspaceInput {
@@ -92,6 +95,9 @@ function buildCoreRepositories(
     kanbanTickets: createMysqlKanbanTicketRepository(executor, clock, ids),
     ticketCollaboration: createMysqlTicketCollaborationRepository(executor, clock, ids),
     ticketLinks: createMysqlTicketLinksRepository(executor, ids),
+    notifications: createMysqlNotificationRepository(executor, clock, ids),
+    workspaceSearch: createMysqlWorkspaceSearchAdapter(executor),
+    entityBatch: createMysqlEntityBatchAdapter(executor),
   };
 }
 

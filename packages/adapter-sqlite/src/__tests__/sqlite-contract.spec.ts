@@ -8,6 +8,7 @@ import {
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
   defineWave2cRepositoryContractTests,
+  defineWave2dRepositoryContractTests,
 } from '@logyx/core/testing';
 import { NodeSqliteExecutor } from '../node.js';
 import { TauriIpcSqliteExecutor } from '../tauri.js';
@@ -228,6 +229,97 @@ defineWave2cRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', asyn
   };
 });
 
+defineWave2dRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', async () => {
+  const executor = new NodeSqliteExecutor(':memory:');
+  let currentMs = new Date('2026-01-01T00:00:00.000Z').getTime();
+  const persistence = createSqlitePersistence(executor, {
+    clock: { now: () => new Date(currentMs) },
+  });
+  await persistence.runMigrations();
+
+  return {
+    repos: persistence.repositories,
+    unitOfWork: persistence.unitOfWork,
+    async seedWave2dWorkspace(seed) {
+      const nowIso = new Date(currentMs).toISOString();
+      await executor.transaction(async (tx) => {
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'Wave2D User', 'wave2d@logyx.dev', 1, ?, ?)`,
+          [seed.userId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, 'Wave2D Actor', 'actor@logyx.dev', 1, ?, ?)`,
+          [seed.otherUserId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, NULL, 'emailonly@logyx.dev', 1, ?, ?)`,
+          [seed.emailOnlyActorId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, 'Alpha Workspace', 'org-a', ?)`,
+          [seed.orgAId, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, 'Beta Workspace', 'org-b', ?)`,
+          [seed.orgBId, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, 'wave2d@logyx.dev', 'owner', ?)`,
+          [`mem_${seed.orgAId}_${seed.userId}`, seed.orgAId, seed.userId, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, 'actor@logyx.dev', 'owner', ?)`,
+          [`mem_${seed.orgBId}_${seed.otherUserId}`, seed.orgBId, seed.otherUserId, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Alpha Project A1', ?, ?, 0, ?, ?)`,
+          [seed.projectA1Id, seed.userId, seed.orgAId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Gamma Project A2', ?, ?, 1, ?, ?)`,
+          [seed.projectA2Id, seed.userId, seed.orgAId, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt")
+           VALUES (?, 'Alpha Org B Project', ?, ?, 0, ?, ?)`,
+          [seed.projectB1Id, seed.otherUserId, seed.orgBId, nowIso, nowIso],
+        );
+      });
+    },
+    async seedSession(session) {
+      const updatedIso = session.updatedAt.toISOString();
+      const expiresIso = new Date(session.updatedAt.getTime() + 86_400_000).toISOString();
+      await executor.execute(
+        `INSERT INTO "Session" (
+           "id", "expiresAt", "token", "createdAt", "updatedAt", "userId", "activeOrganizationId"
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          session.id,
+          expiresIso,
+          `tok_${session.id}`,
+          updatedIso,
+          updatedIso,
+          session.userId,
+          session.activeOrganizationId,
+        ],
+      );
+    },
+    advanceTime(ms: number) {
+      currentMs += ms;
+    },
+    dispose: () => executor.close(),
+  };
+});
+
 describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () => {
   it('runs migrations idempotently and enables WAL mode for file databases', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'logyx-sqlite-wal-'));
@@ -241,6 +333,7 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
         '0002_wave2a_workspace_identity',
         '0003_wave2b_ideation_canvas',
         '0004_wave2c_kanban',
+        '0005_wave2d_notifications_search',
       ]);
       expect(second).toEqual([]);
 
@@ -812,6 +905,259 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
       expect(wrongWorkspace.tickets).toEqual([]);
       expect(wrongWorkspace.ticketDocumentLinks).toEqual([]);
       expect(wrongWorkspace.ticketFokeraLinks).toEqual([]);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('creates Wave 2D Notification and Better Auth tables with indexes and FK cascades', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_w2d_schema',
+      projectId: 'proj_w2d_schema',
+      userId: 'user_w2d_schema',
+    });
+
+    try {
+      const tables = await executor.query<{ name: string }>(
+        `SELECT "name" FROM sqlite_master WHERE "type" = 'table'`,
+      );
+      const tableNames = new Set(tables.map((row) => row.name));
+      for (const expected of [
+        'Notification',
+        'Session',
+        'Account',
+        'Verification',
+        'Invitation',
+      ]) {
+        expect(tableNames.has(expected)).toBe(true);
+      }
+
+      const indexes = await executor.query<{ name: string }>(
+        `SELECT "name" FROM sqlite_master WHERE "type" = 'index'`,
+      );
+      const indexNames = new Set(indexes.map((row) => row.name));
+      for (const expected of [
+        'Notification_createdAt_idx',
+        'Notification_userId_createdAt_idx',
+        'Notification_userId_idx',
+        'Session_userId_idx',
+        'Account_userId_idx',
+        'Verification_identifier_idx',
+        'Invitation_email_idx',
+        'Invitation_organizationId_idx',
+      ]) {
+        expect(indexNames.has(expected)).toBe(true);
+      }
+
+      const nowIso = '2026-01-01T00:00:00.000Z';
+      const expiresIso = '2026-01-02T00:00:00.000Z';
+      await executor.execute(
+        `INSERT INTO "Session" ("id", "expiresAt", "token", "createdAt", "updatedAt", "userId", "activeOrganizationId")
+         VALUES ('sess_1', ?, 'tok_1', ?, ?, 'user_w2d_schema', 'ws_w2d_schema')`,
+        [expiresIso, nowIso, nowIso],
+      );
+      await executor.execute(
+        `INSERT INTO "Account" ("id", "accountId", "providerId", "userId", "createdAt", "updatedAt")
+         VALUES ('acc_1', 'acct_1', 'credential', 'user_w2d_schema', ?, ?)`,
+        [nowIso, nowIso],
+      );
+      await executor.execute(
+        `INSERT INTO "Verification" ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt")
+         VALUES ('ver_1', 'user@local.test', 'code_1', ?, ?, ?)`,
+        [expiresIso, nowIso, nowIso],
+      );
+      await executor.execute(
+        `INSERT INTO "Invitation" ("id", "organizationId", "email", "role", "status", "expiresAt", "inviterId", "createdAt")
+         VALUES ('inv_1', 'ws_w2d_schema', 'invitee@local.test', 'member', 'pending', ?, 'user_w2d_schema', ?)`,
+        [expiresIso, nowIso],
+      );
+      await persistence.repositories.notifications.create({
+        id: 'notif_cascade',
+        userId: 'user_w2d_schema',
+        actorId: 'user_w2d_schema',
+        type: 'SYSTEM',
+        message: 'Cascade check',
+        action: 'NONE',
+      });
+
+      expect(
+        await persistence.repositories.workspaceSearch.findLatestActiveOrganizationId(
+          'user_w2d_schema',
+        ),
+      ).toBe('ws_w2d_schema');
+
+      await persistence.repositories.users.delete('user_w2d_schema');
+      expect(await executor.query('SELECT "id" FROM "Session"')).toEqual([]);
+      expect(await executor.query('SELECT "id" FROM "Account"')).toEqual([]);
+      expect(await executor.query('SELECT "id" FROM "Invitation"')).toEqual([]);
+      expect(await executor.query('SELECT "id" FROM "Notification"')).toEqual([]);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('uses documents_fts MATCH with LIKE fallback, safe metadata parsing, and Wave 2D UnitOfWork rollback', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_w2d_fts',
+      projectId: 'proj_w2d_fts',
+      folderId: 'folder_w2d_fts',
+      userId: 'user_w2d_fts',
+      workspaceName: 'Hexagonal Hub',
+    });
+
+    try {
+      const ftsDoc = await persistence.repositories.documents.create({
+        name: 'SQLite Blueprint',
+        rawContent: 'Uses hexagonal FTS5 tokenization for C++ AND OR lookups',
+        authorId: 'user_w2d_fts',
+        projectId: 'proj_w2d_fts',
+      });
+      const symbolDoc = await persistence.repositories.documents.create({
+        name: 'Wildcard 100%_Spec',
+        rawContent: 'Contains literal foo:bar pattern',
+        authorId: 'user_w2d_fts',
+        projectId: 'proj_w2d_fts',
+      });
+
+      const directFtsRows = await executor.query<{ id: string }>(
+        `SELECT d."id"
+         FROM "documents_fts" f
+         INNER JOIN "Document" d ON d."rowid" = f."rowid"
+         WHERE "documents_fts" MATCH ?`,
+        ['"hexagonal"*'],
+      );
+      expect(directFtsRows).toEqual([{ id: ftsDoc.id }]);
+
+      const ftsHit = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_fts'],
+        query: 'hexagonal',
+        entityType: 'document',
+        limit: 5,
+      });
+      expect(ftsHit.map((r) => r.id)).toEqual([ftsDoc.id]);
+
+      const infixHit = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_fts'],
+        query: 'lprint',
+        entityType: 'document',
+        limit: 5,
+      });
+      expect(infixHit).toEqual([]);
+
+      const substringHit = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_fts'],
+        query: 'uepri',
+        entityType: 'document',
+        limit: 5,
+      });
+      expect(substringHit.map((r) => r.id)).toEqual([ftsDoc.id]);
+
+      const operatorSafeHit = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_fts'],
+        query: 'C++ AND OR',
+        entityType: 'document',
+        limit: 5,
+      });
+      expect(operatorSafeHit.map((r) => r.id)).toEqual([ftsDoc.id]);
+
+      const escapedLikeHit = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_fts'],
+        query: '100%_S',
+        entityType: 'document',
+        limit: 5,
+      });
+      expect(escapedLikeHit.map((r) => r.id)).toEqual([symbolDoc.id]);
+
+      const punctuationMismatchFiltered =
+        await persistence.repositories.workspaceSearch.searchEntities({
+          organizationIds: ['ws_w2d_fts'],
+          query: 'foo:bar',
+          entityType: 'document',
+          limit: 5,
+        });
+      expect(punctuationMismatchFiltered.map((r) => r.id)).toEqual([symbolDoc.id]);
+
+      expect(
+        await persistence.repositories.workspaceSearch.searchEntities({
+          organizationIds: ['ws_w2d_fts'],
+          query: 'hexagonal',
+          limit: 0,
+        }),
+      ).toEqual([]);
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: [],
+          hint: 'ws_w2d_fts',
+          type: 'workspace',
+          treatAsId: true,
+        }),
+      ).toBeNull();
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: ['ws_w2d_fts'],
+          hint: 'Hexagonal',
+          type: 'workspace',
+          treatAsId: false,
+        }),
+      ).toEqual({ id: 'ws_w2d_fts', name: 'Hexagonal Hub' });
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: ['ws_w2d_fts'],
+          hint: 'folder_w2d_fts',
+          type: 'folder',
+          treatAsId: true,
+        }),
+      ).toEqual({ id: 'folder_w2d_fts', name: 'Default Folder' });
+      expect(
+        await persistence.repositories.workspaceSearch.listRecentActivity({
+          userId: 'user_w2d_fts',
+          organizationIds: ['ws_w2d_fts'],
+          limitPerType: 0,
+        }),
+      ).toEqual([]);
+
+      await executor.execute(
+        `INSERT INTO "Notification" (
+           "id", "userId", "actorId", "type", "message", "action", "metadata", "read", "createdAt"
+         ) VALUES ('notif_bad_json', 'user_w2d_fts', 'user_w2d_fts', 'SYS', 'Bad meta', 'NONE', '{bad-json', 0, '2026-01-01T00:00:00.000Z')`,
+      );
+      await executor.execute(
+        `INSERT INTO "Notification" (
+           "id", "userId", "actorId", "type", "message", "action", "metadata", "read", "createdAt"
+         ) VALUES ('notif_arr_json', 'user_w2d_fts', 'user_w2d_fts', 'SYS', 'Arr meta', 'NONE', '[1,2]', 1, '2026-01-01T00:00:01.000Z')`,
+      );
+      const listed = await persistence.repositories.notifications.listByUser('user_w2d_fts');
+      expect(listed.find((n) => n.id === 'notif_bad_json')?.metadata).toEqual({});
+      expect(listed.find((n) => n.id === 'notif_arr_json')?.metadata).toEqual({});
+      expect(listed.find((n) => n.id === 'notif_arr_json')?.read).toBe(true);
+      expect(
+        await persistence.repositories.notifications.listByUser('user_w2d_fts', 0),
+      ).toEqual([]);
+
+      await expect(
+        persistence.unitOfWork.run(async (repos) => {
+          await repos.notifications.create({
+            id: 'notif_rb',
+            userId: 'user_w2d_fts',
+            actorId: 'user_w2d_fts',
+            type: 'SYS',
+            message: 'Rolled back',
+            action: 'NONE',
+          });
+          throw new Error('Abort Wave 2D UoW');
+        }),
+      ).rejects.toThrow('Abort Wave 2D UoW');
+      expect(
+        (await persistence.repositories.notifications.listByUser('user_w2d_fts')).some(
+          (n) => n.id === 'notif_rb',
+        ),
+      ).toBe(false);
     } finally {
       await executor.close();
     }

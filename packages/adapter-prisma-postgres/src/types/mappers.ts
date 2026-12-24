@@ -19,6 +19,7 @@ import {
   type KanbanTicketEntity,
   type MemberSummary,
   type MemberWithUser,
+  type NotificationEntity,
   type OperationType,
   type OrganizationEntity,
   type ProjectEntity,
@@ -671,5 +672,27 @@ export function mapTicketWatcherEntity(value: unknown): TicketWatcherEntity {
     id: toString(row.id),
     ticketId: toString(row.ticketId),
     userId: toString(row.userId),
+  };
+}
+
+export function mapNotificationEntity(value: unknown): NotificationEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    userId: toString(row.userId),
+    actorId: toString(row.actorId),
+    type: toString(row._type ?? row.type),
+    message: toString(row.message),
+    action: toString(row.action),
+    priority: toNullableString(row.priority),
+    projectId: toNullableString(row.projectId),
+    ticketId: toNullableString(row.ticketId),
+    ticketTitle: toNullableString(row.ticketTitle),
+    docId: toNullableString(row.docId),
+    docName: toNullableString(row.docName),
+    boardId: toNullableString(row.boardId),
+    metadata: asDataRecord(row.metadata),
+    read: toBoolean(row.read, false),
+    createdAt: toDate(row.createdAt),
   };
 }

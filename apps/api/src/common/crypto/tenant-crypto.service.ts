@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma8Service } from '../../prisma8.service.js';
+import { Inject, Injectable } from '@nestjs/common';
+import type { CoreRepositories } from '@logyx/core';
+import { CORE_REPOSITORIES } from '../../core/core.tokens.js';
 import {
   decryptJsonEnvelope,
   decryptStringEnvelope,
@@ -22,7 +23,9 @@ interface CachedDekEntry {
   readonly expiresAt: number;
 }
 
-function parseJsonRecord(raw: string | null | undefined): Record<string, unknown> {
+function parseJsonRecord(
+  raw: string | null | undefined,
+): Record<string, unknown> {
   if (!raw || typeof raw !== 'string') return {};
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -51,11 +54,16 @@ export class TenantCryptoService {
   private readonly dekCache = new Map<string, CachedDekEntry>();
   private readonly kek: Buffer;
 
-  constructor(private readonly prisma8: Prisma8Service) {
+  constructor(
+    @Inject(CORE_REPOSITORIES) private readonly repos: CoreRepositories,
+  ) {
     this.kek = deriveMasterKek();
   }
 
-  async getTenantDek(scope: EncryptionScope, tenantId: string): Promise<Buffer> {
+  public async getTenantDek(
+    scope: EncryptionScope,
+    tenantId: string,
+  ): Promise<Buffer> {
     const cacheKey = `${scope}:${tenantId}`;
     const cached = this.dekCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -75,9 +83,7 @@ export class TenantCryptoService {
   }
 
   private async loadOrCreateOrgDek(organizationId: string): Promise<Buffer> {
-    const org = await this.prisma8.orm.public.Organization.first({
-      id: organizationId,
-    });
+    const org = await this.repos.organizations.findById(organizationId);
     const metadata = parseJsonRecord(org?.metadata);
     if (isWrappedDekRecord(metadata.encryption)) {
       try {
@@ -90,17 +96,16 @@ export class TenantCryptoService {
     const freshDek = generateRandomDek();
     const wrapped = wrapDek(freshDek, this.kek, 'org', organizationId);
     if (org) {
-      await this.prisma8.orm.public.Organization.where({
-        id: organizationId,
-      }).updateFirst({
-        metadata: JSON.stringify({ ...metadata, encryption: wrapped }),
-      });
+      await this.repos.organizations.updateMetadata(
+        organizationId,
+        JSON.stringify({ ...metadata, encryption: wrapped }),
+      );
     }
     return freshDek;
   }
 
   private async loadOrCreateUserDek(userId: string): Promise<Buffer> {
-    const user = await this.prisma8.orm.public.User.first({ id: userId });
+    const user = await this.repos.users.findById(userId);
     const settings = parseJsonRecord(user?.settings);
     if (isWrappedDekRecord(settings.encryption)) {
       try {
@@ -113,14 +118,14 @@ export class TenantCryptoService {
     const freshDek = generateRandomDek();
     const wrapped = wrapDek(freshDek, this.kek, 'user', userId);
     if (user) {
-      await this.prisma8.orm.public.User.where({ id: userId }).updateFirst({
+      await this.repos.users.update(userId, {
         settings: JSON.stringify({ ...settings, encryption: wrapped }),
       });
     }
     return freshDek;
   }
 
-  async encryptJson(
+  public async encryptJson(
     scope: EncryptionScope,
     tenantId: string,
     entity: string,
@@ -133,7 +138,7 @@ export class TenantCryptoService {
     return encryptJsonEnvelope(value, dek, { scope, tenantId, entity });
   }
 
-  async decryptJson<T = unknown>(
+  public async decryptJson<T = unknown>(
     scope: EncryptionScope,
     tenantId: string,
     entity: string,
@@ -150,7 +155,7 @@ export class TenantCryptoService {
     }
   }
 
-  async encryptText(
+  public async encryptText(
     scope: EncryptionScope,
     tenantId: string,
     entity: string,
@@ -163,7 +168,7 @@ export class TenantCryptoService {
     return encryptStringEnvelope(value, dek, { scope, tenantId, entity });
   }
 
-  async decryptText(
+  public async decryptText(
     scope: EncryptionScope,
     tenantId: string,
     entity: string,

@@ -1,22 +1,64 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { SearchService } from './search.service.js';
-import { Prisma8Service } from '../prisma8.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
+import { Test, TestingModule } from '@nestjs/testing';
 import { GraphQLError } from 'graphql';
+import {
+  UnauthorizedError,
+  type ActorContext,
+  type CoreRepositories,
+  type OrganizationEntity,
+  type ResolvedWorkspaceResource,
+  type WorkspaceContextSnapshot,
+  type WorkspaceSearchResult,
+} from '@logyx/core';
+import { CORE_REPOSITORIES, LOGYX_KERNEL } from '../core/core.tokens.js';
+import { SearchService } from './search.service.js';
+
+type KernelDispatchFn = (
+  name: string,
+  rawInput: unknown,
+  actor: ActorContext,
+) => Promise<unknown>;
+
+function makeOrg(id: string): OrganizationEntity {
+  return {
+    id,
+    name: `Org ${id}`,
+    slug: id,
+    logo: null,
+    metadata: null,
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  };
+}
 
 describe('SearchService', () => {
   let service: SearchService;
-  let mockPrisma8: any;
+  let mockKernel: {
+    executeQuery: jest.MockedFunction<KernelDispatchFn>;
+  };
+  let mockListByUserId: jest.MockedFunction<
+    CoreRepositories['organizations']['listByUserId']
+  >;
 
   beforeEach(async () => {
-    jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
+    mockKernel = {
+      executeQuery: jest.fn<KernelDispatchFn>(),
+    };
+    mockListByUserId = jest.fn<
+      CoreRepositories['organizations']['listByUserId']
+    >();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SearchService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
+        { provide: LOGYX_KERNEL, useValue: mockKernel },
+        {
+          provide: CORE_REPOSITORIES,
+          useValue: {
+            organizations: {
+              listByUserId: mockListByUserId,
+            },
+          } as unknown as CoreRepositories,
+        },
       ],
     }).compile();
 
@@ -29,268 +71,160 @@ describe('SearchService', () => {
 
   describe('getUserOrgIds', () => {
     it('should return array of organization ids for user', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-        { organizationId: 'org2' },
-      ]);
+      mockListByUserId.mockResolvedValue([makeOrg('org1'), makeOrg('org2')]);
 
       const result = await service.getUserOrgIds('u1');
+
       expect(result).toEqual(['org1', 'org2']);
-      expect(mockPrisma8.orm.public.Member.where).toHaveBeenCalledWith({
-        userId: 'u1',
-      });
-      expect(mockPrisma8.orm.public.Member.all).toHaveBeenCalled();
+      expect(mockListByUserId).toHaveBeenCalledWith('u1');
     });
   });
 
   describe('searchWorkspace', () => {
-    it('should throw GraphQLError when workspaceId is not in user orgs', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
+    it('should map UnauthorizedError from kernel to GraphQLError', async () => {
+      mockKernel.executeQuery.mockRejectedValue(
+        new UnauthorizedError(
+          'Unauthorized: You are not a member of this workspace',
+        ),
+      );
 
-      await expect(
-        service.searchWorkspace('u1', 'test', 'org2'),
-      ).rejects.toThrow(GraphQLError);
-    });
-
-    it('should return empty array if user has no organizations', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([]);
-
-      const result = await service.searchWorkspace('u1', 'test');
-      expect(result).toEqual([]);
-    });
-
-    it('should return search results across projects, folders, documents, tickets, and fokeras', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
-
-      const now = new Date();
-      mockPrisma8.orm.public.Project.all.mockResolvedValue([
-        {
-          id: 'p1',
-          name: 'Project Test',
-          organizationId: 'org1',
-          updatedAt: now,
-        },
-      ]);
-      mockPrisma8.orm.public.Folder.all.mockResolvedValue([
-        {
-          id: 'f1',
-          name: 'Folder Test',
-          projectId: 'p1',
-          project: { organizationId: 'org1' },
-          updatedAt: now,
-        },
-      ]);
-      mockPrisma8.orm.public.Document.all.mockResolvedValue([
-        {
-          id: 'd1',
-          name: 'Doc Test',
-          rawContent: 'Some test content',
-          projectId: 'p1',
-          project: { organizationId: 'org1' },
-          updatedAt: now,
-        },
-      ]);
-      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue([
-        {
-          id: 't1',
-          title: 'Ticket Test',
-          status: 'TODO',
-          priority: 'HIGH',
-          projectId: 'p1',
-          project: { organizationId: 'org1' },
-          updatedAt: now,
-        },
-      ]);
-      mockPrisma8.orm.public.Fokera.all.mockResolvedValue([
-        {
-          id: 'fok1',
-          name: 'Fokera Test',
-          thoughtsBoard: { projectId: 'p1' },
-          updatedAt: now,
-        },
-      ]);
-
-      const results = await service.searchWorkspace('u1', 'Test', 'org1');
-      expect(results.length).toBe(5);
-      expect(results.map((r) => r.type)).toEqual(
-        expect.arrayContaining([
-          'project',
-          'folder',
-          'document',
-          'ticket',
-          'fokera',
-        ]),
+      await expect(service.searchWorkspace('u1', 'test', 'org2')).rejects.toThrow(
+        GraphQLError,
       );
     });
 
-    it('should filter search by type', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
-      const now = new Date();
-      mockPrisma8.orm.public.Project.all.mockResolvedValue([
+    it('should dispatch search.workspace with only defined optional parameters', async () => {
+      const results: WorkspaceSearchResult[] = [
         {
           id: 'p1',
-          name: 'Project Alpha',
-          organizationId: 'org1',
-          updatedAt: now,
+          type: 'project',
+          title: 'Project Alpha',
+          excerpt: 'Project Alpha',
+          updatedAt: '2026-01-01T00:00:00.000Z',
         },
-      ]);
+      ];
+      mockKernel.executeQuery.mockResolvedValue(results);
 
-      const results = await service.searchWorkspace(
-        'u1',
-        'Alpha',
-        'org1',
-        'project',
+      const response = await service.searchWorkspace('u1', 'Alpha');
+
+      expect(response).toEqual(results);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'search.workspace',
+        { query: 'Alpha' },
+        expect.objectContaining({ userId: 'u1', mode: 'cloud' }),
       );
-      expect(results.length).toBe(1);
-      expect(results[0].type).toBe('project');
-      expect(results[0].title).toBe('Project Alpha');
+    });
+
+    it('should forward workspaceId, type, limit, and explicit actor', async () => {
+      const actor: ActorContext = {
+        userId: 'u1',
+        name: 'User 1',
+        email: 'u1@test.com',
+        emailVerified: true,
+        activeOrganizationId: 'org1',
+        mode: 'cloud',
+        readOnly: true,
+      };
+      mockKernel.executeQuery.mockResolvedValue([]);
+
+      await service.searchWorkspace('u1', 'Test', 'org1', 'document', 10, actor);
+
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'search.workspace',
+        {
+          query: 'Test',
+          workspaceId: 'org1',
+          type: 'document',
+          limit: 10,
+        },
+        actor,
+      );
     });
   });
 
   describe('resolveResource', () => {
-    it('should resolve workspace by id and slug', async () => {
-      const orgId = 'c0123456789012345678901234';
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: orgId },
-      ]);
-      mockPrisma8.orm.public.Organization.first.mockResolvedValue({
-        id: orgId,
-        name: 'My Org',
-      });
+    it('should dispatch search.resolveResource and return resolved resource', async () => {
+      const resolved: ResolvedWorkspaceResource = {
+        id: 'd1',
+        name: 'Design Doc',
+      };
+      mockKernel.executeQuery.mockResolvedValue(resolved);
 
-      const resById = await service.resolveResource(
+      const result = await service.resolveResource(
         'u1',
-        orgId,
-        'workspace',
+        'Design',
+        'document',
+        'p1',
+        'org1',
       );
-      expect(resById).toEqual({ id: orgId, name: 'My Org' });
 
-      const resBySlug = await service.resolveResource(
-        'u1',
-        'my-org',
-        'workspace',
+      expect(result).toEqual(resolved);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'search.resolveResource',
+        {
+          hint: 'Design',
+          type: 'document',
+          projectId: 'p1',
+          workspaceId: 'org1',
+        },
+        expect.objectContaining({ userId: 'u1', mode: 'cloud' }),
       );
-      expect(resBySlug).toEqual({ id: orgId, name: 'My Org' });
     });
 
-    it('should resolve project by name', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
-      mockPrisma8.orm.public.Project.first.mockResolvedValue({
-        id: 'p1',
-        name: 'Project 1',
-      });
+    it('should omit undefined optional arguments and map errors', async () => {
+      mockKernel.executeQuery.mockRejectedValue(
+        new UnauthorizedError('Unauthorized'),
+      );
 
-      const res = await service.resolveResource('u1', 'Project', 'project');
-      expect(res).toEqual({ id: 'p1', name: 'Project 1' });
-    });
-
-    it('should resolve document by hint', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
-      mockPrisma8.orm.public.Document.all.mockResolvedValue([
-        {
-          id: 'd1',
-          name: 'Design Doc',
-          projectId: 'p1',
-          project: { organizationId: 'org1' },
-        },
-      ]);
-
-      const res = await service.resolveResource('u1', 'Design', 'document');
-      expect(res).toEqual({ id: 'd1', name: 'Design Doc' });
-    });
-
-    it('should resolve ticket by hint', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
-      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue([
-        {
-          id: 't1',
-          title: 'Fix Bug',
-          projectId: 'p1',
-          project: { organizationId: 'org1' },
-        },
-      ]);
-
-      const res = await service.resolveResource('u1', 'Bug', 'ticket');
-      expect(res).toEqual({ id: 't1', name: 'Fix Bug' });
-    });
-
-    it('should resolve folder by hint', async () => {
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
-      mockPrisma8.orm.public.Folder.all.mockResolvedValue([
-        {
-          id: 'f1',
-          name: 'Specs Folder',
-          projectId: 'p1',
-          project: { organizationId: 'org1' },
-        },
-      ]);
-
-      const res = await service.resolveResource('u1', 'Specs', 'folder');
-      expect(res).toEqual({ id: 'f1', name: 'Specs Folder' });
+      await expect(
+        service.resolveResource('u1', 'Specs', 'folder'),
+      ).rejects.toThrow(GraphQLError);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'search.resolveResource',
+        { hint: 'Specs', type: 'folder' },
+        expect.objectContaining({ userId: 'u1', mode: 'cloud' }),
+      );
     });
   });
 
   describe('buildWorkspaceContext', () => {
-    it('should build context with active workspace, recent items, and pinned bookmarks', async () => {
-      const now = new Date();
-      mockPrisma8.orm.public.Session.first.mockResolvedValue({
-        activeOrganizationId: 'org1',
-      });
-      mockPrisma8.orm.public.Organization.first.mockResolvedValue({
-        id: 'org1',
-        name: 'Workspace 1',
-        slug: 'workspace-1',
-      });
-      mockPrisma8.orm.public.Member.all.mockResolvedValue([
-        { organizationId: 'org1' },
-      ]);
-      mockPrisma8.orm.public.Document.all.mockResolvedValue([
-        {
-          id: 'd1',
-          name: 'Recent Doc',
-          updatedAt: now,
-          project: { organizationId: 'org1' },
+    it('should dispatch search.workspaceContext and return snapshot', async () => {
+      const snapshot: WorkspaceContextSnapshot = {
+        active_workspace: {
+          id: 'org1',
+          name: 'Workspace 1',
+          slug: 'workspace-1',
         },
-      ]);
-      mockPrisma8.orm.public.KanbanTicket.all.mockResolvedValue([
-        {
-          id: 't1',
-          title: 'Recent Ticket',
-          updatedAt: now,
-          project: { organizationId: 'org1' },
-        },
-      ]);
-      mockPrisma8.orm.public.Bookmark.all.mockResolvedValue([
-        {
-          id: 'b1',
-          document: { id: 'd1', name: 'Recent Doc', deletedAt: null },
-        },
-      ]);
+        recent: [
+          {
+            id: 'd1',
+            type: 'document',
+            title: 'Recent Doc',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        pinned: [{ id: 'd1', type: 'document', title: 'Recent Doc' }],
+      };
+      mockKernel.executeQuery.mockResolvedValue(snapshot);
 
       const ctx = await service.buildWorkspaceContext('u1');
-      expect(ctx.active_workspace).toEqual({
-        id: 'org1',
-        name: 'Workspace 1',
-        slug: 'workspace-1',
-      });
-      expect(ctx.recent.length).toBe(2);
-      expect(ctx.pinned).toEqual([
-        { id: 'd1', type: 'document', title: 'Recent Doc' },
-      ]);
+
+      expect(ctx).toEqual(snapshot);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'search.workspaceContext',
+        {},
+        expect.objectContaining({ userId: 'u1', mode: 'cloud' }),
+      );
+    });
+
+    it('should map UnauthorizedError to GraphQLError', async () => {
+      mockKernel.executeQuery.mockRejectedValue(
+        new UnauthorizedError('Unauthorized'),
+      );
+
+      await expect(service.buildWorkspaceContext('u1')).rejects.toThrow(
+        GraphQLError,
+      );
     });
   });
 });

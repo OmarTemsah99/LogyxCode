@@ -17,10 +17,12 @@ import {
   createMongoProjectGraphReadPort,
 } from './mongo-document.repository.js';
 import { createMongoApiKeyRepository } from './mongo-api-key.repository.js';
+import { createMongoEntityBatchAdapter } from './mongo-entity-batch.adapter.js';
 import { createMongoFokeraRepository } from './mongo-fokera.repository.js';
 import { createMongoFolderRepository } from './mongo-folder.repository.js';
 import { createMongoKanbanColumnRepository } from './mongo-kanban-column.repository.js';
 import { createMongoKanbanTicketRepository } from './mongo-kanban-ticket.repository.js';
+import { createMongoNotificationRepository } from './mongo-notification.repository.js';
 import {
   createMongoMembershipRepository,
   createMongoOrganizationRepository,
@@ -34,6 +36,7 @@ import { createMongoTicketCollaborationRepository } from './mongo-ticket-collabo
 import { createMongoTicketLinksRepository } from './mongo-ticket-links.repository.js';
 import { createMongoUploadRepository } from './mongo-upload.repository.js';
 import { createMongoUserRepository } from './mongo-user.repository.js';
+import { createMongoWorkspaceSearchAdapter } from './mongo-workspace-search.adapter.js';
 import {
   sessionOptions,
   type FolderDoc,
@@ -102,6 +105,9 @@ function buildCoreRepositories(
     kanbanTickets: createMongoKanbanTicketRepository(db, clock, ids, session),
     ticketCollaboration: createMongoTicketCollaborationRepository(db, clock, ids, session),
     ticketLinks: createMongoTicketLinksRepository(db, ids, session),
+    notifications: createMongoNotificationRepository(db, clock, ids, session),
+    workspaceSearch: createMongoWorkspaceSearchAdapter(db, session),
+    entityBatch: createMongoEntityBatchAdapter(db, session),
   };
 }
 

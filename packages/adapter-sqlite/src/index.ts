@@ -8,6 +8,7 @@ export {
   WAVE2A_WORKSPACE_IDENTITY_STATEMENTS,
   WAVE2B_IDEATION_CANVAS_STATEMENTS,
   WAVE2C_KANBAN_STATEMENTS,
+  WAVE2D_NOTIFICATIONS_SEARCH_STATEMENTS,
   SQLITE_MIGRATIONS,
   runSqliteMigrations,
   type SqliteMigration,
@@ -34,6 +35,9 @@ export { createSqliteKanbanColumnRepository } from './repositories/sqlite-kanban
 export { createSqliteKanbanTicketRepository } from './repositories/sqlite-kanban-ticket.repository.js';
 export { createSqliteTicketCollaborationRepository } from './repositories/sqlite-ticket-collaboration.repository.js';
 export { createSqliteTicketLinksRepository } from './repositories/sqlite-ticket-links.repository.js';
+export { createSqliteNotificationRepository } from './repositories/sqlite-notification.repository.js';
+export { createSqliteWorkspaceSearchAdapter } from './repositories/sqlite-workspace-search.adapter.js';
+export { createSqliteEntityBatchAdapter } from './repositories/sqlite-entity-batch.adapter.js';
 export {
   createSqliteFolderReadPort,
   createSqliteMembershipReadPort,

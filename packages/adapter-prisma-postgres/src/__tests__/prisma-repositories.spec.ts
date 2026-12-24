@@ -36,6 +36,7 @@ import {
   mapFokeraEntity,
   mapKanbanColumnEntity,
   mapKanbanTicketEntity,
+  mapNotificationEntity,
   mapThoughtBubbleEntity,
   mapThoughtsBoardEntity,
   mapTicketAssigneeEntity,
@@ -94,6 +95,10 @@ function createExprMock(field: string, recorder: RecordedCall[]) {
       recorder.push({ method: `expr:${field}.like`, args: [pattern] });
       return { op: 'like', field, pattern };
     }),
+    ilike: jest.fn((pattern: string) => {
+      recorder.push({ method: `expr:${field}.ilike`, args: [pattern] });
+      return { op: 'ilike', field, pattern };
+    }),
     gt: jest.fn((value: unknown) => {
       recorder.push({ method: `expr:${field}.gt`, args: [value] });
       return { op: 'gt', field, value };
@@ -133,6 +138,8 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
     folderId: createExprMock('folderId', recorder),
     parentId: createExprMock('parentId', recorder),
     authorId: createExprMock('authorId', recorder),
+    actorId: createExprMock('actorId', recorder),
+    updatedBy: createExprMock('updatedBy', recorder),
     uploadedBy: createExprMock('uploadedBy', recorder),
     organizationId: createExprMock('organizationId', recorder),
     userId: createExprMock('userId', recorder),
@@ -152,6 +159,8 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
     context: createExprMock('context', recorder),
     email: createExprMock('email', recorder),
     name: createExprMock('name', recorder),
+    title: createExprMock('title', recorder),
+    rawContent: createExprMock('rawContent', recorder),
     slug: createExprMock('slug', recorder),
     keyHash: createExprMock('keyHash', recorder),
     deletedAt: createExprMock('deletedAt', recorder),
@@ -182,6 +191,16 @@ function createOrderBuilder(recorder: RecordedCall[]): Prisma8OrderBuilder {
       desc: jest.fn(() => {
         recorder.push({ method: 'order:createdAt.desc', args: [] });
         return { field: 'createdAt', dir: 'desc' };
+      }),
+    },
+    updatedAt: {
+      asc: jest.fn(() => {
+        recorder.push({ method: 'order:updatedAt.asc', args: [] });
+        return { field: 'updatedAt', dir: 'asc' };
+      }),
+      desc: jest.fn(() => {
+        recorder.push({ method: 'order:updatedAt.desc', args: [] });
+        return { field: 'updatedAt', dir: 'desc' };
       }),
     },
     deletedAt: {
@@ -392,7 +411,9 @@ interface MockHarness {
     | 'Fokera'
     | 'BoardElement'
     | 'TicketDocumentLink'
-    | 'TicketFokeraLink',
+    | 'TicketFokeraLink'
+    | 'Notification'
+    | 'Session',
     MockDelegateState
   >;
   readonly txDocument: MockDelegateState;
@@ -423,6 +444,8 @@ function createHarness(): MockHarness {
     BoardElement: createMockDelegate(),
     TicketDocumentLink: createMockDelegate(),
     TicketFokeraLink: createMockDelegate(),
+    Notification: createMockDelegate(),
+    Session: createMockDelegate(),
   };
 
   const txDocument = createMockDelegate();
@@ -453,6 +476,8 @@ function createHarness(): MockHarness {
         Fokera: models.Fokera.delegate,
         TicketDocumentLink: models.TicketDocumentLink.delegate,
         TicketFokeraLink: models.TicketFokeraLink.delegate,
+        Notification: models.Notification.delegate,
+        Session: models.Session.delegate,
       },
     },
     async transaction<TResult>(
@@ -494,6 +519,8 @@ function createHarness(): MockHarness {
         Fokera: models.Fokera.delegate,
         TicketDocumentLink: models.TicketDocumentLink.delegate,
         TicketFokeraLink: models.TicketFokeraLink.delegate,
+        Notification: models.Notification.delegate,
+        Session: models.Session.delegate,
       },
     },
     transaction: transactionSpy,
@@ -2022,6 +2049,407 @@ describe('Prisma 8 Postgres Adapters', () => {
       expect(mapTicketDocumentLinkEntity({ id: 'dl_1', ticketId: 't_1', documentId: 'd_1' }).documentId).toBe('d_1');
       expect(mapTicketFokeraLinkEntity({ id: 'fl_1', ticketId: 't_1', fokeraId: 'f_1' }).fokeraId).toBe('f_1');
       expect(mapTicketWatcherEntity({ id: 'w_1', ticketId: 't_1', userId: 'u_1' }).userId).toBe('u_1');
+      expect(
+        mapNotificationEntity({
+          id: 'n_1',
+          userId: 'u_1',
+          actorId: 'u_2',
+          _type: 'DOC_UPDATED',
+          message: 'msg',
+          action: 'OPEN_DOC',
+          metadata: { k: 'v' },
+          read: true,
+          createdAt: '2026-06-15 00:00:00.000',
+        }),
+      ).toEqual({
+        id: 'n_1',
+        userId: 'u_1',
+        actorId: 'u_2',
+        type: 'DOC_UPDATED',
+        message: 'msg',
+        action: 'OPEN_DOC',
+        priority: null,
+        projectId: null,
+        ticketId: null,
+        ticketTitle: null,
+        docId: null,
+        docName: null,
+        boardId: null,
+        metadata: { k: 'v' },
+        read: true,
+        createdAt: new Date('2026-06-15T00:00:00.000Z'),
+      });
+      expect(
+        mapNotificationEntity({
+          id: 'n_2',
+          type: 'SYSTEM',
+          metadata: ['not-a-record'],
+        }),
+      ).toMatchObject({ type: 'SYSTEM', metadata: {}, read: false });
+    });
+
+    it('supports NotificationRepository create, createMany, listByUser, exists, deleteByIdForUser, and deleteAllByUser', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-06-15T12:00:00.000Z';
+
+      expect(await repositories.notifications.createMany([])).toEqual([]);
+      expect(await repositories.notifications.listByUser('u_1', 0)).toEqual([]);
+
+      harness.models.Notification.createResult = {
+        id: 'n_1',
+        _type: 'DOC_UPDATED',
+        read: false,
+        createdAt: iso,
+      };
+      harness.models.User.allResult = [
+        { id: 'u_actor', name: 'Ada', email: 'ada@test.io' },
+        { id: 'u_email', name: null, email: 'only@test.io' },
+      ];
+
+      const single = await repositories.notifications.create({
+        userId: 'u_1',
+        actorId: 'u_actor',
+        type: 'DOC_UPDATED',
+        message: 'Updated',
+        action: 'OPEN_DOC',
+        docId: 'd_1',
+        metadata: { version: 2 },
+        createdAt: new Date(iso),
+      });
+      expect(single.actorName).toBe('Ada');
+      expect(single.type).toBe('DOC_UPDATED');
+      expect(single.metadata).toEqual({ version: 2 });
+
+      const batchPayload = await repositories.notifications.createMany([
+        {
+          userId: 'u_1',
+          actorId: 'u_email',
+          type: 'TICKET_ASSIGNED',
+          message: 'Assigned',
+          action: 'OPEN_TICKET',
+        },
+        {
+          userId: 'u_1',
+          actorId: 'u_missing',
+          type: 'SYSTEM',
+          message: 'System',
+          action: 'NONE',
+        },
+      ]);
+      expect(batchPayload).toHaveLength(2);
+      expect(batchPayload[0]?.id).toBeTruthy();
+      expect(batchPayload[0]?.read).toBe(false);
+      expect(batchPayload[0]?.actorName).toBe('only@test.io');
+      expect(batchPayload[1]?.actorName).toBe('Unknown');
+      expect(hasCall(harness.models.Notification, 'createAll')).toBe(true);
+
+      harness.models.Notification.allResult = [
+        {
+          id: 'n_1',
+          userId: 'u_1',
+          actorId: 'u_actor',
+          _type: 'DOC_UPDATED',
+          message: 'Updated',
+          action: 'OPEN_DOC',
+          metadata: null,
+          read: false,
+          createdAt: iso,
+        },
+      ];
+      const listed = await repositories.notifications.listByUser('u_1', 10);
+      expect(listed).toHaveLength(1);
+      expect(hasCall(harness.models.Notification, 'order:createdAt.desc')).toBe(true);
+
+      harness.models.Notification.firstResult = { id: 'n_1' };
+      expect(
+        await repositories.notifications.exists({
+          actorId: 'u_actor',
+          type: 'DOC_UPDATED',
+          docId: 'd_1',
+        }),
+      ).toBe(true);
+      expect(
+        await repositories.notifications.exists({
+          actorId: 'u_actor',
+          type: 'DOC_UPDATED',
+        }),
+      ).toBe(true);
+      harness.models.Notification.firstResult = null;
+      expect(
+        await repositories.notifications.exists({
+          actorId: 'u_actor',
+          type: 'DOC_UPDATED',
+        }),
+      ).toBe(false);
+
+      expect(
+        await repositories.notifications.deleteByIdForUser('missing', 'u_1'),
+      ).toBeNull();
+      harness.models.Notification.firstResult = {
+        id: 'n_1',
+        userId: 'u_1',
+        actorId: 'u_actor',
+        _type: 'DOC_UPDATED',
+        message: 'Updated',
+        action: 'OPEN_DOC',
+        createdAt: iso,
+      };
+      const deleted = await repositories.notifications.deleteByIdForUser(
+        'n_1',
+        'u_1',
+      );
+      expect(deleted?.id).toBe('n_1');
+
+      harness.models.Notification.deleteAllResult = { count: 3 };
+      expect(await repositories.notifications.deleteAllByUser('u_1')).toBe(3);
+    });
+
+    it('supports WorkspaceSearchPort searchEntities, resolveResource, session org lookup, and recent activity', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const isoOld = '2026-06-15T10:00:00.000Z';
+      const isoNew = '2026-06-15T12:00:00.000Z';
+
+      expect(
+        await repositories.workspaceSearch.searchEntities({
+          organizationIds: [],
+          query: 'alpha',
+          limit: 10,
+        }),
+      ).toEqual([]);
+      expect(
+        await repositories.workspaceSearch.searchEntities({
+          organizationIds: ['org_1'],
+          query: 'alpha',
+          limit: 0,
+        }),
+      ).toEqual([]);
+
+      harness.models.Project.allResult = [
+        { id: 'p_1', name: 'Alpha_Proj', updatedAt: isoOld },
+      ];
+      harness.models.Folder.allResult = [
+        { id: 'fl_1', name: 'Alpha Folder', projectId: 'p_1', updatedAt: isoOld },
+      ];
+      harness.models.Document.allResult = [
+        {
+          id: 'd_1',
+          name: 'Notes',
+          rawContent: 'Contains alpha_proj keyword details',
+          projectId: 'p_1',
+          updatedAt: isoNew,
+        },
+      ];
+      harness.models.KanbanTicket.allResult = [
+        {
+          id: 't_1',
+          title: 'Alpha_Proj Task',
+          projectId: 'p_1',
+          status: 'col_todo',
+          priority: 'HIGH',
+          updatedAt: isoOld,
+        },
+      ];
+      harness.models.Fokera.allResult = [
+        {
+          id: 'fk_1',
+          name: 'Alpha_Proj Node',
+          thoughtsBoard: { id: 'tb_1', projectId: 'p_1' },
+          updatedAt: isoNew,
+        },
+        {
+          id: 'fk_skip',
+          name: 'Personal',
+          thoughtsBoard: null,
+          updatedAt: isoNew,
+        },
+      ];
+
+      const results = await repositories.workspaceSearch.searchEntities({
+        organizationIds: ['org_1', 'org_1'],
+        query: 'alpha_proj',
+        limit: 10,
+      });
+      expect(results).toHaveLength(5);
+      expect(results.find((r) => r.id === 'd_1')?.excerpt).toContain('alpha_proj');
+      expect(results.find((r) => r.id === 't_1')?.excerpt).toBe(
+        '[col_todo] [HIGH] Alpha_Proj Task',
+      );
+      expect(
+        harness.models.Project.calls.find((c) => c.method === 'expr:name.ilike')
+          ?.args[0],
+      ).toBe('%alpha\\_proj%');
+      expect(hasCall(harness.models.Document, 'expr:rawContent.ilike')).toBe(true);
+
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: [],
+          hint: 'x',
+          type: 'project',
+          treatAsId: false,
+        }),
+      ).toBeNull();
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: ['org_1'],
+          hint: 'org_other',
+          type: 'workspace',
+          treatAsId: true,
+        }),
+      ).toBeNull();
+
+      harness.models.Organization.firstResult = { id: 'org_1', name: 'Org One' };
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: ['org_1'],
+          hint: 'org_1',
+          type: 'workspace',
+          treatAsId: true,
+        }),
+      ).toEqual({ id: 'org_1', name: 'Org One' });
+
+      harness.models.Organization.firstResult = null;
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: ['org_1'],
+          hint: 'org',
+          type: 'workspace',
+          treatAsId: false,
+        }),
+      ).toBeNull();
+      expect(
+        harness.models.Organization.calls.filter(
+          (c) => c.method === 'expr:slug.ilike',
+        )[0]?.args[0],
+      ).toBe('org');
+
+      harness.models.Project.firstResult = { id: 'p_1', name: 'Alpha' };
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: ['org_1'],
+          hint: 'alpha',
+          type: 'project',
+          treatAsId: false,
+        }),
+      ).toEqual({ id: 'p_1', name: 'Alpha' });
+
+      harness.models.Document.firstResult = { id: 'd_1', name: 'Spec' };
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: ['org_1'],
+          hint: 'spec',
+          type: 'document',
+          projectId: 'p_1',
+          treatAsId: false,
+        }),
+      ).toEqual({ id: 'd_1', name: 'Spec' });
+
+      harness.models.KanbanTicket.firstResult = { id: 't_1', title: 'Ship' };
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: ['org_1'],
+          hint: 't_1',
+          type: 'ticket',
+          projectId: 'p_1',
+          treatAsId: true,
+        }),
+      ).toEqual({ id: 't_1', name: 'Ship' });
+
+      harness.models.Folder.firstResult = { id: 'fl_1', name: 'Docs' };
+      expect(
+        await repositories.workspaceSearch.resolveResource({
+          organizationIds: ['org_1'],
+          hint: 'fl_1',
+          type: 'folder',
+          projectId: 'p_1',
+          treatAsId: true,
+        }),
+      ).toEqual({ id: 'fl_1', name: 'Docs' });
+
+      harness.models.Session.firstResult = null;
+      expect(
+        await repositories.workspaceSearch.findLatestActiveOrganizationId('u_1'),
+      ).toBeNull();
+      harness.models.Session.firstResult = { activeOrganizationId: 'org_1' };
+      expect(
+        await repositories.workspaceSearch.findLatestActiveOrganizationId('u_1'),
+      ).toBe('org_1');
+      expect(hasCall(harness.models.Session, 'order:updatedAt.desc')).toBe(true);
+
+      expect(
+        await repositories.workspaceSearch.listRecentActivity({
+          userId: 'u_1',
+          organizationIds: [],
+        }),
+      ).toEqual([]);
+      expect(
+        await repositories.workspaceSearch.listRecentActivity({
+          userId: 'u_1',
+          organizationIds: ['org_1'],
+          limitPerType: 0,
+        }),
+      ).toEqual([]);
+
+      harness.models.Document.allResult = [
+        { id: 'd_1', name: 'Doc 1', updatedAt: isoNew },
+      ];
+      harness.models.KanbanTicket.allResult = [
+        { id: 't_1', title: 'Ticket 1', updatedAt: isoOld },
+      ];
+      const recent = await repositories.workspaceSearch.listRecentActivity({
+        userId: 'u_1',
+        organizationIds: ['org_1'],
+      });
+      expect(recent).toEqual([
+        { id: 'd_1', type: 'document', title: 'Doc 1', updatedAt: isoNew },
+        { id: 't_1', type: 'ticket', title: 'Ticket 1', updatedAt: isoOld },
+      ]);
+      expect(hasCall(harness.models.Document, 'expr:updatedBy.eq')).toBe(true);
+    });
+
+    it('supports EntityBatchReadPort loaders, empty guards, and active doc counts', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-06-15T12:00:00.000Z';
+
+      expect(await repositories.entityBatch.findFokerasByBubbleIds([])).toEqual([]);
+      expect(await repositories.entityBatch.findSubBubblesByBubbleIds([])).toEqual([]);
+      expect(await repositories.entityBatch.findFokerasByBoardIds([])).toEqual([]);
+      expect(await repositories.entityBatch.findBubblesByBoardIds([])).toEqual([]);
+      expect(
+        await repositories.entityBatch.countActiveDocumentsByProjectIds([]),
+      ).toEqual({});
+
+      harness.models.Fokera.allResult = [
+        { id: 'f_1', thoughtsBoardId: 'tb_1', createdAt: iso, updatedAt: iso },
+      ];
+      harness.models.ThoughtBubble.allResult = [
+        { id: 'b_1', thoughtsBoardId: 'tb_1', createdAt: iso, updatedAt: iso },
+      ];
+      harness.models.Document.allResult = [
+        { projectId: 'p_1' },
+        { projectId: 'p_1' },
+      ];
+
+      expect(
+        await repositories.entityBatch.findFokerasByBubbleIds(['b_0', 'b_0']),
+      ).toHaveLength(1);
+      expect(
+        await repositories.entityBatch.findSubBubblesByBubbleIds(['b_0']),
+      ).toHaveLength(1);
+      expect(
+        await repositories.entityBatch.findFokerasByBoardIds(['tb_1']),
+      ).toHaveLength(1);
+      expect(
+        await repositories.entityBatch.findBubblesByBoardIds(['tb_1']),
+      ).toHaveLength(1);
+      expect(
+        await repositories.entityBatch.countActiveDocumentsByProjectIds([
+          'p_1',
+          'p_2',
+        ]),
+      ).toEqual({ p_1: 2, p_2: 0 });
     });
 
     it('throws when updateMany is called on a chain without updateAll', async () => {

@@ -8,10 +8,12 @@ import {
   createPrismaProjectGraphReadAdapter,
   type DecryptBoardElementDataFn,
 } from './prisma-document.repository.js';
+import { createPrismaEntityBatchAdapter } from './prisma-entity-batch.adapter.js';
 import { createPrismaFokeraRepository } from './prisma-fokera.repository.js';
 import { createPrismaFolderRepository } from './prisma-folder.repository.js';
 import { createPrismaKanbanColumnRepository } from './prisma-kanban-column.repository.js';
 import { createPrismaKanbanTicketRepository } from './prisma-kanban-ticket.repository.js';
+import { createPrismaNotificationRepository } from './prisma-notification.repository.js';
 import {
   createPrismaMembershipRepository,
   createPrismaOrganizationRepository,
@@ -23,6 +25,7 @@ import { createPrismaTicketCollaborationRepository } from './prisma-ticket-colla
 import { createPrismaTicketLinksRepository } from './prisma-ticket-links.repository.js';
 import { createPrismaUploadRepository } from './prisma-upload.repository.js';
 import { createPrismaUserRepository } from './prisma-user.repository.js';
+import { createPrismaWorkspaceSearchAdapter } from './prisma-workspace-search.adapter.js';
 
 export interface PrismaPostgresPersistenceOptions {
   readonly decryptBoardElementData?: DecryptBoardElementDataFn;
@@ -58,6 +61,9 @@ export function createPrismaRepositories(
     projectGraph: createPrismaProjectGraphReadAdapter(client, {
       decryptBoardElementData: options?.decryptBoardElementData,
     }),
+    notifications: createPrismaNotificationRepository(client),
+    workspaceSearch: createPrismaWorkspaceSearchAdapter(client),
+    entityBatch: createPrismaEntityBatchAdapter(client),
   };
 }
 

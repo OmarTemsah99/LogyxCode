@@ -1,12 +1,20 @@
-import { Resolver, Query, Args, Int } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
+import { Args, Context, Int, Query, Resolver } from '@nestjs/graphql';
 import { Session } from '@thallesp/nestjs-better-auth';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
-import { SearchService } from './search.service.js';
+import {
+  toActorContext,
+  type RequestActorFlags,
+} from '../core/actor-context.helper.js';
+import { ResolvedResource } from './entities/resolved-resource.entity.js';
 import { SearchResult } from './entities/search-result.entity.js';
 import { WorkspaceContextType } from './entities/workspace-context.entity.js';
-import { ResolvedResource } from './entities/resolved-resource.entity.js';
+import { SearchService } from './search.service.js';
+
+interface GraphQLRequestContext {
+  readonly req?: RequestActorFlags;
+}
 
 @Resolver()
 export class SearchResolver {
@@ -14,7 +22,7 @@ export class SearchResolver {
 
   @UseGuards(CustomAuthGuard)
   @Query(() => [SearchResult], { name: 'searchWorkspace' })
-  async searchWorkspace(
+  public async searchWorkspace(
     @Args('query', { type: () => String }) query: string,
     @Args('workspaceId', { type: () => String, nullable: true })
     workspaceId: string | undefined,
@@ -23,6 +31,7 @@ export class SearchResolver {
     @Args('limit', { type: () => Int, nullable: true })
     limit: number | undefined,
     @Session() session: UserSession,
+    @Context() context?: GraphQLRequestContext,
   ): Promise<SearchResult[]> {
     return this.searchService.searchWorkspace(
       session.user.id,
@@ -30,12 +39,13 @@ export class SearchResolver {
       workspaceId,
       type,
       limit,
+      toActorContext(session, context?.req),
     );
   }
 
   @UseGuards(CustomAuthGuard)
   @Query(() => ResolvedResource, { name: 'resolveResource', nullable: true })
-  async resolveResource(
+  public async resolveResource(
     @Args('hint', { type: () => String }) hint: string,
     @Args('type', { type: () => String }) type: string,
     @Args('projectId', { type: () => String, nullable: true })
@@ -43,6 +53,7 @@ export class SearchResolver {
     @Args('workspaceId', { type: () => String, nullable: true })
     workspaceId: string | undefined,
     @Session() session: UserSession,
+    @Context() context?: GraphQLRequestContext,
   ): Promise<ResolvedResource | null> {
     return this.searchService.resolveResource(
       session.user.id,
@@ -50,14 +61,19 @@ export class SearchResolver {
       type,
       projectId,
       workspaceId,
+      toActorContext(session, context?.req),
     );
   }
 
   @UseGuards(CustomAuthGuard)
   @Query(() => WorkspaceContextType, { name: 'workspaceContext' })
-  async workspaceContext(
+  public async workspaceContext(
     @Session() session: UserSession,
+    @Context() context?: GraphQLRequestContext,
   ): Promise<WorkspaceContextType> {
-    return this.searchService.buildWorkspaceContext(session.user.id);
+    return this.searchService.buildWorkspaceContext(
+      session.user.id,
+      toActorContext(session, context?.req),
+    );
   }
 }

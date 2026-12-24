@@ -17,10 +17,12 @@ import {
   createSqliteDocumentRepository,
   createSqliteProjectGraphReadPort,
 } from './sqlite-document.repository.js';
+import { createSqliteEntityBatchAdapter } from './sqlite-entity-batch.adapter.js';
 import { createSqliteFokeraRepository } from './sqlite-fokera.repository.js';
 import { createSqliteFolderRepository } from './sqlite-folder.repository.js';
 import { createSqliteKanbanColumnRepository } from './sqlite-kanban-column.repository.js';
 import { createSqliteKanbanTicketRepository } from './sqlite-kanban-ticket.repository.js';
+import { createSqliteNotificationRepository } from './sqlite-notification.repository.js';
 import {
   createSqliteMembershipRepository,
   createSqliteOrganizationRepository,
@@ -34,6 +36,7 @@ import { createSqliteTicketCollaborationRepository } from './sqlite-ticket-colla
 import { createSqliteTicketLinksRepository } from './sqlite-ticket-links.repository.js';
 import { createSqliteUploadRepository } from './sqlite-upload.repository.js';
 import { createSqliteUserRepository } from './sqlite-user.repository.js';
+import { createSqliteWorkspaceSearchAdapter } from './sqlite-workspace-search.adapter.js';
 
 export interface SeedWorkspaceInput {
   readonly workspaceId: string;
@@ -92,6 +95,9 @@ function buildCoreRepositories(
     kanbanTickets: createSqliteKanbanTicketRepository(executor, clock, ids),
     ticketCollaboration: createSqliteTicketCollaborationRepository(executor, clock, ids),
     ticketLinks: createSqliteTicketLinksRepository(executor, ids),
+    notifications: createSqliteNotificationRepository(executor, clock, ids),
+    workspaceSearch: createSqliteWorkspaceSearchAdapter(executor),
+    entityBatch: createSqliteEntityBatchAdapter(executor),
   };
 }
 

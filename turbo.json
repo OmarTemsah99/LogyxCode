@@ -48,7 +48,10 @@
     "DOC_FORMAT_DRIVER",
     "MYSQL_URL",
     "MONGODB_URL",
-    "MONGODB_DB_NAME"
+    "MONGODB_DB_NAME",
+    "ENCRYPTION_MASTER_KEY",
+    "FOUNDER_USER_IDS",
+    "FOUNDER_USER_EMAILS"
   ],
   "tasks": {
     "dev": {
@@ -67,7 +70,8 @@
       "dependsOn": ["^build", "codegen"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "env": ["POSTGRES_TEST_URL", "MYSQL_TEST_URL", "MONGODB_TEST_URL"]
     },
     "test:e2e": {
       "dependsOn": ["^build"]

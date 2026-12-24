@@ -27,6 +27,7 @@ import {
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
   defineWave2cRepositoryContractTests,
+  defineWave2dRepositoryContractTests,
 } from '@logyx/core/testing';
 import { LocalFsBlobAdapter } from '@logyx/adapters-infra/blobs/local-fs';
 import { NoopCryptoAdapter } from '@logyx/adapters-infra/crypto/noop';
@@ -44,13 +45,15 @@ import {
 import {
   parseJsonObject,
   parseJsonSafe,
+  toMysqlDateTime,
   toNullableJsonString,
 } from '../repositories/row-mappers.js';
 
-// eslint-disable-next-line turbo/no-undeclared-env-vars
 const MYSQL_TEST_URL = process.env.MYSQL_TEST_URL;
 
 const DATA_TABLES: readonly string[] = [
+  'Notification',
+  'Session',
   'TicketWatcher',
   'TicketFokeraLink',
   'TicketDocumentLink',
@@ -521,6 +524,122 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
     };
   });
 
+  defineWave2dRepositoryContractTests('MySQL 9 (Mysql2Executor)', async () => {
+    await truncateAllDataTables(pool);
+    let currentMs = Date.parse('2026-10-01T00:00:00.000Z');
+    const persistence = createMysqlPersistence(executor, {
+      clock: { now: () => new Date(currentMs) },
+    });
+    return {
+      repos: persistence.repositories,
+      unitOfWork: persistence.unitOfWork,
+      advanceTime: (ms: number) => {
+        currentMs += ms;
+      },
+      seedWave2dWorkspace: async (seed) => {
+        const now = new Date(currentMs).toISOString();
+        await executor.transaction(async (tx) => {
+          await tx.execute(
+            `INSERT INTO \`User\` (\`id\`, \`name\`, \`email\`, \`emailVerified\`, \`createdAt\`, \`updatedAt\`)
+             VALUES (?, ?, ?, 1, ?, ?), (?, ?, ?, 1, ?, ?), (?, NULL, ?, 1, ?, ?)`,
+            [
+              seed.userId,
+              'Wave2D User',
+              'wave2d@logyx.dev',
+              now,
+              now,
+              seed.otherUserId,
+              'Wave2D Actor',
+              'actor@logyx.dev',
+              now,
+              now,
+              seed.emailOnlyActorId,
+              'emailonly@logyx.dev',
+              now,
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Organization\` (\`id\`, \`name\`, \`slug\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?), (?, ?, ?, ?)`,
+            [
+              seed.orgAId,
+              'Alpha Workspace',
+              'org-a',
+              now,
+              seed.orgBId,
+              'Beta Workspace',
+              'org-b',
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Member\` (\`id\`, \`organizationId\`, \`userId\`, \`email\`, \`role\`, \`createdAt\`)
+             VALUES (?, ?, ?, ?, 'owner', ?), (?, ?, ?, ?, 'owner', ?)`,
+            [
+              createId(),
+              seed.orgAId,
+              seed.userId,
+              'wave2d@logyx.dev',
+              now,
+              createId(),
+              seed.orgBId,
+              seed.otherUserId,
+              'actor@logyx.dev',
+              now,
+            ],
+          );
+          await tx.execute(
+            `INSERT INTO \`Project\` (\`id\`, \`name\`, \`authorId\`, \`organizationId\`, \`position\`, \`createdAt\`, \`updatedAt\`)
+             VALUES (?, ?, ?, ?, 0, ?, ?), (?, ?, ?, ?, 1, ?, ?), (?, ?, ?, ?, 0, ?, ?)`,
+            [
+              seed.projectA1Id,
+              'Alpha Project A1',
+              seed.userId,
+              seed.orgAId,
+              now,
+              now,
+              seed.projectA2Id,
+              'Beta Project A2',
+              seed.userId,
+              seed.orgAId,
+              now,
+              now,
+              seed.projectB1Id,
+              'Alpha Project B1',
+              seed.otherUserId,
+              seed.orgBId,
+              now,
+              now,
+            ],
+          );
+        });
+      },
+      seedSession: async (session) => {
+        const updatedAt = toMysqlDateTime(session.updatedAt);
+        const expiresAt = toMysqlDateTime(
+          new Date(session.updatedAt.getTime() + 86_400_000),
+        );
+        await executor.execute(
+          `INSERT INTO \`Session\` (\`id\`, \`expiresAt\`, \`token\`, \`createdAt\`, \`updatedAt\`, \`userId\`, \`activeOrganizationId\`)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            session.id,
+            expiresAt,
+            `tok_${session.id}`,
+            updatedAt,
+            updatedAt,
+            session.userId,
+            session.activeOrganizationId,
+          ],
+        );
+      },
+      dispose: async () => {
+        await truncateAllDataTables(pool);
+      },
+    };
+  });
+
   describe('MySQL 9 – Migrations, Savepoints, FULLTEXT, Storage, Outbox & Extended Repos', () => {
     beforeEach(async () => {
       await truncateAllDataTables(pool);
@@ -945,6 +1064,7 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
         '0002_wave2a_workspace_identity',
         '0003_wave2b_ideation_canvas',
         '0004_wave2c_kanban',
+        '0005_wave2d_notifications_search',
       ]);
 
       const tableMeta = await executor.query<{
@@ -1331,6 +1451,254 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
       await expect(
         persistence.repositories.kanbanTickets.update('missing_t', { title: 'X' }),
       ).rejects.toThrow('KanbanTicket missing_t not found');
+    });
+
+    it('covers Wave 2D migration metadata, FULLTEXT indexes, LIKE fallback, Session activeOrganizationId, and Notification DATETIME(3)', async () => {
+      const tableMeta = await executor.query<{
+        TABLE_NAME: string;
+        ENGINE: string;
+        TABLE_COLLATION: string;
+      }>(
+        `SELECT \`TABLE_NAME\`, \`ENGINE\`, \`TABLE_COLLATION\`
+         FROM \`information_schema\`.\`TABLES\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND \`TABLE_NAME\` IN ('Notification', 'Session')
+         ORDER BY \`TABLE_NAME\` ASC`,
+      );
+      expect(tableMeta).toEqual([
+        { TABLE_NAME: 'Notification', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'Session', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+      ]);
+
+      const ftsIndexes = await executor.query<{
+        TABLE_NAME: string;
+        INDEX_NAME: string;
+      }>(
+        `SELECT DISTINCT \`TABLE_NAME\`, \`INDEX_NAME\`
+         FROM \`information_schema\`.\`STATISTICS\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND \`INDEX_TYPE\` = 'FULLTEXT'
+         ORDER BY \`TABLE_NAME\` ASC, \`INDEX_NAME\` ASC`,
+      );
+      expect(ftsIndexes).toEqual([
+        { TABLE_NAME: 'Document', INDEX_NAME: 'idx_document_fts' },
+        { TABLE_NAME: 'Fokera', INDEX_NAME: 'idx_fokera_fts' },
+        { TABLE_NAME: 'Folder', INDEX_NAME: 'idx_folder_fts' },
+        { TABLE_NAME: 'KanbanTicket', INDEX_NAME: 'idx_kanban_ticket_fts' },
+        { TABLE_NAME: 'Project', INDEX_NAME: 'idx_project_fts' },
+      ]);
+
+      const fixedNow = new Date('2026-11-20T09:15:42.321Z');
+      const persistence = createMysqlPersistence(executor, {
+        clock: { now: () => fixedNow },
+      });
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_w2d_ext',
+        projectId: 'proj_w2d_ext',
+        folderId: 'folder_w2d_ext',
+        userId: 'user_w2d_ext',
+        workspaceName: 'Telemetry Ops',
+        projectName: 'Observability Hub',
+        folderName: 'Runbooks Vault',
+      });
+
+      const doc = await persistence.repositories.documents.create({
+        name: '100% Latency Guide',
+        rawContent: 'Distributed tracing pipeline for telemetry collectors',
+        authorId: 'user_w2d_ext',
+        projectId: 'proj_w2d_ext',
+        folderId: 'folder_w2d_ext',
+      });
+      await persistence.repositories.kanbanColumns.create({
+        id: 'col_w2d_ext',
+        name: 'Backlog',
+        projectId: 'proj_w2d_ext',
+        position: 0,
+      });
+      const ticket = await persistence.repositories.kanbanTickets.create({
+        title: 'Calibrate collector sampling',
+        projectId: 'proj_w2d_ext',
+        authorId: 'user_w2d_ext',
+        status: 'col_w2d_ext',
+        position: 0,
+      });
+      const board = await persistence.repositories.thoughtsBoards.create({
+        type: BoardType.TEAM,
+        projectId: 'proj_w2d_ext',
+      });
+      const fokera = await persistence.repositories.fokeras.create({
+        thoughtsBoardId: board.id,
+        name: 'Sampler Topology Idea',
+        positionX: 0,
+        positionY: 0,
+      });
+
+      // Verify FULLTEXT index hits via MATCH ... AGAINST directly
+      expect(
+        await executor.query<{ id: string }>(
+          'SELECT `id` FROM `Project` WHERE MATCH(`name`) AGAINST (? IN BOOLEAN MODE)',
+          ['+Observability*'],
+        ),
+      ).toEqual([{ id: 'proj_w2d_ext' }]);
+      expect(
+        await executor.query<{ id: string }>(
+          'SELECT `id` FROM `Folder` WHERE MATCH(`name`) AGAINST (? IN BOOLEAN MODE)',
+          ['+Runbooks*'],
+        ),
+      ).toEqual([{ id: 'folder_w2d_ext' }]);
+      expect(
+        await executor.query<{ id: string }>(
+          'SELECT `id` FROM `KanbanTicket` WHERE MATCH(`title`) AGAINST (? IN BOOLEAN MODE)',
+          ['+collector*'],
+        ),
+      ).toEqual([{ id: ticket.id }]);
+      expect(
+        await executor.query<{ id: string }>(
+          'SELECT `id` FROM `Fokera` WHERE MATCH(`name`) AGAINST (? IN BOOLEAN MODE)',
+          ['+Topology*'],
+        ),
+      ).toEqual([{ id: fokera.id }]);
+
+      // Infix, short (<3 char), and wildcard-symbol queries via LIKE fallback
+      const infix = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_ext'],
+        query: 'servab',
+        limit: 10,
+      });
+      expect(infix.map((r) => r.id)).toEqual(['proj_w2d_ext']);
+
+      const symbol = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_ext'],
+        query: '100%',
+        limit: 10,
+      });
+      expect(symbol.map((r) => r.id)).toEqual([doc.id]);
+
+      const short = await persistence.repositories.workspaceSearch.searchEntities({
+        organizationIds: ['ws_w2d_ext'],
+        query: 'ub',
+        limit: 10,
+      });
+      expect(short.map((r) => r.id)).toEqual(['proj_w2d_ext']);
+
+      // Zero limit & empty org guards
+      expect(
+        await persistence.repositories.workspaceSearch.searchEntities({
+          organizationIds: ['ws_w2d_ext'],
+          query: 'obs',
+          limit: 0,
+        }),
+      ).toEqual([]);
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: [],
+          hint: 'obs',
+          type: 'project',
+          treatAsId: false,
+        }),
+      ).toBeNull();
+      expect(
+        await persistence.repositories.workspaceSearch.listRecentActivity({
+          userId: 'user_w2d_ext',
+          organizationIds: ['ws_w2d_ext'],
+          limitPerType: 0,
+        }),
+      ).toEqual([]);
+
+      // resolveResource by workspace name fallback, missing id, project name, doc/ticket/folder id
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: ['ws_w2d_ext'],
+          hint: 'telemetry',
+          type: 'workspace',
+          treatAsId: false,
+        }),
+      ).toEqual({ id: 'ws_w2d_ext', name: 'Telemetry Ops' });
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: ['ws_w2d_ext'],
+          hint: 'ws_w2d_ext',
+          type: 'workspace',
+          treatAsId: true,
+        }),
+      ).toEqual({ id: 'ws_w2d_ext', name: 'Telemetry Ops' });
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: ['ws_w2d_ext'],
+          hint: 'observability',
+          type: 'project',
+          treatAsId: false,
+        }),
+      ).toEqual({ id: 'proj_w2d_ext', name: 'Observability Hub' });
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: ['ws_w2d_ext'],
+          hint: doc.id,
+          type: 'document',
+          treatAsId: true,
+        }),
+      ).toEqual({ id: doc.id, name: '100% Latency Guide' });
+      expect(
+        await persistence.repositories.workspaceSearch.resolveResource({
+          organizationIds: ['ws_w2d_ext'],
+          hint: ticket.id,
+          type: 'ticket',
+          treatAsId: true,
+        }),
+      ).toEqual({ id: ticket.id, name: 'Calibrate collector sampling' });
+
+      // Session activeOrganizationId ordering and FK cascade
+      await executor.execute(
+        `INSERT INTO \`Session\` (\`id\`, \`expiresAt\`, \`token\`, \`createdAt\`, \`updatedAt\`, \`userId\`, \`activeOrganizationId\`)
+         VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          's_old',
+          toMysqlDateTime(new Date('2026-12-01T00:00:00.000Z')),
+          'tok_s_old',
+          toMysqlDateTime(new Date('2026-11-20T01:00:00.111Z')),
+          toMysqlDateTime(new Date('2026-11-20T01:00:00.111Z')),
+          'user_w2d_ext',
+          'ws_old',
+          's_new',
+          toMysqlDateTime(new Date('2026-12-01T00:00:00.000Z')),
+          'tok_s_new',
+          toMysqlDateTime(new Date('2026-11-20T01:00:00.999Z')),
+          toMysqlDateTime(new Date('2026-11-20T01:00:00.999Z')),
+          'user_w2d_ext',
+          'ws_w2d_ext',
+        ],
+      );
+      expect(
+        await persistence.repositories.workspaceSearch.findLatestActiveOrganizationId(
+          'user_w2d_ext',
+        ),
+      ).toBe('ws_w2d_ext');
+
+      // Notification DATETIME(3) exact ms round-trip, JSON metadata default {}, limit 0, and FK cascade
+      const note = await persistence.repositories.notifications.create({
+        userId: 'user_w2d_ext',
+        actorId: 'user_w2d_ext',
+        type: 'DOC_SHARED',
+        message: 'Shared doc',
+        action: 'OPEN_DOC',
+        docId: doc.id,
+        metadata: null,
+      });
+      expect(note.createdAt.toISOString()).toBe('2026-11-20T09:15:42.321Z');
+      expect(note.metadata).toEqual({});
+      expect(
+        await persistence.repositories.notifications.listByUser('user_w2d_ext', 0),
+      ).toEqual([]);
+
+      await persistence.repositories.users.delete('user_w2d_ext');
+      expect(
+        await persistence.repositories.workspaceSearch.findLatestActiveOrganizationId(
+          'user_w2d_ext',
+        ),
+      ).toBeNull();
+      expect(
+        await persistence.repositories.notifications.listByUser('user_w2d_ext'),
+      ).toEqual([]);
     });
   });
 

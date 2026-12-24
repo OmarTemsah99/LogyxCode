@@ -1,20 +1,31 @@
 import {
   afterAll,
+  afterEach,
   beforeEach,
   describe,
   expect,
   it,
   jest,
 } from '@jest/globals';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 
 const query = jest.fn<(sql: string, params: unknown[]) => Promise<unknown>>();
-const PoolMock = jest.fn(() => ({ query }));
+const end = jest.fn<() => Promise<void>>(async () => undefined);
+const PoolMock = jest.fn(() => ({ query, end }));
 
 jest.unstable_mockModule('pg', () => ({ Pool: PoolMock }));
 
-const { getAuthPool, findAuthUser, countOwnedWorkspaces } = await import(
-  './auth-db.js'
-);
+const {
+  closeAuthDatabase,
+  countOwnedWorkspaces,
+  findAuthUser,
+  findMemberRole,
+  getAuthDatabase,
+  getAuthPool,
+} = await import('./auth-db.js');
 
 describe('auth-db', () => {
   const originalEnv = process.env;
@@ -83,5 +94,119 @@ describe('auth-db', () => {
     query.mockResolvedValue({ rows: [] });
 
     await expect(countOwnedWorkspaces('u1')).resolves.toBe(0);
+  });
+
+  it('should return the pool from getAuthDatabase when DB_DRIVER is not sqlite', () => {
+    delete process.env.DB_DRIVER;
+    expect(getAuthDatabase()).toBe(getAuthPool());
+  });
+});
+
+describe('auth-db (sqlite)', () => {
+  const originalEnv = process.env;
+  let tempDir: string | null = null;
+
+  beforeEach(() => {
+    process.env = {
+      ...originalEnv,
+      DB_DRIVER: 'sqlite',
+      LOCAL_SQLITE_PATH: ':memory:',
+    };
+    delete process.env.DATABASE_URL;
+  });
+
+  afterEach(async () => {
+    await closeAuthDatabase();
+    if (tempDir) {
+      rmSync(tempDir, { recursive: true, force: true });
+      tempDir = null;
+    }
+  });
+
+  afterAll(() => {
+    process.env = originalEnv;
+  });
+
+  function seedAuthTables(db: DatabaseSync): void {
+    db.exec(`
+      CREATE TABLE "User" (
+        "id" TEXT PRIMARY KEY NOT NULL,
+        "name" TEXT,
+        "email" TEXT NOT NULL UNIQUE,
+        "emailVerified" INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE "Member" (
+        "id" TEXT PRIMARY KEY NOT NULL,
+        "organizationId" TEXT NOT NULL,
+        "userId" TEXT NOT NULL,
+        "role" TEXT NOT NULL
+      );
+    `);
+    db.prepare(
+      'INSERT INTO "User" ("id", "name", "email", "emailVerified") VALUES (?, ?, ?, ?)',
+    ).run('u1', 'Alice', 'alice@example.com', 1);
+    db.prepare(
+      'INSERT INTO "User" ("id", "name", "email", "emailVerified") VALUES (?, ?, ?, ?)',
+    ).run('u2', null, 'bob@example.com', 0);
+    db.prepare(
+      'INSERT INTO "Member" ("id", "organizationId", "userId", "role") VALUES (?, ?, ?, ?)',
+    ).run('m1', 'org1', 'u1', 'owner');
+    db.prepare(
+      'INSERT INTO "Member" ("id", "organizationId", "userId", "role") VALUES (?, ?, ?, ?)',
+    ).run('m2', 'org2', 'u1', 'owner');
+    db.prepare(
+      'INSERT INTO "Member" ("id", "organizationId", "userId", "role") VALUES (?, ?, ?, ?)',
+    ).run('m3', 'org3', 'u1', 'member');
+  }
+
+  it('should open, cache, and reset an in-memory SQLite DatabaseSync without DATABASE_URL', async () => {
+    const first = getAuthDatabase() as DatabaseSync;
+    const second = getAuthDatabase() as DatabaseSync;
+    expect(first).toBe(second);
+    expect(first.prepare('PRAGMA foreign_keys').get()).toEqual({
+      foreign_keys: 1,
+    });
+    expect(first.prepare('PRAGMA busy_timeout').get()).toEqual({
+      timeout: 5000,
+    });
+
+    await closeAuthDatabase();
+    const reopened = getAuthDatabase() as DatabaseSync;
+    expect(reopened).not.toBe(first);
+  });
+
+  it('should create missing parent directories for a file-backed SQLite database', () => {
+    tempDir = mkdtempSync(path.join(tmpdir(), 'logyx-auth-db-'));
+    const dbPath = path.join(tempDir, 'nested', 'dir', 'auth.db');
+    process.env.LOCAL_SQLITE_PATH = dbPath;
+
+    const db = getAuthDatabase() as DatabaseSync;
+    expect(db.prepare('PRAGMA journal_mode').get()).toEqual({
+      journal_mode: 'wal',
+    });
+  });
+
+  it('should query users, owned workspace count, and member roles with parameterized SQLite queries', async () => {
+    const db = getAuthDatabase() as DatabaseSync;
+    seedAuthTables(db);
+
+    await expect(findAuthUser('id', 'u1')).resolves.toEqual({
+      id: 'u1',
+      name: 'Alice',
+      email: 'alice@example.com',
+      emailVerified: true,
+    });
+    await expect(findAuthUser('email', 'bob@example.com')).resolves.toEqual({
+      id: 'u2',
+      name: null,
+      email: 'bob@example.com',
+      emailVerified: false,
+    });
+    await expect(findAuthUser('email', 'missing@example.com')).resolves.toBeNull();
+    await expect(countOwnedWorkspaces('u1')).resolves.toBe(2);
+    await expect(countOwnedWorkspaces('u2')).resolves.toBe(0);
+    await expect(findMemberRole('org1', 'u1')).resolves.toBe('owner');
+    await expect(findMemberRole('org3', 'u1')).resolves.toBe('member');
+    await expect(findMemberRole('org-missing', 'u1')).resolves.toBeNull();
   });
 });

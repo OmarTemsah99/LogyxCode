@@ -1,10 +1,9 @@
-import type { CryptoScope } from '@logyx/core';
+import type { CoreRepositories, CryptoScope } from '@logyx/core';
 import {
   isWrappedDekRecord,
   type TenantKeyStore,
   type WrappedDekRecord,
 } from '@logyx/adapters-infra/crypto/aes-gcm';
-import type { Prisma8Service } from '../prisma8.service.js';
 
 function parseJsonRecord(
   raw: string | null | undefined,
@@ -22,8 +21,8 @@ function parseJsonRecord(
   }
 }
 
-export class PrismaTenantKeyStore implements TenantKeyStore {
-  constructor(private readonly prisma8: Prisma8Service) {}
+export class CoreTenantKeyStore implements TenantKeyStore {
+  constructor(private readonly repos: CoreRepositories) {}
 
   public async getWrappedDek(
     scope: CryptoScope,
@@ -42,25 +41,24 @@ export class PrismaTenantKeyStore implements TenantKeyStore {
     record: WrappedDekRecord,
   ): Promise<void> {
     if (scope === 'org') {
-      const org = await this.prisma8.orm.public.Organization.first({
-        id: scopeId,
-      });
+      const org = await this.repos.organizations.findById(scopeId);
       if (!org) {
         return;
       }
       const metadata = parseJsonRecord(org.metadata);
-      await this.prisma8.orm.public.Organization.where({ id: scopeId }).updateFirst({
-        metadata: JSON.stringify({ ...metadata, encryption: record }),
-      });
+      await this.repos.organizations.updateMetadata(
+        scopeId,
+        JSON.stringify({ ...metadata, encryption: record }),
+      );
       return;
     }
 
-    const user = await this.prisma8.orm.public.User.first({ id: scopeId });
+    const user = await this.repos.users.findById(scopeId);
     if (!user) {
       return;
     }
     const settings = parseJsonRecord(user.settings);
-    await this.prisma8.orm.public.User.where({ id: scopeId }).updateFirst({
+    await this.repos.users.update(scopeId, {
       settings: JSON.stringify({ ...settings, encryption: record }),
     });
   }
@@ -68,16 +66,14 @@ export class PrismaTenantKeyStore implements TenantKeyStore {
   private async loadOrgMetadata(
     organizationId: string,
   ): Promise<Record<string, unknown>> {
-    const org = await this.prisma8.orm.public.Organization.first({
-      id: organizationId,
-    });
+    const org = await this.repos.organizations.findById(organizationId);
     return parseJsonRecord(org?.metadata);
   }
 
   private async loadUserSettings(
     userId: string,
   ): Promise<Record<string, unknown>> {
-    const user = await this.prisma8.orm.public.User.first({ id: userId });
+    const user = await this.repos.users.findById(userId);
     return parseJsonRecord(user?.settings);
   }
 }

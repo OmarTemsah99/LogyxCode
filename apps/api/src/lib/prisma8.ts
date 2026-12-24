@@ -4,22 +4,7 @@ import { createId } from '@paralleldrive/cuid2';
 import postgres from '@prisma/orm-postgres/runtime';
 import type { Contract } from '../../generated/prisma8/contract.js';
 
-const connectionString =
-  process.env.DIRECT_URL || process.env.DATABASE_URL || '';
-
-const primaryContractUrl = new URL(
-  '../../generated/prisma8/contract.json',
-  import.meta.url,
-);
-const fallbackContractUrl = new URL(
-  '../../../generated/prisma8/contract.json',
-  import.meta.url,
-);
-const contractUrl = existsSync(primaryContractUrl)
-  ? primaryContractUrl
-  : fallbackContractUrl;
-
-const contractJson = JSON.parse(readFileSync(contractUrl, 'utf8')) as {
+interface ContractJsonShape {
   domain?: {
     namespaces?: {
       public?: {
@@ -27,9 +12,38 @@ const contractJson = JSON.parse(readFileSync(contractUrl, 'utf8')) as {
       };
     };
   };
-};
+}
 
-const publicModels = contractJson.domain?.namespaces?.public?.models ?? {};
+let cachedContractJson: ContractJsonShape | null = null;
+
+function getContractJson(): ContractJsonShape {
+  if (cachedContractJson) {
+    return cachedContractJson;
+  }
+  const primaryContractUrl = new URL(
+    '../../generated/prisma8/contract.json',
+    import.meta.url,
+  );
+  const fallbackContractUrl = new URL(
+    '../../../generated/prisma8/contract.json',
+    import.meta.url,
+  );
+  const contractUrl = existsSync(primaryContractUrl)
+    ? primaryContractUrl
+    : fallbackContractUrl;
+
+  cachedContractJson = JSON.parse(
+    readFileSync(contractUrl, 'utf8'),
+  ) as ContractJsonShape;
+  return cachedContractJson;
+}
+
+function getPublicModels(): Record<
+  string,
+  { fields?: Record<string, unknown> }
+> {
+  return getContractJson().domain?.namespaces?.public?.models ?? {};
+}
 
 function normalizeDates(
   input: Record<string, unknown>,
@@ -47,7 +61,7 @@ export function prepareCreateData(
   modelName: string,
   input: Record<string, unknown>,
 ): Record<string, unknown> {
-  const fields = publicModels[modelName]?.fields ?? {};
+  const fields = getPublicModels()[modelName]?.fields ?? {};
   const next = normalizeDates(input);
   if (
     'id' in fields &&
@@ -69,7 +83,7 @@ export function prepareUpdateData(
   modelName: string,
   input: Record<string, unknown>,
 ): Record<string, unknown> {
-  const fields = publicModels[modelName]?.fields ?? {};
+  const fields = getPublicModels()[modelName]?.fields ?? {};
   const next = normalizeDates(input);
   if (
     'updatedAt' in fields &&
@@ -138,56 +152,91 @@ function wrapOrmNamespace<T extends Record<string, object>>(ns: T): T {
   });
 }
 
-const rawPrisma8 = postgres<Contract>({
-  url: connectionString,
-  contract: contractJson as never,
-});
+function createRawPrisma8() {
+  const connectionString =
+    process.env.DIRECT_URL || process.env.DATABASE_URL || '';
+  return postgres<Contract>({
+    url: connectionString,
+    contract: getContractJson() as never,
+  });
+}
 
-const wrappedOrm = new Proxy(rawPrisma8.orm, {
-  get(target, prop, receiver) {
-    const value = Reflect.get(target, prop, receiver);
-    if (prop === 'public' && value && typeof value === 'object') {
-      return wrapOrmNamespace(value as unknown as Record<string, object>);
+export type RawPrisma8Client = ReturnType<typeof createRawPrisma8>;
+
+let rawPrisma8Instance: RawPrisma8Client | null = null;
+let wrappedOrmInstance: RawPrisma8Client['orm'] | null = null;
+
+export function hasPrisma8Instance(): boolean {
+  return rawPrisma8Instance !== null;
+}
+
+export function getRawPrisma8(): RawPrisma8Client {
+  if (!rawPrisma8Instance) {
+    rawPrisma8Instance = createRawPrisma8();
+  }
+  return rawPrisma8Instance;
+}
+
+function getWrappedOrm(): RawPrisma8Client['orm'] {
+  if (!wrappedOrmInstance) {
+    const raw = getRawPrisma8();
+    wrappedOrmInstance = new Proxy(raw.orm, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (prop === 'public' && value && typeof value === 'object') {
+          return wrapOrmNamespace(value as unknown as Record<string, object>);
+        }
+        return value;
+      },
+    });
+  }
+  return wrappedOrmInstance;
+}
+
+function wrapTransactionClient<T extends { orm: object }>(tx: T): T {
+  return new Proxy(tx, {
+    get(txTarget, txProp, txReceiver) {
+      if (txProp === 'orm') {
+        return new Proxy(txTarget.orm, {
+          get(ormTarget, ormProp, ormReceiver) {
+            const ormVal = Reflect.get(ormTarget, ormProp, ormReceiver);
+            if (ormProp === 'public' && ormVal && typeof ormVal === 'object') {
+              return wrapOrmNamespace(
+                ormVal as unknown as Record<string, object>,
+              );
+            }
+            return ormVal;
+          },
+        });
+      }
+      const txVal = Reflect.get(txTarget, txProp, txReceiver);
+      return typeof txVal === 'function' ? txVal.bind(txTarget) : txVal;
+    },
+  });
+}
+
+function runWrappedTransaction<R>(
+  fn: (tx: RawPrisma8Client) => Promise<R>,
+): Promise<R> {
+  return getRawPrisma8().transaction(async (rawTx) => {
+    const wrappedTx = wrapTransactionClient(rawTx);
+    return fn(wrappedTx as unknown as RawPrisma8Client);
+  });
+}
+
+export const prisma8: RawPrisma8Client = new Proxy({} as RawPrisma8Client, {
+  get(_target, prop) {
+    if (prop === 'then') {
+      return undefined;
     }
-    return value;
-  },
-});
-
-export const prisma8: typeof rawPrisma8 = new Proxy(rawPrisma8, {
-  get(target, prop, receiver) {
     if (prop === 'orm') {
-      return wrappedOrm;
+      return getWrappedOrm();
     }
     if (prop === 'transaction') {
-      return <R>(fn: (tx: typeof rawPrisma8) => Promise<R>): Promise<R> =>
-        target.transaction(async (rawTx) => {
-          const wrappedTx = new Proxy(rawTx, {
-            get(txTarget, txProp, txReceiver) {
-              if (txProp === 'orm') {
-                return new Proxy(txTarget.orm, {
-                  get(ormTarget, ormProp, ormReceiver) {
-                    const ormVal = Reflect.get(ormTarget, ormProp, ormReceiver);
-                    if (
-                      ormProp === 'public' &&
-                      ormVal &&
-                      typeof ormVal === 'object'
-                    ) {
-                      return wrapOrmNamespace(
-                        ormVal as unknown as Record<string, object>,
-                      );
-                    }
-                    return ormVal;
-                  },
-                });
-              }
-              const txVal = Reflect.get(txTarget, txProp, txReceiver);
-              return typeof txVal === 'function' ? txVal.bind(txTarget) : txVal;
-            },
-          });
-          return fn(wrappedTx as unknown as typeof rawPrisma8);
-        });
+      return runWrappedTransaction;
     }
-    const value = Reflect.get(target, prop, receiver);
-    return typeof value === 'function' ? value.bind(target) : value;
+    const instance = getRawPrisma8();
+    const value = Reflect.get(instance, prop, instance);
+    return typeof value === 'function' ? value.bind(instance) : value;
   },
 });

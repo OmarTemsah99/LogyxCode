@@ -525,3 +525,79 @@ export interface KanbanCleanupResult {
   backfilledCount: number;
   deletedCount: number;
 }
+
+export interface NotificationEntity {
+  id: string;
+  userId: string;
+  actorId: string;
+  type: string;
+  message: string;
+  action: string;
+  priority: string | null;
+  projectId: string | null;
+  ticketId: string | null;
+  ticketTitle: string | null;
+  docId: string | null;
+  docName: string | null;
+  boardId: string | null;
+  metadata: Record<string, unknown>;
+  read: boolean;
+  createdAt: Date;
+}
+
+export type NotificationWithActor = NotificationEntity & { actorName: string };
+
+export type WorkspaceSearchEntityType =
+  | 'project'
+  | 'folder'
+  | 'document'
+  | 'ticket'
+  | 'fokera';
+
+export interface WorkspaceSearchResult {
+  id: string;
+  type: WorkspaceSearchEntityType;
+  title: string;
+  excerpt: string;
+  projectId?: string;
+  status?: string;
+  priority?: string;
+  updatedAt: string;
+}
+
+export type WorkspaceResolveType =
+  | 'workspace'
+  | 'project'
+  | 'document'
+  | 'ticket'
+  | 'folder';
+
+export interface ResolvedWorkspaceResource {
+  id: string;
+  name: string;
+}
+
+export interface ActiveWorkspaceInfo {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface WorkspaceRecentItem {
+  id: string;
+  type: 'document' | 'ticket';
+  title: string;
+  updatedAt: string;
+}
+
+export interface WorkspacePinnedItem {
+  id: string;
+  type: 'document';
+  title: string;
+}
+
+export interface WorkspaceContextSnapshot {
+  active_workspace: ActiveWorkspaceInfo | null;
+  recent: WorkspaceRecentItem[];
+  pinned: WorkspacePinnedItem[];
+}

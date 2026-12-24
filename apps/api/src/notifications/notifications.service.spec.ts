@@ -1,26 +1,63 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { Prisma8Service } from '../prisma8.service.js';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-
-import { createPrisma8Mock } from '../test-utils/prisma.mock.js';
-
+import { Test, TestingModule } from '@nestjs/testing';
+import { GraphQLError } from 'graphql';
+import {
+  UnauthorizedError,
+  type ActorContext,
+  type NotificationEntity,
+  type NotificationWithActor,
+} from '@logyx/core';
+import { LOGYX_KERNEL } from '../core/core.tokens.js';
 import { NotificationService } from './notifications.service.js';
-import { pubSub } from '../pubsub.js';
+
+function makeNotification(
+  overrides: Partial<NotificationWithActor> = {},
+): NotificationWithActor {
+  return {
+    id: 'n1',
+    userId: 'u1',
+    actorId: 'a1',
+    actorName: 'Actor 1',
+    type: 'TEST',
+    message: 'Hello',
+    action: 'CREATED',
+    priority: null,
+    projectId: null,
+    ticketId: null,
+    ticketTitle: null,
+    docId: null,
+    docName: null,
+    boardId: null,
+    metadata: {},
+    read: false,
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides,
+  };
+}
+
+type KernelDispatchFn = (
+  name: string,
+  rawInput: unknown,
+  actor: ActorContext,
+) => Promise<unknown>;
 
 describe('NotificationService', () => {
   let service: NotificationService;
-  let mockPrisma8: any;
-
-  const mockPublish = jest.spyOn(pubSub, 'publish');
+  let mockKernel: {
+    executeCommand: jest.MockedFunction<KernelDispatchFn>;
+    executeQuery: jest.MockedFunction<KernelDispatchFn>;
+  };
 
   beforeEach(async () => {
-    jest.clearAllMocks();
-    mockPrisma8 = createPrisma8Mock();
+    mockKernel = {
+      executeCommand: jest.fn<KernelDispatchFn>(),
+      executeQuery: jest.fn<KernelDispatchFn>(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationService,
-        { provide: Prisma8Service, useValue: mockPrisma8 },
+        { provide: LOGYX_KERNEL, useValue: mockKernel },
       ],
     }).compile();
 
@@ -28,7 +65,7 @@ describe('NotificationService', () => {
   });
 
   describe('createNotification', () => {
-    it('should create a notification and publish an event', async () => {
+    it('should dispatch notifications.create with system actor by default', async () => {
       const data = {
         userId: 'u1',
         actorId: 'a1',
@@ -36,28 +73,20 @@ describe('NotificationService', () => {
         message: 'Hello',
         action: 'CREATED',
       };
-      const actor = { name: 'Actor 1', email: 'actor1@test.com' };
-      const notification = { id: 'n1', ...data };
-
-      mockPrisma8.orm.public.User.first.mockResolvedValue(actor);
-      mockPrisma8.orm.public.Notification.create.mockResolvedValue(notification);
-      mockPublish.mockResolvedValue(undefined as never);
+      const expected = makeNotification();
+      mockKernel.executeCommand.mockResolvedValue(expected);
 
       const result = await service.createNotification(data);
-      expect(result).toEqual(expect.objectContaining({ id: 'n1', actorName: 'Actor 1' }));
-      expect(mockPrisma8.orm.public.Notification.create).toHaveBeenCalled();
-      expect(mockPublish).toHaveBeenCalledWith(
-        'onNotification',
-        expect.objectContaining({
-          onNotification: expect.objectContaining({
-            id: 'n1',
-            actorName: 'Actor 1',
-          }),
-        }),
+
+      expect(result).toEqual(expected);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'notifications.create',
+        data,
+        expect.objectContaining({ userId: 'system', mode: 'cloud' }),
       );
     });
 
-    it('should handle actor without name', async () => {
+    it('should forward explicit actor when provided', async () => {
       const data = {
         userId: 'u1',
         actorId: 'a1',
@@ -65,26 +94,29 @@ describe('NotificationService', () => {
         message: 'Hello',
         action: 'CREATED',
       };
-      const actor = { name: null, email: 'actor1@test.com' };
-      const notification = { id: 'n1', ...data };
+      const actor: ActorContext = {
+        userId: 'a1',
+        name: 'Actor 1',
+        email: 'a1@test.com',
+        emailVerified: true,
+        activeOrganizationId: 'org1',
+        mode: 'cloud',
+        readOnly: false,
+      };
+      mockKernel.executeCommand.mockResolvedValue(makeNotification());
 
-      mockPrisma8.orm.public.User.first.mockResolvedValue(actor);
-      mockPrisma8.orm.public.Notification.create.mockResolvedValue(notification);
+      await service.createNotification(data, actor);
 
-      await service.createNotification(data);
-      expect(mockPublish).toHaveBeenCalledWith(
-        'onNotification',
-        expect.objectContaining({
-          onNotification: expect.objectContaining({
-            actorName: 'actor1@test.com',
-          }),
-        }),
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'notifications.create',
+        data,
+        actor,
       );
     });
   });
 
   describe('createNotifications', () => {
-    it('should create multiple notifications and publish events', async () => {
+    it('should dispatch notifications.createMany with system actor by default', async () => {
       const commonData = {
         actorId: 'a1',
         type: 'TEST',
@@ -92,101 +124,118 @@ describe('NotificationService', () => {
         action: 'CREATED',
       };
       const userIds = ['u1', 'u2'];
-      const actor = { name: 'Actor 1', email: 'actor1@test.com' };
-
-      mockPrisma8.orm.public.User.first.mockResolvedValue(actor);
-      mockPrisma8.orm.public.Notification.createAll.mockResolvedValue({
-        count: 2,
-      });
+      const expected = [
+        makeNotification({ id: 'n1', userId: 'u1' }),
+        makeNotification({ id: 'n2', userId: 'u2' }),
+      ];
+      mockKernel.executeCommand.mockResolvedValue(expected);
 
       const result = await service.createNotifications(commonData, userIds);
-      expect(result).toHaveLength(2);
-      expect(mockPrisma8.orm.public.Notification.createAll).toHaveBeenCalled();
-      expect(mockPublish).toHaveBeenCalledTimes(2);
-      expect(mockPublish).toHaveBeenCalledWith(
-        'onNotification',
-        expect.any(Object),
+
+      expect(result).toEqual(expected);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'notifications.createMany',
+        { commonData, userIds },
+        expect.objectContaining({ userId: 'system', mode: 'cloud' }),
       );
     });
   });
 
   describe('getNotifications', () => {
-    it('should return notifications with mapped actorName', async () => {
+    it('should dispatch notifications.list with default local actor', async () => {
       const notifications = [
-        {
-          id: 'n1',
-          type: 'TEST',
-          message: 'Hello',
-          actor: { name: 'Actor 1', email: 'actor1@test.com' },
-        },
-        {
-          id: 'n2',
-          type: 'TEST',
-          message: 'World',
-          actor: { name: null, email: 'actor2@test.com' },
-        },
-        { id: 'n3', type: 'TEST', message: 'No actor', actor: null },
+        makeNotification({ id: 'n1', actorName: 'Actor 1' }),
+        makeNotification({ id: 'n2', actorName: 'actor2@test.com' }),
+        makeNotification({ id: 'n3', actorName: 'Unknown' }),
       ];
-      mockPrisma8.orm.public.Notification.all.mockResolvedValue(notifications);
+      mockKernel.executeQuery.mockResolvedValue(notifications);
 
       const result = await service.getNotifications('u1');
-      expect(result).toHaveLength(3);
-      expect(result[0].actorName).toBe('Actor 1');
-      expect(result[1].actorName).toBe('actor2@test.com');
-      expect(result[2].actorName).toBe('Unknown');
-      expect(mockPrisma8.orm.public.Notification.where).toHaveBeenCalledWith({
-        userId: 'u1',
-      });
-      expect(mockPrisma8.orm.public.Notification.all).toHaveBeenCalled();
+
+      expect(result).toEqual(notifications);
+      expect(mockKernel.executeQuery).toHaveBeenCalledWith(
+        'notifications.list',
+        { userId: 'u1', limit: 50 },
+        expect.objectContaining({ userId: 'u1', mode: 'local' }),
+      );
+    });
+
+    it('should map UnauthorizedError to GraphQLError', async () => {
+      mockKernel.executeQuery.mockRejectedValue(
+        new UnauthorizedError('Unauthorized'),
+      );
+
+      await expect(service.getNotifications('u1')).rejects.toThrow(
+        GraphQLError,
+      );
     });
   });
 
   describe('markAsRead', () => {
-    it('should return the deleted notification when found and owner', async () => {
-      const n = { id: '1', userId: 'u1' };
-      mockPrisma8.orm.public.Notification.deleteFirst.mockResolvedValue(n);
+    it('should dispatch notifications.markAsRead and return entity', async () => {
+      const entity: NotificationEntity = makeNotification();
+      mockKernel.executeCommand.mockResolvedValue(entity);
 
-      const res = await service.markAsRead('1', 'u1');
-      expect(res).toBe(n);
-      expect(mockPrisma8.orm.public.Notification.where).toHaveBeenCalledWith({
-        id: '1',
-        userId: 'u1',
-      });
-      expect(mockPrisma8.orm.public.Notification.deleteFirst).toHaveBeenCalled();
+      const res = await service.markAsRead('n1', 'u1');
+
+      expect(res).toBe(entity);
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'notifications.markAsRead',
+        { id: 'n1' },
+        expect.objectContaining({ userId: 'u1', mode: 'local' }),
+      );
     });
 
-    it('should return null when notification to delete is not found (P2025)', async () => {
-      const error = new Error() as any;
-      error.code = 'P2025';
-      mockPrisma8.orm.public.Notification.deleteFirst.mockRejectedValue(error);
+    it('should return null when notification is not found', async () => {
+      mockKernel.executeCommand.mockResolvedValue(null);
 
-      const res = await service.markAsRead('1', 'u1');
+      const res = await service.markAsRead('missing', 'u1');
       expect(res).toBeNull();
     });
 
-    it('should rethrow other errors', async () => {
-      const error = new Error('Random error');
-      mockPrisma8.orm.public.Notification.deleteFirst.mockRejectedValue(error);
+    it('should forward explicit actor and rethrow unexpected errors', async () => {
+      const actor: ActorContext = {
+        userId: 'u1',
+        name: 'User 1',
+        email: 'u1@test.com',
+        emailVerified: true,
+        activeOrganizationId: null,
+        mode: 'cloud',
+        readOnly: false,
+      };
+      mockKernel.executeCommand.mockRejectedValue(new Error('Random error'));
 
-      await expect(service.markAsRead('1', 'u1')).rejects.toThrow(
+      await expect(service.markAsRead('n1', 'u1', actor)).rejects.toThrow(
         'Random error',
+      );
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'notifications.markAsRead',
+        { id: 'n1' },
+        actor,
       );
     });
   });
 
   describe('markAllAsRead', () => {
-    it('should mark all as read and return true', async () => {
-      mockPrisma8.orm.public.Notification.deleteAll.mockResolvedValue({
-        count: 5,
-      });
+    it('should dispatch notifications.markAllAsRead and return true', async () => {
+      mockKernel.executeCommand.mockResolvedValue(true);
 
       const result = await service.markAllAsRead('u1');
+
       expect(result).toBe(true);
-      expect(mockPrisma8.orm.public.Notification.where).toHaveBeenCalledWith({
-        userId: 'u1',
-      });
-      expect(mockPrisma8.orm.public.Notification.deleteAll).toHaveBeenCalled();
+      expect(mockKernel.executeCommand).toHaveBeenCalledWith(
+        'notifications.markAllAsRead',
+        { userId: 'u1' },
+        expect.objectContaining({ userId: 'u1', mode: 'local' }),
+      );
+    });
+
+    it('should map UnauthorizedError to GraphQLError', async () => {
+      mockKernel.executeCommand.mockRejectedValue(
+        new UnauthorizedError('Unauthorized'),
+      );
+
+      await expect(service.markAllAsRead('u1')).rejects.toThrow(GraphQLError);
     });
   });
 });
-

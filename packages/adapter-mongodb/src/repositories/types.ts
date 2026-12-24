@@ -16,6 +16,8 @@ import type {
   KanbanTicketEntity,
   MemberSummary,
   MemberWithUser,
+  NotificationEntity,
+  NotificationWithActor,
   OperationType,
   OrganizationEntity,
   ProjectEntity,
@@ -77,6 +79,37 @@ export interface MemberDoc {
   email: string | null;
   role: string | null;
   createdAt: Date;
+}
+
+export interface NotificationDoc {
+  _id: string;
+  userId: string;
+  actorId: string;
+  type: string;
+  projectId: string | null;
+  ticketId: string | null;
+  docId: string | null;
+  boardId: string | null;
+  message: string;
+  action: string;
+  priority: string | null;
+  metadata?: Record<string, unknown> | null;
+  read: boolean;
+  createdAt: Date;
+  docName: string | null;
+  ticketTitle: string | null;
+}
+
+export interface SessionDoc {
+  _id: string;
+  expiresAt: Date;
+  token: string;
+  createdAt: Date;
+  updatedAt: Date;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  userId: string;
+  activeOrganizationId: string | null;
 }
 
 export interface ProjectDoc {
@@ -417,6 +450,37 @@ export function mapMemberWithUser(
     role: doc.role ?? null,
     createdAt: doc.createdAt,
     user,
+  };
+}
+
+export function mapNotificationEntity(doc: NotificationDoc): NotificationEntity {
+  return {
+    id: doc._id,
+    userId: doc.userId,
+    actorId: doc.actorId,
+    type: doc.type,
+    message: doc.message,
+    action: doc.action,
+    priority: doc.priority ?? null,
+    projectId: doc.projectId ?? null,
+    ticketId: doc.ticketId ?? null,
+    ticketTitle: doc.ticketTitle ?? null,
+    docId: doc.docId ?? null,
+    docName: doc.docName ?? null,
+    boardId: doc.boardId ?? null,
+    metadata: doc.metadata ? { ...doc.metadata } : {},
+    read: doc.read,
+    createdAt: doc.createdAt,
+  };
+}
+
+export function mapNotificationWithActor(
+  doc: NotificationDoc,
+  actorName: string,
+): NotificationWithActor {
+  return {
+    ...mapNotificationEntity(doc),
+    actorName,
   };
 }
 

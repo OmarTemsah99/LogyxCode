@@ -14,6 +14,7 @@ import type {
   KanbanTicketEntity,
   KanbanTicketListItem,
   MemberWithUser,
+  NotificationEntity,
   OrganizationEntity,
   ProjectEntity,
   ProjectGraphSnapshot,
@@ -109,6 +110,14 @@ import type {
   UserRepository,
 } from '../ports/index.js';
 import type { LogyxKernelAdapters } from '../kernel/types.js';
+import {
+  createInMemoryEntityBatchPort,
+  createInMemoryNotificationRepository,
+  createInMemoryWorkspaceSearchPort,
+  type InMemorySessionRecord,
+} from './in-memory-wave2d.js';
+
+export type { InMemorySessionRecord } from './in-memory-wave2d.js';
 
 export interface InMemoryDbState {
   users: Map<string, UserEntity>;
@@ -134,6 +143,8 @@ export interface InMemoryDbState {
   ticketDocumentLinks: Map<string, TicketDocumentLinkEntity>;
   ticketFokeraLinks: Map<string, TicketFokeraLinkEntity>;
   ticketWatchers: Map<string, TicketWatcherEntity>;
+  notificationRecords: Map<string, NotificationEntity>;
+  sessions: Map<string, InMemorySessionRecord>;
   notifications: Array<NotificationPayload & { recipientId: string }>;
   outbox: SyncOutboxEntry[];
   blobs: Map<string, { data: Uint8Array; contentType: string }>;
@@ -169,6 +180,8 @@ export function createInMemoryDbState(): InMemoryDbState {
     ticketDocumentLinks: new Map(),
     ticketFokeraLinks: new Map(),
     ticketWatchers: new Map(),
+    notificationRecords: new Map(),
+    sessions: new Map(),
     notifications: [],
     outbox: [],
     blobs: new Map(),
@@ -217,6 +230,8 @@ function cloneState(state: InMemoryDbState): InMemoryDbState {
     ticketDocumentLinks: cloneMap(state.ticketDocumentLinks),
     ticketFokeraLinks: cloneMap(state.ticketFokeraLinks),
     ticketWatchers: cloneMap(state.ticketWatchers),
+    notificationRecords: cloneMap(state.notificationRecords),
+    sessions: cloneMap(state.sessions),
     notifications: [...state.notifications],
     outbox: [...state.outbox],
     blobs: new Map(state.blobs),
@@ -252,6 +267,8 @@ function restoreState(target: InMemoryDbState, snapshot: InMemoryDbState): void 
   target.ticketDocumentLinks = snapshot.ticketDocumentLinks;
   target.ticketFokeraLinks = snapshot.ticketFokeraLinks;
   target.ticketWatchers = snapshot.ticketWatchers;
+  target.notificationRecords = snapshot.notificationRecords;
+  target.sessions = snapshot.sessions;
   target.notifications = snapshot.notifications;
   target.outbox = snapshot.outbox;
   target.blobs = snapshot.blobs;
@@ -1952,12 +1969,20 @@ export function createInMemoryRepos(
     kanbanTickets,
     ticketCollaboration,
     ticketLinks,
+    notifications: createInMemoryNotificationRepository(state, clock, ids),
+    workspaceSearch: createInMemoryWorkspaceSearchPort(state),
+    entityBatch: createInMemoryEntityBatchPort(state),
   };
 }
 
 export function createInMemoryAdapters(
   initialTime: Date = new Date('2026-01-01T00:00:00.000Z'),
-): { state: InMemoryDbState; adapters: LogyxKernelAdapters; advanceTime(ms: number): void } {
+): {
+  state: InMemoryDbState;
+  adapters: LogyxKernelAdapters;
+  advanceTime(ms: number): void;
+  seedSession(session: InMemorySessionRecord): void;
+} {
   const state = createInMemoryDbState();
   let currentMs = initialTime.getTime();
   let uuidCounter = 0;
@@ -2174,6 +2199,9 @@ export function createInMemoryAdapters(
     },
     advanceTime(ms: number) {
       currentMs += ms;
+    },
+    seedSession(session: InMemorySessionRecord) {
+      state.sessions.set(session.id, { ...session });
     },
   };
 }

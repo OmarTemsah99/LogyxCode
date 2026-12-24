@@ -4,7 +4,10 @@ import type {
   FokeraEntity,
   KanbanColumnEntity,
   KanbanTicketEntity,
+  NotificationEntity,
+  NotificationWithActor,
   ProjectSummary,
+  ThoughtBubbleEntity,
   TicketCommentEntity,
   TicketPriority,
   UploadContext,
@@ -436,3 +439,94 @@ export const PREFIXED_FOKERA_SELECT = `
   f.\`thoughtBubbleId\` AS \`f_thoughtBubbleId\`,
   f.\`createdAt\` AS \`f_createdAt\`, f.\`updatedAt\` AS \`f_updatedAt\`
 `;
+
+export interface ThoughtBubbleRow {
+  id: string;
+  thoughtsBoardId: string;
+  label: string | null;
+  color: string | null;
+  positionX: number | string;
+  positionY: number | string;
+  width: number | string;
+  height: number | string;
+  thoughtBubbleId: string | null;
+  createdAt: MysqlDateValue;
+  updatedAt: MysqlDateValue;
+}
+
+export function mapThoughtBubbleRow(row: ThoughtBubbleRow): ThoughtBubbleEntity {
+  return {
+    id: row.id,
+    thoughtsBoardId: row.thoughtsBoardId,
+    label: row.label ?? null,
+    color: row.color ?? null,
+    positionX: Number(row.positionX),
+    positionY: Number(row.positionY),
+    width: Number(row.width),
+    height: Number(row.height),
+    thoughtBubbleId: row.thoughtBubbleId ?? null,
+    createdAt: parseDate(row.createdAt),
+    updatedAt: parseDate(row.updatedAt),
+  };
+}
+
+export interface NotificationRow {
+  id: string;
+  userId: string;
+  actorId: string;
+  type: string;
+  projectId: string | null;
+  ticketId: string | null;
+  docId: string | null;
+  boardId: string | null;
+  message: string;
+  action: string;
+  priority: string | null;
+  metadata: unknown;
+  read: number | boolean;
+  createdAt: MysqlDateValue;
+  docName: string | null;
+  ticketTitle: string | null;
+}
+
+export interface NotificationWithActorRow extends NotificationRow {
+  actor_name?: string | null;
+  actor_email?: string | null;
+}
+
+export function mapNotificationRow(row: NotificationRow): NotificationEntity {
+  return {
+    id: row.id,
+    userId: row.userId,
+    actorId: row.actorId,
+    type: row.type,
+    message: row.message,
+    action: row.action,
+    priority: row.priority ?? null,
+    projectId: row.projectId ?? null,
+    ticketId: row.ticketId ?? null,
+    ticketTitle: row.ticketTitle ?? null,
+    docId: row.docId ?? null,
+    docName: row.docName ?? null,
+    boardId: row.boardId ?? null,
+    metadata: parseJsonObject(row.metadata),
+    read: toBool(row.read),
+    createdAt: parseDate(row.createdAt),
+  };
+}
+
+export function mapNotificationWithActorRow(
+  row: NotificationWithActorRow,
+): NotificationWithActor {
+  return {
+    ...mapNotificationRow(row),
+    actorName: row.actor_name || row.actor_email || 'Unknown',
+  };
+}
+
+export function escapeLikeSubstring(value: string): string {
+  return value
+    .replaceAll('|', '||')
+    .replaceAll('%', '|%')
+    .replaceAll('_', '|_');
+}

@@ -131,6 +131,18 @@ function createGuardedRepositories(
       assertCapability(pluginId, granted, 'persistence:kanban');
       return repos.ticketLinks;
     },
+    get notifications() {
+      assertCapability(pluginId, granted, 'persistence:notifications');
+      return repos.notifications;
+    },
+    get workspaceSearch() {
+      assertCapability(pluginId, granted, 'persistence:search');
+      return repos.workspaceSearch;
+    },
+    get entityBatch() {
+      assertCapability(pluginId, granted, 'persistence:search');
+      return repos.entityBatch;
+    },
   };
 }
 

@@ -1,5 +1,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import {
+  getRawPrisma8,
+  hasPrisma8Instance,
   prepareCreateData,
   prepareUpdateData,
   prisma8,
@@ -7,9 +9,15 @@ import {
 } from './prisma8.js';
 
 describe('Prisma8 Client', () => {
-  it('should be defined and instantiate public schema models', () => {
+  it('should stay uninitialized until first runtime access and expose public schema models', async () => {
     expect(prisma8).toBeDefined();
+    expect(hasPrisma8Instance()).toBe(false);
+    expect((prisma8 as unknown as { then?: unknown }).then).toBeUndefined();
+    expect(hasPrisma8Instance()).toBe(false);
+
     expect(prisma8.orm).toBeDefined();
+    expect(hasPrisma8Instance()).toBe(true);
+    expect(getRawPrisma8()).toBeDefined();
     expect(prisma8.orm.public).toBeDefined();
     expect(prisma8.orm.public.User).toBeDefined();
   });
