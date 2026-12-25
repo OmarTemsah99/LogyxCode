@@ -1,0 +1,353 @@
+import {
+  SyncReplicator,
+  type ClockPort,
+  type OutboxPort,
+  type SyncOnceResult,
+  type SyncRemoteTransport,
+  type SyncRepository,
+  type UnitOfWork,
+  type WorkspaceClaimResult,
+  type WorkspaceClaimSnapshot,
+} from '@logyx/core';
+import type { ClaimLocalWorkspaceParams } from './graphql-sync.transport.js';
+
+export type DesktopSyncStatus = 'idle' | 'syncing' | 'error' | 'offline';
+
+export interface DesktopSyncState {
+  readonly status: DesktopSyncStatus;
+  readonly online: boolean;
+  readonly running: boolean;
+  readonly consecutiveFailures: number;
+  readonly nextRetryAt: Date | null;
+  readonly lastSyncedAt: Date | null;
+  readonly lastError: string | null;
+  readonly lastResult: SyncOnceResult | null;
+}
+
+export interface SyncTransportWithClaim extends SyncRemoteTransport {
+  claimLocalWorkspace(
+    input: ClaimLocalWorkspaceParams,
+  ): Promise<WorkspaceClaimResult>;
+}
+
+export interface ConnectivityEventTarget {
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
+}
+
+export interface DesktopSyncControllerOptions {
+  readonly workspaceId: string;
+  readonly deviceId: string;
+  readonly userId: string;
+  readonly outbox: OutboxPort;
+  readonly unitOfWork: UnitOfWork;
+  readonly syncRepo: SyncRepository;
+  readonly remote: SyncTransportWithClaim;
+  readonly exportSnapshot: () => Promise<WorkspaceClaimSnapshot>;
+  readonly clock?: ClockPort;
+  readonly batchSize?: number;
+  readonly pollIntervalMs?: number;
+  readonly baseBackoffMs?: number;
+  readonly maxBackoffMs?: number;
+  readonly isOnline?: () => boolean;
+  readonly eventTarget?: ConnectivityEventTarget | null;
+}
+
+export interface ClaimWorkspaceRequest {
+  readonly cloudWorkspaceId: string;
+  readonly localWorkspaceId?: string;
+  readonly localUserId?: string;
+}
+
+const DEFAULT_POLL_INTERVAL_MS = 30_000;
+const DEFAULT_BASE_BACKOFF_MS = 1_000;
+const DEFAULT_MAX_BACKOFF_MS = 60_000;
+
+export function computeBackoffDelayMs(
+  consecutiveFailures: number,
+  baseBackoffMs: number,
+  maxBackoffMs: number,
+): number {
+  if (consecutiveFailures <= 0) {
+    return 0;
+  }
+  const exponent = Math.min(consecutiveFailures - 1, 20);
+  return Math.min(maxBackoffMs, baseBackoffMs * 2 ** exponent);
+}
+
+function defaultIsOnline(): boolean {
+  if (typeof navigator === 'undefined') {
+    return true;
+  }
+  return navigator.onLine !== false;
+}
+
+function defaultEventTarget(): ConnectivityEventTarget | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  return window;
+}
+
+function toErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export class DesktopSyncController {
+  private readonly clock: ClockPort;
+  private readonly pollIntervalMs: number;
+  private readonly baseBackoffMs: number;
+  private readonly maxBackoffMs: number;
+  private readonly isOnlineFn: () => boolean;
+  private readonly eventTarget: ConnectivityEventTarget | null;
+  private readonly listeners = new Set<(state: DesktopSyncState) => void>();
+
+  private remote: SyncTransportWithClaim;
+  private replicator: SyncReplicator;
+  private state: DesktopSyncState;
+  private activeTimer: ReturnType<typeof setTimeout> | null = null;
+  private inflightSync: Promise<SyncOnceResult> | null = null;
+  private cleanupConnectivity: (() => void) | null = null;
+
+  constructor(private readonly options: DesktopSyncControllerOptions) {
+    this.clock = options.clock ?? { now: () => new Date() };
+    this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    this.baseBackoffMs = options.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
+    this.maxBackoffMs = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
+    this.isOnlineFn = options.isOnline ?? defaultIsOnline;
+    this.eventTarget =
+      options.eventTarget === undefined
+        ? defaultEventTarget()
+        : options.eventTarget;
+    this.remote = options.remote;
+    this.replicator = this.createReplicator();
+    const online = this.isOnlineFn();
+    this.state = {
+      status: online ? 'idle' : 'offline',
+      online,
+      running: false,
+      consecutiveFailures: 0,
+      nextRetryAt: null,
+      lastSyncedAt: null,
+      lastError: null,
+      lastResult: null,
+    };
+  }
+
+  public getState(): DesktopSyncState {
+    return this.state;
+  }
+
+  public subscribe(listener: (state: DesktopSyncState) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  public start(): void {
+    if (this.state.running) {
+      return;
+    }
+    const online = this.isOnlineFn();
+    this.setState({
+      ...this.state,
+      running: true,
+      online,
+      status: online ? this.state.status : 'offline',
+    });
+
+    if (this.eventTarget) {
+      const target = this.eventTarget;
+      const handleOnline = (): void => {
+        this.setState({
+          ...this.state,
+          online: true,
+          status: 'idle',
+          nextRetryAt: null,
+        });
+        void this.syncNow();
+      };
+      const handleOffline = (): void => {
+        this.clearTimer();
+        this.setState({
+          ...this.state,
+          online: false,
+          status: 'offline',
+          nextRetryAt: null,
+        });
+      };
+      target.addEventListener('online', handleOnline);
+      target.addEventListener('offline', handleOffline);
+      this.cleanupConnectivity = () => {
+        target.removeEventListener('online', handleOnline);
+        target.removeEventListener('offline', handleOffline);
+      };
+    }
+
+    this.scheduleNext(this.pollIntervalMs);
+  }
+
+  public stop(): void {
+    this.clearTimer();
+    this.cleanupConnectivity?.();
+    this.cleanupConnectivity = null;
+    if (this.state.running) {
+      this.setState({
+        ...this.state,
+        running: false,
+        nextRetryAt: null,
+      });
+    }
+  }
+
+  public setRemote(remote: SyncTransportWithClaim): void {
+    this.remote = remote;
+    this.replicator = this.createReplicator();
+  }
+
+  public async syncNow(): Promise<SyncOnceResult> {
+    if (this.inflightSync) {
+      return this.inflightSync;
+    }
+    if (!this.isOnlineFn()) {
+      this.setState({
+        ...this.state,
+        online: false,
+        status: 'offline',
+        nextRetryAt: null,
+      });
+      throw new Error('Cannot sync while offline');
+    }
+
+    this.clearTimer();
+    this.setState({
+      ...this.state,
+      online: true,
+      status: 'syncing',
+      lastError: null,
+      nextRetryAt: null,
+    });
+
+    const task = this.runSyncCycle().finally(() => {
+      this.inflightSync = null;
+    });
+    this.inflightSync = task;
+    return task;
+  }
+
+  public async claimWorkspace(
+    request: ClaimWorkspaceRequest,
+  ): Promise<WorkspaceClaimResult> {
+    const snapshot = await this.options.exportSnapshot();
+    return this.remote.claimLocalWorkspace({
+      localWorkspaceId: request.localWorkspaceId ?? this.options.workspaceId,
+      cloudWorkspaceId: request.cloudWorkspaceId,
+      localUserId: request.localUserId ?? this.options.userId,
+      deviceId: this.options.deviceId,
+      snapshot,
+    });
+  }
+
+  public dispose(): void {
+    this.stop();
+    this.listeners.clear();
+  }
+
+  private createReplicator(): SyncReplicator {
+    return new SyncReplicator({
+      workspaceId: this.options.workspaceId,
+      deviceId: this.options.deviceId,
+      userId: this.options.userId,
+      outbox: this.options.outbox,
+      unitOfWork: this.options.unitOfWork,
+      syncRepo: this.options.syncRepo,
+      remote: this.remote,
+      clock: this.clock,
+      batchSize: this.options.batchSize,
+    });
+  }
+
+  private async runSyncCycle(): Promise<SyncOnceResult> {
+    try {
+      const result = await this.replicator.syncOnce();
+      if (result.failedCount > 0) {
+        return this.recordFailure(
+          new Error(`Failed to push ${result.failedCount} outbox mutations`),
+          result,
+        );
+      }
+      this.setState({
+        ...this.state,
+        status: 'idle',
+        online: true,
+        consecutiveFailures: 0,
+        nextRetryAt: null,
+        lastSyncedAt: this.clock.now(),
+        lastError: null,
+        lastResult: result,
+      });
+      this.scheduleNext(this.pollIntervalMs);
+      return result;
+    } catch (error) {
+      return this.recordFailure(error, null, true);
+    }
+  }
+
+  private recordFailure(
+    error: unknown,
+    result: SyncOnceResult | null,
+    rethrow = false,
+  ): SyncOnceResult {
+    const nextFailures = this.state.consecutiveFailures + 1;
+    const delayMs = computeBackoffDelayMs(
+      nextFailures,
+      this.baseBackoffMs,
+      this.maxBackoffMs,
+    );
+    const nextRetryAt = this.state.running
+      ? new Date(this.clock.now().getTime() + delayMs)
+      : null;
+
+    this.setState({
+      ...this.state,
+      status: 'error',
+      consecutiveFailures: nextFailures,
+      nextRetryAt,
+      lastError: toErrorMessage(error),
+      lastResult: result ?? this.state.lastResult,
+    });
+    this.scheduleNext(delayMs);
+
+    if (rethrow) {
+      throw error;
+    }
+    return result!;
+  }
+
+  private scheduleNext(delayMs: number): void {
+    this.clearTimer();
+    if (!this.state.running || !this.isOnlineFn()) {
+      return;
+    }
+    this.activeTimer = setTimeout(() => {
+      this.activeTimer = null;
+      void this.syncNow().catch(() => undefined);
+    }, delayMs);
+  }
+
+  private clearTimer(): void {
+    if (this.activeTimer !== null) {
+      clearTimeout(this.activeTimer);
+      this.activeTimer = null;
+    }
+  }
+
+  private setState(next: DesktopSyncState): void {
+    this.state = next;
+    for (const listener of this.listeners) {
+      listener(next);
+    }
+  }
+}

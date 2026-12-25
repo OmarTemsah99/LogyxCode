@@ -68,3 +68,7 @@ pnpm-debug.log*
 # Misc
 .DS_Store
 *.pem
+
+# Rust / Tauri Desktop
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/

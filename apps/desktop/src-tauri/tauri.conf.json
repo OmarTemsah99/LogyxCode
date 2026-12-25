@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "LogyxCode",
+  "version": "0.1.0",
+  "identifier": "dev.logyxcode.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev:ui",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "LogyxCode",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 960,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/blobs/**"]
+      },
+      "csp": "default-src 'self' logyx-blob: http://logyx-blob.localhost data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' logyx-blob: http://logyx-blob.localhost data: blob:; media-src 'self' logyx-blob: http://logyx-blob.localhost data: blob:; font-src 'self' data:; connect-src 'self' logyx-blob: http://logyx-blob.localhost http://localhost:8000 https://api.logyxcode.dev ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

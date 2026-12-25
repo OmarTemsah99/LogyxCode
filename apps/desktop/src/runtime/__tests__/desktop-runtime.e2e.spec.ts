@@ -1,0 +1,399 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { NodeSqliteExecutor } from '@logyx/adapter-sqlite/node';
+import type {
+  ApplyBoardOpsResult,
+  BoardElementEntity,
+  DocumentEntity,
+  SyncPullResult,
+  SyncPushResult,
+  ThoughtsBoardEntity,
+  WorkspaceSearchResult,
+} from '@logyx/core';
+import {
+  DEFAULT_LOCAL_ORG_ID,
+  DEFAULT_LOCAL_PROJECT_ID,
+  DEFAULT_LOCAL_USER_ID,
+  createDesktopRuntime,
+  type DesktopRuntime,
+} from '../desktop-runtime.js';
+import type { TauriIpcTransport } from '../tauri-ipc.js';
+import {
+  isEncryptedJsonEnvelope,
+  isEncryptedStringEnvelope,
+} from '../tauri-keychain.adapter.js';
+
+interface MockTauriHost {
+  readonly rawSqlite: NodeSqliteExecutor;
+  readonly transport: TauriIpcTransport;
+  readonly blobs: Map<string, number[]>;
+  readonly keychain: Map<string, string>;
+}
+
+const TEST_MASTER_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+function jsonClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function createMockTauriHost(dbPath: string): MockTauriHost {
+  const rawSqlite = new NodeSqliteExecutor(dbPath);
+  const blobs = new Map<string, number[]>();
+  const keychain = new Map<string, string>([
+    ['master-encryption-key', TEST_MASTER_KEY],
+  ]);
+
+  const transport: TauriIpcTransport = {
+    invoke: async (cmd, rawArgs) => {
+      const args = rawArgs ? jsonClone(rawArgs) : {};
+      switch (cmd) {
+        case 'sqlite_query': {
+          const rows = await rawSqlite.query(
+            String(args.sql),
+            (args.params ?? []) as Array<string | number | boolean | null | Uint8Array>,
+          );
+          return jsonClone(rows);
+        }
+        case 'sqlite_execute': {
+          const result = await rawSqlite.execute(
+            String(args.sql),
+            (args.params ?? []) as Array<string | number | boolean | null | Uint8Array>,
+          );
+          return jsonClone({
+            changes: result.changes,
+            lastInsertRowid:
+              typeof result.lastInsertRowid === 'bigint'
+                ? Number(result.lastInsertRowid)
+                : (result.lastInsertRowid ?? 0),
+          });
+        }
+        case 'sqlite_begin':
+          await rawSqlite.execute('BEGIN IMMEDIATE;');
+          return undefined;
+        case 'sqlite_commit':
+          await rawSqlite.execute('COMMIT;');
+          return undefined;
+        case 'sqlite_rollback':
+          await rawSqlite.execute('ROLLBACK;');
+          return undefined;
+        case 'sqlite_info':
+          return { dbPath, journalMode: 'wal', foreignKeys: true };
+        case 'blob_put': {
+          const key = `${String(args.bucket)}/${String(args.key)}`;
+          const data = args.data as number[];
+          blobs.set(key, data);
+          return {
+            bucket: args.bucket,
+            key: args.key,
+            size: data.length,
+            url: `logyx-blob://${String(args.bucket)}/${String(args.key)}`,
+          };
+        }
+        case 'blob_get':
+          return blobs.get(`${String(args.bucket)}/${String(args.key)}`) ?? [];
+        case 'blob_delete': {
+          let deleted = 0;
+          for (const item of (args.keys as string[]) ?? []) {
+            if (blobs.delete(`${String(args.bucket)}/${item}`)) {
+              deleted += 1;
+            }
+          }
+          return { deleted };
+        }
+        case 'blob_exists':
+          return blobs.has(`${String(args.bucket)}/${String(args.key)}`);
+        case 'blob_info':
+          return { rootDir: '/mock/blobs' };
+        case 'keychain_set':
+          keychain.set(String(args.account), String(args.secret));
+          return undefined;
+        case 'keychain_get':
+          return keychain.get(String(args.account)) ?? null;
+        case 'keychain_delete':
+          return keychain.delete(String(args.account));
+        case 'keychain_get_or_create_master_key': {
+          const acct = String(args.account ?? 'master-encryption-key');
+          if (!keychain.has(acct)) {
+            keychain.set(acct, TEST_MASTER_KEY);
+          }
+          return keychain.get(acct);
+        }
+        default:
+          throw new Error(`Unhandled mock IPC command: ${cmd}`);
+      }
+    },
+    listen: async () => () => undefined,
+  };
+
+  return { rawSqlite, transport, blobs, keychain };
+}
+
+function createCloudHubFetch(hub: DesktopRuntime): typeof fetch {
+  return async (_input, init) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as {
+      query: string;
+      variables: Record<string, unknown>;
+    };
+
+    if (body.query.includes('pushSyncMutations')) {
+      const result = await hub.kernel.executeCommand<SyncPushResult>(
+        'sync.push',
+        body.variables.input,
+        hub.actor,
+      );
+      return new Response(
+        JSON.stringify({ data: { pushSyncMutations: result } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+
+    if (body.query.includes('pullSyncChanges')) {
+      const result = await hub.kernel.executeQuery<SyncPullResult>(
+        'sync.pull',
+        body.variables,
+        hub.actor,
+      );
+      return new Response(
+        JSON.stringify({ data: { pullSyncChanges: result } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+
+    throw new Error(`Unexpected GraphQL query: ${body.query}`);
+  };
+}
+
+describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
+  let tmpDir: string;
+  let hostA: MockTauriHost;
+  let hostB: MockTauriHost;
+  let hostHub: MockTauriHost;
+  let deviceA: DesktopRuntime;
+  let deviceB: DesktopRuntime;
+  let hub: DesktopRuntime;
+
+  beforeAll(async () => {
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'logyx-desktop-e2e-'));
+    hostHub = createMockTauriHost(path.join(tmpDir, 'hub.db'));
+    hub = await createDesktopRuntime({
+      transport: hostHub.transport,
+      deviceId: 'cloud-hub',
+      logger: {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+      },
+    });
+
+    const cloudFetch = createCloudHubFetch(hub);
+
+    hostA = createMockTauriHost(path.join(tmpDir, 'device-a.db'));
+    deviceA = await createDesktopRuntime({
+      transport: hostA.transport,
+      deviceId: 'desktop-a',
+      fetchImpl: cloudFetch,
+      logger: {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+      },
+    });
+
+    hostB = createMockTauriHost(path.join(tmpDir, 'device-b.db'));
+    deviceB = await createDesktopRuntime({
+      transport: hostB.transport,
+      deviceId: 'desktop-b',
+      fetchImpl: cloudFetch,
+      logger: {
+        debug: () => undefined,
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await deviceA?.dispose();
+    await deviceB?.dispose();
+    await hub?.dispose();
+    await hostA?.rawSqlite.close();
+    await hostB?.rawSqlite.close();
+    await hostHub?.rawSqlite.close();
+    if (tmpDir) {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('boots all 16 first-party plugins and reports sqlite_info over IPC', async () => {
+    const plugins = deviceA.kernel.listPlugins().map((plugin) => plugin.id);
+    expect(plugins).toHaveLength(16);
+    expect(plugins).toEqual(
+      expect.arrayContaining([
+        'core.uploads',
+        'core.bookmarks',
+        'core.documents',
+        'core.users',
+        'core.api-keys',
+        'core.organizations',
+        'core.projects',
+        'core.folders',
+        'core.thoughts-board',
+        'core.board-elements',
+        'core.fokera',
+        'core.thought-bubble',
+        'core.kanban',
+        'core.notifications',
+        'core.search',
+        'core.sync',
+      ]),
+    );
+    expect(await deviceA.sqliteInfo()).toEqual({
+      dbPath: path.join(tmpDir, 'device-a.db'),
+      journalMode: 'wal',
+      foreignKeys: true,
+    });
+  });
+
+  it('encrypts documents at rest, decrypts reads, and indexes titles in FTS5', async () => {
+    const secretText = 'Top secret desktop blueprint content';
+    const created = await deviceA.kernel.executeCommand<DocumentEntity>(
+      'documents.create',
+      {
+        name: 'Desktop Blueprint Specification',
+        rawContent: secretText,
+        projectId: DEFAULT_LOCAL_PROJECT_ID,
+      },
+      deviceA.actor,
+    );
+
+    const rawRows = await hostA.rawSqlite.query<{
+      rawContent: string | null;
+      content: string | null;
+    }>('SELECT "rawContent", "content" FROM "Document" WHERE "id" = ?', [created.id]);
+    expect(rawRows).toHaveLength(1);
+    expect(isEncryptedStringEnvelope(rawRows[0]?.rawContent)).toBe(true);
+    expect(rawRows[0]?.rawContent).not.toContain(secretText);
+    expect(isEncryptedJsonEnvelope(JSON.parse(rawRows[0]?.content ?? '{}'))).toBe(true);
+
+    const readBack = await deviceA.kernel.executeQuery<DocumentEntity>(
+      'documents.findOne',
+      { id: created.id },
+      deviceA.actor,
+    );
+    expect(readBack.rawContent).toBe(secretText);
+
+    const hits = await deviceA.kernel.executeQuery<WorkspaceSearchResult[]>(
+      'search.workspace',
+      {
+        query: 'Blueprint',
+        workspaceId: DEFAULT_LOCAL_ORG_ID,
+        type: 'document',
+        limit: 10,
+      },
+      deviceA.actor,
+    );
+    expect(hits.some((hit) => hit.id === created.id)).toBe(true);
+  });
+
+  it('encrypts and decrypts board elements through WebCryptoAesGcmAdapter', async () => {
+    const board = await deviceA.kernel.executeQuery<ThoughtsBoardEntity>(
+      'thoughtsBoard.getOrCreateTeam',
+      { projectId: DEFAULT_LOCAL_PROJECT_ID },
+      deviceA.actor,
+    );
+
+    const applied = await deviceA.kernel.executeCommand<ApplyBoardOpsResult>(
+      'boardElements.applyOps',
+      {
+        boardId: board.id,
+        ops: [
+          {
+            id: 'elem_secret_1',
+            type: 'card',
+            index: 'a0',
+            data: { title: 'Confidential Node', text: 'Encrypted canvas body', x: 10, y: 20 },
+            version: 1,
+            versionNonce: 101,
+            isDeleted: false,
+          },
+        ],
+      },
+      deviceA.actor,
+    );
+    expect(applied.accepted).toHaveLength(1);
+
+    const rawElements = await hostA.rawSqlite.query<{ data: string }>(
+      'SELECT "data" FROM "BoardElement" WHERE "id" = ?',
+      ['elem_secret_1'],
+    );
+    const parsedRaw = JSON.parse(rawElements[0]?.data ?? '{}') as unknown;
+    expect(isEncryptedJsonEnvelope(parsedRaw)).toBe(true);
+    expect(rawElements[0]?.data).not.toContain('Confidential Node');
+
+    const listed = await deviceA.kernel.executeQuery<BoardElementEntity[]>(
+      'boardElements.list',
+      { boardId: board.id },
+      deviceA.actor,
+    );
+    const elem = listed.find((item) => item.id === 'elem_secret_1');
+    expect(elem?.data.title).toBe('Confidential Node');
+  });
+
+  it('roundtrips native blobs via mock Tauri IPC', async () => {
+    const payload = new TextEncoder().encode('hello logyx native blob');
+    const stored = await deviceA.blobs.putObjectWithResult(
+      'attachments',
+      `${DEFAULT_LOCAL_USER_ID}/note.txt`,
+      payload,
+      'text/plain',
+    );
+    expect(stored.url).toBe(`logyx-blob://attachments/${DEFAULT_LOCAL_USER_ID}/note.txt`);
+    expect(await deviceA.blobs.exists('attachments', `${DEFAULT_LOCAL_USER_ID}/note.txt`)).toBe(
+      true,
+    );
+    const fetched = await deviceA.blobs.downloadObject(
+      'attachments',
+      `${DEFAULT_LOCAL_USER_ID}/note.txt`,
+    );
+    expect(new TextDecoder().decode(fetched)).toBe('hello logyx native blob');
+    await deviceA.blobs.deleteObjects('attachments', [`${DEFAULT_LOCAL_USER_ID}/note.txt`]);
+    expect(await deviceA.blobs.exists('attachments', `${DEFAULT_LOCAL_USER_ID}/note.txt`)).toBe(
+      false,
+    );
+  });
+
+  it('replicates changes across two desktop devices via GraphQLSyncTransport + SyncReplicator', async () => {
+    const docOnA = await deviceA.kernel.executeCommand<DocumentEntity>(
+      'documents.create',
+      {
+        name: 'Synced Across Devices',
+        rawContent: 'Created offline on Device A',
+        projectId: DEFAULT_LOCAL_PROJECT_ID,
+      },
+      deviceA.actor,
+    );
+
+    const pushSyncA = await deviceA.syncController.syncNow();
+    expect(pushSyncA.failedCount).toBe(0);
+    expect(pushSyncA.pushedCount).toBeGreaterThanOrEqual(1);
+    expect(await deviceA.persistence.outbox.countPending(DEFAULT_LOCAL_ORG_ID)).toBe(0);
+
+    const pullSyncB = await deviceB.syncController.syncNow();
+    expect(pullSyncB.failedCount).toBe(0);
+    expect(pullSyncB.appliedCount).toBeGreaterThanOrEqual(1);
+
+    const docOnB = await deviceB.kernel.executeQuery<DocumentEntity>(
+      'documents.findOne',
+      { id: docOnA.id },
+      deviceB.actor,
+    );
+    expect(docOnB.name).toBe('Synced Across Devices');
+    expect(docOnB.rawContent).toBe('Created offline on Device A');
+  });
+});

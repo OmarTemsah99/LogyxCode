@@ -1,0 +1,269 @@
+import type {
+  SyncChangeEntity,
+  SyncPullResult,
+  SyncPushMutationInput,
+  SyncPushResult,
+  SyncRemoteTransport,
+  SyncStatusResult,
+  WorkspaceClaimResult,
+  WorkspaceClaimSnapshot,
+} from '@logyx/core';
+
+export const LOCAL_GRAPHQL_ENDPOINT = 'http://localhost:8000/graphql';
+export const CLOUD_GRAPHQL_ENDPOINT = 'https://api.logyxcode.dev/graphql';
+
+const PUSH_SYNC_MUTATIONS_DOCUMENT = `
+  mutation PushSyncMutations($input: PushSyncMutationsInput!) {
+    pushSyncMutations(input: $input) {
+      workspaceId
+      deviceId
+      cursorSeq
+      results {
+        mutationId
+        entityType
+        entityId
+        status
+        resolution
+        seq
+        serverVersion
+        resolvedPayload
+      }
+    }
+  }
+`;
+
+const PULL_SYNC_CHANGES_DOCUMENT = `
+  query PullSyncChanges($workspaceId: String!, $deviceId: String!, $sinceSeq: Int, $limit: Int) {
+    pullSyncChanges(workspaceId: $workspaceId, deviceId: $deviceId, sinceSeq: $sinceSeq, limit: $limit) {
+      workspaceId
+      deviceId
+      nextSeq
+      hasMore
+      changes {
+        id
+        workspaceId
+        seq
+        entityType
+        entityId
+        operation
+        payload
+        mutationId
+        deviceId
+        actorId
+        baseVersion
+        serverVersion
+        createdAt
+      }
+    }
+  }
+`;
+
+const SYNC_STATUS_DOCUMENT = `
+  query SyncStatus($workspaceId: String!, $deviceId: String!) {
+    syncStatus(workspaceId: $workspaceId, deviceId: $deviceId) {
+      workspaceId
+      deviceId
+      latestServerSeq
+      deviceLastSeq
+      pendingOutboxCount
+      lastPulledAt
+      lastPushedAt
+    }
+  }
+`;
+
+const CLAIM_LOCAL_WORKSPACE_DOCUMENT = `
+  mutation ClaimLocalWorkspace($input: ClaimLocalWorkspaceInput!) {
+    claimLocalWorkspace(input: $input) {
+      localWorkspaceId
+      cloudWorkspaceId
+      localUserId
+      cloudUserId
+      deviceId
+      cursorSeq
+      remappedCounts
+    }
+  }
+`;
+
+export interface GraphQLSyncTransportOptions {
+  readonly endpoint: string;
+  readonly getBearerToken?: () => Promise<string | null> | string | null;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export interface ClaimLocalWorkspaceParams {
+  readonly localWorkspaceId: string;
+  readonly cloudWorkspaceId: string;
+  readonly localUserId: string;
+  readonly deviceId: string;
+  readonly snapshot: WorkspaceClaimSnapshot;
+}
+
+interface GraphQLResponseEnvelope<TData> {
+  readonly data?: TData | null;
+  readonly errors?: ReadonlyArray<{ readonly message?: string }>;
+}
+
+interface RawSyncChange extends Omit<SyncChangeEntity, 'createdAt'> {
+  readonly createdAt: string | Date;
+}
+
+interface RawSyncPullResult extends Omit<SyncPullResult, 'changes'> {
+  readonly changes: RawSyncChange[];
+}
+
+interface RawSyncStatusResult
+  extends Omit<SyncStatusResult, 'lastPulledAt' | 'lastPushedAt'> {
+  readonly lastPulledAt: string | Date | null;
+  readonly lastPushedAt: string | Date | null;
+}
+
+function toDate(value: string | Date): Date {
+  return value instanceof Date ? value : new Date(value);
+}
+
+function toNullableDate(value: string | Date | null): Date | null {
+  return value === null ? null : toDate(value);
+}
+
+function sanitizeMutations(
+  mutations: readonly SyncPushMutationInput[],
+): SyncPushMutationInput[] {
+  return mutations.map((mutation) => ({
+    mutationId: mutation.mutationId,
+    entityType: mutation.entityType,
+    entityId: mutation.entityId,
+    operation: mutation.operation,
+    payload: mutation.payload,
+    ...(mutation.baseVersion !== undefined
+      ? { baseVersion: mutation.baseVersion }
+      : {}),
+    ...(mutation.clientUpdatedAt !== undefined
+      ? { clientUpdatedAt: mutation.clientUpdatedAt }
+      : {}),
+  }));
+}
+
+export class GraphQLSyncTransport implements SyncRemoteTransport {
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(private readonly options: GraphQLSyncTransportOptions) {
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  }
+
+  public get endpoint(): string {
+    return this.options.endpoint;
+  }
+
+  public async push(input: {
+    workspaceId: string;
+    deviceId: string;
+    mutations: SyncPushMutationInput[];
+  }): Promise<SyncPushResult> {
+    const data = await this.execute<{ pushSyncMutations: SyncPushResult }>(
+      PUSH_SYNC_MUTATIONS_DOCUMENT,
+      {
+        input: {
+          workspaceId: input.workspaceId,
+          deviceId: input.deviceId,
+          mutations: sanitizeMutations(input.mutations),
+        },
+      },
+    );
+    return data.pushSyncMutations;
+  }
+
+  public async pull(input: {
+    workspaceId: string;
+    deviceId: string;
+    sinceSeq: number;
+    limit?: number;
+  }): Promise<SyncPullResult> {
+    const data = await this.execute<{ pullSyncChanges: RawSyncPullResult }>(
+      PULL_SYNC_CHANGES_DOCUMENT,
+      {
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        sinceSeq: input.sinceSeq,
+        ...(input.limit !== undefined ? { limit: input.limit } : {}),
+      },
+    );
+    const raw = data.pullSyncChanges;
+    return {
+      workspaceId: raw.workspaceId,
+      deviceId: raw.deviceId,
+      nextSeq: raw.nextSeq,
+      hasMore: raw.hasMore,
+      changes: raw.changes.map((change) => ({
+        ...change,
+        createdAt: toDate(change.createdAt),
+      })),
+    };
+  }
+
+  public async syncStatus(input: {
+    workspaceId: string;
+    deviceId: string;
+  }): Promise<SyncStatusResult> {
+    const data = await this.execute<{ syncStatus: RawSyncStatusResult }>(
+      SYNC_STATUS_DOCUMENT,
+      {
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+      },
+    );
+    const raw = data.syncStatus;
+    return {
+      ...raw,
+      lastPulledAt: toNullableDate(raw.lastPulledAt),
+      lastPushedAt: toNullableDate(raw.lastPushedAt),
+    };
+  }
+
+  public async claimLocalWorkspace(
+    input: ClaimLocalWorkspaceParams,
+  ): Promise<WorkspaceClaimResult> {
+    const data = await this.execute<{
+      claimLocalWorkspace: WorkspaceClaimResult;
+    }>(CLAIM_LOCAL_WORKSPACE_DOCUMENT, { input });
+    return data.claimLocalWorkspace;
+  }
+
+  private async execute<TData>(
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<TData> {
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+    };
+    const token = await this.options.getBearerToken?.();
+    if (token && token.trim().length > 0) {
+      headers.authorization = `Bearer ${token.trim()}`;
+    }
+
+    const response = await this.fetchImpl(this.options.endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query, variables }),
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Sync GraphQL request failed with HTTP ${response.status}`,
+      );
+    }
+
+    const body = (await response.json()) as GraphQLResponseEnvelope<TData>;
+    if (body.errors && body.errors.length > 0) {
+      const messages = body.errors
+        .map((err) => err.message ?? 'Unknown GraphQL error')
+        .join('; ');
+      throw new Error(`Sync GraphQL error: ${messages}`);
+    }
+    if (!body.data) {
+      throw new Error('Sync GraphQL response did not contain data');
+    }
+    return body.data;
+  }
+}

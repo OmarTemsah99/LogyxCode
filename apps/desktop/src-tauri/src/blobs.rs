@@ -1,0 +1,661 @@
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use serde::Serialize;
+use tauri::State;
+use thiserror::Error;
+
+const META_DIR_NAME: &str = ".meta";
+const BLOB_SCHEME_PREFIX: &str = "logyx-blob://";
+const WINDOWS_HTTP_PREFIX: &str = "http://logyx-blob.localhost/";
+const WINDOWS_HTTPS_PREFIX: &str = "https://logyx-blob.localhost/";
+
+const BLOB_SEGMENT_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'~');
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Error)]
+pub enum BlobError {
+    #[error("Invalid blob path: {0}")]
+    InvalidPath(String),
+    #[error("Invalid content type: {0}")]
+    InvalidContentType(String),
+    #[error("Blob not found: {bucket}/{key}")]
+    NotFound { bucket: String, key: String },
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlobPutResult {
+    pub bucket: String,
+    pub key: String,
+    pub size: usize,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlobDeleteResult {
+    pub deleted: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlobInfo {
+    pub root_dir: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProtocolResponse {
+    pub status: u16,
+    pub content_type: String,
+    pub body: Vec<u8>,
+}
+
+pub struct BlobStore {
+    root_dir: PathBuf,
+    canonical_root: PathBuf,
+}
+
+#[derive(Clone)]
+pub struct BlobState(pub Arc<BlobStore>);
+
+impl BlobStore {
+    pub fn open(root_dir: &Path) -> Result<Self, BlobError> {
+        fs::create_dir_all(root_dir)?;
+        let canonical_root = fs::canonicalize(root_dir)?;
+        Ok(Self {
+            root_dir: canonical_root.clone(),
+            canonical_root,
+        })
+    }
+
+    pub fn info(&self) -> BlobInfo {
+        BlobInfo {
+            root_dir: self.root_dir.to_string_lossy().into_owned(),
+        }
+    }
+
+    pub fn put(
+        &self,
+        bucket: &str,
+        key: &str,
+        data: &[u8],
+        content_type: Option<&str>,
+    ) -> Result<BlobPutResult, BlobError> {
+        let target = self.resolve_blob_path(bucket, key, true)?;
+        let meta_path = self.resolve_meta_path(bucket, key, content_type.is_some())?;
+
+        if let Some(raw_ct) = content_type {
+            let trimmed = validate_content_type(raw_ct)?;
+            write_atomic(&target, data)?;
+            write_atomic(&meta_path, trimmed.as_bytes())?;
+        } else {
+            write_atomic(&target, data)?;
+            remove_if_exists(&meta_path)?;
+        }
+
+        Ok(BlobPutResult {
+            bucket: bucket.to_owned(),
+            key: key.to_owned(),
+            size: data.len(),
+            url: build_blob_url(bucket, key),
+        })
+    }
+
+    pub fn get(&self, bucket: &str, key: &str) -> Result<Vec<u8>, BlobError> {
+        let target = self.resolve_blob_path(bucket, key, false)?;
+        match fs::read(&target) {
+            Ok(bytes) => Ok(bytes),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(BlobError::NotFound {
+                bucket: bucket.to_owned(),
+                key: key.to_owned(),
+            }),
+            Err(err) => Err(BlobError::Io(err)),
+        }
+    }
+
+    pub fn delete(&self, bucket: &str, keys: &[String]) -> Result<BlobDeleteResult, BlobError> {
+        validate_bucket(bucket)?;
+        let mut resolved = Vec::with_capacity(keys.len());
+        for key in keys {
+            let target = self.resolve_blob_path(bucket, key, false)?;
+            let meta = self.resolve_meta_path(bucket, key, false)?;
+            resolved.push((target, meta));
+        }
+
+        let mut deleted = 0usize;
+        for (target, meta) in resolved {
+            if remove_if_exists(&target)? {
+                deleted += 1;
+            }
+            let _ = remove_if_exists(&meta)?;
+        }
+
+        Ok(BlobDeleteResult { deleted })
+    }
+
+    pub fn exists(&self, bucket: &str, key: &str) -> Result<bool, BlobError> {
+        let target = self.resolve_blob_path(bucket, key, false)?;
+        Ok(target.is_file())
+    }
+
+    pub fn handle_uri_request(&self, uri: &str) -> ProtocolResponse {
+        let (bucket, key) = match parse_blob_uri(uri) {
+            Ok(parsed) => parsed,
+            Err(err) => {
+                return ProtocolResponse {
+                    status: 400,
+                    content_type: "text/plain; charset=utf-8".to_owned(),
+                    body: err.to_string().into_bytes(),
+                };
+            }
+        };
+
+        let body = match self.get(&bucket, &key) {
+            Ok(bytes) => bytes,
+            Err(BlobError::NotFound { .. }) => {
+                return ProtocolResponse {
+                    status: 404,
+                    content_type: "text/plain; charset=utf-8".to_owned(),
+                    body: b"Blob not found".to_vec(),
+                };
+            }
+            Err(BlobError::InvalidPath(msg)) => {
+                return ProtocolResponse {
+                    status: 400,
+                    content_type: "text/plain; charset=utf-8".to_owned(),
+                    body: msg.into_bytes(),
+                };
+            }
+            Err(err) => {
+                return ProtocolResponse {
+                    status: 500,
+                    content_type: "text/plain; charset=utf-8".to_owned(),
+                    body: err.to_string().into_bytes(),
+                };
+            }
+        };
+
+        let content_type = self
+            .read_content_type_sidecar(&bucket, &key)
+            .unwrap_or_else(|| infer_content_type(&key).to_owned());
+
+        ProtocolResponse {
+            status: 200,
+            content_type,
+            body,
+        }
+    }
+
+    fn read_content_type_sidecar(&self, bucket: &str, key: &str) -> Option<String> {
+        let meta_path = self.resolve_meta_path(bucket, key, false).ok()?;
+        let raw = fs::read_to_string(meta_path).ok()?;
+        validate_content_type(&raw).ok()
+    }
+
+    fn resolve_blob_path(
+        &self,
+        bucket: &str,
+        key: &str,
+        create_parents: bool,
+    ) -> Result<PathBuf, BlobError> {
+        validate_bucket(bucket)?;
+        let segments = validate_key(key)?;
+        let mut target = self.canonical_root.join(bucket);
+        for seg in segments {
+            target.push(seg);
+        }
+        self.verify_contained(target, create_parents)
+    }
+
+    fn resolve_meta_path(
+        &self,
+        bucket: &str,
+        key: &str,
+        create_parents: bool,
+    ) -> Result<PathBuf, BlobError> {
+        validate_bucket(bucket)?;
+        let mut segments = validate_key(key)?;
+        if let Some(last) = segments.last_mut() {
+            last.push_str(".ctype");
+        }
+        let mut target = self.canonical_root.join(META_DIR_NAME).join(bucket);
+        for seg in segments {
+            target.push(seg);
+        }
+        self.verify_contained(target, create_parents)
+    }
+
+    fn verify_contained(&self, target: PathBuf, create_parents: bool) -> Result<PathBuf, BlobError> {
+        if create_parents {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+                let canonical_parent = fs::canonicalize(parent)?;
+                if !canonical_parent.starts_with(&self.canonical_root) {
+                    return Err(BlobError::InvalidPath(
+                        "resolved directory escapes blob root".to_owned(),
+                    ));
+                }
+            }
+        }
+        if target.exists() {
+            let canonical_target = fs::canonicalize(&target)?;
+            if !canonical_target.starts_with(&self.canonical_root) {
+                return Err(BlobError::InvalidPath(
+                    "resolved path escapes blob root".to_owned(),
+                ));
+            }
+        }
+        Ok(target)
+    }
+}
+
+pub fn build_blob_url(bucket: &str, key: &str) -> String {
+    let encoded_key = key
+        .split('/')
+        .map(|seg| utf8_percent_encode(seg, BLOB_SEGMENT_ENCODE_SET).to_string())
+        .collect::<Vec<_>>()
+        .join("/");
+    format!("logyx-blob://{bucket}/{encoded_key}")
+}
+
+pub fn parse_blob_uri(uri: &str) -> Result<(String, String), BlobError> {
+    let without_fragment = uri.split('#').next().unwrap_or(uri);
+    let clean = without_fragment
+        .split('?')
+        .next()
+        .unwrap_or(without_fragment);
+
+    let remainder = strip_blob_origin(clean).ok_or_else(|| {
+        BlobError::InvalidPath(format!("unsupported blob URI scheme or origin: {clean}"))
+    })?;
+
+    let (raw_bucket, raw_key) = remainder.split_once('/').ok_or_else(|| {
+        BlobError::InvalidPath("blob URI must include both bucket and key".to_owned())
+    })?;
+
+    let bucket = decode_segment(raw_bucket)?;
+    validate_bucket(&bucket)?;
+
+    if raw_key.is_empty() {
+        return Err(BlobError::InvalidPath("blob key must not be empty".to_owned()));
+    }
+    if raw_key.starts_with('/') || raw_key.ends_with('/') {
+        return Err(BlobError::InvalidPath(
+            "blob key must not have leading or trailing slashes".to_owned(),
+        ));
+    }
+
+    let mut decoded_segments = Vec::new();
+    for raw_seg in raw_key.split('/') {
+        let seg = decode_segment(raw_seg)?;
+        validate_segment(&seg)?;
+        decoded_segments.push(seg);
+    }
+
+    Ok((bucket, decoded_segments.join("/")))
+}
+
+fn strip_blob_origin(uri: &str) -> Option<&str> {
+    let lower = uri.to_ascii_lowercase();
+    if lower.starts_with(BLOB_SCHEME_PREFIX) {
+        return Some(&uri[BLOB_SCHEME_PREFIX.len()..]);
+    }
+    if lower.starts_with(WINDOWS_HTTP_PREFIX) {
+        return Some(&uri[WINDOWS_HTTP_PREFIX.len()..]);
+    }
+    if lower.starts_with(WINDOWS_HTTPS_PREFIX) {
+        return Some(&uri[WINDOWS_HTTPS_PREFIX.len()..]);
+    }
+    None
+}
+
+fn decode_segment(raw: &str) -> Result<String, BlobError> {
+    percent_decode_str(raw)
+        .decode_utf8()
+        .map(|cow| cow.into_owned())
+        .map_err(|_| BlobError::InvalidPath("blob URI segment is not valid UTF-8".to_owned()))
+}
+
+pub fn validate_bucket(bucket: &str) -> Result<(), BlobError> {
+    if bucket.is_empty() || bucket == "." || bucket == ".." {
+        return Err(BlobError::InvalidPath("bucket name is invalid".to_owned()));
+    }
+    if bucket.starts_with('.') {
+        return Err(BlobError::InvalidPath(
+            "bucket name must not start with '.'".to_owned(),
+        ));
+    }
+    if bucket.chars().any(|c| {
+        c == '/' || c == '\\' || c == ':' || c == '\0' || c.is_control()
+    }) {
+        return Err(BlobError::InvalidPath(
+            "bucket name contains forbidden characters".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_key(key: &str) -> Result<Vec<String>, BlobError> {
+    if key.is_empty() {
+        return Err(BlobError::InvalidPath("blob key must not be empty".to_owned()));
+    }
+    if key.starts_with('/') || key.ends_with('/') {
+        return Err(BlobError::InvalidPath(
+            "blob key must not start or end with '/'".to_owned(),
+        ));
+    }
+    if key.contains('\\') || key.contains('\0') {
+        return Err(BlobError::InvalidPath(
+            "blob key contains forbidden characters".to_owned(),
+        ));
+    }
+
+    let mut segments = Vec::new();
+    for seg in key.split('/') {
+        validate_segment(seg)?;
+        segments.push(seg.to_owned());
+    }
+    Ok(segments)
+}
+
+fn validate_segment(seg: &str) -> Result<(), BlobError> {
+    if seg.is_empty() {
+        return Err(BlobError::InvalidPath(
+            "blob key must not contain empty path segments".to_owned(),
+        ));
+    }
+    if seg == "." || seg == ".." {
+        return Err(BlobError::InvalidPath(
+            "blob key must not contain path traversal segments".to_owned(),
+        ));
+    }
+    if seg
+        .chars()
+        .any(|c| c == '/' || c == '\\' || c == '\0' || c.is_control())
+    {
+        return Err(BlobError::InvalidPath(
+            "blob key segment contains forbidden characters".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_content_type(raw: &str) -> Result<String, BlobError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains(['\r', '\n', '\0']) {
+        return Err(BlobError::InvalidContentType(
+            "contentType must be non-empty without control characters".to_owned(),
+        ));
+    }
+    Ok(trimmed.to_owned())
+}
+
+pub fn infer_content_type(key: &str) -> &'static str {
+    let ext = Path::new(key)
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(str::to_ascii_lowercase);
+    match ext.as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("svg") => "image/svg+xml",
+        Some("ico") => "image/x-icon",
+        Some("pdf") => "application/pdf",
+        Some("txt") => "text/plain; charset=utf-8",
+        Some("md") => "text/markdown; charset=utf-8",
+        Some("html" | "htm") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("js" | "mjs") => "application/javascript; charset=utf-8",
+        Some("json") => "application/json",
+        Some("xml") => "application/xml",
+        Some("csv") => "text/csv; charset=utf-8",
+        Some("mp3") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("ogg") => "audio/ogg",
+        Some("mp4") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("woff") => "font/woff",
+        Some("woff2") => "font/woff2",
+        Some("zip") => "application/zip",
+        _ => "application/octet-stream",
+    }
+}
+
+fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), BlobError> {
+    let parent = target.parent().ok_or_else(|| {
+        BlobError::InvalidPath("blob target path has no parent directory".to_owned())
+    })?;
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".logyx-blob-tmp-{}-{seq}", std::process::id()));
+
+    let write_res = (|| -> Result<(), std::io::Error> {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp_path, target)?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(BlobError::Io(err));
+    }
+    Ok(())
+}
+
+fn remove_if_exists(path: &Path) -> Result<bool, BlobError> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(BlobError::Io(err)),
+    }
+}
+
+#[tauri::command]
+pub fn blob_put(
+    state: State<'_, BlobState>,
+    bucket: String,
+    key: String,
+    data: Vec<u8>,
+    content_type: Option<String>,
+) -> Result<BlobPutResult, String> {
+    state
+        .0
+        .put(&bucket, &key, &data, content_type.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn blob_get(
+    state: State<'_, BlobState>,
+    bucket: String,
+    key: String,
+) -> Result<Vec<u8>, String> {
+    state.0.get(&bucket, &key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn blob_delete(
+    state: State<'_, BlobState>,
+    bucket: String,
+    keys: Vec<String>,
+) -> Result<BlobDeleteResult, String> {
+    state.0.delete(&bucket, &keys).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn blob_exists(
+    state: State<'_, BlobState>,
+    bucket: String,
+    key: String,
+) -> Result<bool, String> {
+    state.0.exists(&bucket, &key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn blob_info(state: State<'_, BlobState>) -> Result<BlobInfo, String> {
+    Ok(state.0.info())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn put_get_exists_delete_roundtrip_and_url_encoding() {
+        let dir = TempDir::new().expect("temp dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+        let data = b"png-bytes".to_vec();
+
+        let put = store
+            .put("attachments", "docs/my image (1).png", &data, None)
+            .expect("put blob");
+        assert_eq!(put.bucket, "attachments");
+        assert_eq!(put.key, "docs/my image (1).png");
+        assert_eq!(put.size, data.len());
+        assert_eq!(
+            put.url,
+            "logyx-blob://attachments/docs/my%20image%20%281%29.png"
+        );
+
+        assert!(store
+            .exists("attachments", "docs/my image (1).png")
+            .expect("exists"));
+        assert_eq!(
+            store
+                .get("attachments", "docs/my image (1).png")
+                .expect("get"),
+            data
+        );
+
+        let res = store.handle_uri_request(&put.url);
+        assert_eq!(res.status, 200);
+        assert_eq!(res.content_type, "image/png");
+        assert_eq!(res.body, data);
+
+        let deleted = store
+            .delete(
+                "attachments",
+                &[
+                    "docs/my image (1).png".to_owned(),
+                    "docs/missing.png".to_owned(),
+                ],
+            )
+            .expect("delete");
+        assert_eq!(deleted.deleted, 1);
+        assert!(!store
+            .exists("attachments", "docs/my image (1).png")
+            .expect("exists after delete"));
+    }
+
+    #[test]
+    fn supports_custom_content_type_sidecar_and_clears_on_overwrite() {
+        let dir = TempDir::new().expect("temp dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+
+        store
+            .put("assets", "file.bin", b"hello", Some("application/x-custom"))
+            .expect("put with content type");
+        let res = store.handle_uri_request("logyx-blob://assets/file.bin");
+        assert_eq!(res.status, 200);
+        assert_eq!(res.content_type, "application/x-custom");
+
+        store
+            .put("assets", "file.bin", b"world", None)
+            .expect("overwrite without content type");
+        let res2 = store.handle_uri_request("logyx-blob://assets/file.bin");
+        assert_eq!(res2.status, 200);
+        assert_eq!(res2.content_type, "application/octet-stream");
+        assert_eq!(res2.body, b"world");
+    }
+
+    #[test]
+    fn supports_windows_webview2_localhost_uri_and_404() {
+        let dir = TempDir::new().expect("temp dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+        store
+            .put("media", "folder/diagram.svg", b"<svg/>", None)
+            .expect("put svg");
+
+        let ok = store.handle_uri_request("http://logyx-blob.localhost/media/folder/diagram.svg?v=1#top");
+        assert_eq!(ok.status, 200);
+        assert_eq!(ok.content_type, "image/svg+xml");
+        assert_eq!(ok.body, b"<svg/>");
+
+        let missing = store.handle_uri_request("http://logyx-blob.localhost/media/nope.png");
+        assert_eq!(missing.status, 404);
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_malformed_uris_with_400() {
+        let dir = TempDir::new().expect("temp dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+
+        let bad_uris = [
+            "logyx-blob://bucket/../secret.txt",
+            "logyx-blob://bucket/%2e%2e/secret.txt",
+            "logyx-blob://bucket/a%2fb.txt",
+            "logyx-blob://bucket/a%5cb.txt",
+            "logyx-blob://bucket/a//b.txt",
+            "logyx-blob://bucket/a%00b.txt",
+            "logyx-blob://bucket/",
+            "logyx-blob://.meta/bucket/file.ctype",
+            "http://logyx-blob.localhost/../secret.txt",
+            "http://evil.localhost/bucket/file.txt",
+        ];
+
+        for uri in bad_uris {
+            let res = store.handle_uri_request(uri);
+            assert_eq!(res.status, 400, "expected 400 for URI {uri}");
+        }
+
+        assert!(store.put("bucket", "/leading.txt", b"x", None).is_err());
+        assert!(store.put("bucket", "a\\b.txt", b"x", None).is_err());
+        assert!(store.put("bucket", "a/../b.txt", b"x", None).is_err());
+        assert!(store.put("../escape", "file.txt", b"x", None).is_err());
+        assert!(store.put(".meta", "file.txt", b"x", None).is_err());
+    }
+
+    #[test]
+    fn infers_mime_types_by_extension() {
+        assert_eq!(infer_content_type("photo.JPG"), "image/jpeg");
+        assert_eq!(infer_content_type("doc.pdf"), "application/pdf");
+        assert_eq!(infer_content_type("notes.md"), "text/markdown; charset=utf-8");
+        assert_eq!(infer_content_type("data.json"), "application/json");
+        assert_eq!(infer_content_type("noext"), "application/octet-stream");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_escaping_root_dir() {
+        let dir = TempDir::new().expect("temp dir");
+        let outside = TempDir::new().expect("outside dir");
+        let secret_file = outside.path().join("secret.txt");
+        fs::write(&secret_file, b"top-secret").expect("write secret");
+
+        let store = BlobStore::open(dir.path()).expect("open store");
+        let bucket_dir = dir.path().join("docs");
+        fs::create_dir_all(&bucket_dir).expect("create bucket dir");
+        std::os::unix::fs::symlink(&secret_file, bucket_dir.join("link.txt"))
+            .expect("create symlink");
+
+        let res = store.handle_uri_request("logyx-blob://docs/link.txt");
+        assert_eq!(res.status, 400);
+    }
+}
