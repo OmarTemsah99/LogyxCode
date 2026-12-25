@@ -773,6 +773,8 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
         accountEmail: 'cloud@example.com',
         accountName: 'Cloud User',
         accountImage: null,
+        cachedCloudPlan: null,
+        uploadsBackfilledForWorkspaceId: null,
       });
 
       await expect(flowRuntime.linkCloudWorkspace('  ')).rejects.toThrow(
@@ -811,6 +813,8 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
         accountEmail: null,
         accountName: null,
         accountImage: null,
+        cachedCloudPlan: null,
+        uploadsBackfilledForWorkspaceId: null,
       });
     } finally {
       await flowRuntime.dispose();
@@ -1233,6 +1237,422 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     } finally {
       await rt.dispose();
       await snapHost.rawSqlite.close();
+    }
+  });
+
+  it('fetches, caches, and falls back for getRemoteCloudPlanStatus only on managed LogyxCode Cloud hosts', async () => {
+    const planHost = createMockTauriHost(path.join(tmpDir, 'cloud-plan.db'));
+    let shouldFail = false;
+    const founderPlan = {
+      workspaceId: 'org_cloud_founder',
+      tier: 'PRO',
+      isFounderUnlimited: true,
+      isTrialActive: false,
+      trialDaysRemaining: 0,
+      trialEndsAt: null,
+      maxProjects: 1_000_000,
+      maxDocuments: 1_000_000,
+      maxCanvasElements: 1_000_000,
+      mcpWriteEnabled: true,
+    };
+    const mockFetch: typeof fetch = async (_input, init) => {
+      if (shouldFail) {
+        throw new TypeError('offline');
+      }
+      const body = JSON.parse(String(init?.body ?? '{}')) as { query: string };
+      if (body.query.includes('GetRemoteWorkspacePlanStatus')) {
+        return new Response(
+          JSON.stringify({ data: { workspacePlanStatus: founderPlan } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected query: ${body.query}`);
+    };
+
+    const rt = await createDesktopRuntime({
+      transport: planHost.transport,
+      deviceId: 'plan-device',
+      fetchImpl: mockFetch,
+      logger: silentLogger,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      expect(await rt.getRemoteCloudPlanStatus()).toBeNull();
+
+      await rt.keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, 'tok_plan_test');
+      await rt.saveSyncConfig({
+        serverUrl: 'http://localhost:8000/graphql',
+        cloudWorkspaceId: 'org_self_hosted',
+      });
+      expect(await rt.getRemoteCloudPlanStatus()).toBeNull();
+
+      await rt.saveSyncConfig({
+        serverUrl: 'https://api.logyxcode.dev/graphql',
+        cloudWorkspaceId: 'org_cloud_founder',
+      });
+      expect(await rt.getRemoteCloudPlanStatus()).toEqual(founderPlan);
+      expect((await rt.getSyncConfig()).cachedCloudPlan).toEqual(founderPlan);
+
+      shouldFail = true;
+      expect(await rt.getRemoteCloudPlanStatus()).toEqual(founderPlan);
+
+      await rt.disconnectCloudSync();
+      expect((await rt.getSyncConfig()).cachedCloudPlan).toBeNull();
+      expect(await rt.getRemoteCloudPlanStatus()).toBeNull();
+    } finally {
+      await rt.dispose();
+      await planHost.rawSqlite.close();
+    }
+  });
+
+  it('syncs snapshot uploads, backfills existing linked workspaces without clobbering local docs, and pushes local blobs outbound', async () => {
+    const mediaHost = createMockTauriHost(path.join(tmpDir, 'media-sync.db'));
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+    const jpgBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+    const remoteBase = 'https://storage.test/object/public';
+    const uploadedPuts: Array<{ url: string; contentType: string; bytes: Uint8Array }> = [];
+    const pushedMutationsLog: Array<{ entityType: string; entityId: string; payload: Record<string, unknown> }> = [];
+    let snapshotIncludesSecondUpload = false;
+
+    const mediaFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url === `${remoteBase}/attachments/u_cloud/1314645.jpg`) {
+        return new Response(jpgBytes, {
+          status: 200,
+          headers: { 'content-type': 'image/jpeg' },
+        });
+      }
+      if (url === `${remoteBase}/editor-uploads/u_cloud/download.png`) {
+        return new Response(pngBytes, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      if (url === `${remoteBase}/attachments/u_cloud/ticket-shot.png`) {
+        return new Response(pngBytes, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      if (method === 'PUT' && url.startsWith('https://upload.signed.test/')) {
+        const bodyBlob = init?.body as Blob;
+        const ab = await bodyBlob.arrayBuffer();
+        const hdrs = new Headers(init?.headers);
+        uploadedPuts.push({
+          url,
+          contentType: hdrs.get('content-type') ?? '',
+          bytes: new Uint8Array(ab),
+        });
+        return new Response('ok', { status: 200 });
+      }
+
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        query: string;
+        variables?: Record<string, unknown>;
+      };
+      if (body.query.includes('ConnectWithApiKey')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              me: { id: 'u_cloud', email: 'media@logyxcode.dev', name: 'Media User', image: null },
+              myOrganizations: [{ id: 'org_media', name: 'Media WS', slug: 'media-ws', logo: null }],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('ExportWorkspaceSnapshot')) {
+        const uploads: Array<Record<string, unknown>> = [
+          {
+            id: 'up_jpg',
+            key: 'u_cloud/1314645.jpg',
+            url: `${remoteBase}/attachments/u_cloud/1314645.jpg`,
+            filename: '1314645.jpg',
+            mimeType: 'image/jpeg',
+            size: jpgBytes.byteLength,
+            type: 'IMAGE',
+            context: 'DOCUMENT_ATTACHMENT',
+            uploadedBy: 'u_cloud',
+            projectId: 'proj_media',
+          },
+          {
+            id: 'up_inline',
+            key: 'u_cloud/download.png',
+            url: `${remoteBase}/editor-uploads/u_cloud/download.png`,
+            filename: 'download.png',
+            mimeType: 'image/png',
+            size: pngBytes.byteLength,
+            type: 'IMAGE',
+            context: 'EDITOR_INLINE',
+            uploadedBy: 'u_cloud',
+            projectId: 'proj_media',
+            documentId: 'doc_media',
+          },
+        ];
+        if (snapshotIncludesSecondUpload) {
+          uploads.push({
+            id: 'up_backfill',
+            key: 'u_cloud/ticket-shot.png',
+            url: `${remoteBase}/attachments/u_cloud/ticket-shot.png`,
+            filename: 'ticket-shot.png',
+            mimeType: 'image/png',
+            size: pngBytes.byteLength,
+            type: 'IMAGE',
+            context: 'DOCUMENT_ATTACHMENT',
+            uploadedBy: 'u_cloud',
+            projectId: 'proj_media',
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              exportWorkspaceSnapshot: {
+                projects: [{ id: 'proj_media', name: 'Media Proj', authorId: 'u_cloud', position: 0 }],
+                folders: [],
+                documents: [
+                  {
+                    id: 'doc_media',
+                    name: 'Cloud Doc',
+                    projectId: 'proj_media',
+                    authorId: 'u_cloud',
+                    rawContent: `![img](${remoteBase}/editor-uploads/u_cloud/download.png)`,
+                    content: [
+                      {
+                        id: 'b_img',
+                        type: 'image',
+                        props: { url: `${remoteBase}/editor-uploads/u_cloud/download.png` },
+                      },
+                    ],
+                  },
+                ],
+                uploads,
+                bookmarks: [],
+                thoughtsBoards: [],
+                thoughtBubbles: [],
+                fokeras: [],
+                boardElements: [],
+                kanbanColumns: [{ id: 'col_m', name: 'Todo', projectId: 'proj_media', position: 0 }],
+                kanbanTickets: [
+                  {
+                    id: 't_m',
+                    title: 'Ticket',
+                    projectId: 'proj_media',
+                    status: 'col_m',
+                    authorId: 'u_cloud',
+                  },
+                ],
+                ticketAttachments: snapshotIncludesSecondUpload
+                  ? [{ id: 'ta_1', ticketId: 't_m', uploadId: 'up_backfill' }]
+                  : [],
+                pluginRecords: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('GetRemoteUploadUrl')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              getUploadUrl: {
+                uploadUrl: 'https://upload.signed.test/put/local-new.png',
+                key: 'u_cloud/remote-new.png',
+                token: 'signed-tok',
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pushSyncMutations')) {
+        const input = body.variables?.input as {
+          workspaceId: string;
+          deviceId: string;
+          mutations: Array<{
+            mutationId: string;
+            entityType: string;
+            entityId: string;
+            payload: Record<string, unknown>;
+          }>;
+        };
+        for (const m of input.mutations) {
+          pushedMutationsLog.push({
+            entityType: m.entityType,
+            entityId: m.entityId,
+            payload: m.payload,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              pushSyncMutations: {
+                workspaceId: input.workspaceId,
+                deviceId: input.deviceId,
+                cursorSeq: pushedMutationsLog.length,
+                results: input.mutations.map((m, idx) => ({
+                  mutationId: m.mutationId,
+                  entityType: m.entityType,
+                  entityId: m.entityId,
+                  status: 'applied',
+                  resolution: 'applied',
+                  seq: idx + 1,
+                  serverVersion: 1,
+                  resolvedPayload:
+                    m.entityType === 'upload'
+                      ? { ...m.payload, url: `${remoteBase}/attachments/${String(m.payload.key)}` }
+                      : m.payload,
+                })),
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pullSyncChanges')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              pullSyncChanges: {
+                workspaceId: 'org_media',
+                deviceId: 'media-device',
+                nextSeq: 0,
+                hasMore: false,
+                changes: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected request: ${url} ${body.query}`);
+    };
+
+    const rt = await createDesktopRuntime({
+      transport: mediaHost.transport,
+      deviceId: 'media-device',
+      fetchImpl: mediaFetch,
+      logger: silentLogger,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      const connected = await rt.connectWithApiKeyAndLoadWorkspaces({
+        serverUrl: 'https://api.logyxcode.dev',
+        apiKey: 'lyx_live_media',
+      });
+      await rt.linkCloudWorkspace('org_media', {
+        autoSync: false,
+        workspace: connected.workspaces[0],
+      });
+
+      // 1. Snapshot downloaded binary bytes into blobs/ and rewrote Upload & Document URLs
+      const projectAttachments = await rt.kernel.executeQuery<Array<{ id: string; url: string }>>(
+        'uploads.projectAttachments',
+        { projectId: 'proj_media' },
+        rt.actor,
+      );
+      expect(projectAttachments.map((a) => a.id).sort()).toEqual(['up_inline', 'up_jpg']);
+      expect(projectAttachments.map((a) => a.url).sort()).toEqual([
+        'logyx-blob://attachments/u_cloud/1314645.jpg',
+        'logyx-blob://editor-uploads/u_cloud/download.png',
+      ]);
+      expect(mediaHost.blobs.has('attachments/u_cloud/1314645.jpg')).toBe(true);
+      expect(mediaHost.blobs.has('editor-uploads/u_cloud/download.png')).toBe(true);
+
+      const docAfterImport = await rt.kernel.executeQuery<DocumentEntity>(
+        'documents.findOne',
+        { id: 'doc_media' },
+        rt.actor,
+      );
+      expect(docAfterImport.rawContent).toContain('logyx-blob://editor-uploads/u_cloud/download.png');
+      expect(JSON.stringify(docAfterImport.content)).toContain(
+        'logyx-blob://editor-uploads/u_cloud/download.png',
+      );
+
+      // 2. One-time backfill on already-linked workspace imports missing upload/attachment without overwriting local edits
+      await rt.kernel.executeCommand(
+        'documents.update',
+        {
+          id: 'doc_media',
+          name: 'Local Edited Title',
+          rawContent: `![img](${remoteBase}/editor-uploads/u_cloud/download.png) local edit`,
+          content: [
+            {
+              id: 'b_img',
+              type: 'image',
+              props: { url: `${remoteBase}/editor-uploads/u_cloud/download.png` },
+            },
+          ],
+        },
+        rt.actor,
+      );
+      snapshotIncludesSecondUpload = true;
+      await rt.saveSyncConfig({ uploadsBackfilledForWorkspaceId: null });
+      await rt.syncController.syncNow();
+
+      expect((await rt.getSyncConfig()).uploadsBackfilledForWorkspaceId).toBe('org_media');
+      const backfilledDoc = await rt.kernel.executeQuery<DocumentEntity>(
+        'documents.findOne',
+        { id: 'doc_media' },
+        rt.actor,
+      );
+      expect(backfilledDoc.name).toBe('Local Edited Title');
+      expect(backfilledDoc.rawContent).toContain('local edit');
+      expect(backfilledDoc.rawContent).toContain('logyx-blob://editor-uploads/u_cloud/download.png');
+      expect(mediaHost.blobs.has('attachments/u_cloud/ticket-shot.png')).toBe(true);
+
+      // 3. Outbound local upload pushes binary bytes via getUploadUrl + PUT and rewrites doc mutation URL
+      const localKey = `${rt.userId}/local-new.png`;
+      await rt.blobs.putObject('attachments', localKey, pngBytes, 'image/png');
+      const localUpload = await rt.persistence.repositories.uploads.create({
+        key: localKey,
+        url: `logyx-blob://attachments/${localKey}`,
+        filename: 'local-new.png',
+        mimeType: 'image/png',
+        size: pngBytes.byteLength,
+        type: 'IMAGE',
+        context: 'DOCUMENT_ATTACHMENT',
+        uploadedBy: rt.userId,
+        projectId: 'proj_media',
+      });
+      await rt.persistence.outbox.append({
+        workspaceId: rt.workspaceId,
+        entityType: 'upload',
+        entityId: localUpload.id,
+        operation: 'upsert',
+        payload: { ...localUpload },
+      });
+      await rt.persistence.outbox.append({
+        workspaceId: rt.workspaceId,
+        entityType: 'document',
+        entityId: 'doc_local_out',
+        operation: 'upsert',
+        payload: {
+          id: 'doc_local_out',
+          projectId: 'proj_media',
+          name: 'Doc With Local Img',
+          rawContent: `![](logyx-blob://attachments/${localKey})`,
+          content: [{ id: 'b1', type: 'image', props: { url: `logyx-blob://attachments/${localKey}` } }],
+        },
+      });
+
+      pushedMutationsLog.length = 0;
+      await rt.syncController.syncNow();
+      expect(uploadedPuts).toHaveLength(1);
+      expect(uploadedPuts[0]?.contentType).toBe('image/png');
+      expect(Array.from(uploadedPuts[0]!.bytes)).toEqual(Array.from(pngBytes));
+
+      const pushedDoc = pushedMutationsLog.find((m) => m.entityType === 'document' && m.entityId === 'doc_local_out');
+      expect(pushedDoc?.payload.rawContent).toContain(`${remoteBase}/attachments/u_cloud/remote-new.png`);
+      expect(JSON.stringify(pushedDoc?.payload.content)).toContain(
+        `${remoteBase}/attachments/u_cloud/remote-new.png`,
+      );
+    } finally {
+      await rt.dispose();
+      await mediaHost.rawSqlite.close();
     }
   });
 });

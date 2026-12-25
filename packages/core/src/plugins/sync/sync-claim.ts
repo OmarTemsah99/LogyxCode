@@ -3,17 +3,25 @@ import { assertWorkspaceRole } from '../../auth/workspace-policy.js';
 import {
   BoardType,
   TicketPriority,
+  UploadContext,
+  UploadType,
   type WorkspaceClaimResult,
 } from '../../domain/entities.js';
 import type { PluginSetupContext } from '../../kernel/types.js';
+import type { BlobStoragePort } from '../../ports/blob-storage.port.js';
 import type { CryptoPort } from '../../ports/crypto.port.js';
 import type { CoreRepositories } from '../../ports/persistence.port.js';
 import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
+import {
+  UPLOAD_BUCKET_MAP,
+  classifyUploadType,
+} from '../uploads/uploads.constants.js';
 import type { SyncClaimWorkspaceInput } from './sync.schemas.js';
 
 interface ClaimContext {
   readonly tx: CoreRepositories;
   readonly crypto: CryptoPort;
+  readonly blobs: BlobStoragePort;
   readonly input: SyncClaimWorkspaceInput;
   readonly cloudUserId: string;
   readonly now: Date;
@@ -21,6 +29,7 @@ interface ClaimContext {
   readonly projectMap: Map<string, string>;
   readonly folderMap: Map<string, string>;
   readonly documentMap: Map<string, string>;
+  readonly uploadMap: Map<string, string>;
   readonly boardMap: Map<string, string>;
   readonly bubbleMap: Map<string, string>;
   readonly fokeraMap: Map<string, string>;
@@ -238,6 +247,116 @@ async function claimDocuments(cc: ClaimContext): Promise<void> {
       updatedBy: remapUser(raw.updatedBy, cc.input.localUserId, cc.cloudUserId),
       _localId: localId,
     });
+  }
+}
+
+async function claimUploads(cc: ClaimContext): Promise<void> {
+  for (const raw of cc.input.snapshot.uploads ?? []) {
+    const localId = asString(raw.id);
+    const key = asString(raw.key);
+    const filename = asString(raw.filename);
+    const mimeType = asString(raw.mimeType);
+    if (!localId || !key || !filename || !mimeType) continue;
+    const { mutationId, existingEntityId } = await claimMutationKey(cc, 'upload', localId);
+    if (existingEntityId) {
+      cc.uploadMap.set(localId, existingEntityId);
+      continue;
+    }
+
+    const localProjectId = asString(raw.projectId);
+    const localFolderId = asString(raw.folderId);
+    const localDocumentId = asString(raw.documentId);
+    const cloudProjectId = localProjectId ? (cc.projectMap.get(localProjectId) ?? null) : null;
+    const cloudFolderId = localFolderId ? (cc.folderMap.get(localFolderId) ?? null) : null;
+    const cloudDocumentId = localDocumentId ? (cc.documentMap.get(localDocumentId) ?? null) : null;
+    if (!cloudProjectId && !cloudDocumentId && !cloudFolderId) continue;
+
+    const rawContext = raw.context;
+    const context: UploadContext =
+      rawContext === UploadContext.EDITOR_INLINE ||
+      rawContext === UploadContext.DOCUMENT_ATTACHMENT ||
+      rawContext === UploadContext.USER_AVATAR ||
+      rawContext === UploadContext.TICKET_ATTACHMENT ||
+      rawContext === UploadContext.BOARD_IMAGE
+        ? rawContext
+        : UploadContext.DOCUMENT_ATTACHMENT;
+    const rawType = raw.type;
+    const uploadType: UploadType =
+      rawType === UploadType.IMAGE ||
+      rawType === UploadType.VIDEO ||
+      rawType === UploadType.FILE
+        ? rawType
+        : classifyUploadType(mimeType);
+    const rawUrl = asString(raw.url);
+    const bucket = UPLOAD_BUCKET_MAP[context] ?? 'attachments';
+    const resolvedUrl =
+      !rawUrl || rawUrl.startsWith('logyx-blob://')
+        ? cc.blobs.getPublicUrl(bucket, key)
+        : rawUrl;
+
+    const existingByKey = await cc.tx.uploads.findByKey(key, { includeDeleted: true });
+    const upload =
+      existingByKey ??
+      (await cc.tx.uploads.create({
+        key,
+        url: resolvedUrl,
+        filename,
+        mimeType,
+        size: asNumber(raw.size, 0),
+        type: uploadType,
+        context,
+        uploadedBy: remapUser(raw.uploadedBy, cc.input.localUserId, cc.cloudUserId),
+        projectId: cloudProjectId,
+        folderId: cloudFolderId,
+        documentId: cloudDocumentId,
+      }));
+    cc.uploadMap.set(localId, upload.id);
+    await recordClaimedEntity(cc, 'upload', 'uploads', upload.id, mutationId, {
+      ...raw,
+      id: upload.id,
+      key: upload.key,
+      url: upload.url,
+      projectId: upload.projectId,
+      folderId: upload.folderId,
+      documentId: upload.documentId,
+      uploadedBy: upload.uploadedBy,
+      _localId: localId,
+    });
+  }
+}
+
+async function claimTicketAttachments(cc: ClaimContext): Promise<void> {
+  for (const raw of cc.input.snapshot.ticketAttachments ?? []) {
+    const localTicketId = asString(raw.ticketId);
+    const localUploadId = asString(raw.uploadId);
+    if (!localTicketId || !localUploadId) continue;
+    const localId = `${localTicketId}:${localUploadId}`;
+    const { mutationId, existingEntityId } = await claimMutationKey(
+      cc,
+      'ticketAttachment',
+      localId,
+    );
+    if (existingEntityId) continue;
+    const cloudTicketId = cc.ticketMap.get(localTicketId);
+    const cloudUploadId = cc.uploadMap.get(localUploadId);
+    if (!cloudTicketId || !cloudUploadId) continue;
+    const hydrated = await cc.tx.kanbanTickets.findByIdHydrated(cloudTicketId);
+    if (!hydrated) continue;
+    if (!hydrated.attachments.some((att) => att.uploadId === cloudUploadId)) {
+      await cc.tx.ticketLinks.addAttachment(cloudTicketId, cloudUploadId);
+    }
+    await recordClaimedEntity(
+      cc,
+      'ticketAttachment',
+      'ticketAttachments',
+      `${cloudTicketId}:${cloudUploadId}`,
+      mutationId,
+      {
+        ticketId: cloudTicketId,
+        uploadId: cloudUploadId,
+        _localId: localId,
+      },
+    );
   }
 }
 
@@ -628,6 +747,7 @@ export async function handleClaimWorkspace(
     const cc: ClaimContext = {
       tx,
       crypto: ctx.adapters.crypto,
+      blobs: ctx.adapters.blobs,
       input,
       cloudUserId: actor.userId,
       now,
@@ -635,6 +755,7 @@ export async function handleClaimWorkspace(
       projectMap: new Map(),
       folderMap: new Map(),
       documentMap: new Map(),
+      uploadMap: new Map(),
       boardMap: new Map(),
       bubbleMap: new Map(),
       fokeraMap: new Map(),
@@ -646,6 +767,7 @@ export async function handleClaimWorkspace(
     await claimProjects(cc);
     await claimFolders(cc);
     await claimDocuments(cc);
+    await claimUploads(cc);
     await claimBookmarks(cc);
     await claimThoughtsBoards(cc);
     await claimThoughtBubbles(cc);
@@ -653,6 +775,7 @@ export async function handleClaimWorkspace(
     await claimBoardElements(cc);
     await claimKanbanColumns(cc);
     await claimKanbanTickets(cc);
+    await claimTicketAttachments(cc);
     await claimPluginRecords(cc);
 
     const cursorSeq = await tx.sync.getLatestSeq(input.cloudWorkspaceId);

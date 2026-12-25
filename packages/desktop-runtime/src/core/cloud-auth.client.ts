@@ -37,6 +37,26 @@ export interface RemoteWorkspaceSummary {
   readonly logo: string | null;
 }
 
+export interface RemoteWorkspacePlanStatus {
+  readonly workspaceId: string;
+  readonly tier: string;
+  readonly isFounderUnlimited: boolean;
+  readonly isTrialActive: boolean;
+  readonly trialDaysRemaining: number;
+  readonly trialEndsAt: string | null;
+  readonly maxProjects: number;
+  readonly maxDocuments: number;
+  readonly maxCanvasElements: number;
+  readonly mcpWriteEnabled: boolean;
+}
+
+export interface FetchRemoteWorkspacePlanInput {
+  readonly graphqlEndpoint: string;
+  readonly token: string;
+  readonly workspaceId: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
 export interface CloudApiKeyConnectInput {
   readonly serverUrl: string;
   readonly apiKey: string;
@@ -92,6 +112,23 @@ const CONNECT_WITH_API_KEY_QUERY = `
       name
       slug
       logo
+    }
+  }
+`;
+
+const GET_REMOTE_WORKSPACE_PLAN_STATUS_QUERY = `
+  query GetRemoteWorkspacePlanStatus($workspaceId: String!) {
+    workspacePlanStatus(workspaceId: $workspaceId) {
+      workspaceId
+      tier
+      isFounderUnlimited
+      isTrialActive
+      trialDaysRemaining
+      trialEndsAt
+      maxProjects
+      maxDocuments
+      maxCanvasElements
+      mcpWriteEnabled
     }
   }
 `;
@@ -422,4 +459,106 @@ export async function connectWithApiKey(
     graphqlEndpoint,
     workspaces,
   };
+}
+
+function toRemoteWorkspacePlanStatus(
+  raw: unknown,
+): RemoteWorkspacePlanStatus | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  if (
+    typeof rec.workspaceId !== 'string' ||
+    rec.workspaceId.trim().length === 0 ||
+    typeof rec.tier !== 'string' ||
+    rec.tier.trim().length === 0 ||
+    typeof rec.isFounderUnlimited !== 'boolean' ||
+    typeof rec.isTrialActive !== 'boolean' ||
+    typeof rec.trialDaysRemaining !== 'number' ||
+    typeof rec.maxProjects !== 'number' ||
+    typeof rec.maxDocuments !== 'number' ||
+    typeof rec.maxCanvasElements !== 'number' ||
+    typeof rec.mcpWriteEnabled !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    workspaceId: rec.workspaceId,
+    tier: rec.tier,
+    isFounderUnlimited: rec.isFounderUnlimited,
+    isTrialActive: rec.isTrialActive,
+    trialDaysRemaining: rec.trialDaysRemaining,
+    trialEndsAt:
+      typeof rec.trialEndsAt === 'string' ? rec.trialEndsAt : null,
+    maxProjects: rec.maxProjects,
+    maxDocuments: rec.maxDocuments,
+    maxCanvasElements: rec.maxCanvasElements,
+    mcpWriteEnabled: rec.mcpWriteEnabled,
+  };
+}
+
+export async function fetchRemoteWorkspacePlanStatus(
+  input: FetchRemoteWorkspacePlanInput,
+): Promise<RemoteWorkspacePlanStatus> {
+  const { graphqlEndpoint } = normalizeServerOrigin(input.graphqlEndpoint);
+  const token = input.token.trim();
+  if (!token) {
+    throw new Error('Bearer token is required to load workspace plan.');
+  }
+  const workspaceId = input.workspaceId.trim();
+  if (!workspaceId) {
+    throw new Error('Workspace ID is required to load workspace plan.');
+  }
+
+  const fetchFn = resolveFetch(input.fetchImpl);
+  let response: Response;
+  try {
+    response = await fetchFn(graphqlEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        query: GET_REMOTE_WORKSPACE_PLAN_STATUS_QUERY,
+        variables: { workspaceId },
+      }),
+    });
+  } catch {
+    throw new Error(
+      `Unable to reach ${graphqlEndpoint}. Check your connection and try again.`,
+    );
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        'Session expired or unauthorized. Please reconnect your account.',
+      );
+    }
+    throw new Error(
+      `Failed to load workspace plan (HTTP ${response.status}).`,
+    );
+  }
+
+  const envelope = (await readJsonSafely(
+    response,
+  )) as GraphQLResponseEnvelope<{ workspacePlanStatus?: unknown }> | null;
+  if (envelope?.errors && envelope.errors.length > 0) {
+    const messages = envelope.errors
+      .map((err) => err.message ?? 'Unknown GraphQL error')
+      .join('; ');
+    throw new Error(`Failed to load workspace plan: ${messages}`);
+  }
+
+  const parsed = toRemoteWorkspacePlanStatus(
+    envelope?.data?.workspacePlanStatus,
+  );
+  if (!parsed) {
+    throw new Error(
+      'Remote server returned an invalid workspace plan response.',
+    );
+  }
+  return parsed;
 }

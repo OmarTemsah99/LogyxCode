@@ -42,16 +42,20 @@ import {
 import { createId } from '@paralleldrive/cuid2';
 import {
   connectWithApiKey,
+  fetchRemoteWorkspacePlanStatus,
   fetchRemoteWorkspaces,
+  isManagedCloudHost,
   normalizeServerOrigin,
   signInToCloudServer,
   type CloudAuthUser,
+  type RemoteWorkspacePlanStatus,
   type RemoteWorkspaceSummary,
 } from './cloud-auth.client.js';
 import {
   DesktopSyncController,
   isUntouchedDefaultSnapshot,
 } from './desktop-sync.controller.js';
+import { DesktopBlobSyncBridge } from './desktop-blob-sync.js';
 import { DesktopVaultBridge } from './desktop-vault.bridge.js';
 import {
   GraphQLSyncTransport,
@@ -100,6 +104,8 @@ export interface DesktopSyncConfig {
   readonly accountEmail: string | null;
   readonly accountName: string | null;
   readonly accountImage: string | null;
+  readonly cachedCloudPlan: RemoteWorkspacePlanStatus | null;
+  readonly uploadsBackfilledForWorkspaceId: string | null;
 }
 
 export interface SignInAndLoadWorkspacesInput {
@@ -173,6 +179,7 @@ export interface DesktopRuntime {
   updateSyncEndpoint(endpoint: string): GraphQLSyncTransport;
   getSyncConfig(): Promise<DesktopSyncConfig>;
   saveSyncConfig(patch: Partial<DesktopSyncConfig>): Promise<DesktopSyncConfig>;
+  getRemoteCloudPlanStatus(): Promise<RemoteWorkspacePlanStatus | null>;
   signInAndLoadCloudWorkspaces(
     input: SignInAndLoadWorkspacesInput,
   ): Promise<SignInAndLoadWorkspacesResult>;
@@ -265,6 +272,43 @@ function buildDefaultSyncConfig(defaultServerUrl: string): DesktopSyncConfig {
     accountEmail: null,
     accountName: null,
     accountImage: null,
+    cachedCloudPlan: null,
+    uploadsBackfilledForWorkspaceId: null,
+  };
+}
+
+function parseCachedCloudPlan(
+  raw: unknown,
+): RemoteWorkspacePlanStatus | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  if (
+    typeof rec.workspaceId !== 'string' ||
+    typeof rec.tier !== 'string' ||
+    typeof rec.isFounderUnlimited !== 'boolean' ||
+    typeof rec.isTrialActive !== 'boolean' ||
+    typeof rec.trialDaysRemaining !== 'number' ||
+    typeof rec.maxProjects !== 'number' ||
+    typeof rec.maxDocuments !== 'number' ||
+    typeof rec.maxCanvasElements !== 'number' ||
+    typeof rec.mcpWriteEnabled !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    workspaceId: rec.workspaceId,
+    tier: rec.tier,
+    isFounderUnlimited: rec.isFounderUnlimited,
+    isTrialActive: rec.isTrialActive,
+    trialDaysRemaining: rec.trialDaysRemaining,
+    trialEndsAt:
+      typeof rec.trialEndsAt === 'string' ? rec.trialEndsAt : null,
+    maxProjects: rec.maxProjects,
+    maxDocuments: rec.maxDocuments,
+    maxCanvasElements: rec.maxCanvasElements,
+    mcpWriteEnabled: rec.mcpWriteEnabled,
   };
 }
 
@@ -324,6 +368,14 @@ function mergeSyncConfig(
       patch.accountImage !== undefined
         ? asNullableTrimmedString(patch.accountImage)
         : current.accountImage,
+    cachedCloudPlan:
+      patch.cachedCloudPlan !== undefined
+        ? patch.cachedCloudPlan
+        : current.cachedCloudPlan,
+    uploadsBackfilledForWorkspaceId:
+      patch.uploadsBackfilledForWorkspaceId !== undefined
+        ? asNullableTrimmedString(patch.uploadsBackfilledForWorkspaceId)
+        : current.uploadsBackfilledForWorkspaceId,
   };
 }
 
@@ -354,6 +406,10 @@ async function readStoredSyncConfig(
     accountEmail: asNullableTrimmedString(raw.accountEmail),
     accountName: asNullableTrimmedString(raw.accountName),
     accountImage: asNullableTrimmedString(raw.accountImage),
+    cachedCloudPlan: parseCachedCloudPlan(raw.cachedCloudPlan),
+    uploadsBackfilledForWorkspaceId: asNullableTrimmedString(
+      raw.uploadsBackfilledForWorkspaceId,
+    ),
   };
 }
 
@@ -519,7 +575,19 @@ export async function createDesktopRuntime(
     });
 
   let syncTransport = buildSyncTransport(initialEndpoint);
-  const syncController = new DesktopSyncController({
+  const blobSync = new DesktopBlobSyncBridge({
+    blobs,
+    transport,
+    storage,
+    workspaceId,
+    getServerUrl: async () => (await getSyncConfig()).serverUrl,
+    getBearerToken: () => keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
+    getRemoteUploadUrl: () => (input) => syncTransport.getUploadUrl(input),
+    fetchImpl: effectiveFetch,
+    logger,
+  });
+
+  const syncController: DesktopSyncController = new DesktopSyncController({
     workspaceId,
     deviceId,
     userId,
@@ -535,6 +603,19 @@ export async function createDesktopRuntime(
       ),
     crypto,
     clock,
+    blobSync,
+    beforeSyncCycle: async () => {
+      const cfg = await getSyncConfig();
+      if (
+        cfg.cloudWorkspaceId &&
+        cfg.uploadsBackfilledForWorkspaceId !== cfg.cloudWorkspaceId
+      ) {
+        await syncController.backfillRemoteUploads(cfg.cloudWorkspaceId);
+        await saveSyncConfig({
+          uploadsBackfilledForWorkspaceId: cfg.cloudWorkspaceId,
+        });
+      }
+    },
     pollIntervalMs: options.pollIntervalMs,
   });
   if (initialSyncConfig.cloudWorkspaceId) {
@@ -570,6 +651,33 @@ export async function createDesktopRuntime(
     }
     return next;
   };
+
+  const getRemoteCloudPlanStatus =
+    async (): Promise<RemoteWorkspacePlanStatus | null> => {
+      const config = await getSyncConfig();
+      if (
+        !config.cloudWorkspaceId ||
+        !isManagedCloudHost(config.serverUrl)
+      ) {
+        return null;
+      }
+      const token = await keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT);
+      if (!token || token.trim().length === 0) {
+        return config.cachedCloudPlan;
+      }
+      try {
+        const remotePlan = await fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: config.serverUrl,
+          token,
+          workspaceId: config.cloudWorkspaceId,
+          fetchImpl: effectiveFetch,
+        });
+        await saveSyncConfig({ cachedCloudPlan: remotePlan });
+        return remotePlan;
+      } catch {
+        return config.cachedCloudPlan;
+      }
+    };
 
   const signInAndLoadCloudWorkspaces = async (
     input: SignInAndLoadWorkspacesInput,
@@ -759,6 +867,11 @@ export async function createDesktopRuntime(
           ? (linkOptions.workspace.logo ?? null)
           : currentConfig.cloudWorkspaceLogo,
       autoSyncEnabled: linkOptions.autoSync ?? true,
+      cachedCloudPlan:
+        currentConfig.cloudWorkspaceId === trimmedWorkspaceId
+          ? currentConfig.cachedCloudPlan
+          : null,
+      uploadsBackfilledForWorkspaceId: trimmedWorkspaceId,
     });
     const sync = await syncController.syncNow();
     return { claim, importedCount, sync };
@@ -775,6 +888,8 @@ export async function createDesktopRuntime(
       accountEmail: null,
       accountName: null,
       accountImage: null,
+      cachedCloudPlan: null,
+      uploadsBackfilledForWorkspaceId: null,
     });
     syncController.resetToIdle();
   };
@@ -815,6 +930,7 @@ export async function createDesktopRuntime(
     updateSyncEndpoint,
     getSyncConfig,
     saveSyncConfig,
+    getRemoteCloudPlanStatus,
     signInAndLoadCloudWorkspaces,
     connectWithApiKeyAndLoadWorkspaces,
     loadCloudWorkspaces,

@@ -1,4 +1,5 @@
 import type {
+  SyncChangeEntity,
   SyncOutboxEntry,
   SyncPullResult,
   SyncPushItemResult,
@@ -26,6 +27,12 @@ export interface SyncRemoteTransport {
   }): Promise<SyncPullResult>;
 }
 
+export interface OutboundMutationTransformResult {
+  readonly mutations: SyncPushMutationInput[];
+  readonly prePushedCount: number;
+  readonly prePushedConflicts?: ReadonlyMap<string, SyncPushItemResult>;
+}
+
 export interface SyncReplicatorDeps {
   readonly workspaceId: string;
   readonly deviceId: string;
@@ -37,6 +44,13 @@ export interface SyncReplicatorDeps {
   readonly crypto?: CryptoPort;
   readonly clock?: ClockPort;
   readonly batchSize?: number;
+  readonly transformOutboundMutations?: (
+    mutations: readonly SyncPushMutationInput[],
+    pushSubset: (subset: SyncPushMutationInput[]) => Promise<SyncPushResult>,
+  ) => Promise<OutboundMutationTransformResult>;
+  readonly transformInboundChanges?: (
+    changes: readonly SyncChangeEntity[],
+  ) => Promise<SyncChangeEntity[]>;
 }
 
 export interface SyncOnceResult {
@@ -193,16 +207,46 @@ export class SyncReplicator {
     }
 
     try {
-      const result = await this.deps.remote.push({
-        workspaceId: this.deps.workspaceId,
-        deviceId: this.deps.deviceId,
-        mutations,
-      });
+      const pushSubset = (subset: SyncPushMutationInput[]): Promise<SyncPushResult> =>
+        this.deps.remote.push({
+          workspaceId: this.deps.workspaceId,
+          deviceId: this.deps.deviceId,
+          mutations: subset,
+        });
+
+      let outboundMutations = mutations;
+      let prePushedCount = 0;
+      const mergedConflicts = new Map<string, SyncPushItemResult>();
+
+      if (this.deps.transformOutboundMutations) {
+        const transformed = await this.deps.transformOutboundMutations(
+          mutations,
+          pushSubset,
+        );
+        outboundMutations = transformed.mutations;
+        prePushedCount = transformed.prePushedCount;
+        if (transformed.prePushedConflicts) {
+          for (const [key, item] of transformed.prePushedConflicts.entries()) {
+            mergedConflicts.set(key, item);
+          }
+        }
+      }
+
+      if (outboundMutations.length > 0) {
+        const result = await pushSubset(outboundMutations);
+        for (const [key, item] of collectLatestConflicts(result.results).entries()) {
+          const prev = mergedConflicts.get(key);
+          if (!prev || item.seq >= prev.seq) {
+            mergedConflicts.set(key, item);
+          }
+        }
+      }
+
       await this.deps.outbox.markSynced(pendingIds, now);
       return {
-        pushedCount: mutations.length,
+        pushedCount: prePushedCount + outboundMutations.length,
         failedCount: 0,
-        conflictsByEntity: collectLatestConflicts(result.results),
+        conflictsByEntity: mergedConflicts,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -299,17 +343,27 @@ export class SyncReplicator {
     conflictsByEntity: ReadonlyMap<string, SyncPushItemResult>,
     maxPulledSeqByEntity: Map<string, number>,
   ): Promise<number> {
+    const applicableChanges = page.changes.filter((change) => {
+      if (change.deviceId === this.deps.deviceId) {
+        return false;
+      }
+      const key = entityKey(change.entityType, change.entityId);
+      const resolvedSeq = conflictsByEntity.get(key)?.seq;
+      if (resolvedSeq !== undefined && change.seq <= resolvedSeq) {
+        return false;
+      }
+      return true;
+    });
+
+    const transformedChanges =
+      this.deps.transformInboundChanges && applicableChanges.length > 0
+        ? await this.deps.transformInboundChanges(applicableChanges)
+        : applicableChanges;
+
     let applied = 0;
     await this.deps.unitOfWork.run(async (tx) => {
-      for (const change of page.changes) {
-        if (change.deviceId === this.deps.deviceId) {
-          continue;
-        }
+      for (const change of transformedChanges) {
         const key = entityKey(change.entityType, change.entityId);
-        const resolvedSeq = conflictsByEntity.get(key)?.seq;
-        if (resolvedSeq !== undefined && change.seq <= resolvedSeq) {
-          continue;
-        }
         const ok = await applySyncChangeToRepositories(
           tx,
           this.deps.workspaceId,

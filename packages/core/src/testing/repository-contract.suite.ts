@@ -177,6 +177,7 @@ export function defineRepositoryContractTests(
         projectId,
       });
       const upload = await fixture.repos.uploads.create({
+        id: `up_custom_${userId}`,
         key: `${userId}/file.png`,
         url: 'https://storage.test/file.png',
         filename: 'file.png',
@@ -189,6 +190,13 @@ export function defineRepositoryContractTests(
         projectId,
       });
 
+      expect(upload.id).toBe(`up_custom_${userId}`);
+      expect((await fixture.repos.uploads.findByKey(`${userId}/file.png`))?.id).toBe(upload.id);
+      const patched = await fixture.repos.uploads.update(upload.id, {
+        url: 'https://storage.test/file-v2.png',
+      });
+      expect(patched.url).toBe('https://storage.test/file-v2.png');
+
       expect(await fixture.repos.uploads.sumActiveSizeByWorkspace(workspaceId)).toBe(1024);
       expect(await fixture.repos.uploads.listByDocument(doc.id)).toHaveLength(1);
       expect(await fixture.repos.uploads.listByProject(projectId)).toHaveLength(1);
@@ -196,6 +204,10 @@ export function defineRepositoryContractTests(
 
       await fixture.repos.uploads.softDelete(upload.id, new Date('2026-01-03T00:00:00.000Z'));
       expect(await fixture.repos.uploads.findById(upload.id)).toBeNull();
+      expect(await fixture.repos.uploads.findByKey(`${userId}/file.png`)).toBeNull();
+      expect(
+        (await fixture.repos.uploads.findByKey(`${userId}/file.png`, { includeDeleted: true }))?.id,
+      ).toBe(upload.id);
       expect(await fixture.repos.uploads.sumActiveSizeByWorkspace(workspaceId)).toBe(0);
       expect(await fixture.repos.uploads.listDeletedByWorkspace(workspaceId)).toHaveLength(1);
 

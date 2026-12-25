@@ -6,6 +6,7 @@ import type {
 } from '../domain/entities.js';
 
 export interface CreateUploadRecordInput {
+  id?: string;
   key: string;
   url: string;
   filename: string;
@@ -22,11 +23,16 @@ export interface CreateUploadRecordInput {
 export interface UpdateUploadRecordInput {
   filename?: string;
   folderId?: string | null;
+  url?: string;
 }
 
 export interface UploadRepository {
   findById(
     id: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<UploadEntity | null>;
+  findByKey(
+    key: string,
     options?: { includeDeleted?: boolean },
   ): Promise<UploadEntity | null>;
   findByIdWithRelations(id: string): Promise<UploadWithRelations | null>;

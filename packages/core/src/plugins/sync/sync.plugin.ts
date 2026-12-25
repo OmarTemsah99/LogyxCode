@@ -1,15 +1,17 @@
 import type { ActorContext } from '../../auth/actor-context.js';
 import { assertWorkspaceRole } from '../../auth/workspace-policy.js';
-import type {
-  SyncPullResult,
-  SyncPushItemResult,
-  SyncPushResult,
-  SyncStatusResult,
-  WorkspaceClaimResult,
-  WorkspaceClaimSnapshot,
+import {
+  UploadContext,
+  type SyncPullResult,
+  type SyncPushItemResult,
+  type SyncPushResult,
+  type SyncStatusResult,
+  type WorkspaceClaimResult,
+  type WorkspaceClaimSnapshot,
 } from '../../domain/entities.js';
 import type { LogyxPlugin, PluginSetupContext } from '../../kernel/types.js';
 import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
+import { UPLOAD_BUCKET_MAP } from '../uploads/uploads.constants.js';
 import { applySyncChangeToRepositories } from './sync-applier.js';
 import { handleClaimWorkspace } from './sync-claim.js';
 import { resolveSyncMutation } from './sync-conflict.js';
@@ -85,6 +87,33 @@ async function handleSyncPush(
         continue;
       }
 
+      let effectivePayload = resolved.resolvedPayload;
+      if (
+        mutation.entityType === 'upload' &&
+        resolved.effectiveOperation === 'upsert' &&
+        typeof effectivePayload.key === 'string' &&
+        effectivePayload.key.length > 0 &&
+        (typeof effectivePayload.url !== 'string' ||
+          effectivePayload.url.length === 0 ||
+          effectivePayload.url.startsWith('logyx-blob://'))
+      ) {
+        const rawCtx = effectivePayload.context;
+        const uploadCtx: UploadContext =
+          rawCtx === UploadContext.EDITOR_INLINE ||
+          rawCtx === UploadContext.DOCUMENT_ATTACHMENT ||
+          rawCtx === UploadContext.USER_AVATAR ||
+          rawCtx === UploadContext.TICKET_ATTACHMENT ||
+          rawCtx === UploadContext.BOARD_IMAGE
+            ? rawCtx
+            : UploadContext.DOCUMENT_ATTACHMENT;
+        const bucket = UPLOAD_BUCKET_MAP[uploadCtx] ?? 'attachments';
+        const resolvedUrl = ctx.adapters.blobs.getPublicUrl(
+          bucket,
+          effectivePayload.key,
+        );
+        effectivePayload = { ...effectivePayload, url: resolvedUrl };
+      }
+
       await applySyncChangeToRepositories(
         tx,
         input.workspaceId,
@@ -93,7 +122,7 @@ async function handleSyncPush(
           entityType: mutation.entityType,
           entityId: mutation.entityId,
           operation: resolved.effectiveOperation,
-          payload: resolved.resolvedPayload,
+          payload: effectivePayload,
         },
         { enforceActorId: true, crypto: ctx.adapters.crypto },
       );
@@ -103,7 +132,7 @@ async function handleSyncPush(
         entityType: mutation.entityType,
         entityId: mutation.entityId,
         operation: resolved.effectiveOperation,
-        payload: resolved.resolvedPayload,
+        payload: effectivePayload,
         mutationId: mutation.mutationId,
         deviceId: input.deviceId,
         actorId: actor.userId,
@@ -218,29 +247,45 @@ async function handleExportWorkspaceSnapshot(
 
   const folders: Array<Record<string, unknown>> = [];
   const documents: Array<Record<string, unknown>> = [];
+  const uploadsById = new Map<string, Record<string, unknown>>();
   const thoughtsBoards: Array<Record<string, unknown>> = [];
   const thoughtBubbles: Array<Record<string, unknown>> = [];
   const fokeras: Array<Record<string, unknown>> = [];
   const boardElements: Array<Record<string, unknown>> = [];
   const kanbanColumns: Array<Record<string, unknown>> = [];
   const kanbanTickets: Array<Record<string, unknown>> = [];
+  const ticketAttachments: Array<Record<string, unknown>> = [];
 
   for (const project of projects) {
-    const [pFolders, pDocs, pBoard, pCols, pTickets] = await Promise.all([
+    const [pFolders, pDocs, pUploads, pBoard, pCols, pTickets] = await Promise.all([
       repos.folders.list({ projectId: project.id, includeDeleted: false }),
       repos.documents.list({
         workspaceId,
         projectId: project.id,
         includeContent: true,
       }),
+      repos.uploads.listByProject(project.id),
       repos.thoughtsBoards.findByProjectId(project.id),
       repos.kanbanColumns.listByProject(project.id),
-      repos.kanbanTickets.listByProject(project.id, { includeDescription: true }),
+      repos.kanbanTickets.listByProject(project.id, {
+        includeDescription: true,
+        includeCounts: true,
+      }),
     ]);
+
+    for (const upload of pUploads) {
+      uploadsById.set(upload.id, toRecord(upload));
+    }
 
     folders.push(...pFolders.map(toRecord));
     const decryptedDocs = await Promise.all(
       pDocs.map(async (doc) => {
+        const docUploads = await repos.uploads.listByDocument(doc.id);
+        for (const upload of docUploads) {
+          if (!uploadsById.has(upload.id)) {
+            uploadsById.set(upload.id, toRecord(upload));
+          }
+        }
         const content =
           doc.content !== undefined && doc.content !== null
             ? await ctx.adapters.crypto.decryptJson(
@@ -265,6 +310,24 @@ async function handleExportWorkspaceSnapshot(
     documents.push(...decryptedDocs);
     kanbanColumns.push(...pCols.map(toRecord));
     kanbanTickets.push(...pTickets.map(toRecord));
+
+    for (const ticket of pTickets) {
+      if ((ticket._count?.attachments ?? 0) > 0) {
+        const hydrated = await repos.kanbanTickets.findByIdHydrated(ticket.id);
+        if (hydrated) {
+          for (const att of hydrated.attachments) {
+            ticketAttachments.push({
+              id: att.id,
+              ticketId: att.ticketId,
+              uploadId: att.uploadId,
+            });
+            if (att.upload && !uploadsById.has(att.upload.id)) {
+              uploadsById.set(att.upload.id, toRecord(att.upload));
+            }
+          }
+        }
+      }
+    }
 
     if (pBoard) {
       thoughtsBoards.push(toRecord(pBoard));
@@ -302,6 +365,7 @@ async function handleExportWorkspaceSnapshot(
     projects: projects.map(toRecord),
     folders,
     documents,
+    uploads: Array.from(uploadsById.values()),
     bookmarks,
     thoughtsBoards,
     thoughtBubbles,
@@ -309,6 +373,7 @@ async function handleExportWorkspaceSnapshot(
     boardElements,
     kanbanColumns,
     kanbanTickets,
+    ticketAttachments,
     pluginRecords: pluginRecords
       .filter((record) => record.pluginId !== 'desktop.runtime')
       .map(toRecord),
@@ -325,6 +390,7 @@ export function createSyncPlugin(): LogyxPlugin {
       'persistence:projects',
       'persistence:folders',
       'persistence:documents',
+      'persistence:uploads',
       'persistence:bookmarks',
       'persistence:thoughts-boards',
       'persistence:thought-bubbles',
@@ -333,6 +399,7 @@ export function createSyncPlugin(): LogyxPlugin {
       'persistence:kanban',
       'persistence:organizations',
       'persistence:uow',
+      'blobs',
       'crypto',
       'events',
       'outbox',

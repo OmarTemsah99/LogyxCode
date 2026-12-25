@@ -153,6 +153,7 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
       currentSyncConfig = { ...currentSyncConfig, ...patch };
       return currentSyncConfig;
     }),
+    getRemoteCloudPlanStatus: jest.fn(async () => null),
     signInAndLoadCloudWorkspaces: jest.fn(async (input) => {
       savedToken = 'keychain_tok_123';
       currentSyncConfig = {
@@ -338,6 +339,37 @@ describe('SettingsModal', () => {
     expect(screen.getByText('LOCAL_UNLIMITED')).toBeTruthy();
     expect(screen.queryByText(/Trial/i)).toBeNull();
     expect(screen.queryByText(/Upgrade/i)).toBeNull();
+  });
+
+  it('displays linked Cloud Founder Unlimited plan beneath Local Unlimited on Desktop without trial text', async () => {
+    mockedIsTauriRuntime.mockReturnValue(true);
+    mockedAcquireRuntime.mockResolvedValue(
+      createDesktopRuntimeMock({
+        getRemoteCloudPlanStatus: jest.fn(async () => ({
+          workspaceId: 'org_cloud_founder',
+          tier: 'PRO',
+          isFounderUnlimited: true,
+          isTrialActive: false,
+          trialDaysRemaining: 0,
+          trialEndsAt: null,
+          maxProjects: 1_000_000,
+          maxDocuments: 1_000_000,
+          maxCanvasElements: 1_000_000,
+          mcpWriteEnabled: true,
+        })),
+      }),
+    );
+    useUIStore.getState().openSettings('plan');
+
+    render(<SettingsModal />);
+
+    expect(
+      await screen.findByText('Local Unlimited — Free Forever'),
+    ).toBeTruthy();
+    expect(await screen.findByText('Founder Unlimited')).toBeTruthy();
+    expect(screen.getByText('PRO')).toBeTruthy();
+    expect(screen.queryByText(/Trial/i)).toBeNull();
+    expect(screen.queryByText('View Pro & Team Plans')).toBeNull();
   });
 
   it('runs native folder picker and migrates files in Desktop Storage tab', async () => {

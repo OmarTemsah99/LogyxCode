@@ -1,5 +1,6 @@
 export {
   connectWithApiKey,
+  fetchRemoteWorkspacePlanStatus,
   fetchRemoteWorkspaces,
   isManagedCloudHost,
   normalizeServerOrigin,
@@ -9,8 +10,10 @@ export {
   type CloudAuthUser,
   type CloudSignInInput,
   type CloudSignInResult,
+  type FetchRemoteWorkspacePlanInput,
   type FetchRemoteWorkspacesInput,
   type NormalizedServerOrigin,
+  type RemoteWorkspacePlanStatus,
   type RemoteWorkspaceSummary,
 } from './cloud-auth.client.js';
 export {
@@ -18,8 +21,20 @@ export {
   GraphQLSyncTransport,
   LOCAL_GRAPHQL_ENDPOINT,
   type ClaimLocalWorkspaceParams,
+  type GetRemoteUploadUrlInput,
   type GraphQLSyncTransportOptions,
+  type RemoteSignedUploadResult,
 } from './graphql-sync.transport.js';
+export {
+  BLOB_URL_MAP_KEY,
+  BLOB_URL_MAP_NAMESPACE,
+  BLOB_URL_MAP_PLUGIN_ID,
+  DesktopBlobSyncBridge,
+  parseLogyxBlobUrl,
+  resolveUploadBucket,
+  rewriteUrlsInValue,
+  type DesktopBlobSyncBridgeOptions,
+} from './desktop-blob-sync.js';
 export {
   DesktopSyncController,
   computeBackoffDelayMs,
@@ -66,7 +81,9 @@ export {
 export {
   createTauriFetch,
   createTauriIpcTransport,
+  invokeNetDownloadToBlob,
   invokeNetHttpRequest,
+  invokeNetUploadBlob,
   invokeSqliteInfo,
   invokeStorageGetConfig,
   invokeStoragePickDirectory,
@@ -76,8 +93,10 @@ export {
   type BlobInfo,
   type BlobPutResult,
   type DesktopStorageConfig,
+  type NetDownloadToBlobInput,
   type NetHttpRequestInput,
   type NetHttpResponsePayload,
+  type NetUploadBlobInput,
   type SetDataDirResult,
   type SqliteInfo,
   type StoragePickDirectoryOptions,

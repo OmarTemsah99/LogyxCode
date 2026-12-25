@@ -11,7 +11,13 @@ import {
   type WorkspaceClaimResult,
   type WorkspaceClaimSnapshot,
 } from '@logyx/core';
-import type { ClaimLocalWorkspaceParams } from './graphql-sync.transport.js';
+import type { DesktopBlobSyncBridge } from './desktop-blob-sync.js';
+import { rewriteUrlsInValue } from './desktop-blob-sync.js';
+import type {
+  ClaimLocalWorkspaceParams,
+  GetRemoteUploadUrlInput,
+  RemoteSignedUploadResult,
+} from './graphql-sync.transport.js';
 
 export type DesktopSyncStatus = 'idle' | 'syncing' | 'error' | 'offline';
 
@@ -33,6 +39,9 @@ export interface SyncTransportWithClaim extends SyncRemoteTransport {
   exportWorkspaceSnapshot?(
     workspaceId: string,
   ): Promise<WorkspaceClaimSnapshot>;
+  getUploadUrl?(
+    input: GetRemoteUploadUrlInput,
+  ): Promise<RemoteSignedUploadResult>;
 }
 
 export interface ConnectivityEventTarget {
@@ -51,6 +60,8 @@ export interface DesktopSyncControllerOptions {
   readonly exportSnapshot: () => Promise<WorkspaceClaimSnapshot>;
   readonly crypto?: CryptoPort;
   readonly clock?: ClockPort;
+  readonly blobSync?: DesktopBlobSyncBridge;
+  readonly beforeSyncCycle?: () => Promise<void>;
   readonly batchSize?: number;
   readonly pollIntervalMs?: number;
   readonly baseBackoffMs?: number;
@@ -124,6 +135,7 @@ export function isUntouchedDefaultSnapshot(
   const folders = snapshot.folders ?? [];
   const hasContent =
     (snapshot.documents?.length ?? 0) > 0 ||
+    (snapshot.uploads?.length ?? 0) > 0 ||
     (snapshot.bookmarks?.length ?? 0) > 0 ||
     (snapshot.thoughtBubbles?.length ?? 0) > 0 ||
     (snapshot.fokeras?.length ?? 0) > 0 ||
@@ -319,7 +331,13 @@ export class DesktopSyncController {
   public async claimWorkspace(
     request: ClaimWorkspaceRequest,
   ): Promise<WorkspaceClaimResult> {
-    const snapshot = await this.options.exportSnapshot();
+    const rawSnapshot = await this.options.exportSnapshot();
+    const snapshot = this.options.blobSync
+      ? await this.options.blobSync.prepareSnapshotForClaim(
+          rawSnapshot,
+          request.cloudWorkspaceId,
+        )
+      : rawSnapshot;
     return this.remote.claimLocalWorkspace({
       localWorkspaceId: request.localWorkspaceId ?? this.options.workspaceId,
       cloudWorkspaceId: request.cloudWorkspaceId,
@@ -335,7 +353,11 @@ export class DesktopSyncController {
     if (!this.remote.exportWorkspaceSnapshot) {
       return { importedCount: 0 };
     }
-    const snapshot = await this.remote.exportWorkspaceSnapshot(cloudWorkspaceId);
+    const rawSnapshot = await this.remote.exportWorkspaceSnapshot(cloudWorkspaceId);
+    const snapshot = this.options.blobSync
+      ? (await this.options.blobSync.prepareSnapshotForLocalImport(rawSnapshot))
+          .snapshot
+      : rawSnapshot;
     const importedCount = await this.options.unitOfWork.run((tx) =>
       importWorkspaceSnapshotToRepositories(
         tx,
@@ -351,12 +373,108 @@ export class DesktopSyncController {
     return { importedCount };
   }
 
+  public async backfillRemoteUploads(
+    cloudWorkspaceId: string,
+  ): Promise<{ importedCount: number; rewrittenDocs: number }> {
+    if (!this.remote.exportWorkspaceSnapshot) {
+      return { importedCount: 0, rewrittenDocs: 0 };
+    }
+    const rawSnapshot = await this.remote.exportWorkspaceSnapshot(cloudWorkspaceId);
+    const prepared = this.options.blobSync
+      ? await this.options.blobSync.prepareSnapshotForLocalImport(rawSnapshot)
+      : { snapshot: rawSnapshot, remoteToLocal: new Map<string, string>() };
+
+    let rewrittenDocs = 0;
+    const importedCount = await this.options.unitOfWork.run(async (tx) => {
+      const count = await importWorkspaceSnapshotToRepositories(
+        tx,
+        this.options.workspaceId,
+        this.options.userId,
+        {
+          uploads: prepared.snapshot.uploads,
+          ticketAttachments: prepared.snapshot.ticketAttachments,
+        },
+        {
+          ensureMissingUsers: true,
+          crypto: this.options.crypto,
+        },
+      );
+
+      if (prepared.remoteToLocal.size > 0 && this.options.crypto) {
+        const docs = await tx.documents.list({
+          workspaceId: this.options.workspaceId,
+          includeContent: true,
+        });
+        for (const doc of docs) {
+          const decryptedContent =
+            doc.content !== undefined && doc.content !== null
+              ? await this.options.crypto.decryptJson(
+                  'org',
+                  this.options.workspaceId,
+                  'Document.content',
+                  doc.content,
+                )
+              : doc.content;
+          const decryptedRaw =
+            typeof doc.rawContent === 'string' && doc.rawContent.length > 0
+              ? await this.options.crypto.decryptText(
+                  'org',
+                  this.options.workspaceId,
+                  'Document.rawContent',
+                  doc.rawContent,
+                )
+              : doc.rawContent;
+          const nextContent = rewriteUrlsInValue(
+            decryptedContent,
+            prepared.remoteToLocal,
+          );
+          const nextRaw = rewriteUrlsInValue(
+            decryptedRaw,
+            prepared.remoteToLocal,
+          );
+          if (nextContent !== decryptedContent || nextRaw !== decryptedRaw) {
+            const patch: { content?: unknown; rawContent?: string | null } = {};
+            if (nextContent !== decryptedContent) {
+              patch.content =
+                nextContent !== undefined && nextContent !== null
+                  ? await this.options.crypto.encryptJson(
+                      'org',
+                      this.options.workspaceId,
+                      'Document.content',
+                      nextContent,
+                    )
+                  : nextContent;
+            }
+            if (nextRaw !== decryptedRaw) {
+              patch.rawContent =
+                typeof nextRaw === 'string' && nextRaw.length > 0
+                  ? await this.options.crypto.encryptText(
+                      'org',
+                      this.options.workspaceId,
+                      'Document.rawContent',
+                      nextRaw,
+                    )
+                  : nextRaw;
+            }
+            await tx.documents.update(doc.id, patch);
+            rewrittenDocs += 1;
+          }
+        }
+      }
+      return count;
+    });
+
+    return { importedCount, rewrittenDocs };
+  }
+
   public dispose(): void {
     this.stop();
     this.listeners.clear();
   }
 
   private createReplicator(): SyncReplicator {
+    const blobSync = this.options.blobSync;
+    const targetWorkspaceId = this.targetWorkspaceId;
     return new SyncReplicator({
       workspaceId: this.options.workspaceId,
       deviceId: this.options.deviceId,
@@ -367,16 +485,29 @@ export class DesktopSyncController {
       remote: buildTargetRemote(
         this.remote,
         this.options.workspaceId,
-        this.targetWorkspaceId,
+        targetWorkspaceId,
       ),
       crypto: this.options.crypto,
       clock: this.clock,
       batchSize: this.options.batchSize,
+      ...(blobSync
+        ? {
+            transformOutboundMutations: (mutations, pushSubset) =>
+              blobSync.prepareOutboundMutations(
+                mutations,
+                pushSubset,
+                targetWorkspaceId,
+              ),
+            transformInboundChanges: (changes) =>
+              blobSync.prepareInboundChanges(changes),
+          }
+        : {}),
     });
   }
 
   private async runSyncCycle(): Promise<SyncOnceResult> {
     try {
+      await this.options.beforeSyncCycle?.();
       const result = await this.replicator.syncOnce();
       if (result.failedCount > 0) {
         return this.recordFailure(

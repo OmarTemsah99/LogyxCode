@@ -8,6 +8,7 @@ export {
   type DesktopRuntime,
   type DesktopSyncState,
   type LocalSessionSnapshot,
+  type RemoteWorkspacePlanStatus,
   type SqliteInfo,
   type VaultFileChangedEvent,
   type VaultScannedNote,

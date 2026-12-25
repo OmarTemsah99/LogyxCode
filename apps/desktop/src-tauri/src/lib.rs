@@ -93,6 +93,8 @@ pub fn run() {
             storage_config::storage_pick_directory,
             storage_config::storage_set_data_dir,
             http_client::net_http_request,
+            http_client::net_download_to_blob,
+            http_client::net_upload_blob,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LogyxCode desktop application");

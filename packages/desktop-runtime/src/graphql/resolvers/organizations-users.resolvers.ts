@@ -5,7 +5,6 @@ import type {
   WorkspacePlanStatus,
 } from '@logyx/core';
 import { GraphQLError } from 'graphql';
-import { isManagedCloudHost } from '../../core/cloud-auth.client.js';
 import {
   runKernelCommand,
   runKernelQuery,
@@ -60,31 +59,10 @@ async function resolveCurrentUser(
   };
 }
 
-async function resolveWorkspacePlanStatus(
+function resolveWorkspacePlanStatus(
   workspaceId: string,
-  context: LocalGraphQLContext,
 ): Promise<WorkspacePlanStatus> {
-  const syncConfig = await context.runtime.getSyncConfig();
-  if (
-    !syncConfig.cloudWorkspaceId ||
-    !isManagedCloudHost(syncConfig.serverUrl)
-  ) {
-    return buildLocalUnlimitedPlanStatus(workspaceId);
-  }
-  const actor = toActorForWorkspace(context, workspaceId);
-  return runKernelQuery<WorkspacePlanStatus>(
-    context,
-    'organizations.getPlanStatus',
-    {
-      workspaceId,
-      sessionUser: {
-        id: actor.userId,
-        email: actor.email ?? null,
-        emailVerified: Boolean(actor.emailVerified),
-      },
-    },
-    actor,
-  );
+  return Promise.resolve(buildLocalUnlimitedPlanStatus(workspaceId));
 }
 
 function throwRestricted(message: string): never {
@@ -128,9 +106,8 @@ export const organizationsUsersResolvers: ResolverModule = {
     workspacePlanStatus: (
       _parent,
       args,
-      context,
     ): Promise<WorkspacePlanStatus> =>
-      resolveWorkspacePlanStatus(String(args.workspaceId), context),
+      resolveWorkspacePlanStatus(String(args.workspaceId)),
     users: (): never =>
       throwRestricted('Access to user directory is restricted.'),
     user: (): never => throwRestricted('Direct user lookup is restricted.'),

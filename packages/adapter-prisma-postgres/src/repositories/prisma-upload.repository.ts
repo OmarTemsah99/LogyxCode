@@ -56,6 +56,18 @@ export function createPrismaUploadRepository(
       return row ? mapUploadEntity(row) : null;
     },
 
+    async findByKey(
+      key: string,
+      options?: { includeDeleted?: boolean },
+    ): Promise<UploadEntity | null> {
+      let query = uploads().where((u) => u.key.eq(key));
+      if (!options?.includeDeleted) {
+        query = query.where((u) => u.deletedAt.isNull());
+      }
+      const row = await query.first();
+      return row ? mapUploadEntity(row) : null;
+    },
+
     async findByIdWithRelations(
       id: string,
     ): Promise<UploadWithRelations | null> {
@@ -66,7 +78,7 @@ export function createPrismaUploadRepository(
     },
 
     async create(input: CreateUploadRecordInput): Promise<UploadEntity> {
-      const row = await uploads().create({
+      const payload: Record<string, unknown> = {
         key: input.key,
         url: input.url,
         filename: input.filename,
@@ -78,7 +90,11 @@ export function createPrismaUploadRepository(
         documentId: input.documentId ?? null,
         projectId: input.projectId ?? null,
         folderId: input.folderId ?? null,
-      });
+      };
+      if (input.id !== undefined) {
+        payload.id = input.id;
+      }
+      const row = await uploads().create(payload);
       return mapUploadEntity(row, input.type);
     },
 
@@ -92,6 +108,9 @@ export function createPrismaUploadRepository(
       }
       if (patch.folderId !== undefined) {
         data.folderId = patch.folderId;
+      }
+      if (patch.url !== undefined) {
+        data.url = patch.url;
       }
       const row = await updateOne(uploads().where({ id }), data);
       return mapUploadEntity(row);

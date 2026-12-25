@@ -1,14 +1,18 @@
 import {
   BoardType,
   TicketPriority,
+  UploadContext,
+  UploadType,
   type SyncMutationOperation,
   type ThoughtsBoardEntity,
+  type UploadEntity,
   type WorkspaceClaimSnapshot,
 } from '../../domain/entities.js';
 import type { CryptoPort, CryptoScope } from '../../ports/crypto.port.js';
 import type { CoreRepositories } from '../../ports/persistence.port.js';
 import { isCompletedColumn } from '../kanban/kanban.helpers.js';
 import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
+import { classifyUploadType } from '../uploads/uploads.constants.js';
 
 export interface SyncApplierInput {
   entityType: string;
@@ -877,6 +881,207 @@ async function applyPluginRecordChange(
   return true;
 }
 
+function asUploadType(value: unknown, mimeType: string): UploadType {
+  if (
+    value === UploadType.IMAGE ||
+    value === UploadType.VIDEO ||
+    value === UploadType.FILE
+  ) {
+    return value;
+  }
+  return classifyUploadType(mimeType);
+}
+
+function asUploadContext(value: unknown): UploadContext {
+  if (
+    value === UploadContext.EDITOR_INLINE ||
+    value === UploadContext.DOCUMENT_ATTACHMENT ||
+    value === UploadContext.USER_AVATAR ||
+    value === UploadContext.TICKET_ATTACHMENT ||
+    value === UploadContext.BOARD_IMAGE
+  ) {
+    return value;
+  }
+  return UploadContext.DOCUMENT_ATTACHMENT;
+}
+
+async function resolveUploadWorkspaceMatch(
+  tx: CoreRepositories,
+  workspaceId: string,
+  target: {
+    readonly projectId?: string | null;
+    readonly documentId?: string | null;
+    readonly folderId?: string | null;
+  },
+): Promise<{ authorized: boolean; projectId: string | null }> {
+  if (target.projectId) {
+    const ok = await isProjectInWorkspace(tx, target.projectId, workspaceId);
+    return { authorized: ok, projectId: ok ? target.projectId : null };
+  }
+  if (target.documentId) {
+    const doc = await tx.documents.findById(target.documentId, {
+      includeDeleted: true,
+    });
+    if (doc && (await isProjectInWorkspace(tx, doc.projectId, workspaceId))) {
+      return { authorized: true, projectId: doc.projectId };
+    }
+    return { authorized: false, projectId: null };
+  }
+  if (target.folderId) {
+    const folder = await tx.folders.findById(target.folderId, {
+      includeDeleted: true,
+    });
+    if (folder && (await isProjectInWorkspace(tx, folder.projectId, workspaceId))) {
+      return { authorized: true, projectId: folder.projectId };
+    }
+    return { authorized: false, projectId: null };
+  }
+  return { authorized: false, projectId: null };
+}
+
+async function isExistingUploadInWorkspace(
+  tx: CoreRepositories,
+  upload: UploadEntity,
+  workspaceId: string,
+): Promise<boolean> {
+  const match = await resolveUploadWorkspaceMatch(tx, workspaceId, {
+    projectId: upload.projectId,
+    documentId: upload.documentId,
+    folderId: upload.folderId,
+  });
+  return match.authorized;
+}
+
+async function applyUploadChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+  options?: SyncApplierOptions,
+): Promise<boolean> {
+  const p = change.payload;
+  const key = asString(p.key);
+  const existing =
+    (await tx.uploads.findById(change.entityId, { includeDeleted: true })) ??
+    (key ? await tx.uploads.findByKey(key, { includeDeleted: true }) : null);
+
+  if (existing && !(await isExistingUploadInWorkspace(tx, existing, workspaceId))) {
+    return false;
+  }
+
+  if (change.operation === 'delete') {
+    if (!existing) return false;
+    if (existing.deletedAt === null) {
+      await tx.uploads.softDelete(
+        existing.id,
+        parseDate(p.deletedAt) ?? new Date(),
+      );
+    }
+    return true;
+  }
+
+  const rawFolderId = asNullableString(p.folderId);
+  const verifiedFolder =
+    typeof rawFolderId === 'string' && rawFolderId.length > 0
+      ? await tx.folders.findById(rawFolderId, { includeDeleted: true })
+      : null;
+  const resolvedFolderId = verifiedFolder ? verifiedFolder.id : null;
+
+  const rawDocumentId = asNullableString(p.documentId);
+  const verifiedDocument =
+    typeof rawDocumentId === 'string' && rawDocumentId.length > 0
+      ? await tx.documents.findById(rawDocumentId, { includeDeleted: true })
+      : null;
+  const resolvedDocumentId = verifiedDocument ? verifiedDocument.id : null;
+
+  if (existing) {
+    const filename = asString(p.filename);
+    const url = asString(p.url);
+    const patch: { filename?: string; folderId?: string | null; url?: string } = {};
+    if (filename !== undefined) patch.filename = filename;
+    if (rawFolderId !== undefined) patch.folderId = resolvedFolderId;
+    if (url !== undefined) patch.url = url;
+    if (Object.keys(patch).length > 0) {
+      await tx.uploads.update(existing.id, patch);
+    }
+    if (existing.deletedAt !== null && p.deletedAt == null) {
+      await tx.uploads.restore(existing.id);
+    }
+    return true;
+  }
+
+  const url = asString(p.url);
+  const filename = asString(p.filename);
+  const mimeType = asString(p.mimeType);
+  const size = asNumber(p.size);
+  if (!key || !url || !filename || !mimeType || size === undefined || size < 0) {
+    return false;
+  }
+
+  const targetMatch = await resolveUploadWorkspaceMatch(tx, workspaceId, {
+    projectId: asString(p.projectId),
+    documentId: resolvedDocumentId,
+    folderId: resolvedFolderId,
+  });
+  if (!targetMatch.authorized || !targetMatch.projectId) {
+    return false;
+  }
+
+  const uploadedBy = resolveUserId(p.uploadedBy, actorId, options);
+  await ensureReferencedUserExists(tx, uploadedBy, options);
+
+  const created = await tx.uploads.create({
+    id: change.entityId,
+    key,
+    url,
+    filename,
+    mimeType,
+    size,
+    type: asUploadType(p.type, mimeType),
+    context: asUploadContext(p.context),
+    uploadedBy,
+    documentId: resolvedDocumentId,
+    projectId: targetMatch.projectId,
+    folderId: resolvedFolderId,
+  });
+
+  const deletedAt = parseDate(p.deletedAt);
+  if (deletedAt) {
+    await tx.uploads.softDelete(created.id, deletedAt);
+  }
+  return true;
+}
+
+async function applyTicketAttachmentChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const p = change.payload;
+  const fallbackParts = change.entityId.split(':');
+  const ticketId = asString(p.ticketId) ?? asString(fallbackParts[0]);
+  const uploadId = asString(p.uploadId) ?? asString(fallbackParts[1]);
+  if (!ticketId || !uploadId) {
+    return false;
+  }
+  const ticket = await tx.kanbanTickets.findByIdHydrated(ticketId);
+  if (!ticket || !(await isProjectInWorkspace(tx, ticket.projectId, workspaceId))) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    await tx.ticketLinks.removeAttachment(ticketId, uploadId);
+    return true;
+  }
+  const upload = await tx.uploads.findById(uploadId, { includeDeleted: true });
+  if (!upload) {
+    return false;
+  }
+  if (!ticket.attachments.some((att) => att.uploadId === uploadId)) {
+    await tx.ticketLinks.addAttachment(ticketId, uploadId);
+  }
+  return true;
+}
+
 export async function applySyncChangeToRepositories(
   tx: CoreRepositories,
   workspaceId: string,
@@ -891,6 +1096,8 @@ export async function applySyncChangeToRepositories(
       return applyFolderChange(tx, workspaceId, actorId, change, options);
     case 'document':
       return applyDocumentChange(tx, workspaceId, actorId, change, options);
+    case 'upload':
+      return applyUploadChange(tx, workspaceId, actorId, change, options);
     case 'bookmark':
       return applyBookmarkChange(tx, workspaceId, actorId, change, options);
     case 'thoughtsBoard':
@@ -905,6 +1112,8 @@ export async function applySyncChangeToRepositories(
       return applyKanbanColumnChange(tx, workspaceId, change);
     case 'kanbanTicket':
       return applyKanbanTicketChange(tx, workspaceId, actorId, change, options);
+    case 'ticketAttachment':
+      return applyTicketAttachmentChange(tx, workspaceId, change);
     case 'pluginRecord':
       return applyPluginRecordChange(tx, workspaceId, change);
     default:
@@ -996,6 +1205,7 @@ export async function importWorkspaceSnapshotToRepositories(
     snapshot.folders ? topoSortRecords(snapshot.folders, 'parentId') : undefined,
   );
   await applyList('document', snapshot.documents);
+  await applyList('upload', snapshot.uploads);
   await applyList(
     'bookmark',
     snapshot.bookmarks,
@@ -1017,6 +1227,13 @@ export async function importWorkspaceSnapshotToRepositories(
   );
   await applyList('kanbanColumn', snapshot.kanbanColumns);
   await applyList('kanbanTicket', snapshot.kanbanTickets);
+  await applyList('ticketAttachment', snapshot.ticketAttachments, (item) => {
+    const ticketId = asString(item.ticketId);
+    const uploadId = asString(item.uploadId);
+    return ticketId && uploadId
+      ? `${ticketId}:${uploadId}`
+      : asString(item.id);
+  });
   await applyList('pluginRecord', snapshot.pluginRecords, (item) => {
     const pluginId = asString(item.pluginId);
     const namespace = asString(item.namespace);

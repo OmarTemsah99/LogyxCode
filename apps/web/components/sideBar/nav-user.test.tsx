@@ -129,14 +129,14 @@ describe('NavUser', () => {
     mockIsTauri = true;
   });
 
-  it('omits plan badge, dropdown banner, and Home Page on Desktop LOCAL_UNLIMITED users', () => {
+  it('omits plan badge, dropdown banner, and Home Page on Desktop even when plan query returns a trial', () => {
     mockedUseQuery.mockReturnValue({
       data: {
         workspacePlanStatus: {
           workspaceId: 'ws_1',
-          tier: 'LOCAL_UNLIMITED',
-          isTrialActive: false,
-          trialDaysRemaining: 0,
+          tier: 'PRO',
+          isTrialActive: true,
+          trialDaysRemaining: 14,
           isFounderUnlimited: false,
         },
       },
@@ -153,6 +153,7 @@ describe('NavUser', () => {
     );
 
     expect(screen.queryByTestId('nav-user-plan-badge')).toBeNull();
+    expect(screen.queryByText(/Trial/i)).toBeNull();
     expect(screen.queryByText(/Local Unlimited/i)).toBeNull();
     expect(screen.queryByText('Home Page')).toBeNull();
   });

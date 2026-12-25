@@ -168,7 +168,7 @@ export function NavUser({
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate font-medium">{user.name}</span>
-                  {planDisplay && !planDisplay.isLocal && (
+                  {!isDesktop && planDisplay && !planDisplay.isLocal && (
                     <span
                       data-testid="nav-user-plan-badge"
                       className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-indigo-700 dark:text-indigo-300"
@@ -228,7 +228,7 @@ export function NavUser({
               </div>
             </DropdownMenuLabel>
 
-            {planDisplay && !planDisplay.isLocal && (
+            {!isDesktop && planDisplay && !planDisplay.isLocal && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

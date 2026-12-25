@@ -702,6 +702,7 @@ export interface WorkspaceClaimSnapshot {
   projects?: Array<Record<string, unknown>>;
   folders?: Array<Record<string, unknown>>;
   documents?: Array<Record<string, unknown>>;
+  uploads?: Array<Record<string, unknown>>;
   bookmarks?: Array<Record<string, unknown>>;
   thoughtsBoards?: Array<Record<string, unknown>>;
   thoughtBubbles?: Array<Record<string, unknown>>;
@@ -709,6 +710,7 @@ export interface WorkspaceClaimSnapshot {
   boardElements?: Array<Record<string, unknown>>;
   kanbanColumns?: Array<Record<string, unknown>>;
   kanbanTickets?: Array<Record<string, unknown>>;
+  ticketAttachments?: Array<Record<string, unknown>>;
   pluginRecords?: Array<Record<string, unknown>>;
 }
 

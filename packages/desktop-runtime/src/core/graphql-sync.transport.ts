@@ -92,6 +92,28 @@ const EXPORT_WORKSPACE_SNAPSHOT_DOCUMENT = `
   }
 `;
 
+const GET_UPLOAD_URL_DOCUMENT = `
+  mutation GetRemoteUploadUrl(
+    $filename: String!
+    $mimeType: String!
+    $size: Int!
+    $context: UploadContext!
+    $workspaceId: String
+  ) {
+    getUploadUrl(
+      filename: $filename
+      mimeType: $mimeType
+      size: $size
+      context: $context
+      workspaceId: $workspaceId
+    ) {
+      uploadUrl
+      key
+      token
+    }
+  }
+`;
+
 export interface GraphQLSyncTransportOptions {
   readonly endpoint: string;
   readonly getBearerToken?: () => Promise<string | null> | string | null;
@@ -104,6 +126,20 @@ export interface ClaimLocalWorkspaceParams {
   readonly localUserId: string;
   readonly deviceId: string;
   readonly snapshot: WorkspaceClaimSnapshot;
+}
+
+export interface GetRemoteUploadUrlInput {
+  readonly filename: string;
+  readonly mimeType: string;
+  readonly size: number;
+  readonly context: string;
+  readonly workspaceId?: string;
+}
+
+export interface RemoteSignedUploadResult {
+  readonly uploadUrl: string;
+  readonly key: string;
+  readonly token: string;
 }
 
 interface GraphQLResponseEnvelope<TData> {
@@ -243,6 +279,21 @@ export class GraphQLSyncTransport implements SyncRemoteTransport {
       exportWorkspaceSnapshot: WorkspaceClaimSnapshot;
     }>(EXPORT_WORKSPACE_SNAPSHOT_DOCUMENT, { workspaceId });
     return data.exportWorkspaceSnapshot;
+  }
+
+  public async getUploadUrl(
+    input: GetRemoteUploadUrlInput,
+  ): Promise<RemoteSignedUploadResult> {
+    const data = await this.execute<{
+      getUploadUrl: RemoteSignedUploadResult;
+    }>(GET_UPLOAD_URL_DOCUMENT, {
+      filename: input.filename,
+      mimeType: input.mimeType,
+      size: input.size,
+      context: input.context,
+      ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+    });
+    return data.getUploadUrl;
   }
 
   private async execute<TData>(

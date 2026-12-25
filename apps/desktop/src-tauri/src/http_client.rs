@@ -2,10 +2,15 @@ use std::io::Read;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tauri::State;
 use ureq::Agent;
 
+use crate::blobs::{infer_content_type, BlobPutResult, BlobState};
+
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
+const BLOB_HTTP_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_BLOB_BYTES: usize = 50 * 1024 * 1024;
 const ALLOWED_METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
 
 #[derive(Debug, Clone, Deserialize)]
@@ -25,6 +30,32 @@ pub struct NetHttpResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
     pub body: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetDownloadToBlobArgs {
+    pub url: String,
+    pub bucket: String,
+    pub key: String,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub content_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetUploadBlobArgs {
+    pub url: String,
+    pub bucket: String,
+    pub key: String,
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub content_type: Option<String>,
 }
 
 fn validate_url(raw: &str) -> Result<String, String> {
@@ -81,19 +112,35 @@ fn build_agent() -> Agent {
         .into()
 }
 
-fn read_capped_body(response_body: &mut ureq::Body) -> Result<String, String> {
+fn build_blob_agent() -> Agent {
+    Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(BLOB_HTTP_TIMEOUT))
+        .build()
+        .into()
+}
+
+fn read_capped_bytes(
+    response_body: &mut ureq::Body,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
     let mut reader = response_body
         .as_reader()
-        .take((MAX_RESPONSE_BYTES + 1) as u64);
+        .take((max_bytes + 1) as u64);
     let mut bytes = Vec::new();
     reader
         .read_to_end(&mut bytes)
         .map_err(|err| format!("Failed reading HTTP response body: {err}"))?;
-    if bytes.len() > MAX_RESPONSE_BYTES {
+    if bytes.len() > max_bytes {
         return Err(format!(
-            "HTTP response body exceeded maximum allowed size of {MAX_RESPONSE_BYTES} bytes."
+            "HTTP response body exceeded maximum allowed size of {max_bytes} bytes."
         ));
     }
+    Ok(bytes)
+}
+
+fn read_capped_body(response_body: &mut ureq::Body) -> Result<String, String> {
+    let bytes = read_capped_bytes(response_body, MAX_RESPONSE_BYTES)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -196,6 +243,137 @@ pub fn execute_http_request(args: NetHttpRequestArgs) -> Result<NetHttpResponse,
     })
 }
 
+pub fn execute_download_to_blob(
+    blob_state: &BlobState,
+    args: NetDownloadToBlobArgs,
+) -> Result<BlobPutResult, String> {
+    let url = validate_url(&args.url)?;
+    let mut headers = Vec::with_capacity(args.headers.len());
+    for (name, value) in &args.headers {
+        headers.push(validate_header_pair(name, value)?);
+    }
+
+    let agent = build_blob_agent();
+    let mut req = agent.get(&url);
+    for (name, value) in &headers {
+        req = req.header(name, value);
+    }
+    let mut response = req
+        .call()
+        .map_err(|err| format!("HTTP blob download error: {err}"))?;
+
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(format!("Failed to download blob (HTTP {status})."));
+    }
+
+    let response_ct = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .map(|raw| raw.split(';').next().unwrap_or(raw).trim().to_string())
+        .filter(|s| !s.is_empty());
+    let effective_ct = args
+        .content_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .or(response_ct);
+
+    let bytes = read_capped_bytes(response.body_mut(), MAX_BLOB_BYTES)?;
+    let store = blob_state.read().map_err(|e| e.to_string())?;
+    store
+        .put(&args.bucket, &args.key, &bytes, effective_ct.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+pub fn execute_upload_blob(
+    blob_state: &BlobState,
+    args: NetUploadBlobArgs,
+) -> Result<NetHttpResponse, String> {
+    let url = validate_url(&args.url)?;
+    let method = args
+        .method
+        .as_deref()
+        .map(|m| m.trim().to_ascii_uppercase())
+        .unwrap_or_else(|| "PUT".to_string());
+    if method != "PUT" && method != "POST" {
+        return Err(format!(
+            "Unsupported blob upload method '{method}'. Only PUT and POST are allowed."
+        ));
+    }
+
+    let mut headers = Vec::with_capacity(args.headers.len());
+    let mut has_content_type = false;
+    for (name, value) in &args.headers {
+        let pair = validate_header_pair(name, value)?;
+        if pair.0.eq_ignore_ascii_case("content-type") {
+            has_content_type = true;
+        }
+        headers.push(pair);
+    }
+
+    let bytes = {
+        let store = blob_state.read().map_err(|e| e.to_string())?;
+        store
+            .get(&args.bucket, &args.key)
+            .map_err(|e| e.to_string())?
+    };
+
+    let effective_ct = args
+        .content_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| infer_content_type(&args.key));
+    if !has_content_type {
+        headers.push(("Content-Type".to_string(), effective_ct.to_string()));
+    }
+
+    let agent = build_blob_agent();
+    let mut response = match method.as_str() {
+        "POST" => {
+            let mut req = agent.post(&url);
+            for (name, value) in &headers {
+                req = req.header(name, value);
+            }
+            req.send(bytes.as_slice())
+        }
+        _ => {
+            let mut req = agent.put(&url);
+            for (name, value) in &headers {
+                req = req.header(name, value);
+            }
+            req.send(bytes.as_slice())
+        }
+    }
+    .map_err(|err| format!("HTTP blob upload error: {err}"))?;
+
+    let status = response.status().as_u16();
+    let response_headers = response
+        .headers()
+        .iter()
+        .filter_map(|(name, value)| {
+            value
+                .to_str()
+                .ok()
+                .map(|val| (name.as_str().to_ascii_lowercase(), val.to_string()))
+        })
+        .collect::<Vec<_>>();
+    let body = if matches!(status, 204 | 205 | 304) {
+        String::new()
+    } else {
+        read_capped_body(response.body_mut())?
+    };
+
+    Ok(NetHttpResponse {
+        status,
+        headers: response_headers,
+        body,
+    })
+}
+
 #[tauri::command]
 pub async fn net_http_request(
     url: String,
@@ -212,6 +390,52 @@ pub async fn net_http_request(
     tauri::async_runtime::spawn_blocking(move || execute_http_request(args))
         .await
         .map_err(|err| format!("HTTP task join error: {err}"))?
+}
+
+#[tauri::command]
+pub async fn net_download_to_blob(
+    blob_state: State<'_, BlobState>,
+    url: String,
+    bucket: String,
+    key: String,
+    headers: Option<Vec<(String, String)>>,
+    content_type: Option<String>,
+) -> Result<BlobPutResult, String> {
+    let state = blob_state.inner().clone();
+    let args = NetDownloadToBlobArgs {
+        url,
+        bucket,
+        key,
+        headers: headers.unwrap_or_default(),
+        content_type,
+    };
+    tauri::async_runtime::spawn_blocking(move || execute_download_to_blob(&state, args))
+        .await
+        .map_err(|err| format!("HTTP download task join error: {err}"))?
+}
+
+#[tauri::command]
+pub async fn net_upload_blob(
+    blob_state: State<'_, BlobState>,
+    url: String,
+    bucket: String,
+    key: String,
+    method: Option<String>,
+    headers: Option<Vec<(String, String)>>,
+    content_type: Option<String>,
+) -> Result<NetHttpResponse, String> {
+    let state = blob_state.inner().clone();
+    let args = NetUploadBlobArgs {
+        url,
+        bucket,
+        key,
+        method,
+        headers: headers.unwrap_or_default(),
+        content_type,
+    };
+    tauri::async_runtime::spawn_blocking(move || execute_upload_blob(&state, args))
+        .await
+        .map_err(|err| format!("HTTP upload task join error: {err}"))?
 }
 
 #[cfg(test)]
@@ -365,5 +589,168 @@ mod tests {
         })
         .expect_err("TRACE method should be rejected");
         assert!(err.contains("Unsupported HTTP method"));
+    }
+
+    #[test]
+    fn binary_download_and_upload_blob_roundtrip_non_utf8_bytes() {
+        use crate::blobs::BlobStore;
+        use std::sync::{Arc, Mutex};
+        use tempfile::TempDir;
+
+        let dir = TempDir::new().expect("temp dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+        let blob_state = BlobState::new(store);
+
+        let png_bytes: Vec<u8> = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0xFF, 0x00, 0xFE];
+
+        let dl_listener = TcpListener::bind("127.0.0.1:0").expect("bind dl listener");
+        let dl_addr = dl_listener.local_addr().expect("dl addr");
+        let dl_payload = png_bytes.clone();
+        thread::spawn(move || {
+            let (mut stream, _) = dl_listener.accept().expect("accept dl");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone dl"));
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("read dl hdr");
+                if line.trim_end_matches(['\r', '\n']).is_empty() {
+                    break;
+                }
+            }
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png; charset=binary\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                dl_payload.len()
+            )
+            .expect("write dl head");
+            stream.write_all(&dl_payload).expect("write dl body");
+            stream.flush().expect("flush dl");
+        });
+
+        let put = execute_download_to_blob(
+            &blob_state,
+            NetDownloadToBlobArgs {
+                url: format!("http://{dl_addr}/image.png"),
+                bucket: "attachments".to_string(),
+                key: "u_1/binary.png".to_string(),
+                headers: vec![],
+                content_type: None,
+            },
+        )
+        .expect("download binary blob should succeed");
+        assert_eq!(put.size, png_bytes.len());
+        assert_eq!(
+            blob_state.read().expect("read store").get("attachments", "u_1/binary.png").expect("get bytes"),
+            png_bytes
+        );
+        assert_eq!(
+            blob_state.handle_uri_request(&put.url).content_type,
+            "image/png"
+        );
+
+        let received = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
+        let received_clone = Arc::clone(&received);
+        let ul_listener = TcpListener::bind("127.0.0.1:0").expect("bind ul listener");
+        let ul_addr = ul_listener.local_addr().expect("ul addr");
+        thread::spawn(move || {
+            let (mut stream, _) = ul_listener.accept().expect("accept ul");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone ul"));
+            let mut content_length = 0usize;
+            let mut ct = String::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("read ul hdr");
+                let trimmed = line.trim_end_matches(['\r', '\n']);
+                if trimmed.is_empty() {
+                    break;
+                }
+                if let Some((k, v)) = trimmed.split_once(':') {
+                    if k.eq_ignore_ascii_case("content-length") {
+                        content_length = v.trim().parse().unwrap_or(0);
+                    } else if k.eq_ignore_ascii_case("content-type") {
+                        ct = v.trim().to_string();
+                    }
+                }
+            }
+            let mut body = vec![0u8; content_length];
+            reader.read_exact(&mut body).expect("read ul body");
+            *received_clone.lock().expect("lock received") = (ct, body);
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+            )
+            .expect("write ul res");
+            stream.flush().expect("flush ul");
+        });
+
+        let ul_res = execute_upload_blob(
+            &blob_state,
+            NetUploadBlobArgs {
+                url: format!("http://{ul_addr}/upload"),
+                bucket: "attachments".to_string(),
+                key: "u_1/binary.png".to_string(),
+                method: Some("PUT".to_string()),
+                headers: vec![],
+                content_type: Some("image/png".to_string()),
+            },
+        )
+        .expect("upload binary blob should succeed");
+        assert_eq!(ul_res.status, 200);
+        let (ul_ct, ul_bytes) = received.lock().expect("lock").clone();
+        assert_eq!(ul_ct, "image/png");
+        assert_eq!(ul_bytes, png_bytes);
+
+        let err_listener = TcpListener::bind("127.0.0.1:0").expect("bind err");
+        let err_addr = err_listener.local_addr().expect("err addr");
+        thread::spawn(move || {
+            let (mut stream, _) = err_listener.accept().expect("accept err");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone err"));
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("read err hdr");
+                if line.trim_end_matches(['\r', '\n']).is_empty() {
+                    break;
+                }
+            }
+            write!(
+                stream,
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+            .expect("write 404");
+        });
+        assert!(execute_download_to_blob(
+            &blob_state,
+            NetDownloadToBlobArgs {
+                url: format!("http://{err_addr}/missing.png"),
+                bucket: "attachments".to_string(),
+                key: "u_1/missing.png".to_string(),
+                headers: vec![],
+                content_type: None,
+            },
+        )
+        .is_err());
+
+        assert!(execute_download_to_blob(
+            &blob_state,
+            NetDownloadToBlobArgs {
+                url: "file:///etc/passwd".to_string(),
+                bucket: "attachments".to_string(),
+                key: "u_1/bad.png".to_string(),
+                headers: vec![],
+                content_type: None,
+            },
+        )
+        .is_err());
+        assert!(execute_upload_blob(
+            &blob_state,
+            NetUploadBlobArgs {
+                url: "ftp://example.com/upload".to_string(),
+                bucket: "attachments".to_string(),
+                key: "u_1/binary.png".to_string(),
+                method: None,
+                headers: vec![],
+                content_type: None,
+            },
+        )
+        .is_err());
     }
 }

@@ -483,4 +483,107 @@ describe('SyncReplicator', () => {
       emailVerified: true,
     });
   });
+
+  it('invokes transformOutboundMutations and transformInboundChanges outside the DB transaction', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'u_1');
+    devEnv.state.projects.set('proj_1', {
+      id: 'proj_1',
+      name: 'Shared',
+      organizationId: 'ws_1',
+      authorId: 'u_1',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'project',
+      entityId: 'proj_1',
+      operation: 'upsert',
+      payload: { id: 'proj_1', name: 'Original Out' },
+    });
+
+    const pushedBatches: string[][] = [];
+    const seenInbound: string[] = [];
+    const remote: SyncRemoteTransport = {
+      push: async (input) => {
+        pushedBatches.push(input.mutations.map((m) => String(m.payload.name)));
+        return {
+          workspaceId: input.workspaceId,
+          deviceId: input.deviceId,
+          cursorSeq: 1,
+          results: input.mutations.map((m) => ({
+            mutationId: m.mutationId,
+            entityType: m.entityType,
+            entityId: m.entityId,
+            status: 'applied',
+            resolution: 'applied',
+            seq: 1,
+            serverVersion: 1,
+            resolvedPayload: m.payload,
+          })),
+        };
+      },
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [
+          {
+            id: 'c_in',
+            workspaceId: 'ws_1',
+            seq: 2,
+            entityType: 'project',
+            entityId: 'proj_1',
+            operation: 'upsert',
+            payload: { id: 'proj_1', name: 'Remote Raw' },
+            mutationId: 'm_in',
+            deviceId: 'other_device',
+            actorId: 'u_1',
+            baseVersion: 1,
+            serverVersion: 2,
+            createdAt: BASE_TIME,
+          },
+        ],
+        nextSeq: 2,
+        hasMore: false,
+      }),
+    };
+
+    const rep = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_hooks',
+      userId: 'u_1',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+      transformOutboundMutations: async (mutations, pushSubset) => {
+        const first = mutations.map((m) => ({
+          ...m,
+          payload: { ...m.payload, name: 'PrePushed Out' },
+        }));
+        await pushSubset(first);
+        return {
+          mutations: [],
+          prePushedCount: first.length,
+        };
+      },
+      transformInboundChanges: async (changes) => {
+        seenInbound.push(...changes.map((c) => String(c.payload.name)));
+        return changes.map((c) => ({
+          ...c,
+          payload: { ...c.payload, name: 'Transformed In' },
+        }));
+      },
+    });
+
+    const result = await rep.syncOnce();
+    expect(result.pushedCount).toBe(1);
+    expect(pushedBatches).toEqual([['PrePushed Out']]);
+    expect(seenInbound).toEqual(['Remote Raw']);
+    expect(devEnv.state.projects.get('proj_1')?.name).toBe('Transformed In');
+  });
 });

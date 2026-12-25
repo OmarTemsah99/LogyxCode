@@ -36,6 +36,7 @@ export const workspaceClaimSnapshotSchema = z.object({
   projects: recordArraySchema,
   folders: recordArraySchema,
   documents: recordArraySchema,
+  uploads: recordArraySchema,
   bookmarks: recordArraySchema,
   thoughtsBoards: recordArraySchema,
   thoughtBubbles: recordArraySchema,
@@ -43,6 +44,7 @@ export const workspaceClaimSnapshotSchema = z.object({
   boardElements: recordArraySchema,
   kanbanColumns: recordArraySchema,
   kanbanTickets: recordArraySchema,
+  ticketAttachments: recordArraySchema,
   pluginRecords: recordArraySchema,
 });
 

@@ -128,6 +128,23 @@ export interface NetHttpResponsePayload {
   readonly body: string;
 }
 
+export interface NetDownloadToBlobInput {
+  readonly url: string;
+  readonly bucket: string;
+  readonly key: string;
+  readonly headers?: ReadonlyArray<readonly [string, string]>;
+  readonly contentType?: string;
+}
+
+export interface NetUploadBlobInput {
+  readonly url: string;
+  readonly bucket: string;
+  readonly key: string;
+  readonly method?: 'PUT' | 'POST';
+  readonly headers?: ReadonlyArray<readonly [string, string]>;
+  readonly contentType?: string;
+}
+
 export function isTauriRuntime(): boolean {
   if (typeof window === 'undefined') {
     return false;
@@ -277,6 +294,89 @@ export async function invokeNetHttpRequest(
     typeof rec.body !== 'string'
   ) {
     throw new Error('net_http_request IPC command returned an invalid payload');
+  }
+  const headers: Array<[string, string]> = [];
+  for (const entry of rec.headers) {
+    if (
+      Array.isArray(entry) &&
+      entry.length >= 2 &&
+      typeof entry[0] === 'string' &&
+      typeof entry[1] === 'string'
+    ) {
+      headers.push([entry[0], entry[1]]);
+    }
+  }
+  return {
+    status: rec.status,
+    headers,
+    body: rec.body,
+  };
+}
+
+export async function invokeNetDownloadToBlob(
+  invoke: TauriInvokeFn,
+  input: NetDownloadToBlobInput,
+): Promise<BlobPutResult> {
+  const args: Record<string, unknown> = {
+    url: input.url,
+    bucket: input.bucket,
+    key: input.key,
+    headers: input.headers ? input.headers.map(([k, v]) => [k, v]) : [],
+  };
+  if (input.contentType) {
+    args.contentType = input.contentType;
+  }
+  const result = await invoke('net_download_to_blob', args);
+  if (!result || typeof result !== 'object') {
+    throw new Error(
+      'net_download_to_blob IPC command returned an invalid payload',
+    );
+  }
+  const rec = result as Record<string, unknown>;
+  if (
+    typeof rec.bucket !== 'string' ||
+    typeof rec.key !== 'string' ||
+    typeof rec.size !== 'number' ||
+    typeof rec.url !== 'string'
+  ) {
+    throw new Error(
+      'net_download_to_blob IPC command returned an invalid payload',
+    );
+  }
+  return {
+    bucket: rec.bucket,
+    key: rec.key,
+    size: rec.size,
+    url: rec.url,
+  };
+}
+
+export async function invokeNetUploadBlob(
+  invoke: TauriInvokeFn,
+  input: NetUploadBlobInput,
+): Promise<NetHttpResponsePayload> {
+  const args: Record<string, unknown> = {
+    url: input.url,
+    bucket: input.bucket,
+    key: input.key,
+    method: input.method ?? 'PUT',
+    headers: input.headers ? input.headers.map(([k, v]) => [k, v]) : [],
+  };
+  if (input.contentType) {
+    args.contentType = input.contentType;
+  }
+  const result = await invoke('net_upload_blob', args);
+  if (!result || typeof result !== 'object') {
+    throw new Error('net_upload_blob IPC command returned an invalid payload');
+  }
+  const rec = result as Record<string, unknown>;
+  if (
+    typeof rec.status !== 'number' ||
+    !Number.isFinite(rec.status) ||
+    !Array.isArray(rec.headers) ||
+    typeof rec.body !== 'string'
+  ) {
+    throw new Error('net_upload_blob IPC command returned an invalid payload');
   }
   const headers: Array<[string, string]> = [];
   for (const entry of rec.headers) {

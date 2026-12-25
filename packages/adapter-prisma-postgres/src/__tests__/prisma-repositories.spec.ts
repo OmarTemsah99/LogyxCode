@@ -1109,6 +1109,25 @@ describe('Prisma 8 Postgres Adapters', () => {
       expect(await repositories.uploads.listByDocument('d_1')).toHaveLength(1);
       expect(await repositories.uploads.listByProject('p_1')).toHaveLength(1);
       expect(await repositories.uploads.listInlineByDocument('d_1')).toHaveLength(1);
+      harness.models.Upload.firstResult = { id: 'up_key', key: 'u_1/a.png', _type: UploadType.IMAGE };
+      expect((await repositories.uploads.findByKey('u_1/a.png'))?.id).toBe('up_key');
+      expect(
+        (await repositories.uploads.findByKey('u_1/a.png', { includeDeleted: true }))?.id,
+      ).toBe('up_key');
+      await repositories.uploads.create({
+        id: 'up_custom',
+        key: 'u_1/custom.png',
+        url: 'https://cdn.test/custom.png',
+        filename: 'custom.png',
+        mimeType: 'image/png',
+        size: 10,
+        type: UploadType.IMAGE,
+        context: UploadContext.DOCUMENT_ATTACHMENT,
+        uploadedBy: 'u_1',
+      });
+      await repositories.uploads.update('up_custom', {
+        url: 'https://cdn.test/custom-v2.png',
+      });
       expect(
         await repositories.uploads.listByUploaderAndContext(
           'u_1',

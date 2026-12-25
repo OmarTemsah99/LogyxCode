@@ -159,6 +159,15 @@ export function createSqliteUploadRepository(
     findById: (id, options) =>
       findUploadById(executor, id, Boolean(options?.includeDeleted)),
 
+    async findByKey(key, options) {
+      const clause = options?.includeDeleted ? '' : 'AND "deletedAt" IS NULL';
+      const rows = await executor.query<UploadRow>(
+        `SELECT * FROM "Upload" WHERE "key" = ? ${clause} LIMIT 1`,
+        [key],
+      );
+      return rows[0] ? mapUploadRow(rows[0]) : null;
+    },
+
     async findByIdWithRelations(id) {
       const rows = await executor.query<UploadJoinedRow>(
         `${UPLOAD_RELATIONS_SELECT} WHERE u."id" = ? LIMIT 1`,
@@ -168,7 +177,7 @@ export function createSqliteUploadRepository(
     },
 
     async create(input: CreateUploadRecordInput) {
-      const id = ids.cuid();
+      const id = input.id ?? ids.cuid();
       const now = toIso(clock.now());
       await executor.execute(
         `INSERT INTO "Upload" (
@@ -205,6 +214,7 @@ export function createSqliteUploadRepository(
       const params: SqliteParam[] = [];
       appendPatchField(assignments, params, 'filename', patch.filename);
       appendPatchField(assignments, params, 'folderId', patch.folderId);
+      appendPatchField(assignments, params, 'url', patch.url);
       assignments.push('"updatedAt" = ?');
       params.push(toIso(clock.now()), id);
 

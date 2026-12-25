@@ -186,6 +186,9 @@ function buildUploadUpdateSet(
   if (patch.folderId !== undefined) {
     fields.folderId = patch.folderId;
   }
+  if (patch.url !== undefined) {
+    fields.url = patch.url;
+  }
   return fields;
 }
 
@@ -207,6 +210,14 @@ export function createMongoUploadRepository(
       return doc ? mapUploadDoc(doc) : null;
     },
 
+    async findByKey(key, options): Promise<UploadEntity | null> {
+      const filter: Filter<UploadDoc> = options?.includeDeleted
+        ? { key }
+        : { key, deletedAt: null };
+      const doc = await collection.findOne(filter, opts);
+      return doc ? mapUploadDoc(doc) : null;
+    },
+
     async findByIdWithRelations(id): Promise<UploadWithRelations | null> {
       const doc = await collection.findOne({ _id: id }, opts);
       if (!doc) {
@@ -219,7 +230,7 @@ export function createMongoUploadRepository(
     async create(input: CreateUploadRecordInput): Promise<UploadEntity> {
       const now = clock.now();
       const doc: UploadDoc = {
-        _id: ids.cuid(),
+        _id: input.id ?? ids.cuid(),
         key: input.key,
         url: input.url,
         filename: input.filename,

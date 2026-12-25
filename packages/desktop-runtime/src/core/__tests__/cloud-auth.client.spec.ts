@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import {
   connectWithApiKey,
+  fetchRemoteWorkspacePlanStatus,
   fetchRemoteWorkspaces,
   isManagedCloudHost,
   normalizeServerOrigin,
@@ -520,6 +521,130 @@ describe('cloud-auth.client', () => {
           body: new Uint8Array([1, 2, 3]),
         }),
       ).rejects.toThrow('string request bodies');
+    });
+  });
+
+  describe('fetchRemoteWorkspacePlanStatus', () => {
+    it('queries workspacePlanStatus and maps Founder Unlimited response', async () => {
+      const fetchImpl = jest.fn<typeof fetch>(async (url, init) => {
+        expect(url).toBe('https://api.logyxcode.dev/graphql');
+        expect(init?.headers).toEqual({
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer tok_plan',
+        });
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          query: string;
+          variables: { workspaceId: string };
+        };
+        expect(body.query).toContain('GetRemoteWorkspacePlanStatus');
+        expect(body.variables).toEqual({ workspaceId: 'org_cloud_1' });
+        return makeJsonResponse({
+          data: {
+            workspacePlanStatus: {
+              workspaceId: 'org_cloud_1',
+              tier: 'PRO',
+              isFounderUnlimited: true,
+              isTrialActive: false,
+              trialDaysRemaining: 0,
+              trialEndsAt: null,
+              maxProjects: 1_000_000,
+              maxDocuments: 1_000_000,
+              maxCanvasElements: 1_000_000,
+              mcpWriteEnabled: true,
+            },
+          },
+        });
+      });
+
+      const plan = await fetchRemoteWorkspacePlanStatus({
+        graphqlEndpoint: 'https://api.logyxcode.dev',
+        token: ' tok_plan ',
+        workspaceId: ' org_cloud_1 ',
+        fetchImpl,
+      });
+
+      expect(plan).toEqual({
+        workspaceId: 'org_cloud_1',
+        tier: 'PRO',
+        isFounderUnlimited: true,
+        isTrialActive: false,
+        trialDaysRemaining: 0,
+        trialEndsAt: null,
+        maxProjects: 1_000_000,
+        maxDocuments: 1_000_000,
+        maxCanvasElements: 1_000_000,
+        mcpWriteEnabled: true,
+      });
+    });
+
+    it('throws on missing token/workspaceId and HTTP, network, GraphQL, or invalid shape errors', async () => {
+      await expect(
+        fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: 'https://api.logyxcode.dev',
+          token: ' ',
+          workspaceId: 'org_1',
+        }),
+      ).rejects.toThrow('Bearer token is required');
+      await expect(
+        fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: 'https://api.logyxcode.dev',
+          token: 'tok',
+          workspaceId: ' ',
+        }),
+      ).rejects.toThrow('Workspace ID is required');
+
+      const failingFetch = jest
+        .fn<typeof fetch>()
+        .mockRejectedValueOnce(new TypeError('offline'))
+        .mockResolvedValueOnce(makeJsonResponse({}, 401))
+        .mockResolvedValueOnce(makeJsonResponse({}, 503))
+        .mockResolvedValueOnce(
+          makeJsonResponse({ errors: [{ message: 'Denied' }] }, 200),
+        )
+        .mockResolvedValueOnce(
+          makeJsonResponse({ data: { workspacePlanStatus: { tier: 'PRO' } } }, 200),
+        );
+
+      await expect(
+        fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: 'https://api.logyxcode.dev',
+          token: 'tok',
+          workspaceId: 'org_1',
+          fetchImpl: failingFetch,
+        }),
+      ).rejects.toThrow('Unable to reach');
+      await expect(
+        fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: 'https://api.logyxcode.dev',
+          token: 'tok',
+          workspaceId: 'org_1',
+          fetchImpl: failingFetch,
+        }),
+      ).rejects.toThrow('Session expired');
+      await expect(
+        fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: 'https://api.logyxcode.dev',
+          token: 'tok',
+          workspaceId: 'org_1',
+          fetchImpl: failingFetch,
+        }),
+      ).rejects.toThrow('HTTP 503');
+      await expect(
+        fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: 'https://api.logyxcode.dev',
+          token: 'tok',
+          workspaceId: 'org_1',
+          fetchImpl: failingFetch,
+        }),
+      ).rejects.toThrow('Denied');
+      await expect(
+        fetchRemoteWorkspacePlanStatus({
+          graphqlEndpoint: 'https://api.logyxcode.dev',
+          token: 'tok',
+          workspaceId: 'org_1',
+          fetchImpl: failingFetch,
+        }),
+      ).rejects.toThrow('invalid workspace plan response');
     });
   });
 });

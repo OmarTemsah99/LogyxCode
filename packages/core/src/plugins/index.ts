@@ -93,6 +93,7 @@ export {
 } from './sync/sync-applier.js';
 export {
   SyncReplicator,
+  type OutboundMutationTransformResult,
   type SyncOnceResult,
   type SyncRemoteTransport,
   type SyncReplicatorDeps,

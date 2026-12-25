@@ -358,6 +358,14 @@ export function createInMemoryRepos(
       if (!options?.includeDeleted && row.deletedAt !== null) return null;
       return { ...row };
     },
+    async findByKey(key, options) {
+      for (const row of state.uploads.values()) {
+        if (row.key !== key) continue;
+        if (!options?.includeDeleted && row.deletedAt !== null) return null;
+        return { ...row };
+      }
+      return null;
+    },
     async findByIdWithRelations(id) {
       const row = state.uploads.get(id);
       return row ? toUploadWithRelations(row) : null;
@@ -365,7 +373,7 @@ export function createInMemoryRepos(
     async create(input: CreateUploadRecordInput) {
       const now = clock.now();
       const entity: UploadEntity = {
-        id: ids.cuid(),
+        id: input.id ?? ids.cuid(),
         key: input.key,
         url: input.url,
         filename: input.filename,
@@ -391,6 +399,7 @@ export function createInMemoryRepos(
         ...row,
         filename: patch.filename ?? row.filename,
         folderId: patch.folderId !== undefined ? patch.folderId : row.folderId,
+        url: patch.url ?? row.url,
         updatedAt: clock.now(),
       };
       state.uploads.set(id, next);

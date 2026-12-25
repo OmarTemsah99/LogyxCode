@@ -433,19 +433,23 @@ describe('Local GraphQL Executor & Apollo Link E2E', () => {
       cloudWorkspaceId: 'cloud_org_1',
     });
     const cloudPlan = await client.query<{
-      workspacePlanStatus: { tier: string };
+      workspacePlanStatus: { tier: string; isTrialActive: boolean };
     }>({
       query: gql`
         query CloudPlan($wsId: String!) {
           workspacePlanStatus(workspaceId: $wsId) {
             tier
+            isTrialActive
           }
         }
       `,
       variables: { wsId: runtime.workspaceId },
       fetchPolicy: 'network-only',
     });
-    expect(cloudPlan.data?.workspacePlanStatus.tier).not.toBe('LOCAL_UNLIMITED');
+    expect(cloudPlan.data?.workspacePlanStatus).toMatchObject({
+      tier: 'LOCAL_UNLIMITED',
+      isTrialActive: false,
+    });
 
     await runtime.disconnectCloudSync();
 

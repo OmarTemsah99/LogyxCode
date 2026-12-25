@@ -6,6 +6,8 @@ import {
   LogyxKernel,
   TicketPriority,
   UnauthorizedError,
+  UploadContext,
+  UploadType,
   applySyncChangeToRepositories,
   createSyncPlugin,
   importWorkspaceSnapshotToRepositories,
@@ -734,5 +736,203 @@ describe('core.sync plugin', () => {
     expect(localEnv.state.users.get('u_cloud_author')?.name).toBe(
       'Synced Collaborator',
     );
+  });
+
+  it('syncs, resolves URLs, exports, deduplicates, and claims uploads and ticketAttachments', async () => {
+    await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'dev_a',
+        mutations: [
+          {
+            mutationId: 'm_up_proj',
+            entityType: 'project',
+            entityId: 'p_media',
+            operation: 'upsert',
+            payload: { name: 'Media Project' },
+          },
+          {
+            mutationId: 'm_up_doc',
+            entityType: 'document',
+            entityId: 'd_media',
+            operation: 'upsert',
+            payload: { projectId: 'p_media', name: 'Gallery', content: [] },
+          },
+          {
+            mutationId: 'm_up_col',
+            entityType: 'kanbanColumn',
+            entityId: 'c_media',
+            operation: 'upsert',
+            payload: { projectId: 'p_media', name: 'Todo', position: 0 },
+          },
+          {
+            mutationId: 'm_up_ticket',
+            entityType: 'kanbanTicket',
+            entityId: 't_media',
+            operation: 'upsert',
+            payload: { projectId: 'p_media', title: 'Attach Asset', status: 'c_media' },
+          },
+        ],
+      },
+      ownerActor,
+    );
+
+    const pushUploads = await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'dev_a',
+        mutations: [
+          {
+            mutationId: 'm_upload_1',
+            entityType: 'upload',
+            entityId: 'up_1',
+            operation: 'upsert',
+            payload: {
+              key: 'u_owner/photo.jpg',
+              url: 'logyx-blob://attachments/u_owner/photo.jpg',
+              filename: 'photo.jpg',
+              mimeType: 'image/jpeg',
+              size: 512,
+              type: UploadType.IMAGE,
+              context: UploadContext.DOCUMENT_ATTACHMENT,
+              projectId: 'p_media',
+            },
+          },
+          {
+            mutationId: 'm_upload_2',
+            entityType: 'upload',
+            entityId: 'up_2',
+            operation: 'upsert',
+            payload: {
+              key: 'u_owner/inline.png',
+              url: '',
+              filename: 'inline.png',
+              mimeType: 'image/png',
+              size: 256,
+              type: UploadType.IMAGE,
+              context: UploadContext.EDITOR_INLINE,
+              documentId: 'd_media',
+            },
+          },
+          {
+            mutationId: 'm_upload_ticket',
+            entityType: 'upload',
+            entityId: 'up_3',
+            operation: 'upsert',
+            payload: {
+              key: 'u_owner/spec.png',
+              url: 'https://cdn.test/spec.png',
+              filename: 'spec.png',
+              mimeType: 'image/png',
+              size: 128,
+              type: UploadType.IMAGE,
+              context: UploadContext.TICKET_ATTACHMENT,
+              projectId: 'p_media',
+            },
+          },
+          {
+            mutationId: 'm_att_link',
+            entityType: 'ticketAttachment',
+            entityId: 't_media:up_3',
+            operation: 'upsert',
+            payload: { ticketId: 't_media', uploadId: 'up_3' },
+          },
+          {
+            mutationId: 'm_att_link_dup',
+            entityType: 'ticketAttachment',
+            entityId: 't_media:up_3',
+            operation: 'upsert',
+            payload: { ticketId: 't_media', uploadId: 'up_3' },
+          },
+        ],
+      },
+      ownerActor,
+    );
+
+    const resolvedPhotoUrl = String(pushUploads.results[0]?.resolvedPayload?.url);
+    expect(resolvedPhotoUrl).not.toContain('logyx-blob://');
+    expect(resolvedPhotoUrl).toContain('attachments/u_owner/photo.jpg');
+    const resolvedInlineUrl = String(pushUploads.results[1]?.resolvedPayload?.url);
+    expect(resolvedInlineUrl).toContain('editor-uploads/u_owner/inline.png');
+    expect(env.state.uploads.get('up_2')?.projectId).toBe('p_media');
+
+    const exported = await kernel.executeQuery<WorkspaceClaimSnapshot>(
+      'sync.exportWorkspaceSnapshot',
+      { workspaceId: 'ws_1' },
+      viewerActor,
+    );
+    expect(exported.uploads?.map((u) => u.id).sort()).toEqual(['up_1', 'up_2', 'up_3']);
+    expect(exported.ticketAttachments).toHaveLength(1);
+    expect(exported.ticketAttachments?.[0]).toMatchObject({
+      ticketId: 't_media',
+      uploadId: 'up_3',
+    });
+
+    // Delete & restore upload
+    expect(
+      await applySyncChangeToRepositories(env.adapters.repos, 'ws_1', 'u_owner', {
+        entityType: 'upload',
+        entityId: 'up_1',
+        operation: 'delete',
+        payload: { id: 'up_1' },
+      }),
+    ).toBe(true);
+    expect(env.state.uploads.get('up_1')?.deletedAt).not.toBeNull();
+    expect(
+      await applySyncChangeToRepositories(env.adapters.repos, 'ws_1', 'u_owner', {
+        entityType: 'upload',
+        entityId: 'up_1',
+        operation: 'upsert',
+        payload: { id: 'up_1', filename: 'photo-renamed.jpg', deletedAt: null },
+      }),
+    ).toBe(true);
+    expect(env.state.uploads.get('up_1')?.deletedAt).toBeNull();
+    expect(env.state.uploads.get('up_1')?.filename).toBe('photo-renamed.jpg');
+
+    // Cross-workspace upload rejection
+    expect(
+      await applySyncChangeToRepositories(env.adapters.repos, 'ws_2', 'u_outsider', {
+        entityType: 'upload',
+        entityId: 'up_1',
+        operation: 'upsert',
+        payload: { id: 'up_1', filename: 'hijacked.jpg' },
+      }),
+    ).toBe(false);
+
+    // Claim uploads & ticketAttachments into ws_2
+    const claimRes = await kernel.executeCommand<WorkspaceClaimResult>(
+      'sync.claimWorkspace',
+      {
+        localWorkspaceId: 'local_ws',
+        cloudWorkspaceId: 'ws_2',
+        localUserId: 'local_u',
+        deviceId: 'laptop_2',
+        snapshot: {
+          projects: [{ id: 'lp_m', name: 'Claim Media', authorId: 'local_u', position: 0 }],
+          uploads: [
+            {
+              id: 'lup_1',
+              key: 'local_u/shot.png',
+              url: 'logyx-blob://attachments/local_u/shot.png',
+              filename: 'shot.png',
+              mimeType: 'image/png',
+              size: 42,
+              type: UploadType.IMAGE,
+              context: UploadContext.TICKET_ATTACHMENT,
+              projectId: 'lp_m',
+              uploadedBy: 'local_u',
+            },
+          ],
+          kanbanColumns: [{ id: 'lkc_m', name: 'Todo', projectId: 'lp_m', position: 0 }],
+          kanbanTickets: [{ id: 'lkt_m', title: 'Ticket', projectId: 'lp_m', status: 'lkc_m', authorId: 'local_u' }],
+          ticketAttachments: [{ ticketId: 'lkt_m', uploadId: 'lup_1' }],
+        },
+      },
+      outsiderActor,
+    );
+    expect(claimRes.remappedCounts.uploads).toBe(1);
+    expect(claimRes.remappedCounts.ticketAttachments).toBe(1);
   });
 });
