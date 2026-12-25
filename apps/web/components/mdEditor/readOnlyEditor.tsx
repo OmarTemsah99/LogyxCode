@@ -33,6 +33,7 @@ import { useTheme } from 'next-themes';
 import '@blocknote/shadcn/style.css';
 
 import { InfoBlock } from './customBlocks/InfoBlock';
+import { normalizeCodeBlockLanguage } from '@/lib/code-block-languages';
 
 // Fully-qualified InlineContent type using the two required generics
 type TypedInlineContent = InlineContent<
@@ -63,10 +64,20 @@ function sanitizeBlocks(blocks: PartialBlock[]): PartialBlock[] {
   return blocks.map((block) => {
     const sanitized: PartialBlock = { ...block };
 
-    // 1. Sanitize block type itself
+    // 1. Sanitize block type and codeBlock language prop
     if (sanitized.type && !KNOWN_BLOCK_TYPES.has(sanitized.type)) {
       // Unknown block type -> convert to paragraph to avoid editor crash
       sanitized.type = 'paragraph';
+    }
+    if (sanitized.type === 'codeBlock') {
+      const rawProps =
+        sanitized.props && typeof sanitized.props === 'object'
+          ? (sanitized.props as Record<string, unknown>)
+          : {};
+      (sanitized as { props?: Record<string, unknown> }).props = {
+        ...rawProps,
+        language: normalizeCodeBlockLanguage(rawProps.language),
+      };
     }
 
     // 2. Sanitize inline content

@@ -2,6 +2,8 @@ import type { ActorContext } from '../../auth/actor-context.js';
 import { assertWorkspaceRole } from '../../auth/workspace-policy.js';
 import {
   UploadContext,
+  type BoardElementEntity,
+  type SyncChangeEntity,
   type SyncPullResult,
   type SyncPushItemResult,
   type SyncPushResult,
@@ -12,7 +14,10 @@ import {
 import type { LogyxPlugin, PluginSetupContext } from '../../kernel/types.js';
 import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
 import { UPLOAD_BUCKET_MAP } from '../uploads/uploads.constants.js';
-import { applySyncChangeToRepositories } from './sync-applier.js';
+import {
+  applySyncChangeToRepositories,
+  createSyncApplyContext,
+} from './sync-applier.js';
 import { handleClaimWorkspace } from './sync-claim.js';
 import { resolveSyncMutation } from './sync-conflict.js';
 import {
@@ -43,15 +48,50 @@ async function handleSyncPush(
 
   const now = ctx.adapters.clock.now();
   let appendedCount = 0;
+  const boardBroadcasts: Array<{
+    readonly boardId: string;
+    readonly seq: number;
+    readonly elements: BoardElementEntity[];
+  }> = [];
 
   const pushResult = await ctx.adapters.unitOfWork.run(async (tx) => {
     const results: SyncPushItemResult[] = [];
+    const applyCache = createSyncApplyContext();
+    let nextSeq = await tx.sync.getLatestSeq(input.workspaceId);
+
+    const seenDuplicates = tx.sync.findChangesByMutationIds
+      ? await tx.sync.findChangesByMutationIds(
+          input.workspaceId,
+          input.mutations.map((m) => m.mutationId),
+        )
+      : null;
+    const prefetchedLatest = tx.sync.findLatestChangesForEntities
+      ? await tx.sync.findLatestChangesForEntities(
+          input.workspaceId,
+          input.mutations.map((m) => ({
+            entityType: m.entityType,
+            entityId: m.entityId,
+          })),
+        )
+      : null;
+    const latestByEntity = new Map<string, SyncChangeEntity | null>();
+    if (prefetchedLatest) {
+      for (const m of input.mutations) {
+        const key = `${m.entityType}:${m.entityId}`;
+        if (!latestByEntity.has(key)) {
+          latestByEntity.set(key, prefetchedLatest.get(key) ?? null);
+        }
+      }
+    }
 
     for (const mutation of input.mutations) {
-      const duplicate = await tx.sync.findChangeByMutationId(
-        input.workspaceId,
-        mutation.mutationId,
-      );
+      const entityLookupKey = `${mutation.entityType}:${mutation.entityId}`;
+      const duplicate = seenDuplicates
+        ? (seenDuplicates.get(mutation.mutationId) ?? null)
+        : await tx.sync.findChangeByMutationId(
+            input.workspaceId,
+            mutation.mutationId,
+          );
       if (duplicate) {
         results.push({
           mutationId: mutation.mutationId,
@@ -66,12 +106,14 @@ async function handleSyncPush(
         continue;
       }
 
-      const latest = await tx.sync.findLatestChangeForEntity(
-        input.workspaceId,
-        mutation.entityType,
-        mutation.entityId,
-      );
-      const resolved = resolveSyncMutation(mutation, latest);
+      const latest = latestByEntity.has(entityLookupKey)
+        ? (latestByEntity.get(entityLookupKey) ?? null)
+        : await tx.sync.findLatestChangeForEntity(
+            input.workspaceId,
+            mutation.entityType,
+            mutation.entityId,
+          );
+      const resolved = resolveSyncMutation(mutation, latest, input.deviceId);
 
       if (!resolved.shouldApply && latest) {
         results.push({
@@ -124,9 +166,10 @@ async function handleSyncPush(
           operation: resolved.effectiveOperation,
           payload: effectivePayload,
         },
-        { enforceActorId: true, crypto: ctx.adapters.crypto },
+        { enforceActorId: true, crypto: ctx.adapters.crypto, cache: applyCache },
       );
 
+      nextSeq += 1;
       const appended = await tx.sync.appendChange({
         workspaceId: input.workspaceId,
         entityType: mutation.entityType,
@@ -139,7 +182,11 @@ async function handleSyncPush(
         baseVersion: mutation.baseVersion ?? null,
         serverVersion: resolved.serverVersion,
         createdAt: now,
+        seq: nextSeq,
+        skipDuplicateCheck: true,
       });
+      seenDuplicates?.set(mutation.mutationId, appended);
+      latestByEntity.set(entityLookupKey, appended);
       appendedCount += 1;
       results.push({
         mutationId: mutation.mutationId,
@@ -153,7 +200,19 @@ async function handleSyncPush(
       });
     }
 
-    const cursorSeq = await tx.sync.getLatestSeq(input.workspaceId);
+    for (const [boardId, elements] of applyCache.appliedBoardElements.entries()) {
+      if (elements.length === 0) continue;
+      const board = applyCache.boardsById.get(boardId) ?? (await tx.thoughtsBoards.findById(boardId));
+      const maxElementSeq = elements.reduce(
+        (max, el) => Math.max(max, Number(el.seq ?? 0)),
+        0,
+      );
+      const nextBoardSeq = Math.max(Number(board?.seq ?? 0) + 1, maxElementSeq);
+      await tx.thoughtsBoards.update(boardId, { seq: nextBoardSeq });
+      boardBroadcasts.push({ boardId, seq: nextBoardSeq, elements });
+    }
+
+    const cursorSeq = nextSeq;
     const existingCursor = await tx.sync.getCursor(
       input.workspaceId,
       input.deviceId,
@@ -181,6 +240,16 @@ async function handleSyncPush(
       deviceId: input.deviceId,
       cursorSeq: pushResult.cursorSeq,
       count: appendedCount,
+    });
+  }
+  for (const broadcast of boardBroadcasts) {
+    await ctx.adapters.events.publish('boardOps', {
+      boardOps: {
+        boardId: broadcast.boardId,
+        seq: broadcast.seq,
+        actorId: actor.userId,
+        elements: broadcast.elements,
+      },
     });
   }
 

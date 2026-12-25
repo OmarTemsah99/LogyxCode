@@ -2752,6 +2752,31 @@ describe('Prisma 8 Postgres Adapters', () => {
 
       harness.models.SyncCursor.allResult = [harness.models.SyncCursor.createResult];
       expect(await repositories.sync.listCursorsByUser('u_1')).toHaveLength(1);
+
+      expect(await repositories.sync.findChangesByMutationIds?.('ws_1', [])).toEqual(new Map());
+      expect(await repositories.sync.findLatestChangesForEntities?.('ws_1', [])).toEqual(new Map());
+      harness.models.SyncChange.allResult = [
+        { ...harness.models.SyncChange.createResult, seq: 9, mutationId: 'mut_9' },
+        { ...harness.models.SyncChange.createResult, seq: 5, mutationId: 'mut_5' },
+      ];
+      const byMut = await repositories.sync.findChangesByMutationIds?.('ws_1', ['mut_9', 'mut_5']);
+      expect(byMut?.size).toBe(2);
+      const latestMap = await repositories.sync.findLatestChangesForEntities?.('ws_1', [
+        { entityType: 'document', entityId: 'doc_1' },
+      ]);
+      expect(latestMap?.get('document:doc_1')?.seq).toBe(9);
+      const fastAppended = await repositories.sync.appendChange({
+        workspaceId: 'ws_1',
+        entityType: 'document',
+        entityId: 'doc_1',
+        operation: 'upsert',
+        payload: { name: 'Fast' },
+        mutationId: 'mut_fast',
+        actorId: 'u_1',
+        seq: 42,
+        skipDuplicateCheck: true,
+      });
+      expect(fastAppended.seq).toBe(1); // mock returns createResult (seq: 1)
     });
 
     it('supports PluginRecordRepository and exposes durable pluginStorage on persistence', async () => {

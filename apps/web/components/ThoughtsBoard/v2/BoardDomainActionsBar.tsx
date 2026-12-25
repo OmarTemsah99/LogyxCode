@@ -98,7 +98,7 @@ function ExportToTeamDialog(props: {
             Export to Team Board
           </DialogTitle>
         </DialogHeader>
-        <DialogBody className="py-4">
+        <DialogBody className="min-w-0 py-4">
           <p className="mb-4 text-sm text-muted-foreground">
             Select a project to export{' '}
             {selectedCount > 0 ? 'the selected' : 'all'} items.
@@ -107,25 +107,27 @@ function ExportToTeamDialog(props: {
               board.
             </span>
           </p>
-          <ScrollArea className="h-50 rounded-md border p-2">
+          <ScrollArea className="h-50 w-full rounded-md border">
             {loading ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">
+              <div className="p-2 py-4 text-center text-xs text-muted-foreground">
                 Loading...
               </div>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1 p-2 pr-3">
                 {(data?.myProjects ?? []).map((proj) => (
                   <Button
                     key={proj.id}
                     variant="ghost"
-                    className="w-full justify-start"
+                    className="w-full min-w-0 justify-start gap-2"
                     disabled={isTransferring}
                     onClick={() => void handleChoose(proj.id)}
                   >
                     {exportingId === proj.id && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                     )}
-                    {proj.name}
+                    <span className="min-w-0 flex-1 truncate text-left">
+                      {proj.name}
+                    </span>
                   </Button>
                 ))}
               </div>
@@ -173,31 +175,31 @@ function LinkFokeraTicketDialog(props: {
             Link Fokera to Kanban Ticket
           </DialogTitle>
         </DialogHeader>
-        <DialogBody className="py-4">
-          <ScrollArea className="h-55 rounded-md border p-2">
+        <DialogBody className="min-w-0 py-4">
+          <ScrollArea className="h-55 w-full rounded-md border">
             {loading ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">
+              <div className="p-2 py-4 text-center text-xs text-muted-foreground">
                 Loading...
               </div>
             ) : tickets.length === 0 ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">
+              <div className="p-2 py-4 text-center text-xs text-muted-foreground">
                 No Kanban tickets found in this project.
               </div>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1 p-2 pr-3">
                 {tickets.map((ticket) => (
                   <Button
                     key={ticket.id}
                     variant="ghost"
-                    className="w-full justify-between text-left"
+                    className="w-full min-w-0 justify-between gap-2 text-left"
                     disabled={Boolean(linkingId)}
                     onClick={() => void handleChoose(ticket.id)}
                   >
-                    <span className="truncate">{ticket.title}</span>
+                    <span className="min-w-0 flex-1 truncate">{ticket.title}</span>
                     {linkingId === ticket.id ? (
-                      <Loader2 className="ml-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                     ) : (
-                      <span className="ml-2 text-[10px] uppercase text-muted-foreground">
+                      <span className="shrink-0 text-[10px] uppercase text-muted-foreground">
                         {ticket.priority}
                       </span>
                     )}

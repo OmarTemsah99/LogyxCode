@@ -14,8 +14,15 @@ import {
   ListApiKeysDocument,
   RevokeApiKeyDocument,
 } from '@/src/gql/graphql';
+import { LocalMcpCard } from './LocalMcpCard';
 
-export function ApiKeysTab(): React.ReactElement {
+export interface ApiKeysTabProps {
+  readonly isDesktop?: boolean;
+}
+
+export function ApiKeysTab({
+  isDesktop = false,
+}: ApiKeysTabProps): React.ReactElement {
   const [newKeyName, setNewKeyName] = useState('');
   const [newKeyReadOnly, setNewKeyReadOnly] = useState(false);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
@@ -85,6 +92,7 @@ export function ApiKeysTab(): React.ReactElement {
 
   return (
     <div className="space-y-6 max-w-2xl">
+      {isDesktop && <LocalMcpCard />}
       <section className="rounded-xl border border-border/60 bg-card/70 dark:bg-card/55 p-4 space-y-4">
         <div>
           <h3 className="text-sm font-semibold text-foreground">

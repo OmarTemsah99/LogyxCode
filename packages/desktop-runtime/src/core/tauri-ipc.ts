@@ -36,6 +36,37 @@ export interface DesktopStorageConfig {
   readonly blobsDir: string;
   readonly vaultDir: string | null;
   readonly workspaceMirrorEnabled: boolean;
+  readonly mcpEnabled: boolean;
+  readonly mcpPort: number;
+}
+
+export interface DesktopMcpStatus {
+  readonly enabled: boolean;
+  readonly running: boolean;
+  readonly port: number;
+  readonly endpoint: string;
+  readonly bridgeReady: boolean;
+  readonly lastError: string | null;
+}
+
+export interface McpHttpRequestEvent {
+  readonly requestId: string;
+  readonly method: string;
+  readonly path: string;
+  readonly headers: Array<[string, string]>;
+  readonly body: string;
+}
+
+export interface McpHttpResponseInput {
+  readonly requestId: string;
+  readonly status: number;
+  readonly headers: Array<[string, string]>;
+  readonly body: string;
+}
+
+export interface ConfigureMcpInput {
+  readonly enabled: boolean;
+  readonly port?: number;
 }
 
 export interface SetDataDirResult {
@@ -219,7 +250,71 @@ export async function invokeStorageGetConfig(
     blobsDir: typeof rec.blobsDir === 'string' ? rec.blobsDir : '',
     vaultDir: typeof rec.vaultDir === 'string' ? rec.vaultDir : null,
     workspaceMirrorEnabled: rec.workspaceMirrorEnabled === true,
+    mcpEnabled: rec.mcpEnabled === true,
+    mcpPort:
+      typeof rec.mcpPort === 'number' &&
+      Number.isFinite(rec.mcpPort) &&
+      rec.mcpPort >= 1024
+        ? rec.mcpPort
+        : 47321,
   };
+}
+
+function parseMcpStatus(result: unknown, commandName: string): DesktopMcpStatus {
+  if (!result || typeof result !== 'object') {
+    throw new Error(`${commandName} IPC command returned an invalid payload`);
+  }
+  const rec = result as Record<string, unknown>;
+  const port =
+    typeof rec.port === 'number' && Number.isFinite(rec.port)
+      ? rec.port
+      : 47321;
+  return {
+    enabled: rec.enabled === true,
+    running: rec.running === true,
+    port,
+    endpoint:
+      typeof rec.endpoint === 'string'
+        ? rec.endpoint
+        : `http://127.0.0.1:${port}/mcp`,
+    bridgeReady: rec.bridgeReady === true,
+    lastError: typeof rec.lastError === 'string' ? rec.lastError : null,
+  };
+}
+
+export async function invokeMcpStatus(
+  invoke: TauriInvokeFn,
+): Promise<DesktopMcpStatus> {
+  const result = await invoke('mcp_status');
+  return parseMcpStatus(result, 'mcp_status');
+}
+
+export async function invokeMcpConfigure(
+  invoke: TauriInvokeFn,
+  input: ConfigureMcpInput,
+): Promise<DesktopMcpStatus> {
+  const args: Record<string, unknown> = { enabled: input.enabled };
+  if (input.port !== undefined) {
+    args.port = input.port;
+  }
+  const result = await invoke('mcp_configure', args);
+  return parseMcpStatus(result, 'mcp_configure');
+}
+
+export async function invokeMcpHttpRespond(
+  invoke: TauriInvokeFn,
+  response: McpHttpResponseInput,
+): Promise<boolean> {
+  const result = await invoke('mcp_http_respond', { response });
+  return result === true;
+}
+
+export async function invokeMcpSetBridgeReady(
+  invoke: TauriInvokeFn,
+  ready: boolean,
+): Promise<DesktopMcpStatus> {
+  const result = await invoke('mcp_set_bridge_ready', { ready });
+  return parseMcpStatus(result, 'mcp_set_bridge_ready');
 }
 
 export async function invokeStorageSetWorkspaceMirror(

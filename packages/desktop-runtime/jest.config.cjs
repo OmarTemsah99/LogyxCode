@@ -27,6 +27,7 @@ const config = {
   collectCoverageFrom: [
     'core/**/*.ts',
     'graphql/**/*.ts',
+    'mcp/**/*.ts',
     '!**/index.ts',
     '!**/__tests__/**',
     '!**/*.test.ts',

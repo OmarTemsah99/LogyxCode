@@ -3,6 +3,7 @@ import {
   TicketPriority,
   UploadContext,
   UploadType,
+  type BoardElementEntity,
   type SyncMutationOperation,
   type ThoughtsBoardEntity,
   type UploadEntity,
@@ -74,13 +75,58 @@ function asTicketPriority(value: unknown): TicketPriority {
   return TicketPriority.MEDIUM;
 }
 
+export interface SyncApplyContext {
+  readonly projectInWorkspace: Map<string, boolean>;
+  readonly boardsById: Map<string, ThoughtsBoardEntity | null>;
+  readonly boardElementsByBoard: Map<string, Map<string, BoardElementEntity>>;
+  readonly knownUsers: Set<string>;
+  readonly appliedBoardElements: Map<string, BoardElementEntity[]>;
+}
+
+export function createSyncApplyContext(): SyncApplyContext {
+  return {
+    projectInWorkspace: new Map(),
+    boardsById: new Map(),
+    boardElementsByBoard: new Map(),
+    knownUsers: new Set(),
+    appliedBoardElements: new Map(),
+  };
+}
+
 async function isProjectInWorkspace(
   tx: CoreRepositories,
   projectId: string,
   workspaceId: string,
+  cache?: SyncApplyContext,
 ): Promise<boolean> {
+  if (cache) {
+    const cacheKey = `${workspaceId}:${projectId}`;
+    const cached = cache.projectInWorkspace.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const project = await tx.projects.findById(projectId, { includeDeleted: true });
+    const ok = Boolean(project && project.organizationId === workspaceId);
+    cache.projectInWorkspace.set(cacheKey, ok);
+    return ok;
+  }
   const project = await tx.projects.findById(projectId, { includeDeleted: true });
   return Boolean(project && project.organizationId === workspaceId);
+}
+
+async function findBoardCached(
+  tx: CoreRepositories,
+  boardId: string,
+  cache?: SyncApplyContext,
+): Promise<ThoughtsBoardEntity | null> {
+  if (cache && cache.boardsById.has(boardId)) {
+    return cache.boardsById.get(boardId) ?? null;
+  }
+  const board = await tx.thoughtsBoards.findById(boardId);
+  if (cache) {
+    cache.boardsById.set(boardId, board);
+  }
+  return board;
 }
 
 async function isBoardAuthorized(
@@ -88,12 +134,13 @@ async function isBoardAuthorized(
   board: ThoughtsBoardEntity | null,
   workspaceId: string,
   actorId: string,
+  cache?: SyncApplyContext,
 ): Promise<boolean> {
   if (!board) {
     return false;
   }
   if (board.projectId) {
-    return isProjectInWorkspace(tx, board.projectId, workspaceId);
+    return isProjectInWorkspace(tx, board.projectId, workspaceId, cache);
   }
   return board.type === BoardType.PERSONAL && board.userId === actorId;
 }
@@ -103,18 +150,20 @@ async function isBoardIdAuthorized(
   boardId: string | undefined,
   workspaceId: string,
   actorId: string,
+  cache?: SyncApplyContext,
 ): Promise<boolean> {
   if (!boardId) {
     return false;
   }
-  const board = await tx.thoughtsBoards.findById(boardId);
-  return isBoardAuthorized(tx, board, workspaceId, actorId);
+  const board = await findBoardCached(tx, boardId, cache);
+  return isBoardAuthorized(tx, board, workspaceId, actorId, cache);
 }
 
 export interface SyncApplierOptions {
   readonly ensureMissingUsers?: boolean;
   readonly enforceActorId?: boolean;
   readonly crypto?: CryptoPort;
+  readonly cache?: SyncApplyContext;
 }
 
 function resolveUserId(
@@ -136,8 +185,12 @@ async function ensureReferencedUserExists(
   if (!options?.ensureMissingUsers || !userId) {
     return;
   }
+  if (options.cache?.knownUsers.has(userId)) {
+    return;
+  }
   const existing = await tx.users.findById(userId);
   if (existing) {
+    options.cache?.knownUsers.add(userId);
     return;
   }
   let email = `${userId}@synced.logyxcode.local`;
@@ -150,6 +203,7 @@ async function ensureReferencedUserExists(
     email,
     emailVerified: true,
   });
+  options.cache?.knownUsers.add(userId);
 }
 
 async function applyProjectChange(
@@ -604,6 +658,48 @@ async function applyFokeraChange(
   return true;
 }
 
+async function getBoardElementsMapCached(
+  tx: CoreRepositories,
+  boardId: string,
+  cache?: SyncApplyContext,
+): Promise<Map<string, BoardElementEntity>> {
+  if (cache) {
+    const existingMap = cache.boardElementsByBoard.get(boardId);
+    if (existingMap) {
+      return existingMap;
+    }
+  }
+  const rows = await tx.boardElements.listByBoard(boardId);
+  const map = new Map<string, BoardElementEntity>();
+  for (const row of rows) {
+    map.set(row.id, row);
+  }
+  if (cache) {
+    cache.boardElementsByBoard.set(boardId, map);
+  }
+  return map;
+}
+
+function recordAppliedBoardElement(
+  cache: SyncApplyContext | undefined,
+  boardId: string,
+  saved: BoardElementEntity,
+  plainData: Record<string, unknown>,
+): void {
+  if (!cache) {
+    return;
+  }
+  const list = cache.appliedBoardElements.get(boardId) ?? [];
+  const nextEntity: BoardElementEntity = { ...saved, data: plainData };
+  const existingIdx = list.findIndex((item) => item.id === saved.id);
+  if (existingIdx >= 0) {
+    list[existingIdx] = nextEntity;
+  } else {
+    list.push(nextEntity);
+  }
+  cache.appliedBoardElements.set(boardId, list);
+}
+
 async function applySingleBoardElement(
   tx: CoreRepositories,
   workspaceId: string,
@@ -614,8 +710,9 @@ async function applySingleBoardElement(
   options?: SyncApplierOptions,
 ): Promise<boolean> {
   const boardId = asString(p.thoughtsBoardId) ?? asString(p.boardId);
-  const board = boardId ? await tx.thoughtsBoards.findById(boardId) : null;
-  if (!(await isBoardAuthorized(tx, board, workspaceId, actorId))) {
+  const cache = options?.cache;
+  const board = boardId ? await findBoardCached(tx, boardId, cache) : null;
+  if (!(await isBoardAuthorized(tx, board, workspaceId, actorId, cache))) {
     return false;
   }
   const boardCryptoScope: { scope: CryptoScope; scopeId: string } | null =
@@ -640,12 +737,11 @@ async function applySingleBoardElement(
       ? (encrypted as Record<string, unknown>)
       : raw;
   };
-  const existing = (await tx.boardElements.listByBoard(boardId!)).find(
-    (el) => el.id === elementId,
-  );
+  const boardMap = await getBoardElementsMapCached(tx, boardId!, cache);
+  const existing = boardMap.get(elementId);
   if (operation === 'delete') {
     if (!existing) return false;
-    await tx.boardElements.update(existing.id, {
+    const saved = await tx.boardElements.update(existing.id, {
       isDeleted: true,
       ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
       ...(asNumber(p.versionNonce) !== undefined
@@ -653,11 +749,14 @@ async function applySingleBoardElement(
         : {}),
       ...(asNumber(p.seq) !== undefined ? { seq: asNumber(p.seq) } : {}),
     });
+    boardMap.set(saved.id, saved);
+    const plainData = asRecord(p.data) ?? existing.data;
+    recordAppliedBoardElement(cache, boardId!, saved, plainData);
     return true;
   }
   if (existing) {
     const rawData = asRecord(p.data);
-    await tx.boardElements.update(existing.id, {
+    const saved = await tx.boardElements.update(existing.id, {
       ...(asString(p.type) !== undefined ? { type: asString(p.type) } : {}),
       ...(asNullableString(p.parentId) !== undefined
         ? { parentId: asNullableString(p.parentId) }
@@ -673,23 +772,28 @@ async function applySingleBoardElement(
         ? { isDeleted: asBoolean(p.isDeleted) }
         : {}),
     });
+    boardMap.set(saved.id, saved);
+    recordAppliedBoardElement(cache, boardId!, saved, rawData ?? existing.data);
     return true;
   }
   const createdById = resolveUserId(p.createdById, actorId, options);
   await ensureReferencedUserExists(tx, createdById, options);
-  await tx.boardElements.create({
+  const plainData = asRecord(p.data) ?? {};
+  const saved = await tx.boardElements.create({
     id: elementId,
     thoughtsBoardId: boardId!,
     type: asString(p.type) ?? 'card',
     parentId: asNullableString(p.parentId) ?? null,
     index: typeof p.index === 'string' ? p.index : 'a0',
-    data: await encryptElementData(asRecord(p.data) ?? {}),
+    data: await encryptElementData(plainData),
     version: asNumber(p.version) ?? 1,
     versionNonce: asNumber(p.versionNonce) ?? 0,
     seq: asNumber(p.seq) ?? 0,
     isDeleted: asBoolean(p.isDeleted) ?? false,
     createdById,
   });
+  boardMap.set(saved.id, saved);
+  recordAppliedBoardElement(cache, boardId!, saved, plainData);
   return true;
 }
 
@@ -1082,6 +1186,189 @@ async function applyTicketAttachmentChange(
   return true;
 }
 
+async function applyDocumentLinkChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  change: SyncApplierInput,
+  cache?: SyncApplyContext,
+): Promise<boolean> {
+  const p = change.payload;
+  const sourceId = asString(p.sourceId) ?? change.entityId;
+  if (!sourceId) {
+    return false;
+  }
+  const sourceDoc = await tx.documents.findById(sourceId, { includeDeleted: true });
+  const effectiveProjectId = asString(p.projectId) ?? sourceDoc?.projectId;
+  if (
+    !effectiveProjectId ||
+    !(await isProjectInWorkspace(tx, effectiveProjectId, workspaceId, cache))
+  ) {
+    return false;
+  }
+  const nextTargetIds =
+    change.operation === 'delete'
+      ? []
+      : Array.isArray(p.targetIds)
+        ? Array.from(
+            new Set(
+              p.targetIds.filter(
+                (id): id is string => typeof id === 'string' && id.length > 0,
+              ),
+            ),
+          )
+        : [];
+  const existingLinks = await tx.documents.listLinksBySource(sourceId);
+  const existingSet = new Set(existingLinks.map((link) => link.targetId));
+  const nextSet = new Set(nextTargetIds);
+  const toAdd = nextTargetIds.filter((id) => !existingSet.has(id));
+  const toRemove = Array.from(existingSet).filter((id) => !nextSet.has(id));
+
+  if (toAdd.length > 0 || toRemove.length > 0) {
+    await tx.documents.replaceLinks(sourceId, effectiveProjectId, toAdd, toRemove);
+  }
+  return true;
+}
+
+async function applyTicketCommentChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+  options?: SyncApplierOptions,
+): Promise<boolean> {
+  const cache = options?.cache;
+  if (change.operation === 'delete') {
+    const existingComment = await tx.ticketCollaboration.findCommentById(change.entityId);
+    if (!existingComment) {
+      return false;
+    }
+    const parentTicket = await tx.kanbanTickets.findById(existingComment.ticketId);
+    if (
+      !parentTicket ||
+      !(await isProjectInWorkspace(tx, parentTicket.projectId, workspaceId, cache))
+    ) {
+      return false;
+    }
+    await tx.ticketCollaboration.deleteComment(existingComment.id);
+    return true;
+  }
+
+  const existingComment = await tx.ticketCollaboration.findCommentById(change.entityId);
+  if (existingComment) {
+    return true;
+  }
+  const p = change.payload;
+  const ticketId = asString(p.ticketId);
+  const content = typeof p.content === 'string' ? p.content : undefined;
+  if (!ticketId || content === undefined) {
+    return false;
+  }
+  const ticket = await tx.kanbanTickets.findById(ticketId);
+  if (!ticket || !(await isProjectInWorkspace(tx, ticket.projectId, workspaceId, cache))) {
+    return false;
+  }
+  const authorId = resolveUserId(p.authorId, actorId, options);
+  await ensureReferencedUserExists(tx, authorId, options);
+  await tx.ticketCollaboration.addComment({
+    id: change.entityId,
+    ticketId,
+    authorId,
+    content,
+  });
+  return true;
+}
+
+async function applyTicketDocumentLinkChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  change: SyncApplierInput,
+  cache?: SyncApplyContext,
+): Promise<boolean> {
+  const p = change.payload;
+  const fallbackParts = change.entityId.split(':');
+  const ticketId = asString(p.ticketId) ?? asString(fallbackParts[0]);
+  const documentId = asString(p.documentId) ?? asString(fallbackParts[1]);
+  if (!ticketId || !documentId) {
+    return false;
+  }
+  const ticket = await tx.kanbanTickets.findById(ticketId);
+  if (!ticket || !(await isProjectInWorkspace(tx, ticket.projectId, workspaceId, cache))) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    await tx.ticketLinks.unlinkDocument(ticketId, documentId);
+    return true;
+  }
+  const doc = await tx.documents.findById(documentId, { includeDeleted: true });
+  if (!doc || !(await isProjectInWorkspace(tx, doc.projectId, workspaceId, cache))) {
+    return false;
+  }
+  await tx.ticketLinks.linkDocument(ticketId, documentId);
+  return true;
+}
+
+async function applyTicketFokeraLinkChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+  cache?: SyncApplyContext,
+): Promise<boolean> {
+  const p = change.payload;
+  const fallbackParts = change.entityId.split(':');
+  const ticketId = asString(p.ticketId) ?? asString(fallbackParts[0]);
+  const fokeraId = asString(p.fokeraId) ?? asString(fallbackParts[1]);
+  if (!ticketId || !fokeraId) {
+    return false;
+  }
+  const ticket = await tx.kanbanTickets.findById(ticketId);
+  if (!ticket || !(await isProjectInWorkspace(tx, ticket.projectId, workspaceId, cache))) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    await tx.ticketLinks.unlinkFokera(ticketId, fokeraId);
+    return true;
+  }
+  const fokera = await tx.fokeras.findById(fokeraId);
+  if (
+    !fokera ||
+    !(await isBoardIdAuthorized(tx, fokera.thoughtsBoardId, workspaceId, actorId, cache))
+  ) {
+    return false;
+  }
+  await tx.ticketLinks.linkFokera(ticketId, fokeraId);
+  return true;
+}
+
+async function applyTicketWatcherChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+  options?: SyncApplierOptions,
+): Promise<boolean> {
+  const p = change.payload;
+  const cache = options?.cache;
+  const fallbackParts = change.entityId.split(':');
+  const ticketId = asString(p.ticketId) ?? asString(fallbackParts[0]);
+  if (!ticketId) {
+    return false;
+  }
+  const ticket = await tx.kanbanTickets.findById(ticketId);
+  if (!ticket || !(await isProjectInWorkspace(tx, ticket.projectId, workspaceId, cache))) {
+    return false;
+  }
+  const userId = resolveUserId(p.userId, actorId, options);
+  const watching =
+    typeof p.watching === 'boolean' ? p.watching : change.operation !== 'delete';
+  await ensureReferencedUserExists(tx, userId, options);
+  const watchers = await tx.ticketCollaboration.findWatcherUserIds(ticketId);
+  if (watchers.includes(userId) !== watching) {
+    await tx.ticketCollaboration.toggleWatcher(ticketId, userId);
+  }
+  return true;
+}
+
 export async function applySyncChangeToRepositories(
   tx: CoreRepositories,
   workspaceId: string,
@@ -1096,6 +1383,8 @@ export async function applySyncChangeToRepositories(
       return applyFolderChange(tx, workspaceId, actorId, change, options);
     case 'document':
       return applyDocumentChange(tx, workspaceId, actorId, change, options);
+    case 'documentLink':
+      return applyDocumentLinkChange(tx, workspaceId, change, options.cache);
     case 'upload':
       return applyUploadChange(tx, workspaceId, actorId, change, options);
     case 'bookmark':
@@ -1112,6 +1401,14 @@ export async function applySyncChangeToRepositories(
       return applyKanbanColumnChange(tx, workspaceId, change);
     case 'kanbanTicket':
       return applyKanbanTicketChange(tx, workspaceId, actorId, change, options);
+    case 'ticketComment':
+      return applyTicketCommentChange(tx, workspaceId, actorId, change, options);
+    case 'ticketDocumentLink':
+      return applyTicketDocumentLinkChange(tx, workspaceId, change, options.cache);
+    case 'ticketFokeraLink':
+      return applyTicketFokeraLinkChange(tx, workspaceId, actorId, change, options.cache);
+    case 'ticketWatcher':
+      return applyTicketWatcherChange(tx, workspaceId, actorId, change, options);
     case 'ticketAttachment':
       return applyTicketAttachmentChange(tx, workspaceId, change);
     case 'pluginRecord':
@@ -1163,6 +1460,9 @@ export async function importWorkspaceSnapshotToRepositories(
   snapshot: WorkspaceClaimSnapshot,
   options: SyncApplierOptions = {},
 ): Promise<number> {
+  const effectiveOptions: SyncApplierOptions = options.cache
+    ? options
+    : { ...options, cache: createSyncApplyContext() };
   let importedCount = 0;
 
   const applyList = async (
@@ -1191,7 +1491,7 @@ export async function importWorkspaceSnapshotToRepositories(
         workspaceId,
         actorId,
         { entityType, entityId, operation: 'upsert', payload },
-        options,
+        effectiveOptions,
       );
       if (ok) {
         importedCount += 1;

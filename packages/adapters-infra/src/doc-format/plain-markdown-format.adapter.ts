@@ -3,6 +3,7 @@ import {
   extractDocumentMentions as extractMentionsHelper,
   extractImageUrls as extractImageUrlsHelper,
   isRecord,
+  normalizeCodeBlockLanguage,
   sanitizeJson as sanitizeJsonHelper,
   splitInlineMentions,
 } from './block-helpers.js';
@@ -145,7 +146,7 @@ export class PlainMarkdownFormatAdapter implements DocumentFormatPort {
       const line = lines[index] ?? '';
       const fence = line.match(FENCE_RE);
       if (fence) {
-        const language = (fence[1] ?? '').trim();
+        const language = normalizeCodeBlockLanguage(fence[1] ?? '');
         const codeLines: string[] = [];
         index += 1;
         while (index < lines.length && !(lines[index] ?? '').match(FENCE_RE)) {

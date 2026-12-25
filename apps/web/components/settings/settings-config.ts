@@ -66,7 +66,18 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         label: 'API Keys',
         description: 'Create and revoke MCP server access keys.',
         icon: KeyRound,
-        keywords: ['mcp', 'token', 'lyx_live', 'claude', 'cursor', 'secret'],
+        keywords: [
+          'mcp',
+          'local mcp',
+          'token',
+          'lyx_live',
+          'lyx_local',
+          'claude',
+          'cursor',
+          'antigravity',
+          '47321',
+          'secret',
+        ],
       },
     ],
   },
@@ -153,7 +164,18 @@ export function getSettingsNavGroups(
 ): SettingsNavGroup[] {
   return SETTINGS_NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => isDesktop || !item.desktopOnly),
+    items: group.items
+      .filter((item) => isDesktop || !item.desktopOnly)
+      .map((item) =>
+        isDesktop && item.id === 'api-keys'
+          ? {
+              ...item,
+              label: 'MCP & API Keys',
+              description:
+                'Configure the built-in Local MCP server and manage API keys.',
+            }
+          : item,
+      ),
   })).filter((group) => group.items.length > 0);
 }
 

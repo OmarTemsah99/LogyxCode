@@ -86,7 +86,7 @@ export function LinkCanvasDocumentDialog(
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="sm:max-w-[460px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-indigo-500" />
@@ -94,11 +94,11 @@ export function LinkCanvasDocumentDialog(
           </DialogTitle>
         </DialogHeader>
 
-        <DialogBody className="space-y-3 py-4">
+        <DialogBody className="min-w-0 space-y-3 py-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">
               Select documents to link with{' '}
-              <strong className="text-foreground">
+              <strong className="break-words text-foreground">
                 {elementLabel || 'selected canvas item'}
               </strong>
               . Linked nodes appear in the 2D Knowledge Graph.
@@ -108,46 +108,49 @@ export function LinkCanvasDocumentDialog(
           <Button
             type="button"
             variant="bordered"
-            className="w-full justify-start gap-2 text-xs"
+            className="w-full min-w-0 justify-start gap-2 text-xs"
             disabled={creatingRfc}
             onClick={() => void handleCreateAndLinkRfc()}
           >
             {creatingRfc ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
             ) : (
-              <FilePlus2 className="h-4 w-4 text-indigo-400" />
+              <FilePlus2 className="h-4 w-4 shrink-0 text-indigo-400" />
             )}
-            Create &amp; Link New RFC from &ldquo;{elementLabel || 'Selection'}&rdquo;
+            <span className="min-w-0 flex-1 truncate text-left">
+              Create &amp; Link New RFC from &ldquo;{elementLabel || 'Selection'}&rdquo;
+            </span>
           </Button>
 
-          <ScrollArea className="h-[220px] rounded-md border p-2">
+          <ScrollArea className="h-[220px] w-full rounded-md border">
             {loading ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">
+              <div className="p-2 py-4 text-center text-xs text-muted-foreground">
                 Loading documents...
               </div>
             ) : documents.length === 0 ? (
-              <div className="py-4 text-center text-xs text-muted-foreground">
+              <div className="p-2 py-4 text-center text-xs text-muted-foreground">
                 No documents found in this project yet.
               </div>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1 p-2 pr-3">
                 {documents.map((doc) => {
                   const isLinked = linkedSet.has(doc.id);
                   return (
                     <Button
                       key={doc.id}
+                      type="button"
                       variant="ghost"
-                      className="w-full justify-between text-left"
+                      className="w-full min-w-0 justify-between gap-2 px-2.5 text-left"
                       onClick={() => onToggleDocumentLink(doc.id, doc.name)}
                     >
-                      <span className="truncate">{doc.name}</span>
+                      <span className="min-w-0 flex-1 truncate">{doc.name}</span>
                       {isLinked ? (
-                        <span className="ml-2 inline-flex items-center gap-1 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                          <Check className="h-3 w-3" />
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                          <Check className="h-3 w-3 shrink-0" />
                           Linked
                         </span>
                       ) : (
-                        <span className="ml-2 text-[10px] uppercase text-muted-foreground">
+                        <span className="shrink-0 text-[10px] uppercase text-muted-foreground">
                           Link
                         </span>
                       )}

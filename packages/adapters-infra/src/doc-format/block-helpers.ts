@@ -2,6 +2,99 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const CODE_BLOCK_LANGUAGE_ALIASES: Record<string, string> = {
+  text: 'text',
+  txt: 'text',
+  plain: 'text',
+  plaintext: 'text',
+  c: 'c',
+  cpp: 'cpp',
+  'c++': 'cpp',
+  css: 'css',
+  glsl: 'glsl',
+  graphql: 'graphql',
+  gql: 'graphql',
+  haml: 'haml',
+  html: 'html',
+  java: 'java',
+  javascript: 'javascript',
+  js: 'javascript',
+  json: 'json',
+  jsonc: 'jsonc',
+  jsonl: 'jsonl',
+  jsx: 'jsx',
+  julia: 'julia',
+  jl: 'julia',
+  less: 'less',
+  markdown: 'markdown',
+  md: 'markdown',
+  mdx: 'mdx',
+  php: 'php',
+  postcss: 'postcss',
+  pug: 'pug',
+  jade: 'pug',
+  python: 'python',
+  py: 'python',
+  r: 'r',
+  regexp: 'regexp',
+  regex: 'regexp',
+  sass: 'sass',
+  scss: 'scss',
+  shellscript: 'shellscript',
+  bash: 'shellscript',
+  sh: 'shellscript',
+  shell: 'shellscript',
+  zsh: 'shellscript',
+  sql: 'sql',
+  svelte: 'svelte',
+  typescript: 'typescript',
+  ts: 'typescript',
+  vue: 'vue',
+  'vue-html': 'vue-html',
+  wasm: 'wasm',
+  wgsl: 'wgsl',
+  xml: 'xml',
+  yaml: 'yaml',
+  yml: 'yaml',
+  tsx: 'tsx',
+  typescriptreact: 'tsx',
+  haskell: 'haskell',
+  hs: 'haskell',
+  'c#': 'csharp',
+  csharp: 'csharp',
+  cs: 'csharp',
+  latex: 'latex',
+  lua: 'lua',
+  mermaid: 'mermaid',
+  mmd: 'mermaid',
+  ruby: 'ruby',
+  rb: 'ruby',
+  rust: 'rust',
+  rs: 'rust',
+  scala: 'scala',
+  swift: 'swift',
+  kotlin: 'kotlin',
+  kt: 'kotlin',
+  kts: 'kotlin',
+  'objective-c': 'objective-c',
+  objc: 'objective-c',
+};
+
+/**
+ * Normalizes a Markdown fence or codeBlock language tag to a canonical
+ * `@blocknote/code-block` key, falling back to `'text'` for empty or unknown tags.
+ */
+export function normalizeCodeBlockLanguage(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    return 'text';
+  }
+  const key = raw.trim().toLowerCase();
+  if (!key) {
+    return 'text';
+  }
+  return CODE_BLOCK_LANGUAGE_ALIASES[key] ?? 'text';
+}
+
 /**
  * Recursively sanitizes JSON input data so it can be persisted cleanly.
  * Converts `undefined` values inside arrays to `null` and omits `undefined` object properties.

@@ -15,6 +15,8 @@ export interface OutboxPort {
   markSynced(ids: string[], syncedAt?: Date): Promise<void>;
   markFailed(ids: string[], error: string): Promise<void>;
   countPending(workspaceId: string): Promise<number>;
+  countFailed?(workspaceId: string): Promise<number>;
+  requeueFailed?(workspaceId: string): Promise<number>;
 }
 
 export class NoopOutboxAdapter implements OutboxPort {
@@ -42,6 +44,14 @@ export class NoopOutboxAdapter implements OutboxPort {
   }
 
   public async countPending(): Promise<number> {
+    return 0;
+  }
+
+  public async countFailed(): Promise<number> {
+    return 0;
+  }
+
+  public async requeueFailed(): Promise<number> {
     return 0;
   }
 }

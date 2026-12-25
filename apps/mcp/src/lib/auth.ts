@@ -107,7 +107,7 @@ export async function verifyBearerToken(
 export interface RequestContext {
   authHeader?: string;
   _meta?: {
-    headers?: Record<string, string>;
+    headers?: Record<string, string | undefined>;
   };
 }
 

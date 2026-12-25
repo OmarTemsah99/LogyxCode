@@ -1,86 +1,21 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import {
+  createLogyxMcpServer,
+  type McpRequestContext,
+  type McpSessionAuth,
+} from '@logyx/mcp-tools';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { graphqlQueryTool } from './tools/graphql.js';
-import { healthTool } from './tools/health.js';
-import {
-  createDocumentTool,
-  getDocumentTool,
-  updateDocumentTool,
-  deleteDocumentTool,
-  listDocumentsTool,
-  moveDocumentTool,
-  searchDocumentsTool,
-  getDocumentBacklinksTool,
-  getDocumentOutgoingLinksTool,
-} from './tools/documents.js';
-import { listWorkspacesTool } from './tools/workspaces.js';
-import {
-  listProjectsTool,
-  createProjectTool,
-  renameProjectTool,
-  deleteProjectTool,
-} from './tools/projects.js';
-import {
-  listFoldersTool,
-  createFolderTool,
-  renameFolderTool,
-  deleteFolderTool,
-  moveFolderTool,
-} from './tools/folders.js';
-import {
-  listTicketsTool,
-  getTicketTool,
-  createTicketTool,
-  updateTicketTool,
-  moveTicketTool,
-  deleteTicketTool,
-  addTicketCommentTool,
-  deleteTicketCommentTool,
-} from './tools/kanban.js';
-import { listBookmarksTool, toggleBookmarkTool } from './tools/bookmarks.js';
-import {
-  listNotificationsTool,
-  markNotificationReadTool,
-  markAllNotificationsReadTool,
-} from './tools/notifications.js';
-import { getCurrentUserTool, listWorkspaceMembersTool } from './tools/users.js';
-import {
-  listTrashTool,
-  restoreDocumentTool,
-  restoreFolderTool,
-  restoreProjectTool,
-  emptyTrashTool,
-} from './tools/trash.js';
-import {
-  getThoughtsBoardTool,
-  getPersonalBoardTool,
-  updateBoardStringsTool,
-  upsertBoardElementsTool,
-  toggleBubbleCollapseTool,
-} from './tools/thoughts-board.js';
-import {
-  createFokeraTool,
-  updateFokeraContentTool,
-  renameFokeraTool,
-  deleteFokeraTool,
-} from './tools/fokera.js';
-import { searchWorkspaceTool } from './tools/search.js';
-import { schemaResources } from './resources/schemas.js';
-import { buildWorkspaceContext } from './lib/resolver.js';
-import dotenv from 'dotenv';
-import { z } from 'zod';
-import express from 'express';
 import cors from 'cors';
-import rateLimit from 'express-rate-limit';
 import { randomUUID } from 'crypto';
-import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { dirname, join } from 'path';
-import {
-  verifyBearerToken,
-  VerifiedToken,
-  type RequestContext,
-} from './lib/auth.js';
+import { fileURLToPath } from 'url';
+import { verifyBearerToken, type VerifiedToken } from './lib/auth.js';
+import { fetchWithTimeout } from './lib/fetch.js';
+import { gqlRequest } from './lib/graphql-client.js';
+import { schemaResources } from './resources/schemas.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -116,207 +51,71 @@ process.on('uncaughtException', (error) => {
 });
 
 // ---------------------------------------------------------------------------
-// MCP Server & Tool Registration
+// Health Probe & Server Factory
 // ---------------------------------------------------------------------------
 
-interface Tool {
-  name: string;
-  description: string;
-  inputSchema: z.ZodRawShape;
-  handler: (
-    args: never,
-    extra: RequestContext & { verifiedToken?: VerifiedToken },
-  ) => Promise<unknown>;
-}
-
-/**
- * Middleware-like wrapper to inject authentication context into tool handlers.
- * Ensures the auth header is persisted for downstream API calls.
- */
-function withAuth(
-  tool: Tool,
-  sessionAuth?: { token: VerifiedToken; header: string },
-): Tool {
-  return {
-    ...tool,
-    handler: async (args, extra) => {
-      const timestamp = new Date().toISOString();
-      console.error(`[${timestamp}] [MCP] Tool called: ${tool.name}`);
-
-      // Use pre-verified token from session if available
-      if (sessionAuth) {
-        return tool.handler(
-          args,
-          Object.assign({}, extra, {
-            verifiedToken: sessionAuth.token,
-            authHeader: sessionAuth.header,
-          }),
-        );
-      }
-
-      // Fallback: Extract Authorization header from MCP request metadata
-      const authHeader =
-        extra?._meta?.headers?.authorization ||
-        extra?._meta?.headers?.Authorization;
-
-      try {
-        const verifiedToken = await verifyBearerToken(
-          authHeader as string | undefined,
-        );
-        return tool.handler(
-          args,
-          Object.assign({}, extra, {
-            verifiedToken,
-            authHeader: authHeader as string,
-          }),
-        );
-      } catch (error: unknown) {
-        console.error(
-          `[${new Date().toISOString()}] [MCP] Authentication failed for tool ${tool.name}:`,
-          error,
-        );
-        throw error;
-      }
+async function checkRemoteServicesHealth(): Promise<string> {
+  const services = [
+    {
+      name: 'API',
+      url:
+        (process.env.API_URL?.replace('/graphql', '') ||
+          'http://localhost:8000') + '/health',
     },
-  };
+    {
+      name: 'Web',
+      url: (process.env.WEB_URL || 'http://localhost:3001') + '/health',
+    },
+  ];
+
+  const results = await Promise.all(
+    services.map(async (service) => {
+      try {
+        const res = await fetchWithTimeout(
+          service.url,
+          { method: 'GET' },
+          5000,
+        );
+        return `${service.name}: ${res.ok ? 'UP' : 'DOWN'} (${res.status})`;
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        return `${service.name}: UNREACHABLE (${message})`;
+      }
+    }),
+  );
+
+  return results.join('\n');
 }
 
-/**
- * Creates and configures a new McpServer instance with all tools and resources.
- */
-function createMcpServer(sessionAuth?: {
-  token: VerifiedToken;
-  header: string;
-}): McpServer {
+function createMcpServer(sessionAuth?: McpSessionAuth) {
   console.error(
     `[${new Date().toISOString()}] [MCP] Creating McpServer instance...`,
   );
-  const server = new McpServer({
-    name: 'LogyxCode MCP Server',
-    version: '1.0.0',
+
+  return createLogyxMcpServer({
+    serverName: 'LogyxCode MCP Server',
+    serverVersion: '1.0.0',
+    gqlRequest,
+    checkHealth: checkRemoteServicesHealth,
+    sessionAuth,
+    staticResources: schemaResources,
+    onToolCall: (toolName) => {
+      console.error(`[${new Date().toISOString()}] [MCP] Tool called: ${toolName}`);
+    },
+    onAuthError: (toolName, error) => {
+      console.error(
+        `[${new Date().toISOString()}] [MCP] Authentication failed for tool ${toolName}:`,
+        error,
+      );
+    },
+    authenticate: async (extra: McpRequestContext) => {
+      const authHeader =
+        extra?._meta?.headers?.authorization ||
+        extra?._meta?.headers?.Authorization;
+      const verifiedToken = await verifyBearerToken(authHeader);
+      return { token: verifiedToken, header: authHeader };
+    },
   });
-
-  // Register Tools
-  const tools: Tool[] = [
-    // Core
-    graphqlQueryTool,
-    healthTool,
-    // Documents
-    createDocumentTool,
-    getDocumentTool,
-    updateDocumentTool,
-    deleteDocumentTool,
-    listDocumentsTool,
-    moveDocumentTool,
-    searchDocumentsTool,
-    getDocumentBacklinksTool,
-    getDocumentOutgoingLinksTool,
-    // Workspaces
-    listWorkspacesTool,
-    // Projects
-    listProjectsTool,
-    createProjectTool,
-    renameProjectTool,
-    deleteProjectTool,
-    // Folders
-    listFoldersTool,
-    createFolderTool,
-    renameFolderTool,
-    deleteFolderTool,
-    moveFolderTool,
-    // Kanban
-    listTicketsTool,
-    getTicketTool,
-    createTicketTool,
-    updateTicketTool,
-    moveTicketTool,
-    deleteTicketTool,
-    addTicketCommentTool,
-    deleteTicketCommentTool,
-    // Bookmarks
-    listBookmarksTool,
-    toggleBookmarkTool,
-    // Notifications
-    listNotificationsTool,
-    markNotificationReadTool,
-    markAllNotificationsReadTool,
-    // Users
-    getCurrentUserTool,
-    listWorkspaceMembersTool,
-    // Trash
-    listTrashTool,
-    restoreDocumentTool,
-    restoreFolderTool,
-    restoreProjectTool,
-    emptyTrashTool,
-    // ThoughtsBoard
-    getThoughtsBoardTool,
-    getPersonalBoardTool,
-    updateBoardStringsTool,
-    upsertBoardElementsTool,
-    toggleBubbleCollapseTool,
-    // Fokera
-    createFokeraTool,
-    updateFokeraContentTool,
-    renameFokeraTool,
-    deleteFokeraTool,
-    // Search (collapses tree traversal into 1 call)
-    searchWorkspaceTool,
-  ] as unknown as Tool[];
-
-  for (const tool of tools) {
-    const wrappedTool =
-      tool.name === 'check_health' ? tool : withAuth(tool, sessionAuth);
-
-    server.registerTool(
-      wrappedTool.name,
-      {
-        description: wrappedTool.description,
-        inputSchema: wrappedTool.inputSchema,
-      },
-      wrappedTool.handler as never,
-    );
-  }
-
-  // Register Resources
-  for (const resource of schemaResources) {
-    server.registerResource(
-      resource.name,
-      resource.uri,
-      { mimeType: resource.mimeType },
-      resource.handler,
-    );
-  }
-
-  // Register dynamic context resource — provides active workspace, recent items, and bookmarks
-  if (sessionAuth) {
-    server.registerResource(
-      'Workspace Context',
-      'logyxcode://context',
-      {
-        mimeType: 'application/json',
-        description:
-          'Active workspace, recent documents/tickets, and bookmarked items for the current user. ' +
-          'Read this resource FIRST to get UUIDs for common resources without tree traversal.',
-      },
-      async () => {
-        const ctx = await buildWorkspaceContext(sessionAuth.token.userId, {
-          authHeader: sessionAuth.header,
-        });
-        return {
-          contents: [
-            {
-              uri: 'logyxcode://context',
-              mimeType: 'application/json',
-              text: JSON.stringify(ctx, null, 2),
-            },
-          ],
-        };
-      },
-    );
-  }
-
-  return server;
 }
 
 // ---------------------------------------------------------------------------
@@ -341,11 +140,11 @@ if (process.argv.includes('--stdio')) {
   // Rate Limiting
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: parseInt(process.env.RATE_LIMIT_MAX || '100', 10), // Limit each IP to 100 requests per windowMs
+    max: parseInt(process.env.RATE_LIMIT_MAX || '100', 10),
     message:
       'Too many requests from this IP, please try again after 15 minutes',
-    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+    standardHeaders: true,
+    legacyHeaders: false,
   });
 
   app.use(limiter);
@@ -398,7 +197,7 @@ if (process.argv.includes('--stdio')) {
 
   const sessions = new Map<
     string,
-    { transport: StreamableHTTPServerTransport; server: McpServer }
+    { transport: StreamableHTTPServerTransport; server: ReturnType<typeof createMcpServer> }
   >();
 
   app.post('/mcp', async (req, res) => {
@@ -424,7 +223,6 @@ if (process.argv.includes('--stdio')) {
           console.error(
             `[${timestamp}] [MCP] Initialize with existing session ID ${sessionId}. Creating fresh session.`,
           );
-          // Clean up old session if it exists
           if (sessions.has(sessionId)) {
             const old = sessions.get(sessionId)!;
             await old.transport.close?.();
@@ -470,7 +268,7 @@ if (process.argv.includes('--stdio')) {
         if (sid) sessions.delete(sid);
       };
 
-      let sessionAuth: { token: VerifiedToken; header: string } | undefined;
+      let sessionAuth: McpSessionAuth | undefined;
       const authHeader =
         req.headers['authorization'] || req.headers['Authorization'];
       const verifiedToken = req.verifiedToken;

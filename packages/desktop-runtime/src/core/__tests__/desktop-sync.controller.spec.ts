@@ -350,4 +350,108 @@ describe('DesktopSyncController', () => {
     });
     controller.dispose();
   });
+
+  it('surfaces underlying errorMessage on state.lastError and notifies onAfterSyncApplied when changes pull', async () => {
+    const outbox = makeOutbox([
+      {
+        id: 'm_err_1',
+        workspaceId: 'ws_1',
+        entityType: 'project',
+        entityId: 'p_1',
+        operation: 'upsert',
+        payload: { id: 'p_1', name: 'Slow' },
+        status: 'pending',
+        createdAt: new Date('2026-12-25T12:00:00.000Z'),
+        syncedAt: null,
+        error: null,
+      },
+    ]);
+    const syncRepo = makeSyncRepo();
+    const remote = makeRemote();
+    const onAfterSyncApplied = jest.fn(async () => undefined);
+    remote.push.mockRejectedValueOnce(new Error('HTTP transport error: timeout: global'));
+
+    const controller = new DesktopSyncController({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      userId: 'u_1',
+      outbox,
+      unitOfWork: makeUnitOfWork(syncRepo),
+      syncRepo,
+      remote,
+      exportSnapshot: async () => ({}),
+      onAfterSyncApplied,
+      eventTarget: null,
+      isOnline: () => true,
+      pollIntervalMs: 60_000,
+    });
+
+    const failed = await controller.syncNow();
+    expect(failed.failedCount).toBe(1);
+    expect(controller.getState().lastError).toBe(
+      'HTTP transport error: timeout: global',
+    );
+    expect(onAfterSyncApplied).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it('debounces schedulePushSoon(2000) when running online and emits live syncProgress updates', async () => {
+    jest.useFakeTimers();
+    const outbox = makeOutbox([
+      {
+        id: 'm_soon_1',
+        workspaceId: 'ws_1',
+        entityType: 'project',
+        entityId: 'p_1',
+        operation: 'upsert',
+        payload: { id: 'p_1', name: 'Live' },
+        status: 'pending',
+        createdAt: new Date('2026-12-25T12:00:00.000Z'),
+        syncedAt: null,
+        error: null,
+      },
+    ]);
+    const syncRepo = makeSyncRepo();
+    const remote = makeRemote();
+    const observedProgress: Array<{ pushedCount: number; remainingInBatch: number } | null | undefined> = [];
+
+    const controller = new DesktopSyncController({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      userId: 'u_1',
+      outbox,
+      unitOfWork: makeUnitOfWork(syncRepo),
+      syncRepo,
+      remote,
+      exportSnapshot: async () => ({}),
+      eventTarget: null,
+      isOnline: () => true,
+      pollIntervalMs: 30_000,
+    });
+
+    const unsub = controller.subscribe((state) => {
+      observedProgress.push(state.syncProgress);
+    });
+
+    // Does nothing before start()
+    controller.schedulePushSoon(2_000);
+    await jest.advanceTimersByTimeAsync(2_500);
+    expect(remote.push).not.toHaveBeenCalled();
+
+    controller.start();
+    controller.schedulePushSoon(2_000);
+    await jest.advanceTimersByTimeAsync(1_000);
+    controller.schedulePushSoon(2_000);
+    await jest.advanceTimersByTimeAsync(1_500);
+    expect(remote.push).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(600);
+    expect(remote.push).toHaveBeenCalledTimes(1);
+    expect(
+      observedProgress.some((p) => p !== null && p !== undefined && p.pushedCount === 1),
+    ).toBe(true);
+
+    unsub();
+    controller.dispose();
+  });
 });

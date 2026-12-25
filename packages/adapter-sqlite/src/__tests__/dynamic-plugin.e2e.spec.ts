@@ -344,8 +344,9 @@ describe('Dynamic Plugin & Local-First Runtime E2E (SQLite + LocalFsBlob)', () =
     const docEvents = pending.filter(
       (entry) => entry.entityType === 'document' && entry.entityId === created.id,
     );
-    expect(docEvents).toHaveLength(3);
-    expect(docEvents.every((entry) => entry.operation === 'upsert')).toBe(true);
+    expect(docEvents).toHaveLength(1);
+    expect(docEvents[0]?.operation).toBe('upsert');
+    expect(docEvents[0]?.payload.rawContent).toBe(longText);
   });
 
   it('verifies local-fs blob uploads with magic-byte checks and removes files on hard delete', async () => {

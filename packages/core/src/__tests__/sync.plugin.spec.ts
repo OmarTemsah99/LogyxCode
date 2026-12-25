@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
   BoardType,
   CapabilityDeniedError,
@@ -934,5 +934,327 @@ describe('core.sync plugin', () => {
     );
     expect(claimRes.remappedCounts.uploads).toBe(1);
     expect(claimRes.remappedCounts.ticketAttachments).toBe(1);
+  });
+
+  it('applies documentLink, ticketComment, ticketDocumentLink, ticketFokeraLink, and ticketWatcher changes', async () => {
+    env.state.users.set('u_owner', {
+      id: 'u_owner',
+      name: 'Owner',
+      email: 'owner@logyx.dev',
+      emailVerified: true,
+      image: null,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+    env.state.projects.set('proj_links', {
+      id: 'proj_links',
+      name: 'Links Project',
+      organizationId: 'ws_1',
+      authorId: 'u_owner',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    env.state.documents.set('doc_src', {
+      id: 'doc_src',
+      sid: 1,
+      name: 'Source Doc',
+      content: [],
+      rawContent: '',
+      authorId: 'u_owner',
+      projectId: 'proj_links',
+      folderId: null,
+      isPublic: false,
+      shareToken: null,
+      version: 1,
+      updatedBy: null,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    env.state.documents.set('doc_dst', {
+      id: 'doc_dst',
+      sid: 2,
+      name: 'Target Doc',
+      content: [],
+      rawContent: '',
+      authorId: 'u_owner',
+      projectId: 'proj_links',
+      folderId: null,
+      isPublic: false,
+      shareToken: null,
+      version: 1,
+      updatedBy: null,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    env.state.thoughtsBoards.set('tb_links', {
+      id: 'tb_links',
+      type: BoardType.TEAM,
+      projectId: 'proj_links',
+      userId: null,
+      isPublic: false,
+      shareToken: null,
+      engineVersion: 2,
+      seq: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+    env.state.fokeras.set('fok_1', {
+      id: 'fok_1',
+      thoughtsBoardId: 'tb_links',
+      elementId: 'el_fok_1',
+      name: 'Fokera One',
+      content: {},
+      positionX: 0,
+      positionY: 0,
+      width: 200,
+      height: 150,
+      color: null,
+      thoughtBubbleId: null,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+    env.state.kanbanTickets.set('tkt_1', {
+      id: 'tkt_1',
+      title: 'Linked Ticket',
+      description: null,
+      status: 'todo',
+      priority: TicketPriority.MEDIUM,
+      position: 0,
+      projectId: 'proj_links',
+      authorId: 'u_owner',
+      dueDate: null,
+      completedAt: null,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+
+    const boardOpsEvents: unknown[] = [];
+    env.adapters.events.subscribe('boardOps', (payload) => {
+      boardOpsEvents.push(payload);
+    });
+
+    const listByBoardSpy = jest.spyOn(env.adapters.repos.boardElements, 'listByBoard');
+
+    await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'dev_links',
+        mutations: [
+          {
+            mutationId: 'm_dl_1',
+            entityType: 'documentLink',
+            entityId: 'doc_src',
+            operation: 'upsert',
+            payload: { sourceId: 'doc_src', projectId: 'proj_links', targetIds: ['doc_dst'] },
+          },
+          {
+            mutationId: 'm_tc_1',
+            entityType: 'ticketComment',
+            entityId: 'cmt_1',
+            operation: 'upsert',
+            payload: { ticketId: 'tkt_1', authorId: 'u_owner', content: 'Hello from desktop' },
+          },
+          {
+            mutationId: 'm_tdl_1',
+            entityType: 'ticketDocumentLink',
+            entityId: 'tkt_1:doc_src',
+            operation: 'upsert',
+            payload: { ticketId: 'tkt_1', documentId: 'doc_src' },
+          },
+          {
+            mutationId: 'm_tfl_1',
+            entityType: 'ticketFokeraLink',
+            entityId: 'tkt_1:fok_1',
+            operation: 'upsert',
+            payload: { ticketId: 'tkt_1', fokeraId: 'fok_1' },
+          },
+          {
+            mutationId: 'm_tw_1',
+            entityType: 'ticketWatcher',
+            entityId: 'tkt_1:u_owner',
+            operation: 'upsert',
+            payload: { ticketId: 'tkt_1', userId: 'u_owner', watching: true },
+          },
+          ...Array.from({ length: 5 }, (_, idx) => ({
+            mutationId: `m_be_${idx}`,
+            entityType: 'boardElement',
+            entityId: `el_${idx}`,
+            operation: 'upsert' as const,
+            payload: {
+              id: `el_${idx}`,
+              thoughtsBoardId: 'tb_links',
+              type: 'card',
+              index: `a${idx}`,
+              data: { title: `Card ${idx}` },
+              version: 1,
+              versionNonce: idx,
+              seq: idx + 1,
+              isDeleted: false,
+            },
+          })),
+        ],
+      },
+      ownerActor,
+    );
+
+    expect(await env.adapters.repos.documents.listLinksBySource('doc_src')).toHaveLength(1);
+    expect(await env.adapters.repos.ticketCollaboration.findCommentById('cmt_1')).toMatchObject({
+      ticketId: 'tkt_1',
+      content: 'Hello from desktop',
+    });
+    expect(await env.adapters.repos.ticketCollaboration.findWatcherUserIds('tkt_1')).toEqual([
+      'u_owner',
+    ]);
+    // Board elements loaded ONCE across 5 mutations in the same transaction
+    expect(listByBoardSpy).toHaveBeenCalledTimes(1);
+    // Live Web boardOps event published once with all 5 elements
+    expect(boardOpsEvents).toHaveLength(1);
+    const firstBoardOps = boardOpsEvents[0] as {
+      boardOps: { boardId: string; elements: Array<{ id: string }> };
+    };
+    expect(firstBoardOps.boardOps.boardId).toBe('tb_links');
+    expect(firstBoardOps.boardOps.elements).toHaveLength(5);
+
+    const deleteTimestamp = new Date(BASE_TIME.getTime() + 10_000).toISOString();
+    // Delete paths clean up links, comment, and watcher
+    await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'dev_links',
+        mutations: [
+          {
+            mutationId: 'm_dl_del',
+            entityType: 'documentLink',
+            entityId: 'doc_src',
+            operation: 'delete',
+            clientUpdatedAt: deleteTimestamp,
+            payload: { sourceId: 'doc_src', projectId: 'proj_links' },
+          },
+          {
+            mutationId: 'm_tc_del',
+            entityType: 'ticketComment',
+            entityId: 'cmt_1',
+            operation: 'delete',
+            clientUpdatedAt: deleteTimestamp,
+            payload: { id: 'cmt_1' },
+          },
+          {
+            mutationId: 'm_tdl_del',
+            entityType: 'ticketDocumentLink',
+            entityId: 'tkt_1:doc_src',
+            operation: 'delete',
+            clientUpdatedAt: deleteTimestamp,
+            payload: { ticketId: 'tkt_1', documentId: 'doc_src' },
+          },
+          {
+            mutationId: 'm_tfl_del',
+            entityType: 'ticketFokeraLink',
+            entityId: 'tkt_1:fok_1',
+            operation: 'delete',
+            clientUpdatedAt: deleteTimestamp,
+            payload: { ticketId: 'tkt_1', fokeraId: 'fok_1' },
+          },
+          {
+            mutationId: 'm_tw_del',
+            entityType: 'ticketWatcher',
+            entityId: 'tkt_1:u_owner',
+            operation: 'delete',
+            clientUpdatedAt: deleteTimestamp,
+            payload: { ticketId: 'tkt_1', userId: 'u_owner', watching: false },
+          },
+        ],
+      },
+      ownerActor,
+    );
+
+    expect(await env.adapters.repos.documents.listLinksBySource('doc_src')).toHaveLength(0);
+    expect(await env.adapters.repos.ticketCollaboration.findCommentById('cmt_1')).toBeNull();
+    expect(await env.adapters.repos.ticketCollaboration.findWatcherUserIds('tkt_1')).toEqual([]);
+  });
+
+  it('applies offline create and follow-up update from the same device even when server clock is ahead', async () => {
+    env.state.users.set('u_owner', {
+      id: 'u_owner',
+      name: 'Owner',
+      email: 'owner@logyx.dev',
+      emailVerified: true,
+      image: null,
+      settings: null,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+
+    await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'dev_desktop',
+        mutations: [
+          {
+            mutationId: 'm_offline_proj',
+            entityType: 'project',
+            entityId: 'proj_offline',
+            operation: 'upsert',
+            payload: { name: 'Offline Project' },
+          },
+        ],
+      },
+      ownerActor,
+    );
+
+    const t0 = new Date('2026-01-01T10:00:00.000Z').toISOString();
+    const t0Plus400ms = new Date('2026-01-01T10:00:00.400Z').toISOString();
+    // Server receives both mutations 20 minutes after the client authored them offline.
+    env.advanceTime(20 * 60 * 1000);
+
+    const pushResult = await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'dev_desktop',
+        mutations: [
+          {
+            mutationId: 'm_doc_create',
+            entityType: 'document',
+            entityId: 'doc_offline_lww',
+            operation: 'upsert',
+            clientUpdatedAt: t0,
+            payload: {
+              projectId: 'proj_offline',
+              name: 'Release Notes',
+              rawContent: 'Drafting...',
+              content: [{ id: 'b1', type: 'paragraph', content: [{ type: 'text', text: 'Drafting...' }] }],
+              updatedAt: t0,
+            },
+          },
+          {
+            mutationId: 'm_doc_update',
+            entityType: 'document',
+            entityId: 'doc_offline_lww',
+            operation: 'upsert',
+            clientUpdatedAt: t0Plus400ms,
+            payload: {
+              projectId: 'proj_offline',
+              name: 'Release Notes',
+              rawContent: 'Full content',
+              content: [{ id: 'b1', type: 'paragraph', content: [{ type: 'text', text: 'Full content' }] }],
+              updatedAt: t0Plus400ms,
+            },
+          },
+        ],
+      },
+      ownerActor,
+    );
+
+    expect(pushResult.results[0]?.status).toBe('applied');
+    expect(pushResult.results[1]?.resolution).toBe('client_wins_lww');
+    const saved = await env.adapters.repos.documents.findById('doc_offline_lww');
+    expect(saved?.rawContent).toBe('Full content');
   });
 });

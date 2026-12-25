@@ -30,8 +30,39 @@ describe('PlainMarkdownFormatAdapter', () => {
     expect(roundTrip).toContain('# Architecture Notes');
     expect(roundTrip).toContain('[[doc-1|Core Spec]]');
     expect(roundTrip).toContain('> [!warning] Keep contracts stable');
-    expect(roundTrip).toContain('```ts\nexport const answer = 42;\n```');
+    expect(roundTrip).toContain('```typescript\nexport const answer = 42;\n```');
     expect(roundTrip).toContain('![Diagram](https://cdn.example.test/arch.png)');
+  });
+
+  it('normalizes code fence language aliases and falls back unknown or empty tags to text', async () => {
+    const markdown = [
+      '```bash',
+      'pnpm test',
+      '```',
+      '',
+      '```ts',
+      'const x = 1;',
+      '```',
+      '',
+      '```',
+      'plain',
+      '```',
+      '',
+      '```unknownlang',
+      'mystery',
+      '```',
+    ].join('\n');
+
+    const blocks = (await adapter.markdownToBlocks(markdown)) as Array<{
+      type: string;
+      props: { language: string };
+    }>;
+    expect(blocks.map((b) => b.props.language)).toEqual([
+      'shellscript',
+      'typescript',
+      'text',
+      'text',
+    ]);
   });
 
   it('extracts mentions and media URLs recursively and sanitizes JSON values', () => {

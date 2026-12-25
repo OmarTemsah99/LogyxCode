@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.31",
+    "@logyx/mcp-tools": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "better-auth": "^1.7.31",
     "cors": "^2.8.6",

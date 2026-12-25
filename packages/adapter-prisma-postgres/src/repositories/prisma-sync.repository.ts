@@ -1,6 +1,7 @@
 import type { SyncChangeEntity, SyncCursorEntity } from '@logyx/core/domain';
 import type {
   AppendSyncChangeInput,
+  SyncEntityLookupKey,
   SyncRepository,
   UpsertSyncCursorInput,
 } from '@logyx/core/ports';
@@ -67,6 +68,27 @@ export function createPrismaSyncRepository(
 
     findChangeByMutationId,
 
+    async findChangesByMutationIds(
+      workspaceId: string,
+      mutationIds: readonly string[],
+    ): Promise<Map<string, SyncChangeEntity>> {
+      const uniqueIds = Array.from(new Set(mutationIds.filter((id) => id.length > 0)));
+      const result = new Map<string, SyncChangeEntity>();
+      if (uniqueIds.length === 0) {
+        return result;
+      }
+      const rows =
+        (await changes()
+          .where((c) => c.workspaceId.eq(workspaceId))
+          .where((c) => c.mutationId.in(uniqueIds))
+          .all()) ?? [];
+      for (const row of rows) {
+        const mapped = mapSyncChangeEntity(row);
+        result.set(mapped.mutationId, mapped);
+      }
+      return result;
+    },
+
     async findLatestChangeForEntity(
       workspaceId: string,
       entityType: string,
@@ -81,16 +103,52 @@ export function createPrismaSyncRepository(
       return row ? mapSyncChangeEntity(row) : null;
     },
 
+    async findLatestChangesForEntities(
+      workspaceId: string,
+      entities: readonly SyncEntityLookupKey[],
+    ): Promise<Map<string, SyncChangeEntity>> {
+      const result = new Map<string, SyncChangeEntity>();
+      const requestedKeys = new Set<string>();
+      const uniqueEntityIds = new Set<string>();
+      for (const entity of entities) {
+        if (!entity.entityType || !entity.entityId) continue;
+        requestedKeys.add(`${entity.entityType}:${entity.entityId}`);
+        uniqueEntityIds.add(entity.entityId);
+      }
+      if (uniqueEntityIds.size === 0) {
+        return result;
+      }
+      const rows =
+        (await changes()
+          .where((c) => c.workspaceId.eq(workspaceId))
+          .where((c) => c.entityId.in(Array.from(uniqueEntityIds)))
+          .orderBy((c) => c.seq.desc())
+          .all()) ?? [];
+      for (const row of rows) {
+        const mapped = mapSyncChangeEntity(row);
+        const key = `${mapped.entityType}:${mapped.entityId}`;
+        if (requestedKeys.has(key) && !result.has(key)) {
+          result.set(key, mapped);
+        }
+      }
+      return result;
+    },
+
     async appendChange(input: AppendSyncChangeInput): Promise<SyncChangeEntity> {
-      const existing = await findChangeByMutationId(
-        input.workspaceId,
-        input.mutationId,
-      );
-      if (existing) {
-        return existing;
+      if (!input.skipDuplicateCheck) {
+        const existing = await findChangeByMutationId(
+          input.workspaceId,
+          input.mutationId,
+        );
+        if (existing) {
+          return existing;
+        }
       }
 
-      const nextSeq = (await getLatestSeq(input.workspaceId)) + 1;
+      const nextSeq =
+        input.seq !== undefined
+          ? input.seq
+          : (await getLatestSeq(input.workspaceId)) + 1;
       const createdAtIso = (input.createdAt ?? new Date()).toISOString();
       const row = await changes().create({
         workspaceId: input.workspaceId,

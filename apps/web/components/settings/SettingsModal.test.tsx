@@ -7,6 +7,7 @@ import { useQuery } from '@apollo/client/react';
 import { toast } from 'sonner';
 import { authClient, refreshLocalSession } from '../../lib/auth-client';
 import { SettingsModal } from './SettingsModal';
+import { TooltipProvider } from '../ui/tooltip';
 import {
   acquireSharedDesktopRuntime,
   isTauriRuntime,
@@ -72,6 +73,8 @@ jest.mock('../mascot/AvatarPickerDialog', () => ({
 
 jest.mock('../../lib/desktop-runtime', () => ({
   CLOUD_GRAPHQL_ENDPOINT: 'https://api.logyxcode.dev/graphql',
+  DEFAULT_LOCAL_MCP_PORT: 47321,
+  DEFAULT_LOCAL_MCP_TOKEN_ACCOUNT: 'local-mcp-bearer-token',
   DEFAULT_SYNC_TOKEN_ACCOUNT: 'cloud-sync-bearer-token',
   LOCAL_GRAPHQL_ENDPOINT: 'http://localhost:8000/graphql',
   acquireSharedDesktopRuntime: jest.fn(),
@@ -96,6 +99,9 @@ const mockedAcquireRuntime = acquireSharedDesktopRuntime as jest.MockedFunction<
 function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): DesktopRuntime {
   let currentDataDir = '/Users/dev/Library/Application Support/LogyxCode';
   let currentMirrorEnabled = false;
+  let currentMcpEnabled = false;
+  let currentMcpPort = 47321;
+  let currentLocalMcpToken = 'lyx_local_initial_test_token_123456';
   let currentSyncConfig = {
     serverUrl: 'http://localhost:8000/graphql',
     cloudWorkspaceId: null as string | null,
@@ -130,6 +136,8 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
       blobsDir: `${currentDataDir}/.logyx/blobs`,
       vaultDir: currentMirrorEnabled ? currentDataDir : null,
       workspaceMirrorEnabled: currentMirrorEnabled,
+      mcpEnabled: currentMcpEnabled,
+      mcpPort: currentMcpPort,
     })),
     sqliteInfo: jest.fn(async () => ({
       dbPath: `${currentDataDir}/.logyx/logyxcode.sqlite`,
@@ -173,6 +181,33 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
       removedNotes: 0,
       removedAssets: 0,
     })),
+    getMcpStatus: jest.fn(async () => ({
+      enabled: currentMcpEnabled,
+      running: currentMcpEnabled,
+      port: currentMcpPort,
+      endpoint: `http://127.0.0.1:${currentMcpPort}/mcp`,
+      bridgeReady: true,
+      lastError: null,
+    })),
+    configureMcp: jest.fn(async (input) => {
+      currentMcpEnabled = input.enabled;
+      if (input.port !== undefined) {
+        currentMcpPort = input.port;
+      }
+      return {
+        enabled: currentMcpEnabled,
+        running: currentMcpEnabled,
+        port: currentMcpPort,
+        endpoint: `http://127.0.0.1:${currentMcpPort}/mcp`,
+        bridgeReady: true,
+        lastError: null,
+      };
+    }),
+    getLocalMcpToken: jest.fn(async () => currentLocalMcpToken),
+    regenerateLocalMcpToken: jest.fn(async () => {
+      currentLocalMcpToken = 'lyx_local_regenerated_test_token_654321';
+      return currentLocalMcpToken;
+    }),
     getSyncConfig: jest.fn(async () => currentSyncConfig),
     saveSyncConfig: jest.fn(async (patch) => {
       currentSyncConfig = { ...currentSyncConfig, ...patch };
@@ -254,6 +289,8 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
     persistence: {
       outbox: {
         countPending: jest.fn(async () => 0),
+        countFailed: jest.fn(async () => 0),
+        requeueFailed: jest.fn(async () => 0),
       },
     },
     keychain: {
@@ -750,5 +787,209 @@ describe('SettingsModal', () => {
       );
     });
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('hides Local MCP Server card on Web and shows it under MCP & API Keys on Desktop', async () => {
+    mockedIsTauriRuntime.mockReturnValue(false);
+    useUIStore.getState().openSettings('api-keys');
+    const { unmount } = render(<SettingsModal />);
+
+    expect(screen.queryByTestId('local-mcp-card')).toBeNull();
+    expect(screen.getByTestId('settings-nav-api-keys').textContent).toContain(
+      'API Keys',
+    );
+    unmount();
+
+    mockedIsTauriRuntime.mockReturnValue(true);
+    mockedAcquireRuntime.mockResolvedValue(createDesktopRuntimeMock());
+    useUIStore.getState().openSettings('api-keys');
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    expect(await screen.findByTestId('local-mcp-card')).toBeTruthy();
+    expect(screen.getByTestId('settings-nav-api-keys').textContent).toContain(
+      'MCP & API Keys',
+    );
+  });
+
+  it('toggles Local MCP server, updates port, reveals/regenerates token with confirmation, and copies client snippets', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    mockedIsTauriRuntime.mockReturnValue(true);
+    const mockRuntime = createDesktopRuntimeMock();
+    mockedAcquireRuntime.mockResolvedValue(mockRuntime);
+    useUIStore.getState().openSettings('api-keys');
+
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    const card = await screen.findByTestId('local-mcp-card');
+    expect(card).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByTestId('local-mcp-status-badge').textContent).toBe('Off');
+    });
+
+    // Enable server via accessible switch.
+    const toggle = screen.getByRole('switch', {
+      name: 'Enable local MCP server',
+    });
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(mockRuntime.configureMcp).toHaveBeenCalledWith({
+        enabled: true,
+        port: 47321,
+      });
+      expect(screen.getByTestId('local-mcp-status-badge').textContent).toContain(
+        'Running · 127.0.0.1:47321',
+      );
+    });
+
+    // Change and apply valid port.
+    const portInput = screen.getByLabelText('Port');
+    fireEvent.change(portInput, { target: { value: '48200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Port' }));
+    await waitFor(() => {
+      expect(mockRuntime.configureMcp).toHaveBeenCalledWith({
+        enabled: true,
+        port: 48200,
+      });
+      expect(screen.getByTestId('local-mcp-endpoint').textContent).toBe(
+        'http://127.0.0.1:48200/mcp',
+      );
+    });
+
+    // Token starts masked, reveals on click.
+    expect(screen.getByTestId('local-mcp-token').textContent).toContain('••');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Reveal Local MCP token' }),
+    );
+    expect(screen.getByTestId('local-mcp-token').textContent).toBe(
+      'lyx_local_initial_test_token_123456',
+    );
+
+    // Switch snippet to Antigravity and copy working config.
+    fireEvent.click(screen.getByRole('button', { name: 'Antigravity' }));
+    expect(screen.getByTestId('local-mcp-snippet').textContent).toContain(
+      '"serverUrl": "http://127.0.0.1:48200/mcp"',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy Antigravity MCP config' }),
+    );
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalled();
+      const copied = String(writeText.mock.calls[0]?.[0] ?? '');
+      expect(copied).toContain('lyx_local_initial_test_token_123456');
+      expect(copied).toContain('"serverUrl": "http://127.0.0.1:48200/mcp"');
+      expect(screen.getByTestId('local-mcp-copy-status').textContent).toContain(
+        'Copied',
+      );
+    });
+
+    // Regenerate requires AlertDialog confirmation.
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }));
+    expect(mockRuntime.regenerateLocalMcpToken).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate Token' }));
+    await waitFor(() => {
+      expect(mockRuntime.regenerateLocalMcpToken).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('local-mcp-token').textContent).toBe(
+        'lyx_local_regenerated_test_token_654321',
+      );
+    });
+  });
+
+  it('skips redundant upload backfill on Sync Now when already backfilled and supports Retry Failed', async () => {
+    mockedIsTauriRuntime.mockReturnValue(true);
+    const backfillRemoteUploads = jest.fn(async () => ({
+      supported: true,
+      importedCount: 0,
+      rewrittenDocs: 0,
+      failedDownloads: 0,
+    }));
+    const syncNow = jest
+      .fn()
+      .mockResolvedValue({ pushedCount: 2, pulledCount: 0, failedCount: 0 });
+    let currentFailed = 3;
+    const countFailed = jest.fn(async () => currentFailed);
+    const requeueFailed = jest.fn(async () => {
+      const prev = currentFailed;
+      currentFailed = 0;
+      return prev;
+    });
+
+    const mockRuntime = createDesktopRuntimeMock({
+      getSyncConfig: jest.fn(async () => ({
+        serverUrl: 'https://api.logyxcode.dev/graphql',
+        cloudWorkspaceId: 'org_alpha',
+        cloudWorkspaceName: 'Alpha Team',
+        cloudWorkspaceLogo: null,
+        autoSyncEnabled: true,
+        accountEmail: 'user@example.com',
+        accountName: 'Cloud User',
+        accountImage: null,
+        cachedCloudPlan: null,
+        uploadsBackfilledForWorkspaceId: 'org_alpha:v2',
+      })),
+      keychain: {
+        get: jest.fn(async () => 'tok_saved'),
+        set: jest.fn(async () => undefined),
+        delete: jest.fn(async () => true),
+      } as unknown as DesktopRuntime['keychain'],
+      persistence: {
+        outbox: {
+          countPending: jest.fn(async () => 0),
+          countFailed,
+          requeueFailed,
+        },
+      } as unknown as DesktopRuntime['persistence'],
+      syncController: {
+        subscribe: (listener: (state: DesktopSyncState) => void) => {
+          listener({
+            status: 'idle',
+            online: true,
+            running: true,
+            consecutiveFailures: 0,
+            nextRetryAt: null,
+            lastSyncedAt: null,
+            lastError: null,
+            lastResult: null,
+          });
+          return () => undefined;
+        },
+        syncNow,
+        backfillRemoteUploads,
+      } as unknown as DesktopRuntime['syncController'],
+    });
+    mockedAcquireRuntime.mockResolvedValue(mockRuntime);
+    useUIStore.getState().openSettings('sync');
+
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    expect(await screen.findByText('3 failed')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sync Now' }));
+    await waitFor(() => {
+      expect(syncNow).toHaveBeenCalledTimes(1);
+    });
+    expect(backfillRemoteUploads).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Failed' }));
+    await waitFor(() => {
+      expect(requeueFailed).toHaveBeenCalledWith('local_ws');
+      expect(syncNow).toHaveBeenCalledTimes(2);
+      expect(toast.success).toHaveBeenCalledWith(
+        'Requeued 3 mutation(s) (pushed 2, pulled 0)',
+      );
+    });
   });
 });

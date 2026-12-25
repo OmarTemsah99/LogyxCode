@@ -39,7 +39,7 @@ function renderSettingsTab(
     case 'shortcuts':
       return <ShortcutsTab />;
     case 'api-keys':
-      return <ApiKeysTab />;
+      return <ApiKeysTab isDesktop={isDesktop} />;
     case 'storage':
       return <StorageTab isDesktop={isDesktop} />;
     case 'sync':

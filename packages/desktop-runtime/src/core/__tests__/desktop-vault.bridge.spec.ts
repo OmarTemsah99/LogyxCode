@@ -605,4 +605,94 @@ describe('DesktopVaultBridge', () => {
       invoke.mock.calls.filter(([cmd]) => cmd === 'vault_prune_stale'),
     ).toHaveLength(1);
   });
+
+  it('exports only changed document(s) via scheduleDocumentMirror and emits local-data-changed on inbound edits', async () => {
+    const invoke = jest.fn<TauriIpcTransport['invoke']>(async (cmd) => {
+      if (cmd === 'vault_status') return { vaultDir: '/ws', watching: true };
+      if (cmd === 'vault_write_note') return { relativePath: 'Proj/DocA.md' };
+      return {};
+    });
+    const published: Array<{ event: string; payload: unknown }> = [];
+    const events = {
+      publish: jest.fn(async (event: string, payload: unknown) => {
+        published.push({ event, payload });
+      }),
+      subscribe: jest.fn(() => () => undefined),
+    };
+    let capturedListener: ((env: { payload: unknown }) => void) | null = null;
+    const kernel = {
+      executeQuery: jest.fn(async (name: string, input: { id?: string }) => {
+        if (name === 'projects.listMine') {
+          return [{ id: 'p1', name: 'Proj', deletedAt: null }];
+        }
+        if (name === 'folders.listByProject') {
+          return [];
+        }
+        if (name === 'documents.findOne') {
+          return {
+            id: input.id,
+            name: 'DocA',
+            projectId: 'p1',
+            folderId: null,
+            rawContent: '# Updated',
+            content: [],
+            updatedAt: new Date('2026-12-25T12:00:00.000Z'),
+            deletedAt: null,
+          };
+        }
+        return [];
+      }),
+      executeCommand: jest.fn(async () => ({})),
+    } as unknown as LogyxKernel;
+
+    const bridge = new DesktopVaultBridge({
+      transport: {
+        invoke,
+        listen: jest.fn(async (_event, handler) => {
+          capturedListener = handler as (env: { payload: unknown }) => void;
+          return () => undefined;
+        }),
+      },
+      kernel,
+      getActor: () => actor,
+      defaultProjectId: 'p1',
+      workspaceId: 'local_ws',
+      singleDocMirrorDebounceMs: 20,
+      events,
+    });
+
+    bridge.setAutoMirrorEnabled(true);
+    bridge.scheduleDocumentMirror('local_ws', 'doc_1');
+    bridge.scheduleDocumentMirror('local_ws', 'doc_1');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(
+      invoke.mock.calls.filter(([cmd]) => cmd === 'vault_write_note'),
+    ).toHaveLength(1);
+    expect(
+      invoke.mock.calls.filter(([cmd]) => cmd === 'vault_prune_stale'),
+    ).toHaveLength(0);
+
+    await bridge.startWatching();
+    capturedListener?.({
+      payload: {
+        kind: 'upsert',
+        relativePath: 'Proj/DocA.md',
+        docId: 'doc_1',
+        title: 'DocA',
+        markdown: '# Edited in Finder',
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(published).toContainEqual({
+      event: 'desktop:local-data-changed',
+      payload: {
+        source: 'vault',
+        workspaceId: 'local_ws',
+        operation: 'upsert',
+      },
+    });
+    bridge.stopWatching();
+  });
 });

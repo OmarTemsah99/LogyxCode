@@ -494,6 +494,12 @@
   z-index: 99999 !important;
 }
 
+/* Override Radix ScrollArea viewport inner wrapper (display: table; min-width: 100%) so truncate works */
+[data-slot="scroll-area-viewport"] > div {
+  display: block !important;
+  min-width: 0 !important;
+}
+
 /* Custom scrollbar for the document editor */
 .bn-editor-scroll::-webkit-scrollbar {
   width: 6px;

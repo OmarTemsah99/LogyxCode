@@ -7,7 +7,7 @@ use ureq::Agent;
 
 use crate::blobs::{infer_content_type, BlobPutResult, BlobState};
 
-const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
+const HTTP_TIMEOUT: Duration = Duration::from_secs(60);
 const BLOB_HTTP_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_BLOB_BYTES: usize = 50 * 1024 * 1024;

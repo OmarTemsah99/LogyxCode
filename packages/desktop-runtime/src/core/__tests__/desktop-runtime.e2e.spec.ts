@@ -387,7 +387,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
 
       expect(first).toBe(second);
       expect(first.deviceId).toBe('shared-device');
-      expect(listenSpy).toHaveBeenCalledTimes(1);
+      expect(listenSpy).toHaveBeenCalledTimes(2);
       expect(first.syncController.getState().running).toBe(false);
       expect(first.syncController.getState().status).toBe('idle');
 
@@ -408,7 +408,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       expect(third).not.toBe(first);
       expect(third.deviceId).toBe('shared-device-restarted');
       expect(third.syncController.getState().running).toBe(true);
-      expect(listenSpy).toHaveBeenCalledTimes(2);
+      expect(listenSpy).toHaveBeenCalledTimes(4);
     } finally {
       await resetSharedDesktopRuntimeForTests();
       await sharedHost.rawSqlite.close();
@@ -589,6 +589,8 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       blobsDir: '/mock/data/.logyx/blobs',
       vaultDir: '/mock/vault',
       workspaceMirrorEnabled: false,
+      mcpEnabled: false,
+      mcpPort: 47321,
     });
     expect(await deviceA.pickDirectory('Choose Folder', '/mock')).toBe(
       '/mock/picked-dir',
@@ -1892,7 +1894,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
         },
         rt.actor,
       );
-      await new Promise((resolve) => setTimeout(resolve, 450));
+      await new Promise((resolve) => setTimeout(resolve, 700));
 
       expect(
         writtenNotes.some(

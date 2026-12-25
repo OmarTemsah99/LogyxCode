@@ -21,6 +21,11 @@ import type {
 
 export type DesktopSyncStatus = 'idle' | 'syncing' | 'error' | 'offline';
 
+export interface DesktopSyncProgress {
+  readonly pushedCount: number;
+  readonly remainingInBatch: number;
+}
+
 export interface DesktopSyncState {
   readonly status: DesktopSyncStatus;
   readonly online: boolean;
@@ -30,6 +35,7 @@ export interface DesktopSyncState {
   readonly lastSyncedAt: Date | null;
   readonly lastError: string | null;
   readonly lastResult: SyncOnceResult | null;
+  readonly syncProgress?: DesktopSyncProgress | null;
 }
 
 export interface SyncTransportWithClaim extends SyncRemoteTransport {
@@ -176,6 +182,8 @@ export class DesktopSyncController {
   private state: DesktopSyncState;
   private activeTimer: ReturnType<typeof setTimeout> | null = null;
   private inflightSync: Promise<SyncOnceResult> | null = null;
+  private pendingPushSoon = false;
+  private pushSoonDelayMs = 2_000;
   private cleanupConnectivity: (() => void) | null = null;
 
   constructor(private readonly options: DesktopSyncControllerOptions) {
@@ -201,6 +209,7 @@ export class DesktopSyncController {
       lastSyncedAt: null,
       lastError: null,
       lastResult: null,
+      syncProgress: null,
     };
   }
 
@@ -261,6 +270,7 @@ export class DesktopSyncController {
 
   public stop(): void {
     this.clearTimer();
+    this.pendingPushSoon = false;
     this.cleanupConnectivity?.();
     this.cleanupConnectivity = null;
     if (this.state.running) {
@@ -268,8 +278,22 @@ export class DesktopSyncController {
         ...this.state,
         running: false,
         nextRetryAt: null,
+        syncProgress: null,
       });
     }
+  }
+
+  public schedulePushSoon(delayMs = 2_000): void {
+    if (!this.state.running || !this.isOnlineFn()) {
+      return;
+    }
+    const clampedDelay = Math.max(0, Math.min(delayMs, this.pollIntervalMs));
+    this.pushSoonDelayMs = clampedDelay;
+    if (this.inflightSync) {
+      this.pendingPushSoon = true;
+      return;
+    }
+    this.scheduleNext(clampedDelay);
   }
 
   public setRemote(remote: SyncTransportWithClaim): void {
@@ -536,6 +560,12 @@ export class DesktopSyncController {
       crypto: this.options.crypto,
       clock: this.clock,
       batchSize: this.options.batchSize,
+      onPushProgress: (progress) => {
+        this.setState({
+          ...this.state,
+          syncProgress: progress,
+        });
+      },
       ...(blobSync
         ? {
             transformOutboundMutations: (mutations, pushSubset) =>
@@ -557,7 +587,10 @@ export class DesktopSyncController {
       const result = await this.replicator.syncOnce();
       if (result.failedCount > 0) {
         return this.recordFailure(
-          new Error(`Failed to push ${result.failedCount} outbox mutations`),
+          new Error(
+            result.errorMessage ??
+              `Failed to push ${result.failedCount} outbox mutations`,
+          ),
           result,
         );
       }
@@ -570,11 +603,17 @@ export class DesktopSyncController {
         lastSyncedAt: this.clock.now(),
         lastError: null,
         lastResult: result,
+        syncProgress: null,
       });
       if (result.pulledCount > 0 || result.appliedCount > 0) {
         await this.notifyAfterSyncApplied();
       }
-      this.scheduleNext(this.pollIntervalMs);
+      if (this.pendingPushSoon) {
+        this.pendingPushSoon = false;
+        this.scheduleNext(this.pushSoonDelayMs);
+      } else {
+        this.scheduleNext(this.pollIntervalMs);
+      }
       return result;
     } catch (error) {
       return this.recordFailure(error, null, true);
@@ -614,6 +653,7 @@ export class DesktopSyncController {
       nextRetryAt,
       lastError: toErrorMessage(error),
       lastResult: result ?? this.state.lastResult,
+      syncProgress: null,
     });
     this.scheduleNext(delayMs);
 

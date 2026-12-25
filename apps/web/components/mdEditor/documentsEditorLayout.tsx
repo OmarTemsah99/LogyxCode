@@ -258,16 +258,32 @@ const DocumentsEditorLayoutInner = ({
   if (view === 'graph') {
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden">
-        <div className="flex-1 min-h-0 relative cursor-crosshair">
+        <div className="flex-1 min-h-0 relative">
           <DocumentGraphView
             projectId={projectId}
             onSelectDocument={(id) => {
               const params = new URLSearchParams(currentParams.toString());
               params.delete('view');
+              params.delete('ticketId');
+              params.delete('elementId');
               const store = useActiveDocumentStore.getState();
               const slotToUse =
                 store.activeSlot === 'split' ? 'splitDocumentId' : 'documentId';
               params.set(slotToUse, id);
+              router.push(`?${params.toString()}`);
+            }}
+            onSelectTicket={(ticketId) => {
+              const params = new URLSearchParams(currentParams.toString());
+              params.set('view', 'kanban');
+              params.set('ticketId', ticketId);
+              params.delete('elementId');
+              router.push(`?${params.toString()}`);
+            }}
+            onSelectCanvasNode={(elementId) => {
+              const params = new URLSearchParams(currentParams.toString());
+              params.set('view', 'thoughts');
+              params.set('elementId', elementId);
+              params.delete('ticketId');
               router.push(`?${params.toString()}`);
             }}
           />
@@ -275,7 +291,7 @@ const DocumentsEditorLayoutInner = ({
         {/* Interactive Hint - Restoration */}
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none">
           <div className="glass-card px-4 py-1.5 rounded-md border border-border bg-background/80 backdrop-blur-md text-[10px] uppercase tracking-widest text-muted-foreground font-medium whitespace-nowrap shadow-xl">
-            Drag to pan • Scroll to zoom • Click node to open
+            Drag to pan • Scroll to zoom • Click any node to open
           </div>
         </div>
       </div>
@@ -287,8 +303,19 @@ const DocumentsEditorLayoutInner = ({
   }
 
   if (view === 'kanban') {
+    const initialTicketId = currentParams.get('ticketId') || undefined;
     return (
-      <KanbanBoard projectId={projectId || ''} onClose={handleCloseView} />
+      <KanbanBoard
+        projectId={projectId || ''}
+        onClose={handleCloseView}
+        initialTicketId={initialTicketId}
+        onClearInitialTicket={() => {
+          const params = new URLSearchParams(currentParams.toString());
+          if (!params.has('ticketId')) return;
+          params.delete('ticketId');
+          router.replace(`?${params.toString()}`);
+        }}
+      />
     );
   }
 
@@ -299,6 +326,7 @@ const DocumentsEditorLayoutInner = ({
   ) {
     const isPersonal = view === 'personal-thoughts';
     const shareToken = currentParams.get('token') || undefined;
+    const focusElementId = currentParams.get('elementId') || undefined;
 
     return (
       <div className="w-full h-full relative flex flex-col bg-background overflow-hidden animate-in fade-in duration-500">
@@ -306,6 +334,13 @@ const DocumentsEditorLayoutInner = ({
           <ThoughtsBoard
             projectId={isPersonal ? undefined : projectId || undefined}
             shareToken={shareToken}
+            focusElementId={focusElementId}
+            onFocusElementHandled={() => {
+              const params = new URLSearchParams(currentParams.toString());
+              if (!params.has('elementId')) return;
+              params.delete('elementId');
+              router.replace(`?${params.toString()}`);
+            }}
           />
         </div>
       </div>

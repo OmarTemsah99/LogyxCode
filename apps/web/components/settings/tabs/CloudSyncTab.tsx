@@ -163,9 +163,11 @@ interface SyncStatusCardProps {
   readonly syncState: DesktopSyncState | null;
   readonly syncConfig: DesktopSyncConfig | null;
   readonly pendingOutbox: number;
+  readonly failedOutbox: number;
   readonly busyAction: string | null;
   readonly onToggleAutoSync: () => void;
   readonly onSyncNow: () => void;
+  readonly onRetryFailed: () => void;
   readonly onDisconnect: () => void;
 }
 
@@ -173,9 +175,11 @@ function SyncStatusCard({
   syncState,
   syncConfig,
   pendingOutbox,
+  failedOutbox,
   busyAction,
   onToggleAutoSync,
   onSyncNow,
+  onRetryFailed,
   onDisconnect,
 }: SyncStatusCardProps): React.ReactElement {
   const isLinked = Boolean(syncConfig?.cloudWorkspaceId);
@@ -190,7 +194,9 @@ function SyncStatusCard({
             Sync Controls
           </h3>
           <Badge variant={getSyncBadgeVariant(syncState)}>
-            {getSyncPillLabel(syncState, isLinked)}
+            {syncState?.status === 'syncing' && syncState.syncProgress
+              ? `Syncing (${syncState.syncProgress.pushedCount} pushed)...`
+              : getSyncPillLabel(syncState, isLinked)}
           </Badge>
         </div>
         <div className="flex items-center gap-2">
@@ -231,9 +237,31 @@ function SyncStatusCard({
         </div>
         <div className="flex items-center justify-between gap-3 px-3 py-2.5">
           <span className="text-muted-foreground">Pending Outbox</span>
-          <Badge variant="outline">
-            {pendingOutbox} mutation{pendingOutbox === 1 ? '' : 's'}
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline">
+              {pendingOutbox} mutation{pendingOutbox === 1 ? '' : 's'}
+            </Badge>
+            {failedOutbox > 0 && (
+              <>
+                <Badge variant="destructive">
+                  {failedOutbox} failed
+                </Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-6 px-2 text-[11px]"
+                  disabled={busyAction !== null || !isLinked}
+                  onClick={onRetryFailed}
+                >
+                  {busyAction === 'retry-failed' && (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  )}
+                  <span>Retry Failed</span>
+                </Button>
+              </>
+            )}
+          </div>
         </div>
         <div className="flex items-center justify-between gap-3 px-3 py-2.5">
           <span className="text-muted-foreground">Last Synced</span>
@@ -406,6 +434,7 @@ export function CloudSyncTab(): React.ReactElement {
   const [syncConfig, setSyncConfig] = useState<DesktopSyncConfig | null>(null);
   const [syncState, setSyncState] = useState<DesktopSyncState | null>(null);
   const [pendingOutbox, setPendingOutbox] = useState(0);
+  const [failedOutbox, setFailedOutbox] = useState(0);
   const [hasSavedToken, setHasSavedToken] = useState(false);
 
   const [preset, setPreset] = useState<ServerPreset>('local');
@@ -424,13 +453,15 @@ export function CloudSyncTab(): React.ReactElement {
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const refreshState = useCallback(async (rt: DesktopRuntime): Promise<void> => {
-    const [config, pending, token] = await Promise.all([
+    const [config, pending, failed, token] = await Promise.all([
       rt.getSyncConfig(),
       rt.persistence.outbox.countPending(rt.workspaceId),
+      rt.persistence.outbox.countFailed?.(rt.workspaceId) ?? Promise.resolve(0),
       rt.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
     ]);
     setSyncConfig(config);
     setPendingOutbox(pending);
+    setFailedOutbox(failed);
     setHasSavedToken(Boolean(token && token.trim().length > 0));
     setAutoSyncOnLink(config.autoSyncEnabled || !config.cloudWorkspaceId);
     const detected = detectServerPreset(config.serverUrl);
@@ -465,6 +496,27 @@ export function CloudSyncTab(): React.ReactElement {
       unsubscribe?.();
     };
   }, [refreshState]);
+
+  useEffect(() => {
+    if (!runtime || !syncState) {
+      return;
+    }
+    let active = true;
+    Promise.all([
+      runtime.persistence.outbox.countPending(runtime.workspaceId),
+      runtime.persistence.outbox.countFailed?.(runtime.workspaceId) ??
+        Promise.resolve(0),
+    ])
+      .then(([pending, failed]) => {
+        if (!active) return;
+        setPendingOutbox(pending);
+        setFailedOutbox(failed);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [runtime, syncState]);
 
   const resolvedServerUrl =
     preset === 'local'
@@ -574,7 +626,14 @@ export function CloudSyncTab(): React.ReactElement {
       let backfilledCount = 0;
       let rewrittenDocs = 0;
       const activeCloudWsId = syncConfig?.cloudWorkspaceId;
-      if (activeCloudWsId) {
+      const alreadyBackfilled =
+        Boolean(activeCloudWsId) &&
+        Boolean(
+          syncConfig?.uploadsBackfilledForWorkspaceId?.startsWith(
+            `${activeCloudWsId}:`,
+          ),
+        );
+      if (activeCloudWsId && !alreadyBackfilled) {
         const backfill =
           await rt.syncController.backfillRemoteUploads(activeCloudWsId);
         backfilledCount = backfill.importedCount;
@@ -587,6 +646,30 @@ export function CloudSyncTab(): React.ReactElement {
         backfilledCount > 0 ? `, synced ${backfilledCount} file(s)` : '';
       toast.success(
         `Sync complete (pushed ${result.pushedCount}, pulled ${result.pulledCount}${suffix})`,
+      );
+    });
+
+  const handleRetryFailed = (): Promise<void> =>
+    runAction('retry-failed', async (rt) => {
+      const requeued =
+        (await rt.persistence.outbox.requeueFailed?.(rt.workspaceId)) ?? 0;
+      if (requeued === 0) {
+        toast.info('No failed mutations left to retry.');
+        return;
+      }
+      const result = await rt.syncController.syncNow();
+      if (result.appliedCount > 0) {
+        await refreshApolloCache(apolloClient);
+      }
+      if (result.failedCount > 0) {
+        toast.error(
+          result.errorMessage ??
+            `Retried ${requeued} mutation(s), ${result.failedCount} still pending.`,
+        );
+        return;
+      }
+      toast.success(
+        `Requeued ${requeued} mutation(s) (pushed ${result.pushedCount}, pulled ${result.pulledCount})`,
       );
     });
 
@@ -803,9 +886,11 @@ export function CloudSyncTab(): React.ReactElement {
           syncState={syncState}
           syncConfig={syncConfig}
           pendingOutbox={pendingOutbox}
+          failedOutbox={failedOutbox}
           busyAction={busyAction}
           onToggleAutoSync={() => void handleToggleAutoSync()}
           onSyncNow={() => void handleSyncNow()}
+          onRetryFailed={() => void handleRetryFailed()}
           onDisconnect={() => void handleDisconnect()}
         />
       )}

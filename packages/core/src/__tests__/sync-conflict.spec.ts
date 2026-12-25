@@ -249,4 +249,77 @@ describe('resolveSyncMutation', () => {
     expect(clientOlder.resolution).toBe('server_wins_lww');
     expect(clientOlder.shouldApply).toBe(false);
   });
+
+  it('compares LWW against latest payload.updatedAt instead of server receipt time and allows same-device sequential ties', () => {
+    const serverCreatedOfflineThenReceivedLater = makeServerChange({
+      entityType: 'document',
+      entityId: 'doc_offline',
+      deviceId: 'dev_desktop',
+      serverVersion: 1,
+      payload: {
+        name: 'Roadmap',
+        rawContent: 'Drafting...',
+        updatedAt: '2026-01-01T10:00:00.000Z',
+      },
+      createdAt: new Date('2026-01-01T10:20:00.000Z'),
+    });
+
+    const offlineFollowUpUpdate = resolveSyncMutation(
+      {
+        mutationId: 'm_followup',
+        entityType: 'document',
+        entityId: 'doc_offline',
+        operation: 'upsert',
+        clientUpdatedAt: '2026-01-01T10:00:00.400Z',
+        payload: {
+          name: 'Roadmap',
+          rawContent: 'Full content',
+          updatedAt: '2026-01-01T10:00:00.400Z',
+        },
+      },
+      serverCreatedOfflineThenReceivedLater,
+      'dev_desktop',
+    );
+    expect(offlineFollowUpUpdate.resolution).toBe('client_wins_lww');
+    expect(offlineFollowUpUpdate.shouldApply).toBe(true);
+    expect(offlineFollowUpUpdate.serverVersion).toBe(2);
+
+    const sameDeviceTie = resolveSyncMutation(
+      {
+        mutationId: 'm_same_dev_tie',
+        entityType: 'document',
+        entityId: 'doc_offline',
+        operation: 'upsert',
+        clientUpdatedAt: '2026-01-01T10:00:00.000Z',
+        payload: {
+          name: 'Roadmap',
+          rawContent: 'Updated in same ms',
+          updatedAt: '2026-01-01T10:00:00.000Z',
+        },
+      },
+      serverCreatedOfflineThenReceivedLater,
+      'dev_desktop',
+    );
+    expect(sameDeviceTie.resolution).toBe('client_wins_lww');
+    expect(sameDeviceTie.shouldApply).toBe(true);
+
+    const crossDeviceTie = resolveSyncMutation(
+      {
+        mutationId: 'm_other_dev_tie',
+        entityType: 'document',
+        entityId: 'doc_offline',
+        operation: 'upsert',
+        clientUpdatedAt: '2026-01-01T10:00:00.000Z',
+        payload: {
+          name: 'Roadmap',
+          rawContent: 'Other device tie',
+          updatedAt: '2026-01-01T10:00:00.000Z',
+        },
+      },
+      serverCreatedOfflineThenReceivedLater,
+      'dev_other',
+    );
+    expect(crossDeviceTie.resolution).toBe('server_wins_lww');
+    expect(crossDeviceTie.shouldApply).toBe(false);
+  });
 });

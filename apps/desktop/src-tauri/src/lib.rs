@@ -1,6 +1,7 @@
 pub mod blobs;
 pub mod http_client;
 pub mod keychain;
+pub mod mcp_server;
 pub mod sqlite;
 pub mod storage_config;
 pub mod vault;
@@ -12,6 +13,7 @@ use tauri::Manager;
 
 use blobs::{BlobState, BlobStore};
 use keychain::{KeychainState, KEYCHAIN_SERVICE};
+use mcp_server::McpServerState;
 use sqlite::SqliteState;
 use storage_config::StorageConfigState;
 use vault::VaultManager;
@@ -46,6 +48,9 @@ pub fn run() {
                 layout.had_existing_db,
             )?;
             let vault_manager = VaultManager::for_app_handle(app.handle().clone());
+            let mcp_state = McpServerState::for_app_handle(app.handle().clone());
+            let (mcp_enabled, mcp_port) = storage_config.mcp_settings()?;
+            mcp_state.apply_initial_state(mcp_enabled, mcp_port);
 
             if storage_config.workspace_mirror_enabled()? {
                 if let Err(err) =
@@ -71,6 +76,7 @@ pub fn run() {
             app.manage(BlobState::new(blob_store));
             app.manage(keychain_state);
             app.manage(vault_manager);
+            app.manage(mcp_state);
 
             if let Some(window) = app.get_webview_window("main") {
                 if let Some(icon) = app.default_window_icon().cloned() {
@@ -110,6 +116,10 @@ pub fn run() {
             http_client::net_http_request,
             http_client::net_download_to_blob,
             http_client::net_upload_blob,
+            mcp_server::mcp_status,
+            mcp_server::mcp_configure,
+            mcp_server::mcp_http_respond,
+            mcp_server::mcp_set_bridge_ready,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LogyxCode desktop application");

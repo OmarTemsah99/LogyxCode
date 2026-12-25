@@ -111,9 +111,13 @@ interface DialogState {
 
 export const KanbanBoard = ({
   projectId,
+  initialTicketId,
+  onClearInitialTicket,
 }: {
   projectId: string;
   onClose?: () => void;
+  initialTicketId?: string;
+  onClearInitialTicket?: () => void;
 }) => {
   const { data, loading, error, refetch } = useQuery(GetKanbanTicketsDocument, {
     variables: { projectId },
@@ -765,9 +769,29 @@ export const KanbanBoard = ({
     [columns],
   );
 
+  const lastOpenedInitialTicketRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!initialTicketId) {
+      lastOpenedInitialTicketRef.current = null;
+      return;
+    }
+    if (lastOpenedInitialTicketRef.current === initialTicketId) {
+      return;
+    }
+    lastOpenedInitialTicketRef.current = initialTicketId;
+    setDialogState((prev) => ({
+      ...prev,
+      open: true,
+      ticketId: initialTicketId,
+      defaultStatus: prev.defaultStatus || columns[0]?.id || '',
+    }));
+  }, [initialTicketId, columns]);
+
   const closeDialog = useCallback(() => {
     setDialogState((prev) => ({ ...prev, open: false }));
-  }, []);
+    onClearInitialTicket?.();
+  }, [onClearInitialTicket]);
 
   const handleCreate = useCallback(
     async (formData: {

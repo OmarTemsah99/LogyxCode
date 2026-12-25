@@ -148,14 +148,22 @@ function resolveBoardElementMutation(
 function resolveLwwMutation(
   input: SyncPushMutationInput,
   latest: SyncChangeEntity,
+  incomingDeviceId?: string,
 ): ResolvedSyncMutation {
   const clientMs =
     parseTimestampMs(input.clientUpdatedAt) ??
     parseTimestampMs(input.payload.updatedAt);
-  const serverMs =
-    latest.createdAt.getTime() || parseTimestampMs(latest.payload.updatedAt) || 0;
+  const latestPayloadMs = parseTimestampMs(latest.payload.updatedAt);
+  const serverMs = latestPayloadMs ?? (latest.createdAt.getTime() || 0);
+  const isSameDeviceSequential =
+    typeof incomingDeviceId === 'string' &&
+    incomingDeviceId.length > 0 &&
+    latest.deviceId === incomingDeviceId &&
+    clientMs !== null &&
+    latestPayloadMs !== null &&
+    clientMs >= latestPayloadMs;
 
-  if (clientMs !== null && clientMs > serverMs) {
+  if ((clientMs !== null && clientMs > serverMs) || isSameDeviceSequential) {
     return {
       status: 'conflict_resolved',
       resolution: 'client_wins_lww',
@@ -179,6 +187,7 @@ function resolveLwwMutation(
 export function resolveSyncMutation(
   input: SyncPushMutationInput,
   latestServerChange: SyncChangeEntity | null,
+  incomingDeviceId?: string,
 ): ResolvedSyncMutation {
   if (!latestServerChange) {
     return {
@@ -239,5 +248,5 @@ export function resolveSyncMutation(
     };
   }
 
-  return resolveLwwMutation(input, latestServerChange);
+  return resolveLwwMutation(input, latestServerChange, incomingDeviceId);
 }

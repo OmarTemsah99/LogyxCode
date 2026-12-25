@@ -4,6 +4,7 @@ import {
   type ActorContext,
   type DocumentEntity,
   type DocumentFormatPort,
+  type EventBusPort,
   type FolderEntity,
   type LoggerPort,
   type LogyxKernel,
@@ -24,7 +25,9 @@ import type {
 } from './tauri-ipc.js';
 
 export const VAULT_FILE_CHANGED_EVENT = 'vault:file-changed';
-const DEFAULT_MIRROR_DEBOUNCE_MS = 350;
+const DEFAULT_MIRROR_DEBOUNCE_MS = 1500;
+const DEFAULT_SINGLE_DOC_MIRROR_DEBOUNCE_MS = 500;
+const LOCAL_DATA_CHANGED_EVENT = 'desktop:local-data-changed';
 const MAX_SEGMENT_LEN = 96;
 const WINDOWS_RESERVED_NAMES = new Set([
   'CON',
@@ -70,6 +73,8 @@ export interface DesktopVaultBridgeOptions {
   readonly defaultProjectId: string;
   readonly workspaceId?: string;
   readonly mirrorDebounceMs?: number;
+  readonly singleDocMirrorDebounceMs?: number;
+  readonly events?: EventBusPort;
   readonly logger?: LoggerPort;
   readonly docFormat?: DocumentFormatPort;
   readonly onEvent?: (event: VaultFileChangedEvent) => void;
@@ -364,9 +369,13 @@ async function resolvePathLocation(
 export class DesktopVaultBridge {
   private readonly docFormat: DocumentFormatPort;
   private readonly mirrorDebounceMs: number;
+  private readonly singleDocMirrorDebounceMs: number;
   private unlisten: TauriUnlistenFn | null = null;
   private autoMirrorEnabled = false;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private singleDocTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingDocIds = new Set<string>();
+  private pendingDocWorkspaceId: string | null = null;
   private pendingWorkspaceId: string | null = null;
   private inflightMirror: Promise<WorkspaceMirrorSummary> | null = null;
   private mirrorDirty = false;
@@ -376,12 +385,17 @@ export class DesktopVaultBridge {
     this.docFormat = options.docFormat ?? new PlainMarkdownFormatAdapter();
     this.mirrorDebounceMs =
       options.mirrorDebounceMs ?? DEFAULT_MIRROR_DEBOUNCE_MS;
+    this.singleDocMirrorDebounceMs =
+      options.singleDocMirrorDebounceMs ?? DEFAULT_SINGLE_DOC_MIRROR_DEBOUNCE_MS;
   }
 
   public setAutoMirrorEnabled(enabled: boolean): void {
     this.autoMirrorEnabled = enabled;
     if (!enabled) {
       this.clearDebounceTimer();
+      this.clearSingleDocTimer();
+      this.pendingDocIds.clear();
+      this.pendingDocWorkspaceId = null;
       this.pendingWorkspaceId = null;
       this.mirrorDirty = false;
     }
@@ -391,10 +405,43 @@ export class DesktopVaultBridge {
     return this.autoMirrorEnabled;
   }
 
+  public scheduleDocumentMirror(workspaceId: string, docId: string): void {
+    if (!this.autoMirrorEnabled || this.inboundDepth > 0 || !workspaceId || !docId) {
+      return;
+    }
+    if (this.debounceTimer !== null || this.inflightMirror) {
+      return;
+    }
+    this.pendingDocWorkspaceId = workspaceId;
+    this.pendingDocIds.add(docId);
+    this.clearSingleDocTimer();
+    this.singleDocTimer = setTimeout(() => {
+      this.singleDocTimer = null;
+      const targetWs = this.pendingDocWorkspaceId;
+      const docIds = Array.from(this.pendingDocIds);
+      this.pendingDocWorkspaceId = null;
+      this.pendingDocIds.clear();
+      if (!targetWs || docIds.length === 0 || !this.autoMirrorEnabled) {
+        return;
+      }
+      if (this.debounceTimer !== null || this.inflightMirror) {
+        return;
+      }
+      void this.mirrorDocumentsById(targetWs, docIds).catch((error: unknown) => {
+        this.options.logger?.warn?.('Single-document mirror sync failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }, this.singleDocMirrorDebounceMs);
+  }
+
   public scheduleWorkspaceMirror(workspaceId: string): void {
     if (!this.autoMirrorEnabled || this.inboundDepth > 0 || !workspaceId) {
       return;
     }
+    this.clearSingleDocTimer();
+    this.pendingDocIds.clear();
+    this.pendingDocWorkspaceId = null;
     this.pendingWorkspaceId = workspaceId;
     if (this.inflightMirror) {
       this.mirrorDirty = true;
@@ -636,6 +683,9 @@ export class DesktopVaultBridge {
 
   public stopWatching(): void {
     this.clearDebounceTimer();
+    this.clearSingleDocTimer();
+    this.pendingDocIds.clear();
+    this.pendingDocWorkspaceId = null;
     if (this.unlisten) {
       this.unlisten();
       this.unlisten = null;
@@ -647,6 +697,62 @@ export class DesktopVaultBridge {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
+  }
+
+  private clearSingleDocTimer(): void {
+    if (this.singleDocTimer !== null) {
+      clearTimeout(this.singleDocTimer);
+      this.singleDocTimer = null;
+    }
+  }
+
+  private async mirrorDocumentsById(
+    workspaceId: string,
+    docIds: readonly string[],
+  ): Promise<void> {
+    const currentStatus = await this.status();
+    if (!currentStatus.vaultDir) {
+      return;
+    }
+    const actor = this.options.getActor();
+    const projects = await listActiveProjects(this.options.kernel, workspaceId, actor);
+    const projectsById = new Map<string, ProjectEntity>(
+      projects.map((proj) => [proj.id, proj]),
+    );
+    const foldersByProject = new Map<string, Map<string, FolderEntity>>();
+
+    for (const docId of docIds) {
+      const doc = await findExistingDocument(this.options.kernel, docId, actor);
+      if (!doc || doc.deletedAt !== null) {
+        continue;
+      }
+      let foldersById = foldersByProject.get(doc.projectId);
+      if (!foldersById) {
+        const folders = await listActiveFoldersByProject(
+          this.options.kernel,
+          doc.projectId,
+          actor,
+        );
+        foldersById = new Map(folders.map((folder) => [folder.id, folder]));
+        foldersByProject.set(doc.projectId, foldersById);
+      }
+      const location = buildDocumentMirrorPath(doc, projectsById, foldersById);
+      await this.exportDocument(doc, location);
+    }
+  }
+
+  private emitLocalDataChanged(actor: ActorContext, operation: string): void {
+    if (!this.options.events) {
+      return;
+    }
+    const workspaceId = this.options.workspaceId ?? actor.activeOrganizationId ?? '';
+    void this.options.events
+      .publish(LOCAL_DATA_CHANGED_EVENT, {
+        source: 'vault',
+        workspaceId,
+        operation,
+      })
+      .catch(() => undefined);
   }
 
   private async applyInboundEvent(event: VaultFileChangedEvent): Promise<void> {
@@ -676,6 +782,7 @@ export class DesktopVaultBridge {
           { id: event.docId },
           actor,
         );
+        this.emitLocalDataChanged(actor, event.kind);
         return;
       }
 
@@ -722,6 +829,7 @@ export class DesktopVaultBridge {
             },
             actor,
           );
+          this.emitLocalDataChanged(actor, event.kind);
           return;
         }
 
@@ -736,6 +844,7 @@ export class DesktopVaultBridge {
           },
           actor,
         );
+        this.emitLocalDataChanged(actor, event.kind);
         return;
       }
 
@@ -764,6 +873,7 @@ export class DesktopVaultBridge {
           fileStem: derived.fileStem,
         });
       }
+      this.emitLocalDataChanged(actor, event.kind);
     } finally {
       this.inboundDepth -= 1;
     }

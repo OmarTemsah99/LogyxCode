@@ -39,6 +39,7 @@ import { ApolloClient } from '@apollo/client';
 
 import { DocumentMention } from '../../lib/document-mention';
 import { extractDocumentLinks } from '../../lib/extract-document-links';
+import { sanitizeCodeBlockLanguages } from '../../lib/code-block-languages';
 import { GetMyDocumentsDocument, UploadContext } from '@/src/gql/graphql';
 import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
 import { uploadFile } from '@/lib/upload';
@@ -107,9 +108,17 @@ const Editor = ({
 
   const apolloClient = useApolloClient();
 
+  const sanitizedInitialContent = useMemo(
+    () =>
+      initialContent?.length
+        ? sanitizeCodeBlockLanguages(initialContent)
+        : undefined,
+    [initialContent],
+  );
+
   const editor = useCreateBlockNote({
     schema,
-    initialContent: initialContent?.length ? initialContent : undefined,
+    initialContent: sanitizedInitialContent,
     uploadFile: async (file: File) => {
       const { url } = await uploadFile(
         apolloClient as ApolloClient,
@@ -141,7 +150,10 @@ const Editor = ({
         // If it looks like Markdown, try to parse it
         const parseMarkdown = async () => {
           try {
-            const blocks = await editor.tryParseMarkdownToBlocks(markdown);
+            const parsedBlocks = await editor.tryParseMarkdownToBlocks(markdown);
+            const blocks = sanitizeCodeBlockLanguages(
+              parsedBlocks as PartialBlock[],
+            );
             if (blocks.length > 0) {
               const currentBlock = editor.getTextCursorPosition().block;
               // If the current block is empty, replace it. Otherwise insert after.
@@ -150,9 +162,9 @@ const Editor = ({
                 Array.isArray(currentBlock.content) &&
                 currentBlock.content.length === 0
               ) {
-                editor.replaceBlocks([currentBlock], blocks);
+                editor.replaceBlocks([currentBlock], blocks as typeof parsedBlocks);
               } else {
-                editor.insertBlocks(blocks, currentBlock, 'after');
+                editor.insertBlocks(blocks as typeof parsedBlocks, currentBlock, 'after');
               }
             }
           } catch (e) {

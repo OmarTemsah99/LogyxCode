@@ -89,6 +89,7 @@ export default function DocumentGraphView({
   const isDark = currentTheme === 'dark';
 
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [enabledKinds, setEnabledKinds] = useState<Record<GraphEntityKind, boolean>>({
     DOCUMENT: true,
     FOKERA: true,
@@ -221,7 +222,10 @@ export default function DocumentGraphView({
   if (!projectId) return null;
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden">
+    <div
+      ref={containerRef}
+      className={`relative h-full w-full overflow-hidden ${hoveredNodeId ? 'cursor-pointer' : 'cursor-grab'}`}
+    >
       <div
         className="pointer-events-none absolute inset-0 opacity-50"
         style={{
@@ -312,7 +316,18 @@ export default function DocumentGraphView({
           height={dimensions.height}
           graphData={graphData}
           nodeId="id"
-          nodeLabel="name"
+          nodeLabel={(node: Record<string, unknown>) => {
+            const kind = normalizeKind(node.kind);
+            const name = String(node.name ?? '');
+            return `[${KIND_META[kind].shortTag}] ${name} — Click to open`;
+          }}
+          onNodeHover={(node) => {
+            setHoveredNodeId(
+              node && typeof node === 'object' && 'id' in node
+                ? String((node as Record<string, unknown>).id)
+                : null,
+            );
+          }}
           nodeColor={(node: Record<string, unknown>) =>
             KIND_META[normalizeKind(node.kind)].color
           }

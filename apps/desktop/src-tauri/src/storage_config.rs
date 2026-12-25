@@ -18,6 +18,11 @@ pub const STORAGE_CONFIG_FILE_NAME: &str = "storage-config.json";
 pub const ENGINE_DIR_NAME: &str = ".logyx";
 pub const SQLITE_FILE_NAME: &str = "logyxcode.sqlite";
 pub const BLOBS_DIR_NAME: &str = "blobs";
+pub const DEFAULT_MCP_PORT: u16 = 47321;
+
+fn default_mcp_port() -> u16 {
+    DEFAULT_MCP_PORT
+}
 
 const BLOB_TMP_PREFIX: &str = ".logyx-blob-tmp-";
 
@@ -39,7 +44,7 @@ pub enum StorageConfigError {
     LockPoisoned,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersistedStorageConfig {
     #[serde(default)]
@@ -48,6 +53,22 @@ pub struct PersistedStorageConfig {
     pub vault_dir: Option<String>,
     #[serde(default)]
     pub workspace_mirror_enabled: bool,
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
+}
+
+impl Default for PersistedStorageConfig {
+    fn default() -> Self {
+        Self {
+            data_dir: None,
+            vault_dir: None,
+            workspace_mirror_enabled: false,
+            mcp_enabled: false,
+            mcp_port: DEFAULT_MCP_PORT,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -60,6 +81,8 @@ pub struct StorageConfigSnapshot {
     pub blobs_dir: String,
     pub vault_dir: Option<String>,
     pub workspace_mirror_enabled: bool,
+    pub mcp_enabled: bool,
+    pub mcp_port: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -261,6 +284,41 @@ impl StorageConfigState {
         Ok(enabled)
     }
 
+    pub fn mcp_settings(&self) -> Result<(bool, u16), StorageConfigError> {
+        let guard = self
+            .persisted
+            .lock()
+            .map_err(|_| StorageConfigError::LockPoisoned)?;
+        let port = if guard.mcp_port >= 1024 {
+            guard.mcp_port
+        } else {
+            DEFAULT_MCP_PORT
+        };
+        Ok((guard.mcp_enabled, port))
+    }
+
+    pub fn set_mcp_settings(
+        &self,
+        enabled: bool,
+        port: u16,
+    ) -> Result<(bool, u16), StorageConfigError> {
+        if port < 1024 {
+            return Err(StorageConfigError::InvalidPath(
+                "MCP port must be between 1024 and 65535".to_owned(),
+            ));
+        }
+        let mut guard = self
+            .persisted
+            .lock()
+            .map_err(|_| StorageConfigError::LockPoisoned)?;
+        let mut next = guard.clone();
+        next.mcp_enabled = enabled;
+        next.mcp_port = port;
+        write_config_file(&self.config_path, &next)?;
+        *guard = next;
+        Ok((enabled, port))
+    }
+
     pub fn set_vault_dir(&self, vault_dir: Option<&str>) -> Result<(), StorageConfigError> {
         let mut guard = self
             .persisted
@@ -298,6 +356,12 @@ impl StorageConfigState {
             blobs_dir,
             vault_dir: guard.vault_dir.clone(),
             workspace_mirror_enabled: guard.workspace_mirror_enabled,
+            mcp_enabled: guard.mcp_enabled,
+            mcp_port: if guard.mcp_port >= 1024 {
+                guard.mcp_port
+            } else {
+                DEFAULT_MCP_PORT
+            },
         })
     }
 }
@@ -883,6 +947,8 @@ mod tests {
                 "dataDir": null,
                 "vaultDir": vault_path.to_string_lossy(),
                 "workspaceMirrorEnabled": true,
+                "mcpEnabled": false,
+                "mcpPort": DEFAULT_MCP_PORT,
             })
         );
 
@@ -1181,6 +1247,8 @@ mod tests {
             blobs_dir: "/a/.logyx/blobs".to_owned(),
             vault_dir: Some("/v".to_owned()),
             workspace_mirror_enabled: true,
+            mcp_enabled: true,
+            mcp_port: 47321,
         })
         .expect("serialize snapshot");
         assert_eq!(
@@ -1193,6 +1261,8 @@ mod tests {
                 "blobsDir": "/a/.logyx/blobs",
                 "vaultDir": "/v",
                 "workspaceMirrorEnabled": true,
+                "mcpEnabled": true,
+                "mcpPort": 47321,
             })
         );
 
@@ -1218,5 +1288,33 @@ mod tests {
                 "openedExisting": false,
             })
         );
+    }
+
+    #[test]
+    fn persists_mcp_settings_with_legacy_defaults() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let cfg_dir = root.path().join("cfg");
+        let data_dir = root.path().join("data");
+        fs::create_dir_all(&cfg_dir).expect("create cfg dir");
+
+        // Legacy file without mcpEnabled / mcpPort should default safely to false / 47321.
+        fs::write(
+            cfg_dir.join(STORAGE_CONFIG_FILE_NAME),
+            r#"{"workspaceMirrorEnabled":true}"#,
+        )
+        .expect("write legacy config");
+
+        let state = StorageConfigState::load(&cfg_dir, data_dir.clone()).expect("load legacy");
+        assert_eq!(state.mcp_settings().expect("defaults"), (false, DEFAULT_MCP_PORT));
+
+        assert!(state.set_mcp_settings(true, 80).is_err());
+        assert_eq!(
+            state.set_mcp_settings(true, 48123).expect("persist mcp settings"),
+            (true, 48123)
+        );
+
+        let reloaded = StorageConfigState::load(&cfg_dir, data_dir).expect("reload");
+        assert_eq!(reloaded.mcp_settings().expect("reloaded settings"), (true, 48123));
+        assert!(reloaded.workspace_mirror_enabled().expect("mirror preserved"));
     }
 }

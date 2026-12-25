@@ -34,6 +34,7 @@ import {
   type EventBusPort,
   type IdGeneratorPort,
   type LoggerPort,
+  type OutboxPort,
   type PluginStoragePort,
   type SyncOnceResult,
   type WorkspaceClaimResult,
@@ -68,12 +69,16 @@ import { TauriBlobStorageAdapter } from './tauri-blob.adapter.js';
 import {
   createTauriFetch,
   createTauriIpcTransport,
+  invokeMcpConfigure,
+  invokeMcpStatus,
   invokeSqliteInfo,
   invokeStorageGetConfig,
   invokeStoragePickDirectory,
   invokeStorageSetDataDir,
   invokeStorageSetWorkspaceMirror,
   isTauriRuntime,
+  type ConfigureMcpInput,
+  type DesktopMcpStatus,
   type DesktopStorageConfig,
   type SetDataDirResult,
   type SqliteInfo,
@@ -81,6 +86,7 @@ import {
   type VaultFileChangedEvent,
   type VaultStatus,
 } from './tauri-ipc.js';
+import { DesktopMcpBridge } from '../mcp/desktop-mcp.bridge.js';
 import {
   DEFAULT_MASTER_KEY_ACCOUNT,
   TauriKeychainStore,
@@ -97,6 +103,13 @@ export const DEFAULT_SYNC_TOKEN_ACCOUNT = 'cloud-sync-bearer-token';
 export const DESKTOP_SYNC_CONFIG_PLUGIN_ID = 'desktop.runtime';
 export const DESKTOP_SYNC_CONFIG_NAMESPACE = 'desktop:sync-config';
 export const DESKTOP_SYNC_CONFIG_KEY = 'state';
+export const DESKTOP_LOCAL_DATA_CHANGED_EVENT = 'desktop:local-data-changed';
+
+export interface DesktopLocalDataChangedPayload {
+  readonly source: 'mcp' | 'vault' | 'sync';
+  readonly workspaceId: string;
+  readonly operation?: string;
+}
 
 const LOCAL_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const UPLOADS_BACKFILL_VERSION = 'v2';
@@ -179,6 +192,7 @@ export interface DesktopRuntime {
   readonly syncTransport: GraphQLSyncTransport;
   readonly syncController: DesktopSyncController;
   readonly vaultBridge: DesktopVaultBridge;
+  readonly mcpBridge: DesktopMcpBridge;
   readonly actor: ActorContext;
   readonly workspaceId: string;
   readonly userId: string;
@@ -213,6 +227,10 @@ export interface DesktopRuntime {
     summary: WorkspaceMirrorSummary | null;
   }>;
   syncWorkspaceMirrorNow(): Promise<WorkspaceMirrorSummary>;
+  getMcpStatus(): Promise<DesktopMcpStatus>;
+  configureMcp(input: ConfigureMcpInput): Promise<DesktopMcpStatus>;
+  getLocalMcpToken(): Promise<string>;
+  regenerateLocalMcpToken(): Promise<string>;
   dispose(): Promise<void>;
 }
 
@@ -255,12 +273,15 @@ function createDefaultIds(): IdGeneratorPort {
   };
 }
 
-const WORKSPACE_MIRROR_COMMANDS = [
+const SINGLE_DOC_MIRROR_COMMANDS = new Set<string>([
   'documents.create',
   'documents.update',
   'documents.rename',
   'documents.move',
   'documents.syncBlocks',
+]);
+
+const WORKSPACE_MIRROR_COMMANDS = [
   'documents.softDelete',
   'documents.restore',
   'projects.create',
@@ -285,10 +306,33 @@ const WORKSPACE_MIRROR_COMMANDS = [
   'uploads.restore',
 ] as const;
 
+function extractDocumentIdFromHookEvent(
+  input: unknown,
+  output: unknown,
+): string | null {
+  if (output && typeof output === 'object' && !Array.isArray(output)) {
+    const outId = (output as Record<string, unknown>).id;
+    if (typeof outId === 'string' && outId.length > 0) {
+      return outId;
+    }
+  }
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const inRec = input as Record<string, unknown>;
+    if (typeof inRec.id === 'string' && inRec.id.length > 0) {
+      return inRec.id;
+    }
+    if (typeof inRec.docId === 'string' && inRec.docId.length > 0) {
+      return inRec.docId;
+    }
+  }
+  return null;
+}
+
 function registerFirstPartyPlugins(
   kernel: LogyxKernel,
   getMasterSecret: () => string | undefined,
   onMirrorMutation: () => void,
+  onSingleDocMirrorMutation: (docId: string | null) => void,
 ): void {
   kernel.registerPlugin(createUploadsPlugin());
   kernel.registerPlugin(createBookmarksPlugin());
@@ -312,6 +356,12 @@ function registerFirstPartyPlugins(
     version: '0.1.0',
     permissions: ['hooks'],
     setup(ctx): void {
+      for (const command of SINGLE_DOC_MIRROR_COMMANDS) {
+        ctx.registerHook(`after:${command}`, (event) => {
+          const docId = extractDocumentIdFromHookEvent(event.input, event.output);
+          onSingleDocMirrorMutation(docId);
+        });
+      }
       for (const command of WORKSPACE_MIRROR_COMMANDS) {
         ctx.registerHook(`after:${command}`, () => {
           onMirrorMutation();
@@ -585,6 +635,27 @@ export async function createDesktopRuntime(
     clock,
   });
 
+  let syncControllerRef: DesktopSyncController | null = null;
+  const outboxProxy: OutboxPort = {
+    append: async (entry) => {
+      const saved = await persistence.outbox.append(entry);
+      syncControllerRef?.schedulePushSoon(2_000);
+      return saved;
+    },
+    listPending: (wsId, limit) => persistence.outbox.listPending(wsId, limit),
+    markSynced: (idsList, syncedAt) => persistence.outbox.markSynced(idsList, syncedAt),
+    markFailed: (idsList, error) => persistence.outbox.markFailed(idsList, error),
+    countPending: (wsId) => persistence.outbox.countPending(wsId),
+    countFailed: (wsId) =>
+      persistence.outbox.countFailed
+        ? persistence.outbox.countFailed(wsId)
+        : Promise.resolve(0),
+    requeueFailed: (wsId) =>
+      persistence.outbox.requeueFailed
+        ? persistence.outbox.requeueFailed(wsId)
+        : Promise.resolve(0),
+  };
+
   const kernel = new LogyxKernel({
     repos: persistence.repositories,
     unitOfWork: persistence.unitOfWork,
@@ -598,16 +669,20 @@ export async function createDesktopRuntime(
     crypto,
     storage,
     notifications,
-    outbox: persistence.outbox,
+    outbox: outboxProxy,
     config: { appUrl: 'logyx-desktop://local' },
   });
 
   let onMirrorMutation: (() => void) | null = null;
+  let onSingleDocMirrorMutation: ((docId: string | null) => void) | null = null;
   registerFirstPartyPlugins(
     kernel,
     () => masterKeyHex,
     () => {
       onMirrorMutation?.();
+    },
+    (docId) => {
+      onSingleDocMirrorMutation?.(docId);
     },
   );
   await kernel.boot();
@@ -690,9 +765,16 @@ export async function createDesktopRuntime(
     },
     onAfterSyncApplied: () => {
       onMirrorMutation?.();
+      void events
+        .publish(DESKTOP_LOCAL_DATA_CHANGED_EVENT, {
+          source: 'sync',
+          workspaceId,
+        } satisfies DesktopLocalDataChangedPayload)
+        .catch(() => undefined);
     },
     pollIntervalMs: options.pollIntervalMs,
   });
+  syncControllerRef = syncController;
   if (initialSyncConfig.cloudWorkspaceId) {
     syncController.setWorkspaceTarget(initialSyncConfig.cloudWorkspaceId);
   }
@@ -979,12 +1061,20 @@ export async function createDesktopRuntime(
     getActor: () => currentActor,
     defaultProjectId: projectId,
     workspaceId,
+    events,
     logger,
     docFormat,
     onEvent: options.onVaultEvent,
   });
   onMirrorMutation = () => {
     vaultBridge.scheduleWorkspaceMirror(workspaceId);
+  };
+  onSingleDocMirrorMutation = (docId) => {
+    if (docId) {
+      vaultBridge.scheduleDocumentMirror(workspaceId, docId);
+    } else {
+      vaultBridge.scheduleWorkspaceMirror(workspaceId);
+    }
   };
 
   const setWorkspaceMirrorEnabled = async (
@@ -1008,7 +1098,9 @@ export async function createDesktopRuntime(
   const syncWorkspaceMirrorNow = (): Promise<WorkspaceMirrorSummary> =>
     vaultBridge.syncWorkspaceMirror(workspaceId);
 
-  return {
+  let mcpBridgeRef: DesktopMcpBridge | null = null;
+
+  const runtime: DesktopRuntime = {
     kernel,
     persistence,
     executor,
@@ -1023,6 +1115,9 @@ export async function createDesktopRuntime(
     },
     syncController,
     vaultBridge,
+    get mcpBridge(): DesktopMcpBridge {
+      return mcpBridgeRef!;
+    },
     get actor(): ActorContext {
       return currentActor;
     },
@@ -1056,12 +1151,21 @@ export async function createDesktopRuntime(
     },
     setWorkspaceMirrorEnabled,
     syncWorkspaceMirrorNow,
+    getMcpStatus: () => invokeMcpStatus(transport.invoke),
+    configureMcp: (input: ConfigureMcpInput) =>
+      invokeMcpConfigure(transport.invoke, input),
+    getLocalMcpToken: () => mcpBridgeRef!.getOrCreateLocalToken(),
+    regenerateLocalMcpToken: () => mcpBridgeRef!.regenerateLocalToken(),
     dispose: async (): Promise<void> => {
       syncController.dispose();
       vaultBridge.stopWatching();
+      await mcpBridgeRef?.dispose();
       await kernel.shutdown();
     },
   };
+
+  mcpBridgeRef = new DesktopMcpBridge({ runtime, logger });
+  return runtime;
 }
 
 export function acquireSharedDesktopRuntime(
@@ -1087,6 +1191,11 @@ export function acquireSharedDesktopRuntime(
         }
       } catch {
         // Minimal mock transports in unit tests may omit storage_get_config.
+      }
+      try {
+        await created.mcpBridge.start();
+      } catch {
+        // Minimal mock transports in unit tests may omit mcp_set_bridge_ready.
       }
       if (await shouldAutoStartSync(created)) {
         created.syncController.start();

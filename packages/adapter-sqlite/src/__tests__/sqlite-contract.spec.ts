@@ -1322,6 +1322,26 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
       expect(dup.seq).toBe(1);
       expect(await sync.getLatestSeq('ws_p3_edge')).toBe(1);
       expect(await sync.listChangesSince('ws_p3_edge', 0, 0)).toEqual([]);
+      expect(await sync.findChangesByMutationIds?.('ws_p3_edge', [])).toEqual(new Map());
+      expect(await sync.findLatestChangesForEntities?.('ws_p3_edge', [])).toEqual(new Map());
+      const byMut = await sync.findChangesByMutationIds?.('ws_p3_edge', ['dup_mut', 'missing']);
+      expect(byMut?.get('dup_mut')?.id).toBe(c1.id);
+      const fast = await sync.appendChange({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd1',
+        operation: 'upsert',
+        payload: { title: 'Fast' },
+        mutationId: 'fast_mut',
+        actorId: 'user_p3_edge',
+        seq: 10,
+        skipDuplicateCheck: true,
+      });
+      expect(fast.seq).toBe(10);
+      const latestMap = await sync.findLatestChangesForEntities?.('ws_p3_edge', [
+        { entityType: 'document', entityId: 'd1' },
+      ]);
+      expect(latestMap?.get('document:d1')?.mutationId).toBe('fast_mut');
 
       await executor.execute(
         `INSERT INTO "SyncChange" (
@@ -1333,7 +1353,7 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
          ('sc_arr', 'ws_p3_edge', 3, 'document', 'd3', 'upsert', '[1,2]', 'm_arr', NULL, 'user_p3_edge', 4, 5, '2026-01-01T00:00:00.000Z')`,
       );
       const loaded = await sync.listChangesSince('ws_p3_edge', 1);
-      expect(loaded.map((c) => c.payload)).toEqual([{}, {}]);
+      expect(loaded.map((c) => c.payload)).toEqual([{}, {}, { title: 'Fast' }]);
       expect(loaded[1]?.baseVersion).toBe(4);
       expect(loaded[1]?.serverVersion).toBe(5);
 
@@ -1429,6 +1449,155 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
         [outboxEntry.id],
       );
       expect(failedRows).toEqual([{ status: 'failed', error: 'boom' }]);
+      expect(await persistence.outbox.countFailed?.('ws_p3_edge')).toBe(1);
+      expect(await persistence.outbox.requeueFailed?.('ws_p3_edge')).toBe(1);
+      expect(await persistence.outbox.countFailed?.('ws_p3_edge')).toBe(0);
+      expect(await persistence.outbox.countPending('ws_p3_edge')).toBe(1);
+      expect(await persistence.outbox.requeueFailed?.('ws_p3_edge')).toBe(0);
+
+      // Coalescing repeated pending upserts keeps a single pending row with latest payload
+      const firstDoc = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd_coal',
+        operation: 'upsert',
+        payload: { id: 'd_coal', name: 'Draft 1', content: [{ id: 'b1' }] },
+      });
+      const secondDoc = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd_coal',
+        operation: 'upsert',
+        payload: { id: 'd_coal', name: 'Draft 2', content: [{ id: 'b2' }] },
+      });
+      expect(secondDoc.id).toBe(firstDoc.id);
+      const coalPending = (await persistence.outbox.listPending('ws_p3_edge', 50)).filter(
+        (row) => row.entityId === 'd_coal',
+      );
+      expect(coalPending).toHaveLength(1);
+      expect(coalPending[0]?.payload.name).toBe('Draft 2');
+
+      // Partial document diffs (changes-only) do NOT clobber each other
+      const diff1 = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd_diff',
+        operation: 'upsert',
+        payload: { changes: [{ id: 'blk-a' }] },
+      });
+      const diff2 = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd_diff',
+        operation: 'upsert',
+        payload: { changes: [{ id: 'blk-b' }] },
+      });
+      expect(diff2.id).not.toBe(diff1.id);
+
+      // Board element bursts merge by element id preserving distinct elements
+      const board1 = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'boardElement',
+        entityId: 'board_coal',
+        operation: 'upsert',
+        payload: {
+          boardId: 'board_coal',
+          seq: 1,
+          elements: [
+            { id: 'el_a', x: 1 },
+            { id: 'el_b', x: 2 },
+          ],
+        },
+      });
+      const board2 = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'boardElement',
+        entityId: 'board_coal',
+        operation: 'upsert',
+        payload: {
+          boardId: 'board_coal',
+          seq: 2,
+          elements: [
+            { id: 'el_b', x: 20 },
+            { id: 'el_c', x: 3 },
+          ],
+        },
+      });
+      expect(board2.id).toBe(board1.id);
+      expect(board2.payload.seq).toBe(2);
+      expect(board2.payload.elements).toEqual([
+        { id: 'el_a', x: 1 },
+        { id: 'el_b', x: 20 },
+        { id: 'el_c', x: 3 },
+      ]);
+
+      // Synced and failed rows are never overwritten by a later append
+      await persistence.outbox.markSynced([firstDoc.id]);
+      const afterSyncDoc = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd_coal',
+        operation: 'upsert',
+        payload: { id: 'd_coal', name: 'Draft 3', content: [{ id: 'b3' }] },
+      });
+      expect(afterSyncDoc.id).not.toBe(firstDoc.id);
+
+      // Project graph includes fokeras and non-deleted boardElements scoped by workspace
+      const graphBoard = await persistence.repositories.thoughtsBoards.create({
+        projectId: 'proj_p3_edge',
+        type: 'TEAM',
+      });
+      const elLive = await persistence.repositories.boardElements.create({
+        thoughtsBoardId: graphBoard.id,
+        type: 'card',
+        index: 'a0',
+        data: { title: 'Live Node' },
+        version: 1,
+        versionNonce: 1,
+        seq: 1,
+        isDeleted: false,
+      });
+      await persistence.repositories.boardElements.create({
+        thoughtsBoardId: graphBoard.id,
+        type: 'card',
+        index: 'a1',
+        data: { title: 'Deleted Node' },
+        version: 1,
+        versionNonce: 2,
+        seq: 2,
+        isDeleted: true,
+      });
+      const fokera = await persistence.repositories.fokeras.create({
+        thoughtsBoardId: graphBoard.id,
+        elementId: elLive.id,
+        name: 'Core Idea',
+        positionX: 0,
+        positionY: 0,
+        width: 200,
+        height: 150,
+      });
+      const graphSnap = await persistence.repositories.projectGraph.loadSnapshot(
+        'proj_p3_edge',
+        'ws_p3_edge',
+      );
+      expect(graphSnap.fokeras).toEqual([
+        { id: fokera.id, elementId: elLive.id, name: 'Core Idea' },
+      ]);
+      expect(graphSnap.boardElements).toEqual([
+        {
+          id: elLive.id,
+          type: 'card',
+          parentId: null,
+          isDeleted: false,
+          data: { title: 'Live Node' },
+        },
+      ]);
+      const otherWsGraph = await persistence.repositories.projectGraph.loadSnapshot(
+        'proj_p3_edge',
+        'ws_unrelated',
+      );
+      expect(otherWsGraph.fokeras).toEqual([]);
+      expect(otherWsGraph.boardElements).toEqual([]);
 
       await expect(
         persistence.unitOfWork.run(async (repos) => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import {
   LogyxKernel,
   SyncReplicator,
@@ -10,6 +10,7 @@ import {
   type SyncRemoteTransport,
 } from '../index.js';
 import { createInMemoryAdapters } from '../testing/in-memory-adapters.js';
+import { compactOutboxEntries } from '../plugins/sync/sync-replicator.js';
 
 const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
 
@@ -585,5 +586,316 @@ describe('SyncReplicator', () => {
     expect(pushedBatches).toEqual([['PrePushed Out']]);
     expect(seenInbound).toEqual(['Remote Raw']);
     expect(devEnv.state.projects.get('proj_1')?.name).toBe('Transformed In');
+  });
+
+  it('chunks large batches and oversized boardElement entries into <= 20 mutations per push and marks earlier chunks synced', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'u_1');
+
+    for (let i = 0; i < 45; i += 1) {
+      await devEnv.adapters.outbox!.append({
+        workspaceId: 'ws_1',
+        entityType: 'project',
+        entityId: `p_${i}`,
+        operation: 'upsert',
+        payload: { id: `p_${i}`, name: `Project ${i}` },
+      });
+    }
+
+    const elements = Array.from({ length: 30 }, (_, idx) => ({
+      id: `el_${idx}`,
+      thoughtsBoardId: 'board_1',
+      type: 'card',
+      index: `a${idx}`,
+      data: {},
+      version: 1,
+      versionNonce: idx,
+      isDeleted: false,
+    }));
+    const boardEntry = await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'boardElement',
+      entityId: 'board_1',
+      operation: 'upsert',
+      payload: { boardId: 'board_1', seq: 1, elements },
+    });
+
+    const batchSizes: number[] = [];
+    const markedSyncedBatches: string[][] = [];
+    const originalMarkSynced = devEnv.adapters.outbox!.markSynced.bind(devEnv.adapters.outbox!);
+    devEnv.adapters.outbox!.markSynced = async (ids, syncedAt) => {
+      markedSyncedBatches.push([...ids]);
+      await originalMarkSynced(ids, syncedAt);
+    };
+
+    const remote: SyncRemoteTransport = {
+      push: async (input) => {
+        batchSizes.push(input.mutations.length);
+        return {
+          workspaceId: input.workspaceId,
+          deviceId: input.deviceId,
+          cursorSeq: batchSizes.length,
+          results: input.mutations.map((m) => ({
+            mutationId: m.mutationId,
+            entityType: m.entityType,
+            entityId: m.entityId,
+            status: 'applied',
+            resolution: 'applied',
+            seq: batchSizes.length,
+            serverVersion: 1,
+            resolvedPayload: m.payload,
+          })),
+        };
+      },
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [],
+        nextSeq: input.sinceSeq,
+        hasMore: false,
+      }),
+    };
+
+    const rep = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_chunk',
+      userId: 'u_1',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+      maxMutationsPerPush: 20,
+    });
+
+    const res = await rep.syncOnce();
+    expect(res.pushedCount).toBe(75);
+    expect(res.failedCount).toBe(0);
+    expect(batchSizes).toEqual([20, 20, 20, 15]);
+    expect(markedSyncedBatches[markedSyncedBatches.length - 1]).toEqual([boardEntry.id]);
+    expect(await devEnv.adapters.outbox!.countPending('ws_1')).toBe(0);
+  });
+
+  it('keeps entries pending on transient timeout/5xx errors and preserves earlier chunk progress', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'u_1');
+
+    for (let i = 0; i < 25; i += 1) {
+      await devEnv.adapters.outbox!.append({
+        workspaceId: 'ws_1',
+        entityType: 'project',
+        entityId: `p_${i}`,
+        operation: 'upsert',
+        payload: { id: `p_${i}`, name: `Project ${i}` },
+      });
+    }
+
+    const markFailedSpy = jest.spyOn(devEnv.adapters.outbox!, 'markFailed');
+    let callCount = 0;
+    const remote: SyncRemoteTransport = {
+      push: async (input) => {
+        callCount += 1;
+        if (callCount === 2) {
+          throw new Error('HTTP transport error: timeout: global');
+        }
+        return {
+          workspaceId: input.workspaceId,
+          deviceId: input.deviceId,
+          cursorSeq: callCount,
+          results: input.mutations.map((m) => ({
+            mutationId: m.mutationId,
+            entityType: m.entityType,
+            entityId: m.entityId,
+            status: 'applied',
+            resolution: 'applied',
+            seq: callCount,
+            serverVersion: 1,
+            resolvedPayload: m.payload,
+          })),
+        };
+      },
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [],
+        nextSeq: input.sinceSeq,
+        hasMore: false,
+      }),
+    };
+
+    const rep = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_retry',
+      userId: 'u_1',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+      maxMutationsPerPush: 20,
+    });
+
+    const res = await rep.syncOnce();
+    expect(res.pushedCount).toBe(20);
+    expect(res.failedCount).toBe(5);
+    expect(res.errorMessage).toBe('HTTP transport error: timeout: global');
+    expect(markFailedSpy).not.toHaveBeenCalled();
+    expect(await devEnv.adapters.outbox!.countPending('ws_1')).toBe(5);
+  });
+
+  it('marks chunk failed on permanent validation errors while leaving transient 503 pending', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'u_1');
+
+    const e1 = await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'project',
+      entityId: 'p_perm',
+      operation: 'upsert',
+      payload: { id: 'p_perm', name: 'Bad' },
+    });
+
+    const markFailedSpy = jest.spyOn(devEnv.adapters.outbox!, 'markFailed');
+    const remote: SyncRemoteTransport = {
+      push: async () => {
+        throw new Error('Sync GraphQL error: Validation failed');
+      },
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [],
+        nextSeq: input.sinceSeq,
+        hasMore: false,
+      }),
+    };
+
+    const rep = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_perm',
+      userId: 'u_1',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+    });
+
+    const res = await rep.syncOnce();
+    expect(res.failedCount).toBe(1);
+    expect(res.errorMessage).toBe('Sync GraphQL error: Validation failed');
+    expect(markFailedSpy).toHaveBeenCalledWith(
+      [e1.id],
+      'Sync GraphQL error: Validation failed',
+    );
+    expect(await devEnv.adapters.outbox!.countPending('ws_1')).toBe(0);
+
+    await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'project',
+      entityId: 'p_503',
+      operation: 'upsert',
+      payload: { id: 'p_503', name: 'RetryMe' },
+    });
+    markFailedSpy.mockClear();
+    remote.push = async () => {
+      throw new Error('Sync GraphQL request failed with HTTP 503');
+    };
+    const res503 = await rep.syncOnce();
+    expect(res503.failedCount).toBe(1);
+    expect(res503.errorMessage).toBe('Sync GraphQL request failed with HTTP 503');
+    expect(markFailedSpy).not.toHaveBeenCalled();
+    expect(await devEnv.adapters.outbox!.countPending('ws_1')).toBe(1);
+  });
+
+  it('compacts repeated boardElement outbox entries into winning mutations and reports push progress', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'u_1');
+
+    for (let i = 0; i < 30; i += 1) {
+      await devEnv.adapters.outbox!.append({
+        workspaceId: 'ws_1',
+        entityType: 'boardElement',
+        entityId: `el_${i % 3}`,
+        operation: 'upsert',
+        payload: {
+          id: `el_${i % 3}`,
+          thoughtsBoardId: 'b_1',
+          type: 'card',
+          version: i + 1,
+          versionNonce: i + 1,
+        },
+      });
+    }
+    await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'document',
+      entityId: 'doc_diff',
+      operation: 'upsert',
+      payload: { changes: [{ id: 'blk-1' }] },
+    });
+    await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'document',
+      entityId: 'doc_diff',
+      operation: 'upsert',
+      payload: { changes: [{ id: 'blk-2' }] },
+    });
+
+    const pendingBefore = await devEnv.adapters.outbox!.listPending('ws_1', 100);
+    const plan = compactOutboxEntries(pendingBefore, 40);
+    expect(plan.chunks).toHaveLength(1);
+    expect(plan.chunks[0]?.mutations).toHaveLength(5);
+    expect(
+      plan.chunks[0]?.mutations
+        .filter((m) => m.entityType === 'boardElement')
+        .map((m) => [m.entityId, m.payload.version]),
+    ).toEqual([
+      ['el_0', 28],
+      ['el_1', 29],
+      ['el_2', 30],
+    ]);
+
+    const progressUpdates: Array<{ pushedCount: number; remainingInBatch: number }> = [];
+    const remote: SyncRemoteTransport = {
+      push: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        cursorSeq: 1,
+        results: input.mutations.map((m, idx) => ({
+          mutationId: m.mutationId,
+          entityType: m.entityType,
+          entityId: m.entityId,
+          status: 'applied',
+          resolution: 'applied',
+          seq: idx + 1,
+          serverVersion: 1,
+          resolvedPayload: m.payload,
+        })),
+      }),
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [],
+        nextSeq: input.sinceSeq,
+        hasMore: false,
+      }),
+    };
+
+    const rep = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_compact',
+      userId: 'u_1',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+      onPushProgress: (p) => progressUpdates.push(p),
+    });
+
+    const res = await rep.syncOnce();
+    expect(res.pushedCount).toBe(5);
+    expect(progressUpdates).toEqual([{ pushedCount: 5, remainingInBatch: 0 }]);
+    expect(await devEnv.adapters.outbox!.countPending('ws_1')).toBe(0);
   });
 });

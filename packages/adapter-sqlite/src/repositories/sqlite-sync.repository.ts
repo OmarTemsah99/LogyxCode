@@ -7,11 +7,17 @@ import type {
   AppendSyncChangeInput,
   ClockPort,
   IdGeneratorPort,
+  SyncEntityLookupKey,
   SyncRepository,
   UpsertSyncCursorInput,
 } from '@logyx/core/ports';
 import type { SqliteExecutor } from '../executor/sqlite-executor.js';
-import { parseDate, parseNullableDate, toIso } from './row-mappers.js';
+import {
+  buildPlaceholders,
+  parseDate,
+  parseNullableDate,
+  toIso,
+} from './row-mappers.js';
 
 interface SyncChangeRow {
   id: string;
@@ -130,17 +136,22 @@ async function insertSyncChange(
   ids: IdGeneratorPort,
   input: AppendSyncChangeInput,
 ): Promise<SyncChangeEntity> {
-  const existing = await queryChangeByMutationId(
-    tx,
-    input.workspaceId,
-    input.mutationId,
-  );
-  if (existing) {
-    return existing;
+  if (!input.skipDuplicateCheck) {
+    const existing = await queryChangeByMutationId(
+      tx,
+      input.workspaceId,
+      input.mutationId,
+    );
+    if (existing) {
+      return existing;
+    }
   }
 
   const id = ids.cuid();
-  const seq = (await queryLatestSeq(tx, input.workspaceId)) + 1;
+  const seq =
+    input.seq !== undefined
+      ? input.seq
+      : (await queryLatestSeq(tx, input.workspaceId)) + 1;
   const deviceId = input.deviceId ?? null;
   const baseVersion = input.baseVersion ?? null;
   const serverVersion = input.serverVersion ?? 1;
@@ -278,6 +289,27 @@ export function createSqliteSyncRepository(
     ): Promise<SyncChangeEntity | null> =>
       queryChangeByMutationId(executor, workspaceId, mutationId),
 
+    async findChangesByMutationIds(
+      workspaceId: string,
+      mutationIds: readonly string[],
+    ): Promise<Map<string, SyncChangeEntity>> {
+      const uniqueIds = Array.from(new Set(mutationIds.filter((id) => id.length > 0)));
+      const result = new Map<string, SyncChangeEntity>();
+      if (uniqueIds.length === 0) {
+        return result;
+      }
+      const rows = await executor.query<SyncChangeRow>(
+        `SELECT * FROM "SyncChange"
+         WHERE "workspaceId" = ? AND "mutationId" IN (${buildPlaceholders(uniqueIds.length)})`,
+        [workspaceId, ...uniqueIds],
+      );
+      for (const row of rows) {
+        const mapped = mapSyncChangeRow(row);
+        result.set(mapped.mutationId, mapped);
+      }
+      return result;
+    },
+
     async findLatestChangeForEntity(
       workspaceId: string,
       entityType: string,
@@ -291,6 +323,38 @@ export function createSqliteSyncRepository(
         [workspaceId, entityType, entityId],
       );
       return rows[0] ? mapSyncChangeRow(rows[0]) : null;
+    },
+
+    async findLatestChangesForEntities(
+      workspaceId: string,
+      entities: readonly SyncEntityLookupKey[],
+    ): Promise<Map<string, SyncChangeEntity>> {
+      const result = new Map<string, SyncChangeEntity>();
+      const requestedKeys = new Set<string>();
+      const uniqueEntityIds = new Set<string>();
+      for (const entity of entities) {
+        if (!entity.entityType || !entity.entityId) continue;
+        requestedKeys.add(`${entity.entityType}:${entity.entityId}`);
+        uniqueEntityIds.add(entity.entityId);
+      }
+      if (uniqueEntityIds.size === 0) {
+        return result;
+      }
+      const idsList = Array.from(uniqueEntityIds);
+      const rows = await executor.query<SyncChangeRow>(
+        `SELECT * FROM "SyncChange"
+         WHERE "workspaceId" = ? AND "entityId" IN (${buildPlaceholders(idsList.length)})
+         ORDER BY "seq" DESC`,
+        [workspaceId, ...idsList],
+      );
+      for (const row of rows) {
+        const mapped = mapSyncChangeRow(row);
+        const key = `${mapped.entityType}:${mapped.entityId}`;
+        if (requestedKeys.has(key) && !result.has(key)) {
+          result.set(key, mapped);
+        }
+      }
+      return result;
     },
 
     appendChange: (input: AppendSyncChangeInput): Promise<SyncChangeEntity> =>

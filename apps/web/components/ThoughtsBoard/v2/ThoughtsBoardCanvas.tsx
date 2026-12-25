@@ -17,6 +17,7 @@ import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   SceneStore,
+  zoomStoreToFit,
   type CanvasElement,
   type CanvasTheme,
   type ToolType,
@@ -48,6 +49,8 @@ export interface ThoughtsBoardCanvasProps {
   readonly projectId?: string;
   readonly shareToken?: string;
   readonly initialData?: BoardData;
+  readonly focusElementId?: string;
+  readonly onFocusElementHandled?: () => void;
 }
 
 function versionSignature(el: CanvasElement): string {
@@ -58,6 +61,8 @@ export function ThoughtsBoardCanvas({
   projectId,
   shareToken,
   initialData,
+  focusElementId,
+  onFocusElementHandled,
 }: ThoughtsBoardCanvasProps): React.ReactElement {
   const isPersonal = !projectId && !shareToken;
   const { isViewer, canManageProjects } = useWorkspacePermissions();
@@ -147,6 +152,8 @@ export function ThoughtsBoardCanvas({
       isReadOnly={isReadOnly}
       canClearBoard={canClearBoard}
       shareToken={shareToken}
+      focusElementId={focusElementId}
+      onFocusElementHandled={onFocusElementHandled}
       onRefreshBoard={handleRefreshBoard}
     />
   );
@@ -160,6 +167,8 @@ interface SurfaceProps {
   readonly isReadOnly: boolean;
   readonly canClearBoard: boolean;
   readonly shareToken?: string;
+  readonly focusElementId?: string;
+  readonly onFocusElementHandled?: () => void;
   readonly onRefreshBoard: () => Promise<void>;
 }
 
@@ -171,6 +180,8 @@ function ThoughtsBoardCanvasSurface({
   isReadOnly,
   canClearBoard,
   shareToken,
+  focusElementId,
+  onFocusElementHandled,
   onRefreshBoard,
 }: SurfaceProps): React.ReactElement {
   const apolloClient = useApolloClient();
@@ -190,6 +201,7 @@ function ThoughtsBoardCanvasSurface({
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastFlushTimeRef = useRef<number>(0);
   const inFlightRef = useRef<boolean>(false);
+  const collaboratorsCountRef = useRef<number>(0);
 
   const markElementsSynced = useCallback(
     (els: readonly CanvasElement[]): void => {
@@ -237,6 +249,8 @@ function ThoughtsBoardCanvasSurface({
     onMarkSynced: markElementsSynced,
   });
 
+  collaboratorsCountRef.current = collaborators.length;
+
   useEffect(() => {
     markElementsSynced(initialElements);
     const res = store.applyRemoteElements(initialElements);
@@ -249,9 +263,14 @@ function ThoughtsBoardCanvasSurface({
     if (isReadOnly || dirtyQueueRef.current.size === 0 || inFlightRef.current) {
       return;
     }
-    const LIVE_SYNC_THROTTLE_MS = 60;
+    const COLLAB_SYNC_THROTTLE_MS = 80;
+    const SOLO_SYNC_THROTTLE_MS = 400;
+    const throttleMs =
+      collaboratorsCountRef.current > 0
+        ? COLLAB_SYNC_THROTTLE_MS
+        : SOLO_SYNC_THROTTLE_MS;
     const elapsed = Date.now() - lastFlushTimeRef.current;
-    if (elapsed >= LIVE_SYNC_THROTTLE_MS) {
+    if (elapsed >= throttleMs) {
       if (flushTimerRef.current) {
         clearTimeout(flushTimerRef.current);
         flushTimerRef.current = null;
@@ -263,7 +282,7 @@ function ThoughtsBoardCanvasSurface({
       flushTimerRef.current = setTimeout(() => {
         flushTimerRef.current = null;
         void flushDirtyOpsRef.current();
-      }, LIVE_SYNC_THROTTLE_MS - elapsed);
+      }, throttleMs - elapsed);
     }
   }, [isReadOnly]);
 
@@ -309,11 +328,12 @@ function ThoughtsBoardCanvasSurface({
 
   useEffect(() => {
     if (isReadOnly) return undefined;
+    const dirtyQueue = dirtyQueueRef.current;
     const unsubscribe = store.subscribe(() => {
       let dirty = false;
       for (const [id, el] of store.getState().elements) {
         if (syncedMapRef.current.get(id) !== versionSignature(el)) {
-          dirtyQueueRef.current.set(id, el);
+          dirtyQueue.set(id, el);
           dirty = true;
         }
       }
@@ -325,6 +345,9 @@ function ThoughtsBoardCanvasSurface({
       if (flushTimerRef.current) {
         clearTimeout(flushTimerRef.current);
         flushTimerRef.current = null;
+      }
+      if (dirtyQueue.size > 0) {
+        void flushDirtyOpsRef.current();
       }
     };
   }, [isReadOnly, scheduleFlush, store]);
@@ -341,8 +364,51 @@ function ThoughtsBoardCanvasSurface({
     onRefreshBoard,
   });
 
+  const lastFocusedIdRef = useRef<string | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!focusElementId) {
+      lastFocusedIdRef.current = null;
+      return;
+    }
+    if (lastFocusedIdRef.current === focusElementId) {
+      return;
+    }
+    const elementsMap = store.getState().elements;
+    let target = elementsMap.get(focusElementId);
+    if (!target) {
+      for (const el of elementsMap.values()) {
+        if (el.meta?.fokeraId === focusElementId) {
+          target = el;
+          break;
+        }
+      }
+    }
+    if (!target || target.isDeleted) {
+      return;
+    }
+    lastFocusedIdRef.current = focusElementId;
+    store.setSelection([target.id]);
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    const width =
+      rect && rect.width > 0
+        ? rect.width
+        : typeof window !== 'undefined'
+          ? window.innerWidth
+          : 1200;
+    const height =
+      rect && rect.height > 0
+        ? rect.height
+        : typeof window !== 'undefined'
+          ? window.innerHeight
+          : 800;
+    zoomStoreToFit(store, { width, height }, 'smart');
+    onFocusElementHandled?.();
+  }, [focusElementId, initialElements, onFocusElementHandled, store]);
+
   return (
-    <div className="relative h-full w-full overflow-hidden">
+    <div ref={surfaceRef} className="relative h-full w-full overflow-hidden">
       <CanvasView
         store={store}
         readOnly={isReadOnly}

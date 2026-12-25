@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { ApolloLink, HttpLink, split } from '@apollo/client';
 import {
   ApolloClient,
@@ -7,10 +8,14 @@ import {
   InMemoryCache,
   SSRMultipartLink,
 } from '@apollo/client-integration-nextjs';
+import { useApolloClient } from '@apollo/client/react';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { createClient, type Client as WsClient } from 'graphql-ws';
-import { createLocalApolloLink } from '@logyx/desktop-runtime';
+import {
+  DESKTOP_LOCAL_DATA_CHANGED_EVENT,
+  createLocalApolloLink,
+} from '@logyx/desktop-runtime';
 import { authClient } from './auth-client';
 import {
   acquireSharedDesktopRuntime,
@@ -250,10 +255,83 @@ export function FocusRefetcher() {
   return null;
 }
 
+function isApolloAbortError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const err = error as { readonly name?: unknown; readonly message?: unknown };
+  if (err.name === 'AbortError') {
+    return true;
+  }
+  return (
+    typeof err.message === 'string' &&
+    err.message.toLowerCase().includes('abort')
+  );
+}
+
+/**
+ * Listens for out-of-band Desktop SQLite mutations (MCP server, Obsidian vault
+ * inbound edits, and background cloud sync pulls) and refetches active Apollo
+ * queries with a short debounce so views stay live without `resetStore()` flashes.
+ */
+function DesktopLiveRefreshBridge() {
+  const apolloClient = useApolloClient();
+
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let unsubscribe: (() => void) | null = null;
+
+    const scheduleRefetch = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+      timer = setTimeout(() => {
+        timer = null;
+        void apolloClient
+          .refetchQueries({ include: 'active' })
+          .catch((error: unknown) => {
+            if (!isApolloAbortError(error)) {
+              console.warn('Desktop live refetch failed:', error);
+            }
+          });
+      }, 250);
+    };
+
+    acquireSharedDesktopRuntime()
+      .then((runtime) => {
+        if (cancelled) return;
+        unsubscribe = runtime.events.subscribe(
+          DESKTOP_LOCAL_DATA_CHANGED_EVENT,
+          scheduleRefetch,
+        );
+      })
+      .catch(() => {
+        // Desktop runtime initialization errors are surfaced by the app shell.
+      });
+
+    return () => {
+      cancelled = true;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      unsubscribe?.();
+    };
+  }, [apolloClient]);
+
+  return null;
+}
+
 export function ApolloWrapper({ children }: React.PropsWithChildren) {
   return (
     <ApolloNextAppProvider makeClient={makeClient}>
       <FocusRefetcher />
+      <DesktopLiveRefreshBridge />
       {children}
     </ApolloNextAppProvider>
   );

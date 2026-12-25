@@ -16,6 +16,8 @@ export interface AppendSyncChangeInput {
   baseVersion?: number | null;
   serverVersion?: number;
   createdAt?: Date;
+  seq?: number;
+  skipDuplicateCheck?: boolean;
 }
 
 export interface UpsertSyncCursorInput {
@@ -27,17 +29,30 @@ export interface UpsertSyncCursorInput {
   lastPushedAt?: Date | null;
 }
 
+export interface SyncEntityLookupKey {
+  readonly entityType: string;
+  readonly entityId: string;
+}
+
 export interface SyncRepository {
   getLatestSeq(workspaceId: string): Promise<number>;
   findChangeByMutationId(
     workspaceId: string,
     mutationId: string,
   ): Promise<SyncChangeEntity | null>;
+  findChangesByMutationIds?(
+    workspaceId: string,
+    mutationIds: readonly string[],
+  ): Promise<Map<string, SyncChangeEntity>>;
   findLatestChangeForEntity(
     workspaceId: string,
     entityType: string,
     entityId: string,
   ): Promise<SyncChangeEntity | null>;
+  findLatestChangesForEntities?(
+    workspaceId: string,
+    entities: readonly SyncEntityLookupKey[],
+  ): Promise<Map<string, SyncChangeEntity>>;
   appendChange(input: AppendSyncChangeInput): Promise<SyncChangeEntity>;
   listChangesSince(
     workspaceId: string,

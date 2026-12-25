@@ -219,6 +219,14 @@ impl VaultManager {
         let content = serialize_note(input);
 
         let existing_matches = find_doc_files(&vault_dir, &input.doc_id)?;
+        if existing_matches.len() == 1
+            && same_path(&existing_matches[0], &target)
+            && fs::read(&target).ok().as_deref() == Some(content.as_bytes())
+        {
+            record_path_doc_id(&self.path_to_doc_id, &relative_path, &input.doc_id);
+            return Ok(VaultWriteResult { relative_path });
+        }
+
         self.suppress_path(&target);
         for old_path in &existing_matches {
             if !same_path(old_path, &target) {
@@ -1510,6 +1518,45 @@ mod tests {
                 .deleted
         );
         assert!(!dir.path().join("My Proj/assets").exists());
+    }
+
+    #[test]
+    fn write_note_skips_rewriting_identical_file_in_place() {
+        let dir = TempDir::new().expect("temp dir");
+        let manager = VaultManager::new(Arc::new(|_| {}));
+        manager
+            .configure(Some(&dir.path().to_string_lossy()))
+            .expect("configure vault");
+
+        let input = WriteNoteInput {
+            doc_id: "doc_same".to_owned(),
+            project_id: "p1".to_owned(),
+            folder_id: None,
+            title: "Unchanged".to_owned(),
+            markdown: "Hello world".to_owned(),
+            updated_at: "2026-12-25T12:00:00.000Z".to_owned(),
+            relative_dir: Some("My Proj".to_owned()),
+            file_stem: Some("Unchanged".to_owned()),
+        };
+
+        let first = manager.write_note(&input).expect("first write");
+        assert_eq!(first.relative_path, "My Proj/Unchanged.md");
+        let target = dir.path().join("My Proj/Unchanged.md");
+        let before_meta = fs::metadata(&target).expect("metadata before");
+        let before_bytes = fs::read(&target).expect("bytes before");
+
+        let second = manager.write_note(&input).expect("second write");
+        assert_eq!(second.relative_path, "My Proj/Unchanged.md");
+        let after_meta = fs::metadata(&target).expect("metadata after");
+        let after_bytes = fs::read(&target).expect("bytes after");
+
+        assert_eq!(before_bytes, after_bytes);
+        assert_eq!(before_meta.modified().ok(), after_meta.modified().ok());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(before_meta.ino(), after_meta.ino());
+        }
     }
 
     fn wait_for_event<F>(

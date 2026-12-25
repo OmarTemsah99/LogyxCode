@@ -35,10 +35,13 @@
     "@logyx/adapter-sqlite": "workspace:*",
     "@logyx/adapters-infra": "workspace:*",
     "@logyx/core": "workspace:*",
+    "@logyx/mcp-tools": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@paralleldrive/cuid2": "^3.3.0",
     "@tauri-apps/api": "^2.13.0",
     "graphql": "^16.14.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@jest/globals": "^29.7.0",

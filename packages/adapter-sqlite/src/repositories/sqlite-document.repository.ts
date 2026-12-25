@@ -476,14 +476,63 @@ export function createSqliteProjectGraphReadPort(
          WHERE t."projectId" = ? AND p."organizationId" = ?`,
         [projectId, workspaceId],
       );
+      const boardRows = await executor.query<{ id: string }>(
+        `SELECT tb."id"
+         FROM "ThoughtsBoard" tb
+         INNER JOIN "Project" p ON p."id" = tb."projectId"
+         WHERE tb."projectId" = ? AND p."organizationId" = ?
+         LIMIT 1`,
+        [projectId, workspaceId],
+      );
+      const boardId = boardRows[0]?.id;
+      let fokeras: ProjectGraphSnapshot['fokeras'] = [];
+      let boardElements: ProjectGraphSnapshot['boardElements'] = [];
+      if (boardId) {
+        const fokeraRows = await executor.query<{
+          id: string;
+          elementId: string | null;
+          name: string | null;
+        }>(
+          `SELECT "id", "elementId", "name"
+           FROM "Fokera"
+           WHERE "thoughtsBoardId" = ?`,
+          [boardId],
+        );
+        fokeras = fokeraRows.map((row) => ({
+          id: row.id,
+          elementId:
+            row.elementId && row.elementId.length > 0 ? row.elementId : row.id,
+          name: row.name && row.name.length > 0 ? row.name : 'Fokera Card',
+        }));
+
+        const elementRows = await executor.query<{
+          id: string;
+          type: string;
+          parentId: string | null;
+          data: string;
+        }>(
+          `SELECT "id", "type", "parentId", "data"
+           FROM "BoardElement"
+           WHERE "thoughtsBoardId" = ? AND "isDeleted" = 0`,
+          [boardId],
+        );
+        boardElements = elementRows.map((row) => ({
+          id: row.id,
+          type: row.type,
+          parentId: row.parentId ?? null,
+          isDeleted: false,
+          data: parseJson(row.data) ?? {},
+        }));
+      }
+
       return {
         documents,
         documentLinks,
         tickets,
         ticketDocumentLinks,
         ticketFokeraLinks,
-        fokeras: [],
-        boardElements: [],
+        fokeras,
+        boardElements,
       };
     },
   };
