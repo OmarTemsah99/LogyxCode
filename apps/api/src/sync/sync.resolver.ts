@@ -1,11 +1,13 @@
 import { UseGuards } from '@nestjs/common';
 import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { GraphQLJSON } from 'graphql-type-json';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import type {
   SyncPullResult,
   SyncPushResult,
   SyncStatusResult,
   WorkspaceClaimResult,
+  WorkspaceClaimSnapshot,
 } from '@logyx/core';
 import { CustomAuthGuard } from '../auth/guards/custom-auth.guard.js';
 import {
@@ -85,6 +87,18 @@ export class SyncResolver {
   ): Promise<WorkspaceClaimResult> {
     return this.syncService.claimWorkspace(
       input,
+      toActorContext(session, context?.req),
+    );
+  }
+
+  @Query(() => GraphQLJSON, { name: 'exportWorkspaceSnapshot' })
+  public exportWorkspaceSnapshot(
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+    @Session() session: UserSession,
+    @Context() context?: SyncGraphQLContext,
+  ): Promise<WorkspaceClaimSnapshot> {
+    return this.syncService.exportWorkspaceSnapshot(
+      workspaceId,
       toActorContext(session, context?.req),
     );
   }

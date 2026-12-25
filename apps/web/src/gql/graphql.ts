@@ -1018,6 +1018,7 @@ export type Query = {
   documentBySid: Document;
   documentGraph: DocumentGraph;
   documentOutgoingLinks: Array<Document>;
+  exportWorkspaceSnapshot: Scalars['JSON']['output'];
   folder: Folder;
   getNotifications: Array<Notification>;
   hello: Scalars['String']['output'];
@@ -1108,6 +1109,11 @@ export type QueryDocumentGraphArgs = {
 
 export type QueryDocumentOutgoingLinksArgs = {
   documentId: Scalars['String']['input'];
+};
+
+
+export type QueryExportWorkspaceSnapshotArgs = {
+  workspaceId: Scalars['String']['input'];
 };
 
 

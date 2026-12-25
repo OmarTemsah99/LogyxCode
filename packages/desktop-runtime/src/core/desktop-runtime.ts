@@ -48,7 +48,10 @@ import {
   type CloudAuthUser,
   type RemoteWorkspaceSummary,
 } from './cloud-auth.client.js';
-import { DesktopSyncController } from './desktop-sync.controller.js';
+import {
+  DesktopSyncController,
+  isUntouchedDefaultSnapshot,
+} from './desktop-sync.controller.js';
 import { DesktopVaultBridge } from './desktop-vault.bridge.js';
 import {
   GraphQLSyncTransport,
@@ -91,9 +94,12 @@ const LOCAL_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 export interface DesktopSyncConfig {
   readonly serverUrl: string;
   readonly cloudWorkspaceId: string | null;
+  readonly cloudWorkspaceName: string | null;
+  readonly cloudWorkspaceLogo: string | null;
   readonly autoSyncEnabled: boolean;
   readonly accountEmail: string | null;
   readonly accountName: string | null;
+  readonly accountImage: string | null;
 }
 
 export interface SignInAndLoadWorkspacesInput {
@@ -116,10 +122,12 @@ export interface SignInAndLoadWorkspacesResult {
 
 export interface LinkCloudWorkspaceOptions {
   readonly autoSync?: boolean;
+  readonly workspace?: Pick<RemoteWorkspaceSummary, 'name' | 'slug' | 'logo'>;
 }
 
 export interface LinkCloudWorkspaceResult {
   readonly claim: WorkspaceClaimResult;
+  readonly importedCount: number;
   readonly sync: SyncOnceResult;
 }
 
@@ -251,9 +259,12 @@ function buildDefaultSyncConfig(defaultServerUrl: string): DesktopSyncConfig {
   return {
     serverUrl: defaultServerUrl,
     cloudWorkspaceId: null,
+    cloudWorkspaceName: null,
+    cloudWorkspaceLogo: null,
     autoSyncEnabled: false,
     accountEmail: null,
     accountName: null,
+    accountImage: null,
   };
 }
 
@@ -289,6 +300,14 @@ function mergeSyncConfig(
       patch.cloudWorkspaceId !== undefined
         ? asNullableTrimmedString(patch.cloudWorkspaceId)
         : current.cloudWorkspaceId,
+    cloudWorkspaceName:
+      patch.cloudWorkspaceName !== undefined
+        ? asNullableTrimmedString(patch.cloudWorkspaceName)
+        : current.cloudWorkspaceName,
+    cloudWorkspaceLogo:
+      patch.cloudWorkspaceLogo !== undefined
+        ? asNullableTrimmedString(patch.cloudWorkspaceLogo)
+        : current.cloudWorkspaceLogo,
     autoSyncEnabled:
       patch.autoSyncEnabled !== undefined
         ? patch.autoSyncEnabled === true
@@ -301,6 +320,10 @@ function mergeSyncConfig(
       patch.accountName !== undefined
         ? asNullableTrimmedString(patch.accountName)
         : current.accountName,
+    accountImage:
+      patch.accountImage !== undefined
+        ? asNullableTrimmedString(patch.accountImage)
+        : current.accountImage,
   };
 }
 
@@ -325,9 +348,12 @@ async function readStoredSyncConfig(
     serverUrl:
       typeof raw.serverUrl === 'string' ? raw.serverUrl : defaults.serverUrl,
     cloudWorkspaceId: asNullableTrimmedString(raw.cloudWorkspaceId),
+    cloudWorkspaceName: asNullableTrimmedString(raw.cloudWorkspaceName),
+    cloudWorkspaceLogo: asNullableTrimmedString(raw.cloudWorkspaceLogo),
     autoSyncEnabled: raw.autoSyncEnabled === true,
     accountEmail: asNullableTrimmedString(raw.accountEmail),
     accountName: asNullableTrimmedString(raw.accountName),
+    accountImage: asNullableTrimmedString(raw.accountImage),
   };
 }
 
@@ -413,10 +439,11 @@ export async function createDesktopRuntime(
     folderName: 'General',
   });
 
-  const actor: ActorContext = {
+  const storedUser = await persistence.repositories.users.findById(userId);
+  let currentActor: ActorContext = {
     userId,
-    name: 'Local Owner',
-    email: 'local@logyxcode.desktop',
+    name: storedUser?.name ?? 'Local Owner',
+    email: storedUser?.email ?? 'local@logyxcode.desktop',
     emailVerified: true,
     activeOrganizationId: workspaceId,
     mode: 'local',
@@ -504,8 +531,9 @@ export async function createDesktopRuntime(
       kernel.executeQuery<WorkspaceClaimSnapshot>(
         'sync.exportWorkspaceSnapshot',
         { workspaceId },
-        actor,
+        currentActor,
       ),
+    crypto,
     clock,
     pollIntervalMs: options.pollIntervalMs,
   });
@@ -557,6 +585,7 @@ export async function createDesktopRuntime(
       serverUrl: authResult.graphqlEndpoint,
       accountEmail: authResult.user.email,
       accountName: authResult.user.name,
+      accountImage: authResult.user.image,
     });
     const workspaces = await fetchRemoteWorkspaces({
       graphqlEndpoint: authResult.graphqlEndpoint,
@@ -584,6 +613,7 @@ export async function createDesktopRuntime(
       serverUrl: result.graphqlEndpoint,
       accountEmail: result.user.email,
       accountName: result.user.name,
+      accountImage: result.user.image,
     });
     return {
       user: result.user,
@@ -611,6 +641,42 @@ export async function createDesktopRuntime(
     });
   };
 
+  const applyLinkedIdentity = async (
+    config: DesktopSyncConfig,
+    workspaceMeta?: Pick<RemoteWorkspaceSummary, 'name' | 'slug' | 'logo'>,
+  ): Promise<void> => {
+    const userPatch: {
+      name?: string;
+      email?: string;
+      image?: string | null;
+    } = {};
+    if (config.accountName) userPatch.name = config.accountName;
+    if (config.accountEmail) userPatch.email = config.accountEmail;
+    if (config.accountImage !== null) userPatch.image = config.accountImage;
+
+    if (Object.keys(userPatch).length > 0) {
+      await persistence.repositories.users.update(userId, userPatch);
+      if (userPatch.email) {
+        await executor.execute(
+          'UPDATE "Member" SET "email" = ? WHERE "userId" = ?',
+          [userPatch.email, userId],
+        );
+      }
+      currentActor = {
+        ...currentActor,
+        ...(userPatch.name !== undefined ? { name: userPatch.name } : {}),
+        ...(userPatch.email !== undefined ? { email: userPatch.email } : {}),
+      };
+    }
+
+    if (workspaceMeta?.name) {
+      await executor.execute(
+        'UPDATE "Organization" SET "name" = ?, "logo" = ? WHERE "id" = ?',
+        [workspaceMeta.name, workspaceMeta.logo ?? null, workspaceId],
+      );
+    }
+  };
+
   const linkCloudWorkspace = async (
     cloudWorkspaceId: string,
     linkOptions: LinkCloudWorkspaceOptions = {},
@@ -625,15 +691,77 @@ export async function createDesktopRuntime(
         'Please sign in to a cloud server before linking a workspace.',
       );
     }
-    const claim = await syncController.claimWorkspace({
-      cloudWorkspaceId: trimmedWorkspaceId,
-    });
+    const currentConfig = await getSyncConfig();
+    const localSnapshot = await kernel.executeQuery<WorkspaceClaimSnapshot>(
+      'sync.exportWorkspaceSnapshot',
+      { workspaceId },
+      currentActor,
+    );
+    const wasUntouchedDefault = isUntouchedDefaultSnapshot(
+      localSnapshot,
+      projectId,
+      folderId,
+    );
+
+    const claim = wasUntouchedDefault
+      ? {
+          localWorkspaceId: workspaceId,
+          cloudWorkspaceId: trimmedWorkspaceId,
+          localUserId: userId,
+          cloudUserId: '',
+          deviceId,
+          cursorSeq: 0,
+          remappedCounts: {},
+        }
+      : await syncController.claimWorkspace({
+          cloudWorkspaceId: trimmedWorkspaceId,
+        });
+
+    const { importedCount } =
+      await syncController.importRemoteWorkspaceSnapshot(trimmedWorkspaceId);
+
+    if (wasUntouchedDefault && importedCount > 0) {
+      const activeProjects = await persistence.repositories.projects.list({
+        organizationId: workspaceId,
+        includeDeleted: false,
+      });
+      if (activeProjects.some((proj) => proj.id !== projectId)) {
+        const defaultFolder = await persistence.repositories.folders.findById(
+          folderId,
+          { includeDeleted: true },
+        );
+        if (defaultFolder && defaultFolder.deletedAt === null) {
+          await persistence.repositories.folders.softDelete(
+            folderId,
+            clock.now(),
+          );
+        }
+        const defaultProject = await persistence.repositories.projects.findById(
+          projectId,
+          { includeDeleted: true },
+        );
+        if (defaultProject && defaultProject.deletedAt === null) {
+          await persistence.repositories.projects.softDelete(
+            projectId,
+            clock.now(),
+          );
+        }
+      }
+    }
+
+    await applyLinkedIdentity(currentConfig, linkOptions.workspace);
     await saveSyncConfig({
       cloudWorkspaceId: trimmedWorkspaceId,
+      cloudWorkspaceName:
+        linkOptions.workspace?.name ?? currentConfig.cloudWorkspaceName,
+      cloudWorkspaceLogo:
+        linkOptions.workspace !== undefined
+          ? (linkOptions.workspace.logo ?? null)
+          : currentConfig.cloudWorkspaceLogo,
       autoSyncEnabled: linkOptions.autoSync ?? true,
     });
     const sync = await syncController.syncNow();
-    return { claim, sync };
+    return { claim, importedCount, sync };
   };
 
   const disconnectCloudSync = async (): Promise<void> => {
@@ -641,9 +769,12 @@ export async function createDesktopRuntime(
     await keychain.delete(DEFAULT_SYNC_TOKEN_ACCOUNT);
     await saveSyncConfig({
       cloudWorkspaceId: null,
+      cloudWorkspaceName: null,
+      cloudWorkspaceLogo: null,
       autoSyncEnabled: false,
       accountEmail: null,
       accountName: null,
+      accountImage: null,
     });
     syncController.resetToIdle();
   };
@@ -651,7 +782,7 @@ export async function createDesktopRuntime(
   const vaultBridge = new DesktopVaultBridge({
     transport,
     kernel,
-    getActor: () => actor,
+    getActor: () => currentActor,
     defaultProjectId: projectId,
     docFormat,
     onEvent: options.onVaultEvent,
@@ -672,7 +803,9 @@ export async function createDesktopRuntime(
     },
     syncController,
     vaultBridge,
-    actor,
+    get actor(): ActorContext {
+      return currentActor;
+    },
     workspaceId,
     userId,
     projectId,

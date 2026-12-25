@@ -59,8 +59,10 @@ jest.mock('../../lib/auth-client', () => ({
   }),
 }));
 
+let mockIsTauri = true;
+
 jest.mock('../../lib/desktop-runtime', () => ({
-  isTauriRuntime: () => true,
+  isTauriRuntime: () => mockIsTauri,
 }));
 
 jest.mock('../ui/sidebar', () => ({
@@ -124,9 +126,10 @@ const mockedUseQuery = useQuery as jest.MockedFunction<typeof useQuery>;
 describe('NavUser', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsTauri = true;
   });
 
-  it('omits plan badge and dropdown banner for LOCAL_UNLIMITED users', () => {
+  it('omits plan badge, dropdown banner, and Home Page on Desktop LOCAL_UNLIMITED users', () => {
     mockedUseQuery.mockReturnValue({
       data: {
         workspacePlanStatus: {
@@ -151,9 +154,11 @@ describe('NavUser', () => {
 
     expect(screen.queryByTestId('nav-user-plan-badge')).toBeNull();
     expect(screen.queryByText(/Local Unlimited/i)).toBeNull();
+    expect(screen.queryByText('Home Page')).toBeNull();
   });
 
-  it('renders plan badge and dropdown banner for Cloud plans', () => {
+  it('renders Home Page link on Web alongside plan badge', () => {
+    mockIsTauri = false;
     mockedUseQuery.mockReturnValue({
       data: {
         workspacePlanStatus: {
@@ -176,6 +181,7 @@ describe('NavUser', () => {
       />,
     );
 
+    expect(screen.getByText('Home Page')).toBeTruthy();
     expect(screen.getByTestId('nav-user-plan-badge').textContent).toContain(
       'Trial · 7d',
     );

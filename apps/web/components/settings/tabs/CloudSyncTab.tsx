@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useApolloClient } from '@apollo/client/react';
+import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   ChevronDown,
@@ -29,6 +31,8 @@ import {
   type DesktopSyncState,
 } from '@/lib/desktop-runtime';
 import { cn } from '@/lib/utils';
+import { refreshLocalSession } from '@/lib/auth-client';
+import { useWorkspace } from '@/components/workspace-context';
 import { notifySyncConfigChanged } from '@/hooks/use-workspace-mode';
 import {
   CLOUD_SERVER_ORIGIN,
@@ -369,6 +373,9 @@ function EmailPasswordSignInForm({
 }
 
 export function CloudSyncTab(): React.ReactElement {
+  const apolloClient = useApolloClient();
+  const router = useRouter();
+  const { refreshOrganizations } = useWorkspace();
   const [runtime, setRuntime] = useState<DesktopRuntime | null>(null);
   const [syncConfig, setSyncConfig] = useState<DesktopSyncConfig | null>(null);
   const [syncState, setSyncState] = useState<DesktopSyncState | null>(null);
@@ -513,12 +520,18 @@ export function CloudSyncTab(): React.ReactElement {
       if (!targetId) {
         throw new Error('Select a workspace to link and sync.');
       }
+      const matchedWorkspace = workspaces.find((ws) => ws.id === targetId);
       const result = await rt.linkCloudWorkspace(targetId, {
         autoSync: autoSyncOnLink,
+        workspace: matchedWorkspace,
       });
       notifySyncConfigChanged();
+      await refreshLocalSession();
+      await refreshOrganizations();
+      await apolloClient.resetStore();
+      router.replace('/workspace');
       toast.success(
-        `Linked workspace (pushed ${result.sync.pushedCount}, pulled ${result.sync.pulledCount})`,
+        `Linked workspace (imported ${result.importedCount}, pushed ${result.sync.pushedCount}, pulled ${result.sync.pulledCount})`,
       );
     });
 
@@ -532,6 +545,9 @@ export function CloudSyncTab(): React.ReactElement {
   const handleSyncNow = (): Promise<void> =>
     runAction('sync', async (rt) => {
       const result = await rt.syncController.syncNow();
+      if (result.appliedCount > 0) {
+        await apolloClient.resetStore();
+      }
       toast.success(
         `Sync complete (pushed ${result.pushedCount}, pulled ${result.pulledCount})`,
       );
@@ -541,6 +557,9 @@ export function CloudSyncTab(): React.ReactElement {
     runAction('disconnect', async (rt) => {
       await rt.disconnectCloudSync();
       notifySyncConfigChanged();
+      await refreshLocalSession();
+      await refreshOrganizations();
+      await apolloClient.resetStore();
       setWorkspaces([]);
       setSelectedWorkspaceId('');
       toast.success('Disconnected from Server & Sync');

@@ -6,6 +6,7 @@ export interface OutboxAppendInput {
   entityId: string;
   operation: SyncMutationOperation;
   payload: Record<string, unknown>;
+  actorId?: string;
 }
 
 export interface OutboxPort {

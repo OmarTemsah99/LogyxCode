@@ -6,6 +6,7 @@ import { RotateCcw, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LogyMascot, type LogyMood } from '@/components/mascot/LogyMascot';
 import type { QueryErrorType } from '@/hooks/useQueryErrorType';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 
 interface ErrorFallbackProps {
   section: 'Documents' | 'Kanban' | 'Thoughts';
@@ -66,7 +67,7 @@ export const ErrorFallback = ({
     if (onReturn) {
       onReturn();
     } else {
-      router.push('/');
+      router.push(isTauriRuntime() ? '/workspace' : '/');
     }
   };
 

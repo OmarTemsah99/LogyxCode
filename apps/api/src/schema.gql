@@ -486,6 +486,7 @@ type Query {
   documentBySid(sid: Int!): Document!
   documentGraph(projectId: String!, workspaceId: String!): DocumentGraph!
   documentOutgoingLinks(documentId: String!): [Document!]!
+  exportWorkspaceSnapshot(workspaceId: String!): JSON!
   folder(id: String!): Folder!
   getNotifications(userId: ID!): [Notification!]!
   hello: String!

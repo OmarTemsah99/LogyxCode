@@ -397,5 +397,12 @@ export const authClient: typeof baseAuthClient = isTauriRuntime()
 
 export const { signIn, signUp, signOut, useSession } = authClient;
 
+export async function refreshLocalSession(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await loadLocalSession(true);
+}
+
 // Export types to satisfy linter and keep them in scope for TS naming
 export type { PathToObject, AuthQueryAtom };

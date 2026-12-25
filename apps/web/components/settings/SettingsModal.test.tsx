@@ -5,7 +5,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useQuery } from '@apollo/client/react';
 import { toast } from 'sonner';
-import { authClient } from '../../lib/auth-client';
+import { authClient, refreshLocalSession } from '../../lib/auth-client';
 import { SettingsModal } from './SettingsModal';
 import {
   acquireSharedDesktopRuntime,
@@ -16,13 +16,18 @@ import {
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useUIStore } from '../../store/useUIStore';
 
+const mockResetStore = jest.fn().mockResolvedValue(undefined);
+const mockRouterReplace = jest.fn();
+const mockRefreshOrganizations = jest.fn().mockResolvedValue(undefined);
+
 jest.mock('@apollo/client/react', () => ({
   useQuery: jest.fn(),
   useMutation: jest.fn(() => [jest.fn(), { loading: false }]),
+  useApolloClient: () => ({ resetStore: mockResetStore }),
 }));
 
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: mockRouterReplace }),
 }));
 
 jest.mock('next-themes', () => ({
@@ -38,6 +43,7 @@ jest.mock('../../lib/auth-client', () => ({
     },
   },
   signOut: jest.fn().mockResolvedValue(undefined),
+  refreshLocalSession: jest.fn().mockResolvedValue(undefined),
   useSession: () => ({
     data: {
       user: {
@@ -56,7 +62,7 @@ jest.mock('../workspace-context', () => ({
   useWorkspace: () => ({
     workspaceId: 'local_ws',
     organizations: [{ id: 'local_ws', name: 'Local Workspace', slug: 'local' }],
-    refreshOrganizations: jest.fn().mockResolvedValue(undefined),
+    refreshOrganizations: mockRefreshOrganizations,
   }),
 }));
 
@@ -92,9 +98,12 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
   let currentSyncConfig = {
     serverUrl: 'http://localhost:8000/graphql',
     cloudWorkspaceId: null as string | null,
+    cloudWorkspaceName: null as string | null,
+    cloudWorkspaceLogo: null as string | null,
     autoSyncEnabled: false,
     accountEmail: null as string | null,
     accountName: null as string | null,
+    accountImage: null as string | null,
   };
   let savedToken: string | null = null;
 
@@ -202,7 +211,8 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
       };
       return {
         claim: { cloudWorkspaceId, cursorSeq: 12 },
-        sync: { pushedCount: 3, pulledCount: 1, failedCount: 0 },
+        importedCount: 4,
+        sync: { pushedCount: 3, pulledCount: 1, failedCount: 0, appliedCount: 1 },
       };
     }),
     disconnectCloudSync: jest.fn(async () => {
@@ -407,7 +417,12 @@ describe('SettingsModal', () => {
     await waitFor(() => {
       expect(mockRuntime.linkCloudWorkspace).toHaveBeenCalledWith('org_beta', {
         autoSync: true,
+        workspace: { id: 'org_beta', name: 'Beta Labs', slug: 'beta', logo: null },
       });
+      expect(refreshLocalSession).toHaveBeenCalled();
+      expect(mockRefreshOrganizations).toHaveBeenCalled();
+      expect(mockResetStore).toHaveBeenCalled();
+      expect(mockRouterReplace).toHaveBeenCalledWith('/workspace');
     });
   });
 
@@ -454,6 +469,7 @@ describe('SettingsModal', () => {
     await waitFor(() => {
       expect(mockRuntime.linkCloudWorkspace).toHaveBeenCalledWith('org_beta', {
         autoSync: true,
+        workspace: { id: 'org_beta', name: 'Beta Labs', slug: 'beta', logo: null },
       });
     });
   });

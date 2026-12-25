@@ -3,9 +3,12 @@ import {
   TicketPriority,
   type SyncMutationOperation,
   type ThoughtsBoardEntity,
+  type WorkspaceClaimSnapshot,
 } from '../../domain/entities.js';
+import type { CryptoPort, CryptoScope } from '../../ports/crypto.port.js';
 import type { CoreRepositories } from '../../ports/persistence.port.js';
 import { isCompletedColumn } from '../kanban/kanban.helpers.js';
+import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
 
 export interface SyncApplierInput {
   entityType: string;
@@ -107,6 +110,7 @@ async function isBoardIdAuthorized(
 export interface SyncApplierOptions {
   readonly ensureMissingUsers?: boolean;
   readonly enforceActorId?: boolean;
+  readonly crypto?: CryptoPort;
 }
 
 function resolveUserId(
@@ -278,12 +282,31 @@ async function applyDocumentChange(
         : undefined;
     const updatedBy = resolveUserId(p.updatedBy, actorId, options);
     await ensureReferencedUserExists(tx, updatedBy, options);
+    const encContent =
+      p.content !== undefined && p.content !== null && options?.crypto
+        ? await options.crypto.encryptJson(
+            'org',
+            workspaceId,
+            'Document.content',
+            p.content,
+          )
+        : p.content;
+    const rawContentVal = asNullableString(p.rawContent);
+    const encRawContent =
+      typeof rawContentVal === 'string' &&
+      rawContentVal.length > 0 &&
+      options?.crypto
+        ? await options.crypto.encryptText(
+            'org',
+            workspaceId,
+            'Document.rawContent',
+            rawContentVal,
+          )
+        : rawContentVal;
     await tx.documents.update(existing.id, {
       ...(asString(p.name) !== undefined ? { name: asString(p.name) } : {}),
-      ...(p.content !== undefined ? { content: p.content } : {}),
-      ...(asNullableString(p.rawContent) !== undefined
-        ? { rawContent: asNullableString(p.rawContent) }
-        : {}),
+      ...(p.content !== undefined ? { content: encContent } : {}),
+      ...(rawContentVal !== undefined ? { rawContent: encRawContent } : {}),
       ...(validTargetProject ? { projectId: validTargetProject } : {}),
       ...(asNullableString(p.folderId) !== undefined
         ? { folderId: asNullableString(p.folderId) }
@@ -306,11 +329,32 @@ async function applyDocumentChange(
   }
   const authorId = resolveUserId(p.authorId, actorId, options);
   await ensureReferencedUserExists(tx, authorId, options);
+  const encContent =
+    p.content !== undefined && p.content !== null && options?.crypto
+      ? await options.crypto.encryptJson(
+          'org',
+          workspaceId,
+          'Document.content',
+          p.content,
+        )
+      : p.content;
+  const rawContentVal = asNullableString(p.rawContent) ?? null;
+  const encRawContent =
+    typeof rawContentVal === 'string' &&
+    rawContentVal.length > 0 &&
+    options?.crypto
+      ? await options.crypto.encryptText(
+          'org',
+          workspaceId,
+          'Document.rawContent',
+          rawContentVal,
+        )
+      : rawContentVal;
   const created = await tx.documents.create({
     id: change.entityId,
     name: asString(p.name) ?? 'Untitled',
-    content: p.content,
-    rawContent: asNullableString(p.rawContent) ?? null,
+    content: encContent,
+    rawContent: encRawContent,
     authorId,
     projectId,
     folderId: asNullableString(p.folderId) ?? null,
@@ -566,9 +610,32 @@ async function applySingleBoardElement(
   options?: SyncApplierOptions,
 ): Promise<boolean> {
   const boardId = asString(p.thoughtsBoardId) ?? asString(p.boardId);
-  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId))) {
+  const board = boardId ? await tx.thoughtsBoards.findById(boardId) : null;
+  if (!(await isBoardAuthorized(tx, board, workspaceId, actorId))) {
     return false;
   }
+  const boardCryptoScope: { scope: CryptoScope; scopeId: string } | null =
+    board?.projectId
+      ? { scope: 'org', scopeId: workspaceId }
+      : board?.userId
+        ? { scope: 'user', scopeId: board.userId }
+        : null;
+  const encryptElementData = async (
+    raw: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> => {
+    if (!options?.crypto || !boardCryptoScope) {
+      return raw;
+    }
+    const encrypted = await options.crypto.encryptJson(
+      boardCryptoScope.scope,
+      boardCryptoScope.scopeId,
+      BOARD_ELEMENT_CRYPTO_FIELD,
+      raw,
+    );
+    return encrypted && typeof encrypted === 'object'
+      ? (encrypted as Record<string, unknown>)
+      : raw;
+  };
   const existing = (await tx.boardElements.listByBoard(boardId!)).find(
     (el) => el.id === elementId,
   );
@@ -585,13 +652,14 @@ async function applySingleBoardElement(
     return true;
   }
   if (existing) {
+    const rawData = asRecord(p.data);
     await tx.boardElements.update(existing.id, {
       ...(asString(p.type) !== undefined ? { type: asString(p.type) } : {}),
       ...(asNullableString(p.parentId) !== undefined
         ? { parentId: asNullableString(p.parentId) }
         : {}),
       ...(typeof p.index === 'string' ? { index: p.index } : {}),
-      ...(asRecord(p.data) ? { data: asRecord(p.data) } : {}),
+      ...(rawData ? { data: await encryptElementData(rawData) } : {}),
       ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
       ...(asNumber(p.versionNonce) !== undefined
         ? { versionNonce: asNumber(p.versionNonce) }
@@ -611,7 +679,7 @@ async function applySingleBoardElement(
     type: asString(p.type) ?? 'card',
     parentId: asNullableString(p.parentId) ?? null,
     index: typeof p.index === 'string' ? p.index : 'a0',
-    data: asRecord(p.data) ?? {},
+    data: await encryptElementData(asRecord(p.data) ?? {}),
     version: asNumber(p.version) ?? 1,
     versionNonce: asNumber(p.versionNonce) ?? 0,
     seq: asNumber(p.seq) ?? 0,
@@ -842,4 +910,122 @@ export async function applySyncChangeToRepositories(
     default:
       return false;
   }
+}
+
+function topoSortRecords(
+  items: readonly Record<string, unknown>[],
+  parentField: string,
+): Record<string, unknown>[] {
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of items) {
+    const id = asString(item.id);
+    if (id) byId.set(id, item);
+  }
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+  const sorted: Record<string, unknown>[] = [];
+
+  const visit = (item: Record<string, unknown>): void => {
+    const id = asString(item.id);
+    if (!id || visited.has(id) || visiting.has(id)) {
+      return;
+    }
+    visiting.add(id);
+    const parentId = asString(item[parentField]);
+    if (parentId) {
+      const parent = byId.get(parentId);
+      if (parent) visit(parent);
+    }
+    visiting.delete(id);
+    visited.add(id);
+    sorted.push(item);
+  };
+
+  for (const item of items) {
+    visit(item);
+  }
+  return sorted;
+}
+
+export async function importWorkspaceSnapshotToRepositories(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  snapshot: WorkspaceClaimSnapshot,
+  options: SyncApplierOptions = {},
+): Promise<number> {
+  let importedCount = 0;
+
+  const applyList = async (
+    entityType: string,
+    items: readonly Record<string, unknown>[] | undefined,
+    resolveEntityId: (item: Record<string, unknown>) => string | undefined = (
+      item,
+    ) => asString(item.id),
+  ): Promise<void> => {
+    if (!items || items.length === 0) {
+      return;
+    }
+    for (const payload of items) {
+      if (
+        entityType === 'pluginRecord' &&
+        asString(payload.pluginId) === 'desktop.runtime'
+      ) {
+        continue;
+      }
+      const entityId = resolveEntityId(payload);
+      if (!entityId) {
+        continue;
+      }
+      const ok = await applySyncChangeToRepositories(
+        tx,
+        workspaceId,
+        actorId,
+        { entityType, entityId, operation: 'upsert', payload },
+        options,
+      );
+      if (ok) {
+        importedCount += 1;
+      }
+    }
+  };
+
+  await applyList('project', snapshot.projects);
+  await applyList(
+    'folder',
+    snapshot.folders ? topoSortRecords(snapshot.folders, 'parentId') : undefined,
+  );
+  await applyList('document', snapshot.documents);
+  await applyList(
+    'bookmark',
+    snapshot.bookmarks,
+    (item) => asString(item.id) ?? asString(item.documentId),
+  );
+  await applyList('thoughtsBoard', snapshot.thoughtsBoards);
+  await applyList(
+    'thoughtBubble',
+    snapshot.thoughtBubbles
+      ? topoSortRecords(snapshot.thoughtBubbles, 'thoughtBubbleId')
+      : undefined,
+  );
+  await applyList('fokera', snapshot.fokeras);
+  await applyList(
+    'boardElement',
+    snapshot.boardElements
+      ? topoSortRecords(snapshot.boardElements, 'parentId')
+      : undefined,
+  );
+  await applyList('kanbanColumn', snapshot.kanbanColumns);
+  await applyList('kanbanTicket', snapshot.kanbanTickets);
+  await applyList('pluginRecord', snapshot.pluginRecords, (item) => {
+    const pluginId = asString(item.pluginId);
+    const namespace = asString(item.namespace);
+    const key = asString(item.key);
+    if (!pluginId || !namespace || !key) {
+      return undefined;
+    }
+    return `${pluginId}:${namespace}:${key}`;
+  });
+
+  return importedCount;
 }

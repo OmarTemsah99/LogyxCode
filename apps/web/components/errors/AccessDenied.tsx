@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LogyMascot } from '@/components/mascot/LogyMascot';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 
 interface AccessDeniedProps {
   section: 'Documents' | 'Kanban' | 'Thoughts' | 'Trash Bin';
@@ -23,7 +24,7 @@ export const AccessDenied = ({ section, onReturn }: AccessDeniedProps) => {
     if (onReturn) {
       onReturn();
     } else {
-      router.push('/');
+      router.push(isTauriRuntime() ? '/workspace' : '/');
     }
   };
 

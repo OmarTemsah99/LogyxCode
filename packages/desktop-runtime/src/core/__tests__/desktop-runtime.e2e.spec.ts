@@ -649,6 +649,28 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       }
+      if (body.query.includes('ExportWorkspaceSnapshot')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              exportWorkspaceSnapshot: {
+                projects: [],
+                folders: [],
+                documents: [],
+                bookmarks: [],
+                thoughtsBoards: [],
+                thoughtBubbles: [],
+                fokeras: [],
+                boardElements: [],
+                kanbanColumns: [],
+                kanbanTickets: [],
+                pluginRecords: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
       if (body.query.includes('claimLocalWorkspace')) {
         return new Response(
           JSON.stringify({
@@ -745,13 +767,25 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       expect(storedRecord?.value).toEqual({
         serverUrl: 'https://selfhosted.example.com/graphql',
         cloudWorkspaceId: null,
+        cloudWorkspaceName: null,
+        cloudWorkspaceLogo: null,
         autoSyncEnabled: false,
         accountEmail: 'cloud@example.com',
         accountName: 'Cloud User',
+        accountImage: null,
       });
 
       await expect(flowRuntime.linkCloudWorkspace('  ')).rejects.toThrow(
         'required',
+      );
+      await flowRuntime.kernel.executeCommand(
+        'documents.create',
+        {
+          name: 'Offline Local Note',
+          rawContent: 'Authored before linking',
+          projectId: DEFAULT_LOCAL_PROJECT_ID,
+        },
+        flowRuntime.actor,
       );
       const linked = await flowRuntime.linkCloudWorkspace('cloud_org_1');
       expect(linked.claim.cloudWorkspaceId).toBe('cloud_org_1');
@@ -771,9 +805,12 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       expect(await flowRuntime.getSyncConfig()).toEqual({
         serverUrl: 'https://selfhosted.example.com/graphql',
         cloudWorkspaceId: null,
+        cloudWorkspaceName: null,
+        cloudWorkspaceLogo: null,
         autoSyncEnabled: false,
         accountEmail: null,
         accountName: null,
+        accountImage: null,
       });
     } finally {
       await flowRuntime.dispose();
@@ -823,6 +860,28 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
                   logo: null,
                 },
               ],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('ExportWorkspaceSnapshot')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              exportWorkspaceSnapshot: {
+                projects: [],
+                folders: [],
+                documents: [],
+                bookmarks: [],
+                thoughtsBoards: [],
+                thoughtBubbles: [],
+                fokeras: [],
+                boardElements: [],
+                kanbanColumns: [],
+                kanbanTickets: [],
+                pluginRecords: [],
+              },
             },
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
@@ -963,6 +1022,217 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     } finally {
       await rt.dispose();
       await apiHost.rawSqlite.close();
+    }
+  });
+
+  it('skips claiming empty placeholder, imports and re-encrypts cloud snapshot, and switches local account/workspace identity', async () => {
+    const snapHost = createMockTauriHost(path.join(tmpDir, 'snapshot-link.db'));
+    let claimCalled = false;
+
+    const cloudFetch: typeof fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        query: string;
+      };
+      if (body.query.includes('ConnectWithApiKey')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              me: {
+                id: 'cloud_omar',
+                email: 'omar@logyxcode.dev',
+                name: 'Omar Temsah',
+                image: 'https://cdn.logyxcode.dev/omar.png',
+              },
+              myOrganizations: [
+                {
+                  id: 'org_real_cloud',
+                  name: 'Logyx Engineering',
+                  slug: 'logyx-eng',
+                  logo: 'https://cdn.logyxcode.dev/org.png',
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('claimLocalWorkspace')) {
+        claimCalled = true;
+        throw new Error('Should not claim untouched empty Desktop Project');
+      }
+      if (body.query.includes('ExportWorkspaceSnapshot')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              exportWorkspaceSnapshot: {
+                projects: [
+                  {
+                    id: 'proj_cloud_1',
+                    name: 'Production Roadmap',
+                    authorId: 'cloud_teammate',
+                    position: 0,
+                  },
+                ],
+                folders: [
+                  {
+                    id: 'fold_cloud_1',
+                    name: 'Specs',
+                    projectId: 'proj_cloud_1',
+                    parentId: null,
+                    authorId: 'cloud_teammate',
+                  },
+                ],
+                documents: [
+                  {
+                    id: 'doc_cloud_roadmap',
+                    name: 'Q1 Plan',
+                    projectId: 'proj_cloud_1',
+                    folderId: 'fold_cloud_1',
+                    authorId: 'cloud_teammate',
+                    rawContent: 'Plaintext cloud markdown',
+                    content: [{ id: 'b1', type: 'paragraph' }],
+                  },
+                ],
+                bookmarks: [],
+                thoughtsBoards: [
+                  {
+                    id: 'tb_cloud_1',
+                    type: 'TEAM',
+                    projectId: 'proj_cloud_1',
+                    isPublic: false,
+                    seq: 1,
+                    engineVersion: 2,
+                  },
+                ],
+                thoughtBubbles: [],
+                fokeras: [],
+                boardElements: [
+                  {
+                    id: 'be_cloud_1',
+                    thoughtsBoardId: 'tb_cloud_1',
+                    type: 'card',
+                    parentId: null,
+                    index: 'a0',
+                    data: { title: 'Cloud Card' },
+                    version: 1,
+                    versionNonce: 1,
+                    seq: 1,
+                    isDeleted: false,
+                    createdById: 'cloud_teammate',
+                  },
+                ],
+                kanbanColumns: [],
+                kanbanTickets: [],
+                pluginRecords: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pushSyncMutations')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              pushSyncMutations: {
+                workspaceId: 'org_real_cloud',
+                deviceId: 'snap-device',
+                cursorSeq: 0,
+                results: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pullSyncChanges')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              pullSyncChanges: {
+                workspaceId: 'org_real_cloud',
+                deviceId: 'snap-device',
+                nextSeq: 0,
+                hasMore: false,
+                changes: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected query: ${body.query}`);
+    };
+
+    const rt = await createDesktopRuntime({
+      transport: snapHost.transport,
+      deviceId: 'snap-device',
+      fetchImpl: cloudFetch,
+      logger: silentLogger,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      const connectRes = await rt.connectWithApiKeyAndLoadWorkspaces({
+        serverUrl: 'https://api.logyxcode.dev',
+        apiKey: 'lyx_live_snap_key',
+      });
+      const linked = await rt.linkCloudWorkspace('org_real_cloud', {
+        autoSync: false,
+        workspace: connectRes.workspaces[0],
+      });
+
+      expect(claimCalled).toBe(false);
+      expect(linked.importedCount).toBe(5);
+
+      const projects = await rt.persistence.repositories.projects.list({
+        organizationId: DEFAULT_LOCAL_ORG_ID,
+        includeDeleted: false,
+      });
+      expect(projects.map((p) => p.name)).toEqual(['Production Roadmap']);
+
+      const rawDocRows = await snapHost.rawSqlite.query<{
+        rawContent: string | null;
+      }>('SELECT "rawContent" FROM "Document" WHERE "id" = ?', [
+        'doc_cloud_roadmap',
+      ]);
+      expect(isEncryptedStringEnvelope(rawDocRows[0]?.rawContent)).toBe(true);
+
+      const doc = await rt.kernel.executeQuery<DocumentEntity>(
+        'documents.findOne',
+        { id: 'doc_cloud_roadmap' },
+        rt.actor,
+      );
+      expect(doc.rawContent).toBe('Plaintext cloud markdown');
+
+      const elements = await rt.kernel.executeQuery<BoardElementEntity[]>(
+        'boardElements.list',
+        { boardId: 'tb_cloud_1' },
+        rt.actor,
+      );
+      expect(elements[0]?.data).toEqual({ title: 'Cloud Card' });
+
+      const user = await rt.persistence.repositories.users.findById(
+        DEFAULT_LOCAL_USER_ID,
+      );
+      expect(user).toMatchObject({
+        name: 'Omar Temsah',
+        email: 'omar@logyxcode.dev',
+        image: 'https://cdn.logyxcode.dev/omar.png',
+      });
+      expect(rt.actor.name).toBe('Omar Temsah');
+      expect(rt.actor.email).toBe('omar@logyxcode.dev');
+
+      const org = await rt.persistence.repositories.organizations.findById(
+        DEFAULT_LOCAL_ORG_ID,
+      );
+      expect(org).toMatchObject({
+        name: 'Logyx Engineering',
+        logo: 'https://cdn.logyxcode.dev/org.png',
+      });
+    } finally {
+      await rt.dispose();
+      await snapHost.rawSqlite.close();
     }
   });
 });

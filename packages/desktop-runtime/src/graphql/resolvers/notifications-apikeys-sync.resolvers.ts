@@ -96,6 +96,19 @@ export const notificationsApiKeysSyncResolvers: ResolverModule = {
         toActorForWorkspace(context, workspaceId),
       );
     },
+    exportWorkspaceSnapshot: (
+      _parent,
+      args,
+      context,
+    ): Promise<WorkspaceClaimSnapshot> => {
+      const workspaceId = String(args.workspaceId);
+      return runKernelQuery<WorkspaceClaimSnapshot>(
+        context,
+        'sync.exportWorkspaceSnapshot',
+        { workspaceId },
+        toActorForWorkspace(context, workspaceId),
+      );
+    },
   },
   Mutation: {
     markNotificationAsRead: (

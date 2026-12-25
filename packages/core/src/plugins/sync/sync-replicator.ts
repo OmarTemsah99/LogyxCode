@@ -6,6 +6,7 @@ import type {
   SyncPushResult,
 } from '../../domain/entities.js';
 import type { OutboxPort } from '../../ports/outbox.port.js';
+import type { CryptoPort } from '../../ports/crypto.port.js';
 import type { UnitOfWork } from '../../ports/persistence.port.js';
 import type { ClockPort } from '../../ports/runtime.port.js';
 import type { SyncRepository } from '../../ports/sync.repository.js';
@@ -33,6 +34,7 @@ export interface SyncReplicatorDeps {
   readonly unitOfWork: UnitOfWork;
   readonly syncRepo: SyncRepository;
   readonly remote: SyncRemoteTransport;
+  readonly crypto?: CryptoPort;
   readonly clock?: ClockPort;
   readonly batchSize?: number;
 }
@@ -240,7 +242,7 @@ export class SyncReplicator {
             operation: inferResolvedOperation(item),
             payload: item.resolvedPayload!,
           },
-          { ensureMissingUsers: true },
+          { ensureMissingUsers: true, crypto: this.deps.crypto },
         );
       }
     });
@@ -313,7 +315,7 @@ export class SyncReplicator {
           this.deps.workspaceId,
           change.actorId,
           change,
-          { ensureMissingUsers: true },
+          { ensureMissingUsers: true, crypto: this.deps.crypto },
         );
         if (ok) {
           applied += 1;

@@ -1,6 +1,8 @@
 import {
   SyncReplicator,
+  importWorkspaceSnapshotToRepositories,
   type ClockPort,
+  type CryptoPort,
   type OutboxPort,
   type SyncOnceResult,
   type SyncRemoteTransport,
@@ -28,6 +30,9 @@ export interface SyncTransportWithClaim extends SyncRemoteTransport {
   claimLocalWorkspace(
     input: ClaimLocalWorkspaceParams,
   ): Promise<WorkspaceClaimResult>;
+  exportWorkspaceSnapshot?(
+    workspaceId: string,
+  ): Promise<WorkspaceClaimSnapshot>;
 }
 
 export interface ConnectivityEventTarget {
@@ -44,6 +49,7 @@ export interface DesktopSyncControllerOptions {
   readonly syncRepo: SyncRepository;
   readonly remote: SyncTransportWithClaim;
   readonly exportSnapshot: () => Promise<WorkspaceClaimSnapshot>;
+  readonly crypto?: CryptoPort;
   readonly clock?: ClockPort;
   readonly batchSize?: number;
   readonly pollIntervalMs?: number;
@@ -107,6 +113,39 @@ function buildTargetRemote(
     pull: (input) =>
       remote.pull({ ...input, workspaceId: targetWorkspaceId }),
   };
+}
+
+export function isUntouchedDefaultSnapshot(
+  snapshot: WorkspaceClaimSnapshot,
+  defaultProjectId: string,
+  defaultFolderId: string,
+): boolean {
+  const projects = snapshot.projects ?? [];
+  const folders = snapshot.folders ?? [];
+  const hasContent =
+    (snapshot.documents?.length ?? 0) > 0 ||
+    (snapshot.bookmarks?.length ?? 0) > 0 ||
+    (snapshot.thoughtBubbles?.length ?? 0) > 0 ||
+    (snapshot.fokeras?.length ?? 0) > 0 ||
+    (snapshot.boardElements?.length ?? 0) > 0 ||
+    (snapshot.kanbanTickets?.length ?? 0) > 0 ||
+    (snapshot.pluginRecords ?? []).some(
+      (record) => record.pluginId !== 'desktop.runtime',
+    );
+  if (hasContent) {
+    return false;
+  }
+  const onlyDefaultProject =
+    projects.length === 0 ||
+    (projects.length === 1 &&
+      projects[0]?.id === defaultProjectId &&
+      projects[0]?.name === 'Desktop Project');
+  const onlyDefaultFolder =
+    folders.length === 0 ||
+    (folders.length === 1 &&
+      folders[0]?.id === defaultFolderId &&
+      folders[0]?.name === 'General');
+  return onlyDefaultProject && onlyDefaultFolder;
 }
 
 export class DesktopSyncController {
@@ -290,6 +329,28 @@ export class DesktopSyncController {
     });
   }
 
+  public async importRemoteWorkspaceSnapshot(
+    cloudWorkspaceId: string,
+  ): Promise<{ importedCount: number }> {
+    if (!this.remote.exportWorkspaceSnapshot) {
+      return { importedCount: 0 };
+    }
+    const snapshot = await this.remote.exportWorkspaceSnapshot(cloudWorkspaceId);
+    const importedCount = await this.options.unitOfWork.run((tx) =>
+      importWorkspaceSnapshotToRepositories(
+        tx,
+        this.options.workspaceId,
+        this.options.userId,
+        snapshot,
+        {
+          ensureMissingUsers: true,
+          crypto: this.options.crypto,
+        },
+      ),
+    );
+    return { importedCount };
+  }
+
   public dispose(): void {
     this.stop();
     this.listeners.clear();
@@ -308,6 +369,7 @@ export class DesktopSyncController {
         this.options.workspaceId,
         this.targetWorkspaceId,
       ),
+      crypto: this.options.crypto,
       clock: this.clock,
       batchSize: this.options.batchSize,
     });

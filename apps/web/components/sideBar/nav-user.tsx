@@ -262,12 +262,14 @@ export function NavUser({
 
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem asChild>
-                <Link href="/" className="flex w-full items-center gap-2">
-                  <Home className="size-4" />
-                  <span>Home Page</span>
-                </Link>
-              </DropdownMenuItem>
+              {!isDesktop && (
+                <DropdownMenuItem asChild>
+                  <Link href="/" className="flex w-full items-center gap-2">
+                    <Home className="size-4" />
+                    <span>Home Page</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 className="cursor-pointer"
                 onClick={() => openSettings('account')}

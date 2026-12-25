@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { ArrowLeft, Compass } from 'lucide-react';
+import { Compass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LogyMascot } from '@/components/mascot/LogyMascot';
+import { NotFoundHomeButton } from '@/components/not-found-home-button';
 
 export default function NotFound() {
   return (
@@ -50,17 +51,7 @@ export default function NotFound() {
             </Link>
           </Button>
 
-          <Button
-            asChild
-            variant="ghost"
-            size="lg"
-            className="w-full h-11 flex items-center justify-center gap-2 border border-border/50"
-          >
-            <Link href="/">
-              <ArrowLeft className="w-4 h-4" />
-              Back to Home
-            </Link>
-          </Button>
+          <NotFoundHomeButton />
         </div>
       </div>
 

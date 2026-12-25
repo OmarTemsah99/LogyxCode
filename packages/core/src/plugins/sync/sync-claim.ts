@@ -6,11 +6,14 @@ import {
   type WorkspaceClaimResult,
 } from '../../domain/entities.js';
 import type { PluginSetupContext } from '../../kernel/types.js';
+import type { CryptoPort } from '../../ports/crypto.port.js';
 import type { CoreRepositories } from '../../ports/persistence.port.js';
+import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
 import type { SyncClaimWorkspaceInput } from './sync.schemas.js';
 
 interface ClaimContext {
   readonly tx: CoreRepositories;
+  readonly crypto: CryptoPort;
   readonly input: SyncClaimWorkspaceInput;
   readonly cloudUserId: string;
   readonly now: Date;
@@ -198,10 +201,29 @@ async function claimDocuments(cc: ClaimContext): Promise<void> {
     if (!cloudProjectId) continue;
     const rawFolderId = asString(raw.folderId);
     const cloudFolderId = rawFolderId ? (cc.folderMap.get(rawFolderId) ?? null) : null;
+    const rawContent = asNullableString(raw.rawContent);
+    const encryptedContent =
+      raw.content !== undefined && raw.content !== null
+        ? await cc.crypto.encryptJson(
+            'org',
+            cc.input.cloudWorkspaceId,
+            'Document.content',
+            raw.content,
+          )
+        : raw.content;
+    const encryptedRawContent =
+      typeof rawContent === 'string' && rawContent.length > 0
+        ? await cc.crypto.encryptText(
+            'org',
+            cc.input.cloudWorkspaceId,
+            'Document.rawContent',
+            rawContent,
+          )
+        : rawContent;
     const created = await cc.tx.documents.create({
       name: asString(raw.name) ?? 'Untitled',
-      content: raw.content,
-      rawContent: asNullableString(raw.rawContent),
+      content: encryptedContent,
+      rawContent: encryptedRawContent,
       authorId: remapUser(raw.authorId, cc.input.localUserId, cc.cloudUserId),
       projectId: cloudProjectId,
       folderId: cloudFolderId,
@@ -413,12 +435,22 @@ async function claimBoardElements(cc: ClaimContext): Promise<void> {
       raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)
         ? (raw.data as Record<string, unknown>)
         : {};
+    const encryptedDataRaw = await cc.crypto.encryptJson(
+      'org',
+      cc.input.cloudWorkspaceId,
+      BOARD_ELEMENT_CRYPTO_FIELD,
+      data,
+    );
+    const encryptedData =
+      encryptedDataRaw && typeof encryptedDataRaw === 'object'
+        ? (encryptedDataRaw as Record<string, unknown>)
+        : data;
     const created = await cc.tx.boardElements.create({
       thoughtsBoardId: cloudBoardId,
       type: asString(raw.type) ?? 'card',
       parentId: cloudParent,
       index: typeof raw.index === 'string' ? raw.index : 'a0',
-      data,
+      data: encryptedData,
       version: asNumber(raw.version, 1),
       versionNonce: asNumber(raw.versionNonce, 0),
       seq: asNumber(raw.seq, 0),
@@ -595,6 +627,7 @@ export async function handleClaimWorkspace(
   return ctx.adapters.unitOfWork.run(async (tx) => {
     const cc: ClaimContext = {
       tx,
+      crypto: ctx.adapters.crypto,
       input,
       cloudUserId: actor.userId,
       now,

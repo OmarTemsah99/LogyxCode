@@ -12,7 +12,6 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
   LogyxKernel,
-  NoopOutboxAdapter,
   createApiKeysPlugin,
   createBoardElementsPlugin,
   createBookmarksPlugin,
@@ -63,6 +62,7 @@ import { ResendMailAdapter } from '@logyx/adapters-infra/mail/resend';
 import { Prisma8Module } from '../prisma8.module.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { sharedEventBus } from '../pubsub.js';
+import { CloudSyncChangeOutboxAdapter } from './cloud-sync-outbox.adapter.js';
 import { loadCoreConfig, type CoreConfig } from './core.config.js';
 import {
   BLOB_STORAGE_PORT,
@@ -216,7 +216,12 @@ function createPostgresHandle(prisma8: Prisma8Service): PersistenceHandle {
     repositories: postgres.repositories,
     unitOfWork: postgres.unitOfWork,
     pluginStorage: postgres.pluginStorage,
-    outbox: new NoopOutboxAdapter(),
+    outbox: new CloudSyncChangeOutboxAdapter({
+      syncRepo: postgres.repositories.sync,
+      ids: idGeneratorAdapter,
+      clock: clockAdapter,
+      logger: createNestLoggerPort('CloudSyncOutbox'),
+    }),
     init: async () => undefined,
     close: async () => undefined,
   };

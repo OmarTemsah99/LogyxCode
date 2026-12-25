@@ -9,6 +9,7 @@ import type {
   WorkspaceClaimSnapshot,
 } from '../../domain/entities.js';
 import type { LogyxPlugin, PluginSetupContext } from '../../kernel/types.js';
+import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
 import { applySyncChangeToRepositories } from './sync-applier.js';
 import { handleClaimWorkspace } from './sync-claim.js';
 import { resolveSyncMutation } from './sync-conflict.js';
@@ -94,7 +95,7 @@ async function handleSyncPush(
           operation: resolved.effectiveOperation,
           payload: resolved.resolvedPayload,
         },
-        { enforceActorId: true },
+        { enforceActorId: true, crypto: ctx.adapters.crypto },
       );
 
       const appended = await tx.sync.appendChange({
@@ -238,7 +239,30 @@ async function handleExportWorkspaceSnapshot(
     ]);
 
     folders.push(...pFolders.map(toRecord));
-    documents.push(...pDocs.map(toRecord));
+    const decryptedDocs = await Promise.all(
+      pDocs.map(async (doc) => {
+        const content =
+          doc.content !== undefined && doc.content !== null
+            ? await ctx.adapters.crypto.decryptJson(
+                'org',
+                workspaceId,
+                'Document.content',
+                doc.content,
+              )
+            : doc.content;
+        const rawContent =
+          typeof doc.rawContent === 'string' && doc.rawContent.length > 0
+            ? await ctx.adapters.crypto.decryptText(
+                'org',
+                workspaceId,
+                'Document.rawContent',
+                doc.rawContent,
+              )
+            : doc.rawContent;
+        return toRecord({ ...doc, content, rawContent });
+      }),
+    );
+    documents.push(...decryptedDocs);
     kanbanColumns.push(...pCols.map(toRecord));
     kanbanTickets.push(...pTickets.map(toRecord));
 
@@ -251,7 +275,18 @@ async function handleExportWorkspaceSnapshot(
       ]);
       thoughtBubbles.push(...bBubbles.map(toRecord));
       fokeras.push(...bFokeras.map(toRecord));
-      boardElements.push(...bElements.map(toRecord));
+      const decryptedElements = await Promise.all(
+        bElements.map(async (el) => {
+          const rawData = await ctx.adapters.crypto.decryptJson<
+            Record<string, unknown>
+          >('org', workspaceId, BOARD_ELEMENT_CRYPTO_FIELD, el.data);
+          return toRecord({
+            ...el,
+            data: rawData && typeof rawData === 'object' ? rawData : {},
+          });
+        }),
+      );
+      boardElements.push(...decryptedElements);
     }
   }
 
@@ -274,7 +309,9 @@ async function handleExportWorkspaceSnapshot(
     boardElements,
     kanbanColumns,
     kanbanTickets,
-    pluginRecords: pluginRecords.map(toRecord),
+    pluginRecords: pluginRecords
+      .filter((record) => record.pluginId !== 'desktop.runtime')
+      .map(toRecord),
   };
 }
 
@@ -296,6 +333,7 @@ export function createSyncPlugin(): LogyxPlugin {
       'persistence:kanban',
       'persistence:organizations',
       'persistence:uow',
+      'crypto',
       'events',
       'outbox',
     ],

@@ -143,6 +143,7 @@ async function recordOutboxIfDeclared(
     entityId: extracted.entityId,
     operation: extracted.operation ?? def.syncOperation ?? 'upsert',
     payload: extracted.payload ?? toPayloadRecord(output),
+    actorId: actor.userId,
   });
 }
 

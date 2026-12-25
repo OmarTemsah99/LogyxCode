@@ -87,7 +87,9 @@ export {
 } from './sync/sync-conflict.js';
 export {
   applySyncChangeToRepositories,
+  importWorkspaceSnapshotToRepositories,
   type SyncApplierInput,
+  type SyncApplierOptions,
 } from './sync/sync-applier.js';
 export {
   SyncReplicator,

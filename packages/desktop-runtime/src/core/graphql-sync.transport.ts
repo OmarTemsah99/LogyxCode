@@ -86,6 +86,12 @@ const CLAIM_LOCAL_WORKSPACE_DOCUMENT = `
   }
 `;
 
+const EXPORT_WORKSPACE_SNAPSHOT_DOCUMENT = `
+  query ExportWorkspaceSnapshot($workspaceId: String!) {
+    exportWorkspaceSnapshot(workspaceId: $workspaceId)
+  }
+`;
+
 export interface GraphQLSyncTransportOptions {
   readonly endpoint: string;
   readonly getBearerToken?: () => Promise<string | null> | string | null;
@@ -228,6 +234,15 @@ export class GraphQLSyncTransport implements SyncRemoteTransport {
       claimLocalWorkspace: WorkspaceClaimResult;
     }>(CLAIM_LOCAL_WORKSPACE_DOCUMENT, { input });
     return data.claimLocalWorkspace;
+  }
+
+  public async exportWorkspaceSnapshot(
+    workspaceId: string,
+  ): Promise<WorkspaceClaimSnapshot> {
+    const data = await this.execute<{
+      exportWorkspaceSnapshot: WorkspaceClaimSnapshot;
+    }>(EXPORT_WORKSPACE_SNAPSHOT_DOCUMENT, { workspaceId });
+    return data.exportWorkspaceSnapshot;
   }
 
   private async execute<TData>(

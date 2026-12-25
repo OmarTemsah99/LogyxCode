@@ -8,7 +8,9 @@ import {
   UnauthorizedError,
   applySyncChangeToRepositories,
   createSyncPlugin,
+  importWorkspaceSnapshotToRepositories,
   type ActorContext,
+  type CryptoPort,
   type SyncPullResult,
   type SyncPushResult,
   type SyncStatusResult,
@@ -553,6 +555,184 @@ describe('core.sync plugin', () => {
     expect(pushRes.results[0]?.status).toBe('applied');
     expect(env.state.projects.get('proj_from_desktop')?.authorId).toBe(
       'u_owner',
+    );
+  });
+
+  it('decrypts docs and boardElements on exportWorkspaceSnapshot, excludes desktop.runtime records, and re-encrypts on importWorkspaceSnapshotToRepositories', async () => {
+    const tagCrypto = (prefix: string): CryptoPort => ({
+      encryptJson: async (_scope, _scopeId, _field, value) => ({
+        __enc: prefix,
+        value,
+      }),
+      decryptJson: async <T>(_scope: string, _scopeId: string, _field: string, value: unknown) => {
+        if (value && typeof value === 'object' && '__enc' in value) {
+          return (value as { value: T }).value;
+        }
+        return value as T;
+      },
+      encryptText: async (_scope, _scopeId, _field, value) => `${prefix}:${value}`,
+      decryptText: async (_scope, _scopeId, _field, value) =>
+        value.startsWith(`${prefix}:`) ? value.slice(prefix.length + 1) : value,
+    });
+
+    const cloudCrypto = tagCrypto('cloud');
+    const localCrypto = tagCrypto('local');
+
+    const cloudEnv = createInMemoryAdapters(BASE_TIME);
+    cloudEnv.adapters = { ...cloudEnv.adapters, crypto: cloudCrypto };
+    cloudEnv.state.organizations.set('ws_cloud', {
+      id: 'ws_cloud',
+      name: 'Cloud WS',
+      slug: 'cloud-ws',
+      logo: null,
+      metadata: null,
+      createdAt: BASE_TIME,
+    });
+    cloudEnv.state.members.set('ws_cloud:u_owner', {
+      id: 'm_cloud',
+      organizationId: 'ws_cloud',
+      userId: 'u_owner',
+      role: 'owner',
+      email: 'owner@cloud.dev',
+      createdAt: BASE_TIME,
+    });
+    cloudEnv.state.projects.set('p_cloud', {
+      id: 'p_cloud',
+      name: 'Cloud Project',
+      organizationId: 'ws_cloud',
+      authorId: 'u_cloud_author',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    cloudEnv.state.folders.set('f_child', {
+      id: 'f_child',
+      name: 'Child Folder',
+      projectId: 'p_cloud',
+      parentId: 'f_root',
+      authorId: 'u_cloud_author',
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    cloudEnv.state.folders.set('f_root', {
+      id: 'f_root',
+      name: 'Root Folder',
+      projectId: 'p_cloud',
+      parentId: null,
+      authorId: 'u_cloud_author',
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    cloudEnv.state.documents.set('d_cloud', {
+      id: 'd_cloud',
+      sid: 1,
+      name: 'Encrypted Doc',
+      content: { __enc: 'cloud', value: [{ id: 'b1', text: 'secret' }] },
+      rawContent: 'cloud:secret markdown',
+      authorId: 'u_cloud_author',
+      projectId: 'p_cloud',
+      folderId: 'f_child',
+      isPublic: false,
+      shareToken: null,
+      version: 1,
+      updatedBy: 'u_cloud_author',
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    cloudEnv.state.thoughtsBoards.set('tb_cloud', {
+      id: 'tb_cloud',
+      type: BoardType.TEAM,
+      projectId: 'p_cloud',
+      userId: null,
+      isPublic: false,
+      shareToken: null,
+      strings: null,
+      seq: 1,
+      engineVersion: 2,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+    cloudEnv.state.boardElements.set('be_cloud', {
+      id: 'be_cloud',
+      thoughtsBoardId: 'tb_cloud',
+      type: 'card',
+      parentId: null,
+      index: 'a0',
+      data: { __enc: 'cloud', value: { title: 'Board Secret' } },
+      version: 1,
+      versionNonce: 1,
+      seq: 1,
+      isDeleted: false,
+      createdById: 'u_cloud_author',
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+    await cloudEnv.adapters.repos.pluginRecords.upsert({
+      workspaceId: 'ws_cloud',
+      pluginId: 'desktop.runtime',
+      namespace: 'desktop:sync-config',
+      key: 'state',
+      value: { serverUrl: 'http://ignored' },
+    });
+    await cloudEnv.adapters.repos.pluginRecords.upsert({
+      workspaceId: 'ws_cloud',
+      pluginId: 'my.plugin',
+      namespace: 'prefs',
+      key: 'theme',
+      value: { dark: true },
+    });
+
+    const cloudKernel = new LogyxKernel(cloudEnv.adapters);
+    cloudKernel.registerPlugin(createSyncPlugin());
+    await cloudKernel.boot();
+
+    const exported = await cloudKernel.executeQuery<WorkspaceClaimSnapshot>(
+      'sync.exportWorkspaceSnapshot',
+      { workspaceId: 'ws_cloud' },
+      { userId: 'u_owner', activeOrganizationId: 'ws_cloud', mode: 'cloud' },
+    );
+
+    expect(exported.documents?.[0]?.rawContent).toBe('secret markdown');
+    expect(exported.documents?.[0]?.content).toEqual([{ id: 'b1', text: 'secret' }]);
+    expect(exported.boardElements?.[0]?.data).toEqual({ title: 'Board Secret' });
+    expect(exported.pluginRecords).toHaveLength(1);
+    expect(exported.pluginRecords?.[0]?.pluginId).toBe('my.plugin');
+
+    const localEnv = createInMemoryAdapters(BASE_TIME);
+    localEnv.state.organizations.set('local_ws', {
+      id: 'local_ws',
+      name: 'Local WS',
+      slug: 'local-ws',
+      logo: null,
+      metadata: null,
+      createdAt: BASE_TIME,
+    });
+
+    const importedCount = await importWorkspaceSnapshotToRepositories(
+      localEnv.adapters.repos,
+      'local_ws',
+      'local_owner',
+      exported,
+      { ensureMissingUsers: true, crypto: localCrypto },
+    );
+    expect(importedCount).toBe(7);
+    expect(localEnv.state.documents.get('d_cloud')?.rawContent).toBe(
+      'local:secret markdown',
+    );
+    expect(localEnv.state.documents.get('d_cloud')?.content).toEqual({
+      __enc: 'local',
+      value: [{ id: 'b1', text: 'secret' }],
+    });
+    expect(localEnv.state.boardElements.get('be_cloud')?.data).toEqual({
+      __enc: 'local',
+      value: { title: 'Board Secret' },
+    });
+    expect(localEnv.state.users.get('u_cloud_author')?.name).toBe(
+      'Synced Collaborator',
     );
   });
 });

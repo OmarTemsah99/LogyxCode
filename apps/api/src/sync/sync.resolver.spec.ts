@@ -161,4 +161,17 @@ describe('SyncResolver', () => {
       expectedActor,
     );
   });
+
+  it('delegates exportWorkspaceSnapshot with actor context', async () => {
+    const snapshot = { projects: [{ id: 'p_1', name: 'Cloud Project' }] };
+    mockSyncService.exportWorkspaceSnapshot.mockResolvedValue(snapshot as never);
+
+    await expect(
+      resolver.exportWorkspaceSnapshot('ws-1', mockSession),
+    ).resolves.toEqual(snapshot);
+    expect(mockSyncService.exportWorkspaceSnapshot).toHaveBeenCalledWith(
+      'ws-1',
+      expectedActor,
+    );
+  });
 });
