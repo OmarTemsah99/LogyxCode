@@ -78,7 +78,7 @@ export function createPrismaFolderRepository(
 
     async create(input: CreateFolderRecordInput): Promise<FolderEntity> {
       const nowIso = new Date().toISOString();
-      const row = await folders().create({
+      const payload: Record<string, unknown> = {
         name: input.name,
         authorId: input.authorId,
         projectId: input.projectId,
@@ -86,7 +86,11 @@ export function createPrismaFolderRepository(
         createdAt: nowIso,
         updatedAt: nowIso,
         deletedAt: null,
-      });
+      };
+      if (input.id !== undefined) {
+        payload.id = input.id;
+      }
+      const row = await folders().create(payload);
       return mapFolderEntity(row);
     },
 

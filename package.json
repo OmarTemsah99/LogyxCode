@@ -23,7 +23,7 @@
   },
   "packageManager": "pnpm@12.11.2",
   "engines": {
-    "node": ">=18"
+    "node": ">=24"
   },
   "dependencies": {
     "tw-animate-css": "^1.5.0"

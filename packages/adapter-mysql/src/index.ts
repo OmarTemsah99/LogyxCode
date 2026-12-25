@@ -15,6 +15,7 @@ export {
   WAVE2B_IDEATION_CANVAS_STATEMENTS,
   WAVE2C_KANBAN_STATEMENTS,
   WAVE2D_NOTIFICATIONS_SEARCH_STATEMENTS,
+  PHASE3_SYNC_ENGINE_STATEMENTS,
   type MysqlMigration,
 } from './migrations/runner.js';
 export {
@@ -40,6 +41,8 @@ export { createMysqlKanbanTicketRepository } from './repositories/mysql-kanban-t
 export { createMysqlTicketCollaborationRepository } from './repositories/mysql-ticket-collaboration.repository.js';
 export { createMysqlTicketLinksRepository } from './repositories/mysql-ticket-links.repository.js';
 export { createMysqlNotificationRepository } from './repositories/mysql-notification.repository.js';
+export { createMysqlSyncRepository } from './repositories/mysql-sync.repository.js';
+export { createMysqlPluginRecordRepository } from './repositories/mysql-plugin-record.repository.js';
 export { createMysqlWorkspaceSearchAdapter } from './repositories/mysql-workspace-search.adapter.js';
 export { createMysqlEntityBatchAdapter } from './repositories/mysql-entity-batch.adapter.js';
 export {

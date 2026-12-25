@@ -131,7 +131,7 @@ export function createMongoProjectRepository(
     async create(input: CreateProjectRecordInput): Promise<ProjectEntity> {
       const now = clock.now();
       const doc: ProjectDoc = {
-        _id: ids.cuid(),
+        _id: input.id ?? ids.cuid(),
         name: input.name,
         authorId: input.authorId,
         organizationId: input.organizationId,

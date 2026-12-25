@@ -1,0 +1,362 @@
+import type { ActorContext } from '../../auth/actor-context.js';
+import { assertWorkspaceRole } from '../../auth/workspace-policy.js';
+import type {
+  SyncPullResult,
+  SyncPushItemResult,
+  SyncPushResult,
+  SyncStatusResult,
+  WorkspaceClaimResult,
+  WorkspaceClaimSnapshot,
+} from '../../domain/entities.js';
+import type { LogyxPlugin, PluginSetupContext } from '../../kernel/types.js';
+import { applySyncChangeToRepositories } from './sync-applier.js';
+import { handleClaimWorkspace } from './sync-claim.js';
+import { resolveSyncMutation } from './sync-conflict.js';
+import {
+  syncClaimWorkspaceInputSchema,
+  syncExportWorkspaceSnapshotInputSchema,
+  syncPullInputSchema,
+  syncPushInputSchema,
+  syncStatusInputSchema,
+  type SyncPullInput,
+  type SyncPushInput,
+} from './sync.schemas.js';
+
+function toRecord<T extends object>(entity: T): Record<string, unknown> {
+  return { ...entity } as Record<string, unknown>;
+}
+
+async function handleSyncPush(
+  ctx: PluginSetupContext,
+  input: SyncPushInput,
+  actor: ActorContext,
+): Promise<SyncPushResult> {
+  await assertWorkspaceRole(
+    ctx.adapters.repos.memberships,
+    input.workspaceId,
+    actor,
+    'member',
+  );
+
+  const now = ctx.adapters.clock.now();
+  let appendedCount = 0;
+
+  const pushResult = await ctx.adapters.unitOfWork.run(async (tx) => {
+    const results: SyncPushItemResult[] = [];
+
+    for (const mutation of input.mutations) {
+      const duplicate = await tx.sync.findChangeByMutationId(
+        input.workspaceId,
+        mutation.mutationId,
+      );
+      if (duplicate) {
+        results.push({
+          mutationId: mutation.mutationId,
+          entityType: duplicate.entityType,
+          entityId: duplicate.entityId,
+          status: 'deduplicated',
+          resolution: 'deduplicated',
+          seq: duplicate.seq,
+          serverVersion: duplicate.serverVersion,
+          resolvedPayload: duplicate.payload,
+        });
+        continue;
+      }
+
+      const latest = await tx.sync.findLatestChangeForEntity(
+        input.workspaceId,
+        mutation.entityType,
+        mutation.entityId,
+      );
+      const resolved = resolveSyncMutation(mutation, latest);
+
+      if (!resolved.shouldApply && latest) {
+        results.push({
+          mutationId: mutation.mutationId,
+          entityType: mutation.entityType,
+          entityId: mutation.entityId,
+          status: 'conflict_resolved',
+          resolution: resolved.resolution,
+          seq: latest.seq,
+          serverVersion: resolved.serverVersion,
+          resolvedPayload: resolved.resolvedPayload,
+        });
+        continue;
+      }
+
+      await applySyncChangeToRepositories(tx, input.workspaceId, actor.userId, {
+        entityType: mutation.entityType,
+        entityId: mutation.entityId,
+        operation: resolved.effectiveOperation,
+        payload: resolved.resolvedPayload,
+      });
+
+      const appended = await tx.sync.appendChange({
+        workspaceId: input.workspaceId,
+        entityType: mutation.entityType,
+        entityId: mutation.entityId,
+        operation: resolved.effectiveOperation,
+        payload: resolved.resolvedPayload,
+        mutationId: mutation.mutationId,
+        deviceId: input.deviceId,
+        actorId: actor.userId,
+        baseVersion: mutation.baseVersion ?? null,
+        serverVersion: resolved.serverVersion,
+        createdAt: now,
+      });
+      appendedCount += 1;
+      results.push({
+        mutationId: mutation.mutationId,
+        entityType: mutation.entityType,
+        entityId: mutation.entityId,
+        status: resolved.status,
+        resolution: resolved.resolution,
+        seq: appended.seq,
+        serverVersion: appended.serverVersion,
+        resolvedPayload: appended.payload,
+      });
+    }
+
+    const cursorSeq = await tx.sync.getLatestSeq(input.workspaceId);
+    const existingCursor = await tx.sync.getCursor(
+      input.workspaceId,
+      input.deviceId,
+    );
+    await tx.sync.upsertCursor({
+      workspaceId: input.workspaceId,
+      deviceId: input.deviceId,
+      userId: actor.userId,
+      lastSeq: existingCursor?.lastSeq ?? 0,
+      lastPulledAt: existingCursor?.lastPulledAt ?? now,
+      lastPushedAt: now,
+    });
+
+    return {
+      workspaceId: input.workspaceId,
+      deviceId: input.deviceId,
+      cursorSeq,
+      results,
+    };
+  });
+
+  if (appendedCount > 0) {
+    await ctx.adapters.events.publish('syncChangesAvailable', {
+      workspaceId: input.workspaceId,
+      deviceId: input.deviceId,
+      cursorSeq: pushResult.cursorSeq,
+      count: appendedCount,
+    });
+  }
+
+  return pushResult;
+}
+
+async function handleSyncPull(
+  ctx: PluginSetupContext,
+  input: SyncPullInput,
+  actor: ActorContext,
+): Promise<SyncPullResult> {
+  await assertWorkspaceRole(
+    ctx.adapters.repos.memberships,
+    input.workspaceId,
+    actor,
+    'viewer',
+  );
+
+  const fetched = await ctx.adapters.repos.sync.listChangesSince(
+    input.workspaceId,
+    input.sinceSeq,
+    input.limit + 1,
+  );
+  const hasMore = fetched.length > input.limit;
+  const changes = hasMore ? fetched.slice(0, input.limit) : fetched;
+  const lastChange = changes[changes.length - 1];
+  const nextSeq = lastChange ? lastChange.seq : input.sinceSeq;
+
+  const existingCursor = await ctx.adapters.repos.sync.getCursor(
+    input.workspaceId,
+    input.deviceId,
+  );
+  await ctx.adapters.repos.sync.upsertCursor({
+    workspaceId: input.workspaceId,
+    deviceId: input.deviceId,
+    userId: actor.userId,
+    lastSeq: Math.max(existingCursor?.lastSeq ?? 0, nextSeq),
+    lastPulledAt: ctx.adapters.clock.now(),
+    lastPushedAt: existingCursor?.lastPushedAt ?? null,
+  });
+
+  return {
+    workspaceId: input.workspaceId,
+    deviceId: input.deviceId,
+    changes,
+    nextSeq,
+    hasMore,
+  };
+}
+
+async function handleExportWorkspaceSnapshot(
+  ctx: PluginSetupContext,
+  workspaceId: string,
+  actor: ActorContext,
+): Promise<WorkspaceClaimSnapshot> {
+  const { repos } = ctx.adapters;
+  await assertWorkspaceRole(repos.memberships, workspaceId, actor, 'viewer');
+
+  const projects = await repos.projects.list({
+    organizationId: workspaceId,
+    includeDeleted: false,
+  });
+  const projectIdSet = new Set(projects.map((p) => p.id));
+
+  const folders: Array<Record<string, unknown>> = [];
+  const documents: Array<Record<string, unknown>> = [];
+  const thoughtsBoards: Array<Record<string, unknown>> = [];
+  const thoughtBubbles: Array<Record<string, unknown>> = [];
+  const fokeras: Array<Record<string, unknown>> = [];
+  const boardElements: Array<Record<string, unknown>> = [];
+  const kanbanColumns: Array<Record<string, unknown>> = [];
+  const kanbanTickets: Array<Record<string, unknown>> = [];
+
+  for (const project of projects) {
+    const [pFolders, pDocs, pBoard, pCols, pTickets] = await Promise.all([
+      repos.folders.list({ projectId: project.id, includeDeleted: false }),
+      repos.documents.list({
+        workspaceId,
+        projectId: project.id,
+        includeContent: true,
+      }),
+      repos.thoughtsBoards.findByProjectId(project.id),
+      repos.kanbanColumns.listByProject(project.id),
+      repos.kanbanTickets.listByProject(project.id, { includeDescription: true }),
+    ]);
+
+    folders.push(...pFolders.map(toRecord));
+    documents.push(...pDocs.map(toRecord));
+    kanbanColumns.push(...pCols.map(toRecord));
+    kanbanTickets.push(...pTickets.map(toRecord));
+
+    if (pBoard) {
+      thoughtsBoards.push(toRecord(pBoard));
+      const [bBubbles, bFokeras, bElements] = await Promise.all([
+        repos.thoughtBubbles.listByBoard(pBoard.id),
+        repos.fokeras.listByBoard(pBoard.id),
+        repos.boardElements.listByBoard(pBoard.id),
+      ]);
+      thoughtBubbles.push(...bBubbles.map(toRecord));
+      fokeras.push(...bFokeras.map(toRecord));
+      boardElements.push(...bElements.map(toRecord));
+    }
+  }
+
+  const [allBookmarks, pluginRecords] = await Promise.all([
+    repos.bookmarks.listByUser(actor.userId),
+    repos.pluginRecords.listByWorkspace(workspaceId, { includeDeleted: false }),
+  ]);
+  const bookmarks = allBookmarks
+    .filter((b) => projectIdSet.has(b.projectId))
+    .map(toRecord);
+
+  return {
+    projects: projects.map(toRecord),
+    folders,
+    documents,
+    bookmarks,
+    thoughtsBoards,
+    thoughtBubbles,
+    fokeras,
+    boardElements,
+    kanbanColumns,
+    kanbanTickets,
+    pluginRecords: pluginRecords.map(toRecord),
+  };
+}
+
+export function createSyncPlugin(): LogyxPlugin {
+  return {
+    id: 'core.sync',
+    name: 'Logyx Sync',
+    version: '0.1.0',
+    permissions: [
+      'persistence:sync',
+      'persistence:projects',
+      'persistence:folders',
+      'persistence:documents',
+      'persistence:bookmarks',
+      'persistence:thoughts-boards',
+      'persistence:thought-bubbles',
+      'persistence:fokeras',
+      'persistence:board-elements',
+      'persistence:kanban',
+      'persistence:organizations',
+      'persistence:uow',
+      'events',
+      'outbox',
+    ],
+    setup(ctx: PluginSetupContext): void {
+      ctx.registerCommand<SyncPushInput, SyncPushResult>({
+        name: 'sync.push',
+        inputSchema: syncPushInputSchema,
+        handler: (input, actor) => handleSyncPush(ctx, input, actor),
+      });
+
+      ctx.registerCommand<
+        Parameters<typeof handleClaimWorkspace>[1],
+        WorkspaceClaimResult
+      >({
+        name: 'sync.claimWorkspace',
+        inputSchema: syncClaimWorkspaceInputSchema,
+        handler: (input, actor) => handleClaimWorkspace(ctx, input, actor),
+      });
+
+      ctx.registerQuery<SyncPullInput, SyncPullResult>({
+        name: 'sync.pull',
+        inputSchema: syncPullInputSchema,
+        handler: (input, actor) => handleSyncPull(ctx, input, actor!),
+      });
+
+      ctx.registerQuery<
+        { workspaceId: string; deviceId: string },
+        SyncStatusResult
+      >({
+        name: 'sync.status',
+        inputSchema: syncStatusInputSchema,
+        handler: async (input, actor) => {
+          await assertWorkspaceRole(
+            ctx.adapters.repos.memberships,
+            input.workspaceId,
+            actor!,
+            'viewer',
+          );
+          const [latestServerSeq, cursor, pendingOutboxCount] =
+            await Promise.all([
+              ctx.adapters.repos.sync.getLatestSeq(input.workspaceId),
+              ctx.adapters.repos.sync.getCursor(
+                input.workspaceId,
+                input.deviceId,
+              ),
+              ctx.adapters.outbox
+                ? ctx.adapters.outbox.countPending(input.workspaceId)
+                : Promise.resolve(0),
+            ]);
+          return {
+            workspaceId: input.workspaceId,
+            deviceId: input.deviceId,
+            latestServerSeq,
+            deviceLastSeq: cursor?.lastSeq ?? 0,
+            pendingOutboxCount,
+            lastPulledAt: cursor?.lastPulledAt ?? null,
+            lastPushedAt: cursor?.lastPushedAt ?? null,
+          };
+        },
+      });
+
+      ctx.registerQuery<{ workspaceId: string }, WorkspaceClaimSnapshot>({
+        name: 'sync.exportWorkspaceSnapshot',
+        inputSchema: syncExportWorkspaceSnapshotInputSchema,
+        handler: (input, actor) =>
+          handleExportWorkspaceSnapshot(ctx, input.workspaceId, actor!),
+      });
+    },
+  };
+}

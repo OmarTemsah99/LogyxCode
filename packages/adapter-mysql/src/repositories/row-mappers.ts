@@ -6,7 +6,11 @@ import type {
   KanbanTicketEntity,
   NotificationEntity,
   NotificationWithActor,
+  PluginRecordEntity,
   ProjectSummary,
+  SyncChangeEntity,
+  SyncCursorEntity,
+  SyncMutationOperation,
   ThoughtBubbleEntity,
   TicketCommentEntity,
   TicketPriority,
@@ -529,4 +533,93 @@ export function escapeLikeSubstring(value: string): string {
     .replaceAll('|', '||')
     .replaceAll('%', '|%')
     .replaceAll('_', '|_');
+}
+
+export interface PluginRecordRow {
+  id: string;
+  workspaceId: string;
+  pluginId: string;
+  namespace: string;
+  key: string;
+  value: unknown;
+  version: number | string;
+  updatedAt: MysqlDateValue;
+  deletedAt: MysqlDateValue | null;
+}
+
+export interface SyncCursorRow {
+  id: string;
+  workspaceId: string;
+  deviceId: string;
+  userId: string;
+  lastSeq: number | string;
+  lastPulledAt: MysqlDateValue;
+  lastPushedAt: MysqlDateValue | null;
+  createdAt: MysqlDateValue;
+  updatedAt: MysqlDateValue;
+}
+
+export interface SyncChangeRow {
+  id: string;
+  workspaceId: string;
+  seq: number | string;
+  entityType: string;
+  entityId: string;
+  operation: SyncMutationOperation;
+  payload: unknown;
+  mutationId: string;
+  deviceId: string | null;
+  actorId: string;
+  baseVersion: number | string | null;
+  serverVersion: number | string;
+  createdAt: MysqlDateValue;
+}
+
+export function mapPluginRecordRow(row: PluginRecordRow): PluginRecordEntity {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    pluginId: row.pluginId,
+    namespace: row.namespace,
+    key: row.key,
+    value: parseJsonSafe(row.value),
+    version: Number(row.version),
+    updatedAt: parseDate(row.updatedAt),
+    deletedAt: parseNullableDate(row.deletedAt),
+  };
+}
+
+export function mapSyncCursorRow(row: SyncCursorRow): SyncCursorEntity {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    deviceId: row.deviceId,
+    userId: row.userId,
+    lastSeq: Number(row.lastSeq),
+    lastPulledAt: parseDate(row.lastPulledAt),
+    lastPushedAt: parseNullableDate(row.lastPushedAt),
+    createdAt: parseDate(row.createdAt),
+    updatedAt: parseDate(row.updatedAt),
+  };
+}
+
+export function mapSyncChangeRow(row: SyncChangeRow): SyncChangeEntity {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    seq: Number(row.seq),
+    entityType: row.entityType,
+    entityId: row.entityId,
+    operation: row.operation,
+    payload: parseJsonObject(row.payload),
+    mutationId: row.mutationId,
+    deviceId: row.deviceId ?? null,
+    actorId: row.actorId,
+    baseVersion:
+      row.baseVersion === null || row.baseVersion === undefined
+        ? null
+        : Number(row.baseVersion),
+    serverVersion: Number(row.serverVersion),
+    createdAt: parseDate(row.createdAt),
+  };
 }

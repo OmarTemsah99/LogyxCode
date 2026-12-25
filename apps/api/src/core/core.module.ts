@@ -25,6 +25,7 @@ import {
   createProjectsPlugin,
   createRepositoryNotificationDispatch,
   createSearchPlugin,
+  createSyncPlugin,
   createThoughtBubblePlugin,
   createThoughtsBoardPlugin,
   createUploadsPlugin,
@@ -59,7 +60,6 @@ import { BlockNoteFormatAdapter } from '@logyx/adapters-infra/doc-format/blockno
 import { PlainMarkdownFormatAdapter } from '@logyx/adapters-infra/doc-format/plain-markdown';
 import { NoopConsoleMailAdapter } from '@logyx/adapters-infra/mail/noop';
 import { ResendMailAdapter } from '@logyx/adapters-infra/mail/resend';
-import { MemoryPluginStorageAdapter } from '@logyx/adapters-infra/plugin-storage/memory';
 import { Prisma8Module } from '../prisma8.module.js';
 import { Prisma8Service } from '../prisma8.service.js';
 import { sharedEventBus } from '../pubsub.js';
@@ -215,7 +215,7 @@ function createPostgresHandle(prisma8: Prisma8Service): PersistenceHandle {
   return {
     repositories: postgres.repositories,
     unitOfWork: postgres.unitOfWork,
-    pluginStorage: new MemoryPluginStorageAdapter(),
+    pluginStorage: postgres.pluginStorage,
     outbox: new NoopOutboxAdapter(),
     init: async () => undefined,
     close: async () => undefined,
@@ -438,6 +438,7 @@ function createCryptoAdapter(
         kernel.registerPlugin(createKanbanPlugin());
         kernel.registerPlugin(createNotificationsPlugin());
         kernel.registerPlugin(createSearchPlugin());
+        kernel.registerPlugin(createSyncPlugin());
         return kernel;
       },
     },

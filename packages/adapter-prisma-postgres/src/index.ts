@@ -49,7 +49,9 @@ export {
   type PrismaPostgresPersistence,
   type PrismaPostgresPersistenceOptions,
 } from './repositories/prisma-persistence.factory.js';
+export { createPrismaPluginRecordRepository } from './repositories/prisma-plugin-record.repository.js';
 export { createPrismaProjectRepository } from './repositories/prisma-project.repository.js';
+export { createPrismaSyncRepository } from './repositories/prisma-sync.repository.js';
 export { createPrismaThoughtBubbleRepository } from './repositories/prisma-thought-bubble.repository.js';
 export { createPrismaThoughtsBoardRepository } from './repositories/prisma-thoughts-board.repository.js';
 export { createPrismaTicketCollaborationRepository } from './repositories/prisma-ticket-collaboration.repository.js';

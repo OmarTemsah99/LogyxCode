@@ -28,6 +28,9 @@ export const MONGO_COLLECTIONS = {
   ticketFokeraLinks: 'TicketFokeraLink',
   ticketWatchers: 'TicketWatcher',
   pluginRecords: 'plugin_records',
+  pluginRecordEntities: 'PluginRecord',
+  syncCursors: 'SyncCursor',
+  syncChanges: 'SyncChange',
   syncOutbox: 'sync_outbox',
   counters: 'counters',
 } as const;
@@ -255,6 +258,48 @@ export async function ensureMongoIndexes(db: Db): Promise<void> {
         key: { workspaceId: 1, pluginId: 1, namespace: 1, key: 1 },
         name: 'plugin_records_scope_key_unique',
         unique: true,
+      },
+    ]),
+    db.collection(MONGO_COLLECTIONS.pluginRecordEntities).createIndexes([
+      {
+        key: { workspaceId: 1, pluginId: 1, namespace: 1, key: 1 },
+        name: 'plugin_record_scope_key_unique',
+        unique: true,
+      },
+      {
+        key: { workspaceId: 1, pluginId: 1, namespace: 1 },
+        name: 'plugin_record_scope_idx',
+      },
+    ]),
+    db.collection(MONGO_COLLECTIONS.syncCursors).createIndexes([
+      {
+        key: { workspaceId: 1, deviceId: 1 },
+        name: 'sync_cursor_workspace_device_unique',
+        unique: true,
+      },
+      {
+        key: { userId: 1, workspaceId: 1 },
+        name: 'sync_cursor_user_workspace_idx',
+      },
+    ]),
+    db.collection(MONGO_COLLECTIONS.syncChanges).createIndexes([
+      {
+        key: { workspaceId: 1, seq: 1 },
+        name: 'sync_change_workspace_seq_unique',
+        unique: true,
+      },
+      {
+        key: { workspaceId: 1, mutationId: 1 },
+        name: 'sync_change_workspace_mutation_unique',
+        unique: true,
+      },
+      {
+        key: { workspaceId: 1, entityType: 1, entityId: 1 },
+        name: 'sync_change_workspace_entity_idx',
+      },
+      {
+        key: { actorId: 1 },
+        name: 'sync_change_actor_idx',
       },
     ]),
     db.collection(MONGO_COLLECTIONS.syncOutbox).createIndexes([

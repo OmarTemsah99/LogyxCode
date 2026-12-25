@@ -289,7 +289,7 @@ export function createMongoDocumentRepository(
       const now = clock.now();
       const sid = await nextSequence(db, 'document_sid', session);
       const doc: DocumentDoc = {
-        _id: ids.cuid(),
+        _id: input.id ?? ids.cuid(),
         sid,
         name: input.name,
         content: input.content ?? null,

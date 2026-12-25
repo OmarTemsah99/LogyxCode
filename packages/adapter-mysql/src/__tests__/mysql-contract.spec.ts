@@ -23,6 +23,7 @@ import {
   type UploadEntity,
 } from '@logyx/core';
 import {
+  definePhase3SyncContractTests,
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
@@ -52,6 +53,9 @@ import {
 const MYSQL_TEST_URL = process.env.MYSQL_TEST_URL;
 
 const DATA_TABLES: readonly string[] = [
+  'SyncChange',
+  'SyncCursor',
+  'PluginRecord',
   'Notification',
   'Session',
   'TicketWatcher',
@@ -640,6 +644,31 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
     };
   });
 
+  definePhase3SyncContractTests('MySQL 9 (Mysql2Executor)', async () => {
+    await truncateAllDataTables(pool);
+    let currentMs = Date.parse('2026-12-01T00:00:00.000Z');
+    const clock = { now: () => new Date(currentMs) };
+    const persistence = createMysqlPersistence(executor, { clock });
+    return {
+      sync: persistence.repositories.sync,
+      pluginRecords: persistence.repositories.pluginRecords,
+      outbox: persistence.outbox,
+      clock,
+      seedWorkspace: (workspaceId, userId) =>
+        persistence.seedWorkspace({
+          workspaceId,
+          projectId: `proj_${workspaceId}`,
+          userId,
+        }),
+      advanceTime: (ms: number) => {
+        currentMs += ms;
+      },
+      dispose: async () => {
+        await truncateAllDataTables(pool);
+      },
+    };
+  });
+
   describe('MySQL 9 – Migrations, Savepoints, FULLTEXT, Storage, Outbox & Extended Repos', () => {
     beforeEach(async () => {
       await truncateAllDataTables(pool);
@@ -1065,6 +1094,7 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
         '0003_wave2b_ideation_canvas',
         '0004_wave2c_kanban',
         '0005_wave2d_notifications_search',
+        '0006_phase3_sync_engine',
       ]);
 
       const tableMeta = await executor.query<{
@@ -1698,6 +1728,247 @@ describeMysql('MySQL 9 Adapter Live Suite', () => {
       ).toBeNull();
       expect(
         await persistence.repositories.notifications.listByUser('user_w2d_ext'),
+      ).toEqual([]);
+    });
+
+    it('covers Phase 3 migration metadata, DATETIME(3) UTC, concurrency, cursor semantics, input.id, rollback, and cascades', async () => {
+      const tableMeta = await executor.query<{
+        TABLE_NAME: string;
+        ENGINE: string;
+        TABLE_COLLATION: string;
+      }>(
+        `SELECT \`TABLE_NAME\`, \`ENGINE\`, \`TABLE_COLLATION\`
+         FROM \`information_schema\`.\`TABLES\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND \`TABLE_NAME\` IN ('PluginRecord', 'SyncChange', 'SyncCursor')
+         ORDER BY \`TABLE_NAME\` ASC`,
+      );
+      expect(tableMeta).toEqual([
+        { TABLE_NAME: 'PluginRecord', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'SyncChange', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+        { TABLE_NAME: 'SyncCursor', ENGINE: 'InnoDB', TABLE_COLLATION: 'utf8mb4_unicode_ci' },
+      ]);
+
+      const colTypes = await executor.query<{
+        TABLE_NAME: string;
+        COLUMN_NAME: string;
+        DATA_TYPE: string;
+        DATETIME_PRECISION: number | null;
+      }>(
+        `SELECT \`TABLE_NAME\`, \`COLUMN_NAME\`, \`DATA_TYPE\`, \`DATETIME_PRECISION\`
+         FROM \`information_schema\`.\`COLUMNS\`
+         WHERE \`TABLE_SCHEMA\` = DATABASE()
+           AND (
+             (\`TABLE_NAME\` = 'PluginRecord' AND \`COLUMN_NAME\` IN ('value', 'updatedAt', 'deletedAt'))
+             OR (\`TABLE_NAME\` = 'SyncCursor' AND \`COLUMN_NAME\` IN ('lastPulledAt', 'lastPushedAt', 'createdAt', 'updatedAt'))
+             OR (\`TABLE_NAME\` = 'SyncChange' AND \`COLUMN_NAME\` IN ('payload', 'createdAt'))
+           )
+         ORDER BY \`TABLE_NAME\` ASC, \`COLUMN_NAME\` ASC`,
+      );
+      expect(colTypes).toEqual([
+        { TABLE_NAME: 'PluginRecord', COLUMN_NAME: 'deletedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'PluginRecord', COLUMN_NAME: 'updatedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'PluginRecord', COLUMN_NAME: 'value', DATA_TYPE: 'json', DATETIME_PRECISION: null },
+        { TABLE_NAME: 'SyncChange', COLUMN_NAME: 'createdAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'SyncChange', COLUMN_NAME: 'payload', DATA_TYPE: 'json', DATETIME_PRECISION: null },
+        { TABLE_NAME: 'SyncCursor', COLUMN_NAME: 'createdAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'SyncCursor', COLUMN_NAME: 'lastPulledAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'SyncCursor', COLUMN_NAME: 'lastPushedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+        { TABLE_NAME: 'SyncCursor', COLUMN_NAME: 'updatedAt', DATA_TYPE: 'datetime', DATETIME_PRECISION: 3 },
+      ]);
+
+      let currentMs = Date.parse('2026-12-10T08:09:10.345Z');
+      const persistence = createMysqlPersistence(executor, {
+        clock: { now: () => new Date(currentMs) },
+      });
+      await persistence.seedWorkspace({
+        workspaceId: 'ws_p3_ext',
+        projectId: 'proj_p3_ext',
+        userId: 'user_p3_ext',
+      });
+
+      // Honor optional input.id on project, folder, document, bookmark
+      const project = await persistence.repositories.projects.create({
+        id: 'custom_proj_p3',
+        name: 'Custom ID Project',
+        authorId: 'user_p3_ext',
+        organizationId: 'ws_p3_ext',
+      });
+      const folder = await persistence.repositories.folders.create({
+        id: 'custom_folder_p3',
+        name: 'Custom ID Folder',
+        authorId: 'user_p3_ext',
+        projectId: project.id,
+      });
+      const doc = await persistence.repositories.documents.create({
+        id: 'custom_doc_p3',
+        name: 'Custom ID Doc',
+        authorId: 'user_p3_ext',
+        projectId: project.id,
+        folderId: folder.id,
+      });
+      const bookmark = await persistence.repositories.bookmarks.create({
+        id: 'custom_bm_p3',
+        userId: 'user_p3_ext',
+        documentId: doc.id,
+        projectId: project.id,
+      });
+      expect(project.id).toBe('custom_proj_p3');
+      expect(folder.id).toBe('custom_folder_p3');
+      expect(doc.id).toBe('custom_doc_p3');
+      expect(bookmark.id).toBe('custom_bm_p3');
+
+      // Concurrent appendChange serializes per-workspace seq without duplicates
+      const concurrent = await Promise.all(
+        Array.from({ length: 5 }, (_, idx) =>
+          persistence.repositories.sync.appendChange({
+            workspaceId: 'ws_p3_ext',
+            entityType: 'document',
+            entityId: doc.id,
+            operation: 'upsert',
+            payload: { idx },
+            mutationId: `conc_mut_${idx}`,
+            actorId: 'user_p3_ext',
+            deviceId: 'dev_conc',
+          }),
+        ),
+      );
+      expect(concurrent.map((c) => c.seq).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+      expect(concurrent[0]?.createdAt.toISOString()).toBe('2026-12-10T08:09:10.345Z');
+
+      // Duplicate mutationId returns existing change without advancing seq
+      const dup = await persistence.repositories.sync.appendChange({
+        workspaceId: 'ws_p3_ext',
+        entityType: 'document',
+        entityId: doc.id,
+        operation: 'upsert',
+        payload: { idx: 999 },
+        mutationId: 'conc_mut_0',
+        actorId: 'user_p3_ext',
+      });
+      expect(dup.payload).toEqual({ idx: 0 });
+      expect(await persistence.repositories.sync.getLatestSeq('ws_p3_ext')).toBe(5);
+      expect(
+        await persistence.repositories.sync.listChangesSince('ws_p3_ext', 0, 0),
+      ).toEqual([]);
+      expect(
+        await persistence.repositories.sync.findLatestChangeForEntity(
+          'ws_p3_ext',
+          'document',
+          'missing_doc',
+        ),
+      ).toBeNull();
+
+      // SyncCursor upsert preserves undefined timestamps and clears explicit null lastPushedAt
+      const pushedAt = new Date('2026-12-10T08:09:10.345Z');
+      const pulledAt = new Date('2026-12-10T08:10:00.678Z');
+      const c1 = await persistence.repositories.sync.upsertCursor({
+        workspaceId: 'ws_p3_ext',
+        deviceId: 'dev_meta',
+        userId: 'user_p3_ext',
+        lastSeq: 1,
+        lastPulledAt: pulledAt,
+        lastPushedAt: pushedAt,
+      });
+      expect(c1.lastPulledAt.toISOString()).toBe('2026-12-10T08:10:00.678Z');
+      expect(c1.lastPushedAt?.toISOString()).toBe('2026-12-10T08:09:10.345Z');
+
+      currentMs += 5000;
+      const c2 = await persistence.repositories.sync.upsertCursor({
+        workspaceId: 'ws_p3_ext',
+        deviceId: 'dev_meta',
+        userId: 'user_p3_ext',
+        lastSeq: 2,
+      });
+      expect(c2.lastPulledAt.toISOString()).toBe('2026-12-10T08:10:00.678Z');
+      expect(c2.lastPushedAt?.toISOString()).toBe('2026-12-10T08:09:10.345Z');
+
+      const c3 = await persistence.repositories.sync.upsertCursor({
+        workspaceId: 'ws_p3_ext',
+        deviceId: 'dev_meta',
+        userId: 'user_p3_ext',
+        lastSeq: 3,
+        lastPushedAt: null,
+      });
+      expect(c3.lastPushedAt).toBeNull();
+      expect(c3.createdAt.toISOString()).toBe('2026-12-10T08:09:10.345Z');
+      expect(c3.updatedAt.toISOString()).toBe('2026-12-10T08:09:15.345Z');
+
+      // PluginRecord JSON edge cases, LIKE wildcard escaping, and DATETIME(3) UTC round-trip
+      const scope = {
+        workspaceId: 'ws_p3_ext',
+        pluginId: 'plug_p3',
+        namespace: 'ns',
+      };
+      const undefRec = await persistence.repositories.pluginRecords.upsert({
+        ...scope,
+        key: 'undef',
+        value: undefined,
+      });
+      expect(undefRec.value).toBeNull();
+      expect(undefRec.updatedAt.toISOString()).toBe('2026-12-10T08:09:15.345Z');
+      await persistence.repositories.pluginRecords.upsert({
+        ...scope,
+        key: '100%_a|b\\c',
+        value: 'plain-text',
+      });
+      expect(
+        await persistence.repositories.pluginRecords.listKeys({
+          ...scope,
+          prefix: '100%_a|b\\',
+        }),
+      ).toEqual(['100%_a|b\\c']);
+      expect(
+        (await persistence.repositories.pluginRecords.get({ ...scope, key: '100%_a|b\\c' }))
+          ?.value,
+      ).toBe('plain-text');
+
+      // Outbox empty-array guards & countPending
+      expect(await persistence.outbox.countPending('ws_empty_outbox')).toBe(0);
+      await persistence.outbox.markFailed([], 'ignored');
+      await persistence.outbox.markSynced([]);
+
+      // UnitOfWork rollback reverts sync, cursor, and pluginRecords writes atomically
+      await expect(
+        persistence.unitOfWork.run(async (txRepos) => {
+          await txRepos.sync.appendChange({
+            workspaceId: 'ws_p3_ext',
+            entityType: 'folder',
+            entityId: folder.id,
+            operation: 'upsert',
+            payload: { name: 'Rolled back' },
+            mutationId: 'tx_rb_mut',
+            actorId: 'user_p3_ext',
+          });
+          await txRepos.sync.upsertCursor({
+            workspaceId: 'ws_p3_ext',
+            deviceId: 'dev_rb',
+            userId: 'user_p3_ext',
+            lastSeq: 6,
+          });
+          await txRepos.pluginRecords.upsert({
+            ...scope,
+            key: 'tx_rb_key',
+            value: { rolledBack: true },
+          });
+          throw new Error('Abort Phase 3 Tx');
+        }),
+      ).rejects.toThrow('Abort Phase 3 Tx');
+
+      expect(await persistence.repositories.sync.getLatestSeq('ws_p3_ext')).toBe(5);
+      expect(await persistence.repositories.sync.getCursor('ws_p3_ext', 'dev_rb')).toBeNull();
+      expect(
+        await persistence.repositories.pluginRecords.get({ ...scope, key: 'tx_rb_key' }),
+      ).toBeNull();
+
+      // Organization DELETE cascades PluginRecord, SyncCursor, SyncChange
+      await executor.execute('DELETE FROM `Organization` WHERE `id` = ?', ['ws_p3_ext']);
+      expect(await persistence.repositories.sync.getLatestSeq('ws_p3_ext')).toBe(0);
+      expect(await persistence.repositories.sync.getCursor('ws_p3_ext', 'dev_meta')).toBeNull();
+      expect(
+        await persistence.repositories.pluginRecords.listByWorkspace('ws_p3_ext', {
+          includeDeleted: true,
+        }),
       ).toEqual([]);
     });
   });

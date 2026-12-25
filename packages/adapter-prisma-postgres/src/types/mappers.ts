@@ -22,8 +22,12 @@ import {
   type NotificationEntity,
   type OperationType,
   type OrganizationEntity,
+  type PluginRecordEntity,
   type ProjectEntity,
   type ProjectSummary,
+  type SyncChangeEntity,
+  type SyncCursorEntity,
+  type SyncMutationOperation,
   type ThoughtBubbleEntity,
   type ThoughtsBoardEntity,
   type TicketAssigneeEntity,
@@ -693,6 +697,62 @@ export function mapNotificationEntity(value: unknown): NotificationEntity {
     boardId: toNullableString(row.boardId),
     metadata: asDataRecord(row.metadata),
     read: toBoolean(row.read, false),
+    createdAt: toDate(row.createdAt),
+  };
+}
+
+export function mapPluginRecordEntity(value: unknown): PluginRecordEntity {
+  const row = asRow(value);
+  return {
+    id: toString(row.id),
+    workspaceId: toString(row.workspaceId),
+    pluginId: toString(row.pluginId),
+    namespace: toString(row.namespace),
+    key: toString(row.key),
+    value: row.value ?? null,
+    version: toNumber(row.version, 1),
+    updatedAt: toDate(row.updatedAt),
+    deletedAt: toNullableDate(row.deletedAt),
+  };
+}
+
+export function mapSyncCursorEntity(value: unknown): SyncCursorEntity {
+  const row = asRow(value);
+  const createdAt = toDate(row.createdAt);
+  return {
+    id: toString(row.id),
+    workspaceId: toString(row.workspaceId),
+    deviceId: toString(row.deviceId),
+    userId: toString(row.userId),
+    lastSeq: toNumber(row.lastSeq, 0),
+    lastPulledAt: toDate(row.lastPulledAt, createdAt),
+    lastPushedAt: toNullableDate(row.lastPushedAt),
+    createdAt,
+    updatedAt: toDate(row.updatedAt, createdAt),
+  };
+}
+
+export function mapSyncChangeEntity(value: unknown): SyncChangeEntity {
+  const row = asRow(value);
+  const rawOperation = toString(row.operation, 'upsert');
+  const operation: SyncMutationOperation =
+    rawOperation === 'delete' ? 'delete' : 'upsert';
+  return {
+    id: toString(row.id),
+    workspaceId: toString(row.workspaceId),
+    seq: toNumber(row.seq, 0),
+    entityType: toString(row.entityType),
+    entityId: toString(row.entityId),
+    operation,
+    payload: asDataRecord(row.payload),
+    mutationId: toString(row.mutationId),
+    deviceId: toNullableString(row.deviceId),
+    actorId: toString(row.actorId),
+    baseVersion:
+      row.baseVersion === null || row.baseVersion === undefined
+        ? null
+        : toNumber(row.baseVersion, 0),
+    serverVersion: toNumber(row.serverVersion, 1),
     createdAt: toDate(row.createdAt),
   };
 }

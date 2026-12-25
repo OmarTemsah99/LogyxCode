@@ -1,0 +1,997 @@
+[
+  {
+    "id": "table.PluginRecord",
+    "label": "Create table \"PluginRecord\"",
+    "summary": "Creates table \"PluginRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "PluginRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"PluginRecord\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"PluginRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"PluginRecord\"",
+        "sql": "CREATE TABLE \"public\".\"PluginRecord\" (\n  \"deletedAt\" timestamp(3),\n  \"id\" text NOT NULL,\n  \"key\" text NOT NULL,\n  \"namespace\" text NOT NULL,\n  \"pluginId\" text NOT NULL,\n  \"updatedAt\" timestamp(3) NOT NULL,\n  \"value\" jsonb NOT NULL,\n  \"version\" int4 DEFAULT 1 NOT NULL,\n  \"workspaceId\" text NOT NULL,\n  CONSTRAINT \"PluginRecord_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"PluginRecord\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"PluginRecord\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.SyncChange",
+    "label": "Create table \"SyncChange\"",
+    "summary": "Creates table \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"SyncChange\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"SyncChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"SyncChange\"",
+        "sql": "CREATE TABLE \"public\".\"SyncChange\" (\n  \"actorId\" text NOT NULL,\n  \"baseVersion\" int4,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"deviceId\" text,\n  \"entityId\" text NOT NULL,\n  \"entityType\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"mutationId\" text NOT NULL,\n  \"operation\" text NOT NULL,\n  \"payload\" jsonb NOT NULL,\n  \"seq\" int4 NOT NULL,\n  \"serverVersion\" int4 DEFAULT 1 NOT NULL,\n  \"workspaceId\" text NOT NULL,\n  CONSTRAINT \"SyncChange_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"SyncChange\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"SyncChange\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.SyncCursor",
+    "label": "Create table \"SyncCursor\"",
+    "summary": "Creates table \"SyncCursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "SyncCursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"SyncCursor\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"SyncCursor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"SyncCursor\"",
+        "sql": "CREATE TABLE \"public\".\"SyncCursor\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"deviceId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"lastPulledAt\" timestamp(3) NOT NULL,\n  \"lastPushedAt\" timestamp(3),\n  \"lastSeq\" int4 DEFAULT 0 NOT NULL,\n  \"updatedAt\" timestamp(3) NOT NULL,\n  \"userId\" text NOT NULL,\n  \"workspaceId\" text NOT NULL,\n  CONSTRAINT \"SyncCursor_pkey\" PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"SyncCursor\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"SyncCursor\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.PluginRecord.PluginRecord_scope_idx",
+    "label": "Create index \"PluginRecord_scope_idx\" on \"PluginRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "PluginRecord_scope_idx",
+        "table": "PluginRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"PluginRecord_scope_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord_scope_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"PluginRecord_scope_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"PluginRecord_scope_idx\"",
+        "sql": "CREATE INDEX \"PluginRecord_scope_idx\" ON \"public\".\"PluginRecord\" (\"workspaceId\", \"pluginId\", \"namespace\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"PluginRecord_scope_idx\" exists on \"PluginRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord_scope_idx\"",
+          "i",
+          "I",
+          "\"public\".\"PluginRecord\"",
+          "btree",
+          "[\"workspaceId\",\"pluginId\",\"namespace\"]",
+          "[0,0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.PluginRecord.PluginRecord_scope_key_key",
+    "label": "Create index \"PluginRecord_scope_key_key\" on \"PluginRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "PluginRecord_scope_key_key",
+        "table": "PluginRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"PluginRecord_scope_key_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord_scope_key_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"PluginRecord_scope_key_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"PluginRecord_scope_key_key\"",
+        "sql": "CREATE UNIQUE INDEX \"PluginRecord_scope_key_key\" ON \"public\".\"PluginRecord\" (\"workspaceId\", \"pluginId\", \"namespace\", \"key\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"PluginRecord_scope_key_key\" exists on \"PluginRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord_scope_key_key\"",
+          "i",
+          "I",
+          "\"public\".\"PluginRecord\"",
+          "btree",
+          "[\"workspaceId\",\"pluginId\",\"namespace\",\"key\"]",
+          "[0,0,0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.PluginRecord.PluginRecord_workspaceId_idx_ba65f874",
+    "label": "Create index \"PluginRecord_workspaceId_idx_ba65f874\" on \"PluginRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "PluginRecord_workspaceId_idx_ba65f874",
+        "table": "PluginRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"PluginRecord_workspaceId_idx_ba65f874\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord_workspaceId_idx_ba65f874\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"PluginRecord_workspaceId_idx_ba65f874\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"PluginRecord_workspaceId_idx_ba65f874\"",
+        "sql": "CREATE INDEX \"PluginRecord_workspaceId_idx_ba65f874\" ON \"public\".\"PluginRecord\" (\"workspaceId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"PluginRecord_workspaceId_idx_ba65f874\" exists on \"PluginRecord\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"PluginRecord_workspaceId_idx_ba65f874\"",
+          "i",
+          "I",
+          "\"public\".\"PluginRecord\"",
+          "btree",
+          "[\"workspaceId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncChange.SyncChange_actorId_idx",
+    "label": "Create index \"SyncChange_actorId_idx\" on \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncChange_actorId_idx",
+        "table": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncChange_actorId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_actorId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncChange_actorId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncChange_actorId_idx\"",
+        "sql": "CREATE INDEX \"SyncChange_actorId_idx\" ON \"public\".\"SyncChange\" (\"actorId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncChange_actorId_idx\" exists on \"SyncChange\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_actorId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"SyncChange\"",
+          "btree",
+          "[\"actorId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncChange.SyncChange_workspaceId_entity_idx",
+    "label": "Create index \"SyncChange_workspaceId_entity_idx\" on \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncChange_workspaceId_entity_idx",
+        "table": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncChange_workspaceId_entity_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_entity_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncChange_workspaceId_entity_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncChange_workspaceId_entity_idx\"",
+        "sql": "CREATE INDEX \"SyncChange_workspaceId_entity_idx\" ON \"public\".\"SyncChange\" (\"workspaceId\", \"entityType\", \"entityId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncChange_workspaceId_entity_idx\" exists on \"SyncChange\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_entity_idx\"",
+          "i",
+          "I",
+          "\"public\".\"SyncChange\"",
+          "btree",
+          "[\"workspaceId\",\"entityType\",\"entityId\"]",
+          "[0,0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncChange.SyncChange_workspaceId_idx_ba65f874",
+    "label": "Create index \"SyncChange_workspaceId_idx_ba65f874\" on \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncChange_workspaceId_idx_ba65f874",
+        "table": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncChange_workspaceId_idx_ba65f874\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_idx_ba65f874\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncChange_workspaceId_idx_ba65f874\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncChange_workspaceId_idx_ba65f874\"",
+        "sql": "CREATE INDEX \"SyncChange_workspaceId_idx_ba65f874\" ON \"public\".\"SyncChange\" (\"workspaceId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncChange_workspaceId_idx_ba65f874\" exists on \"SyncChange\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_idx_ba65f874\"",
+          "i",
+          "I",
+          "\"public\".\"SyncChange\"",
+          "btree",
+          "[\"workspaceId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncChange.SyncChange_workspaceId_mutationId_key",
+    "label": "Create index \"SyncChange_workspaceId_mutationId_key\" on \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncChange_workspaceId_mutationId_key",
+        "table": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncChange_workspaceId_mutationId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_mutationId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncChange_workspaceId_mutationId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncChange_workspaceId_mutationId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"SyncChange_workspaceId_mutationId_key\" ON \"public\".\"SyncChange\" (\"workspaceId\", \"mutationId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncChange_workspaceId_mutationId_key\" exists on \"SyncChange\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_mutationId_key\"",
+          "i",
+          "I",
+          "\"public\".\"SyncChange\"",
+          "btree",
+          "[\"workspaceId\",\"mutationId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncChange.SyncChange_workspaceId_seq_key",
+    "label": "Create index \"SyncChange_workspaceId_seq_key\" on \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncChange_workspaceId_seq_key",
+        "table": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncChange_workspaceId_seq_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_seq_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncChange_workspaceId_seq_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncChange_workspaceId_seq_key\"",
+        "sql": "CREATE UNIQUE INDEX \"SyncChange_workspaceId_seq_key\" ON \"public\".\"SyncChange\" (\"workspaceId\", \"seq\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncChange_workspaceId_seq_key\" exists on \"SyncChange\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncChange_workspaceId_seq_key\"",
+          "i",
+          "I",
+          "\"public\".\"SyncChange\"",
+          "btree",
+          "[\"workspaceId\",\"seq\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncCursor.SyncCursor_userId_idx_a489d58a",
+    "label": "Create index \"SyncCursor_userId_idx_a489d58a\" on \"SyncCursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncCursor_userId_idx_a489d58a",
+        "table": "SyncCursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncCursor_userId_idx_a489d58a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_userId_idx_a489d58a\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncCursor_userId_idx_a489d58a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncCursor_userId_idx_a489d58a\"",
+        "sql": "CREATE INDEX \"SyncCursor_userId_idx_a489d58a\" ON \"public\".\"SyncCursor\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncCursor_userId_idx_a489d58a\" exists on \"SyncCursor\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_userId_idx_a489d58a\"",
+          "i",
+          "I",
+          "\"public\".\"SyncCursor\"",
+          "btree",
+          "[\"userId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncCursor.SyncCursor_userId_workspaceId_idx",
+    "label": "Create index \"SyncCursor_userId_workspaceId_idx\" on \"SyncCursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncCursor_userId_workspaceId_idx",
+        "table": "SyncCursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncCursor_userId_workspaceId_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_userId_workspaceId_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncCursor_userId_workspaceId_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncCursor_userId_workspaceId_idx\"",
+        "sql": "CREATE INDEX \"SyncCursor_userId_workspaceId_idx\" ON \"public\".\"SyncCursor\" (\"userId\", \"workspaceId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncCursor_userId_workspaceId_idx\" exists on \"SyncCursor\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_userId_workspaceId_idx\"",
+          "i",
+          "I",
+          "\"public\".\"SyncCursor\"",
+          "btree",
+          "[\"userId\",\"workspaceId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncCursor.SyncCursor_workspaceId_deviceId_key",
+    "label": "Create index \"SyncCursor_workspaceId_deviceId_key\" on \"SyncCursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncCursor_workspaceId_deviceId_key",
+        "table": "SyncCursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncCursor_workspaceId_deviceId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_workspaceId_deviceId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncCursor_workspaceId_deviceId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncCursor_workspaceId_deviceId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"SyncCursor_workspaceId_deviceId_key\" ON \"public\".\"SyncCursor\" (\"workspaceId\", \"deviceId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncCursor_workspaceId_deviceId_key\" exists on \"SyncCursor\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_workspaceId_deviceId_key\"",
+          "i",
+          "I",
+          "\"public\".\"SyncCursor\"",
+          "btree",
+          "[\"workspaceId\",\"deviceId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.SyncCursor.SyncCursor_workspaceId_idx_ba65f874",
+    "label": "Create index \"SyncCursor_workspaceId_idx_ba65f874\" on \"SyncCursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "SyncCursor_workspaceId_idx_ba65f874",
+        "table": "SyncCursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"SyncCursor_workspaceId_idx_ba65f874\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_workspaceId_idx_ba65f874\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"SyncCursor_workspaceId_idx_ba65f874\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"SyncCursor_workspaceId_idx_ba65f874\"",
+        "sql": "CREATE INDEX \"SyncCursor_workspaceId_idx_ba65f874\" ON \"public\".\"SyncCursor\" (\"workspaceId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"SyncCursor_workspaceId_idx_ba65f874\" exists on \"SyncCursor\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"SyncCursor_workspaceId_idx_ba65f874\"",
+          "i",
+          "I",
+          "\"public\".\"SyncCursor\"",
+          "btree",
+          "[\"workspaceId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.PluginRecord.PluginRecord_workspaceId_fkey",
+    "label": "Add foreign key \"PluginRecord_workspaceId_fkey\" on \"PluginRecord\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "PluginRecord_workspaceId_fkey",
+        "table": "PluginRecord"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"PluginRecord_workspaceId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "PluginRecord_workspaceId_fkey",
+          "public",
+          "\"public\".\"PluginRecord\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"PluginRecord_workspaceId_fkey\" on \"PluginRecord\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"PluginRecord_workspaceId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"PluginRecord\"\nADD CONSTRAINT \"PluginRecord_workspaceId_fkey\"\nFOREIGN KEY (\"workspaceId\")\nREFERENCES \"public\".\"Organization\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"PluginRecord_workspaceId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "PluginRecord_workspaceId_fkey",
+          "public",
+          "\"public\".\"PluginRecord\"",
+          "f",
+          "[\"workspaceId\"]",
+          "\"public\".\"Organization\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SyncChange.SyncChange_actorId_fkey",
+    "label": "Add foreign key \"SyncChange_actorId_fkey\" on \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SyncChange_actorId_fkey",
+        "table": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SyncChange_actorId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SyncChange_actorId_fkey",
+          "public",
+          "\"public\".\"SyncChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SyncChange_actorId_fkey\" on \"SyncChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SyncChange_actorId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SyncChange\"\nADD CONSTRAINT \"SyncChange_actorId_fkey\"\nFOREIGN KEY (\"actorId\")\nREFERENCES \"public\".\"User\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SyncChange_actorId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SyncChange_actorId_fkey",
+          "public",
+          "\"public\".\"SyncChange\"",
+          "f",
+          "[\"actorId\"]",
+          "\"public\".\"User\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SyncChange.SyncChange_workspaceId_fkey",
+    "label": "Add foreign key \"SyncChange_workspaceId_fkey\" on \"SyncChange\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SyncChange_workspaceId_fkey",
+        "table": "SyncChange"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SyncChange_workspaceId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SyncChange_workspaceId_fkey",
+          "public",
+          "\"public\".\"SyncChange\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SyncChange_workspaceId_fkey\" on \"SyncChange\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SyncChange_workspaceId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SyncChange\"\nADD CONSTRAINT \"SyncChange_workspaceId_fkey\"\nFOREIGN KEY (\"workspaceId\")\nREFERENCES \"public\".\"Organization\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SyncChange_workspaceId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SyncChange_workspaceId_fkey",
+          "public",
+          "\"public\".\"SyncChange\"",
+          "f",
+          "[\"workspaceId\"]",
+          "\"public\".\"Organization\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SyncCursor.SyncCursor_userId_fkey",
+    "label": "Add foreign key \"SyncCursor_userId_fkey\" on \"SyncCursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SyncCursor_userId_fkey",
+        "table": "SyncCursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SyncCursor_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SyncCursor_userId_fkey",
+          "public",
+          "\"public\".\"SyncCursor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SyncCursor_userId_fkey\" on \"SyncCursor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SyncCursor_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SyncCursor\"\nADD CONSTRAINT \"SyncCursor_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"User\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SyncCursor_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SyncCursor_userId_fkey",
+          "public",
+          "\"public\".\"SyncCursor\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"User\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.SyncCursor.SyncCursor_workspaceId_fkey",
+    "label": "Add foreign key \"SyncCursor_workspaceId_fkey\" on \"SyncCursor\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "SyncCursor_workspaceId_fkey",
+        "table": "SyncCursor"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"SyncCursor_workspaceId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "SyncCursor_workspaceId_fkey",
+          "public",
+          "\"public\".\"SyncCursor\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"SyncCursor_workspaceId_fkey\" on \"SyncCursor\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"SyncCursor_workspaceId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"SyncCursor\"\nADD CONSTRAINT \"SyncCursor_workspaceId_fkey\"\nFOREIGN KEY (\"workspaceId\")\nREFERENCES \"public\".\"Organization\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"SyncCursor_workspaceId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "SyncCursor_workspaceId_fkey",
+          "public",
+          "\"public\".\"SyncCursor\"",
+          "f",
+          "[\"workspaceId\"]",
+          "\"public\".\"Organization\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  }
+]

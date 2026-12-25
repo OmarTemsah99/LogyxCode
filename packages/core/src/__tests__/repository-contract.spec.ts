@@ -5,6 +5,7 @@ import {
   defineWave2bRepositoryContractTests,
   defineWave2cRepositoryContractTests,
   defineWave2dRepositoryContractTests,
+  definePhase3SyncContractTests,
 } from '../testing/index.js';
 
 const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
@@ -446,6 +447,20 @@ defineWave2dRepositoryContractTests('InMemory', async () => {
     async seedSession(session) {
       seedSession(session);
     },
+    async dispose() {
+      // No external resources to dispose for in-memory fixture.
+    },
+  };
+});
+
+definePhase3SyncContractTests('InMemory', async () => {
+  const { adapters, advanceTime } = createInMemoryAdapters(BASE_TIME);
+  return {
+    sync: adapters.repos.sync,
+    pluginRecords: adapters.repos.pluginRecords,
+    outbox: adapters.outbox,
+    clock: adapters.clock,
+    advanceTime,
     async dispose() {
       // No external resources to dispose for in-memory fixture.
     },

@@ -601,3 +601,123 @@ export interface WorkspaceContextSnapshot {
   recent: WorkspaceRecentItem[];
   pinned: WorkspacePinnedItem[];
 }
+
+export type SyncMutationOperation = 'upsert' | 'delete';
+
+export interface PluginRecordEntity {
+  id: string;
+  workspaceId: string;
+  pluginId: string;
+  namespace: string;
+  key: string;
+  value: unknown;
+  version: number;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface SyncCursorEntity {
+  id: string;
+  workspaceId: string;
+  deviceId: string;
+  userId: string;
+  lastSeq: number;
+  lastPulledAt: Date;
+  lastPushedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SyncChangeEntity {
+  id: string;
+  workspaceId: string;
+  seq: number;
+  entityType: string;
+  entityId: string;
+  operation: SyncMutationOperation;
+  payload: Record<string, unknown>;
+  mutationId: string;
+  deviceId: string | null;
+  actorId: string;
+  baseVersion: number | null;
+  serverVersion: number;
+  createdAt: Date;
+}
+
+export interface SyncPushMutationInput {
+  mutationId: string;
+  entityType: string;
+  entityId: string;
+  operation: SyncMutationOperation;
+  payload: Record<string, unknown>;
+  baseVersion?: number | null;
+  clientUpdatedAt?: string | null;
+}
+
+export type SyncConflictResolution =
+  | 'applied'
+  | 'deduplicated'
+  | 'merged_blocks'
+  | 'merged_board_element'
+  | 'client_wins_lww'
+  | 'server_wins_lww';
+
+export interface SyncPushItemResult {
+  mutationId: string;
+  entityType: string;
+  entityId: string;
+  status: 'applied' | 'deduplicated' | 'conflict_resolved';
+  resolution: SyncConflictResolution;
+  seq: number;
+  serverVersion: number;
+  resolvedPayload?: Record<string, unknown>;
+}
+
+export interface SyncPushResult {
+  workspaceId: string;
+  deviceId: string;
+  cursorSeq: number;
+  results: SyncPushItemResult[];
+}
+
+export interface SyncPullResult {
+  workspaceId: string;
+  deviceId: string;
+  changes: SyncChangeEntity[];
+  nextSeq: number;
+  hasMore: boolean;
+}
+
+export interface SyncStatusResult {
+  workspaceId: string;
+  deviceId: string;
+  latestServerSeq: number;
+  deviceLastSeq: number;
+  pendingOutboxCount: number;
+  lastPulledAt: Date | null;
+  lastPushedAt: Date | null;
+}
+
+export interface WorkspaceClaimSnapshot {
+  projects?: Array<Record<string, unknown>>;
+  folders?: Array<Record<string, unknown>>;
+  documents?: Array<Record<string, unknown>>;
+  bookmarks?: Array<Record<string, unknown>>;
+  thoughtsBoards?: Array<Record<string, unknown>>;
+  thoughtBubbles?: Array<Record<string, unknown>>;
+  fokeras?: Array<Record<string, unknown>>;
+  boardElements?: Array<Record<string, unknown>>;
+  kanbanColumns?: Array<Record<string, unknown>>;
+  kanbanTickets?: Array<Record<string, unknown>>;
+  pluginRecords?: Array<Record<string, unknown>>;
+}
+
+export interface WorkspaceClaimResult {
+  localWorkspaceId: string;
+  cloudWorkspaceId: string;
+  localUserId: string;
+  cloudUserId: string;
+  deviceId: string;
+  cursorSeq: number;
+  remappedCounts: Record<string, number>;
+}

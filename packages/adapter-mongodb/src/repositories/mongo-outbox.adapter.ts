@@ -66,4 +66,22 @@ export class MongoOutboxAdapter implements OutboxPort {
       sessionOptions(this.session),
     );
   }
+
+  public async markFailed(ids: string[], error: string): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    await this.collection().updateMany(
+      { _id: { $in: ids } },
+      { $set: { status: 'failed', error } },
+      sessionOptions(this.session),
+    );
+  }
+
+  public async countPending(workspaceId: string): Promise<number> {
+    return this.collection().countDocuments(
+      { workspaceId, status: 'pending' },
+      sessionOptions(this.session),
+    );
+  }
 }

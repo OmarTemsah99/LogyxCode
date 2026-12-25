@@ -264,7 +264,7 @@ export function createMysqlDocumentRepository(
     },
 
     async create(input: CreateDocumentRecordInput) {
-      const id = ids.cuid();
+      const id = input.id ?? ids.cuid();
       const now = toIso(clock.now());
       await executor.execute(
         `INSERT INTO \`Document\` (

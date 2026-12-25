@@ -23,6 +23,8 @@ import type { TicketLinksRepository } from './ticket-links.repository.js';
 import type { NotificationRepository } from './notification.repository.js';
 import type { WorkspaceSearchPort } from './workspace-search.port.js';
 import type { EntityBatchReadPort } from './entity-batch.port.js';
+import type { SyncRepository } from './sync.repository.js';
+import type { PluginRecordRepository } from './plugin-record.repository.js';
 
 export interface CoreRepositories {
   readonly uploads: UploadRepository;
@@ -46,6 +48,8 @@ export interface CoreRepositories {
   readonly notifications: NotificationRepository;
   readonly workspaceSearch: WorkspaceSearchPort;
   readonly entityBatch: EntityBatchReadPort;
+  readonly sync: SyncRepository;
+  readonly pluginRecords: PluginRecordRepository;
 }
 
 export interface UnitOfWork {

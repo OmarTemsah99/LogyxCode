@@ -9,6 +9,7 @@ export interface ListProjectsParams {
 }
 
 export interface CreateProjectRecordInput {
+  id?: string;
   name: string;
   authorId: string;
   organizationId: string;

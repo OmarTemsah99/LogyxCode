@@ -187,6 +187,9 @@ export function createPrismaDocumentRepository(
         projectId: input.projectId,
         folderId: input.folderId ?? null,
       };
+      if (input.id !== undefined) {
+        payload.id = input.id;
+      }
       if (input.content !== undefined) {
         payload.content = input.content;
       }

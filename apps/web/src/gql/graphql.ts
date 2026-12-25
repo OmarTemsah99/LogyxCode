@@ -125,6 +125,14 @@ export type Bookmark = {
   userId: Scalars['String']['output'];
 };
 
+export type ClaimLocalWorkspaceInput = {
+  cloudWorkspaceId: Scalars['String']['input'];
+  deviceId: Scalars['String']['input'];
+  localUserId: Scalars['String']['input'];
+  localWorkspaceId: Scalars['String']['input'];
+  snapshot: Scalars['JSON']['input'];
+};
+
 export type CreateApiKeyInput = {
   expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
   name: Scalars['String']['input'];
@@ -331,6 +339,7 @@ export type Mutation = {
   addTicketComment: TicketComment;
   applyBoardOps: ApplyBoardOpsResult;
   assignFokeraToBubble: Fokera;
+  claimLocalWorkspace: WorkspaceClaimResultType;
   clearBoard: Scalars['Boolean']['output'];
   clearCompletedTickets: Scalars['Boolean']['output'];
   confirmUpload: Upload;
@@ -352,6 +361,7 @@ export type Mutation = {
   deleteTicketComment: Scalars['Boolean']['output'];
   deleteUpload: Scalars['Boolean']['output'];
   emptyAllTrash: Scalars['Int']['output'];
+  executePluginCommand: Maybe<Scalars['JSON']['output']>;
   forgotPassword: Scalars['Boolean']['output'];
   generateShareLink: Scalars['String']['output'];
   /** Generate a short-lived one-time token for WebSocket authentication */
@@ -370,6 +380,7 @@ export type Mutation = {
   moveFolder: Folder;
   moveKanbanColumn: KanbanColumn;
   moveKanbanTicket: KanbanTicket;
+  pushSyncMutations: SyncPushResultType;
   removeDocument: Document;
   removeFolder: Folder;
   removePresence: DocumentPresenceResult;
@@ -436,6 +447,11 @@ export type MutationApplyBoardOpsArgs = {
 export type MutationAssignFokeraToBubbleArgs = {
   bubbleId?: InputMaybe<Scalars['ID']['input']>;
   fokeraId: Scalars['ID']['input'];
+};
+
+
+export type MutationClaimLocalWorkspaceArgs = {
+  input: ClaimLocalWorkspaceInput;
 };
 
 
@@ -564,6 +580,13 @@ export type MutationEmptyAllTrashArgs = {
 };
 
 
+export type MutationExecutePluginCommandArgs = {
+  command: Scalars['String']['input'];
+  input?: InputMaybe<Scalars['JSON']['input']>;
+  pluginId: Scalars['String']['input'];
+};
+
+
 export type MutationForgotPasswordArgs = {
   email: Scalars['String']['input'];
 };
@@ -652,6 +675,11 @@ export type MutationMoveKanbanColumnArgs = {
 
 export type MutationMoveKanbanTicketArgs = {
   input: MoveTicketInput;
+};
+
+
+export type MutationPushSyncMutationsArgs = {
+  input: PushSyncMutationsInput;
 };
 
 
@@ -930,6 +958,17 @@ export type PinnedItem = {
   type: Scalars['String']['output'];
 };
 
+export type PluginInfoType = {
+  __typename?: 'PluginInfoType';
+  commands: Array<Scalars['String']['output']>;
+  enabled: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  permissions: Array<Scalars['String']['output']>;
+  queries: Array<Scalars['String']['output']>;
+  version: Scalars['String']['output'];
+};
+
 export type PresenceState = {
   __typename?: 'PresenceState';
   blockId: Scalars['String']['output'];
@@ -959,6 +998,12 @@ export type Project = {
   updatedAt: Scalars['DateTime']['output'];
 };
 
+export type PushSyncMutationsInput = {
+  deviceId: Scalars['String']['input'];
+  mutations: Array<SyncPushMutationInputType>;
+  workspaceId: Scalars['String']['input'];
+};
+
 export type Query = {
   __typename?: 'Query';
   apiKeys: Array<ApiKey>;
@@ -977,6 +1022,7 @@ export type Query = {
   getNotifications: Array<Notification>;
   hello: Scalars['String']['output'];
   helloUser: Scalars['String']['output'];
+  installedPlugins: Array<PluginInfoType>;
   kanbanColumns: Array<KanbanColumn>;
   kanbanTicket: KanbanTicket;
   kanbanTickets: Array<KanbanTicket>;
@@ -993,8 +1039,11 @@ export type Query = {
   project: Project;
   projectAttachments: Array<Upload>;
   publicDocument: Maybe<Document>;
+  pullSyncChanges: SyncPullResultType;
+  queryPlugin: Maybe<Scalars['JSON']['output']>;
   resolveResource: Maybe<ResolvedResource>;
   searchWorkspace: Array<SearchResult>;
+  syncStatus: SyncStatusType;
   thoughtsBoard: ThoughtsBoard;
   user: User;
   users: Array<User>;
@@ -1139,6 +1188,21 @@ export type QueryPublicDocumentArgs = {
 };
 
 
+export type QueryPullSyncChangesArgs = {
+  deviceId: Scalars['String']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  sinceSeq?: InputMaybe<Scalars['Int']['input']>;
+  workspaceId: Scalars['String']['input'];
+};
+
+
+export type QueryQueryPluginArgs = {
+  input?: InputMaybe<Scalars['JSON']['input']>;
+  pluginId: Scalars['String']['input'];
+  query: Scalars['String']['input'];
+};
+
+
 export type QueryResolveResourceArgs = {
   hint: Scalars['String']['input'];
   projectId?: InputMaybe<Scalars['String']['input']>;
@@ -1152,6 +1216,12 @@ export type QuerySearchWorkspaceArgs = {
   query: Scalars['String']['input'];
   type?: InputMaybe<Scalars['String']['input']>;
   workspaceId?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QuerySyncStatusArgs = {
+  deviceId: Scalars['String']['input'];
+  workspaceId: Scalars['String']['input'];
 };
 
 
@@ -1269,10 +1339,77 @@ export type SubscriptionTicketUpdatedArgs = {
   ticketId: Scalars['ID']['input'];
 };
 
+export type SyncChangeType = {
+  __typename?: 'SyncChangeType';
+  actorId: Scalars['String']['output'];
+  baseVersion: Maybe<Scalars['Int']['output']>;
+  createdAt: Scalars['DateTime']['output'];
+  deviceId: Maybe<Scalars['String']['output']>;
+  entityId: Scalars['String']['output'];
+  entityType: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  mutationId: Scalars['String']['output'];
+  operation: Scalars['String']['output'];
+  payload: Scalars['JSON']['output'];
+  seq: Scalars['Int']['output'];
+  serverVersion: Scalars['Int']['output'];
+  workspaceId: Scalars['String']['output'];
+};
+
 export type SyncDocumentBlocksInput = {
   changes: Array<Scalars['JSON']['input']>;
   clientVersion: Scalars['Int']['input'];
   docId: Scalars['String']['input'];
+};
+
+export type SyncPullResultType = {
+  __typename?: 'SyncPullResultType';
+  changes: Array<SyncChangeType>;
+  deviceId: Scalars['String']['output'];
+  hasMore: Scalars['Boolean']['output'];
+  nextSeq: Scalars['Int']['output'];
+  workspaceId: Scalars['String']['output'];
+};
+
+export type SyncPushItemResultType = {
+  __typename?: 'SyncPushItemResultType';
+  entityId: Scalars['String']['output'];
+  entityType: Scalars['String']['output'];
+  mutationId: Scalars['String']['output'];
+  resolution: Scalars['String']['output'];
+  resolvedPayload: Maybe<Scalars['JSON']['output']>;
+  seq: Scalars['Int']['output'];
+  serverVersion: Scalars['Int']['output'];
+  status: Scalars['String']['output'];
+};
+
+export type SyncPushMutationInputType = {
+  baseVersion?: InputMaybe<Scalars['Int']['input']>;
+  clientUpdatedAt?: InputMaybe<Scalars['String']['input']>;
+  entityId: Scalars['String']['input'];
+  entityType: Scalars['String']['input'];
+  mutationId: Scalars['String']['input'];
+  operation: Scalars['String']['input'];
+  payload: Scalars['JSON']['input'];
+};
+
+export type SyncPushResultType = {
+  __typename?: 'SyncPushResultType';
+  cursorSeq: Scalars['Int']['output'];
+  deviceId: Scalars['String']['output'];
+  results: Array<SyncPushItemResultType>;
+  workspaceId: Scalars['String']['output'];
+};
+
+export type SyncStatusType = {
+  __typename?: 'SyncStatusType';
+  deviceId: Scalars['String']['output'];
+  deviceLastSeq: Scalars['Int']['output'];
+  lastPulledAt: Maybe<Scalars['DateTime']['output']>;
+  lastPushedAt: Maybe<Scalars['DateTime']['output']>;
+  latestServerSeq: Scalars['Int']['output'];
+  pendingOutboxCount: Scalars['Int']['output'];
+  workspaceId: Scalars['String']['output'];
 };
 
 export type ThoughtBubble = {
@@ -1475,6 +1612,17 @@ export type User = {
   name: Maybe<Scalars['String']['output']>;
   /** When the user was last updated */
   updatedAt: Scalars['DateTime']['output'];
+};
+
+export type WorkspaceClaimResultType = {
+  __typename?: 'WorkspaceClaimResultType';
+  cloudUserId: Scalars['String']['output'];
+  cloudWorkspaceId: Scalars['String']['output'];
+  cursorSeq: Scalars['Int']['output'];
+  deviceId: Scalars['String']['output'];
+  localUserId: Scalars['String']['output'];
+  localWorkspaceId: Scalars['String']['output'];
+  remappedCounts: Scalars['JSON']['output'];
 };
 
 export type WorkspaceContextType = {

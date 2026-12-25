@@ -28,8 +28,10 @@ import {
   createSqliteOrganizationRepository,
 } from './sqlite-organization.repository.js';
 import { SqliteOutboxAdapter } from './sqlite-outbox.adapter.js';
+import { createSqlitePluginRecordRepository } from './sqlite-plugin-record.repository.js';
 import { SqlitePluginStorageAdapter } from './sqlite-plugin-storage.adapter.js';
 import { createSqliteProjectRepository } from './sqlite-project.repository.js';
+import { createSqliteSyncRepository } from './sqlite-sync.repository.js';
 import { createSqliteThoughtBubbleRepository } from './sqlite-thought-bubble.repository.js';
 import { createSqliteThoughtsBoardRepository } from './sqlite-thoughts-board.repository.js';
 import { createSqliteTicketCollaborationRepository } from './sqlite-ticket-collaboration.repository.js';
@@ -75,6 +77,7 @@ function buildCoreRepositories(
   executor: SqliteExecutor,
   clock: ClockPort,
   ids: IdGeneratorPort,
+  inTransaction: boolean,
 ): CoreRepositories {
   return {
     uploads: createSqliteUploadRepository(executor, clock, ids),
@@ -98,6 +101,8 @@ function buildCoreRepositories(
     notifications: createSqliteNotificationRepository(executor, clock, ids),
     workspaceSearch: createSqliteWorkspaceSearchAdapter(executor),
     entityBatch: createSqliteEntityBatchAdapter(executor),
+    sync: createSqliteSyncRepository(executor, clock, ids, inTransaction),
+    pluginRecords: createSqlitePluginRecordRepository(executor, clock, ids),
   };
 }
 
@@ -151,10 +156,12 @@ export function createSqlitePersistence(
 ): SqlitePersistence {
   const clock = options.clock ?? defaultClock;
   const ids = options.ids ?? defaultIds;
-  const repositories = buildCoreRepositories(executor, clock, ids);
+  const repositories = buildCoreRepositories(executor, clock, ids, false);
   const unitOfWork: UnitOfWork = {
     run: <T>(work: (repos: CoreRepositories) => Promise<T>): Promise<T> =>
-      executor.transaction((tx) => work(buildCoreRepositories(tx, clock, ids))),
+      executor.transaction((tx) =>
+        work(buildCoreRepositories(tx, clock, ids, true)),
+      ),
   };
   const pluginStorage = new SqlitePluginStorageAdapter(executor, clock);
   const outbox = new SqliteOutboxAdapter(executor, clock, ids);

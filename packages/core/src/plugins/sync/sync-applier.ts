@@ -1,0 +1,769 @@
+import {
+  BoardType,
+  TicketPriority,
+  type SyncMutationOperation,
+  type ThoughtsBoardEntity,
+} from '../../domain/entities.js';
+import type { CoreRepositories } from '../../ports/persistence.port.js';
+import { isCompletedColumn } from '../kanban/kanban.helpers.js';
+
+export interface SyncApplierInput {
+  entityType: string;
+  entityId: string;
+  operation: SyncMutationOperation;
+  payload: Record<string, unknown>;
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function asNullableString(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return typeof value === 'string' ? value : undefined;
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function asBoolean(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function parseDate(value: unknown): Date | undefined {
+  if (value instanceof Date && Number.isFinite(value.getTime())) {
+    return value;
+  }
+  if (typeof value === 'string' && value.length > 0) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) {
+      return new Date(parsed);
+    }
+  }
+  return undefined;
+}
+
+function parseNullableDate(value: unknown): Date | null | undefined {
+  if (value === null) return null;
+  return parseDate(value);
+}
+
+function asTicketPriority(value: unknown): TicketPriority {
+  if (
+    value === TicketPriority.LOW ||
+    value === TicketPriority.MEDIUM ||
+    value === TicketPriority.HIGH ||
+    value === TicketPriority.URGENT
+  ) {
+    return value;
+  }
+  return TicketPriority.MEDIUM;
+}
+
+async function isProjectInWorkspace(
+  tx: CoreRepositories,
+  projectId: string,
+  workspaceId: string,
+): Promise<boolean> {
+  const project = await tx.projects.findById(projectId, { includeDeleted: true });
+  return Boolean(project && project.organizationId === workspaceId);
+}
+
+async function isBoardAuthorized(
+  tx: CoreRepositories,
+  board: ThoughtsBoardEntity | null,
+  workspaceId: string,
+  actorId: string,
+): Promise<boolean> {
+  if (!board) {
+    return false;
+  }
+  if (board.projectId) {
+    return isProjectInWorkspace(tx, board.projectId, workspaceId);
+  }
+  return board.type === BoardType.PERSONAL && board.userId === actorId;
+}
+
+async function isBoardIdAuthorized(
+  tx: CoreRepositories,
+  boardId: string | undefined,
+  workspaceId: string,
+  actorId: string,
+): Promise<boolean> {
+  if (!boardId) {
+    return false;
+  }
+  const board = await tx.thoughtsBoards.findById(boardId);
+  return isBoardAuthorized(tx, board, workspaceId, actorId);
+}
+
+async function applyProjectChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const existing = await tx.projects.findById(change.entityId, {
+    includeDeleted: true,
+  });
+  if (existing && existing.organizationId !== workspaceId) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    if (!existing) return false;
+    if (existing.deletedAt === null) {
+      await tx.projects.softDelete(
+        existing.id,
+        parseDate(change.payload.deletedAt) ?? new Date(),
+      );
+    }
+    return true;
+  }
+  const name = asString(change.payload.name);
+  const position = asNumber(change.payload.position);
+  if (existing) {
+    if (name !== undefined || position !== undefined) {
+      await tx.projects.update(existing.id, { name, position });
+    }
+    if (existing.deletedAt !== null && change.payload.deletedAt == null) {
+      await tx.projects.restore(existing.id);
+    }
+    return true;
+  }
+  if (!name) return false;
+  const created = await tx.projects.create({
+    id: change.entityId,
+    name,
+    authorId: asString(change.payload.authorId) ?? actorId,
+    organizationId: workspaceId,
+    position: position ?? 0,
+  });
+  const deletedAt = parseDate(change.payload.deletedAt);
+  if (deletedAt) {
+    await tx.projects.softDelete(created.id, deletedAt);
+  }
+  return true;
+}
+
+async function applyFolderChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const existing = await tx.folders.findById(change.entityId, {
+    includeDeleted: true,
+    includeProject: true,
+  });
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    if (!existing) return false;
+    if (existing.deletedAt === null) {
+      await tx.folders.softDelete(
+        existing.id,
+        parseDate(change.payload.deletedAt) ?? new Date(),
+      );
+    }
+    return true;
+  }
+  const name = asString(change.payload.name);
+  const parentId = asNullableString(change.payload.parentId);
+  if (existing) {
+    if (name !== undefined || parentId !== undefined) {
+      await tx.folders.update(existing.id, { name, parentId });
+    }
+    if (existing.deletedAt !== null && change.payload.deletedAt == null) {
+      await tx.folders.restore(existing.id);
+    }
+    return true;
+  }
+  const projectId = asString(change.payload.projectId);
+  if (!name || !projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+    return false;
+  }
+  await tx.folders.create({
+    id: change.entityId,
+    name,
+    authorId: asString(change.payload.authorId) ?? actorId,
+    projectId,
+    parentId: parentId ?? null,
+  });
+  return true;
+}
+
+async function applyDocumentChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const existing = await tx.documents.findById(change.entityId, {
+    includeDeleted: true,
+  });
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    if (!existing) return false;
+    if (existing.deletedAt === null) {
+      await tx.documents.softDelete(
+        existing.id,
+        parseDate(change.payload.deletedAt) ?? new Date(),
+      );
+    }
+    return true;
+  }
+  const p = change.payload;
+  if (existing) {
+    const targetProjectId = asString(p.projectId);
+    const validTargetProject =
+      targetProjectId && (await isProjectInWorkspace(tx, targetProjectId, workspaceId))
+        ? targetProjectId
+        : undefined;
+    await tx.documents.update(existing.id, {
+      ...(asString(p.name) !== undefined ? { name: asString(p.name) } : {}),
+      ...(p.content !== undefined ? { content: p.content } : {}),
+      ...(asNullableString(p.rawContent) !== undefined
+        ? { rawContent: asNullableString(p.rawContent) }
+        : {}),
+      ...(validTargetProject ? { projectId: validTargetProject } : {}),
+      ...(asNullableString(p.folderId) !== undefined
+        ? { folderId: asNullableString(p.folderId) }
+        : {}),
+      ...(asBoolean(p.isPublic) !== undefined ? { isPublic: asBoolean(p.isPublic) } : {}),
+      ...(asNullableString(p.shareToken) !== undefined
+        ? { shareToken: asNullableString(p.shareToken) }
+        : {}),
+      ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
+      updatedBy: asString(p.updatedBy) ?? actorId,
+    });
+    if (existing.deletedAt !== null && p.deletedAt == null) {
+      await tx.documents.restore(existing.id);
+    }
+    return true;
+  }
+  const projectId = asString(p.projectId);
+  if (!projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+    return false;
+  }
+  const created = await tx.documents.create({
+    id: change.entityId,
+    name: asString(p.name) ?? 'Untitled',
+    content: p.content,
+    rawContent: asNullableString(p.rawContent) ?? null,
+    authorId: asString(p.authorId) ?? actorId,
+    projectId,
+    folderId: asNullableString(p.folderId) ?? null,
+  });
+  if (
+    asBoolean(p.isPublic) !== undefined ||
+    asNullableString(p.shareToken) !== undefined ||
+    asNumber(p.version) !== undefined
+  ) {
+    await tx.documents.update(created.id, {
+      ...(asBoolean(p.isPublic) !== undefined ? { isPublic: asBoolean(p.isPublic) } : {}),
+      ...(asNullableString(p.shareToken) !== undefined
+        ? { shareToken: asNullableString(p.shareToken) }
+        : {}),
+      ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
+      updatedBy: asString(p.updatedBy) ?? actorId,
+    });
+  }
+  return true;
+}
+
+async function applyBookmarkChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const documentId = asString(change.payload.documentId) ?? change.entityId;
+  const userId = asString(change.payload.userId) ?? actorId;
+  const doc = await tx.documents.findById(documentId, { includeDeleted: true });
+  if (!doc || !(await isProjectInWorkspace(tx, doc.projectId, workspaceId))) {
+    return false;
+  }
+  const existing = await tx.bookmarks.findByUserAndDocument(userId, documentId);
+  if (change.operation === 'delete') {
+    if (!existing) return false;
+    await tx.bookmarks.deleteById(existing.id);
+    return true;
+  }
+  if (!existing) {
+    await tx.bookmarks.create({
+      id: change.entityId,
+      userId,
+      documentId,
+      projectId: doc.projectId,
+    });
+  }
+  return true;
+}
+
+async function applyThoughtsBoardChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  if (change.operation === 'delete') {
+    return false;
+  }
+  const p = change.payload;
+  const existing = await tx.thoughtsBoards.findById(change.entityId);
+  if (existing) {
+    if (!(await isBoardAuthorized(tx, existing, workspaceId, actorId))) {
+      return false;
+    }
+    await tx.thoughtsBoards.update(existing.id, {
+      ...(asBoolean(p.isPublic) !== undefined ? { isPublic: asBoolean(p.isPublic) } : {}),
+      ...(asNullableString(p.shareToken) !== undefined
+        ? { shareToken: asNullableString(p.shareToken) }
+        : {}),
+      ...(p.strings !== undefined ? { strings: p.strings } : {}),
+      ...(asNumber(p.seq) !== undefined ? { seq: asNumber(p.seq) } : {}),
+      ...(asNumber(p.engineVersion) !== undefined
+        ? { engineVersion: asNumber(p.engineVersion) }
+        : {}),
+    });
+    return true;
+  }
+  const boardType = p.type === BoardType.PERSONAL ? BoardType.PERSONAL : BoardType.TEAM;
+  if (boardType === BoardType.PERSONAL) {
+    const ownerId = asString(p.userId) ?? actorId;
+    if (ownerId !== actorId) return false;
+    await tx.thoughtsBoards.create({
+      id: change.entityId,
+      type: BoardType.PERSONAL,
+      userId: ownerId,
+      isPublic: asBoolean(p.isPublic),
+      shareToken: asNullableString(p.shareToken) ?? null,
+      strings: p.strings,
+      seq: asNumber(p.seq),
+      engineVersion: asNumber(p.engineVersion),
+    });
+    return true;
+  }
+  const projectId = asString(p.projectId);
+  if (!projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+    return false;
+  }
+  await tx.thoughtsBoards.create({
+    id: change.entityId,
+    type: BoardType.TEAM,
+    projectId,
+    isPublic: asBoolean(p.isPublic),
+    shareToken: asNullableString(p.shareToken) ?? null,
+    strings: p.strings,
+    seq: asNumber(p.seq),
+    engineVersion: asNumber(p.engineVersion),
+  });
+  return true;
+}
+
+async function applyThoughtBubbleChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const p = change.payload;
+  if (change.operation === 'delete') {
+    const targetIds = Array.isArray(p.ids)
+      ? p.ids.filter((id): id is string => typeof id === 'string')
+      : [change.entityId];
+    const rows = await tx.thoughtBubbles.findByIds(targetIds);
+    const allowedIds: string[] = [];
+    for (const row of rows) {
+      if (await isBoardIdAuthorized(tx, row.thoughtsBoardId, workspaceId, actorId)) {
+        allowedIds.push(row.id);
+      }
+    }
+    if (allowedIds.length === 0) return false;
+    if (p.deleteFokeras === true) {
+      await tx.fokeras.deleteByBubbleIds(allowedIds);
+    } else {
+      await tx.fokeras.clearBubbleReference(allowedIds);
+    }
+    await tx.thoughtBubbles.clearParentReference(allowedIds);
+    await tx.thoughtBubbles.deleteByIds(allowedIds);
+    return true;
+  }
+  const existing = await tx.thoughtBubbles.findById(change.entityId);
+  if (existing) {
+    if (!(await isBoardIdAuthorized(tx, existing.thoughtsBoardId, workspaceId, actorId))) {
+      return false;
+    }
+    await tx.thoughtBubbles.update(existing.id, {
+      ...(asNullableString(p.label) !== undefined ? { label: asNullableString(p.label) } : {}),
+      ...(asNullableString(p.color) !== undefined ? { color: asNullableString(p.color) } : {}),
+      ...(asNumber(p.positionX) !== undefined ? { positionX: asNumber(p.positionX) } : {}),
+      ...(asNumber(p.positionY) !== undefined ? { positionY: asNumber(p.positionY) } : {}),
+      ...(asNumber(p.width) !== undefined ? { width: asNumber(p.width) } : {}),
+      ...(asNumber(p.height) !== undefined ? { height: asNumber(p.height) } : {}),
+      ...(asNullableString(p.thoughtBubbleId) !== undefined
+        ? { thoughtBubbleId: asNullableString(p.thoughtBubbleId) }
+        : {}),
+    });
+    return true;
+  }
+  const boardId = asString(p.thoughtsBoardId);
+  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId))) {
+    return false;
+  }
+  await tx.thoughtBubbles.create({
+    id: change.entityId,
+    thoughtsBoardId: boardId!,
+    label: asNullableString(p.label) ?? null,
+    color: asNullableString(p.color) ?? null,
+    positionX: asNumber(p.positionX) ?? 0,
+    positionY: asNumber(p.positionY) ?? 0,
+    width: asNumber(p.width),
+    height: asNumber(p.height),
+    thoughtBubbleId: asNullableString(p.thoughtBubbleId) ?? null,
+  });
+  return true;
+}
+
+async function applyFokeraChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const p = change.payload;
+  if (change.operation === 'delete') {
+    const targetIds = Array.isArray(p.ids)
+      ? p.ids.filter((id): id is string => typeof id === 'string')
+      : [change.entityId];
+    const rows = await tx.fokeras.findByIds(targetIds);
+    const allowedIds: string[] = [];
+    for (const row of rows) {
+      if (await isBoardIdAuthorized(tx, row.thoughtsBoardId, workspaceId, actorId)) {
+        allowedIds.push(row.id);
+      }
+    }
+    if (allowedIds.length === 0) return false;
+    await tx.fokeras.deleteByIds(allowedIds);
+    return true;
+  }
+  const existing = await tx.fokeras.findById(change.entityId);
+  if (existing) {
+    if (!(await isBoardIdAuthorized(tx, existing.thoughtsBoardId, workspaceId, actorId))) {
+      return false;
+    }
+    await tx.fokeras.update(existing.id, {
+      ...(asNullableString(p.elementId) !== undefined
+        ? { elementId: asNullableString(p.elementId) }
+        : {}),
+      ...(asNullableString(p.name) !== undefined ? { name: asNullableString(p.name) } : {}),
+      ...(p.content !== undefined ? { content: p.content } : {}),
+      ...(asNumber(p.positionX) !== undefined ? { positionX: asNumber(p.positionX) } : {}),
+      ...(asNumber(p.positionY) !== undefined ? { positionY: asNumber(p.positionY) } : {}),
+      ...(asNumber(p.width) !== undefined ? { width: asNumber(p.width) } : {}),
+      ...(asNumber(p.height) !== undefined ? { height: asNumber(p.height) } : {}),
+      ...(asNullableString(p.color) !== undefined ? { color: asNullableString(p.color) } : {}),
+      ...(asNullableString(p.thoughtBubbleId) !== undefined
+        ? { thoughtBubbleId: asNullableString(p.thoughtBubbleId) }
+        : {}),
+    });
+    return true;
+  }
+  const boardId = asString(p.thoughtsBoardId);
+  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId))) {
+    return false;
+  }
+  await tx.fokeras.create({
+    id: change.entityId,
+    thoughtsBoardId: boardId!,
+    elementId: asNullableString(p.elementId) ?? null,
+    name: asNullableString(p.name) ?? null,
+    content: p.content,
+    positionX: asNumber(p.positionX) ?? 0,
+    positionY: asNumber(p.positionY) ?? 0,
+    width: asNumber(p.width),
+    height: asNumber(p.height),
+    color: asNullableString(p.color) ?? null,
+    thoughtBubbleId: asNullableString(p.thoughtBubbleId) ?? null,
+  });
+  return true;
+}
+
+async function applySingleBoardElement(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  elementId: string,
+  operation: SyncMutationOperation,
+  p: Record<string, unknown>,
+): Promise<boolean> {
+  const boardId = asString(p.thoughtsBoardId) ?? asString(p.boardId);
+  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId))) {
+    return false;
+  }
+  const existing = (await tx.boardElements.listByBoard(boardId!)).find(
+    (el) => el.id === elementId,
+  );
+  if (operation === 'delete') {
+    if (!existing) return false;
+    await tx.boardElements.update(existing.id, {
+      isDeleted: true,
+      ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
+      ...(asNumber(p.versionNonce) !== undefined
+        ? { versionNonce: asNumber(p.versionNonce) }
+        : {}),
+      ...(asNumber(p.seq) !== undefined ? { seq: asNumber(p.seq) } : {}),
+    });
+    return true;
+  }
+  if (existing) {
+    await tx.boardElements.update(existing.id, {
+      ...(asString(p.type) !== undefined ? { type: asString(p.type) } : {}),
+      ...(asNullableString(p.parentId) !== undefined
+        ? { parentId: asNullableString(p.parentId) }
+        : {}),
+      ...(typeof p.index === 'string' ? { index: p.index } : {}),
+      ...(asRecord(p.data) ? { data: asRecord(p.data) } : {}),
+      ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
+      ...(asNumber(p.versionNonce) !== undefined
+        ? { versionNonce: asNumber(p.versionNonce) }
+        : {}),
+      ...(asNumber(p.seq) !== undefined ? { seq: asNumber(p.seq) } : {}),
+      ...(asBoolean(p.isDeleted) !== undefined
+        ? { isDeleted: asBoolean(p.isDeleted) }
+        : {}),
+    });
+    return true;
+  }
+  await tx.boardElements.create({
+    id: elementId,
+    thoughtsBoardId: boardId!,
+    type: asString(p.type) ?? 'card',
+    parentId: asNullableString(p.parentId) ?? null,
+    index: typeof p.index === 'string' ? p.index : 'a0',
+    data: asRecord(p.data) ?? {},
+    version: asNumber(p.version) ?? 1,
+    versionNonce: asNumber(p.versionNonce) ?? 0,
+    seq: asNumber(p.seq) ?? 0,
+    isDeleted: asBoolean(p.isDeleted) ?? false,
+    createdById: asString(p.createdById) ?? actorId,
+  });
+  return true;
+}
+
+async function applyBoardElementChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  if (Array.isArray(change.payload.elements)) {
+    const batchBoardId = asString(change.payload.boardId);
+    let anyApplied = false;
+    for (const raw of change.payload.elements) {
+      const rec = asRecord(raw);
+      const id = asString(rec?.id);
+      if (!rec || !id) continue;
+      const merged = batchBoardId && !rec.thoughtsBoardId
+        ? { ...rec, thoughtsBoardId: batchBoardId }
+        : rec;
+      const op: SyncMutationOperation = rec.isDeleted === true ? 'delete' : 'upsert';
+      if (await applySingleBoardElement(tx, workspaceId, actorId, id, op, merged)) {
+        anyApplied = true;
+      }
+    }
+    return anyApplied;
+  }
+  return applySingleBoardElement(
+    tx,
+    workspaceId,
+    actorId,
+    change.entityId,
+    change.operation,
+    change.payload,
+  );
+}
+
+async function applyKanbanColumnChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const existing = await tx.kanbanColumns.findById(change.entityId);
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    if (!existing) return false;
+    return tx.kanbanColumns.delete(existing.id);
+  }
+  const p = change.payload;
+  if (existing) {
+    await tx.kanbanColumns.update(existing.id, {
+      ...(asString(p.name) !== undefined ? { name: asString(p.name) } : {}),
+      ...(asNullableString(p.color) !== undefined ? { color: asNullableString(p.color) } : {}),
+      ...(asNumber(p.position) !== undefined ? { position: asNumber(p.position) } : {}),
+    });
+    return true;
+  }
+  const projectId = asString(p.projectId);
+  const name = asString(p.name);
+  if (!name || !projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+    return false;
+  }
+  await tx.kanbanColumns.create({
+    id: change.entityId,
+    name,
+    projectId,
+    position: asNumber(p.position) ?? 0,
+    color: asNullableString(p.color) ?? null,
+  });
+  return true;
+}
+
+async function applyKanbanTicketChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const p = change.payload;
+  if (change.operation === 'delete' && p.clearCompleted === true) {
+    const projectId = asString(p.projectId) ?? change.entityId;
+    if (!(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+      return false;
+    }
+    const cols = await tx.kanbanColumns.listByProject(projectId);
+    const completedIds = cols
+      .filter((col) => isCompletedColumn(col.name, col.id))
+      .map((col) => col.id);
+    if (completedIds.length > 0) {
+      await tx.kanbanTickets.deleteByProjectAndStatuses(projectId, completedIds);
+    }
+    return true;
+  }
+  const existing = await tx.kanbanTickets.findById(change.entityId);
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    if (!existing) return false;
+    return tx.kanbanTickets.delete(existing.id);
+  }
+  if (existing) {
+    await tx.kanbanTickets.update(existing.id, {
+      ...(asString(p.title) !== undefined ? { title: asString(p.title) } : {}),
+      ...(p.description !== undefined ? { description: p.description } : {}),
+      ...(p.priority !== undefined ? { priority: asTicketPriority(p.priority) } : {}),
+      ...(asNumber(p.position) !== undefined ? { position: asNumber(p.position) } : {}),
+      ...(asString(p.status) !== undefined ? { status: asString(p.status) } : {}),
+      ...(parseNullableDate(p.dueDate) !== undefined
+        ? { dueDate: parseNullableDate(p.dueDate) }
+        : {}),
+      ...(parseNullableDate(p.completedAt) !== undefined
+        ? { completedAt: parseNullableDate(p.completedAt) }
+        : {}),
+    });
+    return true;
+  }
+  const projectId = asString(p.projectId);
+  const title = asString(p.title);
+  const status = asString(p.status);
+  if (
+    !projectId ||
+    !title ||
+    !status ||
+    !(await isProjectInWorkspace(tx, projectId, workspaceId))
+  ) {
+    return false;
+  }
+  await tx.kanbanTickets.create({
+    id: change.entityId,
+    title,
+    description: p.description ?? null,
+    priority: asTicketPriority(p.priority),
+    position: asNumber(p.position) ?? 0,
+    projectId,
+    authorId: asString(p.authorId) ?? actorId,
+    status,
+    dueDate: parseNullableDate(p.dueDate) ?? null,
+    completedAt: parseNullableDate(p.completedAt) ?? null,
+  });
+  return true;
+}
+
+async function applyPluginRecordChange(
+  tx: CoreRepositories,
+  workspaceId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  const p = change.payload;
+  const fallbackParts = change.entityId.split(':');
+  const pluginId = asString(p.pluginId) ?? asString(fallbackParts[0]);
+  const namespace = asString(p.namespace) ?? asString(fallbackParts[1]);
+  const key =
+    asString(p.key) ??
+    (fallbackParts.length >= 3 ? fallbackParts.slice(2).join(':') : undefined);
+  if (!pluginId || !namespace || !key) {
+    return false;
+  }
+  if (change.operation === 'delete') {
+    return tx.pluginRecords.softDelete(
+      { workspaceId, pluginId, namespace, key },
+      parseDate(p.deletedAt) ?? new Date(),
+    );
+  }
+  await tx.pluginRecords.upsert({
+    workspaceId,
+    pluginId,
+    namespace,
+    key,
+    value: p.value ?? null,
+    updatedAt: parseDate(p.updatedAt),
+  });
+  return true;
+}
+
+export async function applySyncChangeToRepositories(
+  tx: CoreRepositories,
+  workspaceId: string,
+  actorId: string,
+  change: SyncApplierInput,
+): Promise<boolean> {
+  switch (change.entityType) {
+    case 'project':
+      return applyProjectChange(tx, workspaceId, actorId, change);
+    case 'folder':
+      return applyFolderChange(tx, workspaceId, actorId, change);
+    case 'document':
+      return applyDocumentChange(tx, workspaceId, actorId, change);
+    case 'bookmark':
+      return applyBookmarkChange(tx, workspaceId, actorId, change);
+    case 'thoughtsBoard':
+      return applyThoughtsBoardChange(tx, workspaceId, actorId, change);
+    case 'thoughtBubble':
+      return applyThoughtBubbleChange(tx, workspaceId, actorId, change);
+    case 'fokera':
+      return applyFokeraChange(tx, workspaceId, actorId, change);
+    case 'boardElement':
+      return applyBoardElementChange(tx, workspaceId, actorId, change);
+    case 'kanbanColumn':
+      return applyKanbanColumnChange(tx, workspaceId, change);
+    case 'kanbanTicket':
+      return applyKanbanTicketChange(tx, workspaceId, actorId, change);
+    case 'pluginRecord':
+      return applyPluginRecordChange(tx, workspaceId, change);
+    default:
+      return false;
+  }
+}

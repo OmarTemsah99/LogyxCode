@@ -140,7 +140,7 @@ export function createMongoFolderRepository(
     async create(input: CreateFolderRecordInput): Promise<FolderEntity> {
       const now = clock.now();
       const doc: FolderDoc = {
-        _id: ids.cuid(),
+        _id: input.id ?? ids.cuid(),
         name: input.name,
         authorId: input.authorId,
         projectId: input.projectId,

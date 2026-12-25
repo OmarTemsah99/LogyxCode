@@ -29,6 +29,8 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   >({
     name: 'kanban.addComment',
     inputSchema: addCommentInputSchema,
+    syncEntity: 'ticketComment',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       const comment = await repos.ticketCollaboration.addComment({
@@ -49,6 +51,13 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof idOnlySchema>, boolean>({
     name: 'kanban.deleteComment',
     inputSchema: idOnlySchema,
+    syncEntity: 'ticketComment',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: input.id,
+      operation: 'delete',
+      payload: { id: input.id },
+    }),
     handler: async (input, actor) => {
       const { comment, member } = await assertCanAccessComment(
         repos,
@@ -73,6 +82,13 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof documentLinkInputSchema>, boolean>({
     name: 'kanban.linkDocument',
     inputSchema: documentLinkInputSchema,
+    syncEntity: 'ticketDocumentLink',
+    syncOperation: 'upsert',
+    extractSyncRecord: (input) => ({
+      entityId: `${input.ticketId}:${input.documentId}`,
+      operation: 'upsert',
+      payload: { ...input },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       await assertCanAccessDocument(repos, input.documentId, actor);
@@ -90,6 +106,13 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof documentLinkInputSchema>, boolean>({
     name: 'kanban.unlinkDocument',
     inputSchema: documentLinkInputSchema,
+    syncEntity: 'ticketDocumentLink',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: `${input.ticketId}:${input.documentId}`,
+      operation: 'delete',
+      payload: { ...input },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       await assertCanAccessDocument(repos, input.documentId, actor);
@@ -107,6 +130,13 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof fokeraLinkInputSchema>, boolean>({
     name: 'kanban.linkFokera',
     inputSchema: fokeraLinkInputSchema,
+    syncEntity: 'ticketFokeraLink',
+    syncOperation: 'upsert',
+    extractSyncRecord: (input) => ({
+      entityId: `${input.ticketId}:${input.fokeraId}`,
+      operation: 'upsert',
+      payload: { ...input },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       await assertCanAccessFokera(repos, input.fokeraId, actor);
@@ -124,6 +154,13 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof fokeraLinkInputSchema>, boolean>({
     name: 'kanban.unlinkFokera',
     inputSchema: fokeraLinkInputSchema,
+    syncEntity: 'ticketFokeraLink',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: `${input.ticketId}:${input.fokeraId}`,
+      operation: 'delete',
+      payload: { ...input },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       await assertCanAccessFokera(repos, input.fokeraId, actor);
@@ -141,6 +178,13 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof attachmentInputSchema>, boolean>({
     name: 'kanban.addAttachment',
     inputSchema: attachmentInputSchema,
+    syncEntity: 'ticketAttachment',
+    syncOperation: 'upsert',
+    extractSyncRecord: (input) => ({
+      entityId: `${input.ticketId}:${input.uploadId}`,
+      operation: 'upsert',
+      payload: { ...input },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       await assertCanAccessUpload(repos, input.uploadId, actor);
@@ -158,6 +202,13 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof attachmentInputSchema>, boolean>({
     name: 'kanban.removeAttachment',
     inputSchema: attachmentInputSchema,
+    syncEntity: 'ticketAttachment',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: `${input.ticketId}:${input.uploadId}`,
+      operation: 'delete',
+      payload: { ...input },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       await assertCanAccessUpload(repos, input.uploadId, actor);
@@ -180,6 +231,12 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof toggleWatcherInputSchema>, boolean>({
     name: 'kanban.toggleWatcher',
     inputSchema: toggleWatcherInputSchema,
+    syncEntity: 'ticketWatcher',
+    extractSyncRecord: (input, added) => ({
+      entityId: `${input.ticketId}:${input.userId}`,
+      operation: added ? 'upsert' : 'delete',
+      payload: { ticketId: input.ticketId, userId: input.userId, watching: added },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       const { added } = await repos.ticketCollaboration.toggleWatcher(

@@ -25,11 +25,13 @@ import {
   type UploadEntity,
 } from '@logyx/core';
 import {
+  definePhase3SyncContractTests,
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
   defineWave2cRepositoryContractTests,
   defineWave2dRepositoryContractTests,
+  type Phase3SyncContractFixture,
   type RepositoryContractFixture,
   type Wave2aRepositoryContractFixture,
   type Wave2bRepositoryContractFixture,
@@ -276,7 +278,27 @@ function wrapPrisma8Instance(
 
 async function truncatePilotTables(pool: pg.Pool): Promise<void> {
   await pool.query(
-    'TRUNCATE TABLE "Notification", "Session", "TicketWatcher", "TicketFokeraLink", "TicketDocumentLink", "TicketComment", "TicketAttachment", "TicketAssignee", "KanbanTicket", "KanbanColumn", "BoardElement", "Fokera", "ThoughtBubble", "ThoughtsBoard", "ApiKey", "DocumentOperation", "DocumentLink", "Bookmark", "Upload", "Document", "Folder", "Project", "Member", "Organization", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "SyncChange", "SyncCursor", "PluginRecord", "Notification", "Session", "TicketWatcher", "TicketFokeraLink", "TicketDocumentLink", "TicketComment", "TicketAttachment", "TicketAssignee", "KanbanTicket", "KanbanColumn", "BoardElement", "Fokera", "ThoughtBubble", "ThoughtsBoard", "ApiKey", "DocumentOperation", "DocumentLink", "Bookmark", "Upload", "Document", "Folder", "Project", "Member", "Organization", "User" RESTART IDENTITY CASCADE',
+  );
+}
+
+async function seedPhase3Workspace(
+  pool: pg.Pool,
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await pool.query(
+    `INSERT INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+     VALUES ($1, 'Phase3 User', $2, true, $3, $3)
+     ON CONFLICT ("id") DO NOTHING`,
+    [userId, `${userId}@logyx.test`, now],
+  );
+  await pool.query(
+    `INSERT INTO "Organization" ("id", "name", "slug", "createdAt")
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT ("id") DO NOTHING`,
+    [workspaceId, `Workspace ${workspaceId}`, `ws-${workspaceId}`, now],
   );
 }
 
@@ -972,6 +994,31 @@ describeLive('Live PostgreSQL 19.0 – Prisma 8 Adapter', () => {
             updatedAt: iso,
           });
         },
+        advanceTime: (ms: number): void => {
+          clockOffsetMs += ms;
+        },
+        dispose: async () => undefined,
+      };
+    },
+  );
+
+  definePhase3SyncContractTests(
+    'Prisma 8 PostgreSQL 19.0',
+    async (): Promise<Phase3SyncContractFixture> => {
+      await truncatePilotTables(pool);
+      let clockOffsetMs = 0;
+      const shiftedClient = createClockShiftedClient(
+        prismaClient,
+        publicModelsMap,
+        () => clockOffsetMs,
+      );
+      const persistence = createPrismaPostgresPersistence(shiftedClient);
+      return {
+        sync: persistence.repositories.sync,
+        pluginRecords: persistence.repositories.pluginRecords,
+        clock: { now: () => new Date(Date.now() + clockOffsetMs) },
+        seedWorkspace: (workspaceId, userId) =>
+          seedPhase3Workspace(pool, workspaceId, userId),
         advanceTime: (ms: number): void => {
           clockOffsetMs += ms;
         },

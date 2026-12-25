@@ -93,7 +93,7 @@ export function createSqliteBookmarkRepository(
     },
 
     async create(input: CreateBookmarkRecordInput) {
-      const id = ids.cuid();
+      const id = input.id ?? ids.cuid();
       const createdAt = toIso(clock.now());
       await executor.execute(
         `INSERT INTO "Bookmark" ("id", "userId", "documentId", "projectId", "createdAt")

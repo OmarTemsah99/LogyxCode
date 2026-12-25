@@ -1,0 +1,290 @@
+[
+  {
+    "id": "dropIndex.DocumentOperation.DocumentOperation_blockId_createdAt_idx",
+    "label": "Drop index \"DocumentOperation_blockId_createdAt_idx\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DocumentOperation_blockId_createdAt_idx",
+        "table": "DocumentOperation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DocumentOperation_blockId_createdAt_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_blockId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"DocumentOperation_blockId_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"DocumentOperation_blockId_createdAt_idx\"",
+        "sql": "DROP INDEX \"public\".\"DocumentOperation_blockId_createdAt_idx\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DocumentOperation_blockId_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_blockId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DocumentOperation_blockId_createdAt_idx\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.DocumentOperation.DocumentOperation_blockId_createdAt_idx",
+    "label": "Create index \"DocumentOperation_blockId_createdAt_idx\" on \"DocumentOperation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DocumentOperation_blockId_createdAt_idx",
+        "table": "DocumentOperation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DocumentOperation_blockId_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_blockId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DocumentOperation_blockId_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"DocumentOperation_blockId_createdAt_idx\"",
+        "sql": "CREATE INDEX \"DocumentOperation_blockId_createdAt_idx\" ON \"public\".\"DocumentOperation\" (\"blockId\", \"createdAt\" DESC)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DocumentOperation_blockId_createdAt_idx\" exists on \"DocumentOperation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_blockId_createdAt_idx\"",
+          "i",
+          "I",
+          "\"public\".\"DocumentOperation\"",
+          "btree",
+          "[\"blockId\",\"createdAt\"]",
+          "[0,3]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.DocumentOperation.DocumentOperation_docId_createdAt_idx",
+    "label": "Drop index \"DocumentOperation_docId_createdAt_idx\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DocumentOperation_docId_createdAt_idx",
+        "table": "DocumentOperation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DocumentOperation_docId_createdAt_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_docId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"DocumentOperation_docId_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"DocumentOperation_docId_createdAt_idx\"",
+        "sql": "DROP INDEX \"public\".\"DocumentOperation_docId_createdAt_idx\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DocumentOperation_docId_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_docId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DocumentOperation_docId_createdAt_idx\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.DocumentOperation.DocumentOperation_docId_createdAt_idx",
+    "label": "Create index \"DocumentOperation_docId_createdAt_idx\" on \"DocumentOperation\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "DocumentOperation_docId_createdAt_idx",
+        "table": "DocumentOperation"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"DocumentOperation_docId_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_docId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"DocumentOperation_docId_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"DocumentOperation_docId_createdAt_idx\"",
+        "sql": "CREATE INDEX \"DocumentOperation_docId_createdAt_idx\" ON \"public\".\"DocumentOperation\" (\"docId\", \"createdAt\" DESC)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"DocumentOperation_docId_createdAt_idx\" exists on \"DocumentOperation\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"DocumentOperation_docId_createdAt_idx\"",
+          "i",
+          "I",
+          "\"public\".\"DocumentOperation\"",
+          "btree",
+          "[\"docId\",\"createdAt\"]",
+          "[0,3]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dropIndex.Notification.Notification_userId_createdAt_idx",
+    "label": "Drop index \"Notification_userId_createdAt_idx\"",
+    "operationClass": "widening",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Notification_userId_createdAt_idx",
+        "table": "Notification"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Notification_userId_createdAt_idx\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Notification_userId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"Notification_userId_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"Notification_userId_createdAt_idx\"",
+        "sql": "DROP INDEX \"public\".\"Notification_userId_createdAt_idx\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Notification_userId_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Notification_userId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Notification_userId_createdAt_idx\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.Notification.Notification_userId_createdAt_idx",
+    "label": "Create index \"Notification_userId_createdAt_idx\" on \"Notification\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Notification_userId_createdAt_idx",
+        "table": "Notification"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Notification_userId_createdAt_idx\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Notification_userId_createdAt_idx\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"Notification_userId_createdAt_idx\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Notification_userId_createdAt_idx\"",
+        "sql": "CREATE INDEX \"Notification_userId_createdAt_idx\" ON \"public\".\"Notification\" (\"userId\", \"createdAt\" DESC)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Notification_userId_createdAt_idx\" exists on \"Notification\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"Notification_userId_createdAt_idx\"",
+          "i",
+          "I",
+          "\"public\".\"Notification\"",
+          "btree",
+          "[\"userId\",\"createdAt\"]",
+          "[0,3]"
+        ]
+      }
+    ]
+  }
+]

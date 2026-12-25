@@ -38,11 +38,15 @@ export function createPrismaBookmarkRepository(
     },
 
     async create(input: CreateBookmarkRecordInput): Promise<BookmarkEntity> {
-      const row = await bookmarks().create({
+      const payload: Record<string, unknown> = {
         userId: input.userId,
         documentId: input.documentId,
         projectId: input.projectId,
-      });
+      };
+      if (input.id !== undefined) {
+        payload.id = input.id;
+      }
+      const row = await bookmarks().create(payload);
       return mapBookmarkEntity(row);
     },
 

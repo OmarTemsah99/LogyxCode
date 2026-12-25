@@ -53,6 +53,8 @@ export function registerKanbanTicketCommands(ctx: PluginSetupContext): void {
   >({
     name: 'kanban.createTicket',
     inputSchema: createTicketInputSchema,
+    syncEntity: 'kanbanTicket',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       await assertCanAccessProject(repos, input.projectId, actor, 'member');
 
@@ -97,6 +99,8 @@ export function registerKanbanTicketCommands(ctx: PluginSetupContext): void {
   >({
     name: 'kanban.updateTicket',
     inputSchema: updateTicketInputSchema,
+    syncEntity: 'kanbanTicket',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.id, actor, 'member');
       const completedAt = await resolveUpdatedCompletedAt(
@@ -134,6 +138,8 @@ export function registerKanbanTicketCommands(ctx: PluginSetupContext): void {
   >({
     name: 'kanban.moveTicket',
     inputSchema: moveTicketInputSchema,
+    syncEntity: 'kanbanTicket',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       const { ticket: existingTicket } = await assertCanAccessTicket(
         repos,
@@ -174,6 +180,13 @@ export function registerKanbanTicketCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof idOnlySchema>, boolean>({
     name: 'kanban.deleteTicket',
     inputSchema: idOnlySchema,
+    syncEntity: 'kanbanTicket',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: input.id,
+      operation: 'delete',
+      payload: { id: input.id },
+    }),
     handler: async (input, actor) => {
       const { ticket, member } = await assertCanAccessTicket(
         repos,
@@ -198,6 +211,13 @@ export function registerKanbanTicketCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof projectIdOnlySchema>, boolean>({
     name: 'kanban.clearCompletedTickets',
     inputSchema: projectIdOnlySchema,
+    syncEntity: 'kanbanTicket',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: input.projectId,
+      operation: 'delete',
+      payload: { projectId: input.projectId, clearCompleted: true },
+    }),
     handler: async (input, actor) => {
       await assertCanAccessProject(repos, input.projectId, actor, 'member');
       const columns = await repos.kanbanColumns.listByProject(input.projectId);

@@ -125,6 +125,8 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof createFokeraInputSchema>, FokeraEntity>({
     name: 'fokera.create',
     inputSchema: createFokeraInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await assertBoardPermission(repos, input.thoughtsBoardId, actor.userId);
@@ -144,6 +146,8 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof updateNameInputSchema>, FokeraEntity>({
     name: 'fokera.updateName',
     inputSchema: updateNameInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireFokeraForEdit(input.id, actor.userId);
@@ -157,6 +161,8 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof updateContentInputSchema>, FokeraEntity>({
     name: 'fokera.updateContent',
     inputSchema: updateContentInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireFokeraForEdit(input.id, actor.userId);
@@ -173,6 +179,8 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof updatePositionInputSchema>, FokeraEntity>({
     name: 'fokera.updatePosition',
     inputSchema: updatePositionInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireFokeraForEdit(input.id, actor.userId);
@@ -191,6 +199,8 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof updateSizeInputSchema>, FokeraEntity>({
     name: 'fokera.updateSize',
     inputSchema: updateSizeInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireFokeraForEdit(input.id, actor.userId);
@@ -206,6 +216,8 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof updateColorInputSchema>, FokeraEntity>({
     name: 'fokera.updateColor',
     inputSchema: updateColorInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireFokeraForEdit(input.id, actor.userId);
@@ -220,6 +232,8 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof assignToBubbleInputSchema>, FokeraEntity>({
     name: 'fokera.assignToBubble',
     inputSchema: assignToBubbleInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireFokeraForEdit(input.id, actor.userId);
@@ -234,6 +248,13 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof deleteFokeraInputSchema>, boolean>({
     name: 'fokera.delete',
     inputSchema: deleteFokeraInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: input.id,
+      operation: 'delete',
+      payload: { id: input.id, boardId: input.boardId },
+    }),
     handler: async (input, actor) => {
       assertWritableActor(actor);
       const fokera = await requireFokeraForEdit(input.id, actor.userId);
@@ -254,6 +275,13 @@ function registerFokeraCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof deleteManyFokerasInputSchema>, boolean>({
     name: 'fokera.deleteMany',
     inputSchema: deleteManyFokerasInputSchema,
+    syncEntity: 'fokera',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: input.boardId,
+      operation: 'delete',
+      payload: { ids: input.ids, boardId: input.boardId },
+    }),
     handler: async (input, actor) => {
       assertWritableActor(actor);
       const uniqueIds = Array.from(new Set(input.ids));

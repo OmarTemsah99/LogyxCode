@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import { BoardType, UploadContext, UploadType } from '@logyx/core/domain';
 import {
+  definePhase3SyncContractTests,
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
@@ -320,6 +321,45 @@ defineWave2dRepositoryContractTests('SQLite (NodeSqliteExecutor :memory:)', asyn
   };
 });
 
+definePhase3SyncContractTests('SQLite (NodeSqliteExecutor :memory:)', async () => {
+  const executor = new NodeSqliteExecutor(':memory:');
+  let currentMs = new Date('2026-01-01T00:00:00.000Z').getTime();
+  const clock = { now: () => new Date(currentMs) };
+  const persistence = createSqlitePersistence(executor, { clock });
+  await persistence.runMigrations();
+
+  return {
+    sync: persistence.repositories.sync,
+    pluginRecords: persistence.repositories.pluginRecords,
+    outbox: persistence.outbox,
+    clock,
+    async seedWorkspace(workspaceId: string, userId: string) {
+      const nowIso = new Date(currentMs).toISOString();
+      await executor.transaction(async (tx) => {
+        await tx.execute(
+          `INSERT OR IGNORE INTO "User" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+           VALUES (?, ?, ?, 1, ?, ?)`,
+          [userId, `User ${userId}`, `${userId}@local.test`, nowIso, nowIso],
+        );
+        await tx.execute(
+          `INSERT OR IGNORE INTO "Organization" ("id", "name", "slug", "createdAt")
+           VALUES (?, ?, ?, ?)`,
+          [workspaceId, `Workspace ${workspaceId}`, workspaceId, nowIso],
+        );
+        await tx.execute(
+          `INSERT OR IGNORE INTO "Member" ("id", "organizationId", "userId", "email", "role", "createdAt")
+           VALUES (?, ?, ?, ?, 'owner', ?)`,
+          [`mem_${workspaceId}_${userId}`, workspaceId, userId, `${userId}@local.test`, nowIso],
+        );
+      });
+    },
+    advanceTime(ms: number) {
+      currentMs += ms;
+    },
+    dispose: () => executor.close(),
+  };
+});
+
 describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () => {
   it('runs migrations idempotently and enables WAL mode for file databases', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'logyx-sqlite-wal-'));
@@ -334,6 +374,7 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
         '0003_wave2b_ideation_canvas',
         '0004_wave2c_kanban',
         '0005_wave2d_notifications_search',
+        '0006_phase3_sync_engine',
       ]);
       expect(second).toEqual([]);
 
@@ -1158,6 +1199,307 @@ describe('SQLite Adapter – Migrations, FTS5, Storage, Outbox & Executors', () 
           (n) => n.id === 'notif_rb',
         ),
       ).toBe(false);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('creates Phase 3 sync tables, indexes, FK cascades, and preserves legacy plugin_records', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    const persistence = createSqlitePersistence(executor);
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_p3_schema',
+      projectId: 'proj_p3_schema',
+      userId: 'user_p3_schema',
+    });
+
+    try {
+      const tables = await executor.query<{ name: string }>(
+        `SELECT "name" FROM sqlite_master WHERE "type" = 'table'`,
+      );
+      const tableNames = new Set(tables.map((row) => row.name));
+      for (const expected of [
+        'PluginRecord',
+        'plugin_records',
+        'SyncCursor',
+        'SyncChange',
+      ]) {
+        expect(tableNames.has(expected)).toBe(true);
+      }
+
+      const indexes = await executor.query<{ name: string }>(
+        `SELECT "name" FROM sqlite_master WHERE "type" = 'index'`,
+      );
+      const indexNames = new Set(indexes.map((row) => row.name));
+      for (const expected of [
+        'PluginRecord_scope_idx',
+        'SyncCursor_userId_workspaceId_idx',
+        'SyncChange_workspaceId_entity_idx',
+        'SyncChange_actorId_idx',
+      ]) {
+        expect(indexNames.has(expected)).toBe(true);
+      }
+
+      await persistence.pluginStorage.set(
+        { workspaceId: 'ws_p3_schema', pluginId: 'legacy', namespace: 'ns' },
+        'k',
+        { ok: true },
+      );
+      await persistence.repositories.pluginRecords.upsert({
+        workspaceId: 'ws_p3_schema',
+        pluginId: 'modern',
+        namespace: 'ns',
+        key: 'k',
+        value: { ok: true },
+      });
+      await persistence.repositories.sync.appendChange({
+        workspaceId: 'ws_p3_schema',
+        entityType: 'document',
+        entityId: 'd1',
+        operation: 'upsert',
+        payload: { name: 'Doc' },
+        mutationId: 'm1',
+        actorId: 'user_p3_schema',
+      });
+      await persistence.repositories.sync.upsertCursor({
+        workspaceId: 'ws_p3_schema',
+        deviceId: 'dev1',
+        userId: 'user_p3_schema',
+        lastSeq: 1,
+      });
+
+      await executor.execute('DELETE FROM "Organization" WHERE "id" = ?', [
+        'ws_p3_schema',
+      ]);
+      expect(await executor.query('SELECT "id" FROM "PluginRecord"')).toEqual([]);
+      expect(await executor.query('SELECT "id" FROM "SyncCursor"')).toEqual([]);
+      expect(await executor.query('SELECT "id" FROM "SyncChange"')).toEqual([]);
+      expect(await executor.query('SELECT "key" FROM "plugin_records"')).toEqual([
+        { key: 'k' },
+      ]);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it('covers Phase 3 idempotency, cursor merge rules, wildcard escaping, JSON safety, outbox errors, UoW rollback, and ID preservation', async () => {
+    const executor = new NodeSqliteExecutor(':memory:');
+    let currentMs = new Date('2026-01-01T00:00:00.000Z').getTime();
+    const persistence = createSqlitePersistence(executor, {
+      clock: { now: () => new Date(currentMs) },
+    });
+    await persistence.runMigrations();
+    await persistence.seedWorkspace({
+      workspaceId: 'ws_p3_edge',
+      projectId: 'proj_p3_edge',
+      userId: 'user_p3_edge',
+    });
+
+    try {
+      const { sync, pluginRecords, projects, folders, documents, bookmarks } =
+        persistence.repositories;
+
+      const c1 = await sync.appendChange({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd1',
+        operation: 'upsert',
+        payload: { title: 'Original' },
+        mutationId: 'dup_mut',
+        actorId: 'user_p3_edge',
+      });
+      const dup = await sync.appendChange({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd1',
+        operation: 'upsert',
+        payload: { title: 'Duplicate' },
+        mutationId: 'dup_mut',
+        actorId: 'user_p3_edge',
+      });
+      expect(dup.id).toBe(c1.id);
+      expect(dup.seq).toBe(1);
+      expect(await sync.getLatestSeq('ws_p3_edge')).toBe(1);
+      expect(await sync.listChangesSince('ws_p3_edge', 0, 0)).toEqual([]);
+
+      await executor.execute(
+        `INSERT INTO "SyncChange" (
+           "id", "workspaceId", "seq", "entityType", "entityId", "operation",
+           "payload", "mutationId", "deviceId", "actorId", "baseVersion",
+           "serverVersion", "createdAt"
+         ) VALUES
+         ('sc_bad', 'ws_p3_edge', 2, 'document', 'd2', 'upsert', '{bad', 'm_bad', NULL, 'user_p3_edge', NULL, 1, '2026-01-01T00:00:00.000Z'),
+         ('sc_arr', 'ws_p3_edge', 3, 'document', 'd3', 'upsert', '[1,2]', 'm_arr', NULL, 'user_p3_edge', 4, 5, '2026-01-01T00:00:00.000Z')`,
+      );
+      const loaded = await sync.listChangesSince('ws_p3_edge', 1);
+      expect(loaded.map((c) => c.payload)).toEqual([{}, {}]);
+      expect(loaded[1]?.baseVersion).toBe(4);
+      expect(loaded[1]?.serverVersion).toBe(5);
+
+      const t0 = new Date('2026-01-01T00:00:00.000Z');
+      const tPush = new Date('2026-01-01T00:05:00.000Z');
+      await sync.upsertCursor({
+        workspaceId: 'ws_p3_edge',
+        deviceId: 'dev_x',
+        userId: 'user_p3_edge',
+        lastSeq: 1,
+        lastPulledAt: t0,
+        lastPushedAt: tPush,
+      });
+      currentMs += 600_000;
+      const keptTimestamps = await sync.upsertCursor({
+        workspaceId: 'ws_p3_edge',
+        deviceId: 'dev_x',
+        userId: 'user_p3_edge',
+        lastSeq: 3,
+      });
+      expect(keptTimestamps.lastPulledAt.toISOString()).toBe(t0.toISOString());
+      expect(keptTimestamps.lastPushedAt?.toISOString()).toBe(tPush.toISOString());
+
+      const clearedPush = await sync.upsertCursor({
+        workspaceId: 'ws_p3_edge',
+        deviceId: 'dev_x',
+        userId: 'user_p3_edge',
+        lastSeq: 3,
+        lastPushedAt: null,
+      });
+      expect(clearedPush.lastPushedAt).toBeNull();
+
+      await pluginRecords.upsert({
+        workspaceId: 'ws_p3_edge',
+        pluginId: 'p1',
+        namespace: 'ns',
+        key: '100%_match',
+        value: undefined,
+      });
+      await pluginRecords.upsert({
+        workspaceId: 'ws_p3_edge',
+        pluginId: 'p1',
+        namespace: 'ns',
+        key: '100X_other',
+        value: 'nope',
+      });
+      expect(
+        await pluginRecords.listKeys({
+          workspaceId: 'ws_p3_edge',
+          pluginId: 'p1',
+          namespace: 'ns',
+          prefix: '100%_',
+        }),
+      ).toEqual(['100%_match']);
+      expect(
+        (
+          await pluginRecords.get({
+            workspaceId: 'ws_p3_edge',
+            pluginId: 'p1',
+            namespace: 'ns',
+            key: '100%_match',
+          })
+        )?.value,
+      ).toBeNull();
+
+      await executor.execute(
+        `INSERT INTO "PluginRecord" (
+           "id", "workspaceId", "pluginId", "namespace", "key", "value", "version", "updatedAt", "deletedAt"
+         ) VALUES ('pr_bad', 'ws_p3_edge', 'p1', 'ns', 'corrupt', '{bad', 1, '2026-01-01T00:00:00.000Z', NULL)`,
+      );
+      expect(
+        (
+          await pluginRecords.get({
+            workspaceId: 'ws_p3_edge',
+            pluginId: 'p1',
+            namespace: 'ns',
+            key: 'corrupt',
+          })
+        )?.value,
+      ).toBeNull();
+
+      await persistence.outbox.markFailed([], 'ignored');
+      const outboxEntry = await persistence.outbox.append({
+        workspaceId: 'ws_p3_edge',
+        entityType: 'document',
+        entityId: 'd1',
+        operation: 'upsert',
+        payload: { id: 'd1' },
+      });
+      await persistence.outbox.markFailed([outboxEntry.id], 'boom');
+      const failedRows = await executor.query<{ status: string; error: string | null }>(
+        'SELECT "status", "error" FROM "sync_outbox" WHERE "id" = ?',
+        [outboxEntry.id],
+      );
+      expect(failedRows).toEqual([{ status: 'failed', error: 'boom' }]);
+
+      await expect(
+        persistence.unitOfWork.run(async (repos) => {
+          await repos.sync.appendChange({
+            workspaceId: 'ws_p3_edge',
+            entityType: 'document',
+            entityId: 'd_rb',
+            operation: 'upsert',
+            payload: {},
+            mutationId: 'm_rb',
+            actorId: 'user_p3_edge',
+          });
+          await repos.sync.upsertCursor({
+            workspaceId: 'ws_p3_edge',
+            deviceId: 'dev_rb',
+            userId: 'user_p3_edge',
+            lastSeq: 99,
+          });
+          await repos.pluginRecords.upsert({
+            workspaceId: 'ws_p3_edge',
+            pluginId: 'p_rb',
+            namespace: 'ns',
+            key: 'k_rb',
+            value: 1,
+          });
+          throw new Error('Abort Phase 3 UoW');
+        }),
+      ).rejects.toThrow('Abort Phase 3 UoW');
+
+      expect(await sync.findChangeByMutationId('ws_p3_edge', 'm_rb')).toBeNull();
+      expect(await sync.getCursor('ws_p3_edge', 'dev_rb')).toBeNull();
+      expect(
+        await pluginRecords.get({
+          workspaceId: 'ws_p3_edge',
+          pluginId: 'p_rb',
+          namespace: 'ns',
+          key: 'k_rb',
+        }),
+      ).toBeNull();
+
+      const p = await projects.create({
+        id: 'proj_sync_fixed',
+        name: 'Synced Project',
+        authorId: 'user_p3_edge',
+        organizationId: 'ws_p3_edge',
+      });
+      const f = await folders.create({
+        id: 'fold_sync_fixed',
+        name: 'Synced Folder',
+        authorId: 'user_p3_edge',
+        projectId: p.id,
+      });
+      const d = await documents.create({
+        id: 'doc_sync_fixed',
+        name: 'Synced Doc',
+        authorId: 'user_p3_edge',
+        projectId: p.id,
+        folderId: f.id,
+      });
+      const b = await bookmarks.create({
+        id: 'bm_sync_fixed',
+        userId: 'user_p3_edge',
+        documentId: d.id,
+        projectId: p.id,
+      });
+      expect([p.id, f.id, d.id, b.id]).toEqual([
+        'proj_sync_fixed',
+        'fold_sync_fixed',
+        'doc_sync_fixed',
+        'bm_sync_fixed',
+      ]);
     } finally {
       await executor.close();
     }

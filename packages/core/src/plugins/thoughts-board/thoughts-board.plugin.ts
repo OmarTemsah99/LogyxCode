@@ -358,6 +358,8 @@ function registerThoughtsBoardCommands(ctx: PluginSetupContext): void {
   >({
     name: 'thoughtsBoard.togglePublic',
     inputSchema: togglePublicInputSchema,
+    syncEntity: 'thoughtsBoard',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       const board = await repos.thoughtsBoards.findById(input.boardId);
@@ -384,6 +386,8 @@ function registerThoughtsBoardCommands(ctx: PluginSetupContext): void {
   >({
     name: 'thoughtsBoard.updateStrings',
     inputSchema: updateStringsInputSchema,
+    syncEntity: 'thoughtsBoard',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await assertBoardPermission(repos, input.boardId, actor.userId);
@@ -403,6 +407,13 @@ function registerThoughtsBoardCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof clearBoardInputSchema>, boolean>({
     name: 'thoughtsBoard.clear',
     inputSchema: clearBoardInputSchema,
+    syncEntity: 'thoughtsBoard',
+    syncOperation: 'upsert',
+    extractSyncRecord: (input) => ({
+      entityId: input.boardId,
+      operation: 'upsert',
+      payload: { id: input.boardId, strings: [], seq: 0, cleared: true },
+    }),
     handler: async (input, actor) => {
       assertWritableActor(actor);
       const board = await assertBoardPermission(
@@ -436,6 +447,8 @@ function registerThoughtsBoardCommands(ctx: PluginSetupContext): void {
   >({
     name: 'thoughtsBoard.importFromPersonal',
     inputSchema: importFromPersonalInputSchema,
+    syncEntity: 'thoughtsBoard',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       const project = await repos.projects.findById(input.targetProjectId);

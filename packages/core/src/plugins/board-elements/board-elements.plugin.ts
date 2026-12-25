@@ -403,6 +403,30 @@ export function createBoardElementsPlugin(): LogyxPlugin {
       >({
         name: 'boardElements.applyOps',
         inputSchema: applyOpsInputSchema,
+        syncEntity: 'boardElement',
+        syncOperation: 'upsert',
+        extractSyncRecord: (input, output) => {
+          if (output.accepted.length === 0) {
+            return null;
+          }
+          if (output.accepted.length === 1) {
+            const el = output.accepted[0]!;
+            return {
+              entityId: el.id,
+              operation: el.isDeleted ? 'delete' : 'upsert',
+              payload: { ...el },
+            };
+          }
+          return {
+            entityId: input.boardId,
+            operation: 'upsert',
+            payload: {
+              boardId: input.boardId,
+              seq: output.seq,
+              elements: output.accepted,
+            },
+          };
+        },
         handler: async (input, actor) => {
           assertWritableActor(actor);
           if (input.ops.length > MAX_OPS_PER_BATCH) {
@@ -508,6 +532,8 @@ export function createBoardElementsPlugin(): LogyxPlugin {
       >({
         name: 'boardElements.ensureMigrated',
         inputSchema: ensureMigratedInputSchema,
+        syncEntity: 'thoughtsBoard',
+        syncOperation: 'upsert',
         handler: async (input, actor) => {
           assertWritableActor(actor);
           const board = await assertBoardPermission(

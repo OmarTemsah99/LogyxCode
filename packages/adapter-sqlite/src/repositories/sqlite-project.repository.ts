@@ -146,7 +146,7 @@ export function createSqliteProjectRepository(
     },
 
     async create(input: CreateProjectRecordInput): Promise<ProjectEntity> {
-      const id = ids.cuid();
+      const id = input.id ?? ids.cuid();
       const now = toIso(clock.now());
       await executor.execute(
         `INSERT INTO "Project" ("id", "name", "authorId", "organizationId", "position", "createdAt", "updatedAt", "deletedAt")

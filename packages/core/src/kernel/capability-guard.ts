@@ -143,6 +143,14 @@ function createGuardedRepositories(
       assertCapability(pluginId, granted, 'persistence:search');
       return repos.entityBatch;
     },
+    get sync() {
+      assertCapability(pluginId, granted, 'persistence:sync');
+      return repos.sync;
+    },
+    get pluginRecords() {
+      assertCapability(pluginId, granted, 'persistence:sync');
+      return repos.pluginRecords;
+    },
   };
 }
 

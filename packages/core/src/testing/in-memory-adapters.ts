@@ -16,8 +16,11 @@ import type {
   MemberWithUser,
   NotificationEntity,
   OrganizationEntity,
+  PluginRecordEntity,
   ProjectEntity,
   ProjectGraphSnapshot,
+  SyncChangeEntity,
+  SyncCursorEntity,
   SyncOutboxEntry,
   ThoughtBubbleEntity,
   ThoughtsBoardEntity,
@@ -116,6 +119,10 @@ import {
   createInMemoryWorkspaceSearchPort,
   type InMemorySessionRecord,
 } from './in-memory-wave2d.js';
+import {
+  createInMemoryPluginRecordRepository,
+  createInMemorySyncRepository,
+} from './in-memory-phase3.js';
 
 export type { InMemorySessionRecord } from './in-memory-wave2d.js';
 
@@ -145,6 +152,10 @@ export interface InMemoryDbState {
   ticketWatchers: Map<string, TicketWatcherEntity>;
   notificationRecords: Map<string, NotificationEntity>;
   sessions: Map<string, InMemorySessionRecord>;
+  syncChanges: SyncChangeEntity[];
+  syncCursors: Map<string, SyncCursorEntity>;
+  syncNextSeqByWorkspace: Map<string, number>;
+  pluginRecords: Map<string, PluginRecordEntity>;
   notifications: Array<NotificationPayload & { recipientId: string }>;
   outbox: SyncOutboxEntry[];
   blobs: Map<string, { data: Uint8Array; contentType: string }>;
@@ -182,6 +193,10 @@ export function createInMemoryDbState(): InMemoryDbState {
     ticketWatchers: new Map(),
     notificationRecords: new Map(),
     sessions: new Map(),
+    syncChanges: [],
+    syncCursors: new Map(),
+    syncNextSeqByWorkspace: new Map(),
+    pluginRecords: new Map(),
     notifications: [],
     outbox: [],
     blobs: new Map(),
@@ -232,8 +247,12 @@ function cloneState(state: InMemoryDbState): InMemoryDbState {
     ticketWatchers: cloneMap(state.ticketWatchers),
     notificationRecords: cloneMap(state.notificationRecords),
     sessions: cloneMap(state.sessions),
+    syncChanges: state.syncChanges.map((c) => ({ ...c, payload: { ...c.payload } })),
+    syncCursors: cloneMap(state.syncCursors),
+    syncNextSeqByWorkspace: new Map(state.syncNextSeqByWorkspace),
+    pluginRecords: cloneMap(state.pluginRecords),
     notifications: [...state.notifications],
-    outbox: [...state.outbox],
+    outbox: state.outbox.map((e) => ({ ...e })),
     blobs: new Map(state.blobs),
     pluginStorage: new Map(state.pluginStorage),
     publishedEvents: [...state.publishedEvents],
@@ -269,6 +288,10 @@ function restoreState(target: InMemoryDbState, snapshot: InMemoryDbState): void 
   target.ticketWatchers = snapshot.ticketWatchers;
   target.notificationRecords = snapshot.notificationRecords;
   target.sessions = snapshot.sessions;
+  target.syncChanges = snapshot.syncChanges;
+  target.syncCursors = snapshot.syncCursors;
+  target.syncNextSeqByWorkspace = snapshot.syncNextSeqByWorkspace;
+  target.pluginRecords = snapshot.pluginRecords;
   target.notifications = snapshot.notifications;
   target.outbox = snapshot.outbox;
   target.blobs = snapshot.blobs;
@@ -464,7 +487,7 @@ export function createInMemoryRepos(
     },
     async create(input: CreateBookmarkRecordInput) {
       const entity: BookmarkEntity = {
-        id: ids.cuid(),
+        id: input.id ?? ids.cuid(),
         userId: input.userId,
         documentId: input.documentId,
         projectId: input.projectId,
@@ -539,7 +562,7 @@ export function createInMemoryRepos(
     async create(input: CreateDocumentRecordInput) {
       const now = clock.now();
       const entity: DocumentEntity = {
-        id: ids.cuid(),
+        id: input.id ?? ids.cuid(),
         sid: state.nextSid++,
         name: input.name,
         content: input.content,
@@ -773,7 +796,7 @@ export function createInMemoryRepos(
     async create(input: CreateProjectRecordInput) {
       const now = clock.now();
       const entity: ProjectEntity = {
-        id: ids.cuid(),
+        id: input.id ?? ids.cuid(),
         name: input.name,
         authorId: input.authorId,
         organizationId: input.organizationId,
@@ -891,7 +914,7 @@ export function createInMemoryRepos(
     async create(input: CreateFolderRecordInput) {
       const now = clock.now();
       const entity: FolderEntity = {
-        id: ids.cuid(),
+        id: input.id ?? ids.cuid(),
         name: input.name,
         authorId: input.authorId,
         projectId: input.projectId,
@@ -1972,6 +1995,8 @@ export function createInMemoryRepos(
     notifications: createInMemoryNotificationRepository(state, clock, ids),
     workspaceSearch: createInMemoryWorkspaceSearchPort(state),
     entityBatch: createInMemoryEntityBatchPort(state),
+    sync: createInMemorySyncRepository(state, clock, ids),
+    pluginRecords: createInMemoryPluginRecordRepository(state, clock, ids),
   };
 }
 
@@ -2174,8 +2199,19 @@ export function createInMemoryAdapters(
     async markSynced(targetIds, syncedAt = clock.now()) {
       const idSet = new Set(targetIds);
       state.outbox = state.outbox.map((e) =>
-        idSet.has(e.id) ? { ...e, status: 'synced', syncedAt } : e,
+        idSet.has(e.id) ? { ...e, status: 'synced', syncedAt, error: null } : e,
       );
+    },
+    async markFailed(targetIds, error) {
+      const idSet = new Set(targetIds);
+      state.outbox = state.outbox.map((e) =>
+        idSet.has(e.id) ? { ...e, status: 'failed', error } : e,
+      );
+    },
+    async countPending(workspaceId) {
+      return state.outbox.filter(
+        (e) => e.workspaceId === workspaceId && e.status === 'pending',
+      ).length;
     },
   };
 

@@ -585,7 +585,7 @@ The planner and the migration factories now class an operation as `destructive` 
 
 A migration that is already applied needs nothing: `prisma db migrate` applies its `ops.json` as written, and the database ledger records the migration by its hash.
 
-For each migration package that no database has applied yet and whose `migration.ts` calls `setNotNull` (Postgres), or `dropIndex`, `setValidation` or `collMod` without an `operationClass` (MongoDB), run its `migration.ts` again (`node migration.ts`) so that `ops.json` records the new class. This rewrites `ops.json` and the `migrationHash` in `migration.json`. Do not run it again for a package a database has applied: its new hash would no longer match the hash the database's ledger recorded for it.
+For each migration package that no database has applied yet and whose `migration.ts` calls `setNotNull` (Postgres), or `dropIndex`, `setValidation` or `collMod` without an `operationClass` (MongoDB), run its `migration.ts` again with node from the directory that holds `prisma.config.ts` (`node <path to the package>/migration.ts`) so that `ops.json` records the new class. This rewrites `ops.json` and the `migrationHash` in `migration.json`. Do not run it again for a package a database has applied: its new hash would no longer match the hash the database's ledger recorded for it.
 
 ## `migration-plan-refuses-data-loss`
 
@@ -617,6 +617,10 @@ These come from `@prisma/orm-toolchain/cli/control-api`.
 - `consent` is gone from `executeDbUpdate`'s and `dbUpdate`'s options: the plan-hash binding it carried no longer exists. Remove it.
 - `executeMigrationPlanCommand(options)` requires `answerQuestions`, with the same contract, and loses `consent` and `carryEmittedExtensionDirs`. Remove both.
 - `DbUpdateSuccess` gains `dataLoss` and `accessWidening`, the operations of the plan that lose data or widen access, by position, each an `AskedSubject` with the subject's `text` as the question writes it. `AskedSubject`, `MigrationSubject`, `MigrationOperationSubject` and `MigrationPlanSubjects` are exported from `@prisma/orm-toolchain/cli/control-api`.
+
+At rc.17 these types were exported from `@prisma/orm-toolchain/cli/control-api`. Prisma 8.0 no longer publishes `MigrationSubject`, `MigrationOperationSubject` or `MigrationPlanSubjects` there, and no facade path publishes them: they are declared in a platform package and are not part of what an application uses. Read the subjects from the `DbUpdateSuccess` the control client returns without naming their types; if your application needs to name one, describe the use in an issue at https://github.com/prisma/prisma.
+
+Prisma 8.0 no longer publishes `executeDbUpdate` or `executeMigrationPlanCommand`: only the toolchain's own commands and tests use them. Call the control client's `dbUpdate`, from `createControlClient` in `@prisma/orm-toolchain/cli/control-api`, and run `prisma migration plan` for a migration plan.
 
 ## `applied-statement-report-verb`
 

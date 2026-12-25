@@ -27,8 +27,10 @@ import {
   createMysqlOrganizationRepository,
 } from './mysql-organization.repository.js';
 import { MysqlOutboxAdapter } from './mysql-outbox.adapter.js';
+import { createMysqlPluginRecordRepository } from './mysql-plugin-record.repository.js';
 import { MysqlPluginStorageAdapter } from './mysql-plugin-storage.adapter.js';
 import { createMysqlProjectRepository } from './mysql-project.repository.js';
+import { createMysqlSyncRepository } from './mysql-sync.repository.js';
 import { createMysqlThoughtBubbleRepository } from './mysql-thought-bubble.repository.js';
 import { createMysqlThoughtsBoardRepository } from './mysql-thoughts-board.repository.js';
 import { createMysqlTicketCollaborationRepository } from './mysql-ticket-collaboration.repository.js';
@@ -98,6 +100,8 @@ function buildCoreRepositories(
     notifications: createMysqlNotificationRepository(executor, clock, ids),
     workspaceSearch: createMysqlWorkspaceSearchAdapter(executor),
     entityBatch: createMysqlEntityBatchAdapter(executor),
+    sync: createMysqlSyncRepository(executor, clock, ids),
+    pluginRecords: createMysqlPluginRecordRepository(executor, clock, ids),
   };
 }
 

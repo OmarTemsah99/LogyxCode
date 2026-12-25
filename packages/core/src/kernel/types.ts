@@ -33,6 +33,7 @@ export type PluginCapability =
   | 'persistence:kanban'
   | 'persistence:notifications'
   | 'persistence:search'
+  | 'persistence:sync'
   | 'persistence:workspace'
   | 'persistence:uow'
   | 'blobs'

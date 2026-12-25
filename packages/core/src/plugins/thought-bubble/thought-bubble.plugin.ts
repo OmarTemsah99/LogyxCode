@@ -108,6 +108,8 @@ function registerThoughtBubbleCommands(ctx: PluginSetupContext): void {
   >({
     name: 'thoughtBubble.create',
     inputSchema: createBubbleInputSchema,
+    syncEntity: 'thoughtBubble',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await assertBoardPermission(repos, input.thoughtsBoardId, actor.userId);
@@ -131,6 +133,8 @@ function registerThoughtBubbleCommands(ctx: PluginSetupContext): void {
   >({
     name: 'thoughtBubble.update',
     inputSchema: updateBubbleInputSchema,
+    syncEntity: 'thoughtBubble',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireBubbleForEdit(input.id, actor.userId);
@@ -152,6 +156,8 @@ function registerThoughtBubbleCommands(ctx: PluginSetupContext): void {
   >({
     name: 'thoughtBubble.updatePosition',
     inputSchema: updateBubblePositionInputSchema,
+    syncEntity: 'thoughtBubble',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireBubbleForEdit(input.id, actor.userId);
@@ -173,6 +179,8 @@ function registerThoughtBubbleCommands(ctx: PluginSetupContext): void {
   >({
     name: 'thoughtBubble.updateSize',
     inputSchema: updateBubbleSizeInputSchema,
+    syncEntity: 'thoughtBubble',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       assertWritableActor(actor);
       await requireBubbleForEdit(input.id, actor.userId);
@@ -188,6 +196,13 @@ function registerThoughtBubbleCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof deleteBubbleInputSchema>, boolean>({
     name: 'thoughtBubble.delete',
     inputSchema: deleteBubbleInputSchema,
+    syncEntity: 'thoughtBubble',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => ({
+      entityId: input.id,
+      operation: 'delete',
+      payload: { id: input.id, deleteFokeras: input.deleteFokeras },
+    }),
     handler: async (input, actor) => {
       assertWritableActor(actor);
       const bubble = await requireBubbleForEdit(input.id, actor.userId);
@@ -202,6 +217,18 @@ function registerThoughtBubbleCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof deleteManyBubblesInputSchema>, boolean>({
     name: 'thoughtBubble.deleteMany',
     inputSchema: deleteManyBubblesInputSchema,
+    syncEntity: 'thoughtBubble',
+    syncOperation: 'delete',
+    extractSyncRecord: (input) => {
+      if (input.ids.length === 0) {
+        return null;
+      }
+      return {
+        entityId: input.ids[0]!,
+        operation: 'delete',
+        payload: { ids: input.ids, deleteFokeras: input.deleteFokeras },
+      };
+    },
     handler: async (input, actor) => {
       assertWritableActor(actor);
       if (input.ids.length === 0) {

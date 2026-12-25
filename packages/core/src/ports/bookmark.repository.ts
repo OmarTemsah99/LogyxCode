@@ -1,6 +1,7 @@
 import type { BookmarkEntity } from '../domain/entities.js';
 
 export interface CreateBookmarkRecordInput {
+  id?: string;
   userId: string;
   documentId: string;
   projectId: string;

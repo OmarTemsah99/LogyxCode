@@ -180,7 +180,7 @@ export function createSqliteFolderRepository(
     },
 
     async create(input: CreateFolderRecordInput): Promise<FolderEntity> {
-      const id = ids.cuid();
+      const id = input.id ?? ids.cuid();
       const now = toIso(clock.now());
       await executor.execute(
         `INSERT INTO "Folder" ("id", "name", "authorId", "projectId", "parentId", "createdAt", "updatedAt", "deletedAt")

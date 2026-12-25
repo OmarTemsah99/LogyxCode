@@ -35,6 +35,7 @@ import { ApiKeyMiddleware } from './common/middleware/api-key.middleware.js';
 import { CustomAuthGuard } from './auth/guards/custom-auth.guard.js';
 import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
 import { SearchModule } from './search/search.module.js';
+import { SyncModule } from './sync/sync.module.js';
 import { DateTimeScalar } from './common/scalars/date-time.scalar.js';
 import { TenantCryptoModule } from './common/crypto/tenant-crypto.module.js';
 import { CoreModule } from './core/core.module.js';
@@ -155,6 +156,7 @@ import { CoreModule } from './core/core.module.js';
     MailModule,
     ApiKeysModule,
     SearchModule,
+    SyncModule,
   ],
   controllers: [HealthCheckController],
   providers: [

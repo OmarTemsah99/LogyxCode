@@ -12,7 +12,7 @@
     "start:prod": "node dist/src/main.js",
     "db:generate": "prisma contract emit",
     "db:migrate": "prisma migration plan",
-    "db:migrate:prod": "prisma db migrate --advance-ref db",
+    "db:migrate:prod": "prisma db migrate",
     "prisma8:contract:emit": "prisma contract emit",
     "prisma8:db:sign": "prisma db sign",
     "prisma8:migration:plan": "prisma migration plan",

@@ -65,6 +65,15 @@ export interface Prisma8WhereBuilder {
   createdAt: Prisma8NullableExpr;
   project: Prisma8RelationExpr;
   thoughtsBoard: Prisma8RelationExpr;
+  workspaceId: Prisma8ScalarExpr;
+  pluginId: Prisma8ScalarExpr;
+  namespace: Prisma8ScalarExpr;
+  key: Prisma8ScalarExpr;
+  deviceId: Prisma8NullableExpr;
+  seq: Prisma8ScalarExpr;
+  mutationId: Prisma8ScalarExpr;
+  entityType: Prisma8ScalarExpr;
+  entityId: Prisma8ScalarExpr;
 }
 
 export interface Prisma8OrderBuilder {
@@ -72,6 +81,8 @@ export interface Prisma8OrderBuilder {
   updatedAt: Prisma8OrderExpr;
   deletedAt: Prisma8OrderExpr;
   position: Prisma8OrderExpr;
+  seq: Prisma8OrderExpr;
+  key: Prisma8OrderExpr;
 }
 
 export interface Prisma8AggregateBuilder {
@@ -215,6 +226,9 @@ export interface Prisma8PublicNamespace {
   readonly TicketFokeraLink: Prisma8QueryChain;
   readonly Notification: Prisma8QueryChain;
   readonly Session: Prisma8QueryChain;
+  readonly PluginRecord: Prisma8QueryChain;
+  readonly SyncCursor: Prisma8QueryChain;
+  readonly SyncChange: Prisma8QueryChain;
 }
 
 export interface Prisma8ClientLike {

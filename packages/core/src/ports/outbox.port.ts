@@ -1,10 +1,10 @@
-import type { SyncOutboxEntry } from '../domain/entities.js';
+import type { SyncMutationOperation, SyncOutboxEntry } from '../domain/entities.js';
 
 export interface OutboxAppendInput {
   workspaceId: string;
   entityType: string;
   entityId: string;
-  operation: 'upsert' | 'delete';
+  operation: SyncMutationOperation;
   payload: Record<string, unknown>;
 }
 
@@ -12,6 +12,8 @@ export interface OutboxPort {
   append(entry: OutboxAppendInput): Promise<SyncOutboxEntry>;
   listPending(workspaceId: string, limit?: number): Promise<SyncOutboxEntry[]>;
   markSynced(ids: string[], syncedAt?: Date): Promise<void>;
+  markFailed(ids: string[], error: string): Promise<void>;
+  countPending(workspaceId: string): Promise<number>;
 }
 
 export class NoopOutboxAdapter implements OutboxPort {
@@ -32,5 +34,13 @@ export class NoopOutboxAdapter implements OutboxPort {
 
   public async markSynced(): Promise<void> {
     // No-op in cloud mode when outbox sync is disabled.
+  }
+
+  public async markFailed(): Promise<void> {
+    // No-op in cloud mode when outbox sync is disabled.
+  }
+
+  public async countPending(): Promise<number> {
+    return 0;
   }
 }

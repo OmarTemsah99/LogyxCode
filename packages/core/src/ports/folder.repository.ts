@@ -9,6 +9,7 @@ export interface ListFoldersParams {
 }
 
 export interface CreateFolderRecordInput {
+  id?: string;
   name: string;
   authorId: string;
   projectId: string;

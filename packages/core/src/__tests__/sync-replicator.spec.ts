@@ -1,0 +1,410 @@
+import { describe, expect, it } from '@jest/globals';
+import {
+  LogyxKernel,
+  SyncReplicator,
+  createProjectsPlugin,
+  createSyncPlugin,
+  type ActorContext,
+  type SyncPullResult,
+  type SyncPushResult,
+  type SyncRemoteTransport,
+} from '../index.js';
+import { createInMemoryAdapters } from '../testing/in-memory-adapters.js';
+
+const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
+
+function seedMembership(
+  state: ReturnType<typeof createInMemoryAdapters>['state'],
+  wsId: string,
+  userId: string,
+): void {
+  state.organizations.set(wsId, {
+    id: wsId,
+    name: wsId,
+    slug: wsId,
+    logo: null,
+    metadata: null,
+    createdAt: BASE_TIME,
+  });
+  state.members.set(`${wsId}:${userId}`, {
+    id: `m_${wsId}_${userId}`,
+    organizationId: wsId,
+    userId,
+    role: 'owner',
+    email: `${userId}@logyx.dev`,
+    createdAt: BASE_TIME,
+  });
+}
+
+describe('SyncReplicator', () => {
+  it('replicates changes bidirectionally between two devices and handles failed push', async () => {
+    const serverEnv = createInMemoryAdapters(BASE_TIME);
+    const devAEnv = createInMemoryAdapters(BASE_TIME);
+    const devBEnv = createInMemoryAdapters(BASE_TIME);
+
+    for (const env of [serverEnv, devAEnv, devBEnv]) {
+      seedMembership(env.state, 'ws_1', 'u_1');
+    }
+
+    const actor: ActorContext = {
+      userId: 'u_1',
+      activeOrganizationId: 'ws_1',
+      mode: 'local',
+    };
+
+    const serverKernel = new LogyxKernel(serverEnv.adapters);
+    serverKernel.registerPlugin(createSyncPlugin());
+    await serverKernel.boot();
+
+    const devAKernel = new LogyxKernel(devAEnv.adapters);
+    devAKernel.registerPlugin(createProjectsPlugin());
+    await devAKernel.boot();
+
+    const makeTransport = (failPush = false): SyncRemoteTransport => ({
+      push: async (input) => {
+        if (failPush) {
+          throw new Error('offline');
+        }
+        return serverKernel.executeCommand<SyncPushResult>(
+          'sync.push',
+          input,
+          actor,
+        );
+      },
+      pull: async (input) =>
+        serverKernel.executeQuery<SyncPullResult>('sync.pull', input, actor),
+    });
+
+    const createdProject = await devAKernel.executeCommand<{ id: string }>(
+      'projects.create',
+      { workspaceId: 'ws_1', name: 'From Device A' },
+      actor,
+    );
+    expect(await devAEnv.adapters.outbox!.countPending('ws_1')).toBe(1);
+
+    const offlineReplicator = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_a',
+      userId: 'u_1',
+      outbox: devAEnv.adapters.outbox!,
+      unitOfWork: devAEnv.adapters.unitOfWork,
+      syncRepo: devAEnv.adapters.repos.sync,
+      remote: makeTransport(true),
+      clock: devAEnv.adapters.clock,
+    });
+    const failedRun = await offlineReplicator.syncOnce();
+    expect(failedRun.failedCount).toBe(1);
+    expect(devAEnv.state.outbox[0]?.status).toBe('failed');
+    expect(devAEnv.state.outbox[0]?.error).toBe('offline');
+
+    // Reset failed item to pending and retry online
+    devAEnv.state.outbox[0]!.status = 'pending';
+    const repA = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_a',
+      userId: 'u_1',
+      outbox: devAEnv.adapters.outbox!,
+      unitOfWork: devAEnv.adapters.unitOfWork,
+      syncRepo: devAEnv.adapters.repos.sync,
+      remote: makeTransport(false),
+      clock: devAEnv.adapters.clock,
+    });
+    const runA = await repA.syncOnce();
+    expect(runA.pushedCount).toBe(1);
+    expect(runA.appliedCount).toBe(0); // Skips echoing its own change back
+    expect(runA.cursorSeq).toBe(1);
+    expect(await devAEnv.adapters.outbox!.countPending('ws_1')).toBe(0);
+
+    const repB = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_b',
+      userId: 'u_1',
+      outbox: devBEnv.adapters.outbox!,
+      unitOfWork: devBEnv.adapters.unitOfWork,
+      syncRepo: devBEnv.adapters.repos.sync,
+      remote: makeTransport(false),
+      clock: devBEnv.adapters.clock,
+    });
+    const runB = await repB.syncOnce();
+    expect(runB.pulledCount).toBe(1);
+    expect(runB.appliedCount).toBe(1);
+    expect(runB.cursorSeq).toBe(1);
+    expect(devBEnv.state.projects.get(createdProject.id)?.name).toBe(
+      'From Device A',
+    );
+  });
+
+  it('expands batched boardElement outbox entries and reconciles server_wins_lww locally', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'u_1');
+    devEnv.state.projects.set('p_1', {
+      id: 'p_1',
+      name: 'Local Name',
+      organizationId: 'ws_1',
+      authorId: 'u_1',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+
+    await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'project',
+      entityId: 'p_1',
+      operation: 'upsert',
+      payload: { id: 'p_1', name: 'Local Edit' },
+    });
+
+    const pushedMutationIds: string[] = [];
+    const remote: SyncRemoteTransport = {
+      push: async (input) => {
+        pushedMutationIds.push(...input.mutations.map((m) => m.mutationId));
+        return {
+          workspaceId: input.workspaceId,
+          deviceId: input.deviceId,
+          cursorSeq: 2,
+          results: input.mutations.map((m) => ({
+            mutationId: m.mutationId,
+            entityType: m.entityType,
+            entityId: m.entityId,
+            status: 'conflict_resolved',
+            resolution: 'server_wins_lww',
+            seq: 2,
+            serverVersion: 2,
+            resolvedPayload: { id: 'p_1', name: 'Server Winner' },
+          })),
+        };
+      },
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [],
+        nextSeq: input.sinceSeq,
+        hasMore: false,
+      }),
+    };
+
+    const replicator = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      userId: 'u_1',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+    });
+    const res = await replicator.syncOnce();
+    expect(res.pushedCount).toBe(1);
+    expect(pushedMutationIds).toHaveLength(1);
+    expect(devEnv.state.projects.get('p_1')?.name).toBe('Server Winner');
+
+    await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'boardElement',
+      entityId: 'board_1',
+      operation: 'upsert',
+      payload: {
+        boardId: 'board_1',
+        seq: 2,
+        elements: [
+          { id: 'el_1', thoughtsBoardId: 'board_1', type: 'card', index: 'a0', data: {}, version: 1, versionNonce: 1, isDeleted: false },
+          { id: 'el_2', thoughtsBoardId: 'board_1', type: 'card', index: 'a1', data: {}, version: 1, versionNonce: 2, isDeleted: true },
+        ],
+      },
+    });
+    const resBatch = await replicator.syncOnce();
+    expect(resBatch.pushedCount).toBe(2);
+    expect(pushedMutationIds).toHaveLength(3);
+    expect(pushedMutationIds[1]).toContain(':el_1');
+    expect(pushedMutationIds[2]).toContain(':el_2');
+  });
+
+  it('does not let an earlier unpulled remote change clobber merged_blocks conflict resolution (#138)', async () => {
+    const serverEnv = createInMemoryAdapters(BASE_TIME);
+    const devAEnv = createInMemoryAdapters(BASE_TIME);
+    const devBEnv = createInMemoryAdapters(BASE_TIME);
+
+    for (const env of [serverEnv, devAEnv, devBEnv]) {
+      seedMembership(env.state, 'ws_1', 'u_1');
+      env.state.projects.set('proj_1', {
+        id: 'proj_1',
+        name: 'Shared',
+        organizationId: 'ws_1',
+        authorId: 'u_1',
+        position: 0,
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      });
+    }
+
+    const actor: ActorContext = {
+      userId: 'u_1',
+      activeOrganizationId: 'ws_1',
+      mode: 'local',
+    };
+
+    const serverKernel = new LogyxKernel(serverEnv.adapters);
+    serverKernel.registerPlugin(createSyncPlugin());
+    await serverKernel.boot();
+
+    const transport: SyncRemoteTransport = {
+      push: async (input) =>
+        serverKernel.executeCommand<SyncPushResult>('sync.push', input, actor),
+      pull: async (input) =>
+        serverKernel.executeQuery<SyncPullResult>('sync.pull', input, actor),
+    };
+
+    const repA = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_a',
+      userId: 'u_1',
+      outbox: devAEnv.adapters.outbox!,
+      unitOfWork: devAEnv.adapters.unitOfWork,
+      syncRepo: devAEnv.adapters.repos.sync,
+      remote: transport,
+      clock: devAEnv.adapters.clock,
+    });
+    const repB = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_b',
+      userId: 'u_1',
+      outbox: devBEnv.adapters.outbox!,
+      unitOfWork: devBEnv.adapters.unitOfWork,
+      syncRepo: devBEnv.adapters.repos.sync,
+      remote: transport,
+      clock: devBEnv.adapters.clock,
+    });
+
+    // Seed shared base document on hub and pull onto both devices
+    await devAEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'document',
+      entityId: 'doc_1',
+      operation: 'upsert',
+      payload: {
+        id: 'doc_1',
+        projectId: 'proj_1',
+        name: 'Shared Doc',
+        content: [{ id: 'blk-base', text: 'base' }],
+      },
+    });
+    await repA.syncOnce();
+    await repB.syncOnce();
+
+    // Device A pushes blk-a (unpulled by Device B)
+    await devAEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'document',
+      entityId: 'doc_1',
+      operation: 'upsert',
+      payload: {
+        changes: [{ id: 'blk-a', text: 'from A' }],
+      },
+    });
+    await repA.syncOnce();
+
+    // Device B pushes blk-b before pulling Device A's edit
+    await devBEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'document',
+      entityId: 'doc_1',
+      operation: 'upsert',
+      payload: {
+        changes: [{ id: 'blk-b', text: 'from B' }],
+      },
+    });
+    const runB = await repB.syncOnce();
+    expect(runB.pushedCount).toBe(1);
+
+    // Device A pulls merged result
+    await repA.syncOnce();
+
+    const expected = [
+      { id: 'blk-base', text: 'base' },
+      { id: 'blk-a', text: 'from A' },
+      { id: 'blk-b', text: 'from B' },
+    ];
+    expect(serverEnv.state.documents.get('doc_1')?.content).toEqual(expected);
+    expect(devAEnv.state.documents.get('doc_1')?.content).toEqual(expected);
+    expect(devBEnv.state.documents.get('doc_1')?.content).toEqual(expected);
+  });
+
+  it('does not overwrite a newer pulled remote change with an older conflict resolution', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'u_1');
+    devEnv.state.projects.set('proj_1', {
+      id: 'proj_1',
+      name: 'Local',
+      organizationId: 'ws_1',
+      authorId: 'u_1',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    await devEnv.adapters.outbox!.append({
+      workspaceId: 'ws_1',
+      entityType: 'project',
+      entityId: 'proj_1',
+      operation: 'upsert',
+      payload: { id: 'proj_1', name: 'Stale Local' },
+    });
+
+    const remote: SyncRemoteTransport = {
+      push: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        cursorSeq: 1,
+        results: input.mutations.map((m) => ({
+          mutationId: m.mutationId,
+          entityType: m.entityType,
+          entityId: m.entityId,
+          status: 'conflict_resolved',
+          resolution: 'server_wins_lww',
+          seq: 1,
+          serverVersion: 1,
+          resolvedPayload: { id: 'proj_1', name: 'Older Server Winner' },
+        })),
+      }),
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [
+          {
+            id: 'c_2',
+            workspaceId: 'ws_1',
+            seq: 2,
+            entityType: 'project',
+            entityId: 'proj_1',
+            operation: 'upsert',
+            payload: { id: 'proj_1', name: 'Newer Device C Winner' },
+            mutationId: 'm_c_2',
+            deviceId: 'dev_c',
+            actorId: 'u_1',
+            baseVersion: 1,
+            serverVersion: 2,
+            createdAt: BASE_TIME,
+          },
+        ],
+        nextSeq: 2,
+        hasMore: false,
+      }),
+    };
+
+    const rep = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_b',
+      userId: 'u_1',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+    });
+    await rep.syncOnce();
+    expect(devEnv.state.projects.get('proj_1')?.name).toBe('Newer Device C Winner');
+  });
+});

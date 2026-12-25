@@ -1,4 +1,9 @@
-import type { CoreRepositories, UnitOfWork } from '@logyx/core/ports';
+import {
+  createRepositoryPluginStorage,
+  type CoreRepositories,
+  type PluginStoragePort,
+  type UnitOfWork,
+} from '@logyx/core/ports';
 import type { Prisma8ClientLike } from '../types/prisma8-client.js';
 import { createPrismaApiKeyRepository } from './prisma-api-key.repository.js';
 import { createPrismaBoardElementRepository } from './prisma-board-element.repository.js';
@@ -18,7 +23,9 @@ import {
   createPrismaMembershipRepository,
   createPrismaOrganizationRepository,
 } from './prisma-organization.repository.js';
+import { createPrismaPluginRecordRepository } from './prisma-plugin-record.repository.js';
 import { createPrismaProjectRepository } from './prisma-project.repository.js';
+import { createPrismaSyncRepository } from './prisma-sync.repository.js';
 import { createPrismaThoughtBubbleRepository } from './prisma-thought-bubble.repository.js';
 import { createPrismaThoughtsBoardRepository } from './prisma-thoughts-board.repository.js';
 import { createPrismaTicketCollaborationRepository } from './prisma-ticket-collaboration.repository.js';
@@ -34,6 +41,7 @@ export interface PrismaPostgresPersistenceOptions {
 export interface PrismaPostgresPersistence {
   readonly repositories: CoreRepositories;
   readonly unitOfWork: UnitOfWork;
+  readonly pluginStorage: PluginStoragePort;
 }
 
 export function createPrismaRepositories(
@@ -64,6 +72,8 @@ export function createPrismaRepositories(
     notifications: createPrismaNotificationRepository(client),
     workspaceSearch: createPrismaWorkspaceSearchAdapter(client),
     entityBatch: createPrismaEntityBatchAdapter(client),
+    sync: createPrismaSyncRepository(client),
+    pluginRecords: createPrismaPluginRecordRepository(client),
   };
 }
 
@@ -84,8 +94,10 @@ export function createPrismaPostgresPersistence(
   client: Prisma8ClientLike,
   options?: PrismaPostgresPersistenceOptions,
 ): PrismaPostgresPersistence {
+  const repositories = createPrismaRepositories(client, options);
   return {
-    repositories: createPrismaRepositories(client, options),
+    repositories,
     unitOfWork: createPrismaUnitOfWork(client, options),
+    pluginStorage: createRepositoryPluginStorage(repositories.pluginRecords),
   };
 }

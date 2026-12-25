@@ -65,6 +65,10 @@ export {
 
 export { MongoPluginStorageAdapter } from './repositories/mongo-plugin-storage.adapter.js';
 
+export { createMongoPluginRecordRepository } from './repositories/mongo-plugin-record.repository.js';
+
+export { createMongoSyncRepository } from './repositories/mongo-sync.repository.js';
+
 export { MongoOutboxAdapter } from './repositories/mongo-outbox.adapter.js';
 
 export {
@@ -92,8 +96,11 @@ export {
   type NotificationDoc,
   type OrganizationDoc,
   type PluginRecordDoc,
+  type PluginRecordEntityDoc,
   type ProjectDoc,
   type SessionDoc,
+  type SyncChangeDoc,
+  type SyncCursorDoc,
   type SyncOutboxDoc,
   type ThoughtBubbleDoc,
   type ThoughtsBoardDoc,

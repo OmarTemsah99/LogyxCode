@@ -98,6 +98,14 @@ type Bookmark {
   userId: String!
 }
 
+input ClaimLocalWorkspaceInput {
+  cloudWorkspaceId: String!
+  deviceId: String!
+  localUserId: String!
+  localWorkspaceId: String!
+  snapshot: JSON!
+}
+
 input CreateApiKeyInput {
   expiresAt: DateTime
   name: String!
@@ -300,6 +308,7 @@ type Mutation {
   addTicketComment(input: CreateCommentInput!): TicketComment!
   applyBoardOps(boardId: ID!, ops: [BoardElementOpInput!]!): ApplyBoardOpsResult!
   assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
+  claimLocalWorkspace(input: ClaimLocalWorkspaceInput!): WorkspaceClaimResultType!
   clearBoard(boardId: ID!): Boolean!
   clearCompletedTickets(projectId: String!): Boolean!
   confirmUpload(context: UploadContext!, documentId: String, filename: String!, key: String!, mimeType: String!, projectId: String, size: Int!): Upload!
@@ -341,6 +350,7 @@ type Mutation {
   moveFolder(id: String!, parentId: String): Folder!
   moveKanbanColumn(id: ID!, position: Int!): KanbanColumn!
   moveKanbanTicket(input: MoveTicketInput!): KanbanTicket!
+  pushSyncMutations(input: PushSyncMutationsInput!): SyncPushResultType!
   removeDocument(id: String!): Document!
   removeFolder(id: String!): Folder!
   removePresence(docId: String!): DocumentPresenceResult!
@@ -457,6 +467,12 @@ type Project {
   updatedAt: DateTime!
 }
 
+input PushSyncMutationsInput {
+  deviceId: String!
+  mutations: [SyncPushMutationInputType!]!
+  workspaceId: String!
+}
+
 type Query {
   apiKeys: [ApiKey!]!
   boardElements(boardId: ID!, shareToken: String, sinceSeq: Int): [BoardElement!]!
@@ -492,9 +508,11 @@ type Query {
   project(id: String!): Project!
   projectAttachments(projectId: ID!): [Upload!]!
   publicDocument(shareToken: String!): Document
+  pullSyncChanges(deviceId: String!, limit: Int, sinceSeq: Int, workspaceId: String!): SyncPullResultType!
   queryPlugin(input: JSON, pluginId: String!, query: String!): JSON
   resolveResource(hint: String!, projectId: String, type: String!, workspaceId: String): ResolvedResource
   searchWorkspace(limit: Int, query: String!, type: String, workspaceId: String): [SearchResult!]!
+  syncStatus(deviceId: String!, workspaceId: String!): SyncStatusType!
   thoughtsBoard(projectId: ID, shareToken: String): ThoughtsBoard!
   user(id: ID!): User!
   users: [User!]!
@@ -563,10 +581,72 @@ type Subscription {
   ticketUpdated(ticketId: ID!): TicketUpdatedEvent!
 }
 
+type SyncChangeType {
+  actorId: String!
+  baseVersion: Int
+  createdAt: DateTime!
+  deviceId: String
+  entityId: String!
+  entityType: String!
+  id: ID!
+  mutationId: String!
+  operation: String!
+  payload: JSON!
+  seq: Int!
+  serverVersion: Int!
+  workspaceId: String!
+}
+
 input SyncDocumentBlocksInput {
   changes: [JSON!]!
   clientVersion: Int!
   docId: String!
+}
+
+type SyncPullResultType {
+  changes: [SyncChangeType!]!
+  deviceId: String!
+  hasMore: Boolean!
+  nextSeq: Int!
+  workspaceId: String!
+}
+
+type SyncPushItemResultType {
+  entityId: String!
+  entityType: String!
+  mutationId: String!
+  resolution: String!
+  resolvedPayload: JSON
+  seq: Int!
+  serverVersion: Int!
+  status: String!
+}
+
+input SyncPushMutationInputType {
+  baseVersion: Int
+  clientUpdatedAt: String
+  entityId: String!
+  entityType: String!
+  mutationId: String!
+  operation: String!
+  payload: JSON!
+}
+
+type SyncPushResultType {
+  cursorSeq: Int!
+  deviceId: String!
+  results: [SyncPushItemResultType!]!
+  workspaceId: String!
+}
+
+type SyncStatusType {
+  deviceId: String!
+  deviceLastSeq: Int!
+  lastPulledAt: DateTime
+  lastPushedAt: DateTime
+  latestServerSeq: Int!
+  pendingOutboxCount: Int!
+  workspaceId: String!
 }
 
 type ThoughtBubble {
@@ -765,6 +845,16 @@ type User {
 
   """When the user was last updated"""
   updatedAt: DateTime!
+}
+
+type WorkspaceClaimResultType {
+  cloudUserId: String!
+  cloudWorkspaceId: String!
+  cursorSeq: Int!
+  deviceId: String!
+  localUserId: String!
+  localWorkspaceId: String!
+  remappedCounts: JSON!
 }
 
 type WorkspaceContextType {

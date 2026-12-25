@@ -81,7 +81,7 @@ export function createPrismaProjectRepository(
 
     async create(input: CreateProjectRecordInput): Promise<ProjectEntity> {
       const nowIso = new Date().toISOString();
-      const row = await projects().create({
+      const payload: Record<string, unknown> = {
         name: input.name,
         authorId: input.authorId,
         organizationId: input.organizationId,
@@ -89,7 +89,11 @@ export function createPrismaProjectRepository(
         createdAt: nowIso,
         updatedAt: nowIso,
         deletedAt: null,
-      });
+      };
+      if (input.id !== undefined) {
+        payload.id = input.id;
+      }
+      const row = await projects().create(payload);
       return mapProjectEntity(row);
     },
 

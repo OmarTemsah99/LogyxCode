@@ -229,6 +229,8 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof createFolderInputSchema>, FolderEntity>({
     name: 'folders.create',
     inputSchema: createFolderInputSchema,
+    syncEntity: 'folder',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       const project = await projects.findById(input.projectId, {
         includeDeleted: false,
@@ -252,6 +254,8 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof updateFolderInputSchema>, FolderEntity>({
     name: 'folders.update',
     inputSchema: updateFolderInputSchema,
+    syncEntity: 'folder',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       const { organizationId } = await requireFolderWithOrg(
         folders,
@@ -271,6 +275,8 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof renameFolderInputSchema>, FolderEntity>({
     name: 'folders.rename',
     inputSchema: renameFolderInputSchema,
+    syncEntity: 'folder',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       const { organizationId } = await requireFolderWithOrg(
         folders,
@@ -292,6 +298,8 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof moveFolderInputSchema>, FolderEntity>({
     name: 'folders.move',
     inputSchema: moveFolderInputSchema,
+    syncEntity: 'folder',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       const { organizationId } = await requireFolderWithOrg(
         folders,
@@ -320,6 +328,17 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof idInputSchema>, FolderEntity>({
     name: 'folders.delete',
     inputSchema: idInputSchema,
+    syncEntity: 'folder',
+    syncOperation: 'delete',
+    extractSyncRecord: (input, output) => ({
+      entityId: input.id,
+      operation: 'delete',
+      payload: {
+        id: input.id,
+        projectId: output.projectId,
+        deletedAt: output.deletedAt,
+      },
+    }),
     handler: async (input, actor) => {
       const { folder, organizationId } = await requireFolderWithOrg(
         folders,
@@ -348,6 +367,8 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof idInputSchema>, FolderEntity>({
     name: 'folders.restore',
     inputSchema: idInputSchema,
+    syncEntity: 'folder',
+    syncOperation: 'upsert',
     handler: async (input, actor) => {
       const { organizationId } = await requireFolderWithOrg(
         folders,

@@ -20,8 +20,12 @@ import type {
   NotificationWithActor,
   OperationType,
   OrganizationEntity,
+  PluginRecordEntity,
   ProjectEntity,
   ProjectSummary,
+  SyncChangeEntity,
+  SyncCursorEntity,
+  SyncMutationOperation,
   SyncOutboxEntry,
   ThoughtBubbleEntity,
   ThoughtsBoardEntity,
@@ -327,6 +331,46 @@ export interface PluginRecordDoc {
   key: string;
   value: unknown;
   updatedAt: Date;
+}
+
+export interface PluginRecordEntityDoc {
+  _id: string;
+  workspaceId: string;
+  pluginId: string;
+  namespace: string;
+  key: string;
+  value: unknown;
+  version: number;
+  updatedAt: Date;
+  deletedAt: Date | null;
+}
+
+export interface SyncCursorDoc {
+  _id: string;
+  workspaceId: string;
+  deviceId: string;
+  userId: string;
+  lastSeq: number;
+  lastPulledAt: Date;
+  lastPushedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SyncChangeDoc {
+  _id: string;
+  workspaceId: string;
+  seq: number;
+  entityType: string;
+  entityId: string;
+  operation: SyncMutationOperation;
+  payload: Record<string, unknown>;
+  mutationId: string;
+  deviceId: string | null;
+  actorId: string;
+  baseVersion: number | null;
+  serverVersion: number;
+  createdAt: Date;
 }
 
 export interface SyncOutboxDoc {
@@ -797,6 +841,52 @@ export function mapOutboxDoc(doc: SyncOutboxDoc): SyncOutboxEntry {
     createdAt: doc.createdAt,
     syncedAt: doc.syncedAt ?? null,
     error: doc.error ?? null,
+  };
+}
+
+export function mapPluginRecordEntity(doc: PluginRecordEntityDoc): PluginRecordEntity {
+  return {
+    id: doc._id,
+    workspaceId: doc.workspaceId,
+    pluginId: doc.pluginId,
+    namespace: doc.namespace,
+    key: doc.key,
+    value: doc.value,
+    version: doc.version,
+    updatedAt: doc.updatedAt,
+    deletedAt: doc.deletedAt ?? null,
+  };
+}
+
+export function mapSyncCursorEntity(doc: SyncCursorDoc): SyncCursorEntity {
+  return {
+    id: doc._id,
+    workspaceId: doc.workspaceId,
+    deviceId: doc.deviceId,
+    userId: doc.userId,
+    lastSeq: doc.lastSeq,
+    lastPulledAt: doc.lastPulledAt,
+    lastPushedAt: doc.lastPushedAt ?? null,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export function mapSyncChangeEntity(doc: SyncChangeDoc): SyncChangeEntity {
+  return {
+    id: doc._id,
+    workspaceId: doc.workspaceId,
+    seq: doc.seq,
+    entityType: doc.entityType,
+    entityId: doc.entityId,
+    operation: doc.operation,
+    payload: { ...doc.payload },
+    mutationId: doc.mutationId,
+    deviceId: doc.deviceId ?? null,
+    actorId: doc.actorId,
+    baseVersion: doc.baseVersion ?? null,
+    serverVersion: doc.serverVersion,
+    createdAt: doc.createdAt,
   };
 }
 

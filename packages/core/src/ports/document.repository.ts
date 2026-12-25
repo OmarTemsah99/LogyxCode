@@ -7,6 +7,7 @@ import type {
 } from '../domain/entities.js';
 
 export interface CreateDocumentRecordInput {
+  id?: string;
   name: string;
   content?: unknown;
   rawContent?: string | null;

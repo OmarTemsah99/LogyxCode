@@ -36,6 +36,8 @@ namespace public {
     documentsDocument         Document[]          @relation(name: "Document_updatedBy_fkey")
     notifications             Notification[]      @relation(name: "Notification_actorId_fkey")
     notificationsNotification Notification[]      @relation(name: "Notification_userId_fkey")
+    syncCursors               SyncCursor[]
+    syncChanges               SyncChange[]
 
     @@index([email], map: "User_email_key", unique: true)
     @@rls
@@ -84,8 +86,11 @@ namespace public {
     metadata    String?
     createdAt   TimestampString(3) @default(now())
     invitations Invitation[]
-    members     Member[]
-    projects    Project[]
+    members       Member[]
+    projects      Project[]
+    pluginRecords PluginRecord[]
+    syncCursors   SyncCursor[]
+    syncChanges   SyncChange[]
 
     @@index([slug], map: "Organization_slug_key", unique: true)
   }
@@ -540,6 +545,62 @@ namespace public {
     updatedAt  TimestampString(3)
 
     @@index([identifier], map: "Verification_identifier_idx")
+  }
+
+  model PluginRecord {
+    id           String              @id(map: "PluginRecord_pkey")
+    workspaceId  String
+    pluginId     String
+    namespace    String
+    key          String
+    value        Jsonb
+    version      Int                 @default(1)
+    updatedAt    TimestampString(3)
+    deletedAt    TimestampString(3)?
+    organization Organization        @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "PluginRecord_workspaceId_fkey")
+
+    @@index([workspaceId, pluginId, namespace], map: "PluginRecord_scope_idx")
+    @@index([workspaceId, pluginId, namespace, key], map: "PluginRecord_scope_key_key", unique: true)
+  }
+
+  model SyncCursor {
+    id           String              @id(map: "SyncCursor_pkey")
+    workspaceId  String
+    deviceId     String
+    userId       String
+    lastSeq      Int                 @default(0)
+    lastPulledAt TimestampString(3)
+    lastPushedAt TimestampString(3)?
+    createdAt    TimestampString(3)  @default(now())
+    updatedAt    TimestampString(3)
+    organization Organization        @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "SyncCursor_workspaceId_fkey")
+    user         User                @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "SyncCursor_userId_fkey")
+
+    @@index([workspaceId, deviceId], map: "SyncCursor_workspaceId_deviceId_key", unique: true)
+    @@index([userId, workspaceId], map: "SyncCursor_userId_workspaceId_idx")
+  }
+
+  model SyncChange {
+    id            String             @id(map: "SyncChange_pkey")
+    workspaceId   String
+    seq           Int
+    entityType    String
+    entityId      String
+    operation     String
+    payload       Jsonb
+    mutationId    String
+    deviceId      String?
+    actorId       String
+    baseVersion   Int?
+    serverVersion Int                @default(1)
+    createdAt     TimestampString(3) @default(now())
+    organization  Organization       @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "SyncChange_workspaceId_fkey")
+    actor         User               @relation(fields: [actorId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "SyncChange_actorId_fkey")
+
+    @@index([workspaceId, seq], map: "SyncChange_workspaceId_seq_key", unique: true)
+    @@index([workspaceId, mutationId], map: "SyncChange_workspaceId_mutationId_key", unique: true)
+    @@index([workspaceId, entityType, entityId], map: "SyncChange_workspaceId_entity_idx")
+    @@index([actorId], map: "SyncChange_actorId_idx")
   }
 
   native_enum BoardType {

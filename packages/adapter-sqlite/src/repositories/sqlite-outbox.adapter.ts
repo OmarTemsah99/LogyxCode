@@ -112,4 +112,25 @@ export class SqliteOutboxAdapter implements OutboxPort {
       [timestamp, ...ids],
     );
   }
+
+  public async markFailed(ids: string[], error: string): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    await this.executor.execute(
+      `UPDATE "sync_outbox"
+       SET "status" = 'failed', "error" = ?
+       WHERE "id" IN (${buildPlaceholders(ids.length)})`,
+      [error, ...ids],
+    );
+  }
+
+  public async countPending(workspaceId: string): Promise<number> {
+    const rows = await this.executor.query<{ count: number }>(
+      `SELECT COUNT(*) AS "count" FROM "sync_outbox"
+       WHERE "workspaceId" = ? AND "status" = 'pending'`,
+      [workspaceId],
+    );
+    return Number(rows[0]?.count ?? 0);
+  }
 }

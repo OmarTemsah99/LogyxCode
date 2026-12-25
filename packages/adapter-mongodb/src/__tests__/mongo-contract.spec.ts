@@ -29,6 +29,7 @@ import {
   type UploadEntity,
 } from '@logyx/core';
 import {
+  definePhase3SyncContractTests,
   defineRepositoryContractTests,
   defineWave2aRepositoryContractTests,
   defineWave2bRepositoryContractTests,
@@ -53,8 +54,11 @@ import {
   type MemberDoc,
   type MongoPersistence,
   type OrganizationDoc,
+  type PluginRecordEntityDoc,
   type ProjectDoc,
   type SessionDoc,
+  type SyncChangeDoc,
+  type SyncCursorDoc,
   type UserDoc,
 } from '../index.js';
 
@@ -648,6 +652,34 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
     };
   });
 
+  definePhase3SyncContractTests('MongoDB 9.0.9', async () => {
+    await clearAllCollections(db);
+    let timeOffsetMs = 0;
+    const baseMs = Date.now();
+    const clock = { now: () => new Date(baseMs + timeOffsetMs) };
+    const p3Persistence = createMongoPersistence(client, undefined, { clock });
+    return {
+      sync: p3Persistence.repositories.sync,
+      pluginRecords: p3Persistence.repositories.pluginRecords,
+      outbox: p3Persistence.outbox,
+      clock,
+      advanceTime: (ms: number) => {
+        timeOffsetMs += ms;
+      },
+      seedWorkspace: async (workspaceId, userId) => {
+        await p3Persistence.seedWorkspace({
+          workspaceId,
+          projectId: `proj_${workspaceId}`,
+          userId,
+          role: 'owner',
+        });
+      },
+      dispose: async () => {
+        await clearAllCollections(db);
+      },
+    };
+  });
+
   describe('Indexes, Text Search, Transactions & Adapters', () => {
     const workspaceId = 'ws_mongo_extra';
     const projectId = 'proj_mongo_extra';
@@ -675,6 +707,31 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
 
       const pluginIndexes = await db.collection(MONGO_COLLECTIONS.pluginRecords).indexes();
       expect(pluginIndexes.map((idx) => idx.name)).toContain('plugin_records_scope_key_unique');
+
+      const pluginEntityIndexes = await db
+        .collection(MONGO_COLLECTIONS.pluginRecordEntities)
+        .indexes();
+      expect(
+        pluginEntityIndexes.find((idx) => idx.name === 'plugin_record_scope_key_unique')?.unique,
+      ).toBe(true);
+      expect(pluginEntityIndexes.map((idx) => idx.name)).toContain('plugin_record_scope_idx');
+
+      const syncCursorIndexes = await db.collection(MONGO_COLLECTIONS.syncCursors).indexes();
+      expect(
+        syncCursorIndexes.find((idx) => idx.name === 'sync_cursor_workspace_device_unique')?.unique,
+      ).toBe(true);
+      expect(syncCursorIndexes.map((idx) => idx.name)).toContain('sync_cursor_user_workspace_idx');
+
+      const syncChangeIndexes = await db.collection(MONGO_COLLECTIONS.syncChanges).indexes();
+      expect(
+        syncChangeIndexes.find((idx) => idx.name === 'sync_change_workspace_seq_unique')?.unique,
+      ).toBe(true);
+      expect(
+        syncChangeIndexes.find((idx) => idx.name === 'sync_change_workspace_mutation_unique')
+          ?.unique,
+      ).toBe(true);
+      expect(syncChangeIndexes.map((idx) => idx.name)).toContain('sync_change_workspace_entity_idx');
+      expect(syncChangeIndexes.map((idx) => idx.name)).toContain('sync_change_actor_idx');
 
       const outboxIndexes = await db.collection(MONGO_COLLECTIONS.syncOutbox).indexes();
       expect(outboxIndexes.map((idx) => idx.name)).toContain(
@@ -1406,10 +1463,249 @@ describeMongo('MongoDB 9.0.9 Adapter (Live Replica Set rs0)', () => {
       const syncedAt = new Date('2026-06-01T00:00:00.000Z');
       await outbox.markSynced([first.id], syncedAt);
       await outbox.markSynced([]);
+      await outbox.markFailed([], 'ignored');
 
       const remaining = await outbox.listPending(workspaceId);
       expect(remaining).toHaveLength(1);
       expect(remaining[0]?.id).toBe(second.id);
+      expect(await outbox.countPending(workspaceId)).toBe(1);
+    });
+
+    it('enforces Phase 3 uniques, idempotency, tx rollback, explicit input.id, and plugin_records isolation', async () => {
+      const repos = persistence.repositories;
+      const now = new Date();
+
+      const expectDuplicateKey = async (action: Promise<unknown>): Promise<void> => {
+        let caught: unknown = null;
+        try {
+          await action;
+        } catch (error) {
+          caught = error;
+        }
+        expect(hasMongoErrorCode(caught, 11000)).toBe(true);
+      };
+
+      // Unique constraints on PluginRecord, SyncCursor, and SyncChange.
+      await db.collection<PluginRecordEntityDoc>(MONGO_COLLECTIONS.pluginRecordEntities).insertOne({
+        _id: 'pr_dup_1',
+        workspaceId,
+        pluginId: 'core.sync',
+        namespace: 'ns',
+        key: 'k1',
+        value: { a: 1 },
+        version: 1,
+        updatedAt: now,
+        deletedAt: null,
+      });
+      await expectDuplicateKey(
+        db.collection<PluginRecordEntityDoc>(MONGO_COLLECTIONS.pluginRecordEntities).insertOne({
+          _id: 'pr_dup_2',
+          workspaceId,
+          pluginId: 'core.sync',
+          namespace: 'ns',
+          key: 'k1',
+          value: { a: 2 },
+          version: 1,
+          updatedAt: now,
+          deletedAt: null,
+        }),
+      );
+
+      await db.collection<SyncCursorDoc>(MONGO_COLLECTIONS.syncCursors).insertOne({
+        _id: 'sc_dup_1',
+        workspaceId,
+        deviceId: 'dev_dup',
+        userId,
+        lastSeq: 1,
+        lastPulledAt: now,
+        lastPushedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await expectDuplicateKey(
+        db.collection<SyncCursorDoc>(MONGO_COLLECTIONS.syncCursors).insertOne({
+          _id: 'sc_dup_2',
+          workspaceId,
+          deviceId: 'dev_dup',
+          userId,
+          lastSeq: 2,
+          lastPulledAt: now,
+          lastPushedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+
+      const firstChange = await repos.sync.appendChange({
+        workspaceId,
+        entityType: 'document',
+        entityId: 'doc_p3_1',
+        operation: 'upsert',
+        payload: { name: 'Initial' },
+        mutationId: 'mut_p3_1',
+        deviceId: 'dev_1',
+        actorId: userId,
+      });
+      const replayedChange = await repos.sync.appendChange({
+        workspaceId,
+        entityType: 'document',
+        entityId: 'doc_p3_1',
+        operation: 'upsert',
+        payload: { name: 'Should Be Ignored' },
+        mutationId: 'mut_p3_1',
+        deviceId: 'dev_1',
+        actorId: userId,
+      });
+      expect(replayedChange.id).toBe(firstChange.id);
+      expect(replayedChange.seq).toBe(firstChange.seq);
+      expect(await repos.sync.getLatestSeq(workspaceId)).toBe(1);
+      expect(await repos.sync.listChangesSince(workspaceId, 0, 0)).toEqual([]);
+
+      await expectDuplicateKey(
+        db.collection<SyncChangeDoc>(MONGO_COLLECTIONS.syncChanges).insertOne({
+          _id: 'ch_dup_seq',
+          workspaceId,
+          seq: firstChange.seq,
+          entityType: 'document',
+          entityId: 'doc_other',
+          operation: 'upsert',
+          payload: {},
+          mutationId: 'mut_other',
+          deviceId: 'dev_1',
+          actorId: userId,
+          baseVersion: null,
+          serverVersion: 1,
+          createdAt: now,
+        }),
+      );
+      await expectDuplicateKey(
+        db.collection<SyncChangeDoc>(MONGO_COLLECTIONS.syncChanges).insertOne({
+          _id: 'ch_dup_mut',
+          workspaceId,
+          seq: 99,
+          entityType: 'document',
+          entityId: 'doc_other',
+          operation: 'upsert',
+          payload: {},
+          mutationId: 'mut_p3_1',
+          deviceId: 'dev_1',
+          actorId: userId,
+          baseVersion: null,
+          serverVersion: 1,
+          createdAt: now,
+        }),
+      );
+
+      // Concurrent appendChange calls with the same mutationId recover cleanly outside tx.
+      const concurrent = await Promise.all([
+        repos.sync.appendChange({
+          workspaceId,
+          entityType: 'folder',
+          entityId: 'fold_race',
+          operation: 'upsert',
+          payload: { name: 'Race' },
+          mutationId: 'mut_race',
+          actorId: userId,
+        }),
+        repos.sync.appendChange({
+          workspaceId,
+          entityType: 'folder',
+          entityId: 'fold_race',
+          operation: 'upsert',
+          payload: { name: 'Race' },
+          mutationId: 'mut_race',
+          actorId: userId,
+        }),
+      ]);
+      expect(concurrent[0].id).toBe(concurrent[1].id);
+
+      // UnitOfWork rollback reverts SyncChange, SyncCursor, PluginRecord, and seq counter.
+      const seqBeforeTx = await repos.sync.getLatestSeq(workspaceId);
+      await expect(
+        persistence.unitOfWork.run(async (tx) => {
+          await tx.sync.appendChange({
+            workspaceId,
+            entityType: 'document',
+            entityId: 'doc_tx_abort',
+            operation: 'upsert',
+            payload: { v: 1 },
+            mutationId: 'mut_tx_abort',
+            actorId: userId,
+          });
+          await tx.sync.upsertCursor({
+            workspaceId,
+            deviceId: 'dev_tx_abort',
+            userId,
+            lastSeq: 42,
+          });
+          await tx.pluginRecords.upsert({
+            workspaceId,
+            pluginId: 'core.tx',
+            namespace: 'ns',
+            key: 'tx_key',
+            value: { rolledBack: true },
+          });
+          throw new Error('Abort Phase 3 tx');
+        }),
+      ).rejects.toThrow('Abort Phase 3 tx');
+
+      expect(await repos.sync.findChangeByMutationId(workspaceId, 'mut_tx_abort')).toBeNull();
+      expect(await repos.sync.getCursor(workspaceId, 'dev_tx_abort')).toBeNull();
+      expect(await repos.sync.getLatestSeq(workspaceId)).toBe(seqBeforeTx);
+      expect(
+        await repos.pluginRecords.get({
+          workspaceId,
+          pluginId: 'core.tx',
+          namespace: 'ns',
+          key: 'tx_key',
+        }),
+      ).toBeNull();
+
+      // Backwards-compat isolation: plugin_records (PluginStoragePort) is separate from PluginRecord.
+      await persistence.pluginStorage.set(
+        { workspaceId, pluginId: 'core.legacy', namespace: 'kv' },
+        'legacy_key',
+        { legacy: true },
+      );
+      expect(
+        await repos.pluginRecords.get({
+          workspaceId,
+          pluginId: 'core.legacy',
+          namespace: 'kv',
+          key: 'legacy_key',
+        }),
+      ).toBeNull();
+
+      // Explicit input.id preservation across Project, Folder, Document, and Bookmark.
+      const customProj = await repos.projects.create({
+        id: 'proj_explicit_id',
+        name: 'Explicit Project',
+        authorId: userId,
+        organizationId: workspaceId,
+      });
+      const customFolder = await repos.folders.create({
+        id: 'folder_explicit_id',
+        name: 'Explicit Folder',
+        authorId: userId,
+        projectId: customProj.id,
+      });
+      const customDoc = await repos.documents.create({
+        id: 'doc_explicit_id',
+        name: 'Explicit Doc',
+        authorId: userId,
+        projectId: customProj.id,
+        folderId: customFolder.id,
+      });
+      const customBookmark = await repos.bookmarks.create({
+        id: 'bm_explicit_id',
+        userId,
+        documentId: customDoc.id,
+        projectId: customProj.id,
+      });
+      expect(customProj.id).toBe('proj_explicit_id');
+      expect(customFolder.id).toBe('folder_explicit_id');
+      expect(customDoc.id).toBe('doc_explicit_id');
+      expect(customBookmark.id).toBe('bm_explicit_id');
     });
 
     it('covers extended document, upload, graph, and workspace read-port methods', async () => {

@@ -61,7 +61,7 @@ export function createMongoBookmarkRepository(
 
     async create(input: CreateBookmarkRecordInput): Promise<BookmarkEntity> {
       const doc: BookmarkDoc = {
-        _id: ids.cuid(),
+        _id: input.id ?? ids.cuid(),
         userId: input.userId,
         documentId: input.documentId,
         projectId: input.projectId,

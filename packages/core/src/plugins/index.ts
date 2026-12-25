@@ -80,3 +80,18 @@ export {
   buildSearchExcerpt,
   looksLikeResourceId,
 } from './search/search.helpers.js';
+export { createSyncPlugin } from './sync/sync.plugin.js';
+export {
+  resolveSyncMutation,
+  type ResolvedSyncMutation,
+} from './sync/sync-conflict.js';
+export {
+  applySyncChangeToRepositories,
+  type SyncApplierInput,
+} from './sync/sync-applier.js';
+export {
+  SyncReplicator,
+  type SyncOnceResult,
+  type SyncRemoteTransport,
+  type SyncReplicatorDeps,
+} from './sync/sync-replicator.js';

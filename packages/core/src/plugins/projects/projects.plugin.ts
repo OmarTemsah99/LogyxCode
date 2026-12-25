@@ -167,6 +167,14 @@ export function createProjectsPlugin(): LogyxPlugin {
       ctx.registerCommand<z.infer<typeof createProjectInputSchema>, ProjectEntity>({
         name: 'projects.create',
         inputSchema: createProjectInputSchema,
+        syncEntity: 'project',
+        syncOperation: 'upsert',
+        extractSyncRecord: (_input, output) => ({
+          entityId: output.id,
+          workspaceId: output.organizationId,
+          operation: 'upsert',
+          payload: { ...output },
+        }),
         handler: async (input, actor) => {
           await assertWorkspaceRole(memberships, input.workspaceId, actor, 'admin', {
             forbiddenMessage:
@@ -190,6 +198,14 @@ export function createProjectsPlugin(): LogyxPlugin {
       ctx.registerCommand<z.infer<typeof updateProjectInputSchema>, ProjectEntity>({
         name: 'projects.update',
         inputSchema: updateProjectInputSchema,
+        syncEntity: 'project',
+        syncOperation: 'upsert',
+        extractSyncRecord: (_input, output) => ({
+          entityId: output.id,
+          workspaceId: output.organizationId,
+          operation: 'upsert',
+          payload: { ...output },
+        }),
         handler: async (input, actor) => {
           const project = await requireProject(input.id, false);
           await assertProjectAdminWithUnauthorized(
@@ -207,6 +223,14 @@ export function createProjectsPlugin(): LogyxPlugin {
       ctx.registerCommand<z.infer<typeof renameProjectInputSchema>, ProjectEntity>({
         name: 'projects.rename',
         inputSchema: renameProjectInputSchema,
+        syncEntity: 'project',
+        syncOperation: 'upsert',
+        extractSyncRecord: (_input, output) => ({
+          entityId: output.id,
+          workspaceId: output.organizationId,
+          operation: 'upsert',
+          payload: { ...output },
+        }),
         handler: async (input, actor) => {
           const project = await requireProject(input.id, false);
           await assertProjectAdminWithUnauthorized(
@@ -223,6 +247,18 @@ export function createProjectsPlugin(): LogyxPlugin {
       ctx.registerCommand<z.infer<typeof idInputSchema>, ProjectEntity>({
         name: 'projects.delete',
         inputSchema: idInputSchema,
+        syncEntity: 'project',
+        syncOperation: 'delete',
+        extractSyncRecord: (input, output) => ({
+          entityId: input.id,
+          workspaceId: output.organizationId,
+          operation: 'delete',
+          payload: {
+            id: input.id,
+            organizationId: output.organizationId,
+            deletedAt: output.deletedAt,
+          },
+        }),
         handler: async (input, actor) => {
           const project = await requireProject(input.id, false);
           await assertProjectAdminWithUnauthorized(
@@ -239,6 +275,14 @@ export function createProjectsPlugin(): LogyxPlugin {
       ctx.registerCommand<z.infer<typeof idInputSchema>, ProjectEntity>({
         name: 'projects.restore',
         inputSchema: idInputSchema,
+        syncEntity: 'project',
+        syncOperation: 'upsert',
+        extractSyncRecord: (_input, output) => ({
+          entityId: output.id,
+          workspaceId: output.organizationId,
+          operation: 'upsert',
+          payload: { ...output },
+        }),
         handler: async (input, actor) => {
           const project = await requireProject(input.id, true);
           await assertProjectAdminWithUnauthorized(

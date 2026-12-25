@@ -28,4 +28,6 @@ export * from './ticket-links.repository.js';
 export * from './notification.repository.js';
 export * from './workspace-search.port.js';
 export * from './entity-batch.port.js';
+export * from './sync.repository.js';
+export * from './plugin-record.repository.js';
 export * from './persistence.port.js';

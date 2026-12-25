@@ -28,8 +28,10 @@ import {
   createMongoOrganizationRepository,
 } from './mongo-organization.repository.js';
 import { MongoOutboxAdapter } from './mongo-outbox.adapter.js';
+import { createMongoPluginRecordRepository } from './mongo-plugin-record.repository.js';
 import { MongoPluginStorageAdapter } from './mongo-plugin-storage.adapter.js';
 import { createMongoProjectRepository } from './mongo-project.repository.js';
+import { createMongoSyncRepository } from './mongo-sync.repository.js';
 import { createMongoThoughtBubbleRepository } from './mongo-thought-bubble.repository.js';
 import { createMongoThoughtsBoardRepository } from './mongo-thoughts-board.repository.js';
 import { createMongoTicketCollaborationRepository } from './mongo-ticket-collaboration.repository.js';
@@ -108,6 +110,8 @@ function buildCoreRepositories(
     notifications: createMongoNotificationRepository(db, clock, ids, session),
     workspaceSearch: createMongoWorkspaceSearchAdapter(db, session),
     entityBatch: createMongoEntityBatchAdapter(db, session),
+    sync: createMongoSyncRepository(db, clock, ids, session),
+    pluginRecords: createMongoPluginRecordRepository(db, clock, ids, session),
   };
 }
 

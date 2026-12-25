@@ -170,7 +170,7 @@ export function createMysqlFolderRepository(
     },
 
     async create(input: CreateFolderRecordInput) {
-      const id = ids.cuid();
+      const id = input.id ?? ids.cuid();
       const now = toIso(clock.now());
       await executor.execute(
         `INSERT INTO \`Folder\` (

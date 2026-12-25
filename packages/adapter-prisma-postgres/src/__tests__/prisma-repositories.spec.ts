@@ -37,6 +37,9 @@ import {
   mapKanbanColumnEntity,
   mapKanbanTicketEntity,
   mapNotificationEntity,
+  mapPluginRecordEntity,
+  mapSyncChangeEntity,
+  mapSyncCursorEntity,
   mapThoughtBubbleEntity,
   mapThoughtsBoardEntity,
   mapTicketAssigneeEntity,
@@ -177,6 +180,15 @@ function createWhereBuilder(recorder: RecordedCall[]): Prisma8WhereBuilder {
         return predicate(builder);
       }),
     },
+    workspaceId: createExprMock('workspaceId', recorder),
+    pluginId: createExprMock('pluginId', recorder),
+    namespace: createExprMock('namespace', recorder),
+    key: createExprMock('key', recorder),
+    deviceId: createExprMock('deviceId', recorder),
+    seq: createExprMock('seq', recorder),
+    mutationId: createExprMock('mutationId', recorder),
+    entityType: createExprMock('entityType', recorder),
+    entityId: createExprMock('entityId', recorder),
   };
   return builder;
 }
@@ -221,6 +233,26 @@ function createOrderBuilder(recorder: RecordedCall[]): Prisma8OrderBuilder {
       desc: jest.fn(() => {
         recorder.push({ method: 'order:position.desc', args: [] });
         return { field: 'position', dir: 'desc' };
+      }),
+    },
+    seq: {
+      asc: jest.fn(() => {
+        recorder.push({ method: 'order:seq.asc', args: [] });
+        return { field: 'seq', dir: 'asc' };
+      }),
+      desc: jest.fn(() => {
+        recorder.push({ method: 'order:seq.desc', args: [] });
+        return { field: 'seq', dir: 'desc' };
+      }),
+    },
+    key: {
+      asc: jest.fn(() => {
+        recorder.push({ method: 'order:key.asc', args: [] });
+        return { field: 'key', dir: 'asc' };
+      }),
+      desc: jest.fn(() => {
+        recorder.push({ method: 'order:key.desc', args: [] });
+        return { field: 'key', dir: 'desc' };
       }),
     },
   };
@@ -413,7 +445,10 @@ interface MockHarness {
     | 'TicketDocumentLink'
     | 'TicketFokeraLink'
     | 'Notification'
-    | 'Session',
+    | 'Session'
+    | 'PluginRecord'
+    | 'SyncCursor'
+    | 'SyncChange',
     MockDelegateState
   >;
   readonly txDocument: MockDelegateState;
@@ -446,6 +481,9 @@ function createHarness(): MockHarness {
     TicketFokeraLink: createMockDelegate(),
     Notification: createMockDelegate(),
     Session: createMockDelegate(),
+    PluginRecord: createMockDelegate(),
+    SyncCursor: createMockDelegate(),
+    SyncChange: createMockDelegate(),
   };
 
   const txDocument = createMockDelegate();
@@ -478,6 +516,9 @@ function createHarness(): MockHarness {
         TicketFokeraLink: models.TicketFokeraLink.delegate,
         Notification: models.Notification.delegate,
         Session: models.Session.delegate,
+        PluginRecord: models.PluginRecord.delegate,
+        SyncCursor: models.SyncCursor.delegate,
+        SyncChange: models.SyncChange.delegate,
       },
     },
     async transaction<TResult>(
@@ -521,6 +562,9 @@ function createHarness(): MockHarness {
         TicketFokeraLink: models.TicketFokeraLink.delegate,
         Notification: models.Notification.delegate,
         Session: models.Session.delegate,
+        PluginRecord: models.PluginRecord.delegate,
+        SyncCursor: models.SyncCursor.delegate,
+        SyncChange: models.SyncChange.delegate,
       },
     },
     transaction: transactionSpy,
@@ -2457,6 +2501,381 @@ describe('Prisma 8 Postgres Adapters', () => {
       await expect(updateMany(noUpdateAll.delegate, { a: 1 })).rejects.toThrow(
         'updateAll',
       );
+    });
+  });
+
+  describe('Phase 3 sync & plugin record adapters', () => {
+    it('maps PluginRecordEntity, SyncCursorEntity, and SyncChangeEntity with UTC timestamps and falsy-safe values', () => {
+      const naiveIso = '2026-06-15 12:30:00.250';
+      const expectedDate = new Date('2026-06-15T12:30:00.250Z');
+
+      expect(
+        mapPluginRecordEntity({
+          id: 'pr_1',
+          workspaceId: 'ws_1',
+          pluginId: 'core.sample',
+          namespace: 'prefs',
+          key: 'enabled',
+          value: false,
+          version: 2,
+          updatedAt: naiveIso,
+          deletedAt: null,
+        }),
+      ).toEqual({
+        id: 'pr_1',
+        workspaceId: 'ws_1',
+        pluginId: 'core.sample',
+        namespace: 'prefs',
+        key: 'enabled',
+        value: false,
+        version: 2,
+        updatedAt: expectedDate,
+        deletedAt: null,
+      });
+
+      expect(mapPluginRecordEntity({ id: 'pr_2' })).toMatchObject({
+        value: null,
+        version: 1,
+        deletedAt: null,
+      });
+
+      expect(
+        mapSyncCursorEntity({
+          id: 'sc_1',
+          workspaceId: 'ws_1',
+          deviceId: 'dev_1',
+          userId: 'u_1',
+          lastSeq: 7,
+          lastPulledAt: naiveIso,
+          lastPushedAt: naiveIso,
+          createdAt: naiveIso,
+          updatedAt: naiveIso,
+        }),
+      ).toEqual({
+        id: 'sc_1',
+        workspaceId: 'ws_1',
+        deviceId: 'dev_1',
+        userId: 'u_1',
+        lastSeq: 7,
+        lastPulledAt: expectedDate,
+        lastPushedAt: expectedDate,
+        createdAt: expectedDate,
+        updatedAt: expectedDate,
+      });
+
+      expect(
+        mapSyncChangeEntity({
+          id: 'chg_1',
+          workspaceId: 'ws_1',
+          seq: 3,
+          entityType: 'document',
+          entityId: 'doc_1',
+          operation: 'delete',
+          payload: { id: 'doc_1' },
+          mutationId: 'mut_1',
+          deviceId: null,
+          actorId: 'u_1',
+          baseVersion: 0,
+          serverVersion: 2,
+          createdAt: naiveIso,
+        }),
+      ).toEqual({
+        id: 'chg_1',
+        workspaceId: 'ws_1',
+        seq: 3,
+        entityType: 'document',
+        entityId: 'doc_1',
+        operation: 'delete',
+        payload: { id: 'doc_1' },
+        mutationId: 'mut_1',
+        deviceId: null,
+        actorId: 'u_1',
+        baseVersion: 0,
+        serverVersion: 2,
+        createdAt: expectedDate,
+      });
+
+      expect(
+        mapSyncChangeEntity({
+          id: 'chg_2',
+          operation: 'unexpected',
+          payload: ['bad'],
+          baseVersion: undefined,
+        }),
+      ).toMatchObject({
+        operation: 'upsert',
+        payload: {},
+        baseVersion: null,
+        serverVersion: 1,
+      });
+    });
+
+    it('supports SyncRepository methods, idempotent appendChange, limit guards, and cursor upserts', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-06-15T12:00:00.000Z';
+      const pushedAt = new Date('2026-06-15T13:00:00.000Z');
+
+      harness.models.SyncChange.firstResult = null;
+      expect(await repositories.sync.getLatestSeq('ws_1')).toBe(0);
+      expect(await repositories.sync.findChangeByMutationId('ws_1', 'mut_0')).toBeNull();
+      expect(
+        await repositories.sync.findLatestChangeForEntity('ws_1', 'document', 'doc_1'),
+      ).toBeNull();
+
+      harness.models.SyncChange.createResult = {
+        id: 'chg_1',
+        workspaceId: 'ws_1',
+        seq: 1,
+        entityType: 'document',
+        entityId: 'doc_1',
+        operation: 'upsert',
+        payload: { name: 'A' },
+        mutationId: 'mut_1',
+        deviceId: null,
+        actorId: 'u_1',
+        baseVersion: null,
+        serverVersion: 1,
+        createdAt: iso,
+      };
+      const created = await repositories.sync.appendChange({
+        workspaceId: 'ws_1',
+        entityType: 'document',
+        entityId: 'doc_1',
+        operation: 'upsert',
+        payload: { name: 'A' },
+        mutationId: 'mut_1',
+        actorId: 'u_1',
+        createdAt: new Date(iso),
+      });
+      expect(created.seq).toBe(1);
+      expect(hasCall(harness.models.SyncChange, 'order:seq.desc')).toBe(true);
+
+      harness.models.SyncChange.firstResult = harness.models.SyncChange.createResult;
+      const deduped = await repositories.sync.appendChange({
+        workspaceId: 'ws_1',
+        entityType: 'document',
+        entityId: 'doc_1',
+        operation: 'upsert',
+        payload: { name: 'A' },
+        mutationId: 'mut_1',
+        actorId: 'u_1',
+      });
+      expect(deduped.id).toBe('chg_1');
+      expect(await repositories.sync.getLatestSeq('ws_1')).toBe(1);
+      expect(
+        (await repositories.sync.findLatestChangeForEntity('ws_1', 'document', 'doc_1'))
+          ?.id,
+      ).toBe('chg_1');
+
+      expect(await repositories.sync.listChangesSince('ws_1', 0, 0)).toEqual([]);
+      harness.models.SyncChange.allResult = [harness.models.SyncChange.createResult];
+      const listed = await repositories.sync.listChangesSince('ws_1', 0);
+      expect(listed).toHaveLength(1);
+      expect(hasCall(harness.models.SyncChange, 'expr:seq.gt')).toBe(true);
+      expect(hasCall(harness.models.SyncChange, 'order:seq.asc')).toBe(true);
+      expect(
+        harness.models.SyncChange.calls.filter((c) => c.method === 'limit').at(-1)?.args,
+      ).toEqual([200]);
+
+      harness.models.SyncCursor.firstResult = null;
+      expect(await repositories.sync.getCursor('ws_1', 'dev_1')).toBeNull();
+      harness.models.SyncCursor.createResult = {
+        id: 'cur_1',
+        workspaceId: 'ws_1',
+        deviceId: 'dev_1',
+        userId: 'u_1',
+        lastSeq: 2,
+        lastPulledAt: iso,
+        lastPushedAt: null,
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      const firstCursor = await repositories.sync.upsertCursor({
+        workspaceId: 'ws_1',
+        deviceId: 'dev_1',
+        userId: 'u_1',
+        lastSeq: 2,
+      });
+      expect(firstCursor.lastPushedAt).toBeNull();
+
+      harness.models.SyncCursor.firstResult = harness.models.SyncCursor.createResult;
+      const updatedCursor = await repositories.sync.upsertCursor({
+        workspaceId: 'ws_1',
+        deviceId: 'dev_1',
+        userId: 'u_1',
+        lastSeq: 5,
+        lastPushedAt: pushedAt,
+      });
+      expect(updatedCursor.lastSeq).toBe(5);
+      expect(updatedCursor.lastPushedAt?.toISOString()).toBe(pushedAt.toISOString());
+
+      harness.models.SyncCursor.firstResult = {
+        ...harness.models.SyncCursor.createResult,
+        lastPushedAt: pushedAt.toISOString(),
+      };
+      const preserved = await repositories.sync.upsertCursor({
+        workspaceId: 'ws_1',
+        deviceId: 'dev_1',
+        userId: 'u_1',
+        lastSeq: 6,
+      });
+      expect(preserved.lastPushedAt?.toISOString()).toBe(pushedAt.toISOString());
+
+      const cleared = await repositories.sync.upsertCursor({
+        workspaceId: 'ws_1',
+        deviceId: 'dev_1',
+        userId: 'u_1',
+        lastSeq: 7,
+        lastPushedAt: null,
+      });
+      expect(cleared.lastPushedAt).toBeNull();
+
+      harness.models.SyncCursor.allResult = [harness.models.SyncCursor.createResult];
+      expect(await repositories.sync.listCursorsByUser('u_1')).toHaveLength(1);
+    });
+
+    it('supports PluginRecordRepository and exposes durable pluginStorage on persistence', async () => {
+      const harness = createHarness();
+      const persistence = createPrismaPostgresPersistence(harness.client);
+      const { repositories, pluginStorage } = persistence;
+      const iso = '2026-06-15T12:00:00.000Z';
+      const keyInput = {
+        workspaceId: 'ws_1',
+        pluginId: 'core.sample',
+        namespace: 'prefs',
+        key: 'theme',
+      };
+
+      harness.models.PluginRecord.firstResult = null;
+      expect(await repositories.pluginRecords.get(keyInput)).toBeNull();
+      expect(await repositories.pluginRecords.softDelete(keyInput)).toBe(false);
+
+      harness.models.PluginRecord.createResult = {
+        id: 'pr_1',
+        ...keyInput,
+        value: { dark: true },
+        version: 1,
+        updatedAt: iso,
+        deletedAt: null,
+      };
+      const inserted = await repositories.pluginRecords.upsert({
+        ...keyInput,
+        value: { dark: true },
+        updatedAt: new Date(iso),
+      });
+      expect(inserted.version).toBe(1);
+
+      harness.models.PluginRecord.firstResult = harness.models.PluginRecord.createResult;
+      const updated = await repositories.pluginRecords.upsert({
+        ...keyInput,
+        value: { dark: false },
+      });
+      expect(updated.version).toBe(2);
+      expect(await repositories.pluginRecords.softDelete(keyInput, new Date(iso))).toBe(true);
+
+      harness.models.PluginRecord.allResult = [
+        { key: 'sidebar' },
+        { key: 'theme' },
+        { key: 'theme.accent' },
+      ];
+      expect(
+        await repositories.pluginRecords.listKeys({
+          workspaceId: 'ws_1',
+          pluginId: 'core.sample',
+          namespace: 'prefs',
+        }),
+      ).toEqual(['sidebar', 'theme', 'theme.accent']);
+      expect(
+        await repositories.pluginRecords.listKeys({
+          workspaceId: 'ws_1',
+          pluginId: 'core.sample',
+          namespace: 'prefs',
+          prefix: 'theme',
+        }),
+      ).toEqual(['theme', 'theme.accent']);
+      expect(hasCall(harness.models.PluginRecord, 'order:key.asc')).toBe(true);
+
+      harness.models.PluginRecord.allResult = [harness.models.PluginRecord.createResult];
+      expect(await repositories.pluginRecords.listByWorkspace('ws_1')).toHaveLength(1);
+      harness.models.PluginRecord.calls.length = 0;
+      expect(
+        await repositories.pluginRecords.listByWorkspace('ws_1', {
+          includeDeleted: true,
+        }),
+      ).toHaveLength(1);
+      expect(hasCall(harness.models.PluginRecord, 'expr:deletedAt.isNull')).toBe(false);
+
+      harness.models.PluginRecord.deleteAllResult = { count: 4 };
+      expect(await repositories.pluginRecords.hardDeleteByWorkspace('ws_1')).toBe(4);
+
+      const scope = {
+        workspaceId: 'ws_1',
+        pluginId: 'core.sample',
+        namespace: 'prefs',
+      };
+      harness.models.PluginRecord.firstResult = harness.models.PluginRecord.createResult;
+      expect(await pluginStorage.get<{ dark: boolean }>(scope, 'theme')).toEqual({
+        dark: true,
+      });
+      await pluginStorage.set(scope, 'theme', { dark: false });
+      await pluginStorage.delete(scope, 'theme');
+      harness.models.PluginRecord.allResult = [{ key: 'theme' }];
+      expect(await pluginStorage.list(scope, 'th')).toEqual(['theme']);
+    });
+
+    it('honors optional input.id on project, folder, document, and bookmark creates', async () => {
+      const harness = createHarness();
+      const { repositories } = createPrismaPostgresPersistence(harness.client);
+      const iso = '2026-06-15T12:00:00.000Z';
+
+      harness.models.Project.createResult = { createdAt: iso, updatedAt: iso };
+      await repositories.projects.create({
+        id: 'proj_custom',
+        name: 'Custom',
+        authorId: 'u_1',
+        organizationId: 'ws_1',
+      });
+      expect(
+        harness.models.Project.calls.find((c) => c.method === 'create')?.args[0],
+      ).toMatchObject({ id: 'proj_custom' });
+
+      harness.models.Folder.createResult = { createdAt: iso, updatedAt: iso };
+      await repositories.folders.create({
+        id: 'fold_custom',
+        name: 'Custom',
+        authorId: 'u_1',
+        projectId: 'proj_custom',
+      });
+      expect(
+        harness.models.Folder.calls.find((c) => c.method === 'create')?.args[0],
+      ).toMatchObject({ id: 'fold_custom' });
+
+      harness.models.Document.createResult = {
+        sid: 1,
+        createdAt: iso,
+        updatedAt: iso,
+      };
+      await repositories.documents.create({
+        id: 'doc_custom',
+        name: 'Custom',
+        authorId: 'u_1',
+        projectId: 'proj_custom',
+      });
+      expect(
+        harness.models.Document.calls.find((c) => c.method === 'create')?.args[0],
+      ).toMatchObject({ id: 'doc_custom' });
+
+      harness.models.Bookmark.createResult = { createdAt: iso };
+      await repositories.bookmarks.create({
+        id: 'bm_custom',
+        userId: 'u_1',
+        documentId: 'doc_custom',
+        projectId: 'proj_custom',
+      });
+      expect(
+        harness.models.Bookmark.calls.find((c) => c.method === 'create')?.args[0],
+      ).toMatchObject({ id: 'bm_custom' });
     });
   });
 });

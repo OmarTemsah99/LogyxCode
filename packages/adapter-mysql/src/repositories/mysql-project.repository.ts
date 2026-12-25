@@ -143,7 +143,7 @@ export function createMysqlProjectRepository(
     },
 
     async create(input: CreateProjectRecordInput) {
-      const id = ids.cuid();
+      const id = input.id ?? ids.cuid();
       const now = toIso(clock.now());
       await executor.execute(
         `INSERT INTO \`Project\` (
