@@ -53,6 +53,32 @@ function detectServerPreset(serverUrl: string): ServerPreset {
   return 'custom';
 }
 
+function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const err = error as { readonly name?: unknown; readonly message?: unknown };
+  if (err.name === 'AbortError') {
+    return true;
+  }
+  return (
+    typeof err.message === 'string' &&
+    err.message.toLowerCase().includes('abort')
+  );
+}
+
+async function refreshApolloCache(
+  apolloClient: ReturnType<typeof useApolloClient>,
+): Promise<void> {
+  try {
+    await apolloClient.resetStore();
+  } catch (error) {
+    if (!isAbortError(error)) {
+      throw error;
+    }
+  }
+}
+
 interface ServerSelectorProps {
   readonly preset: ServerPreset;
   readonly customUrl: string;
@@ -528,7 +554,7 @@ export function CloudSyncTab(): React.ReactElement {
       notifySyncConfigChanged();
       await refreshLocalSession();
       await refreshOrganizations();
-      await apolloClient.resetStore();
+      await refreshApolloCache(apolloClient);
       router.replace('/workspace');
       toast.success(
         `Linked workspace (imported ${result.importedCount}, pushed ${result.sync.pushedCount}, pulled ${result.sync.pulledCount})`,
@@ -545,11 +571,22 @@ export function CloudSyncTab(): React.ReactElement {
   const handleSyncNow = (): Promise<void> =>
     runAction('sync', async (rt) => {
       const result = await rt.syncController.syncNow();
-      if (result.appliedCount > 0) {
-        await apolloClient.resetStore();
+      let backfilledCount = 0;
+      let rewrittenDocs = 0;
+      const activeCloudWsId = syncConfig?.cloudWorkspaceId;
+      if (activeCloudWsId) {
+        const backfill =
+          await rt.syncController.backfillRemoteUploads(activeCloudWsId);
+        backfilledCount = backfill.importedCount;
+        rewrittenDocs = backfill.rewrittenDocs;
       }
+      if (result.appliedCount > 0 || backfilledCount > 0 || rewrittenDocs > 0) {
+        await refreshApolloCache(apolloClient);
+      }
+      const suffix =
+        backfilledCount > 0 ? `, synced ${backfilledCount} file(s)` : '';
       toast.success(
-        `Sync complete (pushed ${result.pushedCount}, pulled ${result.pulledCount})`,
+        `Sync complete (pushed ${result.pushedCount}, pulled ${result.pulledCount}${suffix})`,
       );
     });
 
@@ -559,7 +596,7 @@ export function CloudSyncTab(): React.ReactElement {
       notifySyncConfigChanged();
       await refreshLocalSession();
       await refreshOrganizations();
-      await apolloClient.resetStore();
+      await refreshApolloCache(apolloClient);
       setWorkspaces([]);
       setSelectedWorkspaceId('');
       toast.success('Disconnected from Server & Sync');

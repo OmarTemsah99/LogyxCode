@@ -105,7 +105,8 @@ describe('desktop-blob-sync', () => {
       logger: { debug: () => undefined, info: () => undefined, warn, error: () => undefined },
     });
 
-    const { snapshot, remoteToLocal } = await bridge.prepareSnapshotForLocalImport({
+    const { snapshot, remoteToLocal, failedDownloads } =
+      await bridge.prepareSnapshotForLocalImport({
       uploads: [
         {
           id: 'u1',
@@ -136,11 +137,78 @@ describe('desktop-blob-sync', () => {
     );
     expect(seenHeaders.find((h) => h.url.includes('supabase.co/storage/v1/object/public/attachments/u/ext.png'))?.auth).toBeNull();
     expect(remoteToLocal.size).toBe(2);
+    expect(failedDownloads).toBe(1);
     expect(snapshot.uploads?.[0]?.url).toBe('logyx-blob://attachments/u/same.png');
     expect(snapshot.uploads?.[1]?.url).toBe('logyx-blob://attachments/u/ext.png');
     expect(snapshot.uploads?.[2]?.url).toBe(
       'https://supabase.co/storage/v1/object/public/attachments/u/missing.png',
     );
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses binary Rust IPC commands when useTauriBlobHttp is true without calling fetchImpl', async () => {
+    const invoke = jest
+      .fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>()
+      .mockResolvedValueOnce({
+        bucket: 'attachments',
+        key: 'u_1/photo.png',
+        size: 12,
+        url: 'logyx-blob://attachments/u_1/photo.png',
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        headers: [],
+        body: 'ok',
+      });
+    const fetchImpl = jest.fn<typeof fetch>();
+    const blobs = {
+      getPublicUrl: (bucket: string, key: string) => `logyx-blob://${bucket}/${key}`,
+      exists: jest.fn(async () => false),
+      putObjectWithResult: jest.fn(),
+      downloadObject: jest.fn(),
+    } as unknown as TauriBlobStorageAdapter;
+
+    const bridge = new DesktopBlobSyncBridge({
+      blobs,
+      transport: { invoke, listen: jest.fn(async () => () => undefined) },
+      storage: createMemoryStorage(),
+      workspaceId: 'local_ws',
+      getServerUrl: async () => 'https://api.logyxcode.dev/graphql',
+      getBearerToken: async () => 'secret_tok',
+      getRemoteUploadUrl: () => undefined,
+      fetchImpl,
+      useTauriBlobHttp: true,
+    });
+
+    const dlUrl = await bridge.downloadRemoteBlob(
+      'https://supabase.co/storage/v1/object/public/attachments/u_1/photo.png',
+      'attachments',
+      'u_1/photo.png',
+      'image/png',
+    );
+    expect(dlUrl).toBe('logyx-blob://attachments/u_1/photo.png');
+    expect(invoke).toHaveBeenCalledWith('net_download_to_blob', {
+      url: 'https://supabase.co/storage/v1/object/public/attachments/u_1/photo.png',
+      bucket: 'attachments',
+      key: 'u_1/photo.png',
+      headers: [],
+      contentType: 'image/png',
+    });
+
+    await bridge.uploadLocalBlob(
+      'https://upload.signed.test/photo.png',
+      'attachments',
+      'u_1/photo.png',
+      'image/png',
+    );
+    expect(invoke).toHaveBeenCalledWith('net_upload_blob', {
+      url: 'https://upload.signed.test/photo.png',
+      bucket: 'attachments',
+      key: 'u_1/photo.png',
+      method: 'PUT',
+      headers: [],
+      contentType: 'image/png',
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

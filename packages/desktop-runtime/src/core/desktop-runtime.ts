@@ -94,6 +94,11 @@ export const DESKTOP_SYNC_CONFIG_NAMESPACE = 'desktop:sync-config';
 export const DESKTOP_SYNC_CONFIG_KEY = 'state';
 
 const LOCAL_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+const UPLOADS_BACKFILL_VERSION = 'v2';
+
+function formatUploadsBackfillMarker(cloudWorkspaceId: string): string {
+  return `${cloudWorkspaceId}:${UPLOADS_BACKFILL_VERSION}`;
+}
 
 export interface DesktopSyncConfig {
   readonly serverUrl: string;
@@ -584,6 +589,7 @@ export async function createDesktopRuntime(
     getBearerToken: () => keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
     getRemoteUploadUrl: () => (input) => syncTransport.getUploadUrl(input),
     fetchImpl: effectiveFetch,
+    useTauriBlobHttp: isTauriRuntime() && !options.fetchImpl,
     logger,
   });
 
@@ -606,14 +612,19 @@ export async function createDesktopRuntime(
     blobSync,
     beforeSyncCycle: async () => {
       const cfg = await getSyncConfig();
-      if (
-        cfg.cloudWorkspaceId &&
-        cfg.uploadsBackfilledForWorkspaceId !== cfg.cloudWorkspaceId
-      ) {
-        await syncController.backfillRemoteUploads(cfg.cloudWorkspaceId);
-        await saveSyncConfig({
-          uploadsBackfilledForWorkspaceId: cfg.cloudWorkspaceId,
-        });
+      if (!cfg.cloudWorkspaceId) {
+        return;
+      }
+      const marker = formatUploadsBackfillMarker(cfg.cloudWorkspaceId);
+      if (cfg.uploadsBackfilledForWorkspaceId !== marker) {
+        const backfill = await syncController.backfillRemoteUploads(
+          cfg.cloudWorkspaceId,
+        );
+        if (backfill.supported && backfill.failedDownloads === 0) {
+          await saveSyncConfig({
+            uploadsBackfilledForWorkspaceId: marker,
+          });
+        }
       }
     },
     pollIntervalMs: options.pollIntervalMs,
@@ -825,8 +836,9 @@ export async function createDesktopRuntime(
           cloudWorkspaceId: trimmedWorkspaceId,
         });
 
-    const { importedCount } =
+    const importRes =
       await syncController.importRemoteWorkspaceSnapshot(trimmedWorkspaceId);
+    const { importedCount } = importRes;
 
     if (wasUntouchedDefault && importedCount > 0) {
       const activeProjects = await persistence.repositories.projects.list({
@@ -871,7 +883,10 @@ export async function createDesktopRuntime(
         currentConfig.cloudWorkspaceId === trimmedWorkspaceId
           ? currentConfig.cachedCloudPlan
           : null,
-      uploadsBackfilledForWorkspaceId: trimmedWorkspaceId,
+      uploadsBackfilledForWorkspaceId:
+        importRes.supported && importRes.failedDownloads === 0
+          ? formatUploadsBackfillMarker(trimmedWorkspaceId)
+          : null,
     });
     const sync = await syncController.syncNow();
     return { claim, importedCount, sync };

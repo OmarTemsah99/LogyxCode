@@ -349,40 +349,74 @@ export class DesktopSyncController {
 
   public async importRemoteWorkspaceSnapshot(
     cloudWorkspaceId: string,
-  ): Promise<{ importedCount: number }> {
+  ): Promise<{
+    importedCount: number;
+    supported: boolean;
+    failedDownloads: number;
+  }> {
     if (!this.remote.exportWorkspaceSnapshot) {
-      return { importedCount: 0 };
+      return { importedCount: 0, supported: false, failedDownloads: 0 };
     }
     const rawSnapshot = await this.remote.exportWorkspaceSnapshot(cloudWorkspaceId);
-    const snapshot = this.options.blobSync
-      ? (await this.options.blobSync.prepareSnapshotForLocalImport(rawSnapshot))
-          .snapshot
-      : rawSnapshot;
+    const supported = Array.isArray(rawSnapshot.uploads);
+    const prepared = this.options.blobSync
+      ? await this.options.blobSync.prepareSnapshotForLocalImport(rawSnapshot)
+      : {
+          snapshot: rawSnapshot,
+          remoteToLocal: new Map<string, string>(),
+          failedDownloads: 0,
+        };
     const importedCount = await this.options.unitOfWork.run((tx) =>
       importWorkspaceSnapshotToRepositories(
         tx,
         this.options.workspaceId,
         this.options.userId,
-        snapshot,
+        prepared.snapshot,
         {
           ensureMissingUsers: true,
           crypto: this.options.crypto,
         },
       ),
     );
-    return { importedCount };
+    return {
+      importedCount,
+      supported,
+      failedDownloads: prepared.failedDownloads,
+    };
   }
 
   public async backfillRemoteUploads(
     cloudWorkspaceId: string,
-  ): Promise<{ importedCount: number; rewrittenDocs: number }> {
+  ): Promise<{
+    supported: boolean;
+    importedCount: number;
+    rewrittenDocs: number;
+    failedDownloads: number;
+  }> {
     if (!this.remote.exportWorkspaceSnapshot) {
-      return { importedCount: 0, rewrittenDocs: 0 };
+      return {
+        supported: false,
+        importedCount: 0,
+        rewrittenDocs: 0,
+        failedDownloads: 0,
+      };
     }
     const rawSnapshot = await this.remote.exportWorkspaceSnapshot(cloudWorkspaceId);
+    if (!Array.isArray(rawSnapshot.uploads)) {
+      return {
+        supported: false,
+        importedCount: 0,
+        rewrittenDocs: 0,
+        failedDownloads: 0,
+      };
+    }
     const prepared = this.options.blobSync
       ? await this.options.blobSync.prepareSnapshotForLocalImport(rawSnapshot)
-      : { snapshot: rawSnapshot, remoteToLocal: new Map<string, string>() };
+      : {
+          snapshot: rawSnapshot,
+          remoteToLocal: new Map<string, string>(),
+          failedDownloads: 0,
+        };
 
     let rewrittenDocs = 0;
     const importedCount = await this.options.unitOfWork.run(async (tx) => {
@@ -464,7 +498,12 @@ export class DesktopSyncController {
       return count;
     });
 
-    return { importedCount, rewrittenDocs };
+    return {
+      supported: true,
+      importedCount,
+      rewrittenDocs,
+      failedDownloads: prepared.failedDownloads,
+    };
   }
 
   public dispose(): void {

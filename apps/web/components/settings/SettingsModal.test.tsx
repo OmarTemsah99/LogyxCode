@@ -248,6 +248,12 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
       syncNow: jest
         .fn()
         .mockResolvedValue({ pushedCount: 1, pulledCount: 0, failedCount: 0 }),
+      backfillRemoteUploads: jest.fn(async () => ({
+        supported: true,
+        importedCount: 0,
+        rewrittenDocs: 0,
+        failedDownloads: 0,
+      })),
     },
     vaultBridge: {
       status: jest.fn(async () => ({ vaultDir: null, watching: false })),
@@ -655,5 +661,42 @@ describe('SettingsModal', () => {
         'http://192.168.1.42:8000 or https://notes.example.com',
       ),
     ).toBeTruthy();
+  });
+
+  it('ignores spurious AbortError from Apollo resetStore() during Sync Now', async () => {
+    mockedIsTauriRuntime.mockReturnValue(true);
+    const abortErr = Object.assign(new Error('The operation was aborted.'), {
+      name: 'AbortError',
+    });
+    mockResetStore.mockRejectedValueOnce(abortErr);
+
+    const mockRuntime = createDesktopRuntimeMock();
+    await mockRuntime.keychain.set('cloud-sync-bearer-token', 'tok_linked');
+    await mockRuntime.saveSyncConfig({
+      serverUrl: 'https://api.logyxcode.dev',
+      cloudWorkspaceId: 'org_alpha',
+      autoSyncEnabled: true,
+    });
+    mockRuntime.syncController.backfillRemoteUploads = jest.fn(async () => ({
+      supported: true,
+      importedCount: 2,
+      rewrittenDocs: 0,
+      failedDownloads: 0,
+    }));
+    mockedAcquireRuntime.mockResolvedValue(mockRuntime);
+    useUIStore.getState().openSettings('sync');
+
+    render(<SettingsModal />);
+
+    const syncBtn = await screen.findByRole('button', { name: 'Sync Now' });
+    fireEvent.click(syncBtn);
+
+    await waitFor(() => {
+      expect(mockResetStore).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledWith(
+        'Sync complete (pushed 1, pulled 0, synced 2 file(s))',
+      );
+    });
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

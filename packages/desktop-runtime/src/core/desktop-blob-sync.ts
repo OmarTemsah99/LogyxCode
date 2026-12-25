@@ -348,10 +348,12 @@ export class DesktopBlobSyncBridge {
   ): Promise<{
     readonly snapshot: WorkspaceClaimSnapshot;
     readonly remoteToLocal: Map<string, string>;
+    readonly failedDownloads: number;
   }> {
     const remoteToLocal = new Map<string, string>();
     const localToRemote = new Map<string, string>();
     const uploads = snapshot.uploads ?? [];
+    let failedDownloads = 0;
 
     await runWithConcurrency(uploads, this.concurrency, async (upload) => {
       const remoteUrl = upload.url;
@@ -374,6 +376,7 @@ export class DesktopBlobSyncBridge {
         remoteToLocal.set(remoteUrl, localUrl);
         localToRemote.set(localUrl, remoteUrl);
       } catch (error) {
+        failedDownloads += 1;
         this.options.logger?.warn('Failed to download synced blob; keeping remote URL', {
           key,
           error: error instanceof Error ? error.message : String(error),
@@ -384,7 +387,7 @@ export class DesktopBlobSyncBridge {
     await this.recordLocalToRemoteMappings(localToRemote);
 
     if (remoteToLocal.size === 0) {
-      return { snapshot, remoteToLocal };
+      return { snapshot, remoteToLocal, failedDownloads };
     }
 
     const nextSnapshot: WorkspaceClaimSnapshot = {
@@ -401,7 +404,7 @@ export class DesktopBlobSyncBridge {
       ),
     };
 
-    return { snapshot: nextSnapshot, remoteToLocal };
+    return { snapshot: nextSnapshot, remoteToLocal, failedDownloads };
   }
 
   public async prepareInboundChanges(

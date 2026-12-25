@@ -1593,7 +1593,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       await rt.saveSyncConfig({ uploadsBackfilledForWorkspaceId: null });
       await rt.syncController.syncNow();
 
-      expect((await rt.getSyncConfig()).uploadsBackfilledForWorkspaceId).toBe('org_media');
+      expect((await rt.getSyncConfig()).uploadsBackfilledForWorkspaceId).toBe('org_media:v2');
       const backfilledDoc = await rt.kernel.executeQuery<DocumentEntity>(
         'documents.findOne',
         { id: 'doc_media' },
@@ -1653,6 +1653,126 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     } finally {
       await rt.dispose();
       await mediaHost.rawSqlite.close();
+    }
+  });
+
+  it('does not lock in uploadsBackfilledForWorkspaceId when remote omits uploads or a download fails', async () => {
+    const retryHost = createMockTauriHost(path.join(tmpDir, 'backfill-retry.db'));
+    let stage: 'no-uploads' | 'download-404' | 'ready' = 'no-uploads';
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+    const remoteUrl = 'https://storage.test/object/public/attachments/u_cloud/retry.png';
+
+    const retryFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url === remoteUrl) {
+        if (stage === 'download-404') {
+          return new Response('missing', { status: 404 });
+        }
+        return new Response(pngBytes, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      const body = JSON.parse(String(init?.body ?? '{}')) as { query: string };
+      if (body.query.includes('ExportWorkspaceSnapshot')) {
+        const snapshot: Record<string, unknown> = {
+          projects: [{ id: 'proj_retry', name: 'Retry Proj', authorId: 'u_cloud', position: 0 }],
+        };
+        if (stage !== 'no-uploads') {
+          snapshot.uploads = [
+            {
+              id: 'up_retry',
+              key: 'u_cloud/retry.png',
+              url: remoteUrl,
+              filename: 'retry.png',
+              mimeType: 'image/png',
+              size: pngBytes.byteLength,
+              type: 'IMAGE',
+              context: 'DOCUMENT_ATTACHMENT',
+              uploadedBy: 'u_cloud',
+              projectId: 'proj_retry',
+            },
+          ];
+        }
+        return new Response(
+          JSON.stringify({ data: { exportWorkspaceSnapshot: snapshot } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pushSyncMutations')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              pushSyncMutations: {
+                workspaceId: 'org_retry',
+                deviceId: 'retry-device',
+                cursorSeq: 0,
+                results: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pullSyncChanges')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              pullSyncChanges: {
+                workspaceId: 'org_retry',
+                deviceId: 'retry-device',
+                nextSeq: 0,
+                hasMore: false,
+                changes: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    const rt = await createDesktopRuntime({
+      transport: retryHost.transport,
+      deviceId: 'retry-device',
+      fetchImpl: retryFetch,
+      logger: silentLogger,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      await rt.persistence.repositories.projects.create({
+        id: 'proj_retry',
+        name: 'Retry Proj',
+        authorId: rt.userId,
+        organizationId: rt.workspaceId,
+      });
+      await rt.keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, 'tok_retry');
+      await rt.saveSyncConfig({
+        serverUrl: 'https://api.logyxcode.dev/graphql',
+        cloudWorkspaceId: 'org_retry',
+        uploadsBackfilledForWorkspaceId: 'org_retry',
+      });
+
+      // Stage 1: old server omitting `uploads` -> marker must NOT update to :v2
+      await rt.syncController.syncNow();
+      expect((await rt.getSyncConfig()).uploadsBackfilledForWorkspaceId).toBe('org_retry');
+
+      // Stage 2: download returns 404 -> marker must NOT update to :v2
+      stage = 'download-404';
+      await rt.syncController.syncNow();
+      expect((await rt.getSyncConfig()).uploadsBackfilledForWorkspaceId).toBe('org_retry');
+      expect(retryHost.blobs.has('attachments/u_cloud/retry.png')).toBe(false);
+
+      // Stage 3: server & blob available -> downloads, rewrites, and locks marker to :v2
+      stage = 'ready';
+      await rt.syncController.syncNow();
+      expect((await rt.getSyncConfig()).uploadsBackfilledForWorkspaceId).toBe('org_retry:v2');
+      expect(retryHost.blobs.has('attachments/u_cloud/retry.png')).toBe(true);
+    } finally {
+      await rt.dispose();
+      await retryHost.rawSqlite.close();
     }
   });
 });
