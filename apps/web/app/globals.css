@@ -191,6 +191,10 @@
   --chart-4: var(--primary-200);
   --chart-5: #dc2626;
 
+  /* Scrollbars */
+  --scrollbar-thumb: rgb(17 17 19 / 0.16);
+  --scrollbar-thumb-hover: rgb(17 17 19 / 0.3);
+
   /* Sidebar */
   --sidebar: #ffffff;
   --sidebar-foreground: var(--gray-600);
@@ -254,6 +258,10 @@
   --chart-4: var(--primary-100);
   --chart-5: #ef4444;
 
+  /* Scrollbars */
+  --scrollbar-thumb: rgb(251 251 251 / 0.16);
+  --scrollbar-thumb-hover: rgb(251 251 251 / 0.32);
+
   /* Sidebar */
   --sidebar: var(--gray-500);
   --sidebar-foreground: #fbfbfb;
@@ -274,15 +282,25 @@
   body {
     max-inline-size: 100%;
     overflow-x: clip;
-    font-family:
-      var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(
+      --app-font-sans,
+      var(--font-space-grotesk),
+      ui-sans-serif,
+      system-ui,
+      sans-serif
+    );
   }
 
   code,
   pre,
   kbd,
   samp {
-    font-family: var(--font-fira-code), ui-monospace, monospace;
+    font-family: var(
+      --app-font-mono,
+      var(--font-fira-code),
+      ui-monospace,
+      monospace
+    );
   }
 
   a {
@@ -310,6 +328,29 @@
   [role='button']:not(:disabled) {
     cursor: pointer;
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -318,15 +359,25 @@
 /* ------------------------------------------------------------------ */
 
 :root {
-  --bn-font-family:
-    var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --bn-font-family: var(
+    --app-font-sans,
+    var(--font-space-grotesk),
+    ui-sans-serif,
+    system-ui,
+    sans-serif
+  );
 }
 
 .bn-container[data-color-scheme],
 .bn-container[data-color-scheme] * {
-  font-family:
-    var(--font-space-grotesk), 'Space Grotesk', ui-sans-serif, system-ui,
-    sans-serif !important;
+  font-family: var(
+    --app-font-sans,
+    var(--font-space-grotesk),
+    'Space Grotesk',
+    ui-sans-serif,
+    system-ui,
+    sans-serif
+  ) !important;
 }
 
 /* Fix for long words/headers not wrapping in BlockNote */
@@ -399,6 +450,26 @@
   .glass-card {
     @apply bg-background/50 backdrop-blur-xl border border-border/50 shadow-2xl;
   }
+
+  .logy-mascot-surface {
+    --logy-mesh-start: var(--logy-light-mesh-start);
+    --logy-mesh-end: var(--logy-light-mesh-end);
+    --logy-eye: var(--logy-light-eye);
+    --logy-node-active: var(--logy-light-node-active);
+    --logy-axon: var(--logy-light-axon);
+    --logy-particle: var(--logy-light-particle);
+    --logy-core: var(--logy-light-core);
+  }
+
+  .dark .logy-mascot-surface {
+    --logy-mesh-start: var(--logy-dark-mesh-start);
+    --logy-mesh-end: var(--logy-dark-mesh-end);
+    --logy-eye: var(--logy-dark-eye);
+    --logy-node-active: var(--logy-dark-node-active);
+    --logy-axon: var(--logy-dark-axon);
+    --logy-particle: var(--logy-dark-particle);
+    --logy-core: var(--logy-dark-core);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -425,7 +496,8 @@
 
 /* Custom scrollbar for the document editor */
 .bn-editor-scroll::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 .bn-editor-scroll::-webkit-scrollbar-track {
@@ -433,6 +505,10 @@
 }
 
 .bn-editor-scroll::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
-  border-radius: 4px;
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.bn-editor-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
 }

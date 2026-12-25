@@ -1,0 +1,304 @@
+export interface NormalizedServerOrigin {
+  readonly origin: string;
+  readonly graphqlEndpoint: string;
+}
+
+export interface CloudAuthUser {
+  readonly id: string;
+  readonly name: string | null;
+  readonly email: string;
+  readonly image: string | null;
+}
+
+export interface CloudSignInInput {
+  readonly serverUrl: string;
+  readonly email: string;
+  readonly password: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export interface CloudSignInResult {
+  readonly token: string;
+  readonly user: CloudAuthUser;
+  readonly serverOrigin: string;
+  readonly graphqlEndpoint: string;
+}
+
+export interface FetchRemoteWorkspacesInput {
+  readonly graphqlEndpoint: string;
+  readonly token: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export interface RemoteWorkspaceSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly logo: string | null;
+}
+
+interface RawSignInResponse {
+  readonly token?: unknown;
+  readonly user?: {
+    readonly id?: unknown;
+    readonly name?: unknown;
+    readonly email?: unknown;
+    readonly image?: unknown;
+  };
+  readonly message?: unknown;
+  readonly error?: unknown;
+}
+
+interface GraphQLResponseEnvelope<TData> {
+  readonly data?: TData | null;
+  readonly errors?: ReadonlyArray<{ readonly message?: string }>;
+}
+
+const GET_MY_ORGANIZATIONS_QUERY = `
+  query GetMyOrganizations {
+    myOrganizations {
+      id
+      name
+      slug
+      logo
+    }
+  }
+`;
+
+const MANAGED_CLOUD_HOSTS = new Set([
+  'logyxcode.dev',
+  'logyxcode-api.onrender.com',
+]);
+
+function resolveFetch(fetchImpl?: typeof fetch): typeof fetch {
+  return fetchImpl ?? globalThis.fetch.bind(globalThis);
+}
+
+export function normalizeServerOrigin(input: string): NormalizedServerOrigin {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    throw new Error('Server URL is required.');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(
+      'Invalid server URL. Enter a full http:// or https:// address.',
+    );
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(
+      'Invalid server URL protocol. Only http:// and https:// are supported.',
+    );
+  }
+
+  const basePath = parsed.pathname
+    .replace(/\/+$/, '')
+    .replace(/\/graphql$/i, '');
+  const origin = `${parsed.origin}${basePath}`;
+
+  return {
+    origin,
+    graphqlEndpoint: `${origin}/graphql`,
+  };
+}
+
+export function isManagedCloudHost(
+  serverUrl: string | null | undefined,
+): boolean {
+  if (!serverUrl || serverUrl.trim().length === 0) {
+    return false;
+  }
+  try {
+    const hostname = new URL(serverUrl.trim()).hostname.toLowerCase();
+    return (
+      MANAGED_CLOUD_HOSTS.has(hostname) || hostname.endsWith('.logyxcode.dev')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function readJsonSafely(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function extractErrorMessage(body: unknown): string | null {
+  if (!body || typeof body !== 'object') {
+    return null;
+  }
+  const rec = body as RawSignInResponse;
+  if (typeof rec.message === 'string' && rec.message.trim().length > 0) {
+    return rec.message.trim();
+  }
+  if (typeof rec.error === 'string' && rec.error.trim().length > 0) {
+    return rec.error.trim();
+  }
+  return null;
+}
+
+function buildSignInHttpError(status: number, body: unknown): Error {
+  const serverMessage = extractErrorMessage(body);
+  if (status === 401) {
+    return new Error(serverMessage ?? 'Invalid email or password.');
+  }
+  if (status === 403) {
+    return new Error(serverMessage ?? 'Access denied by the server.');
+  }
+  return new Error(serverMessage ?? `Sign-in failed with HTTP ${status}.`);
+}
+
+function extractBearerToken(response: Response, body: unknown): string {
+  const headerToken = response.headers.get('set-auth-token')?.trim();
+  if (headerToken) {
+    return headerToken;
+  }
+  if (body && typeof body === 'object') {
+    const rawToken = (body as RawSignInResponse).token;
+    if (typeof rawToken === 'string' && rawToken.trim().length > 0) {
+      return rawToken.trim();
+    }
+  }
+  throw new Error(
+    'Sign-in succeeded, but no bearer token was returned (missing set-auth-token header). Ensure CORS exposes set-auth-token and the Better Auth bearer plugin is enabled.',
+  );
+}
+
+function extractUser(body: unknown, fallbackEmail: string): CloudAuthUser {
+  const rawUser =
+    body && typeof body === 'object'
+      ? (body as RawSignInResponse).user
+      : undefined;
+  return {
+    id: typeof rawUser?.id === 'string' ? rawUser.id : '',
+    name: typeof rawUser?.name === 'string' ? rawUser.name : null,
+    email:
+      typeof rawUser?.email === 'string' && rawUser.email.trim().length > 0
+        ? rawUser.email.trim()
+        : fallbackEmail,
+    image: typeof rawUser?.image === 'string' ? rawUser.image : null,
+  };
+}
+
+export async function signInToCloudServer(
+  input: CloudSignInInput,
+): Promise<CloudSignInResult> {
+  const { origin, graphqlEndpoint } = normalizeServerOrigin(input.serverUrl);
+  const email = input.email.trim();
+  if (!email) {
+    throw new Error('Email is required.');
+  }
+  if (!input.password) {
+    throw new Error('Password is required.');
+  }
+
+  const fetchFn = resolveFetch(input.fetchImpl);
+  let response: Response;
+  try {
+    response = await fetchFn(`${origin}/api/auth/sign-in/email`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, password: input.password }),
+    });
+  } catch {
+    throw new Error(
+      `Unable to reach ${origin}. Check that the server is running and allows desktop CORS origins.`,
+    );
+  }
+
+  const body = await readJsonSafely(response);
+  if (!response.ok) {
+    throw buildSignInHttpError(response.status, body);
+  }
+
+  const token = extractBearerToken(response, body);
+  const user = extractUser(body, email);
+
+  return {
+    token,
+    user,
+    serverOrigin: origin,
+    graphqlEndpoint,
+  };
+}
+
+function toWorkspaceSummary(raw: unknown): RemoteWorkspaceSummary | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  if (typeof rec.id !== 'string' || rec.id.length === 0) {
+    return null;
+  }
+  return {
+    id: rec.id,
+    name: typeof rec.name === 'string' ? rec.name : rec.id,
+    slug: typeof rec.slug === 'string' ? rec.slug : rec.id,
+    logo: typeof rec.logo === 'string' ? rec.logo : null,
+  };
+}
+
+export async function fetchRemoteWorkspaces(
+  input: FetchRemoteWorkspacesInput,
+): Promise<RemoteWorkspaceSummary[]> {
+  const { graphqlEndpoint } = normalizeServerOrigin(input.graphqlEndpoint);
+  const token = input.token.trim();
+  if (!token) {
+    throw new Error('Bearer token is required to load workspaces.');
+  }
+
+  const fetchFn = resolveFetch(input.fetchImpl);
+  let response: Response;
+  try {
+    response = await fetchFn(graphqlEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ query: GET_MY_ORGANIZATIONS_QUERY }),
+    });
+  } catch {
+    throw new Error(
+      `Unable to reach ${graphqlEndpoint}. Check that the server is running and allows desktop CORS origins.`,
+    );
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        'Session expired or unauthorized. Please sign in again.',
+      );
+    }
+    throw new Error(
+      `Failed to load remote workspaces (HTTP ${response.status}).`,
+    );
+  }
+
+  const envelope = (await readJsonSafely(
+    response,
+  )) as GraphQLResponseEnvelope<{ myOrganizations?: unknown[] }> | null;
+  if (envelope?.errors && envelope.errors.length > 0) {
+    const messages = envelope.errors
+      .map((err) => err.message ?? 'Unknown GraphQL error')
+      .join('; ');
+    throw new Error(`Failed to load remote workspaces: ${messages}`);
+  }
+  const items = envelope?.data?.myOrganizations;
+  if (!Array.isArray(items)) {
+    throw new Error('Remote server returned an invalid workspaces response.');
+  }
+
+  return items
+    .map(toWorkspaceSummary)
+    .filter((item): item is RemoteWorkspaceSummary => item !== null);
+}

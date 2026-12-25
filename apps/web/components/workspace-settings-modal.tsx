@@ -28,6 +28,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/components/workspace-context';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { authClient, useSession } from '@/lib/auth-client';
 import { GetWorkspaceMembersDocument } from '@/src/gql/graphql';
 import { graphql } from '@/src/gql';
@@ -62,6 +63,7 @@ export function WorkspaceSettingsModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const { workspaceId, organizations } = useWorkspace();
+  const { isCollaborative } = useWorkspaceMode();
   const [inviteEmail, setInviteEmail] = React.useState('');
   const [inviteRole, setInviteRole] = React.useState('member');
   const [isInviting, setIsInviting] = React.useState(false);
@@ -88,7 +90,7 @@ export function WorkspaceSettingsModal({
     refetch: refetchMembers,
   } = useQuery(GetWorkspaceMembersDocument, {
     variables: { workspaceId: workspaceId ?? '' },
-    skip: !workspaceId || !open,
+    skip: !workspaceId || !open || !isCollaborative,
   });
 
   const currentMember = React.useMemo(() => {
@@ -224,16 +226,20 @@ export function WorkspaceSettingsModal({
         </DialogHeader>
 
         <Tabs
-          defaultValue="members"
+          key={isCollaborative ? 'collaborative' : 'solo'}
+          defaultValue={isCollaborative ? 'members' : 'general'}
           className="w-full flex flex-col flex-1 min-h-0 mt-2"
         >
-          <TabsList className="grid w-full grid-cols-2 sm:max-w-100 shrink-0">
-            <TabsTrigger value="members">Members</TabsTrigger>
-            <TabsTrigger value="general">General</TabsTrigger>
-          </TabsList>
+          {isCollaborative && (
+            <TabsList className="grid w-full grid-cols-2 sm:max-w-100 shrink-0">
+              <TabsTrigger value="members">Members</TabsTrigger>
+              <TabsTrigger value="general">General</TabsTrigger>
+            </TabsList>
+          )}
 
           <DialogBody className="mt-4">
-            <TabsContent value="members" className="mt-0 space-y-6">
+            {isCollaborative && (
+              <TabsContent value="members" className="mt-0 space-y-6">
               {/* Invite Form (Owner & Admin only) */}
               {canManageWorkspace && (
                 <div className="bg-muted/50 p-4 rounded-lg border">
@@ -403,6 +409,7 @@ export function WorkspaceSettingsModal({
                 )}
               </div>
             </TabsContent>
+            )}
 
             <TabsContent value="general" className="mt-4 space-y-6">
               <div className="space-y-4 border p-4 rounded-lg">

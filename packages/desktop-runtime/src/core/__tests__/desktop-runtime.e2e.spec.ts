@@ -16,13 +16,22 @@ import {
   DEFAULT_LOCAL_ORG_ID,
   DEFAULT_LOCAL_PROJECT_ID,
   DEFAULT_LOCAL_USER_ID,
+  DEFAULT_SYNC_TOKEN_ACCOUNT,
+  DESKTOP_SYNC_CONFIG_KEY,
+  DESKTOP_SYNC_CONFIG_NAMESPACE,
+  DESKTOP_SYNC_CONFIG_PLUGIN_ID,
   acquireSharedDesktopRuntime,
   createDesktopRuntime,
   getLocalSessionSnapshot,
   resetSharedDesktopRuntimeForTests,
   type DesktopRuntime,
 } from '../desktop-runtime.js';
-import type { TauriIpcTransport } from '../tauri-ipc.js';
+import {
+  invokeStorageGetConfig,
+  invokeStoragePickDirectory,
+  invokeStorageSetDataDir,
+  type TauriIpcTransport,
+} from '../tauri-ipc.js';
 import {
   isEncryptedJsonEnvelope,
   isEncryptedStringEnvelope,
@@ -124,6 +133,30 @@ function createMockTauriHost(dbPath: string): MockTauriHost {
           }
           return keychain.get(acct);
         }
+        case 'storage_get_config':
+          return {
+            dataDir: '/mock/data',
+            defaultDataDir: '/mock/default',
+            isCustomDataDir: true,
+            dbPath: '/mock/data/logyxcode.sqlite',
+            blobsDir: '/mock/data/blobs',
+            vaultDir: '/mock/vault',
+          };
+        case 'storage_pick_directory':
+          return args.title === 'Cancel' ? null : '/mock/picked-dir';
+        case 'storage_set_data_dir':
+          return {
+            dataDir:
+              typeof args.newDataDir === 'string'
+                ? args.newDataDir
+                : '/mock/default',
+            defaultDataDir: '/mock/default',
+            isCustomDataDir: typeof args.newDataDir === 'string',
+            dbPath: `${typeof args.newDataDir === 'string' ? args.newDataDir : '/mock/default'}/logyxcode.sqlite`,
+            blobsDir: `${typeof args.newDataDir === 'string' ? args.newDataDir : '/mock/default'}/blobs`,
+            migratedFiles: args.migrateExisting ? 3 : 0,
+            openedExisting: false,
+          };
         default:
           throw new Error(`Unhandled mock IPC command: ${cmd}`);
       }
@@ -334,8 +367,14 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       expect(first).toBe(second);
       expect(first.deviceId).toBe('shared-device');
       expect(listenSpy).toHaveBeenCalledTimes(1);
-      expect(first.syncController.getState().running).toBe(true);
+      expect(first.syncController.getState().running).toBe(false);
+      expect(first.syncController.getState().status).toBe('idle');
 
+      await first.keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, 'linked-token');
+      await first.saveSyncConfig({
+        cloudWorkspaceId: 'cloud_linked_1',
+        autoSyncEnabled: true,
+      });
       await resetSharedDesktopRuntimeForTests();
       expect(first.syncController.getState().running).toBe(false);
 
@@ -347,10 +386,39 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       });
       expect(third).not.toBe(first);
       expect(third.deviceId).toBe('shared-device-restarted');
+      expect(third.syncController.getState().running).toBe(true);
       expect(listenSpy).toHaveBeenCalledTimes(2);
     } finally {
       await resetSharedDesktopRuntimeForTests();
       await sharedHost.rawSqlite.close();
+    }
+  });
+
+  it('does not read device ID or sync token from keychain when unlinked', async () => {
+    const unlinkedHost = createMockTauriHost(path.join(tmpDir, 'unlinked-keychain.db'));
+    const requestedAccounts: string[] = [];
+    const spyingTransport: TauriIpcTransport = {
+      invoke: async (cmd, args) => {
+        if (cmd === 'keychain_get' && args && typeof args === 'object' && 'account' in args) {
+          requestedAccounts.push(String((args as { account: unknown }).account));
+        }
+        return unlinkedHost.transport.invoke(cmd, args);
+      },
+      listen: unlinkedHost.transport.listen,
+    };
+
+    try {
+      const rt = await acquireSharedDesktopRuntime({
+        transport: spyingTransport,
+        logger: silentLogger,
+        pollIntervalMs: 60_000,
+      });
+      expect(rt.deviceId.startsWith('desktop-')).toBe(true);
+      expect(requestedAccounts).not.toContain('desktop-device-id');
+      expect(requestedAccounts).not.toContain(DEFAULT_SYNC_TOKEN_ACCOUNT);
+    } finally {
+      await resetSharedDesktopRuntimeForTests();
+      await unlinkedHost.rawSqlite.close();
     }
   });
 
@@ -489,5 +557,227 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     );
     expect(docOnB.name).toBe('Synced Across Devices');
     expect(docOnB.rawContent).toBe('Created offline on Device A');
+  });
+
+  it('wraps storage config IPC commands and validates invalid payloads', async () => {
+    expect(await deviceA.storageConfig()).toEqual({
+      dataDir: '/mock/data',
+      defaultDataDir: '/mock/default',
+      isCustomDataDir: true,
+      dbPath: '/mock/data/logyxcode.sqlite',
+      blobsDir: '/mock/data/blobs',
+      vaultDir: '/mock/vault',
+    });
+    expect(await deviceA.pickDirectory('Choose Folder', '/mock')).toBe(
+      '/mock/picked-dir',
+    );
+    expect(await deviceA.pickDirectory('Cancel')).toBeNull();
+    expect(await deviceA.setDataDir('/custom/dir', true)).toEqual({
+      dataDir: '/custom/dir',
+      defaultDataDir: '/mock/default',
+      isCustomDataDir: true,
+      dbPath: '/custom/dir/logyxcode.sqlite',
+      blobsDir: '/custom/dir/blobs',
+      migratedFiles: 3,
+      openedExisting: false,
+    });
+    expect(await deviceA.setDataDir(null, false)).toMatchObject({
+      dataDir: '/mock/default',
+      isCustomDataDir: false,
+      migratedFiles: 0,
+    });
+
+    const badInvoke = async () => 'invalid';
+    const badPickInvoke = async () => 123;
+    await expect(invokeStorageGetConfig(badInvoke)).rejects.toThrow(
+      'invalid payload',
+    );
+    await expect(invokeStoragePickDirectory(badPickInvoke)).rejects.toThrow(
+      'string or null',
+    );
+    await expect(
+      invokeStorageSetDataDir(badInvoke, { newDataDir: '/x' }),
+    ).rejects.toThrow('invalid payload');
+  });
+
+  it('completes sign-in -> link -> sync -> disconnect without storing bearer tokens in pluginRecords', async () => {
+    const cloudHost = createMockTauriHost(path.join(tmpDir, 'cloud-flow.db'));
+    const capturedAuthHeaders: Array<string | null> = [];
+    const seenSyncWorkspaces: string[] = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      if (url.endsWith('/api/auth/sign-in/email')) {
+        return new Response(
+          JSON.stringify({
+            user: {
+              id: 'cloud_u_1',
+              name: 'Cloud User',
+              email: 'cloud@example.com',
+              image: null,
+            },
+          }),
+          {
+            status: 200,
+            headers: {
+              'content-type': 'application/json',
+              'set-auth-token': 'tok_super_secret',
+            },
+          },
+        );
+      }
+      capturedAuthHeaders.push(headers.get('authorization'));
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        query: string;
+        variables?: Record<string, unknown>;
+      };
+      if (body.query.includes('GetMyOrganizations')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              myOrganizations: [
+                {
+                  id: 'cloud_org_1',
+                  name: 'Cloud Org',
+                  slug: 'cloud-org',
+                  logo: null,
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('claimLocalWorkspace')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              claimLocalWorkspace: {
+                localWorkspaceId: DEFAULT_LOCAL_ORG_ID,
+                cloudWorkspaceId: 'cloud_org_1',
+                localUserId: DEFAULT_LOCAL_USER_ID,
+                cloudUserId: 'cloud_u_1',
+                deviceId: 'flow-device',
+                cursorSeq: 3,
+                remappedCounts: { documents: 1 },
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pushSyncMutations')) {
+        const inputPayload = body.variables?.input as { workspaceId: string };
+        seenSyncWorkspaces.push(`push:${inputPayload.workspaceId}`);
+        return new Response(
+          JSON.stringify({
+            data: {
+              pushSyncMutations: {
+                workspaceId: inputPayload.workspaceId,
+                deviceId: 'flow-device',
+                cursorSeq: 4,
+                results: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pullSyncChanges')) {
+        seenSyncWorkspaces.push(`pull:${String(body.variables?.workspaceId)}`);
+        return new Response(
+          JSON.stringify({
+            data: {
+              pullSyncChanges: {
+                workspaceId: String(body.variables?.workspaceId),
+                deviceId: 'flow-device',
+                nextSeq: 4,
+                hasMore: false,
+                changes: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    };
+
+    const flowRuntime = await createDesktopRuntime({
+      transport: cloudHost.transport,
+      deviceId: 'flow-device',
+      fetchImpl: mockFetch,
+      logger: silentLogger,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      await expect(
+        flowRuntime.linkCloudWorkspace('cloud_org_1'),
+      ).rejects.toThrow('Please sign in');
+
+      const signInRes = await flowRuntime.signInAndLoadCloudWorkspaces({
+        serverUrl: 'https://selfhosted.example.com/',
+        email: 'cloud@example.com',
+        password: 'pw',
+      });
+      expect(signInRes.graphqlEndpoint).toBe(
+        'https://selfhosted.example.com/graphql',
+      );
+      expect(signInRes.workspaces).toHaveLength(1);
+      expect(cloudHost.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT)).toBe(
+        'tok_super_secret',
+      );
+      expect(flowRuntime.syncController.getState().running).toBe(false);
+      expect(flowRuntime.syncController.getState().status).toBe('idle');
+
+      const storedRecord =
+        await flowRuntime.persistence.repositories.pluginRecords.get({
+          workspaceId: DEFAULT_LOCAL_ORG_ID,
+          pluginId: DESKTOP_SYNC_CONFIG_PLUGIN_ID,
+          namespace: DESKTOP_SYNC_CONFIG_NAMESPACE,
+          key: DESKTOP_SYNC_CONFIG_KEY,
+        });
+      expect(JSON.stringify(storedRecord?.value)).not.toContain(
+        'tok_super_secret',
+      );
+      expect(storedRecord?.value).toEqual({
+        serverUrl: 'https://selfhosted.example.com/graphql',
+        cloudWorkspaceId: null,
+        autoSyncEnabled: false,
+        accountEmail: 'cloud@example.com',
+        accountName: 'Cloud User',
+      });
+
+      await expect(flowRuntime.linkCloudWorkspace('  ')).rejects.toThrow(
+        'required',
+      );
+      const linked = await flowRuntime.linkCloudWorkspace('cloud_org_1');
+      expect(linked.claim.cloudWorkspaceId).toBe('cloud_org_1');
+      expect(linked.sync.failedCount).toBe(0);
+      expect(flowRuntime.syncController.getState().running).toBe(true);
+      expect(capturedAuthHeaders).toContain('Bearer tok_super_secret');
+      expect(seenSyncWorkspaces).toContain('pull:cloud_org_1');
+
+      await flowRuntime.disconnectCloudSync();
+      expect(cloudHost.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT)).toBeUndefined();
+      expect(flowRuntime.syncController.getState()).toMatchObject({
+        running: false,
+        status: 'idle',
+        consecutiveFailures: 0,
+        lastError: null,
+      });
+      expect(await flowRuntime.getSyncConfig()).toEqual({
+        serverUrl: 'https://selfhosted.example.com/graphql',
+        cloudWorkspaceId: null,
+        autoSyncEnabled: false,
+        accountEmail: null,
+        accountName: null,
+      });
+    } finally {
+      await flowRuntime.dispose();
+      await cloudHost.rawSqlite.close();
+    }
   });
 });

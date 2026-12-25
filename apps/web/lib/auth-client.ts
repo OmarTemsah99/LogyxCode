@@ -227,7 +227,7 @@ async function createLocalOrganization(input: LocalOrgCreateInput) {
           memberId,
           id,
           runtime.userId,
-          runtime.actor.email ?? null,
+          cachedLocalSession?.user.email ?? runtime.actor.email ?? null,
           'owner',
           nowIso,
         ],
@@ -312,6 +312,12 @@ async function updateLocalUser(patch: LocalUpdateUserInput) {
       },
       runtime.actor,
     );
+    if (patch.email !== undefined) {
+      await runtime.executor.execute(
+        `UPDATE "Member" SET "email" = ? WHERE "userId" = ?`,
+        [patch.email, runtime.userId],
+      );
+    }
     const snapshot = await buildLocalSession(runtime);
     notifySessionListeners(snapshot);
     return { data: { status: true }, error: null };
@@ -370,6 +376,16 @@ function createDesktopAuthClient(): typeof baseAuthClient {
       }
     },
     updateUser: updateLocalUser,
+    changeEmail: async (input: { newEmail: string; callbackURL?: string }) => {
+      const normalized = input.newEmail.trim().toLowerCase();
+      if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        return {
+          data: null,
+          error: { message: 'Please enter a valid email address.' },
+        };
+      }
+      return updateLocalUser({ email: normalized });
+    },
     signOut: async () => ({ data: { success: true }, error: null }),
     organization: localOrganization,
   } as unknown as typeof baseAuthClient;

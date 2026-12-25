@@ -1,10 +1,25 @@
 import { create } from 'zustand';
 
+export type SettingsSectionId =
+  | 'account'
+  | 'appearance'
+  | 'shortcuts'
+  | 'api-keys'
+  | 'storage'
+  | 'sync'
+  | 'workspace'
+  | 'plan';
+
 interface UIState {
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
   isShortcutsOpen: boolean;
   setIsShortcutsOpen: (open: boolean) => void;
+  isSettingsOpen: boolean;
+  settingsSection: SettingsSectionId;
+  openSettings: (section?: SettingsSectionId) => void;
+  closeSettings: () => void;
+  setSettingsSection: (section: SettingsSectionId) => void;
 }
 
 /**
@@ -16,4 +31,13 @@ export const useUIStore = create<UIState>((set) => ({
   setIsSearchOpen: (open) => set({ isSearchOpen: open }),
   isShortcutsOpen: false,
   setIsShortcutsOpen: (open) => set({ isShortcutsOpen: open }),
+  isSettingsOpen: false,
+  settingsSection: 'account',
+  openSettings: (section) =>
+    set((state) => ({
+      isSettingsOpen: true,
+      settingsSection: section ?? state.settingsSection,
+    })),
+  closeSettings: () => set({ isSettingsOpen: false }),
+  setSettingsSection: (section) => set({ settingsSection: section }),
 }));

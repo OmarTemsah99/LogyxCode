@@ -348,7 +348,18 @@ describe('Local GraphQL Executor & Apollo Link E2E', () => {
     const orgDetails = await client.query<{
       organization: { id: string; name: string };
       workspaceMembers: Array<{ userId: string; role: string; user: { id: string } }>;
-      workspacePlanStatus: { workspaceId: string; tier: string };
+      workspacePlanStatus: {
+        workspaceId: string;
+        tier: string;
+        isFounderUnlimited: boolean;
+        isTrialActive: boolean;
+        trialDaysRemaining: number;
+        trialEndsAt: string | null;
+        maxProjects: number;
+        maxDocuments: number;
+        maxCanvasElements: number;
+        mcpWriteEnabled: boolean;
+      };
     }>({
       query: gql`
         query OrgDetails($wsId: String!) {
@@ -366,6 +377,14 @@ describe('Local GraphQL Executor & Apollo Link E2E', () => {
           workspacePlanStatus(workspaceId: $wsId) {
             workspaceId
             tier
+            isFounderUnlimited
+            isTrialActive
+            trialDaysRemaining
+            trialEndsAt
+            maxProjects
+            maxDocuments
+            maxCanvasElements
+            mcpWriteEnabled
           }
         }
       `,
@@ -373,9 +392,62 @@ describe('Local GraphQL Executor & Apollo Link E2E', () => {
     });
     expect(orgDetails.data?.organization.id).toBe(runtime.workspaceId);
     expect(orgDetails.data?.workspaceMembers[0]?.role).toBe('owner');
-    expect(orgDetails.data?.workspacePlanStatus.workspaceId).toBe(
-      runtime.workspaceId,
-    );
+    expect(orgDetails.data?.workspacePlanStatus).toMatchObject({
+      workspaceId: runtime.workspaceId,
+      tier: 'LOCAL_UNLIMITED',
+      isFounderUnlimited: false,
+      isTrialActive: false,
+      trialDaysRemaining: 0,
+      trialEndsAt: null,
+      maxProjects: 1_000_000,
+      maxDocuments: 1_000_000,
+      maxCanvasElements: 1_000_000,
+      mcpWriteEnabled: true,
+    });
+
+    await runtime.saveSyncConfig({
+      serverUrl: 'http://localhost:8000/graphql',
+      cloudWorkspaceId: 'self_hosted_org',
+    });
+    const selfHostedPlan = await client.query<{
+      workspacePlanStatus: { tier: string; isTrialActive: boolean };
+    }>({
+      query: gql`
+        query SelfHostedPlan($wsId: String!) {
+          workspacePlanStatus(workspaceId: $wsId) {
+            tier
+            isTrialActive
+          }
+        }
+      `,
+      variables: { wsId: runtime.workspaceId },
+      fetchPolicy: 'network-only',
+    });
+    expect(selfHostedPlan.data?.workspacePlanStatus).toMatchObject({
+      tier: 'LOCAL_UNLIMITED',
+      isTrialActive: false,
+    });
+
+    await runtime.saveSyncConfig({
+      serverUrl: 'https://api.logyxcode.dev/graphql',
+      cloudWorkspaceId: 'cloud_org_1',
+    });
+    const cloudPlan = await client.query<{
+      workspacePlanStatus: { tier: string };
+    }>({
+      query: gql`
+        query CloudPlan($wsId: String!) {
+          workspacePlanStatus(workspaceId: $wsId) {
+            tier
+          }
+        }
+      `,
+      variables: { wsId: runtime.workspaceId },
+      fetchPolicy: 'network-only',
+    });
+    expect(cloudPlan.data?.workspacePlanStatus.tier).not.toBe('LOCAL_UNLIMITED');
+
+    await runtime.disconnectCloudSync();
 
     const userUpdate = await client.mutate<{
       updateUser: { id: string; name: string };

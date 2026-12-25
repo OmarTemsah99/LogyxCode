@@ -18,13 +18,31 @@ async function bootstrap() {
   );
 
   // Enable CORS securely
-  const allowedOrigins = process.env.FRONTEND_URL
-    ? process.env.FRONTEND_URL.split(',').map((url) => url.trim())
+  const configuredOrigins = process.env.FRONTEND_URL
+    ? process.env.FRONTEND_URL.split(',')
+        .map((url) => url.trim())
+        .filter(Boolean)
     : ['http://localhost:3000', 'http://localhost:3001'];
+
+  const tauriOrigins = [
+    'tauri://localhost',
+    'http://tauri.localhost',
+    'https://tauri.localhost',
+  ];
+
+  const devDesktopOrigins =
+    process.env.NODE_ENV !== 'production'
+      ? ['http://localhost:3010', 'http://127.0.0.1:3010']
+      : [];
+
+  const allowedOrigins = Array.from(
+    new Set([...configuredOrigins, ...tauriOrigins, ...devDesktopOrigins]),
+  );
 
   app.enableCors({
     origin: allowedOrigins,
     credentials: true,
+    exposedHeaders: ['set-auth-token'],
   });
 
   const port = process.env.PORT || 8000;

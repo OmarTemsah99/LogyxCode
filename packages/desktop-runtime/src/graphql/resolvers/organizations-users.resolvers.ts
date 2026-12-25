@@ -5,6 +5,7 @@ import type {
   WorkspacePlanStatus,
 } from '@logyx/core';
 import { GraphQLError } from 'graphql';
+import { isManagedCloudHost } from '../../core/cloud-auth.client.js';
 import {
   runKernelCommand,
   runKernelQuery,
@@ -12,6 +13,25 @@ import {
   type LocalGraphQLContext,
   type ResolverModule,
 } from '../context.js';
+
+export const LOCAL_UNLIMITED_QUOTA = 1_000_000;
+
+export function buildLocalUnlimitedPlanStatus(
+  workspaceId: string,
+): WorkspacePlanStatus {
+  return {
+    workspaceId,
+    tier: 'LOCAL_UNLIMITED' as WorkspacePlanStatus['tier'],
+    isFounderUnlimited: false,
+    isTrialActive: false,
+    trialDaysRemaining: 0,
+    trialEndsAt: null,
+    maxProjects: LOCAL_UNLIMITED_QUOTA,
+    maxDocuments: LOCAL_UNLIMITED_QUOTA,
+    maxCanvasElements: LOCAL_UNLIMITED_QUOTA,
+    mcpWriteEnabled: true,
+  };
+}
 
 interface CurrentUserShape {
   readonly id: string;
@@ -44,6 +64,13 @@ async function resolveWorkspacePlanStatus(
   workspaceId: string,
   context: LocalGraphQLContext,
 ): Promise<WorkspacePlanStatus> {
+  const syncConfig = await context.runtime.getSyncConfig();
+  if (
+    !syncConfig.cloudWorkspaceId ||
+    !isManagedCloudHost(syncConfig.serverUrl)
+  ) {
+    return buildLocalUnlimitedPlanStatus(workspaceId);
+  }
   const actor = toActorForWorkspace(context, workspaceId);
   return runKernelQuery<WorkspacePlanStatus>(
     context,

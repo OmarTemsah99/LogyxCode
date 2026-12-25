@@ -19,6 +19,8 @@ pub enum SqliteError {
     InvalidParam(String),
     #[error("SQLite mutex poisoned")]
     LockPoisoned,
+    #[error("SQLite WAL checkpoint is busy; close active transactions and retry")]
+    CheckpointBusy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -36,23 +38,20 @@ pub struct SqliteInfo {
     pub foreign_keys: bool,
 }
 
-pub struct SqliteState {
+struct SqliteInner {
     db_path: String,
-    conn: Mutex<Connection>,
+    conn: Connection,
+}
+
+pub struct SqliteState {
+    inner: Mutex<SqliteInner>,
 }
 
 impl SqliteState {
     pub fn open(path: &Path) -> Result<Self, SqliteError> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
-            }
-        }
-        let conn = Connection::open(path)?;
-        configure_connection(&conn, false)?;
+        let (conn, db_path) = open_connection(path)?;
         Ok(Self {
-            db_path: path.to_string_lossy().into_owned(),
-            conn: Mutex::new(conn),
+            inner: Mutex::new(SqliteInner { db_path, conn }),
         })
     }
 
@@ -60,9 +59,44 @@ impl SqliteState {
         let conn = Connection::open_in_memory()?;
         configure_connection(&conn, true)?;
         Ok(Self {
-            db_path: ":memory:".to_owned(),
-            conn: Mutex::new(conn),
+            inner: Mutex::new(SqliteInner {
+                db_path: ":memory:".to_owned(),
+                conn,
+            }),
         })
+    }
+
+    pub fn current_path(&self) -> Result<String, SqliteError> {
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        Ok(inner.db_path.clone())
+    }
+
+    pub fn checkpoint_truncate(&self) -> Result<(), SqliteError> {
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        checkpoint_truncate_conn(&inner.conn, &inner.db_path)
+    }
+
+    pub fn reopen(&self, new_path: &Path) -> Result<(), SqliteError> {
+        let (conn, db_path) = open_connection(new_path)?;
+        let mut inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        inner.conn = conn;
+        inner.db_path = db_path;
+        Ok(())
+    }
+
+    /// Holds the SQLite mutex across WAL checkpoint, caller-provided migration/open work,
+    /// and atomic swap so no write can race between checkpointing and reopening.
+    pub(crate) fn swap_with_checkpoint<T, E, F>(&self, prepare: F) -> Result<T, E>
+    where
+        E: From<SqliteError>,
+        F: FnOnce(&str) -> Result<(Connection, String, T), E>,
+    {
+        let mut inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        checkpoint_truncate_conn(&inner.conn, &inner.db_path)?;
+        let (new_conn, new_path, output) = prepare(&inner.db_path)?;
+        inner.conn = new_conn;
+        inner.db_path = new_path;
+        Ok(output)
     }
 
     pub fn query(
@@ -71,8 +105,8 @@ impl SqliteState {
         params: Vec<JsonValue>,
     ) -> Result<Vec<JsonMap<String, JsonValue>>, SqliteError> {
         let sql_params = convert_params(params)?;
-        let conn = self.conn.lock().map_err(|_| SqliteError::LockPoisoned)?;
-        let mut stmt = conn.prepare(sql)?;
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        let mut stmt = inner.conn.prepare(sql)?;
         let column_names: Vec<String> = stmt
             .column_names()
             .into_iter()
@@ -101,9 +135,9 @@ impl SqliteState {
         params: Vec<JsonValue>,
     ) -> Result<SqliteExecuteResult, SqliteError> {
         let sql_params = convert_params(params)?;
-        let conn = self.conn.lock().map_err(|_| SqliteError::LockPoisoned)?;
-        let changes = conn.execute(sql, params_from_iter(sql_params))?;
-        let last_insert_rowid = conn.last_insert_rowid();
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        let changes = inner.conn.execute(sql, params_from_iter(sql_params))?;
+        let last_insert_rowid = inner.conn.last_insert_rowid();
         Ok(SqliteExecuteResult {
             changes,
             last_insert_rowid,
@@ -111,34 +145,64 @@ impl SqliteState {
     }
 
     pub fn begin(&self) -> Result<(), SqliteError> {
-        let conn = self.conn.lock().map_err(|_| SqliteError::LockPoisoned)?;
-        conn.execute_batch("BEGIN IMMEDIATE;")?;
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        inner.conn.execute_batch("BEGIN IMMEDIATE;")?;
         Ok(())
     }
 
     pub fn commit(&self) -> Result<(), SqliteError> {
-        let conn = self.conn.lock().map_err(|_| SqliteError::LockPoisoned)?;
-        conn.execute_batch("COMMIT;")?;
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        inner.conn.execute_batch("COMMIT;")?;
         Ok(())
     }
 
     pub fn rollback(&self) -> Result<(), SqliteError> {
-        let conn = self.conn.lock().map_err(|_| SqliteError::LockPoisoned)?;
-        conn.execute_batch("ROLLBACK;")?;
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        inner.conn.execute_batch("ROLLBACK;")?;
         Ok(())
     }
 
     pub fn info(&self) -> Result<SqliteInfo, SqliteError> {
-        let conn = self.conn.lock().map_err(|_| SqliteError::LockPoisoned)?;
-        let journal_mode: String = conn.query_row("PRAGMA journal_mode;", [], |row| row.get(0))?;
+        let inner = self.inner.lock().map_err(|_| SqliteError::LockPoisoned)?;
+        let journal_mode: String =
+            inner
+                .conn
+                .query_row("PRAGMA journal_mode;", [], |row| row.get(0))?;
         let foreign_keys_int: i64 =
-            conn.query_row("PRAGMA foreign_keys;", [], |row| row.get(0))?;
+            inner
+                .conn
+                .query_row("PRAGMA foreign_keys;", [], |row| row.get(0))?;
         Ok(SqliteInfo {
-            db_path: self.db_path.clone(),
+            db_path: inner.db_path.clone(),
             journal_mode,
             foreign_keys: foreign_keys_int != 0,
         })
     }
+}
+
+pub(crate) fn open_connection(path: &Path) -> Result<(Connection, String), SqliteError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let conn = Connection::open(path)?;
+    configure_connection(&conn, false)?;
+    Ok((conn, path.to_string_lossy().into_owned()))
+}
+
+fn checkpoint_truncate_conn(conn: &Connection, db_path: &str) -> Result<(), SqliteError> {
+    if db_path == ":memory:" {
+        return Ok(());
+    }
+    if !conn.is_autocommit() {
+        return Err(SqliteError::CheckpointBusy);
+    }
+    let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE);", [], |row| row.get(0))?;
+    if busy != 0 {
+        return Err(SqliteError::CheckpointBusy);
+    }
+    Ok(())
 }
 
 fn configure_connection(conn: &Connection, is_in_memory: bool) -> Result<(), SqliteError> {
@@ -498,5 +562,70 @@ mod tests {
                 "foreignKeys": true
             })
         );
+    }
+
+    #[test]
+    fn checkpoint_truncate_and_atomic_reopen_preserve_pragmas_and_isolation() {
+        let dir = TempDir::new().expect("temp dir");
+        let db_a = dir.path().join("a/logyxcode.sqlite");
+        let db_b = dir.path().join("b/logyxcode.sqlite");
+
+        let state = SqliteState::open(&db_a).expect("open db_a");
+        state
+            .execute("CREATE TABLE notes (id TEXT PRIMARY KEY, body TEXT NOT NULL);", vec![])
+            .expect("create table in db_a");
+        state
+            .execute(
+                "INSERT INTO notes (id, body) VALUES (?, ?);",
+                vec![json!("n1"), json!("first db")],
+            )
+            .expect("insert into db_a");
+
+        state.checkpoint_truncate().expect("checkpoint truncate db_a");
+        let wal_path = dir.path().join("a/logyxcode.sqlite-wal");
+        if wal_path.exists() {
+            assert_eq!(fs::metadata(&wal_path).expect("wal meta").len(), 0);
+        }
+
+        // Open db_b via reopen: db_path and connection must swap atomically.
+        state.reopen(&db_b).expect("reopen db_b");
+        let info_b = state.info().expect("info db_b");
+        assert_eq!(info_b.db_path, db_b.to_string_lossy());
+        assert_eq!(info_b.journal_mode.to_lowercase(), "wal");
+        assert!(info_b.foreign_keys);
+
+        let tables_b = state
+            .query("SELECT name FROM sqlite_master WHERE type='table' AND name='notes';", vec![])
+            .expect("check tables in db_b");
+        assert!(tables_b.is_empty());
+
+        // Failed reopen must leave db_b active and intact.
+        let bad_target = dir.path().join("blocker");
+        fs::write(&bad_target, b"not a dir").expect("create blocker file");
+        assert!(state.reopen(&bad_target.join("logyxcode.sqlite")).is_err());
+        assert_eq!(state.current_path().expect("current path"), db_b.to_string_lossy());
+
+        // Checkpoint fails cleanly when an active write transaction is open.
+        state
+            .execute("CREATE TABLE tx_test (id INTEGER PRIMARY KEY);", vec![])
+            .expect("create tx_test");
+        state.begin().expect("begin tx");
+        state
+            .execute("INSERT INTO tx_test (id) VALUES (1);", vec![])
+            .expect("insert in tx");
+        assert!(matches!(
+            state.checkpoint_truncate(),
+            Err(SqliteError::CheckpointBusy)
+        ));
+        state.rollback().expect("rollback tx");
+        state.checkpoint_truncate().expect("checkpoint after rollback");
+
+        // Reopening db_a restores the original rows.
+        state.reopen(&db_a).expect("reopen db_a");
+        let rows_a = state
+            .query("SELECT body FROM notes WHERE id = ?;", vec![json!("n1")])
+            .expect("query db_a");
+        assert_eq!(rows_a.len(), 1);
+        assert_eq!(rows_a[0].get("body"), Some(&json!("first db")));
     }
 }

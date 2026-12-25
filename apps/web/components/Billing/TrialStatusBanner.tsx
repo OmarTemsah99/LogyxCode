@@ -27,7 +27,7 @@ export function TrialStatusBanner(): React.ReactElement | null {
   });
 
   const plan = data?.workspacePlanStatus;
-  if (!plan) return null;
+  if (!plan || plan.tier === 'LOCAL_UNLIMITED') return null;
 
   const badgeLabel = plan.isFounderUnlimited
     ? 'Founder Unlimited'

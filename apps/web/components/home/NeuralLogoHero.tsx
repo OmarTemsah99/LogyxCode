@@ -1311,7 +1311,11 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                   filter="url(#synapse-glow)"
                 />
                 {!signalsPaused && (
-                  <circle r={0.55} fill="#ffffff" filter="url(#synapse-glow)">
+                  <circle
+                    r={0.55}
+                    className="fill-sky-700 dark:fill-white"
+                    filter="url(#synapse-glow)"
+                  >
                     <animateMotion
                       path={focusedRouteNode.travelPathD}
                       dur="0.45s"

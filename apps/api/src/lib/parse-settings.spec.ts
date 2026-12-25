@@ -16,6 +16,9 @@ describe('parseUserSettings', () => {
   it('should parse valid JSON string', () => {
     const validSettings = {
       theme: 'dark',
+      accentColor: '#6155f5',
+      uiFont: 'space-grotesk',
+      monoFont: 'fira-code',
       sidebarCollapsed: true,
       projectOrder: { '1': ['a', 'b'] },
     };
@@ -36,6 +39,9 @@ describe('parseUserSettings', () => {
   it('should parse valid object', () => {
     const validSettings = {
       theme: 'light',
+      accentColor: '#6155f5',
+      uiFont: 'space-grotesk',
+      monoFont: 'fira-code',
       sidebarCollapsed: false,
       projectOrder: {},
     };

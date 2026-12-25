@@ -286,4 +286,68 @@ describe('DesktopSyncController', () => {
     expect(remote.pull).toHaveBeenCalledTimes(1);
     controller.dispose();
   });
+
+  it('remaps remote push/pull workspaceId via setWorkspaceTarget while keeping local cursor/outbox scoped locally', async () => {
+    const outbox = makeOutbox([
+      {
+        id: 'm_target_1',
+        workspaceId: 'local_ws',
+        entityType: 'project',
+        entityId: 'p_local',
+        operation: 'upsert',
+        payload: { id: 'p_local', name: 'Local Project' },
+        status: 'pending',
+        createdAt: new Date('2026-12-25T12:00:00.000Z'),
+        syncedAt: null,
+        error: null,
+      },
+    ]);
+    const syncRepo = makeSyncRepo();
+    const remote = makeRemote();
+
+    const controller = new DesktopSyncController({
+      workspaceId: 'local_ws',
+      deviceId: 'dev_1',
+      userId: 'u_1',
+      outbox,
+      unitOfWork: makeUnitOfWork(syncRepo),
+      syncRepo,
+      remote,
+      exportSnapshot: async () => ({}),
+      eventTarget: null,
+      isOnline: () => true,
+      pollIntervalMs: 60_000,
+    });
+
+    expect(() => controller.setWorkspaceTarget('   ')).toThrow('non-empty');
+    controller.setWorkspaceTarget('cloud_org_42');
+
+    await controller.syncNow();
+    expect(outbox.listPending).toHaveBeenCalledWith('local_ws', 100);
+    expect(remote.push).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: 'cloud_org_42', deviceId: 'dev_1' }),
+    );
+    expect(remote.pull).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: 'cloud_org_42', deviceId: 'dev_1' }),
+    );
+    expect(syncRepo.upsertCursor).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: 'local_ws', deviceId: 'dev_1' }),
+    );
+
+    remote.pull.mockRejectedValueOnce(new Error('temporary error'));
+    controller.start();
+    await expect(controller.syncNow()).rejects.toThrow('temporary error');
+    expect(controller.getState().status).toBe('error');
+    expect(controller.getState().consecutiveFailures).toBe(1);
+
+    controller.resetToIdle();
+    expect(controller.getState()).toMatchObject({
+      status: 'idle',
+      running: false,
+      consecutiveFailures: 0,
+      nextRetryAt: null,
+      lastError: null,
+    });
+    controller.dispose();
+  });
 });

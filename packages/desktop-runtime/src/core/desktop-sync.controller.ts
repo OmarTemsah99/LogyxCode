@@ -93,6 +93,22 @@ function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function buildTargetRemote(
+  remote: SyncTransportWithClaim,
+  localWorkspaceId: string,
+  targetWorkspaceId: string,
+): SyncRemoteTransport {
+  if (targetWorkspaceId === localWorkspaceId) {
+    return remote;
+  }
+  return {
+    push: (input) =>
+      remote.push({ ...input, workspaceId: targetWorkspaceId }),
+    pull: (input) =>
+      remote.pull({ ...input, workspaceId: targetWorkspaceId }),
+  };
+}
+
 export class DesktopSyncController {
   private readonly clock: ClockPort;
   private readonly pollIntervalMs: number;
@@ -103,6 +119,7 @@ export class DesktopSyncController {
   private readonly listeners = new Set<(state: DesktopSyncState) => void>();
 
   private remote: SyncTransportWithClaim;
+  private targetWorkspaceId: string;
   private replicator: SyncReplicator;
   private state: DesktopSyncState;
   private activeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -120,6 +137,7 @@ export class DesktopSyncController {
         ? defaultEventTarget()
         : options.eventTarget;
     this.remote = options.remote;
+    this.targetWorkspaceId = options.workspaceId;
     this.replicator = this.createReplicator();
     const online = this.isOnlineFn();
     this.state = {
@@ -207,6 +225,28 @@ export class DesktopSyncController {
     this.replicator = this.createReplicator();
   }
 
+  public setWorkspaceTarget(workspaceId: string): void {
+    const normalized = workspaceId.trim();
+    if (!normalized) {
+      throw new Error('Sync workspace target ID must be non-empty');
+    }
+    this.targetWorkspaceId = normalized;
+    this.replicator = this.createReplicator();
+  }
+
+  public resetToIdle(): void {
+    this.stop();
+    this.setState({
+      ...this.state,
+      status: 'idle',
+      online: this.isOnlineFn(),
+      running: false,
+      consecutiveFailures: 0,
+      nextRetryAt: null,
+      lastError: null,
+    });
+  }
+
   public async syncNow(): Promise<SyncOnceResult> {
     if (this.inflightSync) {
       return this.inflightSync;
@@ -263,7 +303,11 @@ export class DesktopSyncController {
       outbox: this.options.outbox,
       unitOfWork: this.options.unitOfWork,
       syncRepo: this.options.syncRepo,
-      remote: this.remote,
+      remote: buildTargetRemote(
+        this.remote,
+        this.options.workspaceId,
+        this.targetWorkspaceId,
+      ),
       clock: this.clock,
       batchSize: this.options.batchSize,
     });

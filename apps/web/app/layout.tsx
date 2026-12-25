@@ -1,5 +1,11 @@
 import type { Metadata } from 'next';
-import { Space_Grotesk, Fira_Code } from 'next/font/google';
+import {
+  Fira_Code,
+  Inter,
+  JetBrains_Mono,
+  Plus_Jakarta_Sans,
+  Space_Grotesk,
+} from 'next/font/google';
 import './globals.css';
 import { ApolloWrapper } from '../lib/apollo-wrapper';
 import { ThemeProvider } from '@/components/theme-provider';
@@ -12,9 +18,27 @@ const spaceGrotesk = Space_Grotesk({
   display: 'swap',
 });
 
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const plusJakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  variable: '--font-plus-jakarta',
+  display: 'swap',
+});
+
 const firaCode = Fira_Code({
   subsets: ['latin'],
   variable: '--font-fira-code',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-jetbrains-mono',
   display: 'swap',
 });
 
@@ -86,6 +110,7 @@ import { VerifiedToast } from '@/components/auth/verified-toast';
 import { CookieConsent } from '@/components/cookie-consent';
 
 import { ShortcutsDialog } from '@/components/shortcuts-dialog';
+import { SettingsModal } from '@/components/settings/SettingsModal';
 import { Analytics } from '@vercel/analytics/next';
 
 export default function RootLayout({
@@ -157,7 +182,11 @@ export default function RootLayout({
   };
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${spaceGrotesk.variable} ${inter.variable} ${plusJakarta.variable} ${firaCode.variable} ${jetbrainsMono.variable}`}
+    >
       <head>
         <link
           rel="alternate"
@@ -166,7 +195,7 @@ export default function RootLayout({
           title="LLMs.txt"
         />
       </head>
-      <body className={`${spaceGrotesk.variable} ${firaCode.variable}`}>
+      <body>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -193,6 +222,7 @@ export default function RootLayout({
                   <Toaster />
                   <CookieConsent />
                   <ShortcutsDialog />
+                  <SettingsModal />
                   <Analytics />
                 </TooltipProvider>
               </ThemeProvider>

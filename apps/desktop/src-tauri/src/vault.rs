@@ -11,6 +11,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use thiserror::Error;
 
+use crate::storage_config::StorageConfigState;
+
 pub const VAULT_FILE_CHANGED_EVENT: &str = "vault:file-changed";
 const SELF_WRITE_SUPPRESSION_TTL: Duration = Duration::from_secs(3);
 const MAX_SLUG_LEN: usize = 64;
@@ -622,11 +624,16 @@ fn remove_if_exists(path: &Path) -> Result<bool, VaultError> {
 #[tauri::command]
 pub fn vault_configure(
     state: State<'_, VaultManager>,
+    config_state: State<'_, StorageConfigState>,
     vault_dir: Option<String>,
 ) -> Result<VaultStatus, String> {
-    state
+    let status = state
         .configure(vault_dir.as_deref())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    config_state
+        .set_vault_dir(status.vault_dir.as_deref())
+        .map_err(|e| e.to_string())?;
+    Ok(status)
 }
 
 #[tauri::command]

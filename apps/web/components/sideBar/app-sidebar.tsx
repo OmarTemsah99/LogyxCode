@@ -17,6 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 
 import {
   Accordion,
@@ -163,6 +164,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { modKey, altKey } = usePlatformShortcuts();
+  const { isCollaborative } = useWorkspaceMode();
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const apolloClient = useApolloClient();
 
@@ -1086,8 +1088,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       router.push(`?${params.toString()}`);
                     }}
                   >
-                    <Brain className="h-4 w-4 text-[#6155f5]" />
-                    <span className="truncate">Team Thoughts</span>
+                    <Brain className="h-4 w-4 text-primary" />
+                    <span className="truncate">
+                      {isCollaborative ? 'Team Thoughts' : 'Project Thoughts'}
+                    </span>
                     {searchParams.get('view') === 'thoughts' && (
                       <>
                         <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
@@ -1111,7 +1115,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       router.push(`?${params.toString()}`);
                     }}
                   >
-                    <Zap className="h-4 w-4 text-[#6155f5]" />
+                    <Zap className="h-4 w-4 text-primary" />
                     <span className="truncate">Personal Thoughts</span>
                     {searchParams.get('view') === 'personal-thoughts' && (
                       <>
@@ -1136,7 +1140,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       router.push(`?${params.toString()}`);
                     }}
                   >
-                    <KanbanSquare className="h-4 w-4 text-[#6155f5]" />
+                    <KanbanSquare className="h-4 w-4 text-primary" />
                     <span className="truncate">Kanban Board</span>
                     {searchParams.get('view') === 'kanban' && (
                       <>

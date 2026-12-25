@@ -1,6 +1,6 @@
 'use client';
 
-import { signOut } from '@/lib/auth-client';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ChevronsUpDown,
@@ -8,23 +8,17 @@ import {
   Home,
   Keyboard,
   LogOut,
+  Settings,
   ShieldCheck,
   Sparkles,
   User,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useQuery } from '@apollo/client/react';
 
+import { AvatarPickerDialog } from '@/components/mascot/AvatarPickerDialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,17 +40,63 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-
 import { useWorkspace } from '@/components/workspace-context';
-import { AvatarPickerDialog } from '@/components/mascot/AvatarPickerDialog';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
-import { useSession } from '@/lib/auth-client';
+import { signOut, useSession } from '@/lib/auth-client';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { GetWorkspacePlanStatusDocument } from '@/src/gql/graphql';
 import { useUIStore } from '@/store/useUIStore';
-import { useQuery } from '@apollo/client/react';
-import { useState } from 'react';
 import { VerificationNotice } from '../auth/verification-notice';
+
+interface PlanDisplay {
+  readonly shortBadge: string;
+  readonly fullLabel: string;
+  readonly isLocal: boolean;
+  readonly isFounder: boolean;
+}
+
+function getPlanDisplay(plan: {
+  tier: string;
+  isFounderUnlimited: boolean;
+  isTrialActive: boolean;
+  trialDaysRemaining: number;
+}): PlanDisplay {
+  if (plan.tier === 'LOCAL_UNLIMITED') {
+    return {
+      shortBadge: 'Local',
+      fullLabel: 'Local Unlimited · Free Forever',
+      isLocal: true,
+      isFounder: false,
+    };
+  }
+  if (plan.isFounderUnlimited) {
+    return {
+      shortBadge: 'Founder',
+      fullLabel: 'Founder Unlimited',
+      isLocal: false,
+      isFounder: true,
+    };
+  }
+  if (plan.isTrialActive) {
+    return {
+      shortBadge: `Trial · ${plan.trialDaysRemaining}d`,
+      fullLabel: `Pro Trial · ${plan.trialDaysRemaining}d left`,
+      isLocal: false,
+      isFounder: false,
+    };
+  }
+  const fullLabel =
+    plan.tier === 'PRO' || plan.tier === 'TEAM'
+      ? `${plan.tier} Plan`
+      : 'Free Plan · Upgrade';
+  return {
+    shortBadge: plan.tier,
+    fullLabel,
+    isLocal: false,
+    isFounder: false,
+  };
+}
 
 export function NavUser({
   user,
@@ -66,16 +106,22 @@ export function NavUser({
     email: string;
     avatar: string;
   };
-}) {
+}): React.ReactElement {
   const { isMobile } = useSidebar();
   const [optimisticAvatar, setOptimisticAvatar] = useState<string | null>(null);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState<boolean>(false);
+  const [mounted, setMounted] = useState<boolean>(false);
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();
   const { modKey, formatShortcut } = usePlatformShortcuts();
-  const [planModalOpen, setPlanModalOpen] = useState(false);
   const router = useRouter();
-  const isUnverified = session?.user && !session.user.emailVerified;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isDesktop = mounted && isTauriRuntime();
+  const isUnverified = !isDesktop && Boolean(session?.user && !session.user.emailVerified);
 
   const { data: planData } = useQuery(GetWorkspacePlanStatusDocument, {
     variables: { workspaceId: workspaceId ?? '' },
@@ -83,33 +129,18 @@ export function NavUser({
     fetchPolicy: 'cache-first',
   });
   const plan = planData?.workspacePlanStatus;
-
-  const shortPlanBadge = plan
-    ? plan.isFounderUnlimited
-      ? 'Founder'
-      : plan.isTrialActive
-        ? `Trial · ${plan.trialDaysRemaining}d`
-        : plan.tier
-    : null;
-
-  const fullPlanLabel = plan
-    ? plan.isFounderUnlimited
-      ? 'Founder Unlimited'
-      : plan.isTrialActive
-        ? `Pro Trial · ${plan.trialDaysRemaining}d left`
-        : plan.tier === 'PRO' || plan.tier === 'TEAM'
-          ? `${plan.tier} Plan`
-          : 'Free Plan · Upgrade'
-    : null;
-
-  const handleAvatarClick = () => {
-    setAvatarPickerOpen(true);
-  };
+  const planDisplay = plan ? getPlanDisplay(plan) : null;
 
   const currentAvatar = resolveUserAvatar(
     optimisticAvatar || session?.user?.image || user.avatar,
     session?.user?.id || user.email || user.name,
   );
+
+  const openSettings = (
+    section?: 'account' | 'shortcuts' | 'plan',
+  ): void => {
+    useUIStore.getState().openSettings(section);
+  };
 
   return (
     <SidebarMenu>
@@ -137,14 +168,17 @@ export function NavUser({
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate font-medium">{user.name}</span>
-                  {shortPlanBadge && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-indigo-300">
-                      {plan?.isFounderUnlimited ? (
+                  {planDisplay && !planDisplay.isLocal && (
+                    <span
+                      data-testid="nav-user-plan-badge"
+                      className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-indigo-700 dark:text-indigo-300"
+                    >
+                      {planDisplay.isFounder ? (
                         <Crown className="h-2.5 w-2.5 text-amber-400" />
                       ) : (
                         <Sparkles className="h-2.5 w-2.5 text-indigo-400" />
                       )}
-                      {shortPlanBadge}
+                      {planDisplay.shortBadge}
                     </span>
                   )}
                 </div>
@@ -155,6 +189,7 @@ export function NavUser({
               <ChevronsUpDown className="ml-auto size-4" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
+
           <DropdownMenuContent
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
             side={isMobile ? 'bottom' : 'right'}
@@ -168,7 +203,7 @@ export function NavUser({
                     <div className="relative">
                       <Avatar
                         className="h-8 w-8 rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
-                        onClick={handleAvatarClick}
+                        onClick={() => setAvatarPickerOpen(true)}
                       >
                         <AvatarImage src={currentAvatar} alt={user.name} />
                         <AvatarFallback className="rounded-lg">
@@ -192,28 +227,30 @@ export function NavUser({
                 </div>
               </div>
             </DropdownMenuLabel>
-            {plan && fullPlanLabel && (
+
+            {planDisplay && !planDisplay.isLocal && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  className="cursor-pointer flex items-center justify-between gap-2 rounded-md border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1.5 font-mono text-[11px] text-indigo-300 focus:bg-indigo-500/20 focus:text-indigo-200 mx-1 my-1"
-                  onClick={() => setPlanModalOpen(true)}
+                  className="cursor-pointer flex items-center justify-between gap-2 rounded-md border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1.5 font-mono text-[11px] text-indigo-700 dark:text-indigo-300 focus:bg-indigo-500/20 mx-1 my-1"
+                  onClick={() => openSettings('plan')}
                 >
                   <span className="flex items-center gap-1.5 truncate">
-                    {plan.isFounderUnlimited ? (
+                    {planDisplay.isFounder ? (
                       <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                     ) : (
                       <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
                     )}
-                    <span className="truncate">{fullPlanLabel}</span>
+                    <span className="truncate">{planDisplay.fullLabel}</span>
                   </span>
                   <ShieldCheck
-                    className="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                    aria-label="AES-256-GCM workspace encryption active"
+                    className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                    aria-label="Workspace encryption active"
                   />
                 </DropdownMenuItem>
               </>
             )}
+
             {isUnverified && (
               <>
                 <DropdownMenuSeparator />
@@ -222,6 +259,7 @@ export function NavUser({
                 </div>
               </>
             )}
+
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
@@ -230,25 +268,33 @@ export function NavUser({
                   <span>Home Page</span>
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link
-                  href="/profile"
-                  className="flex w-full items-center gap-2"
-                >
-                  <User className="size-4" />
-                  <span>Profile</span>
-                </Link>
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => openSettings('account')}
+              >
+                <User className="size-4" />
+                <span>Profile</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => openSettings()}
+              >
+                <Settings className="size-4" />
+                <span>Settings</span>
+                <DropdownMenuShortcut>
+                  {formatShortcut([modKey, ','])}
+                </DropdownMenuShortcut>
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="cursor-pointer"
                 onClick={() => setAvatarPickerOpen(true)}
               >
-                <Sparkles className="size-4 text-primary" />
+                <Sparkles className="size-4" />
                 <span>Customize Avatar</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="cursor-pointer"
-                onClick={() => useUIStore.getState().setIsShortcutsOpen(true)}
+                onClick={() => openSettings('shortcuts')}
               >
                 <Keyboard className="size-4" />
                 <span>Keyboard Shortcuts</span>
@@ -257,99 +303,31 @@ export function NavUser({
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="cursor-pointer"
-              onClick={async () => {
-                await signOut({
-                  fetchOptions: {
-                    onSuccess: () => {
-                      router.push('/login');
-                    },
-                  },
-                });
-              }}
-            >
-              <LogOut className="size-4" />
-              <span>Log out</span>
-            </DropdownMenuItem>
+
+            {!isDesktop && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onClick={async () => {
+                    await signOut({
+                      fetchOptions: {
+                        onSuccess: () => {
+                          router.push('/login');
+                        },
+                      },
+                    });
+                  }}
+                >
+                  <LogOut className="size-4" />
+                  <span>Log out</span>
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
-      {plan && (
-        <Dialog open={planModalOpen} onOpenChange={setPlanModalOpen}>
-          <DialogContent className="sm:max-w-[460px]">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-emerald-400" />
-                Workspace Plan &amp; Encryption Status
-              </DialogTitle>
-            </DialogHeader>
 
-            <DialogBody className="space-y-4 py-4">
-              <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3">
-                <div className="text-xs font-semibold text-emerald-300">
-                  AES-256-GCM Per-Tenant Envelope Encryption Active
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  All Documents, Thoughts Board elements, Fokeras, and Kanban
-                  Tickets in this workspace are encrypted at rest with an
-                  isolated 256-bit Data Encryption Key bound via authenticated
-                  AAD to this workspace.
-                </p>
-              </div>
-
-              <div className="space-y-2 rounded-lg border border-border p-3 font-mono text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Current Tier</span>
-                  <span className="font-semibold text-foreground">
-                    {plan.tier}
-                  </span>
-                </div>
-                {plan.isTrialActive && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">
-                      Trial Remaining
-                    </span>
-                    <span className="text-indigo-400">
-                      {plan.trialDaysRemaining} days
-                    </span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">
-                    MCP Server Write Access
-                  </span>
-                  <span className="text-foreground">
-                    {plan.mcpWriteEnabled ? 'Enabled (34 Tools)' : 'Read-Only'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Document Quota</span>
-                  <span className="text-foreground">
-                    {plan.maxDocuments > 100_000
-                      ? 'Unlimited'
-                      : plan.maxDocuments}
-                  </span>
-                </div>
-              </div>
-            </DialogBody>
-
-            <DialogFooter className="flex items-center justify-between gap-2">
-              <Button variant="bordered" onClick={() => setPlanModalOpen(false)}>
-                Close
-              </Button>
-              {!plan.isFounderUnlimited && (
-                <Button asChild>
-                  <Link href="/pricing" onClick={() => setPlanModalOpen(false)}>
-                    View Pro &amp; Team Plans
-                  </Link>
-                </Button>
-              )}
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
       <AvatarPickerDialog
         open={avatarPickerOpen}
         onOpenChange={setAvatarPickerOpen}

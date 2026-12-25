@@ -2,7 +2,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde::Serialize;
@@ -32,6 +32,8 @@ pub enum BlobError {
     NotFound { bucket: String, key: String },
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("Blob store lock poisoned")]
+    LockPoisoned,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -68,7 +70,38 @@ pub struct BlobStore {
 }
 
 #[derive(Clone)]
-pub struct BlobState(pub Arc<BlobStore>);
+pub struct BlobState(pub Arc<RwLock<BlobStore>>);
+
+impl BlobState {
+    pub fn new(store: BlobStore) -> Self {
+        Self(Arc::new(RwLock::new(store)))
+    }
+
+    pub fn read(&self) -> Result<RwLockReadGuard<'_, BlobStore>, BlobError> {
+        self.0.read().map_err(|_| BlobError::LockPoisoned)
+    }
+
+    pub fn write(&self) -> Result<RwLockWriteGuard<'_, BlobStore>, BlobError> {
+        self.0.write().map_err(|_| BlobError::LockPoisoned)
+    }
+
+    pub fn swap(&self, new_store: BlobStore) -> Result<(), BlobError> {
+        let mut guard = self.write()?;
+        *guard = new_store;
+        Ok(())
+    }
+
+    pub fn handle_uri_request(&self, uri: &str) -> ProtocolResponse {
+        match self.read() {
+            Ok(store) => store.handle_uri_request(uri),
+            Err(err) => ProtocolResponse {
+                status: 503,
+                content_type: "text/plain; charset=utf-8".to_owned(),
+                body: err.to_string().into_bytes(),
+            },
+        }
+    }
+}
 
 impl BlobStore {
     pub fn open(root_dir: &Path) -> Result<Self, BlobError> {
@@ -474,8 +507,8 @@ pub fn blob_put(
     data: Vec<u8>,
     content_type: Option<String>,
 ) -> Result<BlobPutResult, String> {
-    state
-        .0
+    let store = state.read().map_err(|e| e.to_string())?;
+    store
         .put(&bucket, &key, &data, content_type.as_deref())
         .map_err(|e| e.to_string())
 }
@@ -486,7 +519,8 @@ pub fn blob_get(
     bucket: String,
     key: String,
 ) -> Result<Vec<u8>, String> {
-    state.0.get(&bucket, &key).map_err(|e| e.to_string())
+    let store = state.read().map_err(|e| e.to_string())?;
+    store.get(&bucket, &key).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -495,7 +529,8 @@ pub fn blob_delete(
     bucket: String,
     keys: Vec<String>,
 ) -> Result<BlobDeleteResult, String> {
-    state.0.delete(&bucket, &keys).map_err(|e| e.to_string())
+    let store = state.read().map_err(|e| e.to_string())?;
+    store.delete(&bucket, &keys).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -504,12 +539,14 @@ pub fn blob_exists(
     bucket: String,
     key: String,
 ) -> Result<bool, String> {
-    state.0.exists(&bucket, &key).map_err(|e| e.to_string())
+    let store = state.read().map_err(|e| e.to_string())?;
+    store.exists(&bucket, &key).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn blob_info(state: State<'_, BlobState>) -> Result<BlobInfo, String> {
-    Ok(state.0.info())
+    let store = state.read().map_err(|e| e.to_string())?;
+    Ok(store.info())
 }
 
 #[cfg(test)]
@@ -657,5 +694,38 @@ mod tests {
 
         let res = store.handle_uri_request("logyx-blob://docs/link.txt");
         assert_eq!(res.status, 400);
+    }
+
+    #[test]
+    fn swaps_live_blob_state_root_atomically() {
+        let dir_a = TempDir::new().expect("dir a");
+        let dir_b = TempDir::new().expect("dir b");
+
+        let store_a = BlobStore::open(dir_a.path()).expect("open store a");
+        store_a
+            .put("media", "hello.txt", b"from-a", Some("text/plain"))
+            .expect("put a");
+
+        let state = BlobState::new(store_a);
+        assert_eq!(
+            state.handle_uri_request("logyx-blob://media/hello.txt").body,
+            b"from-a"
+        );
+
+        let store_b = BlobStore::open(dir_b.path()).expect("open store b");
+        store_b
+            .put("media", "hello.txt", b"from-b", Some("text/plain"))
+            .expect("put b");
+        state.swap(store_b).expect("swap store");
+
+        let info = state.read().expect("read state").info();
+        assert_eq!(
+            PathBuf::from(info.root_dir),
+            fs::canonicalize(dir_b.path()).expect("canonical dir b")
+        );
+        let res = state.handle_uri_request("logyx-blob://media/hello.txt");
+        assert_eq!(res.status, 200);
+        assert_eq!(res.content_type, "text/plain");
+        assert_eq!(res.body, b"from-b");
     }
 }

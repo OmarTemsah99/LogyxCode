@@ -34,9 +34,19 @@ import {
   type EventBusPort,
   type IdGeneratorPort,
   type LoggerPort,
+  type PluginStoragePort,
+  type SyncOnceResult,
+  type WorkspaceClaimResult,
   type WorkspaceClaimSnapshot,
 } from '@logyx/core';
 import { createId } from '@paralleldrive/cuid2';
+import {
+  fetchRemoteWorkspaces,
+  normalizeServerOrigin,
+  signInToCloudServer,
+  type CloudAuthUser,
+  type RemoteWorkspaceSummary,
+} from './cloud-auth.client.js';
 import { DesktopSyncController } from './desktop-sync.controller.js';
 import { DesktopVaultBridge } from './desktop-vault.bridge.js';
 import {
@@ -47,6 +57,11 @@ import { TauriBlobStorageAdapter } from './tauri-blob.adapter.js';
 import {
   createTauriIpcTransport,
   invokeSqliteInfo,
+  invokeStorageGetConfig,
+  invokeStoragePickDirectory,
+  invokeStorageSetDataDir,
+  type DesktopStorageConfig,
+  type SetDataDirResult,
   type SqliteInfo,
   type TauriIpcTransport,
   type VaultFileChangedEvent,
@@ -62,9 +77,43 @@ export const DEFAULT_LOCAL_ORG_ID = 'local_ws';
 export const DEFAULT_LOCAL_PROJECT_ID = 'local_proj';
 export const DEFAULT_LOCAL_FOLDER_ID = 'local_folder';
 export const DEFAULT_DEVICE_ID_ACCOUNT = 'desktop-device-id';
+export const DESKTOP_DEVICE_ID_KEY = 'device-id';
 export const DEFAULT_SYNC_TOKEN_ACCOUNT = 'cloud-sync-bearer-token';
+export const DESKTOP_SYNC_CONFIG_PLUGIN_ID = 'desktop.runtime';
+export const DESKTOP_SYNC_CONFIG_NAMESPACE = 'desktop:sync-config';
+export const DESKTOP_SYNC_CONFIG_KEY = 'state';
 
 const LOCAL_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+
+export interface DesktopSyncConfig {
+  readonly serverUrl: string;
+  readonly cloudWorkspaceId: string | null;
+  readonly autoSyncEnabled: boolean;
+  readonly accountEmail: string | null;
+  readonly accountName: string | null;
+}
+
+export interface SignInAndLoadWorkspacesInput {
+  readonly serverUrl: string;
+  readonly email: string;
+  readonly password: string;
+}
+
+export interface SignInAndLoadWorkspacesResult {
+  readonly user: CloudAuthUser;
+  readonly serverOrigin: string;
+  readonly graphqlEndpoint: string;
+  readonly workspaces: RemoteWorkspaceSummary[];
+}
+
+export interface LinkCloudWorkspaceOptions {
+  readonly autoSync?: boolean;
+}
+
+export interface LinkCloudWorkspaceResult {
+  readonly claim: WorkspaceClaimResult;
+  readonly sync: SyncOnceResult;
+}
 
 export interface DesktopRuntimeOptions {
   readonly transport?: TauriIpcTransport;
@@ -106,6 +155,22 @@ export interface DesktopRuntime {
   readonly deviceId: string;
   sqliteInfo(): Promise<SqliteInfo>;
   updateSyncEndpoint(endpoint: string): GraphQLSyncTransport;
+  getSyncConfig(): Promise<DesktopSyncConfig>;
+  saveSyncConfig(patch: Partial<DesktopSyncConfig>): Promise<DesktopSyncConfig>;
+  signInAndLoadCloudWorkspaces(
+    input: SignInAndLoadWorkspacesInput,
+  ): Promise<SignInAndLoadWorkspacesResult>;
+  linkCloudWorkspace(
+    cloudWorkspaceId: string,
+    options?: LinkCloudWorkspaceOptions,
+  ): Promise<LinkCloudWorkspaceResult>;
+  disconnectCloudSync(): Promise<void>;
+  storageConfig(): Promise<DesktopStorageConfig>;
+  pickDirectory(title?: string, defaultPath?: string): Promise<string | null>;
+  setDataDir(
+    newDataDir: string | null,
+    migrateExisting?: boolean,
+  ): Promise<SetDataDirResult>;
   dispose(): Promise<void>;
 }
 
@@ -170,20 +235,140 @@ function registerFirstPartyPlugins(
   kernel.registerPlugin(createSyncPlugin());
 }
 
+function buildDefaultSyncConfig(defaultServerUrl: string): DesktopSyncConfig {
+  return {
+    serverUrl: defaultServerUrl,
+    cloudWorkspaceId: null,
+    autoSyncEnabled: false,
+    accountEmail: null,
+    accountName: null,
+  };
+}
+
+function asNullableTrimmedString(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function resolveCanonicalServerUrl(
+  rawUrl: string | undefined,
+  fallback: string,
+): string {
+  if (rawUrl === undefined) {
+    return fallback;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return '';
+  }
+  return normalizeServerOrigin(trimmed).graphqlEndpoint;
+}
+
+function mergeSyncConfig(
+  current: DesktopSyncConfig,
+  patch: Partial<DesktopSyncConfig>,
+): DesktopSyncConfig {
+  return {
+    serverUrl: resolveCanonicalServerUrl(patch.serverUrl, current.serverUrl),
+    cloudWorkspaceId:
+      patch.cloudWorkspaceId !== undefined
+        ? asNullableTrimmedString(patch.cloudWorkspaceId)
+        : current.cloudWorkspaceId,
+    autoSyncEnabled:
+      patch.autoSyncEnabled !== undefined
+        ? patch.autoSyncEnabled === true
+        : current.autoSyncEnabled,
+    accountEmail:
+      patch.accountEmail !== undefined
+        ? asNullableTrimmedString(patch.accountEmail)
+        : current.accountEmail,
+    accountName:
+      patch.accountName !== undefined
+        ? asNullableTrimmedString(patch.accountName)
+        : current.accountName,
+  };
+}
+
+async function readStoredSyncConfig(
+  storage: PluginStoragePort,
+  workspaceId: string,
+  defaultServerUrl: string,
+): Promise<DesktopSyncConfig> {
+  const raw = await storage.get<Partial<DesktopSyncConfig>>(
+    {
+      workspaceId,
+      pluginId: DESKTOP_SYNC_CONFIG_PLUGIN_ID,
+      namespace: DESKTOP_SYNC_CONFIG_NAMESPACE,
+    },
+    DESKTOP_SYNC_CONFIG_KEY,
+  );
+  const defaults = buildDefaultSyncConfig(defaultServerUrl);
+  if (!raw || typeof raw !== 'object') {
+    return defaults;
+  }
+  return {
+    serverUrl:
+      typeof raw.serverUrl === 'string' ? raw.serverUrl : defaults.serverUrl,
+    cloudWorkspaceId: asNullableTrimmedString(raw.cloudWorkspaceId),
+    autoSyncEnabled: raw.autoSyncEnabled === true,
+    accountEmail: asNullableTrimmedString(raw.accountEmail),
+    accountName: asNullableTrimmedString(raw.accountName),
+  };
+}
+
+async function writeStoredSyncConfig(
+  storage: PluginStoragePort,
+  workspaceId: string,
+  config: DesktopSyncConfig,
+): Promise<void> {
+  await storage.set(
+    {
+      workspaceId,
+      pluginId: DESKTOP_SYNC_CONFIG_PLUGIN_ID,
+      namespace: DESKTOP_SYNC_CONFIG_NAMESPACE,
+    },
+    DESKTOP_SYNC_CONFIG_KEY,
+    config,
+  );
+}
+
+async function shouldAutoStartSync(
+  runtime: DesktopRuntime,
+): Promise<boolean> {
+  const config = await runtime.getSyncConfig();
+  const hasCloudWorkspace = Boolean(
+    config.cloudWorkspaceId && config.cloudWorkspaceId.trim().length > 0,
+  );
+  if (!config.autoSyncEnabled || !hasCloudWorkspace) {
+    return false;
+  }
+  const token = await runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT);
+  return Boolean(token && token.trim().length > 0);
+}
+
 async function resolveDeviceId(
-  keychain: TauriKeychainStore,
+  storage: PluginStoragePort,
+  workspaceId: string,
   ids: IdGeneratorPort,
   explicitDeviceId?: string,
 ): Promise<string> {
   if (explicitDeviceId) {
     return explicitDeviceId;
   }
-  const existing = await keychain.get(DEFAULT_DEVICE_ID_ACCOUNT);
-  if (existing && existing.trim().length > 0) {
+  const scope = {
+    workspaceId,
+    pluginId: DESKTOP_SYNC_CONFIG_PLUGIN_ID,
+    namespace: DESKTOP_SYNC_CONFIG_NAMESPACE,
+  };
+  const existing = await storage.get<string>(scope, DESKTOP_DEVICE_ID_KEY);
+  if (typeof existing === 'string' && existing.trim().length > 0) {
     return existing.trim();
   }
   const generated = `desktop-${ids.uuid()}`;
-  await keychain.set(DEFAULT_DEVICE_ID_ACCOUNT, generated);
+  await storage.set(scope, DESKTOP_DEVICE_ID_KEY, generated);
   return generated;
 }
 
@@ -266,7 +451,23 @@ export async function createDesktopRuntime(
   registerFirstPartyPlugins(kernel, () => masterKeyHex);
   await kernel.boot();
 
-  const deviceId = await resolveDeviceId(keychain, ids, options.deviceId);
+  const defaultServerUrl = options.graphqlEndpoint ?? LOCAL_GRAPHQL_ENDPOINT;
+  const initialSyncConfig = await readStoredSyncConfig(
+    storage,
+    workspaceId,
+    defaultServerUrl,
+  );
+  const initialEndpoint =
+    initialSyncConfig.serverUrl.trim().length > 0
+      ? initialSyncConfig.serverUrl
+      : defaultServerUrl;
+
+  const deviceId = await resolveDeviceId(
+    storage,
+    workspaceId,
+    ids,
+    options.deviceId,
+  );
   const buildSyncTransport = (endpoint: string): GraphQLSyncTransport =>
     new GraphQLSyncTransport({
       endpoint,
@@ -274,9 +475,7 @@ export async function createDesktopRuntime(
       fetchImpl: options.fetchImpl,
     });
 
-  let syncTransport = buildSyncTransport(
-    options.graphqlEndpoint ?? LOCAL_GRAPHQL_ENDPOINT,
-  );
+  let syncTransport = buildSyncTransport(initialEndpoint);
   const syncController = new DesktopSyncController({
     workspaceId,
     deviceId,
@@ -294,6 +493,104 @@ export async function createDesktopRuntime(
     clock,
     pollIntervalMs: options.pollIntervalMs,
   });
+  if (initialSyncConfig.cloudWorkspaceId) {
+    syncController.setWorkspaceTarget(initialSyncConfig.cloudWorkspaceId);
+  }
+
+  const updateSyncEndpoint = (endpoint: string): GraphQLSyncTransport => {
+    syncTransport = buildSyncTransport(endpoint);
+    syncController.setRemote(syncTransport);
+    return syncTransport;
+  };
+
+  const getSyncConfig = (): Promise<DesktopSyncConfig> =>
+    readStoredSyncConfig(storage, workspaceId, defaultServerUrl);
+
+  const saveSyncConfig = async (
+    patch: Partial<DesktopSyncConfig>,
+  ): Promise<DesktopSyncConfig> => {
+    const current = await getSyncConfig();
+    const next = mergeSyncConfig(current, patch);
+    await writeStoredSyncConfig(storage, workspaceId, next);
+    if (next.serverUrl.trim().length > 0) {
+      updateSyncEndpoint(next.serverUrl);
+    }
+    syncController.setWorkspaceTarget(next.cloudWorkspaceId ?? workspaceId);
+    if (!next.autoSyncEnabled) {
+      syncController.stop();
+    } else if (next.cloudWorkspaceId) {
+      const token = await keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT);
+      if (token && token.trim().length > 0) {
+        syncController.start();
+      }
+    }
+    return next;
+  };
+
+  const signInAndLoadCloudWorkspaces = async (
+    input: SignInAndLoadWorkspacesInput,
+  ): Promise<SignInAndLoadWorkspacesResult> => {
+    const authResult = await signInToCloudServer({
+      serverUrl: input.serverUrl,
+      email: input.email,
+      password: input.password,
+      fetchImpl: options.fetchImpl,
+    });
+    await keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, authResult.token);
+    await saveSyncConfig({
+      serverUrl: authResult.graphqlEndpoint,
+      accountEmail: authResult.user.email,
+      accountName: authResult.user.name,
+    });
+    const workspaces = await fetchRemoteWorkspaces({
+      graphqlEndpoint: authResult.graphqlEndpoint,
+      token: authResult.token,
+      fetchImpl: options.fetchImpl,
+    });
+    return {
+      user: authResult.user,
+      serverOrigin: authResult.serverOrigin,
+      graphqlEndpoint: authResult.graphqlEndpoint,
+      workspaces,
+    };
+  };
+
+  const linkCloudWorkspace = async (
+    cloudWorkspaceId: string,
+    linkOptions: LinkCloudWorkspaceOptions = {},
+  ): Promise<LinkCloudWorkspaceResult> => {
+    const trimmedWorkspaceId = cloudWorkspaceId.trim();
+    if (!trimmedWorkspaceId) {
+      throw new Error('Cloud workspace ID is required.');
+    }
+    const token = await keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT);
+    if (!token || token.trim().length === 0) {
+      throw new Error(
+        'Please sign in to a cloud server before linking a workspace.',
+      );
+    }
+    const claim = await syncController.claimWorkspace({
+      cloudWorkspaceId: trimmedWorkspaceId,
+    });
+    await saveSyncConfig({
+      cloudWorkspaceId: trimmedWorkspaceId,
+      autoSyncEnabled: linkOptions.autoSync ?? true,
+    });
+    const sync = await syncController.syncNow();
+    return { claim, sync };
+  };
+
+  const disconnectCloudSync = async (): Promise<void> => {
+    syncController.stop();
+    await keychain.delete(DEFAULT_SYNC_TOKEN_ACCOUNT);
+    await saveSyncConfig({
+      cloudWorkspaceId: null,
+      autoSyncEnabled: false,
+      accountEmail: null,
+      accountName: null,
+    });
+    syncController.resetToIdle();
+  };
 
   const vaultBridge = new DesktopVaultBridge({
     transport,
@@ -326,11 +623,20 @@ export async function createDesktopRuntime(
     folderId,
     deviceId,
     sqliteInfo: () => invokeSqliteInfo(transport.invoke),
-    updateSyncEndpoint: (endpoint: string): GraphQLSyncTransport => {
-      syncTransport = buildSyncTransport(endpoint);
-      syncController.setRemote(syncTransport);
-      return syncTransport;
-    },
+    updateSyncEndpoint,
+    getSyncConfig,
+    saveSyncConfig,
+    signInAndLoadCloudWorkspaces,
+    linkCloudWorkspace,
+    disconnectCloudSync,
+    storageConfig: () => invokeStorageGetConfig(transport.invoke),
+    pickDirectory: (title?: string, defaultPath?: string) =>
+      invokeStoragePickDirectory(transport.invoke, { title, defaultPath }),
+    setDataDir: (newDataDir: string | null, migrateExisting?: boolean) =>
+      invokeStorageSetDataDir(transport.invoke, {
+        newDataDir,
+        migrateExisting,
+      }),
     dispose: async (): Promise<void> => {
       syncController.dispose();
       vaultBridge.stopWatching();
@@ -354,7 +660,9 @@ export function acquireSharedDesktopRuntime(
         throw new Error('Shared desktop runtime was reset during initialization');
       }
       await created.vaultBridge.startWatching();
-      created.syncController.start();
+      if (await shouldAutoStartSync(created)) {
+        created.syncController.start();
+      }
       if (generation !== sharedRuntimeGeneration) {
         throw new Error('Shared desktop runtime was reset during initialization');
       }

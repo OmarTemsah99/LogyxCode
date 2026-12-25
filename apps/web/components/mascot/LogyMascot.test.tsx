@@ -80,4 +80,23 @@ describe('LogyMascot', () => {
     rerender(<LogyMascot mood="dizzy" />);
     expect(screen.getByTestId('logy-dizzy-halo')).toBeTruthy();
   });
+
+  it('uses theme-aware CSS custom properties with no hardcoded white SVG fills or strokes', () => {
+    const { container } = render(<LogyMascot mood="idle" />);
+    const mascot = screen.getByTestId('logy-mascot');
+
+    expect(mascot.className).toContain('logy-mascot-surface');
+    expect(mascot.style.getPropertyValue('--logy-light-eye')).toBe('#1E1B4B');
+    expect(mascot.style.getPropertyValue('--logy-dark-eye')).toBe('#FFFFFF');
+    expect(mascot.style.getPropertyValue('--logy-light-particle')).toBe(
+      '#1E1B4B',
+    );
+    expect(mascot.style.getPropertyValue('--logy-dark-particle')).toBe(
+      '#FFFFFF',
+    );
+
+    const svg = container.querySelector('svg');
+    expect(svg).toBeTruthy();
+    expect(svg?.innerHTML).not.toMatch(/(fill|stroke)="#(?:fff|ffffff)"/i);
+  });
 });

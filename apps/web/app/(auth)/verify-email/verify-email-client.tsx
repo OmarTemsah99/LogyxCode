@@ -42,21 +42,27 @@ function VerifyEmailContent() {
   const token = searchParams.get('token');
 
   useEffect(() => {
-    if (!isPending && session?.user?.emailVerified) {
+    if (!isPending && !token && session?.user?.emailVerified) {
       const callbackURL = searchParams.get('callbackURL') || '/workspace';
       router.replace(callbackURL);
     }
-  }, [isPending, session, router, searchParams]);
+  }, [isPending, token, session, router, searchParams]);
 
   useEffect(() => {
     async function verify() {
       if (token) {
         try {
-          await authClient.verifyEmail({
+          const result = await authClient.verifyEmail({
             query: {
               token: token,
             },
           });
+          if (result?.error) {
+            throw new Error(
+              result.error.message ||
+                'Verification failed. The link may have expired.',
+            );
+          }
           toast.success('Email verified successfully!');
           const callbackURL = searchParams.get('callbackURL') || '/workspace';
           router.replace(

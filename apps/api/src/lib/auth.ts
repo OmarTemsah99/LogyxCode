@@ -117,10 +117,18 @@ export function createAuth(options: CreateAuthOptions = {}) {
   // And http://localhost:5000 in local development.
   baseURL: process.env.BETTER_AUTH_URL,
 
-  trustedOrigins: [
-    process.env.FRONTEND_URL || 'http://localhost:3001',
-    'http://localhost:3000',
-  ].filter(Boolean) as string[],
+  trustedOrigins: Array.from(
+    new Set(
+      [
+        process.env.FRONTEND_URL || 'http://localhost:3001',
+        'http://localhost:3000',
+        'tauri://localhost',
+        'http://tauri.localhost',
+        'https://tauri.localhost',
+        ...(!isProd ? ['http://localhost:3010', 'http://127.0.0.1:3010'] : []),
+      ].filter(Boolean) as string[],
+    ),
+  ),
 
   emailAndPassword: {
     enabled: true,
@@ -147,15 +155,18 @@ export function createAuth(options: CreateAuthOptions = {}) {
     sendOnSignUp: true,
     sendVerificationEmail: async ({ user, url }) => {
       const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
-      // Better Auth sends url as http://server/api/auth/verify-email/TOKEN
+      // Better Auth may send either /api/auth/verify-email/TOKEN or ?token=TOKEN
       const urlObj = new URL(url);
-      const token = urlObj.pathname.split('/').pop();
       const verifyUrl = new URL(`${frontendUrl}/verify-email`);
-      if (token) verifyUrl.searchParams.set('token', token);
-
       urlObj.searchParams.forEach((value, key) => {
         verifyUrl.searchParams.set(key, value);
       });
+      if (!verifyUrl.searchParams.has('token')) {
+        const pathToken = urlObj.pathname.split('/').pop();
+        if (pathToken && pathToken !== 'verify-email') {
+          verifyUrl.searchParams.set('token', pathToken);
+        }
+      }
 
       await mailPort.sendVerificationEmail(user.email, verifyUrl.toString());
     },
@@ -240,6 +251,10 @@ export function createAuth(options: CreateAuthOptions = {}) {
 
   user: {
     modelName: 'User',
+    changeEmail: {
+      enabled: true,
+      updateEmailWithoutVerification: true,
+    },
     additionalFields: {
       settings: {
         type: 'string',

@@ -20,10 +20,12 @@ import {
 } from '@/components/ui/sidebar';
 import { useWorkspace } from '@/components/workspace-context';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { useRouter } from 'next/navigation';
 import { WorkspaceSettingsModal } from '../workspace-settings-modal';
 import { CreateWorkspaceModal } from '../create-workspace-modal';
 import { useNavigationStore } from '@/store/useNavigationStore';
+import { useUIStore } from '@/store/useUIStore';
 
 /**
  * WorkspaceSwitcher allows users to toggle between different organizations.
@@ -35,6 +37,7 @@ export function WorkspaceSwitcher() {
   const { workspaceId, setWorkspaceId, organizations, loading } =
     useWorkspace();
   const { modKey, formatShortcut } = usePlatformShortcuts();
+  const { isCollaborative } = useWorkspaceMode();
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -164,7 +167,13 @@ export function WorkspaceSwitcher() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="gap-2 p-2 cursor-pointer disabled:opacity-50"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => {
+                if (!isCollaborative) {
+                  useUIStore.getState().openSettings('workspace');
+                  return;
+                }
+                setSettingsOpen(true);
+              }}
               disabled={!activeOrg}
             >
               <div className="flex size-6 items-center justify-center rounded-md border bg-background">

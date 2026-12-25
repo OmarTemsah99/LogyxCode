@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment } from 'react';
 import { SidebarIcon, Search, X } from 'lucide-react';
 import {
   Breadcrumb,
@@ -30,9 +30,8 @@ import { useUIStore } from '@/store/useUIStore';
 import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
 import { NotificationsDropdown } from '@/components/notifications-dropdown';
-import { DesktopSyncDialog } from '@/components/desktop/DesktopSyncDialog';
-import { isTauriRuntime } from '@/lib/desktop-runtime';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 
 const VIEW_LABEL_MAP: Record<string, string> = {
   graph: 'Knowledge Graph',
@@ -47,12 +46,8 @@ export function SiteHeader() {
   const { toggleSidebar } = useSidebar();
   const router = useRouter();
   const { modKey } = usePlatformShortcuts();
+  const { isCollaborative } = useWorkspaceMode();
   const searchParams = useSearchParams();
-  const [showDesktopControls, setShowDesktopControls] = useState(false);
-
-  useEffect(() => {
-    setShowDesktopControls(isTauriRuntime());
-  }, []);
 
   const currentProjectId = searchParams.get('projectId');
   const { workspaceId } = useWorkspace();
@@ -60,7 +55,14 @@ export function SiteHeader() {
   const urlDocumentId = searchParams.get('documentId');
   const splitDocumentId = searchParams.get('splitDocumentId');
   const currentView = searchParams.get('view');
-  const activeViewLabel = currentView ? VIEW_LABEL_MAP[currentView] : undefined;
+  const activeViewLabel =
+    currentView === 'thoughts'
+      ? isCollaborative
+        ? 'Team Thoughts'
+        : 'Project Thoughts'
+      : currentView
+        ? VIEW_LABEL_MAP[currentView]
+        : undefined;
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
 
   const handleCloseView = () => {
@@ -239,7 +241,6 @@ export function SiteHeader() {
               </TooltipContent>
             </Tooltip>
             <NotificationsDropdown />
-            {showDesktopControls && <DesktopSyncDialog />}
             <ModeToggle />
           </div>
         </div>

@@ -1,9 +1,10 @@
 pub mod blobs;
 pub mod keychain;
 pub mod sqlite;
+pub mod storage_config;
 pub mod vault;
 
-use std::sync::Arc;
+use std::path::Path;
 
 use tauri::http::{header, Response};
 use tauri::Manager;
@@ -11,10 +12,12 @@ use tauri::Manager;
 use blobs::{BlobState, BlobStore};
 use keychain::{KeychainState, KEYCHAIN_SERVICE};
 use sqlite::SqliteState;
+use storage_config::{StorageConfigState, BLOBS_DIR_NAME, SQLITE_FILE_NAME};
 use vault::VaultManager;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol("logyx-blob", |ctx, request| {
             let uri = request.uri().to_string();
             let Some(blob_state) = ctx.app_handle().try_state::<BlobState>() else {
@@ -24,18 +27,36 @@ pub fn run() {
                     b"Blob store not initialized".to_vec(),
                 );
             };
-            let res = blob_state.0.handle_uri_request(&uri);
+            let res = blob_state.handle_uri_request(&uri);
             build_http_response(res.status, &res.content_type, res.body)
         })
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            let sqlite_state = SqliteState::open(&data_dir.join("logyxcode.sqlite"))?;
-            let blob_store = BlobStore::open(&data_dir.join("blobs"))?;
-            let keychain_state = KeychainState::from_env(KEYCHAIN_SERVICE);
+            let config_dir = app.path().app_config_dir()?;
+            let default_data_dir = app.path().app_data_dir()?;
+            let storage_config = StorageConfigState::load(&config_dir, default_data_dir)?;
+            let effective_data_dir = storage_config.effective_data_dir()?;
+
+            let db_path = effective_data_dir.join(SQLITE_FILE_NAME);
+            let has_existing_db = db_path.is_file();
+            let sqlite_state = SqliteState::open(&db_path)?;
+            let blob_store = BlobStore::open(&effective_data_dir.join(BLOBS_DIR_NAME))?;
+            let keychain_state =
+                KeychainState::from_env_with_dir(KEYCHAIN_SERVICE, &config_dir, has_existing_db)?;
             let vault_manager = VaultManager::for_app_handle(app.handle().clone());
 
+            if let Some(saved_vault_dir) = storage_config.saved_vault_dir()? {
+                if Path::new(&saved_vault_dir).is_dir() {
+                    if let Err(err) = vault_manager.configure(Some(&saved_vault_dir)) {
+                        eprintln!(
+                            "[storage_config] failed to restore vault watcher for {saved_vault_dir}: {err}"
+                        );
+                    }
+                }
+            }
+
+            app.manage(storage_config);
             app.manage(sqlite_state);
-            app.manage(BlobState(Arc::new(blob_store)));
+            app.manage(BlobState::new(blob_store));
             app.manage(keychain_state);
             app.manage(vault_manager);
 
@@ -67,6 +88,9 @@ pub fn run() {
             vault::vault_write_note,
             vault::vault_delete_note,
             vault::vault_scan_notes,
+            storage_config::storage_get_config,
+            storage_config::storage_pick_directory,
+            storage_config::storage_set_data_dir,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LogyxCode desktop application");

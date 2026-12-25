@@ -1017,83 +1017,248 @@ export function LogyMascot({
     }, 4000);
   };
 
-  // Dynamic color palette for the live neural mesh, spheres, and ASCII eyes
-  const palette = React.useMemo(() => {
+  // Dynamic light/dark theme palettes for the live neural mesh, spheres, particles, and ASCII eyes
+  const themePalette = React.useMemo<{
+    light: {
+      meshStart: string;
+      meshEnd: string;
+      eye: string;
+      nodeActive: string;
+      axon: string;
+      particle: string;
+      core: string;
+    };
+    dark: {
+      meshStart: string;
+      meshEnd: string;
+      eye: string;
+      nodeActive: string;
+      axon: string;
+      particle: string;
+      core: string;
+    };
+  }>(() => {
     switch (effectiveMood) {
       case 'disconnected':
         return {
-          meshStart: '#F97316',
-          meshEnd: '#DC2626',
-          eye: '#FFEDD5',
-          nodeActive: '#FDBA74',
-          axon: '#FB923C',
+          light: {
+            meshStart: '#EA580C',
+            meshEnd: '#B91C1C',
+            eye: '#7C2D12',
+            nodeActive: '#EA580C',
+            axon: '#C2410C',
+            particle: '#7C2D12',
+            core: '#FFEDD5',
+          },
+          dark: {
+            meshStart: '#F97316',
+            meshEnd: '#DC2626',
+            eye: '#FFEDD5',
+            nodeActive: '#FDBA74',
+            axon: '#FB923C',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       case 'error':
         return {
-          meshStart: '#FB7185',
-          meshEnd: '#E11D48',
-          eye: '#FFE4E6',
-          nodeActive: '#FDA4AF',
-          axon: '#F43F5E',
+          light: {
+            meshStart: '#E11D48',
+            meshEnd: '#BE123C',
+            eye: '#881337',
+            nodeActive: '#E11D48',
+            axon: '#BE123C',
+            particle: '#881337',
+            core: '#FFE4E6',
+          },
+          dark: {
+            meshStart: '#FB7185',
+            meshEnd: '#E11D48',
+            eye: '#FFE4E6',
+            nodeActive: '#FDA4AF',
+            axon: '#F43F5E',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       case 'guarded':
         return {
-          meshStart: '#FBBF24',
-          meshEnd: '#D97706',
-          eye: '#FEF3C7',
-          nodeActive: '#FDE68A',
-          axon: '#F59E0B',
+          light: {
+            meshStart: '#D97706',
+            meshEnd: '#B45309',
+            eye: '#78350F',
+            nodeActive: '#D97706',
+            axon: '#B45309',
+            particle: '#78350F',
+            core: '#FEF3C7',
+          },
+          dark: {
+            meshStart: '#FBBF24',
+            meshEnd: '#D97706',
+            eye: '#FEF3C7',
+            nodeActive: '#FDE68A',
+            axon: '#F59E0B',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       case 'overclock':
         return {
-          meshStart: '#34D399',
-          meshEnd: '#059669',
-          eye: '#A7F3D0',
-          nodeActive: '#6EE7B7',
-          axon: '#10B981',
+          light: {
+            meshStart: '#059669',
+            meshEnd: '#047857',
+            eye: '#064E3B',
+            nodeActive: '#059669',
+            axon: '#047857',
+            particle: '#064E3B',
+            core: '#ECFDF5',
+          },
+          dark: {
+            meshStart: '#34D399',
+            meshEnd: '#059669',
+            eye: '#A7F3D0',
+            nodeActive: '#6EE7B7',
+            axon: '#10B981',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       case 'dizzy':
         return {
-          meshStart: '#E879F9',
-          meshEnd: '#9333EA',
-          eye: '#FAE8FF',
-          nodeActive: '#F0ABFC',
-          axon: '#D946EF',
+          light: {
+            meshStart: '#C026D3',
+            meshEnd: '#7E22CE',
+            eye: '#4A044E',
+            nodeActive: '#A21CAF',
+            axon: '#9333EA',
+            particle: '#4A044E',
+            core: '#FAE8FF',
+          },
+          dark: {
+            meshStart: '#E879F9',
+            meshEnd: '#9333EA',
+            eye: '#FAE8FF',
+            nodeActive: '#F0ABFC',
+            axon: '#D946EF',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       case 'loading':
         return {
-          meshStart: '#38BDF8',
-          meshEnd: '#2563EB',
-          eye: '#E0F2FE',
-          nodeActive: '#7DD3FC',
-          axon: '#38BDF8',
+          light: {
+            meshStart: '#0284C7',
+            meshEnd: '#1D4ED8',
+            eye: '#0C4A6E',
+            nodeActive: '#0369A1',
+            axon: '#0284C7',
+            particle: '#0C4A6E',
+            core: '#E0F2FE',
+          },
+          dark: {
+            meshStart: '#38BDF8',
+            meshEnd: '#2563EB',
+            eye: '#E0F2FE',
+            nodeActive: '#7DD3FC',
+            axon: '#38BDF8',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       case 'thinking':
         return {
-          meshStart: '#A78BFA',
-          meshEnd: '#4F46E5',
-          eye: '#F3E8FF',
-          nodeActive: '#DDD6FE',
-          axon: '#A78BFA',
+          light: {
+            meshStart: '#7C3AED',
+            meshEnd: '#4338CA',
+            eye: '#2E1065',
+            nodeActive: '#6D28D9',
+            axon: '#5B21B6',
+            particle: '#2E1065',
+            core: '#F5F3FF',
+          },
+          dark: {
+            meshStart: '#A78BFA',
+            meshEnd: '#4F46E5',
+            eye: '#F3E8FF',
+            nodeActive: '#DDD6FE',
+            axon: '#A78BFA',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       case 'happy':
         return {
-          meshStart: '#818CF8',
-          meshEnd: '#4F46E5',
-          eye: '#EEF2FF',
-          nodeActive: '#C7D2FE',
-          axon: '#818CF8',
+          light: {
+            meshStart: '#6366F1',
+            meshEnd: '#3730A3',
+            eye: '#1E1B4B',
+            nodeActive: '#4F46E5',
+            axon: '#4338CA',
+            particle: '#312E81',
+            core: '#EEF2FF',
+          },
+          dark: {
+            meshStart: '#818CF8',
+            meshEnd: '#4F46E5',
+            eye: '#EEF2FF',
+            nodeActive: '#C7D2FE',
+            axon: '#818CF8',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
       default:
         return {
-          meshStart: '#818CF8',
-          meshEnd: '#4F46E5',
-          eye: '#FFFFFF',
-          nodeActive: '#A5B4FC',
-          axon: '#6366F1',
+          light: {
+            meshStart: '#6155F5',
+            meshEnd: '#3730A3',
+            eye: '#1E1B4B',
+            nodeActive: '#4338CA',
+            axon: '#4F46E5',
+            particle: '#1E1B4B',
+            core: '#EEF2FF',
+          },
+          dark: {
+            meshStart: '#818CF8',
+            meshEnd: '#4F46E5',
+            eye: '#FFFFFF',
+            nodeActive: '#A5B4FC',
+            axon: '#6366F1',
+            particle: '#FFFFFF',
+            core: '#FFFFFF',
+          },
         };
     }
   }, [effectiveMood]);
+
+  const palette = {
+    meshStart: 'var(--logy-mesh-start)',
+    meshEnd: 'var(--logy-mesh-end)',
+    eye: 'var(--logy-eye)',
+    nodeActive: 'var(--logy-node-active)',
+    axon: 'var(--logy-axon)',
+    particle: 'var(--logy-particle)',
+    core: 'var(--logy-core)',
+  };
+
+  const mascotStyle = {
+    width: size,
+    height: size,
+    '--logy-light-mesh-start': themePalette.light.meshStart,
+    '--logy-light-mesh-end': themePalette.light.meshEnd,
+    '--logy-light-eye': themePalette.light.eye,
+    '--logy-light-node-active': themePalette.light.nodeActive,
+    '--logy-light-axon': themePalette.light.axon,
+    '--logy-light-particle': themePalette.light.particle,
+    '--logy-light-core': themePalette.light.core,
+    '--logy-dark-mesh-start': themePalette.dark.meshStart,
+    '--logy-dark-mesh-end': themePalette.dark.meshEnd,
+    '--logy-dark-eye': themePalette.dark.eye,
+    '--logy-dark-node-active': themePalette.dark.nodeActive,
+    '--logy-dark-axon': themePalette.dark.axon,
+    '--logy-dark-particle': themePalette.dark.particle,
+    '--logy-dark-core': themePalette.dark.core,
+  } as React.CSSProperties;
 
   const activeBubbleText = speechText ?? quip;
 
@@ -1479,9 +1644,9 @@ export function LogyMascot({
           handlePoke();
         }
       }}
-      style={{ width: size, height: size }}
+      style={mascotStyle}
       className={cn(
-        'relative inline-flex items-center justify-center select-none outline-none',
+        'logy-mascot-surface relative inline-flex items-center justify-center select-none outline-none',
         interactive &&
           'cursor-pointer focus-visible:ring-2 focus-visible:ring-primary/60 rounded-xl',
         className,
@@ -1577,7 +1742,7 @@ export function LogyMascot({
                 <polygon
                   points={pts}
                   fill="none"
-                  stroke="#FFFFFF"
+                  stroke={palette.particle}
                   strokeWidth={0.85}
                   strokeLinejoin="round"
                   strokeDasharray="12 32"
@@ -1748,7 +1913,7 @@ export function LogyMascot({
                             1),
                     )}
                     r={effectiveMood === 'overclock' ? 0.62 : 0.45}
-                    fill="#FFFFFF"
+                    fill={palette.particle}
                     opacity={0.9}
                   />
                 )}
@@ -1805,7 +1970,7 @@ export function LogyMascot({
                 {isLit && (
                   <circle
                     r={r3(effectiveRadius * 0.44)}
-                    fill="#FFFFFF"
+                    fill={palette.core}
                     opacity={effectiveMood === 'sleeping' ? 0.45 : 0.92}
                   />
                 )}
@@ -1840,7 +2005,7 @@ export function LogyMascot({
                   cx={sx}
                   cy={sy}
                   r={0.95}
-                  fill="#FFFFFF"
+                  fill={palette.particle}
                   stroke={palette.axon}
                   strokeWidth={0.45}
                 />
