@@ -21,9 +21,19 @@ type PublicContent =
     }
   | { type: 'board'; data: NonNullable<ThoughtsBoardQuery['thoughtsBoard']> };
 
+const isDesktopExport = process.env.NEXT_DESKTOP_EXPORT === '1';
+
+export function generateStaticParams(): { token: string }[] {
+  return isDesktopExport ? [{ token: '_desktop' }] : [];
+}
+
 async function fetchPublicContent(
   shareToken: string,
 ): Promise<PublicContent | null> {
+  if (isDesktopExport && shareToken === '_desktop') {
+    return null;
+  }
+
   const client = new ApolloClient({
     link: new HttpLink({
       uri: GRAPHQL_URL,
@@ -69,6 +79,9 @@ export async function generateMetadata({
   params: Promise<{ token: string }>;
 }): Promise<Metadata> {
   const { token } = await params;
+  if (isDesktopExport && token === '_desktop') {
+    return { title: 'LogyxCode' };
+  }
   const content = await fetchPublicContent(token);
   if (!content) return { title: 'Content not found' };
 
@@ -96,6 +109,13 @@ export default async function SharePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
+  if (isDesktopExport && token === '_desktop') {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 text-sm text-muted-foreground">
+        Shared links open in LogyxCode Cloud.
+      </div>
+    );
+  }
   const content = await fetchPublicContent(token);
   if (!content) notFound();
 

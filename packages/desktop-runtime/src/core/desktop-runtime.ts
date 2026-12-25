@@ -64,6 +64,8 @@ export const DEFAULT_LOCAL_FOLDER_ID = 'local_folder';
 export const DEFAULT_DEVICE_ID_ACCOUNT = 'desktop-device-id';
 export const DEFAULT_SYNC_TOKEN_ACCOUNT = 'cloud-sync-bearer-token';
 
+const LOCAL_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+
 export interface DesktopRuntimeOptions {
   readonly transport?: TauriIpcTransport;
   readonly executor?: SqliteExecutor;
@@ -107,12 +109,37 @@ export interface DesktopRuntime {
   dispose(): Promise<void>;
 }
 
+export interface LocalSessionSnapshot {
+  readonly user: {
+    readonly id: string;
+    readonly name: string;
+    readonly email: string;
+    readonly emailVerified: true;
+    readonly image: null;
+    readonly createdAt: Date;
+    readonly updatedAt: Date;
+  };
+  readonly session: {
+    readonly id: 'local_session';
+    readonly userId: string;
+    readonly activeOrganizationId: string;
+    readonly token: 'local';
+    readonly expiresAt: Date;
+    readonly createdAt: Date;
+    readonly updatedAt: Date;
+  };
+}
+
 const defaultLogger: LoggerPort = {
   debug: () => undefined,
   info: (message, meta) => console.info(message, meta ?? ''),
   warn: (message, meta) => console.warn(message, meta ?? ''),
   error: (message, meta) => console.error(message, meta ?? ''),
 };
+
+let sharedRuntimePromise: Promise<DesktopRuntime> | null = null;
+let sharedRuntimeInstance: DesktopRuntime | null = null;
+let sharedRuntimeGeneration = 0;
 
 function createDefaultIds(): IdGeneratorPort {
   return {
@@ -308,6 +335,93 @@ export async function createDesktopRuntime(
       syncController.dispose();
       vaultBridge.stopWatching();
       await kernel.shutdown();
+    },
+  };
+}
+
+export function acquireSharedDesktopRuntime(
+  options: DesktopRuntimeOptions = {},
+): Promise<DesktopRuntime> {
+  if (sharedRuntimePromise) {
+    return sharedRuntimePromise;
+  }
+
+  const generation = sharedRuntimeGeneration;
+  const pending = (async (): Promise<DesktopRuntime> => {
+    const created = await createDesktopRuntime(options);
+    try {
+      if (generation !== sharedRuntimeGeneration) {
+        throw new Error('Shared desktop runtime was reset during initialization');
+      }
+      await created.vaultBridge.startWatching();
+      created.syncController.start();
+      if (generation !== sharedRuntimeGeneration) {
+        throw new Error('Shared desktop runtime was reset during initialization');
+      }
+      sharedRuntimeInstance = created;
+      return created;
+    } catch (error) {
+      await created.dispose();
+      throw error;
+    }
+  })().catch((error: unknown) => {
+    if (generation === sharedRuntimeGeneration) {
+      sharedRuntimePromise = null;
+      sharedRuntimeInstance = null;
+    }
+    throw error;
+  });
+
+  sharedRuntimePromise = pending;
+  return pending;
+}
+
+export async function resetSharedDesktopRuntimeForTests(): Promise<void> {
+  sharedRuntimeGeneration += 1;
+  const pending = sharedRuntimePromise;
+  const existing = sharedRuntimeInstance;
+  sharedRuntimePromise = null;
+  sharedRuntimeInstance = null;
+
+  if (existing) {
+    await existing.dispose();
+    return;
+  }
+  if (pending) {
+    try {
+      const resolved = await pending;
+      await resolved.dispose();
+    } catch {
+      // Initialization failed or was superseded during reset.
+    }
+  }
+}
+
+export function getLocalSessionSnapshot(
+  runtime: DesktopRuntime,
+): LocalSessionSnapshot {
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + LOCAL_SESSION_TTL_MS);
+  const userId = runtime.userId;
+
+  return {
+    user: {
+      id: userId,
+      name: runtime.actor.name ?? 'Local Owner',
+      email: runtime.actor.email ?? 'local@logyxcode.desktop',
+      emailVerified: true,
+      image: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+    session: {
+      id: 'local_session',
+      userId,
+      activeOrganizationId: runtime.workspaceId,
+      token: 'local',
+      expiresAt,
+      createdAt: now,
+      updatedAt: now,
     },
   };
 }

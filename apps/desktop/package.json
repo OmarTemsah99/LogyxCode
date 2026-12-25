@@ -22,6 +22,7 @@
     "@logyx/adapter-sqlite": "workspace:*",
     "@logyx/adapters-infra": "workspace:*",
     "@logyx/core": "workspace:*",
+    "@logyx/desktop-runtime": "workspace:*",
     "@paralleldrive/cuid2": "^3.3.0",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",

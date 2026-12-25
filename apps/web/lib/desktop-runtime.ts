@@ -1,0 +1,15 @@
+export {
+  CLOUD_GRAPHQL_ENDPOINT,
+  DEFAULT_SYNC_TOKEN_ACCOUNT,
+  LOCAL_GRAPHQL_ENDPOINT,
+  acquireSharedDesktopRuntime,
+  getLocalSessionSnapshot,
+  isTauriRuntime,
+  type DesktopRuntime,
+  type DesktopSyncState,
+  type LocalSessionSnapshot,
+  type SqliteInfo,
+  type VaultFileChangedEvent,
+  type VaultScannedNote,
+  type VaultStatus,
+} from '@logyx/desktop-runtime';

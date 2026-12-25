@@ -6,6 +6,9 @@ export function getApiUrl(): string {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
   if (!apiUrl) {
+    if (process.env.NEXT_PUBLIC_DESKTOP_MODE === '1') {
+      return 'https://api.logyxcode.dev';
+    }
     if (process.env.NODE_ENV === 'production') {
       throw new Error(
         'Critical Error: NEXT_PUBLIC_API_URL is not defined. ' +

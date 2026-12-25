@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 export function proxy(request: NextRequest) {
+  if (process.env.NEXT_DESKTOP_DEV === '1') {
+    return NextResponse.next();
+  }
+
   const { pathname } = request.nextUrl;
 
   // Protect /workspace and its subroutes

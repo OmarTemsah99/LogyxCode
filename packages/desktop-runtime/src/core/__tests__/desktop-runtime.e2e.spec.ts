@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { NodeSqliteExecutor } from '@logyx/adapter-sqlite/node';
 import type {
   ApplyBoardOpsResult,
@@ -16,7 +16,10 @@ import {
   DEFAULT_LOCAL_ORG_ID,
   DEFAULT_LOCAL_PROJECT_ID,
   DEFAULT_LOCAL_USER_ID,
+  acquireSharedDesktopRuntime,
   createDesktopRuntime,
+  getLocalSessionSnapshot,
+  resetSharedDesktopRuntimeForTests,
   type DesktopRuntime,
 } from '../desktop-runtime.js';
 import type { TauriIpcTransport } from '../tauri-ipc.js';
@@ -166,6 +169,13 @@ function createCloudHubFetch(hub: DesktopRuntime): typeof fetch {
   };
 }
 
+const silentLogger = {
+  debug: () => undefined,
+  info: () => undefined,
+  warn: () => undefined,
+  error: () => undefined,
+};
+
 describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
   let tmpDir: string;
   let hostA: MockTauriHost;
@@ -181,12 +191,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     hub = await createDesktopRuntime({
       transport: hostHub.transport,
       deviceId: 'cloud-hub',
-      logger: {
-        debug: () => undefined,
-        info: () => undefined,
-        warn: () => undefined,
-        error: () => undefined,
-      },
+      logger: silentLogger,
     });
 
     const cloudFetch = createCloudHubFetch(hub);
@@ -196,12 +201,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       transport: hostA.transport,
       deviceId: 'desktop-a',
       fetchImpl: cloudFetch,
-      logger: {
-        debug: () => undefined,
-        info: () => undefined,
-        warn: () => undefined,
-        error: () => undefined,
-      },
+      logger: silentLogger,
     });
 
     hostB = createMockTauriHost(path.join(tmpDir, 'device-b.db'));
@@ -209,16 +209,16 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       transport: hostB.transport,
       deviceId: 'desktop-b',
       fetchImpl: cloudFetch,
-      logger: {
-        debug: () => undefined,
-        info: () => undefined,
-        warn: () => undefined,
-        error: () => undefined,
-      },
+      logger: silentLogger,
     });
   });
 
+  afterEach(async () => {
+    await resetSharedDesktopRuntimeForTests();
+  });
+
   afterAll(async () => {
+    await resetSharedDesktopRuntimeForTests();
     await deviceA?.dispose();
     await deviceB?.dispose();
     await hub?.dispose();
@@ -258,6 +258,100 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       journalMode: 'wal',
       foreignKeys: true,
     });
+  });
+
+  it('returns a Better Auth-compatible local session snapshot', () => {
+    const snapshot = getLocalSessionSnapshot(deviceA);
+    expect(snapshot.user).toMatchObject({
+      id: DEFAULT_LOCAL_USER_ID,
+      name: 'Local Owner',
+      email: 'local@logyxcode.desktop',
+      emailVerified: true,
+      image: null,
+    });
+    expect(snapshot.user.createdAt).toBeInstanceOf(Date);
+    expect(snapshot.user.updatedAt).toBeInstanceOf(Date);
+    expect(snapshot.session).toMatchObject({
+      id: 'local_session',
+      userId: DEFAULT_LOCAL_USER_ID,
+      activeOrganizationId: DEFAULT_LOCAL_ORG_ID,
+      token: 'local',
+    });
+    expect(snapshot.session.createdAt).toBeInstanceOf(Date);
+    expect(snapshot.session.updatedAt).toBeInstanceOf(Date);
+    expect(snapshot.session.expiresAt.getTime()).toBeGreaterThan(
+      snapshot.session.createdAt.getTime(),
+    );
+  });
+
+  it('deduplicates concurrent acquireSharedDesktopRuntime calls and resets on error', async () => {
+    const failingHost = createMockTauriHost(path.join(tmpDir, 'shared-fail.db'));
+    const failingTransport: TauriIpcTransport = {
+      invoke: async (cmd, args) => {
+        if (cmd === 'keychain_get_or_create_master_key') {
+          throw new Error('Keychain unavailable');
+        }
+        return failingHost.transport.invoke(cmd, args);
+      },
+      listen: failingHost.transport.listen,
+    };
+
+    try {
+      await expect(
+        acquireSharedDesktopRuntime({
+          transport: failingTransport,
+          logger: silentLogger,
+          pollIntervalMs: 60_000,
+        }),
+      ).rejects.toThrow('Keychain unavailable');
+    } finally {
+      await failingHost.rawSqlite.close();
+    }
+
+    const sharedHost = createMockTauriHost(path.join(tmpDir, 'shared-ok.db'));
+    const listenSpy = jest.fn<TauriIpcTransport['listen']>(async () => () => undefined);
+    const sharedTransport: TauriIpcTransport = {
+      invoke: sharedHost.transport.invoke,
+      listen: listenSpy,
+    };
+
+    try {
+      const [first, second] = await Promise.all([
+        acquireSharedDesktopRuntime({
+          transport: sharedTransport,
+          deviceId: 'shared-device',
+          logger: silentLogger,
+          pollIntervalMs: 60_000,
+        }),
+        acquireSharedDesktopRuntime({
+          transport: sharedTransport,
+          deviceId: 'shared-device-ignored',
+          logger: silentLogger,
+          pollIntervalMs: 60_000,
+        }),
+      ]);
+
+      expect(first).toBe(second);
+      expect(first.deviceId).toBe('shared-device');
+      expect(listenSpy).toHaveBeenCalledTimes(1);
+      expect(first.syncController.getState().running).toBe(true);
+
+      await resetSharedDesktopRuntimeForTests();
+      expect(first.syncController.getState().running).toBe(false);
+
+      const third = await acquireSharedDesktopRuntime({
+        transport: sharedTransport,
+        deviceId: 'shared-device-restarted',
+        logger: silentLogger,
+        pollIntervalMs: 60_000,
+      });
+      expect(third).not.toBe(first);
+      expect(third.deviceId).toBe('shared-device-restarted');
+      expect(listenSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      await resetSharedDesktopRuntimeForTests();
+      await sharedHost.rawSqlite.close();
+    }
   });
 
   it('encrypts documents at rest, decrypts reads, and indexes titles in FTS5', async () => {

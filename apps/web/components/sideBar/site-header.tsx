@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { SidebarIcon, Search, X } from 'lucide-react';
 import {
   Breadcrumb,
@@ -30,6 +30,8 @@ import { useUIStore } from '@/store/useUIStore';
 import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
 import { NotificationsDropdown } from '@/components/notifications-dropdown';
+import { DesktopSyncDialog } from '@/components/desktop/DesktopSyncDialog';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
 
 const VIEW_LABEL_MAP: Record<string, string> = {
@@ -46,6 +48,11 @@ export function SiteHeader() {
   const router = useRouter();
   const { modKey } = usePlatformShortcuts();
   const searchParams = useSearchParams();
+  const [showDesktopControls, setShowDesktopControls] = useState(false);
+
+  useEffect(() => {
+    setShowDesktopControls(isTauriRuntime());
+  }, []);
 
   const currentProjectId = searchParams.get('projectId');
   const { workspaceId } = useWorkspace();
@@ -232,6 +239,7 @@ export function SiteHeader() {
               </TooltipContent>
             </Tooltip>
             <NotificationsDropdown />
+            {showDesktopControls && <DesktopSyncDialog />}
             <ModeToggle />
           </div>
         </div>

@@ -10,7 +10,12 @@ import {
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { createClient, type Client as WsClient } from 'graphql-ws';
+import { createLocalApolloLink } from '@logyx/desktop-runtime';
 import { authClient } from './auth-client';
+import {
+  acquireSharedDesktopRuntime,
+  isTauriRuntime,
+} from './desktop-runtime';
 import { getApiUrl } from './env';
 
 let activeWsClient: WsClient | null = null;
@@ -54,16 +59,76 @@ function createWorkspaceLink() {
   });
 }
 
+function createApolloCache() {
+  return new InMemoryCache({
+    typePolicies: {
+      Document: {
+        keyFields: ['id'],
+      },
+      ThoughtsBoard: {
+        keyFields: ['id'],
+      },
+      KanbanTicket: {
+        keyFields: ['id'],
+      },
+      KanbanColumn: {
+        keyFields: ['id'],
+      },
+      Query: {
+        fields: {
+          myDocuments: {
+            keyArgs: ['workspaceId', 'projectId'],
+            merge(_existing, incoming) {
+              return incoming;
+            },
+          },
+          kanbanTickets: {
+            keyArgs: ['projectId'],
+            merge(_existing, incoming) {
+              return incoming;
+            },
+          },
+          kanbanColumns: {
+            keyArgs: ['projectId'],
+            merge(_existing, incoming) {
+              return incoming;
+            },
+          },
+          documentGraph: {
+            keyArgs: ['workspaceId', 'projectId'],
+            merge(_existing, incoming) {
+              return incoming;
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
 /**
  * Creates and configures the Apollo Client instance.
  *
  * It handles:
- * 1. HTTP Link for Queries/Mutations.
- * 2. WebSocket Link for Subscriptions (with one-time token auth).
- * 3. Link splitting (WS for subscriptions, HTTP for others).
- * 4. SSR support via ApolloNextAppProvider.
+ * 1. Local in-process GraphQL link when running inside Tauri desktop.
+ * 2. HTTP Link for Queries/Mutations on Web.
+ * 3. WebSocket Link for Subscriptions (with one-time token auth) on Web.
+ * 4. Link splitting (WS for subscriptions, HTTP for others).
+ * 5. SSR support via ApolloNextAppProvider.
  */
 function makeClient() {
+  const workspaceLink = createWorkspaceLink();
+
+  if (isTauriRuntime()) {
+    return new ApolloClient({
+      cache: createApolloCache(),
+      link: ApolloLink.from([
+        workspaceLink,
+        createLocalApolloLink(acquireSharedDesktopRuntime),
+      ]),
+    });
+  }
+
   const apiUrl = getApiUrl();
   const graphqlUrl = `${apiUrl}/graphql`;
   const wsUrl = apiUrl.replace(/^http/, 'ws') + '/graphql';
@@ -75,8 +140,6 @@ function makeClient() {
     uri: graphqlUrl,
     credentials: 'include', // Ensures cookies (sessions) are sent
   });
-
-  const workspaceLink = createWorkspaceLink();
 
   /**
    * WebSocket Link for real-time features.
@@ -164,50 +227,7 @@ function makeClient() {
       : httpLink;
 
   return new ApolloClient({
-    cache: new InMemoryCache({
-      typePolicies: {
-        Document: {
-          keyFields: ['id'],
-        },
-        ThoughtsBoard: {
-          keyFields: ['id'],
-        },
-        KanbanTicket: {
-          keyFields: ['id'],
-        },
-        KanbanColumn: {
-          keyFields: ['id'],
-        },
-        Query: {
-          fields: {
-            myDocuments: {
-              keyArgs: ['workspaceId', 'projectId'],
-              merge(_existing, incoming) {
-                return incoming;
-              },
-            },
-            kanbanTickets: {
-              keyArgs: ['projectId'],
-              merge(_existing, incoming) {
-                return incoming;
-              },
-            },
-            kanbanColumns: {
-              keyArgs: ['projectId'],
-              merge(_existing, incoming) {
-                return incoming;
-              },
-            },
-            documentGraph: {
-              keyArgs: ['workspaceId', 'projectId'],
-              merge(_existing, incoming) {
-                return incoming;
-              },
-            },
-          },
-        },
-      },
-    }),
+    cache: createApolloCache(),
     link:
       typeof window === 'undefined'
         ? ApolloLink.from([
