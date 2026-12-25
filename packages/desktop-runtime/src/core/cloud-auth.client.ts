@@ -37,6 +37,20 @@ export interface RemoteWorkspaceSummary {
   readonly logo: string | null;
 }
 
+export interface CloudApiKeyConnectInput {
+  readonly serverUrl: string;
+  readonly apiKey: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export interface CloudApiKeyConnectResult {
+  readonly token: string;
+  readonly user: CloudAuthUser;
+  readonly serverOrigin: string;
+  readonly graphqlEndpoint: string;
+  readonly workspaces: RemoteWorkspaceSummary[];
+}
+
 interface RawSignInResponse {
   readonly token?: unknown;
   readonly user?: {
@@ -56,6 +70,23 @@ interface GraphQLResponseEnvelope<TData> {
 
 const GET_MY_ORGANIZATIONS_QUERY = `
   query GetMyOrganizations {
+    myOrganizations {
+      id
+      name
+      slug
+      logo
+    }
+  }
+`;
+
+const CONNECT_WITH_API_KEY_QUERY = `
+  query ConnectWithApiKey {
+    me {
+      id
+      email
+      name
+      image
+    }
     myOrganizations {
       id
       name
@@ -301,4 +332,94 @@ export async function fetchRemoteWorkspaces(
   return items
     .map(toWorkspaceSummary)
     .filter((item): item is RemoteWorkspaceSummary => item !== null);
+}
+
+export async function connectWithApiKey(
+  input: CloudApiKeyConnectInput,
+): Promise<CloudApiKeyConnectResult> {
+  const { origin, graphqlEndpoint } = normalizeServerOrigin(input.serverUrl);
+  const apiKey = input.apiKey.trim();
+  if (!apiKey) {
+    throw new Error('API key is required.');
+  }
+  if (apiKey.startsWith('lyx_live_ro_')) {
+    throw new Error(
+      'Sync requires a Read & Write API key (lyx_live_...), not a read-only key (lyx_live_ro_...).',
+    );
+  }
+  if (!apiKey.startsWith('lyx_live_')) {
+    throw new Error(
+      'Invalid API key format. LogyxCode API keys start with lyx_live_.',
+    );
+  }
+
+  const fetchFn = resolveFetch(input.fetchImpl);
+  let response: Response;
+  try {
+    response = await fetchFn(graphqlEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ query: CONNECT_WITH_API_KEY_QUERY }),
+    });
+  } catch {
+    throw new Error(
+      `Unable to reach ${graphqlEndpoint}. Check that the server is running and accessible.`,
+    );
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        'Invalid or revoked API key. Generate a new Read & Write key in Settings → API Keys.',
+      );
+    }
+    throw new Error(
+      `Failed to connect with API key (HTTP ${response.status}).`,
+    );
+  }
+
+  const envelope = (await readJsonSafely(response)) as GraphQLResponseEnvelope<{
+    me?: {
+      readonly id?: unknown;
+      readonly email?: unknown;
+      readonly name?: unknown;
+      readonly image?: unknown;
+    } | null;
+    myOrganizations?: unknown[];
+  }> | null;
+
+  if (envelope?.errors && envelope.errors.length > 0) {
+    const messages = envelope.errors
+      .map((err) => err.message ?? 'Unknown GraphQL error')
+      .join('; ');
+    throw new Error(`Failed to connect with API key: ${messages}`);
+  }
+
+  const rawMe = envelope?.data?.me;
+  const items = envelope?.data?.myOrganizations;
+  if (!rawMe || typeof rawMe.email !== 'string' || !Array.isArray(items)) {
+    throw new Error('Remote server returned an invalid API key response.');
+  }
+
+  const user: CloudAuthUser = {
+    id: typeof rawMe.id === 'string' ? rawMe.id : '',
+    email: rawMe.email.trim(),
+    name: typeof rawMe.name === 'string' ? rawMe.name : null,
+    image: typeof rawMe.image === 'string' ? rawMe.image : null,
+  };
+
+  const workspaces = items
+    .map(toWorkspaceSummary)
+    .filter((item): item is RemoteWorkspaceSummary => item !== null);
+
+  return {
+    token: apiKey,
+    user,
+    serverOrigin: origin,
+    graphqlEndpoint,
+    workspaces,
+  };
 }

@@ -139,7 +139,14 @@ import { CoreModule } from './core/core.module.js';
     Prisma8Module,
     TenantCryptoModule,
     CoreModule,
-    AuthModule.forRoot({ auth, disableGlobalAuthGuard: true }),
+    AuthModule.forRoot({
+      auth,
+      disableGlobalAuthGuard: true,
+      bodyParser: {
+        json: { limit: '25mb' },
+        urlencoded: { limit: '25mb', extended: true },
+      },
+    }),
     CustomAuthModule,
     DocumentsModule,
     ProjectsModule,

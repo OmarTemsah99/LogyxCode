@@ -104,11 +104,52 @@ async function isBoardIdAuthorized(
   return isBoardAuthorized(tx, board, workspaceId, actorId);
 }
 
+export interface SyncApplierOptions {
+  readonly ensureMissingUsers?: boolean;
+  readonly enforceActorId?: boolean;
+}
+
+function resolveUserId(
+  payloadValue: unknown,
+  actorId: string,
+  options?: SyncApplierOptions,
+): string {
+  if (options?.enforceActorId) {
+    return actorId;
+  }
+  return asString(payloadValue) ?? actorId;
+}
+
+async function ensureReferencedUserExists(
+  tx: CoreRepositories,
+  userId: string | undefined,
+  options?: SyncApplierOptions,
+): Promise<void> {
+  if (!options?.ensureMissingUsers || !userId) {
+    return;
+  }
+  const existing = await tx.users.findById(userId);
+  if (existing) {
+    return;
+  }
+  let email = `${userId}@synced.logyxcode.local`;
+  if (await tx.users.findByEmail(email)) {
+    email = `${userId}.${Date.now()}@synced.logyxcode.local`;
+  }
+  await tx.users.create({
+    id: userId,
+    name: 'Synced Collaborator',
+    email,
+    emailVerified: true,
+  });
+}
+
 async function applyProjectChange(
   tx: CoreRepositories,
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const existing = await tx.projects.findById(change.entityId, {
     includeDeleted: true,
@@ -138,10 +179,12 @@ async function applyProjectChange(
     return true;
   }
   if (!name) return false;
+  const authorId = resolveUserId(change.payload.authorId, actorId, options);
+  await ensureReferencedUserExists(tx, authorId, options);
   const created = await tx.projects.create({
     id: change.entityId,
     name,
-    authorId: asString(change.payload.authorId) ?? actorId,
+    authorId,
     organizationId: workspaceId,
     position: position ?? 0,
   });
@@ -157,6 +200,7 @@ async function applyFolderChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const existing = await tx.folders.findById(change.entityId, {
     includeDeleted: true,
@@ -190,10 +234,12 @@ async function applyFolderChange(
   if (!name || !projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
     return false;
   }
+  const authorId = resolveUserId(change.payload.authorId, actorId, options);
+  await ensureReferencedUserExists(tx, authorId, options);
   await tx.folders.create({
     id: change.entityId,
     name,
-    authorId: asString(change.payload.authorId) ?? actorId,
+    authorId,
     projectId,
     parentId: parentId ?? null,
   });
@@ -205,6 +251,7 @@ async function applyDocumentChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const existing = await tx.documents.findById(change.entityId, {
     includeDeleted: true,
@@ -229,6 +276,8 @@ async function applyDocumentChange(
       targetProjectId && (await isProjectInWorkspace(tx, targetProjectId, workspaceId))
         ? targetProjectId
         : undefined;
+    const updatedBy = resolveUserId(p.updatedBy, actorId, options);
+    await ensureReferencedUserExists(tx, updatedBy, options);
     await tx.documents.update(existing.id, {
       ...(asString(p.name) !== undefined ? { name: asString(p.name) } : {}),
       ...(p.content !== undefined ? { content: p.content } : {}),
@@ -244,7 +293,7 @@ async function applyDocumentChange(
         ? { shareToken: asNullableString(p.shareToken) }
         : {}),
       ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
-      updatedBy: asString(p.updatedBy) ?? actorId,
+      updatedBy,
     });
     if (existing.deletedAt !== null && p.deletedAt == null) {
       await tx.documents.restore(existing.id);
@@ -255,12 +304,14 @@ async function applyDocumentChange(
   if (!projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
     return false;
   }
+  const authorId = resolveUserId(p.authorId, actorId, options);
+  await ensureReferencedUserExists(tx, authorId, options);
   const created = await tx.documents.create({
     id: change.entityId,
     name: asString(p.name) ?? 'Untitled',
     content: p.content,
     rawContent: asNullableString(p.rawContent) ?? null,
-    authorId: asString(p.authorId) ?? actorId,
+    authorId,
     projectId,
     folderId: asNullableString(p.folderId) ?? null,
   });
@@ -269,13 +320,15 @@ async function applyDocumentChange(
     asNullableString(p.shareToken) !== undefined ||
     asNumber(p.version) !== undefined
   ) {
+    const updatedBy = resolveUserId(p.updatedBy, actorId, options);
+    await ensureReferencedUserExists(tx, updatedBy, options);
     await tx.documents.update(created.id, {
       ...(asBoolean(p.isPublic) !== undefined ? { isPublic: asBoolean(p.isPublic) } : {}),
       ...(asNullableString(p.shareToken) !== undefined
         ? { shareToken: asNullableString(p.shareToken) }
         : {}),
       ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
-      updatedBy: asString(p.updatedBy) ?? actorId,
+      updatedBy,
     });
   }
   return true;
@@ -286,9 +339,10 @@ async function applyBookmarkChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const documentId = asString(change.payload.documentId) ?? change.entityId;
-  const userId = asString(change.payload.userId) ?? actorId;
+  const userId = resolveUserId(change.payload.userId, actorId, options);
   const doc = await tx.documents.findById(documentId, { includeDeleted: true });
   if (!doc || !(await isProjectInWorkspace(tx, doc.projectId, workspaceId))) {
     return false;
@@ -300,6 +354,7 @@ async function applyBookmarkChange(
     return true;
   }
   if (!existing) {
+    await ensureReferencedUserExists(tx, userId, options);
     await tx.bookmarks.create({
       id: change.entityId,
       userId,
@@ -315,6 +370,7 @@ async function applyThoughtsBoardChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   if (change.operation === 'delete') {
     return false;
@@ -340,8 +396,9 @@ async function applyThoughtsBoardChange(
   }
   const boardType = p.type === BoardType.PERSONAL ? BoardType.PERSONAL : BoardType.TEAM;
   if (boardType === BoardType.PERSONAL) {
-    const ownerId = asString(p.userId) ?? actorId;
+    const ownerId = resolveUserId(p.userId, actorId, options);
     if (ownerId !== actorId) return false;
+    await ensureReferencedUserExists(tx, ownerId, options);
     await tx.thoughtsBoards.create({
       id: change.entityId,
       type: BoardType.PERSONAL,
@@ -506,6 +563,7 @@ async function applySingleBoardElement(
   elementId: string,
   operation: SyncMutationOperation,
   p: Record<string, unknown>,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const boardId = asString(p.thoughtsBoardId) ?? asString(p.boardId);
   if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId))) {
@@ -545,6 +603,8 @@ async function applySingleBoardElement(
     });
     return true;
   }
+  const createdById = resolveUserId(p.createdById, actorId, options);
+  await ensureReferencedUserExists(tx, createdById, options);
   await tx.boardElements.create({
     id: elementId,
     thoughtsBoardId: boardId!,
@@ -556,7 +616,7 @@ async function applySingleBoardElement(
     versionNonce: asNumber(p.versionNonce) ?? 0,
     seq: asNumber(p.seq) ?? 0,
     isDeleted: asBoolean(p.isDeleted) ?? false,
-    createdById: asString(p.createdById) ?? actorId,
+    createdById,
   });
   return true;
 }
@@ -566,6 +626,7 @@ async function applyBoardElementChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   if (Array.isArray(change.payload.elements)) {
     const batchBoardId = asString(change.payload.boardId);
@@ -578,7 +639,17 @@ async function applyBoardElementChange(
         ? { ...rec, thoughtsBoardId: batchBoardId }
         : rec;
       const op: SyncMutationOperation = rec.isDeleted === true ? 'delete' : 'upsert';
-      if (await applySingleBoardElement(tx, workspaceId, actorId, id, op, merged)) {
+      if (
+        await applySingleBoardElement(
+          tx,
+          workspaceId,
+          actorId,
+          id,
+          op,
+          merged,
+          options,
+        )
+      ) {
         anyApplied = true;
       }
     }
@@ -591,6 +662,7 @@ async function applyBoardElementChange(
     change.entityId,
     change.operation,
     change.payload,
+    options,
   );
 }
 
@@ -636,6 +708,7 @@ async function applyKanbanTicketChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const p = change.payload;
   if (change.operation === 'delete' && p.clearCompleted === true) {
@@ -687,6 +760,8 @@ async function applyKanbanTicketChange(
   ) {
     return false;
   }
+  const authorId = resolveUserId(p.authorId, actorId, options);
+  await ensureReferencedUserExists(tx, authorId, options);
   await tx.kanbanTickets.create({
     id: change.entityId,
     title,
@@ -694,7 +769,7 @@ async function applyKanbanTicketChange(
     priority: asTicketPriority(p.priority),
     position: asNumber(p.position) ?? 0,
     projectId,
-    authorId: asString(p.authorId) ?? actorId,
+    authorId,
     status,
     dueDate: parseNullableDate(p.dueDate) ?? null,
     completedAt: parseNullableDate(p.completedAt) ?? null,
@@ -739,28 +814,29 @@ export async function applySyncChangeToRepositories(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options: SyncApplierOptions = {},
 ): Promise<boolean> {
   switch (change.entityType) {
     case 'project':
-      return applyProjectChange(tx, workspaceId, actorId, change);
+      return applyProjectChange(tx, workspaceId, actorId, change, options);
     case 'folder':
-      return applyFolderChange(tx, workspaceId, actorId, change);
+      return applyFolderChange(tx, workspaceId, actorId, change, options);
     case 'document':
-      return applyDocumentChange(tx, workspaceId, actorId, change);
+      return applyDocumentChange(tx, workspaceId, actorId, change, options);
     case 'bookmark':
-      return applyBookmarkChange(tx, workspaceId, actorId, change);
+      return applyBookmarkChange(tx, workspaceId, actorId, change, options);
     case 'thoughtsBoard':
-      return applyThoughtsBoardChange(tx, workspaceId, actorId, change);
+      return applyThoughtsBoardChange(tx, workspaceId, actorId, change, options);
     case 'thoughtBubble':
       return applyThoughtBubbleChange(tx, workspaceId, actorId, change);
     case 'fokera':
       return applyFokeraChange(tx, workspaceId, actorId, change);
     case 'boardElement':
-      return applyBoardElementChange(tx, workspaceId, actorId, change);
+      return applyBoardElementChange(tx, workspaceId, actorId, change, options);
     case 'kanbanColumn':
       return applyKanbanColumnChange(tx, workspaceId, change);
     case 'kanbanTicket':
-      return applyKanbanTicketChange(tx, workspaceId, actorId, change);
+      return applyKanbanTicketChange(tx, workspaceId, actorId, change, options);
     case 'pluginRecord':
       return applyPluginRecordChange(tx, workspaceId, change);
     default:

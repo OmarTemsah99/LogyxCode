@@ -167,6 +167,33 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
         ],
       };
     }),
+    connectWithApiKeyAndLoadWorkspaces: jest.fn(async (input) => {
+      savedToken = input.apiKey;
+      currentSyncConfig = {
+        ...currentSyncConfig,
+        serverUrl: `${input.serverUrl}/graphql`,
+        accountEmail: 'gh@logyxcode.dev',
+        accountName: 'GitHub User',
+      };
+      return {
+        user: {
+          id: 'cloud_gh_1',
+          name: 'GitHub User',
+          email: 'gh@logyxcode.dev',
+          image: null,
+        },
+        serverOrigin: input.serverUrl,
+        graphqlEndpoint: `${input.serverUrl}/graphql`,
+        workspaces: [
+          { id: 'org_alpha', name: 'Alpha Team', slug: 'alpha', logo: null },
+          { id: 'org_beta', name: 'Beta Labs', slug: 'beta', logo: null },
+        ],
+      };
+    }),
+    loadCloudWorkspaces: jest.fn(async () => [
+      { id: 'org_alpha', name: 'Alpha Team', slug: 'alpha', logo: null },
+      { id: 'org_beta', name: 'Beta Labs', slug: 'beta', logo: null },
+    ]),
     linkCloudWorkspace: jest.fn(async (cloudWorkspaceId: string) => {
       currentSyncConfig = {
         ...currentSyncConfig,
@@ -340,6 +367,50 @@ describe('SettingsModal', () => {
     );
   });
 
+  it('connects with API key (GitHub / Google OAuth flow) and links workspace on Desktop', async () => {
+    mockedIsTauriRuntime.mockReturnValue(true);
+    const mockRuntime = createDesktopRuntimeMock();
+    mockedAcquireRuntime.mockResolvedValue(mockRuntime);
+    useUIStore.getState().openSettings('sync');
+
+    render(<SettingsModal />);
+
+    expect(await screen.findByTestId('settings-nav-sync')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'LogyxCode Cloud' }));
+
+    fireEvent.change(screen.getByLabelText('API Key'), {
+      target: { value: 'lyx_live_test_key' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Connect & Load Workspaces' }),
+    );
+
+    await waitFor(() => {
+      expect(
+        mockRuntime.connectWithApiKeyAndLoadWorkspaces,
+      ).toHaveBeenCalledWith({
+        serverUrl: 'https://api.logyxcode.dev',
+        apiKey: 'lyx_live_test_key',
+      });
+    });
+
+    const select = (await screen.findByLabelText(
+      'Remote Workspace',
+    )) as HTMLSelectElement;
+    expect(select.value).toBe('org_alpha');
+    fireEvent.change(select, { target: { value: 'org_beta' } });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Link & Sync Workspace' }),
+    );
+
+    await waitFor(() => {
+      expect(mockRuntime.linkCloudWorkspace).toHaveBeenCalledWith('org_beta', {
+        autoSync: true,
+      });
+    });
+  });
+
   it('completes 1-click sign-in, workspace selection, and Link & Sync on Desktop', async () => {
     mockedIsTauriRuntime.mockReturnValue(true);
     const mockRuntime = createDesktopRuntimeMock();
@@ -350,6 +421,7 @@ describe('SettingsModal', () => {
 
     expect(await screen.findByTestId('settings-nav-sync')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'LogyxCode Cloud' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Email & Password' }));
 
     fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'omar@logyxcode.dev' },

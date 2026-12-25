@@ -84,12 +84,18 @@ async function handleSyncPush(
         continue;
       }
 
-      await applySyncChangeToRepositories(tx, input.workspaceId, actor.userId, {
-        entityType: mutation.entityType,
-        entityId: mutation.entityId,
-        operation: resolved.effectiveOperation,
-        payload: resolved.resolvedPayload,
-      });
+      await applySyncChangeToRepositories(
+        tx,
+        input.workspaceId,
+        actor.userId,
+        {
+          entityType: mutation.entityType,
+          entityId: mutation.entityId,
+          operation: resolved.effectiveOperation,
+          payload: resolved.resolvedPayload,
+        },
+        { enforceActorId: true },
+      );
 
       const appended = await tx.sync.appendChange({
         workspaceId: input.workspaceId,

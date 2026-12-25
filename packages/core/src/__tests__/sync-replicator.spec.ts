@@ -407,4 +407,80 @@ describe('SyncReplicator', () => {
     await rep.syncOnce();
     expect(devEnv.state.projects.get('proj_1')?.name).toBe('Newer Device C Winner');
   });
+
+  it('stub-creates missing remote authors during pull so FK constraints are satisfied', async () => {
+    const devEnv = createInMemoryAdapters(BASE_TIME);
+    seedMembership(devEnv.state, 'ws_1', 'local_owner');
+    devEnv.state.projects.set('proj_1', {
+      id: 'proj_1',
+      name: 'Shared',
+      organizationId: 'ws_1',
+      authorId: 'local_owner',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+
+    const remote: SyncRemoteTransport = {
+      push: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        cursorSeq: 1,
+        results: [],
+      }),
+      pull: async (input) => ({
+        workspaceId: input.workspaceId,
+        deviceId: input.deviceId,
+        changes: [
+          {
+            id: 'c_remote_1',
+            workspaceId: 'ws_1',
+            seq: 1,
+            entityType: 'document',
+            entityId: 'doc_cloud_1',
+            operation: 'upsert',
+            payload: {
+              id: 'doc_cloud_1',
+              projectId: 'proj_1',
+              name: 'Cloud Authored Doc',
+              authorId: 'cloud_author_99',
+              rawContent: 'Hello from web',
+            },
+            mutationId: 'm_cloud_1',
+            deviceId: 'web_browser',
+            actorId: 'cloud_author_99',
+            baseVersion: null,
+            serverVersion: 1,
+            createdAt: BASE_TIME,
+          },
+        ],
+        nextSeq: 1,
+        hasMore: false,
+      }),
+    };
+
+    const rep = new SyncReplicator({
+      workspaceId: 'ws_1',
+      deviceId: 'desktop_1',
+      userId: 'local_owner',
+      outbox: devEnv.adapters.outbox!,
+      unitOfWork: devEnv.adapters.unitOfWork,
+      syncRepo: devEnv.adapters.repos.sync,
+      remote,
+      clock: devEnv.adapters.clock,
+    });
+
+    const res = await rep.syncOnce();
+    expect(res.appliedCount).toBe(1);
+    expect(devEnv.state.documents.get('doc_cloud_1')?.authorId).toBe(
+      'cloud_author_99',
+    );
+    expect(devEnv.state.users.get('cloud_author_99')).toMatchObject({
+      id: 'cloud_author_99',
+      name: 'Synced Collaborator',
+      email: 'cloud_author_99@synced.logyxcode.local',
+      emailVerified: true,
+    });
+  });
 });

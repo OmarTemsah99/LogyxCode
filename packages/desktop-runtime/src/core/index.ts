@@ -1,8 +1,11 @@
 export {
+  connectWithApiKey,
   fetchRemoteWorkspaces,
   isManagedCloudHost,
   normalizeServerOrigin,
   signInToCloudServer,
+  type CloudApiKeyConnectInput,
+  type CloudApiKeyConnectResult,
   type CloudAuthUser,
   type CloudSignInInput,
   type CloudSignInResult,
@@ -54,13 +57,16 @@ export {
   type LocalSessionSnapshot,
   type SignInAndLoadWorkspacesInput,
   type SignInAndLoadWorkspacesResult,
+  type ConnectWithApiKeyAndLoadWorkspacesInput,
 } from './desktop-runtime.js';
 export {
   BLOB_PROTOCOL_SCHEME,
   TauriBlobStorageAdapter,
 } from './tauri-blob.adapter.js';
 export {
+  createTauriFetch,
   createTauriIpcTransport,
+  invokeNetHttpRequest,
   invokeSqliteInfo,
   invokeStorageGetConfig,
   invokeStoragePickDirectory,
@@ -70,6 +76,8 @@ export {
   type BlobInfo,
   type BlobPutResult,
   type DesktopStorageConfig,
+  type NetHttpRequestInput,
+  type NetHttpResponsePayload,
   type SetDataDirResult,
   type SqliteInfo,
   type StoragePickDirectoryOptions,

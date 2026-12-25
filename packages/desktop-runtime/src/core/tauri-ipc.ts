@@ -115,6 +115,19 @@ export interface VaultFileChangedEvent {
   readonly markdown: string | null;
 }
 
+export interface NetHttpRequestInput {
+  readonly url: string;
+  readonly method?: string;
+  readonly headers?: ReadonlyArray<readonly [string, string]>;
+  readonly body?: string | null;
+}
+
+export interface NetHttpResponsePayload {
+  readonly status: number;
+  readonly headers: Array<[string, string]>;
+  readonly body: string;
+}
+
 export function isTauriRuntime(): boolean {
   if (typeof window === 'undefined') {
     return false;
@@ -223,5 +236,104 @@ export async function invokeStorageSetDataDir(
         ? rec.migratedFiles
         : 0,
     openedExisting: rec.openedExisting === true,
+  };
+}
+
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
+
+function normalizeFetchHeaders(
+  headers?: HeadersInit,
+): Array<[string, string]> {
+  if (!headers) {
+    return [];
+  }
+  if (headers instanceof Headers) {
+    return Array.from(headers.entries());
+  }
+  if (Array.isArray(headers)) {
+    return headers.map(([name, value]) => [String(name), String(value)]);
+  }
+  return Object.entries(headers).map(([name, value]) => [name, String(value)]);
+}
+
+export async function invokeNetHttpRequest(
+  invoke: TauriInvokeFn,
+  input: NetHttpRequestInput,
+): Promise<NetHttpResponsePayload> {
+  const result = await invoke('net_http_request', {
+    url: input.url,
+    method: (input.method ?? 'GET').toUpperCase(),
+    headers: input.headers ? input.headers.map(([k, v]) => [k, v]) : [],
+    body: input.body ?? null,
+  });
+  if (!result || typeof result !== 'object') {
+    throw new Error('net_http_request IPC command returned an invalid payload');
+  }
+  const rec = result as Record<string, unknown>;
+  if (
+    typeof rec.status !== 'number' ||
+    !Number.isFinite(rec.status) ||
+    !Array.isArray(rec.headers) ||
+    typeof rec.body !== 'string'
+  ) {
+    throw new Error('net_http_request IPC command returned an invalid payload');
+  }
+  const headers: Array<[string, string]> = [];
+  for (const entry of rec.headers) {
+    if (
+      Array.isArray(entry) &&
+      entry.length >= 2 &&
+      typeof entry[0] === 'string' &&
+      typeof entry[1] === 'string'
+    ) {
+      headers.push([entry[0], entry[1]]);
+    }
+  }
+  return {
+    status: rec.status,
+    headers,
+    body: rec.body,
+  };
+}
+
+export function createTauriFetch(invoke: TauriInvokeFn): typeof fetch {
+  return async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    const isRequestObj =
+      typeof Request !== 'undefined' && input instanceof Request;
+    const url =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+    const method = (
+      init?.method ?? (isRequestObj ? input.method : 'GET')
+    ).toUpperCase();
+    const headers = normalizeFetchHeaders(
+      init?.headers ?? (isRequestObj ? input.headers : undefined),
+    );
+    let body: string | null = null;
+    if (init?.body !== undefined && init.body !== null) {
+      if (typeof init.body !== 'string') {
+        throw new Error(
+          'Tauri HTTP bridge only supports string request bodies.',
+        );
+      }
+      body = init.body;
+    }
+
+    const res = await invokeNetHttpRequest(invoke, {
+      url,
+      method,
+      headers,
+      body,
+    });
+    return new Response(NULL_BODY_STATUSES.has(res.status) ? null : res.body, {
+      status: res.status,
+      headers: res.headers,
+    });
   };
 }

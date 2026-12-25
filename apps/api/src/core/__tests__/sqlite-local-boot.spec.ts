@@ -250,7 +250,7 @@ describe('SQLite local-first AppModule boot (e2e)', () => {
       imports: [appModuleMod.AppModule],
     }).compile();
 
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication({ bodyParser: false });
     await app.init();
 
     const rawAuthDb = getAuthDatabase();
@@ -575,5 +575,24 @@ describe('SQLite local-first AppModule boot (e2e)', () => {
     expect(Number(outboxCountRow?.count ?? 0)).toBeGreaterThanOrEqual(3);
 
     expect(hasPrisma8Instance()).toBe(false);
+  }, 30_000);
+
+  it('accepts JSON GraphQL payloads larger than 100kb without HTTP 413', async () => {
+    await app.listen(0, '127.0.0.1');
+    const url = `${await app.getUrl()}/graphql`;
+    const oversizedVariable = 'x'.repeat(200 * 1024);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'query LargePayloadCheck($data: String!) { hello }',
+        variables: { data: oversizedVariable },
+      }),
+    });
+    const text = await res.text();
+
+    expect(res.status).not.toBe(413);
+    expect(text).not.toContain('PayloadTooLargeError');
+    expect(res.headers.get('content-type')).toContain('application/json');
   }, 30_000);
 });

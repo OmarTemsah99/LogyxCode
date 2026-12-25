@@ -526,4 +526,33 @@ describe('core.sync plugin', () => {
     expect(env.state.projects.size).toBe(1);
     expect(env.state.documents.size).toBe(1);
   });
+
+  it('enforces authenticated actor.userId on sync.push instead of trusting payload authorId', async () => {
+    const pushRes = await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'desktop_1',
+        mutations: [
+          {
+            mutationId: 'm_proj_local',
+            entityType: 'project',
+            entityId: 'proj_from_desktop',
+            operation: 'upsert',
+            payload: {
+              id: 'proj_from_desktop',
+              name: 'Desktop Project',
+              authorId: 'local_owner',
+            },
+          },
+        ],
+      },
+      ownerActor,
+    );
+
+    expect(pushRes.results[0]?.status).toBe('applied');
+    expect(env.state.projects.get('proj_from_desktop')?.authorId).toBe(
+      'u_owner',
+    );
+  });
 });

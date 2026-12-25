@@ -780,4 +780,189 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       await cloudHost.rawSqlite.close();
     }
   });
+
+  it('connects with API key without persisting secret in pluginRecords and pulls unknown cloud authors into SQLite with FK ON', async () => {
+    const apiHost = createMockTauriHost(path.join(tmpDir, 'api-key-flow.db'));
+    const remoteMockFetch: typeof fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        query: string;
+        variables?: Record<string, unknown>;
+      };
+      if (body.query.includes('ConnectWithApiKey')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              me: {
+                id: 'cloud_gh_user',
+                email: 'gh@example.com',
+                name: 'GitHub User',
+                image: null,
+              },
+              myOrganizations: [
+                {
+                  id: 'cloud_org_gh',
+                  name: 'GH Workspace',
+                  slug: 'gh-ws',
+                  logo: null,
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('GetMyOrganizations')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              myOrganizations: [
+                {
+                  id: 'cloud_org_gh',
+                  name: 'GH Workspace',
+                  slug: 'gh-ws',
+                  logo: null,
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('claimLocalWorkspace')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              claimLocalWorkspace: {
+                localWorkspaceId: DEFAULT_LOCAL_ORG_ID,
+                cloudWorkspaceId: 'cloud_org_gh',
+                localUserId: DEFAULT_LOCAL_USER_ID,
+                cloudUserId: 'cloud_gh_user',
+                deviceId: 'api-key-device',
+                cursorSeq: 0,
+                remappedCounts: {},
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pushSyncMutations')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              pushSyncMutations: {
+                workspaceId: 'cloud_org_gh',
+                deviceId: 'api-key-device',
+                cursorSeq: 1,
+                results: [],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('pullSyncChanges')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              pullSyncChanges: {
+                workspaceId: 'cloud_org_gh',
+                deviceId: 'api-key-device',
+                nextSeq: 1,
+                hasMore: false,
+                changes: [
+                  {
+                    id: 'chg_remote_author',
+                    workspaceId: 'cloud_org_gh',
+                    seq: 1,
+                    entityType: 'document',
+                    entityId: 'doc_from_web_author',
+                    operation: 'upsert',
+                    payload: {
+                      id: 'doc_from_web_author',
+                      projectId: DEFAULT_LOCAL_PROJECT_ID,
+                      name: 'Web Authored Note',
+                      authorId: 'cloud_author_99',
+                      rawContent: 'Authored on web',
+                    },
+                    mutationId: 'mut_remote_author',
+                    deviceId: 'web_client',
+                    actorId: 'cloud_author_99',
+                    baseVersion: null,
+                    serverVersion: 1,
+                    createdAt: new Date().toISOString(),
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected query: ${body.query}`);
+    };
+
+    const rt = await createDesktopRuntime({
+      transport: apiHost.transport,
+      deviceId: 'api-key-device',
+      fetchImpl: remoteMockFetch,
+      logger: silentLogger,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      const connectRes = await rt.connectWithApiKeyAndLoadWorkspaces({
+        serverUrl: 'https://api.logyxcode.dev',
+        apiKey: 'lyx_live_gh_secret',
+      });
+      expect(connectRes.user.email).toBe('gh@example.com');
+      expect(connectRes.workspaces).toHaveLength(1);
+      expect(apiHost.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT)).toBe(
+        'lyx_live_gh_secret',
+      );
+
+      const storedRecord = await rt.persistence.repositories.pluginRecords.get({
+        workspaceId: DEFAULT_LOCAL_ORG_ID,
+        pluginId: DESKTOP_SYNC_CONFIG_PLUGIN_ID,
+        namespace: DESKTOP_SYNC_CONFIG_NAMESPACE,
+        key: DESKTOP_SYNC_CONFIG_KEY,
+      });
+      expect(JSON.stringify(storedRecord?.value)).not.toContain(
+        'lyx_live_gh_secret',
+      );
+
+      const loaded = await rt.loadCloudWorkspaces();
+      expect(loaded).toEqual([
+        { id: 'cloud_org_gh', name: 'GH Workspace', slug: 'gh-ws', logo: null },
+      ]);
+
+      const linked = await rt.linkCloudWorkspace('cloud_org_gh');
+      expect(linked.sync.appliedCount).toBe(1);
+
+      const pulledDoc = await rt.kernel.executeQuery<DocumentEntity>(
+        'documents.findOne',
+        { id: 'doc_from_web_author' },
+        rt.actor,
+      );
+      expect(pulledDoc.name).toBe('Web Authored Note');
+      expect(pulledDoc.authorId).toBe('cloud_author_99');
+
+      const stubUsers = await apiHost.rawSqlite.query<{
+        id: string;
+        email: string;
+      }>('SELECT "id", "email" FROM "User" WHERE "id" = ?', ['cloud_author_99']);
+      expect(stubUsers).toEqual([
+        {
+          id: 'cloud_author_99',
+          email: 'cloud_author_99@synced.logyxcode.local',
+        },
+      ]);
+
+      await rt.disconnectCloudSync();
+      expect(apiHost.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT)).toBeUndefined();
+    } finally {
+      await rt.dispose();
+      await apiHost.rawSqlite.close();
+    }
+  });
 });

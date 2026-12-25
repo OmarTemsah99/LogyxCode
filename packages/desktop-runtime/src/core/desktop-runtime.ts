@@ -41,6 +41,7 @@ import {
 } from '@logyx/core';
 import { createId } from '@paralleldrive/cuid2';
 import {
+  connectWithApiKey,
   fetchRemoteWorkspaces,
   normalizeServerOrigin,
   signInToCloudServer,
@@ -55,11 +56,13 @@ import {
 } from './graphql-sync.transport.js';
 import { TauriBlobStorageAdapter } from './tauri-blob.adapter.js';
 import {
+  createTauriFetch,
   createTauriIpcTransport,
   invokeSqliteInfo,
   invokeStorageGetConfig,
   invokeStoragePickDirectory,
   invokeStorageSetDataDir,
+  isTauriRuntime,
   type DesktopStorageConfig,
   type SetDataDirResult,
   type SqliteInfo,
@@ -97,6 +100,11 @@ export interface SignInAndLoadWorkspacesInput {
   readonly serverUrl: string;
   readonly email: string;
   readonly password: string;
+}
+
+export interface ConnectWithApiKeyAndLoadWorkspacesInput {
+  readonly serverUrl: string;
+  readonly apiKey: string;
 }
 
 export interface SignInAndLoadWorkspacesResult {
@@ -160,6 +168,10 @@ export interface DesktopRuntime {
   signInAndLoadCloudWorkspaces(
     input: SignInAndLoadWorkspacesInput,
   ): Promise<SignInAndLoadWorkspacesResult>;
+  connectWithApiKeyAndLoadWorkspaces(
+    input: ConnectWithApiKeyAndLoadWorkspacesInput,
+  ): Promise<SignInAndLoadWorkspacesResult>;
+  loadCloudWorkspaces(): Promise<RemoteWorkspaceSummary[]>;
   linkCloudWorkspace(
     cloudWorkspaceId: string,
     options?: LinkCloudWorkspaceOptions,
@@ -468,11 +480,15 @@ export async function createDesktopRuntime(
     ids,
     options.deviceId,
   );
+  const effectiveFetch =
+    options.fetchImpl ??
+    (isTauriRuntime() ? createTauriFetch(transport.invoke) : undefined);
+
   const buildSyncTransport = (endpoint: string): GraphQLSyncTransport =>
     new GraphQLSyncTransport({
       endpoint,
       getBearerToken: () => keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
-      fetchImpl: options.fetchImpl,
+      fetchImpl: effectiveFetch,
     });
 
   let syncTransport = buildSyncTransport(initialEndpoint);
@@ -534,7 +550,7 @@ export async function createDesktopRuntime(
       serverUrl: input.serverUrl,
       email: input.email,
       password: input.password,
-      fetchImpl: options.fetchImpl,
+      fetchImpl: effectiveFetch,
     });
     await keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, authResult.token);
     await saveSyncConfig({
@@ -545,7 +561,7 @@ export async function createDesktopRuntime(
     const workspaces = await fetchRemoteWorkspaces({
       graphqlEndpoint: authResult.graphqlEndpoint,
       token: authResult.token,
-      fetchImpl: options.fetchImpl,
+      fetchImpl: effectiveFetch,
     });
     return {
       user: authResult.user,
@@ -553,6 +569,46 @@ export async function createDesktopRuntime(
       graphqlEndpoint: authResult.graphqlEndpoint,
       workspaces,
     };
+  };
+
+  const connectWithApiKeyAndLoadWorkspaces = async (
+    input: ConnectWithApiKeyAndLoadWorkspacesInput,
+  ): Promise<SignInAndLoadWorkspacesResult> => {
+    const result = await connectWithApiKey({
+      serverUrl: input.serverUrl,
+      apiKey: input.apiKey,
+      fetchImpl: effectiveFetch,
+    });
+    await keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, result.token);
+    await saveSyncConfig({
+      serverUrl: result.graphqlEndpoint,
+      accountEmail: result.user.email,
+      accountName: result.user.name,
+    });
+    return {
+      user: result.user,
+      serverOrigin: result.serverOrigin,
+      graphqlEndpoint: result.graphqlEndpoint,
+      workspaces: result.workspaces,
+    };
+  };
+
+  const loadCloudWorkspaces = async (): Promise<RemoteWorkspaceSummary[]> => {
+    const [config, token] = await Promise.all([
+      getSyncConfig(),
+      keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
+    ]);
+    if (!token || token.trim().length === 0) {
+      throw new Error('Please connect an account before loading workspaces.');
+    }
+    if (!config.serverUrl || config.serverUrl.trim().length === 0) {
+      throw new Error('Configure a server URL before loading workspaces.');
+    }
+    return fetchRemoteWorkspaces({
+      graphqlEndpoint: config.serverUrl,
+      token,
+      fetchImpl: effectiveFetch,
+    });
   };
 
   const linkCloudWorkspace = async (
@@ -627,6 +683,8 @@ export async function createDesktopRuntime(
     getSyncConfig,
     saveSyncConfig,
     signInAndLoadCloudWorkspaces,
+    connectWithApiKeyAndLoadWorkspaces,
+    loadCloudWorkspaces,
     linkCloudWorkspace,
     disconnectCloudSync,
     storageConfig: () => invokeStorageGetConfig(transport.invoke),

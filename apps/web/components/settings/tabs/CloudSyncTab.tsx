@@ -40,6 +40,7 @@ import {
 } from './shared';
 
 type ServerPreset = 'local' | 'cloud' | 'custom';
+type ConnectMode = 'api-key' | 'password';
 
 function detectServerPreset(serverUrl: string): ServerPreset {
   const origin = stripGraphqlSuffix(serverUrl);
@@ -256,6 +257,117 @@ function SyncStatusCard({
   );
 }
 
+interface ApiKeyConnectFormProps {
+  readonly apiKey: string;
+  readonly disabled: boolean;
+  readonly loading: boolean;
+  readonly onChange: (value: string) => void;
+  readonly onSubmit: (event: React.FormEvent) => void;
+}
+
+function ApiKeyConnectForm({
+  apiKey,
+  disabled,
+  loading,
+  onChange,
+  onSubmit,
+}: ApiKeyConnectFormProps): React.ReactElement {
+  return (
+    <form onSubmit={onSubmit} className="space-y-3">
+      <div className="space-y-1.5">
+        <Label htmlFor="sync-api-key" className="text-xs">
+          API Key
+        </Label>
+        <Input
+          id="sync-api-key"
+          type="password"
+          autoComplete="off"
+          value={apiKey}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="lyx_live_..."
+          className="h-9 font-mono text-xs"
+          required
+        />
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Use this if you sign in with GitHub or Google. Create a Read &amp;
+          Write key in Settings → API Keys on logyxcode.dev or your server.
+        </p>
+      </div>
+
+      <div className="flex justify-end">
+        <Button type="submit" variant="solid" size="sm" disabled={disabled}>
+          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <span>Connect &amp; Load Workspaces</span>
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+interface EmailPasswordSignInFormProps {
+  readonly email: string;
+  readonly password: string;
+  readonly disabled: boolean;
+  readonly loading: boolean;
+  readonly onEmailChange: (value: string) => void;
+  readonly onPasswordChange: (value: string) => void;
+  readonly onSubmit: (event: React.FormEvent) => void;
+}
+
+function EmailPasswordSignInForm({
+  email,
+  password,
+  disabled,
+  loading,
+  onEmailChange,
+  onPasswordChange,
+  onSubmit,
+}: EmailPasswordSignInFormProps): React.ReactElement {
+  return (
+    <form onSubmit={onSubmit} className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="sync-email" className="text-xs">
+            Email
+          </Label>
+          <Input
+            id="sync-email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => onEmailChange(e.target.value)}
+            placeholder="you@company.com"
+            className="h-9 text-sm"
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="sync-password" className="text-xs">
+            Password
+          </Label>
+          <Input
+            id="sync-password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => onPasswordChange(e.target.value)}
+            placeholder="••••••••"
+            className="h-9 text-sm"
+            required
+          />
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <Button type="submit" variant="solid" size="sm" disabled={disabled}>
+          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <span>Sign In &amp; Load Workspaces</span>
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function CloudSyncTab(): React.ReactElement {
   const [runtime, setRuntime] = useState<DesktopRuntime | null>(null);
   const [syncConfig, setSyncConfig] = useState<DesktopSyncConfig | null>(null);
@@ -265,6 +377,8 @@ export function CloudSyncTab(): React.ReactElement {
 
   const [preset, setPreset] = useState<ServerPreset>('local');
   const [customUrl, setCustomUrl] = useState('');
+  const [connectMode, setConnectMode] = useState<ConnectMode>('api-key');
+  const [apiKey, setApiKey] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [workspaces, setWorkspaces] = useState<RemoteWorkspaceSummary[]>([]);
@@ -341,6 +455,37 @@ export function CloudSyncTab(): React.ReactElement {
       setBusyAction(null);
     }
   };
+
+  const handleConnectWithApiKey = async (
+    event: React.FormEvent,
+  ): Promise<void> => {
+    event.preventDefault();
+    await runAction('api-key-connect', async (rt) => {
+      if (!resolvedServerUrl) {
+        throw new Error('Enter a valid server URL first.');
+      }
+      const result = await rt.connectWithApiKeyAndLoadWorkspaces({
+        serverUrl: resolvedServerUrl,
+        apiKey,
+      });
+      setApiKey('');
+      setWorkspaces(result.workspaces);
+      setSelectedWorkspaceId(result.workspaces[0]?.id ?? '');
+      toast.success(
+        `Connected as ${result.user.email} (${result.workspaces.length} workspace(s))`,
+      );
+    });
+  };
+
+  const handleLoadWorkspaces = (): Promise<void> =>
+    runAction('load-workspaces', async (rt) => {
+      const items = await rt.loadCloudWorkspaces();
+      setWorkspaces(items);
+      if (items.length > 0 && !selectedWorkspaceId) {
+        setSelectedWorkspaceId(items[0]!.id);
+      }
+      toast.success(`Loaded ${items.length} workspace(s)`);
+    });
 
   const handleSignIn = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
@@ -431,61 +576,58 @@ export function CloudSyncTab(): React.ReactElement {
         <section className="rounded-xl border border-border/60 bg-card/70 dark:bg-card/55 p-4 space-y-4">
           <div className="space-y-0.5">
             <h3 className="text-sm font-semibold text-foreground">
-              2. Sign In
+              2. Connect Account
             </h3>
             <p className="text-xs text-muted-foreground">
-              Your session token is stored securely in your local keystore.
+              Your credential is stored securely in your local keystore.
             </p>
           </div>
 
-          <form onSubmit={(e) => void handleSignIn(e)} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="sync-email" className="text-xs">
-                  Email
-                </Label>
-                <Input
-                  id="sync-email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@company.com"
-                  className="h-9 text-sm"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="sync-password" className="text-xs">
-                  Password
-                </Label>
-                <Input
-                  id="sync-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="h-9 text-sm"
-                  required
-                />
-              </div>
-            </div>
+          <div className="inline-flex flex-wrap rounded-lg border border-border/60 bg-muted/40 p-1 gap-1">
+            {(
+              [
+                { id: 'api-key', label: 'API Key (GitHub / Google)' },
+                { id: 'password', label: 'Email & Password' },
+              ] as const
+            ).map((item) => {
+              const isActive = connectMode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setConnectMode(item.id)}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-xs transition-colors cursor-pointer',
+                    isActive
+                      ? 'bg-background text-foreground shadow-xs font-medium'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                variant="solid"
-                size="sm"
-                disabled={!runtime || busyAction !== null}
-              >
-                {busyAction === 'sign-in' && (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                )}
-                <span>Sign In &amp; Load Workspaces</span>
-              </Button>
-            </div>
-          </form>
+          {connectMode === 'api-key' ? (
+            <ApiKeyConnectForm
+              apiKey={apiKey}
+              disabled={!runtime || busyAction !== null}
+              loading={busyAction === 'api-key-connect'}
+              onChange={setApiKey}
+              onSubmit={(e) => void handleConnectWithApiKey(e)}
+            />
+          ) : (
+            <EmailPasswordSignInForm
+              email={email}
+              password={password}
+              disabled={!runtime || busyAction !== null}
+              loading={busyAction === 'sign-in'}
+              onEmailChange={setEmail}
+              onPasswordChange={setPassword}
+              onSubmit={(e) => void handleSignIn(e)}
+            />
+          )}
         </section>
       ) : (
         <section className="rounded-xl border border-border/60 bg-card/70 dark:bg-card/55 p-4 space-y-4">
@@ -531,10 +673,26 @@ export function CloudSyncTab(): React.ReactElement {
           )}
 
           {workspaces.length === 0 && !isLinked && (
-            <div className="space-y-1.5">
-              <Label htmlFor="sync-manual-workspace" className="text-xs">
-                Cloud Workspace ID
-              </Label>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="sync-manual-workspace" className="text-xs">
+                  Cloud Workspace ID
+                </Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!runtime || busyAction !== null}
+                  onClick={() => void handleLoadWorkspaces()}
+                >
+                  {busyAction === 'load-workspaces' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>Load Workspaces</span>
+                </Button>
+              </div>
               <Input
                 id="sync-manual-workspace"
                 value={manualWorkspaceId}

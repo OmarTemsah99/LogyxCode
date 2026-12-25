@@ -240,6 +240,7 @@ export class SyncReplicator {
             operation: inferResolvedOperation(item),
             payload: item.resolvedPayload!,
           },
+          { ensureMissingUsers: true },
         );
       }
     });
@@ -312,6 +313,7 @@ export class SyncReplicator {
           this.deps.workspaceId,
           change.actorId,
           change,
+          { ensureMissingUsers: true },
         );
         if (ok) {
           applied += 1;

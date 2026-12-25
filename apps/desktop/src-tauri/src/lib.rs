@@ -1,4 +1,5 @@
 pub mod blobs;
+pub mod http_client;
 pub mod keychain;
 pub mod sqlite;
 pub mod storage_config;
@@ -91,6 +92,7 @@ pub fn run() {
             storage_config::storage_get_config,
             storage_config::storage_pick_directory,
             storage_config::storage_set_data_dir,
+            http_client::net_http_request,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LogyxCode desktop application");

@@ -1,10 +1,15 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import {
+  connectWithApiKey,
   fetchRemoteWorkspaces,
   isManagedCloudHost,
   normalizeServerOrigin,
   signInToCloudServer,
 } from '../cloud-auth.client.js';
+import {
+  createTauriFetch,
+  invokeNetHttpRequest,
+} from '../tauri-ipc.js';
 
 function makeJsonResponse(
   body: unknown,
@@ -322,6 +327,199 @@ describe('cloud-auth.client', () => {
           fetchImpl: failingFetch,
         }),
       ).rejects.toThrow('invalid workspaces response');
+    });
+  });
+
+  describe('connectWithApiKey', () => {
+    it('validates a Read & Write API key and returns user plus workspaces', async () => {
+      const fetchImpl = jest.fn<typeof fetch>(async (url, init) => {
+        expect(url).toBe('https://api.logyxcode.dev/graphql');
+        expect(init?.headers).toEqual({
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer lyx_live_rw_secret',
+        });
+        expect(String(init?.body)).toContain('ConnectWithApiKey');
+        return makeJsonResponse({
+          data: {
+            me: {
+              id: 'u_gh_1',
+              email: 'omar@github.test',
+              name: 'Omar',
+              image: null,
+            },
+            myOrganizations: [
+              { id: 'org_1', name: 'Main WS', slug: 'main-ws', logo: null },
+            ],
+          },
+        });
+      });
+
+      const res = await connectWithApiKey({
+        serverUrl: 'https://api.logyxcode.dev/',
+        apiKey: ' lyx_live_rw_secret ',
+        fetchImpl,
+      });
+
+      expect(res).toEqual({
+        token: 'lyx_live_rw_secret',
+        user: {
+          id: 'u_gh_1',
+          email: 'omar@github.test',
+          name: 'Omar',
+          image: null,
+        },
+        serverOrigin: 'https://api.logyxcode.dev',
+        graphqlEndpoint: 'https://api.logyxcode.dev/graphql',
+        workspaces: [
+          { id: 'org_1', name: 'Main WS', slug: 'main-ws', logo: null },
+        ],
+      });
+    });
+
+    it('rejects empty, read-only, and invalid-prefix keys before issuing network calls', async () => {
+      const fetchImpl = jest.fn<typeof fetch>();
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: '   ',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('API key is required');
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: 'lyx_live_ro_abc',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('read-only key');
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: 'sk_wrong_prefix',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('start with lyx_live_');
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it('surfaces network, 401/403, HTTP, GraphQL, and malformed payload errors', async () => {
+      const fetchImpl = jest
+        .fn<typeof fetch>()
+        .mockRejectedValueOnce(new TypeError('network down'))
+        .mockResolvedValueOnce(makeJsonResponse({}, 401))
+        .mockResolvedValueOnce(makeJsonResponse({}, 500))
+        .mockResolvedValueOnce(
+          makeJsonResponse({ errors: [{ message: 'Unverified email' }] }, 200),
+        )
+        .mockResolvedValueOnce(makeJsonResponse({ data: { me: null } }, 200));
+
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: 'lyx_live_ok',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('Unable to reach');
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: 'lyx_live_ok',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('Invalid or revoked API key');
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: 'lyx_live_ok',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('HTTP 500');
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: 'lyx_live_ok',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('Unverified email');
+      await expect(
+        connectWithApiKey({
+          serverUrl: 'https://api.logyxcode.dev',
+          apiKey: 'lyx_live_ok',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('invalid API key response');
+    });
+  });
+
+  describe('createTauriFetch', () => {
+    it('normalizes headers, preserves set-auth-token, handles 401 pass-through, and supports 204', async () => {
+      const invoke = jest
+        .fn<
+          (cmd: string, args?: Record<string, unknown>) => Promise<unknown>
+        >()
+        .mockResolvedValueOnce({
+          status: 200,
+          headers: [
+            ['content-type', 'application/json'],
+            ['set-auth-token', 'tok_rust'],
+          ],
+          body: '{"ok":true}',
+        })
+        .mockResolvedValueOnce({
+          status: 401,
+          headers: [['content-type', 'application/json']],
+          body: '{"error":"unauthorized"}',
+        })
+        .mockResolvedValueOnce({
+          status: 204,
+          headers: [],
+          body: '',
+        });
+
+      const tauriFetch = createTauriFetch(invoke);
+
+      const okRes = await tauriFetch(
+        new URL('https://api.logyxcode.dev/graphql'),
+        {
+          method: 'post',
+          headers: new Headers({ Authorization: 'Bearer lyx_live_1' }),
+          body: '{"query":"{ me { id } }"}',
+        },
+      );
+      expect(invoke).toHaveBeenCalledWith('net_http_request', {
+        url: 'https://api.logyxcode.dev/graphql',
+        method: 'POST',
+        headers: [['authorization', 'Bearer lyx_live_1']],
+        body: '{"query":"{ me { id } }"}',
+      });
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get('set-auth-token')).toBe('tok_rust');
+      expect(await okRes.json()).toEqual({ ok: true });
+
+      const unauthRes = await tauriFetch('https://api.logyxcode.dev/graphql', {
+        headers: [['X-Custom', '1']],
+      });
+      expect(unauthRes.status).toBe(401);
+      expect(await unauthRes.json()).toEqual({ error: 'unauthorized' });
+
+      const noContentRes = await tauriFetch('https://api.logyxcode.dev/ping', {
+        method: 'DELETE',
+        headers: { 'X-Test': 'yes' },
+      });
+      expect(noContentRes.status).toBe(204);
+      expect(await noContentRes.text()).toBe('');
+
+      await expect(
+        invokeNetHttpRequest(async () => 'bad', {
+          url: 'https://api.logyxcode.dev',
+        }),
+      ).rejects.toThrow('invalid payload');
+      await expect(
+        tauriFetch('https://api.logyxcode.dev', {
+          method: 'POST',
+          body: new Uint8Array([1, 2, 3]),
+        }),
+      ).rejects.toThrow('string request bodies');
     });
   });
 });
