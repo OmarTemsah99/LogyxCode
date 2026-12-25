@@ -3,8 +3,10 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   ChevronsUpDown,
   Crown,
+  ExternalLink,
   Home,
   Keyboard,
   LogOut,
@@ -44,6 +46,7 @@ import { useWorkspace } from '@/components/workspace-context';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { signOut, useSession } from '@/lib/auth-client';
 import { isTauriRuntime } from '@/lib/desktop-runtime';
+import { DOCS_PATHS, openDocumentationLink } from '@/lib/external-docs';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { GetWorkspacePlanStatusDocument } from '@/src/gql/graphql';
 import { useUIStore } from '@/store/useUIStore';
@@ -304,6 +307,30 @@ export function NavUser({
                   {formatShortcut([modKey, '/'])}
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
+              {isDesktop ? (
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onClick={() => {
+                    void openDocumentationLink(DOCS_PATHS.home, true).catch(
+                      () => undefined,
+                    );
+                  }}
+                >
+                  <BookOpen className="size-4" />
+                  <span>Documentation</span>
+                  <ExternalLink
+                    className="ml-auto size-3.5 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem asChild>
+                  <Link href="/docs" className="flex w-full items-center gap-2">
+                    <BookOpen className="size-4" />
+                    <span>Documentation</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
             </DropdownMenuGroup>
 
             {!isDesktop && (

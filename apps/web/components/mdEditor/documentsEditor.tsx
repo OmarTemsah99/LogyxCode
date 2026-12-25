@@ -48,6 +48,9 @@ import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
 import { usePresence } from '@/hooks/usePresence';
+import { PluginSlotActions } from '@/components/plugins/PluginSlotActions';
+import { useWorkspacePlugins } from '@/components/plugins/WorkspacePluginsProvider';
+import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 /**
@@ -100,6 +103,9 @@ const DocumentsEditor = ({
   );
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();
+  const { getSlotContributions } = useWorkspacePlugins();
+  const hasDocumentPluginActions =
+    getSlotContributions('document-toolbar').length > 0;
 
   // Fetch document data from GraphQL
   const {
@@ -639,22 +645,36 @@ const DocumentsEditor = ({
             </div>
 
             <div className="flex items-center gap-1">
+              <PluginSlotActions
+                slot="document-toolbar"
+                projectId={projectId ?? selectedDocument.projectId}
+                documentId={selectedDocument.id}
+              />
               {isSplitView && onClose && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      onClick={onClose}
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Close Document"
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>Close Document</p>
-                  </TooltipContent>
-                </Tooltip>
+                <>
+                  {hasDocumentPluginActions && (
+                    <Separator
+                      orientation="vertical"
+                      decorative={false}
+                      className="mx-1 h-4"
+                    />
+                  )}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        onClick={onClose}
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Close Document"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      <p>Close Document</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </>
               )}
             </div>
           </div>

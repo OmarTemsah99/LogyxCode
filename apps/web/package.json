@@ -39,6 +39,8 @@
     "@logyx/canvas-core": "workspace:*",
     "@logyx/canvas-react": "workspace:*",
     "@logyx/desktop-runtime": "workspace:*",
+    "@logyx/plugin-daily-standup": "workspace:*",
+    "@logyx/plugin-sdk": "workspace:*",
     "@repo/types": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
     "@vercel/analytics": "^2.0.1",

@@ -1,10 +1,12 @@
 import {
+  BookOpen,
   Building2,
   CreditCard,
   HardDrive,
   KeyRound,
   Keyboard,
   Palette,
+  Puzzle,
   Server,
   User,
   type LucideIcon,
@@ -129,6 +131,31 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     ],
   },
   {
+    id: 'extensions',
+    label: 'Extensions',
+    items: [
+      {
+        id: 'plugins',
+        label: 'Plugins & Marketplace',
+        description:
+          'Browse, review permissions, install, and manage LogyxCode plugins.',
+        icon: Puzzle,
+        keywords: [
+          'plugin',
+          'plugins',
+          'extension',
+          'extensions',
+          'marketplace',
+          'addon',
+          'sdk',
+          'permissions',
+          'capabilities',
+          'standup',
+        ],
+      },
+    ],
+  },
+  {
     id: 'workspace-billing',
     label: 'Workspace & Billing',
     items: [
@@ -153,6 +180,30 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
           'upgrade',
           'local unlimited',
           'free forever',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'resources',
+    label: 'Resources',
+    items: [
+      {
+        id: 'docs',
+        label: 'Documentation & Guides',
+        description:
+          'Open official web guides for Desktop, MCP, plugins, and sync.',
+        icon: BookOpen,
+        desktopOnly: true,
+        keywords: [
+          'docs',
+          'documentation',
+          'guides',
+          'help',
+          'mcp',
+          'plugins',
+          'sdk',
+          'desktop',
         ],
       },
     ],

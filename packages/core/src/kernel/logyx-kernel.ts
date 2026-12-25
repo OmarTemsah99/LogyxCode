@@ -181,19 +181,43 @@ export class LogyxKernel {
 
   constructor(private readonly adapters: LogyxKernelAdapters) {}
 
-  public registerPlugin(plugin: LogyxPlugin): this {
+  public registerPlugin(
+    plugin: LogyxPlugin,
+    options?: { enabled?: boolean },
+  ): this {
     if (this.plugins.has(plugin.id)) {
       throw new ConflictError(`Plugin '${plugin.id}' is already registered`);
     }
     this.plugins.set(plugin.id, {
       plugin,
-      enabled: true,
+      enabled: options?.enabled ?? true,
       initialized: false,
       commands: new Set(),
       queries: new Set(),
       hookDisposers: [],
     });
     return this;
+  }
+
+  public async installPlugin(
+    plugin: LogyxPlugin,
+    options?: { enabled?: boolean },
+  ): Promise<PluginInfo> {
+    this.registerPlugin(plugin, options);
+    const state = this.plugins.get(plugin.id)!;
+    try {
+      const ctx = this.buildPluginContext(state);
+      await state.plugin.setup(ctx);
+      state.initialized = true;
+      this.bootOrder.push(state.plugin.id);
+      if (state.enabled && state.plugin.onEnable) {
+        await state.plugin.onEnable();
+      }
+      return this.toPluginInfo(state);
+    } catch (error) {
+      await this.unregisterPlugin(plugin.id);
+      throw error;
+    }
   }
 
   public async boot(): Promise<void> {
@@ -280,15 +304,30 @@ export class LogyxKernel {
   }
 
   public listPlugins(): PluginInfo[] {
-    return Array.from(this.plugins.values()).map((state) => ({
+    return Array.from(this.plugins.values()).map((state) =>
+      this.toPluginInfo(state),
+    );
+  }
+
+  private toPluginInfo(state: RegisteredPluginState): PluginInfo {
+    return {
       id: state.plugin.id,
       name: state.plugin.name,
       version: state.plugin.version,
+      ...(state.plugin.description !== undefined
+        ? { description: state.plugin.description }
+        : {}),
+      ...(state.plugin.author !== undefined
+        ? { author: state.plugin.author }
+        : {}),
+      source:
+        state.plugin.source ??
+        (state.plugin.id.startsWith('core.') ? 'core' : 'local'),
       enabled: state.enabled,
       permissions: [...state.plugin.permissions],
       commands: Array.from(state.commands),
       queries: Array.from(state.queries),
-    }));
+    };
   }
 
   public registerHook(pattern: HookPattern, handler: HookHandler): () => void {

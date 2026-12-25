@@ -523,6 +523,19 @@ fn prepare_target_and_persist(
                 migrated_files +=
                     copy_dir_recursive(source_blobs_dir, &target_blobs_dir, &mut rollback)?;
             }
+            if let Some(source_engine_dir) = source_blobs_dir.parent() {
+                let source_plugins_dir = source_engine_dir.join("plugins");
+                let target_plugins_dir = target_engine_dir.join("plugins");
+                if source_plugins_dir.is_dir()
+                    && !paths_overlap(&source_plugins_dir, &target_plugins_dir)
+                {
+                    migrated_files += copy_dir_recursive(
+                        &source_plugins_dir,
+                        &target_plugins_dir,
+                        &mut rollback,
+                    )?;
+                }
+            }
         }
 
         let created_empty_db = !target_db_path.exists();
@@ -1316,5 +1329,39 @@ mod tests {
         let reloaded = StorageConfigState::load(&cfg_dir, data_dir).expect("reload");
         assert_eq!(reloaded.mcp_settings().expect("reloaded settings"), (true, 48123));
         assert!(reloaded.workspace_mirror_enabled().expect("mirror preserved"));
+    }
+
+    #[test]
+    fn migrates_plugins_dir_on_data_dir_change() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let cfg_dir = root.path().join("cfg");
+        let default_data = root.path().join("default_data");
+        let layout = ensure_engine_layout(&default_data).expect("ensure layout");
+        let sqlite_state = SqliteState::open(&layout.db_path).expect("open sqlite");
+        let blob_state = BlobState::new(BlobStore::open(&layout.blobs_dir).expect("open blobs"));
+        let config_state = StorageConfigState::load(&cfg_dir, default_data.clone()).expect("load");
+
+        let plugin_dir = layout.engine_dir.join("plugins").join("community.demo");
+        fs::create_dir_all(&plugin_dir).expect("mkdir plugin");
+        fs::write(plugin_dir.join("manifest.json"), r#"{"id":"community.demo"}"#)
+            .expect("write manifest");
+        fs::write(plugin_dir.join("entry.js"), "export default {};").expect("write entry");
+
+        let custom_dir = root.path().join("custom_data");
+        let _ = apply_data_dir(
+            &config_state,
+            &sqlite_state,
+            &blob_state,
+            Some(&custom_dir.to_string_lossy()),
+            true,
+        )
+        .expect("migrate data dir");
+
+        let migrated_plugin = custom_dir
+            .join(ENGINE_DIR_NAME)
+            .join("plugins")
+            .join("community.demo");
+        assert!(migrated_plugin.join("manifest.json").is_file());
+        assert!(migrated_plugin.join("entry.js").is_file());
     }
 }

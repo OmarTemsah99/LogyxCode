@@ -1,7 +1,9 @@
 pub mod blobs;
+pub mod external_url;
 pub mod http_client;
 pub mod keychain;
 pub mod mcp_server;
+pub mod plugins;
 pub mod sqlite;
 pub mod storage_config;
 pub mod vault;
@@ -120,6 +122,17 @@ pub fn run() {
             mcp_server::mcp_configure,
             mcp_server::mcp_http_respond,
             mcp_server::mcp_set_bridge_ready,
+            plugins::plugins_list_installed,
+            plugins::plugins_read_entry,
+            plugins::plugins_install_bundle,
+            plugins::plugins_inspect_folder,
+            plugins::plugins_install_from_folder,
+            plugins::plugins_set_enabled,
+            plugins::plugins_uninstall,
+            plugins::plugins_purge_unsafe,
+            plugins::plugins_list_removed_unsafe,
+            plugins::plugins_dismiss_removed_notice,
+            external_url::open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LogyxCode desktop application");

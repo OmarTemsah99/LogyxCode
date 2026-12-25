@@ -22,7 +22,9 @@ import { AccountTab } from './tabs/AccountTab';
 import { ApiKeysTab } from './tabs/ApiKeysTab';
 import { AppearanceTab } from './tabs/AppearanceTab';
 import { CloudSyncTab } from './tabs/CloudSyncTab';
+import { DocsLinksTab } from './tabs/DocsLinksTab';
 import { PlanTab } from './tabs/PlanTab';
+import { PluginsTab } from './tabs/PluginsTab';
 import { ShortcutsTab } from './tabs/ShortcutsTab';
 import { StorageTab } from './tabs/StorageTab';
 import { WorkspaceTab } from './tabs/WorkspaceTab';
@@ -40,6 +42,8 @@ function renderSettingsTab(
       return <ShortcutsTab />;
     case 'api-keys':
       return <ApiKeysTab isDesktop={isDesktop} />;
+    case 'plugins':
+      return <PluginsTab isDesktop={isDesktop} />;
     case 'storage':
       return <StorageTab isDesktop={isDesktop} />;
     case 'sync':
@@ -48,6 +52,8 @@ function renderSettingsTab(
       return <WorkspaceTab isDesktop={isDesktop} />;
     case 'plan':
       return <PlanTab isDesktop={isDesktop} />;
+    case 'docs':
+      return isDesktop ? <DocsLinksTab /> : <AccountTab isDesktop={false} />;
   }
 }
 

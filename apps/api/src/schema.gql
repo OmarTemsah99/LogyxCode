@@ -369,11 +369,13 @@ type Mutation {
   restoreUpload(id: ID!): Boolean!
   revokeApiKey(id: String!): Boolean!
   revokeShareLink(id: String!): Boolean!
+  setPluginEnabled(enabled: Boolean!, pluginId: String!): PluginInfoType!
   syncDocumentBlocks(input: SyncDocumentBlocksInput!): Document!
   syncDocumentLinks(newTargetIds: [String!]!, projectId: String!, sourceId: String!): Boolean!
   toggleBoardPublic(boardId: ID!, isPublic: Boolean!): ThoughtsBoard!
   toggleBookmark(documentId: String!): Boolean!
   toggleTicketWatcher(ticketId: ID!, userId: ID!): Boolean!
+  uninstallPlugin(pluginId: String!): Boolean!
   unlinkDocumentFromTicket(documentId: ID!, ticketId: ID!): Boolean!
   unlinkFokeraFromTicket(fokeraId: ID!, ticketId: ID!): Boolean!
   updateBoardPresence(input: UpdateBoardPresenceInput!): BoardCollaboratorPresence!
@@ -432,12 +434,15 @@ type PinnedItem {
 }
 
 type PluginInfoType {
+  author: String
   commands: [String!]!
+  description: String
   enabled: Boolean!
   id: ID!
   name: String!
   permissions: [String!]!
   queries: [String!]!
+  source: String!
   version: String!
 }
 

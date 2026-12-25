@@ -529,6 +529,231 @@ export async function invokeNetUploadBlob(
   };
 }
 
+export interface PluginManifestPayload {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly description: string;
+  readonly author: string;
+  readonly category: string;
+  readonly homepage?: string | null;
+  readonly permissions: string[];
+  readonly entry: string;
+  readonly commands?: unknown;
+  readonly queries?: unknown;
+  readonly uiContributions?: unknown;
+}
+
+export interface InstalledPluginRecord {
+  readonly id: string;
+  readonly manifest: PluginManifestPayload;
+  readonly enabled: boolean;
+  readonly approvedPermissions: string[];
+  readonly unverifiedRiskAccepted?: boolean;
+  readonly needsReapproval: boolean;
+  readonly installedAt: string;
+  readonly source: string;
+  readonly pluginDir: string;
+}
+
+export interface PluginEntryPayload {
+  readonly id: string;
+  readonly manifest: PluginManifestPayload;
+  readonly entryCode: string;
+  readonly enabled: boolean;
+  readonly approvedPermissions: string[];
+  readonly unverifiedRiskAccepted?: boolean;
+  readonly needsReapproval: boolean;
+  readonly source: string;
+}
+
+export interface InspectedPluginFolder {
+  readonly manifest: PluginManifestPayload;
+  readonly entryPath: string;
+  readonly entrySizeBytes: number;
+  readonly alreadyInstalled: boolean;
+}
+
+export interface InstallPluginBundleInput {
+  readonly manifestJson: string;
+  readonly entryCode: string;
+  readonly source: string;
+  readonly approvedPermissions: readonly string[];
+  readonly enableAfterInstall: boolean;
+  readonly unverifiedRiskAccepted?: boolean;
+}
+
+export interface InstallPluginFromFolderInput {
+  readonly folderPath: string;
+  readonly approvedPermissions: readonly string[];
+  readonly enableAfterInstall: boolean;
+  readonly unverifiedRiskAccepted?: boolean;
+}
+
+export interface SetPluginEnabledIpcInput {
+  readonly pluginId: string;
+  readonly enabled: boolean;
+  readonly approvedPermissions?: readonly string[];
+  readonly unverifiedRiskAccepted?: boolean;
+}
+
+export interface RemovedUnsafeNoticeRecord {
+  readonly pluginId: string;
+  readonly pluginName: string;
+  readonly version: string;
+  readonly advisoryId: string;
+  readonly reason: string;
+  readonly removedAt: string;
+}
+
+export interface PurgeUnsafePluginInput {
+  readonly pluginId: string;
+  readonly pluginName: string;
+  readonly version: string;
+  readonly advisoryId: string;
+  readonly reason: string;
+}
+
+export async function invokePluginsListInstalled(
+  invoke: TauriInvokeFn,
+): Promise<InstalledPluginRecord[]> {
+  const result = await invoke('plugins_list_installed');
+  return Array.isArray(result) ? (result as InstalledPluginRecord[]) : [];
+}
+
+export async function invokePluginsReadEntry(
+  invoke: TauriInvokeFn,
+  pluginId: string,
+): Promise<PluginEntryPayload> {
+  const result = await invoke('plugins_read_entry', { pluginId });
+  if (!result || typeof result !== 'object') {
+    throw new Error('plugins_read_entry IPC command returned an invalid payload');
+  }
+  return result as PluginEntryPayload;
+}
+
+export async function invokePluginsInstallBundle(
+  invoke: TauriInvokeFn,
+  input: InstallPluginBundleInput,
+): Promise<InstalledPluginRecord> {
+  const result = await invoke('plugins_install_bundle', {
+    manifestJson: input.manifestJson,
+    entryCode: input.entryCode,
+    source: input.source,
+    approvedPermissions: [...input.approvedPermissions],
+    enableAfterInstall: input.enableAfterInstall,
+    ...(input.unverifiedRiskAccepted !== undefined
+      ? { unverifiedRiskAccepted: input.unverifiedRiskAccepted }
+      : {}),
+  });
+  if (!result || typeof result !== 'object') {
+    throw new Error(
+      'plugins_install_bundle IPC command returned an invalid payload',
+    );
+  }
+  return result as InstalledPluginRecord;
+}
+
+export async function invokePluginsInspectFolder(
+  invoke: TauriInvokeFn,
+  folderPath: string,
+): Promise<InspectedPluginFolder> {
+  const result = await invoke('plugins_inspect_folder', { folderPath });
+  if (!result || typeof result !== 'object') {
+    throw new Error(
+      'plugins_inspect_folder IPC command returned an invalid payload',
+    );
+  }
+  return result as InspectedPluginFolder;
+}
+
+export async function invokePluginsInstallFromFolder(
+  invoke: TauriInvokeFn,
+  input: InstallPluginFromFolderInput,
+): Promise<InstalledPluginRecord> {
+  const result = await invoke('plugins_install_from_folder', {
+    folderPath: input.folderPath,
+    approvedPermissions: [...input.approvedPermissions],
+    enableAfterInstall: input.enableAfterInstall,
+    ...(input.unverifiedRiskAccepted !== undefined
+      ? { unverifiedRiskAccepted: input.unverifiedRiskAccepted }
+      : {}),
+  });
+  if (!result || typeof result !== 'object') {
+    throw new Error(
+      'plugins_install_from_folder IPC command returned an invalid payload',
+    );
+  }
+  return result as InstalledPluginRecord;
+}
+
+export async function invokePluginsSetEnabled(
+  invoke: TauriInvokeFn,
+  input: SetPluginEnabledIpcInput,
+): Promise<InstalledPluginRecord> {
+  const result = await invoke('plugins_set_enabled', {
+    pluginId: input.pluginId,
+    enabled: input.enabled,
+    ...(input.approvedPermissions
+      ? { approvedPermissions: [...input.approvedPermissions] }
+      : {}),
+    ...(input.unverifiedRiskAccepted !== undefined
+      ? { unverifiedRiskAccepted: input.unverifiedRiskAccepted }
+      : {}),
+  });
+  if (!result || typeof result !== 'object') {
+    throw new Error(
+      'plugins_set_enabled IPC command returned an invalid payload',
+    );
+  }
+  return result as InstalledPluginRecord;
+}
+
+export async function invokePluginsUninstall(
+  invoke: TauriInvokeFn,
+  pluginId: string,
+): Promise<boolean> {
+  return (await invoke('plugins_uninstall', { pluginId })) === true;
+}
+
+export async function invokePluginsPurgeUnsafe(
+  invoke: TauriInvokeFn,
+  input: PurgeUnsafePluginInput,
+): Promise<boolean> {
+  return (
+    (await invoke('plugins_purge_unsafe', {
+      pluginId: input.pluginId,
+      pluginName: input.pluginName,
+      version: input.version,
+      advisoryId: input.advisoryId,
+      reason: input.reason,
+    })) === true
+  );
+}
+
+export async function invokePluginsListRemovedUnsafe(
+  invoke: TauriInvokeFn,
+): Promise<RemovedUnsafeNoticeRecord[]> {
+  const result = await invoke('plugins_list_removed_unsafe');
+  return Array.isArray(result) ? (result as RemovedUnsafeNoticeRecord[]) : [];
+}
+
+export async function invokePluginsDismissRemovedNotice(
+  invoke: TauriInvokeFn,
+  pluginId: string,
+): Promise<boolean> {
+  return (
+    (await invoke('plugins_dismiss_removed_notice', { pluginId })) === true
+  );
+}
+
+export async function invokeOpenExternalUrl(
+  invoke: TauriInvokeFn,
+  url: string,
+): Promise<void> {
+  await invoke('open_external_url', { url });
+}
+
 export function createTauriFetch(invoke: TauriInvokeFn): typeof fetch {
   return async (
     input: RequestInfo | URL,

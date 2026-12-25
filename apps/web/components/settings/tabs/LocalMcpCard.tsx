@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   Loader2,
@@ -37,6 +38,7 @@ import {
   type DesktopMcpStatus,
   type DesktopRuntime,
 } from '@/lib/desktop-runtime';
+import { DOCS_PATHS, openDocumentationLink } from '@/lib/external-docs';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from './shared';
 
@@ -614,6 +616,31 @@ export function LocalMcpCard(): React.ReactElement {
             </Tooltip>
           </span>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3">
+        <span className="text-[11px] text-muted-foreground">
+          Client setup instructions live online at{' '}
+          <code className="font-mono text-foreground">logyxcode.dev/docs/mcp</code>.
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="text-xs"
+          onClick={() => {
+            void openDocumentationLink(DOCS_PATHS.mcp, true).catch(
+              (error: unknown) => {
+                toast.error(
+                  getErrorMessage(error, 'Failed to open MCP Setup Guide'),
+                );
+              },
+            );
+          }}
+        >
+          <span>MCP Setup Guide</span>
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
       </div>
 
       <span

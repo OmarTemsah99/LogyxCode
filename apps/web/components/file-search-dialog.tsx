@@ -11,6 +11,10 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
+import { resolvePluginUiIcon } from '@/components/plugins/PluginSlotActions';
+import { useWorkspacePlugins } from '@/components/plugins/WorkspacePluginsProvider';
+import type { ActivePluginUiContribution } from '@/lib/desktop-runtime';
+import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { DocumentNode, FolderNode, AttachmentNode } from './sideBar/fileTree';
 import {
   Breadcrumb,
@@ -75,6 +79,7 @@ interface FileSearchDialogProps {
   treeData: (FolderNode | DocumentNode | AttachmentNode)[];
   onSelectDocument: (id: string) => void;
   onSelectAttachment?: (id: string) => void;
+  projectId?: string | null;
 }
 
 export function FileSearchDialog({
@@ -83,7 +88,12 @@ export function FileSearchDialog({
   treeData,
   onSelectDocument,
   onSelectAttachment,
+  projectId,
 }: FileSearchDialogProps) {
+  const { getSlotContributions, runContribution } = useWorkspacePlugins();
+  const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
+  const pluginActions = getSlotContributions('command-palette');
+
   const allDocuments = React.useMemo(
     () => flattenTreeToDocuments(treeData),
     [treeData],
@@ -95,6 +105,19 @@ export function FileSearchDialog({
     } else {
       onSelectDocument(item.id);
     }
+    onOpenChange(false);
+  };
+
+  const handleSelectPluginAction = (item: ActivePluginUiContribution) => {
+    const resolvedProjectId =
+      projectId ??
+      (typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('projectId')
+        : null);
+    void runContribution(item, {
+      projectId: resolvedProjectId,
+      documentId: activeDocumentId,
+    });
     onOpenChange(false);
   };
 
@@ -156,6 +179,34 @@ export function FileSearchDialog({
             </CommandItem>
           ))}
         </CommandGroup>
+        {pluginActions.length > 0 && (
+          <CommandGroup heading="Plugin Actions">
+            {pluginActions.map((item) => {
+              const Icon = resolvePluginUiIcon(item.contribution.icon);
+              return (
+                <CommandItem
+                  key={`${item.pluginId}:${item.contribution.id}`}
+                  value={`${item.contribution.label} ${item.pluginName} ${item.contribution.tooltip ?? ''}`}
+                  onSelect={() => handleSelectPluginAction(item)}
+                  className="flex items-center gap-3 px-3 py-2 cursor-pointer"
+                >
+                  <Icon
+                    className="h-4 w-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">
+                      {item.contribution.label}
+                    </p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {item.pluginName}
+                    </p>
+                  </div>
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+        )}
       </CommandList>
       <div className="border-t px-3 py-2 flex gap-4 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1.5 font-medium">

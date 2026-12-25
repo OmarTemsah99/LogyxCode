@@ -17,7 +17,16 @@ export default function robots(): MetadataRoute.Robots {
       },
       {
         userAgent: ['GPTBot', 'ClaudeBot'],
-        allow: ['/', '/docs', '/docs/mcp', '/features', '/canvas-playground', '/llms.txt'],
+        allow: [
+          '/',
+          '/docs',
+          '/docs/desktop',
+          '/docs/plugins',
+          '/docs/mcp',
+          '/features',
+          '/canvas-playground',
+          '/llms.txt',
+        ],
         disallow: ['/admin/', '/workspace/', '/share/', '/profile/'],
       },
     ],

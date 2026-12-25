@@ -32,6 +32,7 @@ import { useWorkspace } from '@/components/workspace-context';
 import { NotificationsDropdown } from '@/components/notifications-dropdown';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
+import { PluginSlotActions } from '@/components/plugins/PluginSlotActions';
 
 const VIEW_LABEL_MAP: Record<string, string> = {
   graph: 'Knowledge Graph',
@@ -219,6 +220,12 @@ export function SiteHeader() {
             </BreadcrumbList>
           </Breadcrumb>
           <div className="flex items-center gap-2">
+            <PluginSlotActions
+              slot="workspace-header"
+              projectId={currentProjectId}
+              documentId={currentDocumentId}
+              compact
+            />
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

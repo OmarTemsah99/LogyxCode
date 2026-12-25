@@ -5,10 +5,12 @@ export type SettingsSectionId =
   | 'appearance'
   | 'shortcuts'
   | 'api-keys'
+  | 'plugins'
   | 'storage'
   | 'sync'
   | 'workspace'
-  | 'plan';
+  | 'plan'
+  | 'docs';
 
 interface UIState {
   isSearchOpen: boolean;

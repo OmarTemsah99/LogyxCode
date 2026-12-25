@@ -95,6 +95,7 @@ import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { AccessDenied } from '@/components/errors/AccessDenied';
 import { ErrorFallback } from '@/components/errors/ErrorFallback';
 import { KanbanSkeleton } from './KanbanSkeleton';
+import { PluginSlotActions } from '@/components/plugins/PluginSlotActions';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -1029,6 +1030,14 @@ export const KanbanBoard = ({
         </div>
 
         <div className="flex items-center gap-3 ml-auto">
+          {!isViewer && (
+            <span className="hidden xl:inline-block text-[11px] text-muted-foreground">
+              {isFilterActive
+                ? 'Member filter active • Clear filters to drag tickets'
+                : 'Drag tickets to reorder • Double-click column header to rename'}
+            </span>
+          )}
+          <PluginSlotActions slot="kanban-header" projectId={projectId} />
           {isViewer ? (
             <Badge
               variant="outline"
@@ -1037,22 +1046,15 @@ export const KanbanBoard = ({
               Viewer (Read-Only)
             </Badge>
           ) : (
-            <>
-              <span className="hidden xl:inline-block text-[11px] text-muted-foreground">
-                {isFilterActive
-                  ? 'Member filter active • Clear filters to drag tickets'
-                  : 'Drag tickets to reorder • Double-click column header to rename'}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 gap-1.5 text-xs"
-                onClick={() => openCreate(columns[0]?.id || '')}
-              >
-                <Plus className="size-3.5" />
-                New Ticket
-              </Button>
-            </>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => openCreate(columns[0]?.id || '')}
+            >
+              <Plus className="size-3.5" />
+              New Ticket
+            </Button>
           )}
         </div>
       </div>

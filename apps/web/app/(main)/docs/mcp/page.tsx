@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { DesktopDocsGuard } from '../DesktopDocsGuard';
 import { McpDocsContent } from './McpDocsContent';
 
 export const metadata: Metadata = {
@@ -34,5 +35,10 @@ export const metadata: Metadata = {
 };
 
 export default function McpDocsPage() {
-  return <McpDocsContent />;
+  return (
+    <>
+      <DesktopDocsGuard />
+      <McpDocsContent />
+    </>
+  );
 }

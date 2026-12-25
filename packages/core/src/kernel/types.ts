@@ -138,10 +138,15 @@ export interface PluginSetupContext {
   ): Promise<TOut>;
 }
 
+export type PluginSource = 'core' | 'marketplace' | 'local';
+
 export interface LogyxPlugin {
   readonly id: string;
   readonly name: string;
   readonly version: string;
+  readonly description?: string;
+  readonly author?: string;
+  readonly source?: PluginSource;
   readonly permissions: readonly PluginCapability[];
   setup(ctx: PluginSetupContext): Promise<void> | void;
   onEnable?(): Promise<void> | void;
@@ -153,6 +158,9 @@ export interface PluginInfo {
   readonly id: string;
   readonly name: string;
   readonly version: string;
+  readonly description?: string;
+  readonly author?: string;
+  readonly source: PluginSource;
   readonly enabled: boolean;
   readonly permissions: readonly PluginCapability[];
   readonly commands: readonly string[];

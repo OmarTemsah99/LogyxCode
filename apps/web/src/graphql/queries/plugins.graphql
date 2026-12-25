@@ -1,0 +1,18 @@
+query InstalledPlugins {
+  installedPlugins {
+    id
+    name
+    version
+    description
+    author
+    source
+    enabled
+    permissions
+    commands
+    queries
+  }
+}
+
+query QueryPlugin($pluginId: String!, $query: String!, $input: JSON) {
+  queryPlugin(pluginId: $pluginId, query: $query, input: $input)
+}

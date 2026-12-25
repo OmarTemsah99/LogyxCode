@@ -1,0 +1,456 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Copy,
+  Database,
+  FolderOpen,
+  FolderSync,
+  HardDrive,
+  KeyRound,
+  Laptop,
+  Server,
+  ShieldCheck,
+  Terminal,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+const STORAGE_TREE = `<dataDir>/
+├── .logyx/
+│   ├── logyxcode.sqlite    # Local workspace database (WAL mode, FK ON)
+│   ├── blobs/              # Binary attachments & uploaded assets
+│   └── plugins/            # Installed third-party plugins & state
+│       ├── plugins-state.json
+│       └── <plugin-id>/
+│           ├── manifest.json
+│           └── entry.js
+├── <Project>/              # Only created when Markdown Mirror is ON
+│   └── <Folder>/
+│       └── <Note>.md
+└── assets/                 # Mirrored assets when Markdown Mirror is ON`;
+
+const LOCAL_MCP_CLAUDE_CODE = `{
+  "mcpServers": {
+    "logyxcode-desktop": {
+      "type": "http",
+      "url": "http://127.0.0.1:47321/mcp",
+      "headers": {
+        "Authorization": "Bearer lyx_local_YOUR_TOKEN"
+      }
+    }
+  }
+}`;
+
+const LOCAL_MCP_CURSOR = `{
+  "mcpServers": {
+    "logyxcode-desktop": {
+      "url": "http://127.0.0.1:47321/mcp",
+      "headers": {
+        "Authorization": "Bearer lyx_local_YOUR_TOKEN"
+      }
+    }
+  }
+}`;
+
+const LOCAL_MCP_ANTIGRAVITY = `{
+  "mcpServers": {
+    "logyxcode-desktop": {
+      "serverUrl": "http://127.0.0.1:47321/mcp",
+      "headers": {
+        "Authorization": "Bearer lyx_local_YOUR_TOKEN"
+      }
+    }
+  }
+}`;
+
+export function DesktopDocsContent() {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopy = (text: string, id: string) => {
+    void navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    toast.success('Copied to clipboard');
+    setTimeout(() => {
+      setCopiedId((current) => (current === id ? null : current));
+    }, 2000);
+  };
+
+  return (
+    <div className="container mx-auto max-w-5xl px-6 py-20">
+      <div className="mb-10 flex flex-col gap-4">
+        <Link
+          href="/docs"
+          className="flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Documentation
+        </Link>
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant="outline"
+              className="border-emerald-500/30 bg-emerald-500/10 font-mono text-xs text-emerald-600 dark:text-emerald-400"
+            >
+              Local Unlimited · Free Forever
+            </Badge>
+            <Badge variant="outline" className="font-mono text-xs">
+              SQLite WAL
+            </Badge>
+            <Badge variant="secondary" className="font-mono text-xs">
+              127.0.0.1:47321/mcp
+            </Badge>
+          </div>
+          <h1 className="flex items-center gap-3 text-4xl font-bold tracking-tight md:text-5xl">
+            <Laptop className="h-10 w-10 text-primary" aria-hidden="true" />
+            Desktop App &amp; Local-First
+          </h1>
+          <p className="max-w-3xl text-lg text-muted-foreground">
+            Run LogyxCode completely offline on your device with local SQLite
+            storage, optional Obsidian-style Markdown mirroring, flexible
+            Cloud/Self-Hosted/LAN sync, and a built-in loopback MCP server.
+          </p>
+        </div>
+      </div>
+
+      {/* Storage layout */}
+      <section className="mb-12 space-y-4">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-2xl font-bold">
+            <Database className="h-5 w-5 text-primary" aria-hidden="true" />
+            Internal <code className="font-mono text-xl">.logyx/</code> Storage
+            Layout
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Engine files stay neatly isolated inside{' '}
+            <code className="font-mono text-foreground">&lt;dataDir&gt;/.logyx/</code>{' '}
+            so your chosen folder stays clean when browsing notes.
+          </p>
+        </div>
+
+        <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+          <CardContent className="pt-6">
+            <pre className="overflow-x-auto rounded-xl border border-border/60 bg-muted/50 p-4 font-mono text-xs leading-relaxed">
+              {STORAGE_TREE}
+            </pre>
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="rounded-lg border border-border/60 bg-background/50 p-3.5">
+                <code className="font-mono text-xs font-semibold text-foreground">
+                  logyxcode.sqlite
+                </code>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Stores documents, Kanban boards, canvas elements, graph links,
+                  and sync state with WAL journaling and foreign keys enabled.
+                </p>
+              </div>
+              <div className="rounded-lg border border-border/60 bg-background/50 p-3.5">
+                <code className="font-mono text-xs font-semibold text-foreground">
+                  blobs/
+                </code>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Holds uploaded binary files and embedded media directly on
+                  disk without cloud quota limits.
+                </p>
+              </div>
+              <div className="rounded-lg border border-border/60 bg-background/50 p-3.5">
+                <code className="font-mono text-xs font-semibold text-foreground">
+                  plugins/
+                </code>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Contains validated third-party bundles and{' '}
+                  <code className="font-mono">plugins-state.json</code>. See the{' '}
+                  <Link
+                    href="/docs/plugins"
+                    className="text-primary hover:underline"
+                  >
+                    Plugins Guide
+                  </Link>
+                  .
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* Custom Directory & Vault Mirror */}
+      <section className="mb-12 grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <FolderOpen
+                className="h-5 w-5 text-primary"
+                aria-hidden="true"
+              />
+              Custom Storage Directory
+            </CardTitle>
+            <CardDescription>
+              Keep your workspace on an external drive, backup folder, or
+              preferred local path.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p>
+              Open{' '}
+              <strong className="text-foreground">
+                Settings → Storage &amp; Location
+              </strong>{' '}
+              and select <strong className="text-foreground">Choose Folder…</strong>.
+              LogyxCode checkpoints SQLite WAL, copies{' '}
+              <code className="font-mono text-foreground">.logyx/</code>{' '}
+              atomically (database, <code className="font-mono">blobs/</code>,
+              and <code className="font-mono">plugins/</code>), and swaps live
+              storage handles without losing state.
+            </p>
+            <p className="text-xs">
+              Pointing at a folder that already contains a{' '}
+              <code className="font-mono text-foreground">.logyx/</code>{' '}
+              database opens it directly. You can return to the default OS app
+              data path anytime with{' '}
+              <strong className="text-foreground">Reset to Default</strong>.
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <FolderSync
+                className="h-5 w-5 text-primary"
+                aria-hidden="true"
+              />
+              Obsidian-Style Markdown Vault Mirror
+            </CardTitle>
+            <CardDescription>
+              Opt-in two-way mirror for external editors like Obsidian, VS Code,
+              or Finder.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p>
+              When enabled in{' '}
+              <strong className="text-foreground">
+                Settings → Storage &amp; Location
+              </strong>
+              , Desktop mirrors notes to{' '}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                &lt;Project&gt;/&lt;Folder&gt;/&lt;Note&gt;.md
+              </code>{' '}
+              and attachments to{' '}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                assets/
+              </code>
+              . External edits are watched and synced back into SQLite.
+            </p>
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300">
+              <AlertTriangle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                Mirrored <code className="font-mono">.md</code> notes and{' '}
+                <code className="font-mono">assets/</code> are plaintext on disk
+                so external apps can read them. Disable the mirror if you only
+                want files inside <code className="font-mono">.logyx/</code>.
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* Sync */}
+      <section className="mb-12 space-y-4">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-2xl font-bold">
+            <Server className="h-5 w-5 text-primary" aria-hidden="true" />
+            Cloud, Self-Hosted &amp; LAN Sync
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Stay local-only forever, or link a workspace in{' '}
+            <strong className="text-foreground">Settings → Server &amp; Sync</strong>.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">LogyxCode Cloud</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              Sync local workspaces with <code className="font-mono text-xs">logyxcode.dev</code>{' '}
+              for multi-device editing, web sharing, and team collaboration.
+            </CardContent>
+          </Card>
+
+          <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Self-Hosted Server</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              Point Desktop at your own LogyxCode API origin to keep full
+              infrastructure control with outbox-backed offline sync.
+            </CardContent>
+          </Card>
+
+          <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Local Network (LAN)</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">
+              Connect to a local API running on your machine or office LAN
+              without routing data through the public internet.
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card className="border-blue-500/20 bg-blue-500/5">
+          <CardHeader className="flex flex-row items-center gap-3 pb-2">
+            <KeyRound className="h-5 w-5 text-blue-500" aria-hidden="true" />
+            <div>
+              <CardTitle className="text-base">
+                OAuth Users: Linking with a{' '}
+                <code className="font-mono text-sm">lyx_live_</code> API Key
+              </CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            If you sign in with GitHub or Google on the web, generate a Read
+            &amp; Write API key (<code className="font-mono text-xs text-foreground">lyx_live_...</code>)
+            in <strong className="text-foreground">Settings → API Keys</strong>{' '}
+            on <code className="font-mono text-xs">logyxcode.dev</code> (or your
+            self-hosted server) and paste it into Desktop&apos;s{' '}
+            <strong className="text-foreground">Server &amp; Sync</strong> tab to
+            link and load your workspaces. Credentials are stored in your OS
+            Keychain.
+          </CardContent>
+        </Card>
+      </section>
+
+      <Separator className="my-12" />
+
+      {/* Built-in Local MCP */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="flex items-center gap-2 text-2xl font-bold">
+              <Terminal className="h-5 w-5 text-primary" aria-hidden="true" />
+              Built-in Local MCP Server
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Desktop includes an opt-in loopback MCP server on{' '}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+                http://127.0.0.1:47321/mcp
+              </code>{' '}
+              secured with a generated{' '}
+              <code className="font-mono text-xs text-foreground">
+                lyx_local_...
+              </code>{' '}
+              token stored in the OS Keychain.
+            </p>
+          </div>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/docs/mcp">Full MCP Guide →</Link>
+          </Button>
+        </div>
+
+        <Tabs defaultValue="claude-code" className="w-full">
+          <TabsList>
+            <TabsTrigger value="claude-code">Claude Code</TabsTrigger>
+            <TabsTrigger value="cursor">Cursor</TabsTrigger>
+            <TabsTrigger value="antigravity">Antigravity</TabsTrigger>
+          </TabsList>
+
+          {(
+            [
+              {
+                id: 'claude-code',
+                file: '.mcp.json',
+                code: LOCAL_MCP_CLAUDE_CODE,
+              },
+              {
+                id: 'cursor',
+                file: '~/.cursor/mcp.json',
+                code: LOCAL_MCP_CURSOR,
+              },
+              {
+                id: 'antigravity',
+                file: 'mcp_config.json',
+                code: LOCAL_MCP_ANTIGRAVITY,
+              },
+            ] as const
+          ).map((item) => (
+            <TabsContent key={item.id} value={item.id}>
+              <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+                <CardHeader className="flex flex-row items-center justify-between gap-4 pb-2">
+                  <div>
+                    <CardTitle className="text-base">{item.file}</CardTitle>
+                    <CardDescription>
+                      Enable the server in Settings → API Keys and copy your
+                      local bearer token.
+                    </CardDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCopy(item.code, item.id)}
+                  >
+                    {copiedId === item.id ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    {copiedId === item.id ? 'Copied' : 'Copy JSON'}
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  <pre className="overflow-x-auto rounded-xl border border-border/60 bg-muted/50 p-4 font-mono text-xs leading-relaxed">
+                    {item.code}
+                  </pre>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          ))}
+        </Tabs>
+
+        <Card className="border-border/60 bg-muted/25">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2.5">
+              <HardDrive
+                className="h-4 w-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>
+                Need remote cloud MCP over SSE with{' '}
+                <code className="font-mono text-foreground">lyx_live_</code>{' '}
+                keys?
+              </span>
+            </div>
+            <Link
+              href="/docs/mcp"
+              className="flex items-center gap-1.5 font-medium text-primary hover:underline"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              View Cloud &amp; Stdio MCP Docs →
+            </Link>
+          </CardContent>
+        </Card>
+      </section>
+    </div>
+  );
+}

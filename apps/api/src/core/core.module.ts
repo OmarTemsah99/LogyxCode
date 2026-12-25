@@ -64,6 +64,7 @@ import { Prisma8Service } from '../prisma8.service.js';
 import { sharedEventBus } from '../pubsub.js';
 import { CloudSyncChangeOutboxAdapter } from './cloud-sync-outbox.adapter.js';
 import { loadCoreConfig, type CoreConfig } from './core.config.js';
+import { loadExternalPluginsFromDir } from './dynamic-plugin-loader.js';
 import {
   BLOB_STORAGE_PORT,
   CORE_CONFIG,
@@ -472,6 +473,11 @@ export class CoreModule implements OnModuleInit, OnModuleDestroy {
   public async onModuleInit(): Promise<void> {
     await this.persistence.init();
     await this.kernel.boot();
+    await loadExternalPluginsFromDir(
+      path.resolve('./.logyx-data/plugins'),
+      this.kernel,
+      createNestLoggerPort('ExternalPlugins'),
+    );
   }
 
   public async onModuleDestroy(): Promise<void> {

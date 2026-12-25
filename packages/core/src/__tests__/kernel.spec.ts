@@ -246,4 +246,81 @@ describe('LogyxKernel', () => {
     await kernel.executeCommand('work.run', {}, actor);
     expect(seen).toEqual(['observer:before', 'global:after', 'observer:after']);
   });
+
+  it('installs plugins dynamically with metadata and rolls back on setup failure', async () => {
+    const { adapters } = createInMemoryAdapters();
+    const kernel = new LogyxKernel(adapters);
+    await kernel.boot();
+
+    const coreInfo = await kernel.installPlugin({
+      id: 'core.sample',
+      name: 'Core Sample',
+      version: '0.1.0',
+      description: 'Built-in test plugin',
+      author: 'LogyxCode',
+      permissions: [],
+      setup(ctx) {
+        ctx.registerQuery({
+          name: 'coreSample.ping',
+          inputSchema: z.object({}),
+          handler: async () => 'core-ok',
+        });
+      },
+    });
+    expect(coreInfo).toMatchObject({
+      id: 'core.sample',
+      description: 'Built-in test plugin',
+      author: 'LogyxCode',
+      source: 'core',
+      enabled: true,
+    });
+
+    const disabledInfo = await kernel.installPlugin(
+      {
+        id: 'community.paused',
+        name: 'Paused Plugin',
+        version: '1.2.3',
+        source: 'marketplace',
+        permissions: [],
+        setup(ctx) {
+          ctx.registerQuery({
+            name: 'paused.read',
+            inputSchema: z.object({}),
+            handler: async () => 'secret',
+          });
+        },
+      },
+      { enabled: false },
+    );
+    expect(disabledInfo.enabled).toBe(false);
+    expect(disabledInfo.source).toBe('marketplace');
+    await expect(kernel.executeQuery('paused.read', {}, actor)).rejects.toThrow(
+      ForbiddenError,
+    );
+
+    await expect(
+      kernel.installPlugin({
+        id: 'community.broken',
+        name: 'Broken Plugin',
+        version: '1.0.0',
+        permissions: ['hooks'],
+        setup(ctx) {
+          ctx.registerCommand({
+            name: 'broken.cmd',
+            inputSchema: z.object({}),
+            handler: async () => 'never',
+          });
+          ctx.registerHook('before:*', () => undefined);
+          throw new Error('setup boom');
+        },
+      }),
+    ).rejects.toThrow('setup boom');
+
+    expect(
+      kernel.listPlugins().find((p) => p.id === 'community.broken'),
+    ).toBeUndefined();
+    await expect(kernel.executeCommand('broken.cmd', {}, actor)).rejects.toThrow(
+      NotFoundError,
+    );
+  });
 });

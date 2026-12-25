@@ -8,10 +8,11 @@ import {
 } from '@thallesp/nestjs-better-auth';
 import {
   NotFoundError,
+  type CoreRepositories,
   type LogyxKernel,
   type PluginInfo,
 } from '@logyx/core';
-import { LOGYX_KERNEL } from '../core.tokens.js';
+import { CORE_REPOSITORIES, LOGYX_KERNEL } from '../core.tokens.js';
 import { PluginGatewayResolver } from '../plugin-gateway.resolver.js';
 
 const PLUGINS: PluginInfo[] = [
@@ -19,6 +20,7 @@ const PLUGINS: PluginInfo[] = [
     id: 'core.bookmarks',
     name: 'Logyx Bookmarks',
     version: '0.1.0',
+    source: 'core',
     enabled: true,
     permissions: ['persistence:bookmarks'],
     commands: ['bookmarks.toggle'],
@@ -28,15 +30,29 @@ const PLUGINS: PluginInfo[] = [
     id: 'core.disabled',
     name: 'Disabled Plugin',
     version: '0.1.0',
+    source: 'core',
     enabled: false,
     permissions: [],
     commands: ['disabled.run'],
     queries: ['disabled.read'],
   },
+  {
+    id: 'community.demo',
+    name: 'Community Demo',
+    version: '1.0.0',
+    description: 'External plugin',
+    author: 'Community',
+    source: 'local',
+    enabled: true,
+    permissions: ['storage'],
+    commands: ['demo.run'],
+    queries: ['demo.read'],
+  },
 ];
 
 describe('PluginGatewayResolver', () => {
   let resolver: PluginGatewayResolver;
+  let pluginState: PluginInfo[];
   let mockKernel: {
     listPlugins: jest.Mock<() => PluginInfo[]>;
     executeQuery: jest.Mock<
@@ -45,6 +61,16 @@ describe('PluginGatewayResolver', () => {
     executeCommand: jest.Mock<
       (name: string, input: unknown, actor: unknown) => Promise<unknown>
     >;
+    enablePlugin: jest.Mock<(pluginId: string) => Promise<void>>;
+    disablePlugin: jest.Mock<(pluginId: string) => Promise<void>>;
+    unregisterPlugin: jest.Mock<(pluginId: string) => Promise<void>>;
+  };
+  let mockRepos: {
+    memberships: {
+      findMember: jest.Mock<
+        (orgId: string, userId: string) => Promise<{ role: string } | null>
+      >;
+    };
   };
 
   const session = {
@@ -53,16 +79,39 @@ describe('PluginGatewayResolver', () => {
   } as unknown as UserSession;
 
   beforeEach(async () => {
+    pluginState = PLUGINS.map((p) => ({ ...p }));
     mockKernel = {
-      listPlugins: jest.fn<() => PluginInfo[]>(() => PLUGINS),
+      listPlugins: jest.fn<() => PluginInfo[]>(() => pluginState),
       executeQuery: jest.fn(),
       executeCommand: jest.fn(),
+      enablePlugin: jest.fn(async (pluginId: string) => {
+        pluginState = pluginState.map((p) =>
+          p.id === pluginId ? { ...p, enabled: true } : p,
+        );
+      }),
+      disablePlugin: jest.fn(async (pluginId: string) => {
+        pluginState = pluginState.map((p) =>
+          p.id === pluginId ? { ...p, enabled: false } : p,
+        );
+      }),
+      unregisterPlugin: jest.fn(async (pluginId: string) => {
+        pluginState = pluginState.filter((p) => p.id !== pluginId);
+      }),
+    };
+    mockRepos = {
+      memberships: {
+        findMember: jest.fn(async () => ({ role: 'admin' })),
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PluginGatewayResolver,
         { provide: LOGYX_KERNEL, useValue: mockKernel as unknown as LogyxKernel },
+        {
+          provide: CORE_REPOSITORIES,
+          useValue: mockRepos as unknown as CoreRepositories,
+        },
         { provide: AUTH_MODULE_OPTIONS_KEY, useValue: {} },
       ],
     })
@@ -73,10 +122,54 @@ describe('PluginGatewayResolver', () => {
     resolver = module.get<PluginGatewayResolver>(PluginGatewayResolver);
   });
 
-  it('should list installed plugins', () => {
+  it('should list installed plugins with metadata', () => {
     const result = resolver.installedPlugins();
-    expect(result).toHaveLength(2);
+    expect(result).toHaveLength(3);
     expect(result[0]?.id).toBe('core.bookmarks');
+    expect(result[0]?.source).toBe('core');
+    expect(result[2]?.author).toBe('Community');
+    expect(result[2]?.description).toBe('External plugin');
+  });
+
+  it('should allow workspace admins to toggle and uninstall external plugins while blocking core.* and non-admins', async () => {
+    const disabled = await resolver.setPluginEnabled(
+      'community.demo',
+      false,
+      session,
+      { req: {} },
+    );
+    expect(disabled.enabled).toBe(false);
+
+    const enabled = await resolver.setPluginEnabled(
+      'community.demo',
+      true,
+      session,
+      { req: {} },
+    );
+    expect(enabled.enabled).toBe(true);
+
+    await expect(
+      resolver.setPluginEnabled('core.bookmarks', false, session, { req: {} }),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      resolver.uninstallPlugin('core.bookmarks', session, { req: {} }),
+    ).rejects.toThrow(ForbiddenException);
+
+    mockRepos.memberships.findMember.mockResolvedValueOnce({ role: 'member' });
+    await expect(
+      resolver.setPluginEnabled('community.demo', false, session, { req: {} }),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      resolver.setPluginEnabled('community.demo', false, session, {
+        req: { apiKeyReadOnly: true },
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      resolver.uninstallPlugin('community.demo', session, { req: {} }),
+    ).resolves.toBe(true);
+    expect(mockKernel.unregisterPlugin).toHaveBeenCalledWith('community.demo');
   });
 
   it('should execute a query belonging to an enabled plugin', async () => {

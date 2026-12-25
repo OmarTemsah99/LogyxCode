@@ -78,6 +78,14 @@ function throwCloudOnlyAuth(operation: string): never {
   );
 }
 
+const MISSING_PLUGIN_IPC_RE =
+  /(?:unhandled|unexpected)(?:\s+mock)?(?:\s+ipc)?(?:\s+(?:command|cmd))?:\s*plugins_(?:read_entry|set_enabled)\b|command\s+plugins_(?:read_entry|set_enabled)\s+not\s+found|plugins_(?:read_entry|set_enabled)\b.*not\s+(?:supported|implemented)/i;
+
+function isMissingPluginIpcError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return MISSING_PLUGIN_IPC_RE.test(message);
+}
+
 export const organizationsUsersResolvers: ResolverModule = {
   Query: {
     hello: (): string => 'Hello World!',
@@ -112,13 +120,35 @@ export const organizationsUsersResolvers: ResolverModule = {
       throwRestricted('Access to user directory is restricted.'),
     user: (): never => throwRestricted('Direct user lookup is restricted.'),
     installedPlugins: (_parent, _args, context): unknown =>
-      context.runtime.kernel.listPlugins(),
-    queryPlugin: (_parent, args, context): Promise<unknown> =>
-      runKernelQuery<unknown>(
-        context,
-        String(args.query),
-        args.input ?? {},
-      ),
+      context.runtime.kernel.listPlugins().map((plugin) => ({
+        ...plugin,
+        description: plugin.description ?? null,
+        author: plugin.author ?? null,
+      })),
+    queryPlugin: (_parent, args, context): Promise<unknown> => {
+      const pluginId = String(args.pluginId);
+      const query = String(args.query);
+      const plugin = context.runtime.kernel
+        .listPlugins()
+        .find((entry) => entry.id === pluginId);
+      if (!plugin) {
+        throw new GraphQLError(`Plugin '${pluginId}' is not installed`, {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+      if (!plugin.enabled) {
+        throw new GraphQLError(`Plugin '${pluginId}' is disabled`, {
+          extensions: { code: 'FORBIDDEN' },
+        });
+      }
+      if (!plugin.queries.includes(query)) {
+        throw new GraphQLError(
+          `Query '${query}' does not belong to plugin '${pluginId}'`,
+          { extensions: { code: 'FORBIDDEN' } },
+        );
+      }
+      return runKernelQuery<unknown>(context, query, args.input ?? {});
+    },
   },
   Mutation: {
     deleteOrganization: (
@@ -146,12 +176,102 @@ export const organizationsUsersResolvers: ResolverModule = {
       runKernelCommand<UserEntity>(context, 'users.deleteSelf', {
         id: String(args.id),
       }),
-    executePluginCommand: (_parent, args, context): Promise<unknown> =>
-      runKernelCommand<unknown>(
-        context,
-        String(args.command),
-        args.input ?? {},
-      ),
+    executePluginCommand: (_parent, args, context): Promise<unknown> => {
+      const pluginId = String(args.pluginId);
+      const command = String(args.command);
+      const plugin = context.runtime.kernel
+        .listPlugins()
+        .find((entry) => entry.id === pluginId);
+      if (!plugin) {
+        throw new GraphQLError(`Plugin '${pluginId}' is not installed`, {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+      if (!plugin.enabled) {
+        throw new GraphQLError(`Plugin '${pluginId}' is disabled`, {
+          extensions: { code: 'FORBIDDEN' },
+        });
+      }
+      if (!plugin.commands.includes(command)) {
+        throw new GraphQLError(
+          `Command '${command}' does not belong to plugin '${pluginId}'`,
+          { extensions: { code: 'FORBIDDEN' } },
+        );
+      }
+      return runKernelCommand<unknown>(context, command, args.input ?? {});
+    },
+    setPluginEnabled: async (_parent, args, context): Promise<unknown> => {
+      const pluginId = String(args.pluginId);
+      const enabled = args.enabled === true;
+      if (pluginId.startsWith('core.')) {
+        throw new GraphQLError(
+          `Built-in core plugin '${pluginId}' cannot be toggled`,
+          { extensions: { code: 'FORBIDDEN' } },
+        );
+      }
+      const existing = context.runtime.kernel
+        .listPlugins()
+        .find((entry) => entry.id === pluginId);
+      if (!existing) {
+        throw new GraphQLError(`Plugin '${pluginId}' is not installed`, {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+      try {
+        const updated = await context.runtime.pluginManager.setPluginEnabled(
+          pluginId,
+          enabled,
+        );
+        return {
+          ...updated,
+          description: updated.description ?? null,
+          author: updated.author ?? null,
+        };
+      } catch (error) {
+        if (!isMissingPluginIpcError(error)) {
+          throw new GraphQLError(
+            error instanceof Error ? error.message : String(error),
+            { extensions: { code: 'FORBIDDEN' } },
+          );
+        }
+        if (enabled) {
+          await context.runtime.kernel.enablePlugin(pluginId);
+        } else {
+          await context.runtime.kernel.disablePlugin(pluginId);
+        }
+        const refreshed = context.runtime.kernel
+          .listPlugins()
+          .find((entry) => entry.id === pluginId)!;
+        return {
+          ...refreshed,
+          description: refreshed.description ?? null,
+          author: refreshed.author ?? null,
+        };
+      }
+    },
+    uninstallPlugin: async (_parent, args, context): Promise<boolean> => {
+      const pluginId = String(args.pluginId);
+      if (pluginId.startsWith('core.')) {
+        throw new GraphQLError(
+          `Built-in core plugin '${pluginId}' cannot be uninstalled`,
+          { extensions: { code: 'FORBIDDEN' } },
+        );
+      }
+      const existing = context.runtime.kernel
+        .listPlugins()
+        .find((entry) => entry.id === pluginId);
+      if (!existing) {
+        throw new GraphQLError(`Plugin '${pluginId}' is not installed`, {
+          extensions: { code: 'NOT_FOUND' },
+        });
+      }
+      try {
+        await context.runtime.pluginManager.uninstallPlugin(pluginId);
+      } catch {
+        await context.runtime.kernel.unregisterPlugin(pluginId);
+      }
+      return true;
+    },
     forgotPassword: (): never => throwCloudOnlyAuth('forgotPassword'),
     resetPassword: (): never => throwCloudOnlyAuth('resetPassword'),
     resendVerificationEmail: (): never =>

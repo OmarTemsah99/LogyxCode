@@ -819,14 +819,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   };
 
-  const handleConfirmDelete = () => {
-    const { id, type, name } = deleteState;
-    closeModals();
-
+  const scheduleDeleteItem = (
+    id: string,
+    name: string,
+    type: 'project' | 'folder' | 'document' | 'attachment',
+  ) => {
     let isCancelled = false;
 
     const toastId = toast.warning(`Deleting ${type} "${name}"...`, {
-      description: 'You have 5 seconds to undo this action.',
+      description:
+        'You have 5 seconds to undo. Deleted items can also be restored from Trash within 7 days.',
       duration: 5000,
       action: {
         label: 'Undo',
@@ -906,6 +908,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         }
       },
     });
+  };
+
+  const handleConfirmDelete = () => {
+    const { id, type, name } = deleteState;
+    closeModals();
+    scheduleDeleteItem(id, name, type);
   };
 
   const handleRename = async (newName: string) => {
@@ -1343,7 +1351,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       openDeleteModal(id, name, 'folder');
                     }}
                     onDeleteDocument={(id, name) =>
-                      openDeleteModal(id, name, 'document')
+                      scheduleDeleteItem(id, name, 'document')
                     }
                     onRename={openRenameModal}
                     onConfirmCreate={handleCreate}
@@ -1375,6 +1383,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           isOpen={deleteState.isOpen}
           itemName={deleteState.name}
           title={`Delete ${capitalizeFirst(deleteState.type)}`}
+          description="This moves the item to Trash (restorable within 7 days)."
           onClose={closeModals}
           onConfirm={handleConfirmDelete}
           isLoading={isModalLoading}

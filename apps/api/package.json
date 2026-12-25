@@ -36,6 +36,7 @@
     "@logyx/adapter-sqlite": "workspace:*",
     "@logyx/adapters-infra": "workspace:*",
     "@logyx/core": "workspace:*",
+    "@logyx/plugin-sdk": "workspace:*",
     "@nestjs/apollo": "^14.3.0",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",

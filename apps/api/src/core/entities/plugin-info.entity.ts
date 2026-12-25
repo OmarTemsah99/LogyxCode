@@ -11,6 +11,15 @@ export class PluginInfoType {
   @Field(() => String)
   version!: string;
 
+  @Field(() => String, { nullable: true })
+  description?: string | null;
+
+  @Field(() => String, { nullable: true })
+  author?: string | null;
+
+  @Field(() => String)
+  source!: string;
+
   @Field(() => Boolean)
   enabled!: boolean;
 

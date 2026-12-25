@@ -1,0 +1,22 @@
+mutation SetPluginEnabled($pluginId: String!, $enabled: Boolean!) {
+  setPluginEnabled(pluginId: $pluginId, enabled: $enabled) {
+    id
+    name
+    version
+    description
+    author
+    source
+    enabled
+    permissions
+    commands
+    queries
+  }
+}
+
+mutation UninstallPlugin($pluginId: String!) {
+  uninstallPlugin(pluginId: $pluginId)
+}
+
+mutation ExecutePluginCommand($pluginId: String!, $command: String!, $input: JSON) {
+  executePluginCommand(pluginId: $pluginId, command: $command, input: $input)
+}

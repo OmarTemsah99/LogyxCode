@@ -25,6 +25,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { route: '', priority: 1.0, changeFrequency: 'daily' },
     { route: '/features', priority: 0.8, changeFrequency: 'weekly' },
     { route: '/docs', priority: 0.8, changeFrequency: 'weekly' },
+    { route: '/docs/desktop', priority: 0.8, changeFrequency: 'weekly' },
+    { route: '/docs/plugins', priority: 0.8, changeFrequency: 'weekly' },
     { route: '/docs/mcp', priority: 0.8, changeFrequency: 'weekly' },
     { route: '/canvas-playground', priority: 0.8, changeFrequency: 'weekly' },
     { route: '/login', priority: 0.5, changeFrequency: 'monthly' },

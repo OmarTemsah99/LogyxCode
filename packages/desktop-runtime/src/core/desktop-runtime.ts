@@ -71,6 +71,7 @@ import {
   createTauriIpcTransport,
   invokeMcpConfigure,
   invokeMcpStatus,
+  invokeOpenExternalUrl,
   invokeSqliteInfo,
   invokeStorageGetConfig,
   invokeStoragePickDirectory,
@@ -87,6 +88,7 @@ import {
   type VaultStatus,
 } from './tauri-ipc.js';
 import { DesktopMcpBridge } from '../mcp/desktop-mcp.bridge.js';
+import { DesktopPluginManager } from '../plugins/desktop-plugin.manager.js';
 import {
   DEFAULT_MASTER_KEY_ACCOUNT,
   TauriKeychainStore,
@@ -106,7 +108,7 @@ export const DESKTOP_SYNC_CONFIG_KEY = 'state';
 export const DESKTOP_LOCAL_DATA_CHANGED_EVENT = 'desktop:local-data-changed';
 
 export interface DesktopLocalDataChangedPayload {
-  readonly source: 'mcp' | 'vault' | 'sync';
+  readonly source: 'mcp' | 'vault' | 'sync' | 'plugin';
   readonly workspaceId: string;
   readonly operation?: string;
 }
@@ -193,6 +195,7 @@ export interface DesktopRuntime {
   readonly syncController: DesktopSyncController;
   readonly vaultBridge: DesktopVaultBridge;
   readonly mcpBridge: DesktopMcpBridge;
+  readonly pluginManager: DesktopPluginManager;
   readonly actor: ActorContext;
   readonly workspaceId: string;
   readonly userId: string;
@@ -231,6 +234,7 @@ export interface DesktopRuntime {
   configureMcp(input: ConfigureMcpInput): Promise<DesktopMcpStatus>;
   getLocalMcpToken(): Promise<string>;
   regenerateLocalMcpToken(): Promise<string>;
+  openExternalUrl(url: string): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -1099,6 +1103,7 @@ export async function createDesktopRuntime(
     vaultBridge.syncWorkspaceMirror(workspaceId);
 
   let mcpBridgeRef: DesktopMcpBridge | null = null;
+  let pluginManagerRef: DesktopPluginManager | null = null;
 
   const runtime: DesktopRuntime = {
     kernel,
@@ -1117,6 +1122,9 @@ export async function createDesktopRuntime(
     vaultBridge,
     get mcpBridge(): DesktopMcpBridge {
       return mcpBridgeRef!;
+    },
+    get pluginManager(): DesktopPluginManager {
+      return pluginManagerRef!;
     },
     get actor(): ActorContext {
       return currentActor;
@@ -1156,6 +1164,16 @@ export async function createDesktopRuntime(
       invokeMcpConfigure(transport.invoke, input),
     getLocalMcpToken: () => mcpBridgeRef!.getOrCreateLocalToken(),
     regenerateLocalMcpToken: () => mcpBridgeRef!.regenerateLocalToken(),
+    openExternalUrl: async (url: string): Promise<void> => {
+      if (!url.startsWith('https://')) {
+        throw new Error("External URL must start with 'https://'.");
+      }
+      if (isTauriRuntime()) {
+        await invokeOpenExternalUrl(transport.invoke, url);
+        return;
+      }
+      globalThis.open?.(url, '_blank', 'noopener,noreferrer');
+    },
     dispose: async (): Promise<void> => {
       syncController.dispose();
       vaultBridge.stopWatching();
@@ -1165,6 +1183,18 @@ export async function createDesktopRuntime(
   };
 
   mcpBridgeRef = new DesktopMcpBridge({ runtime, logger });
+  pluginManagerRef = new DesktopPluginManager({
+    kernel,
+    invoke: transport.invoke,
+    logger,
+    onChanged: (operation) => {
+      void events.publish(DESKTOP_LOCAL_DATA_CHANGED_EVENT, {
+        source: 'plugin',
+        workspaceId,
+        operation,
+      });
+    },
+  });
   return runtime;
 }
 
@@ -1191,6 +1221,11 @@ export function acquireSharedDesktopRuntime(
         }
       } catch {
         // Minimal mock transports in unit tests may omit storage_get_config.
+      }
+      try {
+        await created.pluginManager.loadInstalledPlugins();
+      } catch {
+        // Minimal mock transports in unit tests may omit plugins_list_installed.
       }
       try {
         await created.mcpBridge.start();
