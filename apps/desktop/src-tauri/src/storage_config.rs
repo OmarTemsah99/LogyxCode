@@ -12,8 +12,10 @@ use thiserror::Error;
 
 use crate::blobs::{BlobError, BlobState, BlobStore};
 use crate::sqlite::{open_connection, SqliteError, SqliteState};
+use crate::vault::{VaultManager, VaultStatus};
 
 pub const STORAGE_CONFIG_FILE_NAME: &str = "storage-config.json";
+pub const ENGINE_DIR_NAME: &str = ".logyx";
 pub const SQLITE_FILE_NAME: &str = "logyxcode.sqlite";
 pub const BLOBS_DIR_NAME: &str = "blobs";
 
@@ -44,6 +46,8 @@ pub struct PersistedStorageConfig {
     pub data_dir: Option<String>,
     #[serde(default)]
     pub vault_dir: Option<String>,
+    #[serde(default)]
+    pub workspace_mirror_enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -55,6 +59,133 @@ pub struct StorageConfigSnapshot {
     pub db_path: String,
     pub blobs_dir: String,
     pub vault_dir: Option<String>,
+    pub workspace_mirror_enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineLayoutInfo {
+    pub engine_dir: PathBuf,
+    pub db_path: PathBuf,
+    pub blobs_dir: PathBuf,
+    pub had_existing_db: bool,
+    pub migrated_legacy: bool,
+}
+
+pub fn engine_paths(data_dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let engine_dir = data_dir.join(ENGINE_DIR_NAME);
+    let db_path = engine_dir.join(SQLITE_FILE_NAME);
+    let blobs_dir = engine_dir.join(BLOBS_DIR_NAME);
+    (engine_dir, db_path, blobs_dir)
+}
+
+/// Ensures internal engine files (`logyxcode.sqlite` and `blobs/`) live inside `<data_dir>/.logyx/`.
+/// Automatically migrates a pre-4D-2c root layout in place with WAL checkpointing and rollback.
+pub fn ensure_engine_layout(data_dir: &Path) -> Result<EngineLayoutInfo, StorageConfigError> {
+    fs::create_dir_all(data_dir)?;
+    let (engine_dir, db_path, blobs_dir) = engine_paths(data_dir);
+    let legacy_db = data_dir.join(SQLITE_FILE_NAME);
+    let legacy_blobs = data_dir.join(BLOBS_DIR_NAME);
+
+    if db_path.is_file() {
+        if !blobs_dir.is_dir() && legacy_blobs.is_dir() {
+            move_dir_with_fallback(&legacy_blobs, &blobs_dir)?;
+        }
+        fs::create_dir_all(&blobs_dir)?;
+        return Ok(EngineLayoutInfo {
+            engine_dir,
+            db_path,
+            blobs_dir,
+            had_existing_db: true,
+            migrated_legacy: false,
+        });
+    }
+
+    if legacy_db.is_file() {
+        let (legacy_conn, _) = open_connection(&legacy_db)?;
+        let _ = legacy_conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        drop(legacy_conn);
+
+        let mut rollback = MigrationRollback::default();
+        let migrate_res = (|| -> Result<bool, StorageConfigError> {
+            ensure_dir_tracked(&engine_dir, &mut rollback)?;
+            copy_file_atomic(&legacy_db, &db_path)?;
+            rollback.record_file(db_path.clone());
+
+            let (verify_conn, _) = open_connection(&db_path)?;
+            drop(verify_conn);
+
+            let mut moved_legacy_blobs = false;
+            if legacy_blobs.is_dir() && !blobs_dir.exists() {
+                if fs::rename(&legacy_blobs, &blobs_dir).is_ok() {
+                    moved_legacy_blobs = true;
+                } else {
+                    copy_dir_recursive(&legacy_blobs, &blobs_dir, &mut rollback)?;
+                }
+            } else {
+                ensure_dir_tracked(&blobs_dir, &mut rollback)?;
+            }
+            Ok(moved_legacy_blobs)
+        })();
+
+        let moved_legacy_blobs = match migrate_res {
+            Ok(moved) => moved,
+            Err(err) => {
+                rollback.cleanup();
+                return Err(err);
+            }
+        };
+
+        if !moved_legacy_blobs && legacy_blobs.is_dir() {
+            let _ = fs::remove_dir_all(&legacy_blobs);
+        }
+        remove_file_if_exists(&legacy_db);
+        remove_file_if_exists(&data_dir.join(format!("{SQLITE_FILE_NAME}-wal")));
+        remove_file_if_exists(&data_dir.join(format!("{SQLITE_FILE_NAME}-shm")));
+
+        return Ok(EngineLayoutInfo {
+            engine_dir,
+            db_path,
+            blobs_dir,
+            had_existing_db: true,
+            migrated_legacy: true,
+        });
+    }
+
+    fs::create_dir_all(&blobs_dir)?;
+    Ok(EngineLayoutInfo {
+        engine_dir,
+        db_path,
+        blobs_dir,
+        had_existing_db: false,
+        migrated_legacy: false,
+    })
+}
+
+fn move_dir_with_fallback(src: &Path, dst: &Path) -> Result<(), StorageConfigError> {
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    let mut rollback = MigrationRollback::default();
+    if let Err(err) = copy_dir_recursive(src, dst, &mut rollback) {
+        rollback.cleanup();
+        return Err(StorageConfigError::Io(err));
+    }
+    fs::remove_dir_all(src)?;
+    Ok(())
+}
+
+fn remove_file_if_exists(path: &Path) {
+    if let Err(err) = fs::remove_file(path) {
+        if err.kind() != std::io::ErrorKind::NotFound {
+            eprintln!(
+                "[storage_config] failed to remove legacy file {}: {err}",
+                path.display()
+            );
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -110,6 +241,26 @@ impl StorageConfigState {
         Ok(guard.vault_dir.clone())
     }
 
+    pub fn workspace_mirror_enabled(&self) -> Result<bool, StorageConfigError> {
+        let guard = self
+            .persisted
+            .lock()
+            .map_err(|_| StorageConfigError::LockPoisoned)?;
+        Ok(guard.workspace_mirror_enabled)
+    }
+
+    pub fn set_workspace_mirror_enabled(&self, enabled: bool) -> Result<bool, StorageConfigError> {
+        let mut guard = self
+            .persisted
+            .lock()
+            .map_err(|_| StorageConfigError::LockPoisoned)?;
+        let mut next = guard.clone();
+        next.workspace_mirror_enabled = enabled;
+        write_config_file(&self.config_path, &next)?;
+        *guard = next;
+        Ok(enabled)
+    }
+
     pub fn set_vault_dir(&self, vault_dir: Option<&str>) -> Result<(), StorageConfigError> {
         let mut guard = self
             .persisted
@@ -146,6 +297,7 @@ impl StorageConfigState {
             db_path,
             blobs_dir,
             vault_dir: guard.vault_dir.clone(),
+            workspace_mirror_enabled: guard.workspace_mirror_enabled,
         })
     }
 }
@@ -283,13 +435,17 @@ fn prepare_target_and_persist(
     config_path: &Path,
     next_config: &PersistedStorageConfig,
 ) -> Result<PreparedSwap, StorageConfigError> {
-    let target_db_path = target_dir.join(SQLITE_FILE_NAME);
-    let target_blobs_dir = target_dir.join(BLOBS_DIR_NAME);
+    let (target_engine_dir, target_db_path, target_blobs_dir) = engine_paths(target_dir);
+    let legacy_target_db = target_dir.join(SQLITE_FILE_NAME);
+    if !target_db_path.is_file() && legacy_target_db.is_file() {
+        let _ = ensure_engine_layout(target_dir)?;
+    }
     let opened_existing = target_db_path.is_file();
 
     let mut rollback = MigrationRollback::default();
     let result = (|| -> Result<PreparedSwap, StorageConfigError> {
         ensure_dir_tracked(target_dir, &mut rollback)?;
+        ensure_dir_tracked(&target_engine_dir, &mut rollback)?;
         ensure_dir_tracked(&target_blobs_dir, &mut rollback)?;
 
         let mut migrated_files = 0usize;
@@ -309,8 +465,8 @@ fn prepare_target_and_persist(
         let (conn, db_path) = open_connection(&target_db_path)?;
         if created_empty_db {
             rollback.record_file(target_db_path.clone());
-            rollback.record_file(target_dir.join(format!("{SQLITE_FILE_NAME}-wal")));
-            rollback.record_file(target_dir.join(format!("{SQLITE_FILE_NAME}-shm")));
+            rollback.record_file(target_engine_dir.join(format!("{SQLITE_FILE_NAME}-wal")));
+            rollback.record_file(target_engine_dir.join(format!("{SQLITE_FILE_NAME}-shm")));
         }
 
         let blob_store = BlobStore::open(&target_blobs_dir)?;
@@ -629,17 +785,55 @@ pub fn storage_set_data_dir(
     config_state: State<'_, StorageConfigState>,
     sqlite_state: State<'_, SqliteState>,
     blob_state: State<'_, BlobState>,
+    vault_state: State<'_, VaultManager>,
     new_data_dir: Option<String>,
     migrate_existing: Option<bool>,
 ) -> Result<SetDataDirResult, String> {
-    apply_data_dir(
+    let result = apply_data_dir(
         &config_state,
         &sqlite_state,
         &blob_state,
         new_data_dir.as_deref(),
         migrate_existing.unwrap_or(true),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+
+    if config_state
+        .workspace_mirror_enabled()
+        .map_err(|e| e.to_string())?
+    {
+        vault_state
+            .configure(Some(&result.data_dir))
+            .map_err(|e| e.to_string())?;
+    }
+
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn storage_set_workspace_mirror(
+    config_state: State<'_, StorageConfigState>,
+    vault_state: State<'_, VaultManager>,
+    enabled: bool,
+) -> Result<VaultStatus, String> {
+    config_state
+        .set_workspace_mirror_enabled(enabled)
+        .map_err(|e| e.to_string())?;
+
+    if enabled {
+        let effective = config_state
+            .effective_data_dir()
+            .map_err(|e| e.to_string())?;
+        return vault_state
+            .configure(Some(&effective.to_string_lossy()))
+            .map_err(|e| e.to_string());
+    }
+
+    let fallback = config_state.saved_vault_dir().map_err(|e| e.to_string())?;
+    let next_vault = fallback.filter(|dir| Path::new(dir).is_dir());
+    vault_state
+        .configure(next_vault.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -652,13 +846,12 @@ mod tests {
         let root = TempDir::new().expect("temp root");
         let config_dir = root.path().join("config");
         let default_data = root.path().join("default_data");
-        fs::create_dir_all(&default_data).expect("create default data");
+        let layout = ensure_engine_layout(&default_data).expect("ensure engine layout");
 
         let config_state =
-            StorageConfigState::load(&config_dir, default_data.clone()).expect("load config");
-        let sqlite_state =
-            SqliteState::open(&default_data.join(SQLITE_FILE_NAME)).expect("open sqlite");
-        let blob_store = BlobStore::open(&default_data.join(BLOBS_DIR_NAME)).expect("open blobs");
+            StorageConfigState::load(&config_dir, default_data).expect("load config");
+        let sqlite_state = SqliteState::open(&layout.db_path).expect("open sqlite");
+        let blob_store = BlobStore::open(&layout.blobs_dir).expect("open blobs");
         let blob_state = BlobState::new(blob_store);
 
         (root, config_state, sqlite_state, blob_state)
@@ -672,11 +865,15 @@ mod tests {
             .expect("initial snapshot");
         assert!(!snap.is_custom_data_dir);
         assert_eq!(snap.vault_dir, None);
+        assert!(!snap.workspace_mirror_enabled);
 
         let vault_path = root.path().join("vault");
         config_state
             .set_vault_dir(Some(&vault_path.to_string_lossy()))
             .expect("persist vault dir");
+        config_state
+            .set_workspace_mirror_enabled(true)
+            .expect("enable mirror");
 
         let raw = fs::read_to_string(config_state.config_path()).expect("read config json");
         let parsed: serde_json::Value = serde_json::from_str(&raw).expect("parse json");
@@ -685,6 +882,7 @@ mod tests {
             json!({
                 "dataDir": null,
                 "vaultDir": vault_path.to_string_lossy(),
+                "workspaceMirrorEnabled": true,
             })
         );
 
@@ -697,6 +895,70 @@ mod tests {
             reloaded.saved_vault_dir().expect("saved vault"),
             Some(vault_path.to_string_lossy().into_owned())
         );
+        assert!(reloaded
+            .workspace_mirror_enabled()
+            .expect("reload mirror enabled"));
+    }
+
+    #[test]
+    fn migrates_legacy_root_sqlite_and_blobs_into_dot_logyx_with_wal_checkpoint() {
+        let root = TempDir::new().expect("temp root");
+        let data_dir = root.path().join("legacy_ws");
+        fs::create_dir_all(&data_dir).expect("create legacy dir");
+
+        let legacy_db_path = data_dir.join(SQLITE_FILE_NAME);
+        let legacy_sqlite = SqliteState::open(&legacy_db_path).expect("open legacy db");
+        legacy_sqlite
+            .execute(
+                "CREATE TABLE notes (id TEXT PRIMARY KEY, body TEXT NOT NULL);",
+                vec![],
+            )
+            .expect("create notes");
+        legacy_sqlite
+            .execute(
+                "INSERT INTO notes (id, body) VALUES (?, ?);",
+                vec![json!("n1"), json!("Migrated from root")],
+            )
+            .expect("insert note");
+        drop(legacy_sqlite);
+
+        let legacy_blobs = BlobStore::open(&data_dir.join(BLOBS_DIR_NAME)).expect("legacy blobs");
+        legacy_blobs
+            .put("attachments", "a/pic.png", b"img-bytes", Some("image/png"))
+            .expect("put legacy blob");
+        drop(legacy_blobs);
+
+        let layout = ensure_engine_layout(&data_dir).expect("migrate legacy layout");
+        assert!(layout.had_existing_db);
+        assert!(layout.migrated_legacy);
+        assert_eq!(
+            layout.db_path,
+            data_dir.join(ENGINE_DIR_NAME).join(SQLITE_FILE_NAME)
+        );
+        assert_eq!(
+            layout.blobs_dir,
+            data_dir.join(ENGINE_DIR_NAME).join(BLOBS_DIR_NAME)
+        );
+        assert!(!legacy_db_path.exists());
+        assert!(!data_dir.join(BLOBS_DIR_NAME).exists());
+
+        let migrated_sqlite = SqliteState::open(&layout.db_path).expect("open migrated db");
+        let rows = migrated_sqlite
+            .query("SELECT body FROM notes WHERE id = ?;", vec![json!("n1")])
+            .expect("query migrated row");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get("body"), Some(&json!("Migrated from root")));
+
+        let migrated_blobs = BlobStore::open(&layout.blobs_dir).expect("open migrated blobs");
+        let img = migrated_blobs.handle_uri_request("logyx-blob://attachments/a/pic.png");
+        assert_eq!(img.status, 200);
+        assert_eq!(img.content_type, "image/png");
+        assert_eq!(img.body, b"img-bytes");
+
+        // Second call is a clean no-op.
+        let second = ensure_engine_layout(&data_dir).expect("ensure idempotent");
+        assert!(second.had_existing_db);
+        assert!(!second.migrated_legacy);
     }
 
     #[test]
@@ -752,16 +1014,17 @@ mod tests {
         assert_eq!(res.migrated_files, 4);
 
         let canonical_custom = fs::canonicalize(&custom_dir).expect("canonical custom");
+        let expected_engine = canonical_custom.join(ENGINE_DIR_NAME);
         assert_eq!(PathBuf::from(&res.data_dir), canonical_custom);
         assert_eq!(
             PathBuf::from(&res.db_path),
-            canonical_custom.join(SQLITE_FILE_NAME)
+            expected_engine.join(SQLITE_FILE_NAME)
         );
         assert_eq!(
             PathBuf::from(&res.blobs_dir),
-            canonical_custom.join(BLOBS_DIR_NAME)
+            expected_engine.join(BLOBS_DIR_NAME)
         );
-        assert!(!canonical_custom
+        assert!(!expected_engine
             .join(BLOBS_DIR_NAME)
             .join(".logyx-blob-tmp-999-0")
             .exists());
@@ -815,8 +1078,8 @@ mod tests {
             .expect("insert source");
 
         let existing_dir = root.path().join("existing_data");
-        let existing_db = SqliteState::open(&existing_dir.join(SQLITE_FILE_NAME))
-            .expect("create existing target db");
+        let (_, existing_db_path, existing_blobs_dir) = engine_paths(&existing_dir);
+        let existing_db = SqliteState::open(&existing_db_path).expect("create existing target db");
         existing_db
             .execute("CREATE TABLE target_only (v TEXT);", vec![])
             .expect("create target_only");
@@ -829,7 +1092,7 @@ mod tests {
         drop(existing_db);
 
         let existing_blobs =
-            BlobStore::open(&existing_dir.join(BLOBS_DIR_NAME)).expect("open existing blobs");
+            BlobStore::open(&existing_blobs_dir).expect("open existing blobs");
         existing_blobs
             .put("bucket", "keep.txt", b"existing-blob", None)
             .expect("put existing blob");
@@ -914,9 +1177,10 @@ mod tests {
             data_dir: "/a".to_owned(),
             default_data_dir: "/b".to_owned(),
             is_custom_data_dir: true,
-            db_path: "/a/logyxcode.sqlite".to_owned(),
-            blobs_dir: "/a/blobs".to_owned(),
+            db_path: "/a/.logyx/logyxcode.sqlite".to_owned(),
+            blobs_dir: "/a/.logyx/blobs".to_owned(),
             vault_dir: Some("/v".to_owned()),
+            workspace_mirror_enabled: true,
         })
         .expect("serialize snapshot");
         assert_eq!(
@@ -925,9 +1189,10 @@ mod tests {
                 "dataDir": "/a",
                 "defaultDataDir": "/b",
                 "isCustomDataDir": true,
-                "dbPath": "/a/logyxcode.sqlite",
-                "blobsDir": "/a/blobs",
+                "dbPath": "/a/.logyx/logyxcode.sqlite",
+                "blobsDir": "/a/.logyx/blobs",
                 "vaultDir": "/v",
+                "workspaceMirrorEnabled": true,
             })
         );
 

@@ -35,6 +35,7 @@ export interface DesktopStorageConfig {
   readonly dbPath: string;
   readonly blobsDir: string;
   readonly vaultDir: string | null;
+  readonly workspaceMirrorEnabled: boolean;
 }
 
 export interface SetDataDirResult {
@@ -84,6 +85,8 @@ export interface VaultWriteNoteInput {
   readonly title: string;
   readonly markdown: string;
   readonly updatedAt: string;
+  readonly relativeDir?: string | null;
+  readonly fileStem?: string | null;
 }
 
 export interface VaultWriteNoteResult {
@@ -92,6 +95,23 @@ export interface VaultWriteNoteResult {
 
 export interface VaultDeleteNoteResult {
   readonly deleted: boolean;
+}
+
+export interface VaultMirrorAssetInput {
+  readonly bucket: string;
+  readonly key: string;
+  readonly relativePath: string;
+}
+
+export interface VaultMirrorAssetResult {
+  readonly relativePath: string;
+  readonly bytes: number;
+  readonly skipped: boolean;
+}
+
+export interface VaultPruneResult {
+  readonly removedNotes: number;
+  readonly removedAssets: number;
 }
 
 export interface VaultScannedNote {
@@ -198,6 +218,24 @@ export async function invokeStorageGetConfig(
     dbPath: typeof rec.dbPath === 'string' ? rec.dbPath : '',
     blobsDir: typeof rec.blobsDir === 'string' ? rec.blobsDir : '',
     vaultDir: typeof rec.vaultDir === 'string' ? rec.vaultDir : null,
+    workspaceMirrorEnabled: rec.workspaceMirrorEnabled === true,
+  };
+}
+
+export async function invokeStorageSetWorkspaceMirror(
+  invoke: TauriInvokeFn,
+  enabled: boolean,
+): Promise<VaultStatus> {
+  const result = await invoke('storage_set_workspace_mirror', { enabled });
+  if (!result || typeof result !== 'object') {
+    throw new Error(
+      'storage_set_workspace_mirror IPC command returned an invalid payload',
+    );
+  }
+  const rec = result as Record<string, unknown>;
+  return {
+    vaultDir: typeof rec.vaultDir === 'string' ? rec.vaultDir : null,
+    watching: rec.watching === true,
   };
 }
 

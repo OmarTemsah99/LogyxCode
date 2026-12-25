@@ -82,7 +82,7 @@ describe('apps/desktop runtime re-export', () => {
     });
 
     try {
-      expect(runtime.kernel.listPlugins()).toHaveLength(16);
+      expect(runtime.kernel.listPlugins()).toHaveLength(17);
       expect(runtime.workspaceId).toBe(DEFAULT_LOCAL_ORG_ID);
       expect(runtime.projectId).toBe(DEFAULT_LOCAL_PROJECT_ID);
       expect(runtime.userId).toBe(DEFAULT_LOCAL_USER_ID);

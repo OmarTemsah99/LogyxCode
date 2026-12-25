@@ -11,6 +11,10 @@ export {
   type RemoteWorkspacePlanStatus,
   type SqliteInfo,
   type VaultFileChangedEvent,
+  type VaultMirrorAssetInput,
+  type VaultMirrorAssetResult,
+  type VaultPruneResult,
   type VaultScannedNote,
   type VaultStatus,
+  type WorkspaceMirrorSummary,
 } from '@logyx/desktop-runtime';

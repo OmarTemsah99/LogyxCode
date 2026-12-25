@@ -13,7 +13,7 @@ use tauri::Manager;
 use blobs::{BlobState, BlobStore};
 use keychain::{KeychainState, KEYCHAIN_SERVICE};
 use sqlite::SqliteState;
-use storage_config::{StorageConfigState, BLOBS_DIR_NAME, SQLITE_FILE_NAME};
+use storage_config::StorageConfigState;
 use vault::VaultManager;
 
 pub fn run() {
@@ -37,15 +37,26 @@ pub fn run() {
             let storage_config = StorageConfigState::load(&config_dir, default_data_dir)?;
             let effective_data_dir = storage_config.effective_data_dir()?;
 
-            let db_path = effective_data_dir.join(SQLITE_FILE_NAME);
-            let has_existing_db = db_path.is_file();
-            let sqlite_state = SqliteState::open(&db_path)?;
-            let blob_store = BlobStore::open(&effective_data_dir.join(BLOBS_DIR_NAME))?;
-            let keychain_state =
-                KeychainState::from_env_with_dir(KEYCHAIN_SERVICE, &config_dir, has_existing_db)?;
+            let layout = storage_config::ensure_engine_layout(&effective_data_dir)?;
+            let sqlite_state = SqliteState::open(&layout.db_path)?;
+            let blob_store = BlobStore::open(&layout.blobs_dir)?;
+            let keychain_state = KeychainState::from_env_with_dir(
+                KEYCHAIN_SERVICE,
+                &config_dir,
+                layout.had_existing_db,
+            )?;
             let vault_manager = VaultManager::for_app_handle(app.handle().clone());
 
-            if let Some(saved_vault_dir) = storage_config.saved_vault_dir()? {
+            if storage_config.workspace_mirror_enabled()? {
+                if let Err(err) =
+                    vault_manager.configure(Some(&effective_data_dir.to_string_lossy()))
+                {
+                    eprintln!(
+                        "[storage_config] failed to restore workspace mirror watcher for {}: {err}",
+                        effective_data_dir.display()
+                    );
+                }
+            } else if let Some(saved_vault_dir) = storage_config.saved_vault_dir()? {
                 if Path::new(&saved_vault_dir).is_dir() {
                     if let Err(err) = vault_manager.configure(Some(&saved_vault_dir)) {
                         eprintln!(
@@ -88,10 +99,14 @@ pub fn run() {
             vault::vault_status,
             vault::vault_write_note,
             vault::vault_delete_note,
+            vault::vault_mirror_asset,
+            vault::vault_delete_asset,
+            vault::vault_prune_stale,
             vault::vault_scan_notes,
             storage_config::storage_get_config,
             storage_config::storage_pick_directory,
             storage_config::storage_set_data_dir,
+            storage_config::storage_set_workspace_mirror,
             http_client::net_http_request,
             http_client::net_download_to_blob,
             http_client::net_upload_blob,

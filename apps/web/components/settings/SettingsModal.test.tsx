@@ -95,6 +95,7 @@ const mockedAcquireRuntime = acquireSharedDesktopRuntime as jest.MockedFunction<
 
 function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): DesktopRuntime {
   let currentDataDir = '/Users/dev/Library/Application Support/LogyxCode';
+  let currentMirrorEnabled = false;
   let currentSyncConfig = {
     serverUrl: 'http://localhost:8000/graphql',
     cloudWorkspaceId: null as string | null,
@@ -125,12 +126,13 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
       defaultDataDir: '/Users/dev/Library/Application Support/LogyxCode',
       isCustomDataDir:
         currentDataDir !== '/Users/dev/Library/Application Support/LogyxCode',
-      dbPath: `${currentDataDir}/logyxcode.sqlite`,
-      blobsDir: `${currentDataDir}/blobs`,
-      vaultDir: null,
+      dbPath: `${currentDataDir}/.logyx/logyxcode.sqlite`,
+      blobsDir: `${currentDataDir}/.logyx/blobs`,
+      vaultDir: currentMirrorEnabled ? currentDataDir : null,
+      workspaceMirrorEnabled: currentMirrorEnabled,
     })),
     sqliteInfo: jest.fn(async () => ({
-      dbPath: `${currentDataDir}/logyxcode.sqlite`,
+      dbPath: `${currentDataDir}/.logyx/logyxcode.sqlite`,
       journalMode: 'wal',
       foreignKeys: true,
     })),
@@ -142,12 +144,35 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
         dataDir: currentDataDir,
         defaultDataDir: '/Users/dev/Library/Application Support/LogyxCode',
         isCustomDataDir: nextDir !== null,
-        dbPath: `${currentDataDir}/logyxcode.sqlite`,
-        blobsDir: `${currentDataDir}/blobs`,
+        dbPath: `${currentDataDir}/.logyx/logyxcode.sqlite`,
+        blobsDir: `${currentDataDir}/.logyx/blobs`,
         migratedFiles: 6,
         openedExisting: false,
       };
     }),
+    setWorkspaceMirrorEnabled: jest.fn(async (enabled: boolean) => {
+      currentMirrorEnabled = enabled;
+      return {
+        status: {
+          vaultDir: enabled ? currentDataDir : null,
+          watching: enabled,
+        },
+        summary: enabled
+          ? {
+              notesMirrored: 4,
+              assetsMirrored: 2,
+              removedNotes: 0,
+              removedAssets: 0,
+            }
+          : null,
+      };
+    }),
+    syncWorkspaceMirrorNow: jest.fn(async () => ({
+      notesMirrored: 4,
+      assetsMirrored: 2,
+      removedNotes: 0,
+      removedAssets: 0,
+    })),
     getSyncConfig: jest.fn(async () => currentSyncConfig),
     saveSyncConfig: jest.fn(async (patch) => {
       currentSyncConfig = { ...currentSyncConfig, ...patch };
@@ -413,6 +438,33 @@ describe('SettingsModal', () => {
     expect(toast.success).toHaveBeenCalledWith(
       'Migrated 6 file(s) to /Volumes/External/LogyxData',
     );
+  });
+
+  it('toggles readable workspace folder mirror and displays mirrored note/asset counts', async () => {
+    mockedIsTauriRuntime.mockReturnValue(true);
+    const mockRuntime = createDesktopRuntimeMock();
+    mockedAcquireRuntime.mockResolvedValue(mockRuntime);
+    useUIStore.getState().openSettings('storage');
+
+    render(<SettingsModal />);
+
+    const toggle = await screen.findByRole('switch', {
+      name: 'Toggle readable workspace folder mirror',
+    });
+    await waitFor(() => expect(toggle.hasAttribute('disabled')).toBe(false));
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(mockRuntime.setWorkspaceMirrorEnabled).toHaveBeenCalledWith(true);
+    });
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect(
+        screen.getByTestId('workspace-mirror-summary').textContent,
+      ).toContain('4 notes · 2 assets');
+    });
   });
 
   it('connects with API key (GitHub / Google OAuth flow) and links workspace on Desktop', async () => {

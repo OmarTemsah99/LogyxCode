@@ -48,7 +48,12 @@ export {
 export {
   DesktopVaultBridge,
   VAULT_FILE_CHANGED_EVENT,
+  buildDocumentMirrorPath,
+  sanitizeAssetFilename,
+  sanitizeMirrorSegment,
   type DesktopVaultBridgeOptions,
+  type DocumentMirrorLocation,
+  type WorkspaceMirrorSummary,
 } from './desktop-vault.bridge.js';
 export {
   DEFAULT_DEVICE_ID_ACCOUNT,
@@ -88,6 +93,7 @@ export {
   invokeStorageGetConfig,
   invokeStoragePickDirectory,
   invokeStorageSetDataDir,
+  invokeStorageSetWorkspaceMirror,
   isTauriRuntime,
   type BlobDeleteResult,
   type BlobInfo,
@@ -108,6 +114,9 @@ export {
   type TauriUnlistenFn,
   type VaultDeleteNoteResult,
   type VaultFileChangedEvent,
+  type VaultMirrorAssetInput,
+  type VaultMirrorAssetResult,
+  type VaultPruneResult,
   type VaultScannedNote,
   type VaultStatus,
   type VaultWriteNoteInput,

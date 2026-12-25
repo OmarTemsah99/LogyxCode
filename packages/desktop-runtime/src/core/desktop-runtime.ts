@@ -56,7 +56,10 @@ import {
   isUntouchedDefaultSnapshot,
 } from './desktop-sync.controller.js';
 import { DesktopBlobSyncBridge } from './desktop-blob-sync.js';
-import { DesktopVaultBridge } from './desktop-vault.bridge.js';
+import {
+  DesktopVaultBridge,
+  type WorkspaceMirrorSummary,
+} from './desktop-vault.bridge.js';
 import {
   GraphQLSyncTransport,
   LOCAL_GRAPHQL_ENDPOINT,
@@ -69,12 +72,14 @@ import {
   invokeStorageGetConfig,
   invokeStoragePickDirectory,
   invokeStorageSetDataDir,
+  invokeStorageSetWorkspaceMirror,
   isTauriRuntime,
   type DesktopStorageConfig,
   type SetDataDirResult,
   type SqliteInfo,
   type TauriIpcTransport,
   type VaultFileChangedEvent,
+  type VaultStatus,
 } from './tauri-ipc.js';
 import {
   DEFAULT_MASTER_KEY_ACCOUNT,
@@ -203,6 +208,11 @@ export interface DesktopRuntime {
     newDataDir: string | null,
     migrateExisting?: boolean,
   ): Promise<SetDataDirResult>;
+  setWorkspaceMirrorEnabled(enabled: boolean): Promise<{
+    status: VaultStatus;
+    summary: WorkspaceMirrorSummary | null;
+  }>;
+  syncWorkspaceMirrorNow(): Promise<WorkspaceMirrorSummary>;
   dispose(): Promise<void>;
 }
 
@@ -245,9 +255,40 @@ function createDefaultIds(): IdGeneratorPort {
   };
 }
 
+const WORKSPACE_MIRROR_COMMANDS = [
+  'documents.create',
+  'documents.update',
+  'documents.rename',
+  'documents.move',
+  'documents.syncBlocks',
+  'documents.softDelete',
+  'documents.restore',
+  'projects.create',
+  'projects.update',
+  'projects.rename',
+  'projects.delete',
+  'projects.restore',
+  'folders.create',
+  'folders.update',
+  'folders.rename',
+  'folders.move',
+  'folders.delete',
+  'folders.restore',
+  'uploads.confirmUpload',
+  'uploads.update',
+  'uploads.delete',
+  'uploads.hardDelete',
+  'uploads.hardDeleteDocument',
+  'uploads.hardDeleteFolder',
+  'uploads.hardDeleteProject',
+  'uploads.emptyTrash',
+  'uploads.restore',
+] as const;
+
 function registerFirstPartyPlugins(
   kernel: LogyxKernel,
   getMasterSecret: () => string | undefined,
+  onMirrorMutation: () => void,
 ): void {
   kernel.registerPlugin(createUploadsPlugin());
   kernel.registerPlugin(createBookmarksPlugin());
@@ -265,6 +306,19 @@ function registerFirstPartyPlugins(
   kernel.registerPlugin(createNotificationsPlugin());
   kernel.registerPlugin(createSearchPlugin());
   kernel.registerPlugin(createSyncPlugin());
+  kernel.registerPlugin({
+    id: 'desktop.workspace-mirror',
+    name: 'Desktop Workspace Mirror Hooks',
+    version: '0.1.0',
+    permissions: ['hooks'],
+    setup(ctx): void {
+      for (const command of WORKSPACE_MIRROR_COMMANDS) {
+        ctx.registerHook(`after:${command}`, () => {
+          onMirrorMutation();
+        });
+      }
+    },
+  });
 }
 
 function buildDefaultSyncConfig(defaultServerUrl: string): DesktopSyncConfig {
@@ -548,7 +602,14 @@ export async function createDesktopRuntime(
     config: { appUrl: 'logyx-desktop://local' },
   });
 
-  registerFirstPartyPlugins(kernel, () => masterKeyHex);
+  let onMirrorMutation: (() => void) | null = null;
+  registerFirstPartyPlugins(
+    kernel,
+    () => masterKeyHex,
+    () => {
+      onMirrorMutation?.();
+    },
+  );
   await kernel.boot();
 
   const defaultServerUrl = options.graphqlEndpoint ?? LOCAL_GRAPHQL_ENDPOINT;
@@ -626,6 +687,9 @@ export async function createDesktopRuntime(
           });
         }
       }
+    },
+    onAfterSyncApplied: () => {
+      onMirrorMutation?.();
     },
     pollIntervalMs: options.pollIntervalMs,
   });
@@ -914,9 +978,35 @@ export async function createDesktopRuntime(
     kernel,
     getActor: () => currentActor,
     defaultProjectId: projectId,
+    workspaceId,
+    logger,
     docFormat,
     onEvent: options.onVaultEvent,
   });
+  onMirrorMutation = () => {
+    vaultBridge.scheduleWorkspaceMirror(workspaceId);
+  };
+
+  const setWorkspaceMirrorEnabled = async (
+    enabled: boolean,
+  ): Promise<{
+    status: VaultStatus;
+    summary: WorkspaceMirrorSummary | null;
+  }> => {
+    const status = await invokeStorageSetWorkspaceMirror(
+      transport.invoke,
+      enabled,
+    );
+    vaultBridge.setAutoMirrorEnabled(enabled);
+    if (!enabled) {
+      return { status, summary: null };
+    }
+    const summary = await vaultBridge.syncWorkspaceMirror(workspaceId);
+    return { status, summary };
+  };
+
+  const syncWorkspaceMirrorNow = (): Promise<WorkspaceMirrorSummary> =>
+    vaultBridge.syncWorkspaceMirror(workspaceId);
 
   return {
     kernel,
@@ -954,11 +1044,18 @@ export async function createDesktopRuntime(
     storageConfig: () => invokeStorageGetConfig(transport.invoke),
     pickDirectory: (title?: string, defaultPath?: string) =>
       invokeStoragePickDirectory(transport.invoke, { title, defaultPath }),
-    setDataDir: (newDataDir: string | null, migrateExisting?: boolean) =>
-      invokeStorageSetDataDir(transport.invoke, {
+    setDataDir: async (newDataDir: string | null, migrateExisting?: boolean) => {
+      const result = await invokeStorageSetDataDir(transport.invoke, {
         newDataDir,
         migrateExisting,
-      }),
+      });
+      if (vaultBridge.isAutoMirrorEnabled()) {
+        vaultBridge.scheduleWorkspaceMirror(workspaceId);
+      }
+      return result;
+    },
+    setWorkspaceMirrorEnabled,
+    syncWorkspaceMirrorNow,
     dispose: async (): Promise<void> => {
       syncController.dispose();
       vaultBridge.stopWatching();
@@ -982,6 +1079,15 @@ export function acquireSharedDesktopRuntime(
         throw new Error('Shared desktop runtime was reset during initialization');
       }
       await created.vaultBridge.startWatching();
+      try {
+        const storage = await created.storageConfig();
+        if (storage.workspaceMirrorEnabled) {
+          created.vaultBridge.setAutoMirrorEnabled(true);
+          created.vaultBridge.scheduleWorkspaceMirror(created.workspaceId);
+        }
+      } catch {
+        // Minimal mock transports in unit tests may omit storage_get_config.
+      }
       if (await shouldAutoStartSync(created)) {
         created.syncController.start();
       }

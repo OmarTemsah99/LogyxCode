@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Cloud,
   Database,
   FolderOpen,
   FolderSync,
   HardDrive,
   Loader2,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
@@ -24,7 +26,9 @@ import {
   type VaultFileChangedEvent,
   type VaultScannedNote,
   type VaultStatus,
+  type WorkspaceMirrorSummary,
 } from '@/lib/desktop-runtime';
+import { cn } from '@/lib/utils';
 import { getErrorMessage } from './shared';
 
 const VAULT_FEED_LIMIT = 20;
@@ -104,6 +108,8 @@ function DesktopStorageView(): React.ReactElement {
     null,
   );
   const [vaultFeed, setVaultFeed] = useState<VaultEventEntry[]>([]);
+  const [mirrorSummary, setMirrorSummary] =
+    useState<WorkspaceMirrorSummary | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const refreshAll = useCallback(async (rt: DesktopRuntime): Promise<void> => {
@@ -243,6 +249,29 @@ function DesktopStorageView(): React.ReactElement {
       toast.success(`Exported ${count} document(s) to vault mirror`);
     });
 
+  const handleToggleWorkspaceMirror = (): Promise<void> =>
+    runAction('workspace-mirror', async (rt) => {
+      const nextEnabled = !(storageConfig?.workspaceMirrorEnabled === true);
+      const { summary } = await rt.setWorkspaceMirrorEnabled(nextEnabled);
+      setMirrorSummary(summary);
+      if (nextEnabled && summary) {
+        toast.success(
+          `Readable workspace folder enabled (${summary.notesMirrored} note(s), ${summary.assetsMirrored} asset(s))`,
+        );
+      } else {
+        toast.success('Readable workspace folder mirror disabled');
+      }
+    });
+
+  const handleResyncWorkspaceMirror = (): Promise<void> =>
+    runAction('workspace-mirror-sync', async (rt) => {
+      const summary = await rt.syncWorkspaceMirrorNow();
+      setMirrorSummary(summary);
+      toast.success(
+        `Synced ${summary.notesMirrored} note(s) and ${summary.assetsMirrored} asset(s)`,
+      );
+    });
+
   return (
     <div className="space-y-6 max-w-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card/70 dark:bg-card/55 px-4 py-3">
@@ -280,8 +309,9 @@ function DesktopStorageView(): React.ReactElement {
               <span>Device Data Folder</span>
             </h3>
             <p className="text-xs text-muted-foreground">
-              Stores your SQLite database, encrypted attachments, and workspace
-              metadata.
+              Stores your internal SQLite database and blobs under{' '}
+              <code className="font-mono text-foreground">.logyx/</code> inside
+              this folder.
             </p>
           </div>
           <Badge variant="outline" className="font-mono text-[10px]">
@@ -362,143 +392,234 @@ function DesktopStorageView(): React.ReactElement {
       </section>
 
       <section className="rounded-xl border border-border/60 bg-card/70 dark:bg-card/55 p-4 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-0.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-0.5 min-w-0 flex-1">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <FolderSync
-                className="h-4 w-4 text-muted-foreground"
+                className="h-4 w-4 text-muted-foreground shrink-0"
                 aria-hidden="true"
               />
-              <span>Markdown Vault Mirror</span>
+              <span>Readable Workspace Folder (Obsidian-Style Mirror)</span>
             </h3>
             <p className="text-xs text-muted-foreground">
-              Keep a live two-way folder of plain Markdown files synced with
-              your notes.
+              Automatically mirror{' '}
+              <code className="font-mono text-foreground">
+                &lt;Project&gt;/&lt;Folder&gt;/&lt;Note&gt;.md
+              </code>{' '}
+              and <code className="font-mono text-foreground">assets/</code>{' '}
+              with two-way editing from Finder, VS Code, or Obsidian.
             </p>
           </div>
-          <Badge
-            variant="outline"
-            className={
-              vaultStatus?.watching
-                ? 'border-emerald-500/30 bg-emerald-500/10 font-mono text-[10px] text-emerald-600 dark:text-emerald-400'
-                : 'font-mono text-[10px] text-muted-foreground'
-            }
-          >
-            {vaultStatus?.watching ? 'Watching' : 'Inactive'}
-          </Badge>
-        </div>
-
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="settings-vault-path" className="text-xs">
-              Vault Folder Path
-            </Label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <Input
-                id="settings-vault-path"
-                value={vaultPathInput}
-                onChange={(e) => setVaultPathInput(e.target.value)}
-                placeholder="/path/to/markdown-vault"
-                className="font-mono text-xs h-9 flex-1"
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Badge
+              variant="outline"
+              className={
+                storageConfig?.workspaceMirrorEnabled
+                  ? 'border-emerald-500/30 bg-emerald-500/10 font-mono text-[10px] text-emerald-600 dark:text-emerald-400'
+                  : 'font-mono text-[10px] text-muted-foreground'
+              }
+            >
+              {storageConfig?.workspaceMirrorEnabled
+                ? 'Mirroring & Watching'
+                : 'Off'}
+            </Badge>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={storageConfig?.workspaceMirrorEnabled === true}
+              aria-label="Toggle readable workspace folder mirror"
+              disabled={!runtime || busyAction !== null}
+              onClick={() => void handleToggleWorkspaceMirror()}
+              className={cn(
+                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50',
+                storageConfig?.workspaceMirrorEnabled
+                  ? 'border-primary bg-primary'
+                  : 'border-border bg-muted',
+              )}
+            >
+              <span
+                className={cn(
+                  'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform',
+                  storageConfig?.workspaceMirrorEnabled
+                    ? 'translate-x-4.5'
+                    : 'translate-x-0.5',
+                )}
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 shrink-0"
-                disabled={!runtime || busyAction !== null}
-                onClick={() => void handleChooseVaultFolder()}
-              >
-                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Choose Vault Folder…</span>
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!runtime || busyAction !== null}
-                onClick={() => void handleExportVault()}
-              >
-                Export All Notes
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!runtime || busyAction !== null}
-                onClick={() => void handleScanVault()}
-              >
-                Scan Notes
-              </Button>
-              {scannedNotes && (
-                <span className="text-xs text-muted-foreground">
-                  Last scan: {scannedNotes.length} note
-                  {scannedNotes.length === 1 ? '' : 's'}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {vaultStatus?.vaultDir && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                  disabled={!runtime || busyAction !== null}
-                  onClick={() => void handleDisableVault()}
-                >
-                  Disable
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="solid"
-                size="sm"
-                disabled={
-                  !runtime ||
-                  busyAction !== null ||
-                  !vaultPathInput.trim() ||
-                  vaultPathInput.trim() === (vaultStatus?.vaultDir ?? '')
-                }
-                onClick={() => void handleSaveVaultPath()}
-              >
-                Save
-              </Button>
-            </div>
+            </button>
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-medium text-muted-foreground">
-            Live Vault Events
-          </div>
-          <div className="max-h-36 overflow-y-auto rounded-lg border border-border/80 bg-muted/25 p-2.5 text-xs font-mono space-y-1">
-            {vaultFeed.length === 0 ? (
-              <p className="font-sans text-muted-foreground">
-                No vault file changes recorded yet.
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+          <AlertTriangle
+            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            Mirrored <code className="font-mono">.md</code> notes and{' '}
+            <code className="font-mono">assets/</code> files are stored as{' '}
+            <strong>plaintext</strong> on disk so external editors can read
+            them. Internal structured records remain inside{' '}
+            <code className="font-mono">.logyx/logyxcode.sqlite</code>.
+          </span>
+        </div>
+
+        {storageConfig?.workspaceMirrorEnabled && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/25 px-3 py-2.5 text-xs">
+            <div className="space-y-0.5 min-w-0">
+              <div className="font-medium text-foreground">
+                Active Mirror Folder
+              </div>
+              <p className="truncate font-mono text-[11px] text-muted-foreground">
+                {storageConfig.dataDir}
               </p>
-            ) : (
-              vaultFeed.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2"
+              {mirrorSummary && (
+                <p
+                  data-testid="workspace-mirror-summary"
+                  className="text-[11px] text-muted-foreground tabular-nums"
                 >
-                  <span className="truncate">
-                    [{item.event.kind}] {item.event.relativePath}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground">
-                    {item.receivedAt}
-                  </span>
-                </div>
-              ))
-            )}
+                  {mirrorSummary.notesMirrored} note
+                  {mirrorSummary.notesMirrored === 1 ? '' : 's'} ·{' '}
+                  {mirrorSummary.assetsMirrored} asset
+                  {mirrorSummary.assetsMirrored === 1 ? '' : 's'}
+                </p>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!runtime || busyAction !== null}
+              onClick={() => void handleResyncWorkspaceMirror()}
+            >
+              {busyAction === 'workspace-mirror-sync' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>Re-sync Folder Now</span>
+            </Button>
           </div>
-        </div>
+        )}
+
+        <details className="rounded-lg border border-border/60 bg-background/40 p-3 group">
+          <summary className="cursor-pointer select-none text-xs font-medium text-muted-foreground hover:text-foreground">
+            Advanced: Custom Vault Folder &amp; Live Event Log
+          </summary>
+
+          <div className="mt-4 space-y-4">
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-vault-path" className="text-xs">
+                  Vault Folder Path
+                </Label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Input
+                    id="settings-vault-path"
+                    value={vaultPathInput}
+                    onChange={(e) => setVaultPathInput(e.target.value)}
+                    placeholder="/path/to/markdown-vault"
+                    className="font-mono text-xs h-9 flex-1"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 shrink-0"
+                    disabled={!runtime || busyAction !== null}
+                    onClick={() => void handleChooseVaultFolder()}
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Choose Vault Folder…</span>
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!runtime || busyAction !== null}
+                    onClick={() => void handleExportVault()}
+                  >
+                    Export All Notes
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!runtime || busyAction !== null}
+                    onClick={() => void handleScanVault()}
+                  >
+                    Scan Notes
+                  </Button>
+                  {scannedNotes && (
+                    <span className="text-xs text-muted-foreground">
+                      Last scan: {scannedNotes.length} note
+                      {scannedNotes.length === 1 ? '' : 's'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {vaultStatus?.vaultDir && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      disabled={!runtime || busyAction !== null}
+                      onClick={() => void handleDisableVault()}
+                    >
+                      Disable
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="solid"
+                    size="sm"
+                    disabled={
+                      !runtime ||
+                      busyAction !== null ||
+                      !vaultPathInput.trim() ||
+                      vaultPathInput.trim() === (vaultStatus?.vaultDir ?? '')
+                    }
+                    onClick={() => void handleSaveVaultPath()}
+                  >
+                    Save
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                Live Vault Events
+              </div>
+              <div className="max-h-36 overflow-y-auto rounded-lg border border-border/80 bg-muted/25 p-2.5 text-xs font-mono space-y-1">
+                {vaultFeed.length === 0 ? (
+                  <p className="font-sans text-muted-foreground">
+                    No vault file changes recorded yet.
+                  </p>
+                ) : (
+                  vaultFeed.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">
+                        [{item.event.kind}] {item.event.relativePath}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {item.receivedAt}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
     </div>
   );

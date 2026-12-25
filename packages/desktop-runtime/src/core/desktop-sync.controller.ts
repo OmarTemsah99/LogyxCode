@@ -62,6 +62,7 @@ export interface DesktopSyncControllerOptions {
   readonly clock?: ClockPort;
   readonly blobSync?: DesktopBlobSyncBridge;
   readonly beforeSyncCycle?: () => Promise<void>;
+  readonly onAfterSyncApplied?: () => Promise<void> | void;
   readonly batchSize?: number;
   readonly pollIntervalMs?: number;
   readonly baseBackoffMs?: number;
@@ -378,6 +379,9 @@ export class DesktopSyncController {
         },
       ),
     );
+    if (importedCount > 0) {
+      await this.notifyAfterSyncApplied();
+    }
     return {
       importedCount,
       supported,
@@ -498,6 +502,9 @@ export class DesktopSyncController {
       return count;
     });
 
+    if (importedCount > 0 || rewrittenDocs > 0) {
+      await this.notifyAfterSyncApplied();
+    }
     return {
       supported: true,
       importedCount,
@@ -564,10 +571,24 @@ export class DesktopSyncController {
         lastError: null,
         lastResult: result,
       });
+      if (result.pulledCount > 0 || result.appliedCount > 0) {
+        await this.notifyAfterSyncApplied();
+      }
       this.scheduleNext(this.pollIntervalMs);
       return result;
     } catch (error) {
       return this.recordFailure(error, null, true);
+    }
+  }
+
+  private async notifyAfterSyncApplied(): Promise<void> {
+    if (!this.options.onAfterSyncApplied) {
+      return;
+    }
+    try {
+      await this.options.onAfterSyncApplied();
+    } catch {
+      // Post-sync hooks (e.g. local folder mirroring) must never fail cloud sync state.
     }
   }
 

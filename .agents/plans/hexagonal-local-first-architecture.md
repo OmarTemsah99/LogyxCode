@@ -323,13 +323,25 @@ Local isolated test database documentation (ports, URIs, GUI instructions, start
   - **Bidirectional Sync Author FK Fix (`packages/core/src/plugins/sync`):** Added `SyncApplierOptions` (`ensureMissingUsers`, `enforceActorId`) in `sync-applier.ts`; `SyncReplicator` passes `{ ensureMissingUsers: true }` on pull and conflict reconciliation to stub-upsert missing remote authors into local SQLite (`PRAGMA foreign_keys = ON`) instead of failing `FOREIGN KEY constraint failed`; `sync.plugin.ts` passes `{ enforceActorId: true }` on `sync.push` so pushed Desktop rows attribute to the authenticated cloud `actor.userId` (`packages/core` **21/21 suites, 99/99 passed**, `94.83%` stmts).
   - **Desktop API-Key Connect & Tauri Fetch Adapter (`packages/desktop-runtime`):** Added `invokeNetHttpRequest` and `createTauriFetch` in `tauri-ipc.ts` (wired as default `effectiveFetch` in `createDesktopRuntime` when `isTauriRuntime()` and `!options.fetchImpl`); added `connectWithApiKey` in `cloud-auth.client.ts` (rejects `lyx_live_ro_` read-only keys and invalid prefixes; queries `me` + `myOrganizations` in one GraphQL call); added `connectWithApiKeyAndLoadWorkspaces` and `loadCloudWorkspaces` on `DesktopRuntime` (stores key only in local keystore, never in `pluginRecords`; **8/8 suites, 50/50 passed**, `92.62%` stmts; 0 `node:*` imports in non-test `src/`).
   - **OAuth / API-Key Sync UI (`apps/web/components/settings`):** Upgraded `CloudSyncTab.tsx` section `2. Connect Account` with segmented **`API Key (GitHub / Google)`** (default) and **`Email & Password`** modes plus a **`Load Workspaces`** button in section `3. Link & Sync Workspace`; updated `SettingsModal.test.tsx` (`apps/web` **19/19 suites, 104/104 passed**).
-- **Follow-Ups & Optional Future Wave:**
-  - Add `'LOCAL_UNLIMITED'` to `PlanTier` in `@logyx/core` to eliminate the narrow type cast in `buildLocalUnlimitedPlanStatus`.
-  - **Optional Wave 4D-2 (Built-in Desktop Local MCP Server):** Local `127.0.0.1:47321/mcp` server via shared `@logyx/mcp-tools` + `tiny_http`.
-  - **Optional Wave 4E (Web OPFS Local Storage):** Evaluate browser-native Origin Private File System (OPFS) SQLite persistence for offline-first Web usage.
-  - Live macOS/Windows `tauri dev` & `tauri build` packaging/runtime smoke test (incl. confirming WKWebView dev mode does not require `'unsafe-eval'` in CSP with Turbopack HMR; static export does not need it).
+- **Wave 4D-2c — Option B Wave 2: Automatic Obsidian-Style Workspace Folder (COMPLETED — uncommitted for live review):**
+  - Move internal engine files under `.logyx/` (`logyxcode.sqlite` + `blobs/`) inside the user's chosen workspace folder with automatic WAL-checkpointed, rollback-safe in-place migration from pre-4D-2c layouts.
+  - Mirror a readable `<Project>/<Folder>/<Note>.md` and `assets/` directory tree automatically on save, rename, move, delete, and Cloud pull/backfill, with a two-way nested watcher that also imports brand-new untagged `.md` files dropped in Finder/VS Code/Obsidian and stamps frontmatter back.
+  - Add an explicit opt-in toggle in Settings → Storage & Location (`Readable Workspace Folder (Obsidian-Style Mirror)`) clearly noting mirrored files are plaintext on disk while `.logyx/` holds structured data and blobs.
+- **Wave 4D-3 — Built-in Desktop Local MCP Server:**
+  - Expose a local `127.0.0.1:47321/mcp` server (reusing shared `@logyx/mcp-tools`) so Claude Code, Cursor, and Antigravity connect directly to the Desktop app offline or online.
+- **Wave 4D-4 — Third-Party Plugin SDK, Dynamic Loading & Plugin Marketplace:**
+  - Author and test a real external plugin package using `@logyx/core` (`LogyxPlugin`, declared `permissions`, `PluginStoragePort`, hooks, custom commands/queries).
+  - Support dynamic plugin discovery/install/enable/disable/uninstall on Desktop (`.logyx/plugins/`) and API (`PluginGatewayResolver`) with explicit capability review.
+  - Build a **Settings → Plugins / Marketplace** UI to browse curated/local manifests, inspect requested capabilities, toggle plugins live, and verify real plugin execution end-to-end.
+- **Wave 4D-5 — Pre-Release UI/UX Audit, Competitive Benchmark & Product Polish:**
+  - Full Web & Desktop UI scan using `impeccable`, `make-interfaces-feel-better`, `apple-design`, `break-ui`, `accessibility`, `baseline-ui`, `emil-design-eng`, and Google's `modern-web-guidance`.
+  - Benchmark workflows against **Linear, Notion, Obsidian, Discord, and Raycast** to identify and ship high-leverage UX polish and missing product features prior to release.
+- **Wave 4E — Release Packaging, Hardening & Optional Web OPFS:**
+  - Live macOS/Windows `tauri build` packaging (`.dmg` / `.msi`) and runtime smoke test (incl. confirming WKWebView dev mode CSP without `'unsafe-eval'`).
+  - Optional Web OPFS local SQLite storage for offline-first browser usage.
+  - Add `'LOCAL_UNLIMITED'` directly to `PlanTier` in `@logyx/core` to eliminate the narrow type cast in `buildLocalUnlimitedPlanStatus`.
   - Informational Next.js 16 `build:desktop` warning note: `output: 'export'` disables API routes and `apps/web/proxy.ts` middleware (expected for static export; `proxy.ts` remains active for SSR Web).
-  - Hardening follow-ups: `apps/desktop/src-tauri/src/blobs.rs` (`create_dir_all(parent)` before `canonicalize(parent)`), `TauriIpcSqliteExecutor` `Uint8Array -> number[]` BLOB binding support if needed, Vite >500 kB chunk-size notice in `apps/desktop`, and pruning empty coverage glob warning in `apps/desktop/jest.config.cjs`.
+  - Hardening follow-ups: `apps/desktop/src-tauri/src/blobs.rs` (`create_dir_all(parent)` before `canonicalize(parent)`), `TauriIpcSqliteExecutor` `Uint8Array -> number[]` BLOB binding support if needed, Vite >500 kB chunk-size splitting in `apps/desktop`, and pruning empty coverage glob warning in `apps/desktop/jest.config.cjs`.
 
 ---
 

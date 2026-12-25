@@ -138,10 +138,30 @@ function createMockTauriHost(dbPath: string): MockTauriHost {
             dataDir: '/mock/data',
             defaultDataDir: '/mock/default',
             isCustomDataDir: true,
-            dbPath: '/mock/data/logyxcode.sqlite',
-            blobsDir: '/mock/data/blobs',
+            dbPath: '/mock/data/.logyx/logyxcode.sqlite',
+            blobsDir: '/mock/data/.logyx/blobs',
             vaultDir: '/mock/vault',
+            workspaceMirrorEnabled: false,
           };
+        case 'storage_set_workspace_mirror':
+          return {
+            vaultDir: args.enabled ? '/mock/data' : null,
+            watching: args.enabled === true,
+          };
+        case 'vault_status':
+          return { vaultDir: '/mock/data', watching: true };
+        case 'vault_write_note':
+          return {
+            relativePath: `${String(args.relativeDir ?? '')}/${String(args.fileStem ?? args.title)}.md`.replace(/^\//, ''),
+          };
+        case 'vault_mirror_asset':
+          return {
+            relativePath: String(args.relativePath),
+            bytes: (blobs.get(`${String(args.bucket)}/${String(args.key)}`) ?? []).length,
+            skipped: false,
+          };
+        case 'vault_prune_stale':
+          return { removedNotes: 0, removedAssets: 0 };
         case 'storage_pick_directory':
           return args.title === 'Cancel' ? null : '/mock/picked-dir';
         case 'storage_set_data_dir':
@@ -263,9 +283,9 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     }
   });
 
-  it('boots all 16 first-party plugins and reports sqlite_info over IPC', async () => {
+  it('boots all 17 first-party plugins (incl. workspace mirror hooks) and reports sqlite_info over IPC', async () => {
     const plugins = deviceA.kernel.listPlugins().map((plugin) => plugin.id);
-    expect(plugins).toHaveLength(16);
+    expect(plugins).toHaveLength(17);
     expect(plugins).toEqual(
       expect.arrayContaining([
         'core.uploads',
@@ -273,6 +293,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
         'core.documents',
         'core.users',
         'core.api-keys',
+        'desktop.workspace-mirror',
         'core.organizations',
         'core.projects',
         'core.folders',
@@ -564,9 +585,10 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
       dataDir: '/mock/data',
       defaultDataDir: '/mock/default',
       isCustomDataDir: true,
-      dbPath: '/mock/data/logyxcode.sqlite',
-      blobsDir: '/mock/data/blobs',
+      dbPath: '/mock/data/.logyx/logyxcode.sqlite',
+      blobsDir: '/mock/data/.logyx/blobs',
       vaultDir: '/mock/vault',
+      workspaceMirrorEnabled: false,
     });
     expect(await deviceA.pickDirectory('Choose Folder', '/mock')).toBe(
       '/mock/picked-dir',
@@ -1773,6 +1795,115 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     } finally {
       await rt.dispose();
       await retryHost.rawSqlite.close();
+    }
+  });
+
+  it('enables readable workspace mirror, mirrors existing docs/blobs, and auto-mirrors on subsequent mutations', async () => {
+    const mirrorHost = createMockTauriHost(path.join(tmpDir, 'mirror-flow.db'));
+    const writtenNotes: Array<Record<string, unknown>> = [];
+    const mirroredAssets: Array<Record<string, unknown>> = [];
+    const baseInvoke = mirrorHost.transport.invoke;
+
+    const mirrorTransport: TauriIpcTransport = {
+      listen: mirrorHost.transport.listen,
+      invoke: async (cmd, args) => {
+        if (cmd === 'vault_write_note' && args) {
+          writtenNotes.push(args);
+        }
+        if (cmd === 'vault_mirror_asset' && args) {
+          mirroredAssets.push(args);
+        }
+        return baseInvoke(cmd, args);
+      },
+    };
+
+    const rt = await createDesktopRuntime({
+      transport: mirrorTransport,
+      deviceId: 'mirror-device',
+      logger: silentLogger,
+    });
+
+    try {
+      await rt.kernel.executeCommand<DocumentEntity>(
+        'documents.create',
+        {
+          name: 'Welcome Note',
+          rawContent: '# Hello Mirror',
+          projectId: DEFAULT_LOCAL_PROJECT_ID,
+        },
+        rt.actor,
+      );
+      const uploaded = await rt.blobs.putObjectWithResult(
+        'attachments',
+        `${DEFAULT_LOCAL_USER_ID}/cover.png`,
+        new Uint8Array([1, 2, 3, 4]),
+        'image/png',
+      );
+      await rt.persistence.repositories.uploads.create({
+        id: 'upl_mirror_1',
+        key: `${DEFAULT_LOCAL_USER_ID}/cover.png`,
+        url: uploaded.url,
+        filename: 'cover.png',
+        mimeType: 'image/png',
+        size: 4,
+        context: 'DOCUMENT_ATTACHMENT',
+        type: 'IMAGE',
+        uploadedBy: rt.userId,
+        projectId: DEFAULT_LOCAL_PROJECT_ID,
+        documentId: null,
+        folderId: null,
+      });
+
+      const enabled = await rt.setWorkspaceMirrorEnabled(true);
+      expect(enabled.status.watching).toBe(true);
+      expect(enabled.summary?.notesMirrored).toBeGreaterThanOrEqual(1);
+      expect(enabled.summary?.assetsMirrored).toBe(1);
+      expect(
+        writtenNotes.some(
+          (call) =>
+            call.relativeDir === 'Desktop Project' &&
+            call.fileStem === 'Welcome Note',
+        ),
+      ).toBe(true);
+      expect(mirroredAssets).toEqual([
+        expect.objectContaining({
+          bucket: 'attachments',
+          key: `${DEFAULT_LOCAL_USER_ID}/cover.png`,
+          relativePath: 'Desktop Project/assets/cover.png',
+        }),
+      ]);
+
+      // Subsequent mutation auto-triggers debounced workspace mirror via after:* hook plugin.
+      writtenNotes.length = 0;
+      const autoDoc = await rt.kernel.executeCommand<DocumentEntity>(
+        'documents.create',
+        {
+          name: 'Auto Mirrored',
+          rawContent: 'Saved automatically',
+          projectId: DEFAULT_LOCAL_PROJECT_ID,
+        },
+        rt.actor,
+      );
+      await rt.kernel.executeCommand(
+        'documents.rename',
+        {
+          id: autoDoc.id,
+          name: 'Auto Mirrored Renamed',
+        },
+        rt.actor,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 450));
+
+      expect(
+        writtenNotes.some(
+          (call) =>
+            call.docId === autoDoc.id &&
+            call.fileStem === 'Auto Mirrored Renamed',
+        ),
+      ).toBe(true);
+    } finally {
+      await rt.dispose();
+      await mirrorHost.rawSqlite.close();
     }
   });
 });
