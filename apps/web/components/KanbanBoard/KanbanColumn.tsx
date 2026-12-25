@@ -183,7 +183,7 @@ export const KanbanColumn = memo(
                   type="button"
                   aria-label={`Select color ${colHex}`}
                   className={cn(
-                    'size-4 rounded-full border border-black/10 dark:border-white/10 transition-all hover:scale-110 cursor-pointer',
+                    'size-4 rounded-full border border-border/80 transition-all hover:scale-110 cursor-pointer',
                     selectedColor === colHex &&
                       'ring-2 ring-primary ring-offset-2 ring-offset-background',
                   )}

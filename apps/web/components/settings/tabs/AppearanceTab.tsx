@@ -54,11 +54,11 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
 function ThemePreview({ id }: { readonly id: ThemeOptionId }): React.ReactElement {
   if (id === 'light') {
     return (
-      <div className="grid h-16 grid-cols-[28%_1fr] overflow-hidden rounded-md border border-zinc-200 bg-[#fbfbfb] p-1.5 gap-1.5">
-        <div className="rounded-sm bg-white border border-zinc-200/80" />
+      <div className="grid h-16 grid-cols-[28%_1fr] overflow-hidden rounded-md border border-[#dcdce4] bg-[#f4f4f7] p-1.5 gap-1.5">
+        <div className="rounded-sm bg-[#ededf2] border border-[#d5d5df]" />
         <div className="space-y-1.5 p-1">
-          <div className="h-2 w-2/3 rounded-full bg-zinc-300" />
-          <div className="h-1.5 w-full rounded-full bg-zinc-200" />
+          <div className="h-2 w-2/3 rounded-full bg-zinc-400/70" />
+          <div className="h-1.5 w-full rounded-full bg-zinc-300" />
           <div className="h-1.5 w-4/5 rounded-full bg-primary/60" />
         </div>
       </div>
@@ -67,8 +67,8 @@ function ThemePreview({ id }: { readonly id: ThemeOptionId }): React.ReactElemen
 
   if (id === 'dark') {
     return (
-      <div className="grid h-16 grid-cols-[28%_1fr] overflow-hidden rounded-md border border-zinc-700 bg-[#111113] p-1.5 gap-1.5">
-        <div className="rounded-sm bg-[#2c2b31] border border-zinc-700/80" />
+      <div className="grid h-16 grid-cols-[28%_1fr] overflow-hidden rounded-md border border-[#2d2d3a] bg-[#141418] p-1.5 gap-1.5">
+        <div className="rounded-sm bg-[#18181e] border border-[#282834]" />
         <div className="space-y-1.5 p-1">
           <div className="h-2 w-2/3 rounded-full bg-zinc-500" />
           <div className="h-1.5 w-full rounded-full bg-zinc-700" />
@@ -80,11 +80,11 @@ function ThemePreview({ id }: { readonly id: ThemeOptionId }): React.ReactElemen
 
   return (
     <div className="grid h-16 grid-cols-2 overflow-hidden rounded-md border border-border">
-      <div className="bg-[#fbfbfb] p-2 space-y-1.5">
-        <div className="h-2 w-3/4 rounded-full bg-zinc-300" />
-        <div className="h-1.5 w-full rounded-full bg-zinc-200" />
+      <div className="bg-[#f4f4f7] p-2 space-y-1.5">
+        <div className="h-2 w-3/4 rounded-full bg-zinc-400/70" />
+        <div className="h-1.5 w-full rounded-full bg-zinc-300" />
       </div>
-      <div className="bg-[#111113] p-2 space-y-1.5">
+      <div className="bg-[#141418] p-2 space-y-1.5">
         <div className="h-2 w-3/4 rounded-full bg-zinc-500" />
         <div className="h-1.5 w-full rounded-full bg-zinc-700" />
       </div>
@@ -253,7 +253,7 @@ export function AppearanceTab(): React.ReactElement {
                 )}
               >
                 <span
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-black/10"
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border/60"
                   style={{ backgroundColor: preset.hex }}
                 >
                   {isSelected && (

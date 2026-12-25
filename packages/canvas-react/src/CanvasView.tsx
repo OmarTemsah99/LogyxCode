@@ -58,7 +58,7 @@ export function CanvasView({
   const [activeStyle, setActiveStyle] = useState<Partial<ElementStyle>>({});
   const [internalTheme, setInternalTheme] = useState<CanvasTheme>(defaultTheme);
   const activeTheme = controlledTheme ?? internalTheme;
-  const [backgroundColor, setBackgroundColor] = useState<string>(defaultBackgroundColor ?? (activeTheme === 'dark' ? '#111113' : '#fbfbfb'));
+  const [backgroundColor, setBackgroundColor] = useState<string>(defaultBackgroundColor ?? (activeTheme === 'dark' ? '#141418' : '#f4f4f7'));
   const [gridMode, setGridMode] = useState<GridMode>(defaultGridMode);
   const [snapToGrid, setSnapToGrid] = useState<boolean>(defaultSnapToGrid);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);

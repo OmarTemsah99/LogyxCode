@@ -34,7 +34,7 @@ const buttonVariants = cva(
           'bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm shadow-destructive/30 active:scale-[0.98]',
         // Outline (legacy compatibility)
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-white/5 dark:border-input dark:hover:bg-white/10 active:scale-[0.98]',
+          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-card/70 dark:border-border dark:hover:bg-accent/70 active:scale-[0.98]',
         // Secondary variant
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/90 active:scale-[0.97]',

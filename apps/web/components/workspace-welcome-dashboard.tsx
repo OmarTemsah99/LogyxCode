@@ -457,7 +457,7 @@ export function WorkspaceWelcomeDashboard({
             whileHover={{ scale: 1.01, y: -2 }}
             transition={{ type: 'spring', stiffness: 400, damping: 25 }}
           >
-            <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
+            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-primary/15 flex items-center justify-center text-primary mb-3">
                   <FileText className="h-5 w-5" aria-hidden="true" />
@@ -501,7 +501,7 @@ export function WorkspaceWelcomeDashboard({
             whileHover={{ scale: 1.01, y: -2 }}
             transition={{ type: 'spring', stiffness: 400, damping: 25 }}
           >
-            <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
+            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-blue-500/15 flex items-center justify-center text-blue-500 mb-3">
                   <Network className="h-5 w-5" aria-hidden="true" />
@@ -535,7 +535,7 @@ export function WorkspaceWelcomeDashboard({
             whileHover={{ scale: 1.01, y: -2 }}
             transition={{ type: 'spring', stiffness: 400, damping: 25 }}
           >
-            <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
+            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-green-500/15 flex items-center justify-center text-green-500 mb-3">
                   <Kanban className="h-5 w-5" aria-hidden="true" />
@@ -567,7 +567,7 @@ export function WorkspaceWelcomeDashboard({
             whileHover={{ scale: 1.01, y: -2 }}
             transition={{ type: 'spring', stiffness: 400, damping: 25 }}
           >
-            <Card className="h-full border-primary/10 bg-white/5 dark:bg-zinc-950/30 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
+            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
               <CardHeader className="pb-3">
                 <div className="h-10 w-10 rounded-lg bg-purple-500/15 flex items-center justify-center text-purple-500 mb-3">
                   <Brain className="h-5 w-5" aria-hidden="true" />

@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   DEFAULT_SYNC_TOKEN_ACCOUNT,
   acquireSharedDesktopRuntime,
@@ -278,27 +279,12 @@ function SyncStatusCard({
               Push and pull changes automatically in the background.
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoSync}
+          <Switch
+            checked={autoSync}
             aria-label="Toggle auto-sync"
             disabled={busyAction !== null || !isLinked}
-            onClick={onToggleAutoSync}
-            className={cn(
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50',
-              autoSync
-                ? 'border-primary bg-primary'
-                : 'border-border bg-muted',
-            )}
-          >
-            <span
-              className={cn(
-                'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform',
-                autoSync ? 'translate-x-4.5' : 'translate-x-0.5',
-              )}
-            />
-          </button>
+            onCheckedChange={onToggleAutoSync}
+          />
         </div>
       </div>
 

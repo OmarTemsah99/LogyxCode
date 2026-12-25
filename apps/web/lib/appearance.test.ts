@@ -24,10 +24,10 @@ describe('appearance utilities', () => {
   });
 
   it('computes high-contrast foreground colors based on luminance', () => {
-    expect(computeAccessibleForeground('#6155f5')).toBe('#ffffff');
-    expect(computeAccessibleForeground('#1e293b')).toBe('#ffffff');
-    expect(computeAccessibleForeground('#facc15')).toBe('#111113');
-    expect(computeAccessibleForeground('#bef264')).toBe('#111113');
+    expect(computeAccessibleForeground('#6155f5')).toBe('#f5f5fa');
+    expect(computeAccessibleForeground('#1e293b')).toBe('#f5f5fa');
+    expect(computeAccessibleForeground('#facc15')).toBe('#181820');
+    expect(computeAccessibleForeground('#bef264')).toBe('#181820');
   });
 
   it('applies CSS custom properties to documentElement and caches preferences', () => {
@@ -39,7 +39,7 @@ describe('appearance utilities', () => {
 
     const style = document.documentElement.style;
     expect(style.getPropertyValue('--primary')).toBe('#facc15');
-    expect(style.getPropertyValue('--primary-foreground')).toBe('#111113');
+    expect(style.getPropertyValue('--primary-foreground')).toBe('#181820');
     expect(style.getPropertyValue('--app-font-sans')).toContain('--font-inter');
     expect(style.getPropertyValue('--app-font-mono')).toContain(
       '--font-jetbrains-mono',

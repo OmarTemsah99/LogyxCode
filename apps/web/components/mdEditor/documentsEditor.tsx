@@ -550,8 +550,8 @@ const DocumentsEditor = ({
                 className="flex flex-row items-center gap-2 px-3 py-1 text-xs"
               >
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-destructive-foreground opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-destructive-foreground"></span>
                 </span>
                 Locked by {lockedByName || 'Another User'}
               </Badge>

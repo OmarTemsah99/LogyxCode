@@ -24,7 +24,7 @@ const FeaturesCard = ({
   return (
     <Card
       className={cn(
-        'group relative overflow-hidden transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-white/5 backdrop-blur-sm',
+        'group relative overflow-hidden transition-all duration-300 hover:scale-[1.02] hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-card/60 backdrop-blur-sm',
         className,
       )}
     >

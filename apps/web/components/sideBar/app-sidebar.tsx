@@ -146,6 +146,84 @@ function capitalizeFirst(str: string) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+function collectSubtreeFolderIds(
+  rootFolderId: string,
+  folders: ReadonlyArray<{ id: string; parentId?: string | null }>,
+): Set<string> {
+  const childrenByParent = new Map<string, string[]>();
+  for (const folder of folders) {
+    if (!folder.parentId) continue;
+    const siblings = childrenByParent.get(folder.parentId);
+    if (siblings) {
+      siblings.push(folder.id);
+    } else {
+      childrenByParent.set(folder.parentId, [folder.id]);
+    }
+  }
+
+  const visited = new Set<string>([rootFolderId]);
+  const queue: string[] = [rootFolderId];
+  while (queue.length > 0) {
+    const currentId = queue.shift();
+    if (!currentId) continue;
+    const children = childrenByParent.get(currentId);
+    if (!children) continue;
+    for (const childId of children) {
+      if (visited.has(childId)) continue;
+      visited.add(childId);
+      queue.push(childId);
+    }
+  }
+  return visited;
+}
+
+function clearDeletedIdsFromParams(
+  params: URLSearchParams,
+  deletedDocIds: ReadonlySet<string>,
+  deletedAttachmentIds: ReadonlySet<string>,
+): boolean {
+  const docId = params.get('documentId');
+  const splitDocId = params.get('splitDocumentId');
+  const attId = params.get('attachmentId');
+  const splitAttId = params.get('splitAttachmentId');
+
+  const isDocDeleted = docId !== null && deletedDocIds.has(docId);
+  const isSplitDocDeleted =
+    splitDocId !== null && deletedDocIds.has(splitDocId);
+  const isAttDeleted = attId !== null && deletedAttachmentIds.has(attId);
+  const isSplitAttDeleted =
+    splitAttId !== null && deletedAttachmentIds.has(splitAttId);
+
+  if (
+    !isDocDeleted &&
+    !isSplitDocDeleted &&
+    !isAttDeleted &&
+    !isSplitAttDeleted
+  ) {
+    return false;
+  }
+
+  if (isDocDeleted) params.delete('documentId');
+  if (isSplitDocDeleted) params.delete('splitDocumentId');
+  if (isAttDeleted) params.delete('attachmentId');
+  if (isSplitAttDeleted) params.delete('splitAttachmentId');
+
+  const hasPrimary = params.has('documentId') || params.has('attachmentId');
+  if (!hasPrimary) {
+    const survivingSplitDoc = params.get('splitDocumentId');
+    const survivingSplitAtt = params.get('splitAttachmentId');
+    if (survivingSplitDoc) {
+      params.set('documentId', survivingSplitDoc);
+      params.delete('splitDocumentId');
+    } else if (survivingSplitAtt) {
+      params.set('attachmentId', survivingSplitAtt);
+      params.delete('splitAttachmentId');
+    }
+  }
+
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // AppSidebar
 // ---------------------------------------------------------------------------
@@ -297,6 +375,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     },
   ];
 
+  const attachmentRefetch = [
+    {
+      query: ProjectAttachmentsDocument,
+      variables: { projectId: currentProjectId ?? '' },
+    },
+  ];
+
   const [createProject] = useMutation(CreateProjectDocument, {
     refetchQueries: projectRefetch,
   });
@@ -311,7 +396,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     refetchQueries: folderRefetch,
   });
   const [deleteFolder] = useMutation(DeleteFolderDocument, {
-    refetchQueries: folderRefetch,
+    refetchQueries: [
+      ...folderRefetch,
+      ...documentRefetch,
+      ...attachmentRefetch,
+      ...projectRefetch,
+    ],
   });
   const [renameFolder] = useMutation(RenameFolderDocument, {
     refetchQueries: folderRefetch,
@@ -339,12 +429,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     },
   });
 
-  const attachmentRefetch = [
-    {
-      query: ProjectAttachmentsDocument,
-      variables: { projectId: currentProjectId ?? '' },
-    },
-  ];
   const [deleteAttachment] = useMutation(DeleteUploadDocument, {
     refetchQueries: attachmentRefetch,
   });
@@ -599,6 +683,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const setProjectContext = useNavigationStore((s) => s.setProjectContext);
   const projectContexts = useNavigationStore((s) => s.projectContexts);
 
+  const handleToggleView = (viewName: string) => {
+    const params = buildCurrentSearchParams(searchParams);
+    if (searchParams.get('view') === viewName) {
+      params.delete('view');
+      params.delete('token');
+    } else {
+      params.set('view', viewName);
+    }
+    const qs = params.toString();
+    router.push(qs ? `?${qs}` : window.location.pathname);
+  };
+
   const handleSelectProject = (id: string) => {
     // Save current state before switching is now handled instantly on selecting docs
 
@@ -846,7 +942,38 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             await deleteProject({ variables: { id } });
             if (currentProjectId === id) router.push(window.location.pathname);
           } else if (type === 'folder') {
+            const subtreeFolderIds = collectSubtreeFolderIds(
+              id,
+              foldersData?.myFolders ?? [],
+            );
+            const deletedDocIds = new Set(
+              (documentsData?.myDocuments ?? [])
+                .filter(
+                  (doc) => doc.folderId && subtreeFolderIds.has(doc.folderId),
+                )
+                .map((doc) => doc.id),
+            );
+            const deletedAttachmentIds = new Set(
+              (attachmentsData?.projectAttachments ?? [])
+                .filter(
+                  (att) => att.folderId && subtreeFolderIds.has(att.folderId),
+                )
+                .map((att) => att.id),
+            );
+
             await deleteFolder({ variables: { id } });
+
+            const params = buildCurrentSearchParams(searchParams);
+            if (
+              clearDeletedIdsFromParams(
+                params,
+                deletedDocIds,
+                deletedAttachmentIds,
+              )
+            ) {
+              const qs = params.toString();
+              router.push(qs ? `?${qs}` : window.location.pathname);
+            }
           } else if (type === 'document') {
             await deleteDocument({ variables: { id } });
 
@@ -1063,13 +1190,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     data-testid="nav-view-graph"
                     isActive={searchParams.get('view') === 'graph'}
                     className="rounded relative"
-                    onClick={() => {
-                      const params = buildCurrentSearchParams(searchParams);
-                      if (searchParams.get('view') !== 'graph') {
-                        params.set('view', 'graph');
-                      }
-                      router.push(`?${params.toString()}`);
-                    }}
+                    onClick={() => handleToggleView('graph')}
                   >
                     <Network className="h-4 w-4 text-primary" />
                     <span className="truncate">Knowledge Graph</span>
@@ -1088,13 +1209,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     data-testid="nav-view-thoughts"
                     isActive={searchParams.get('view') === 'thoughts'}
                     className="rounded relative"
-                    onClick={() => {
-                      const params = buildCurrentSearchParams(searchParams);
-                      if (searchParams.get('view') !== 'thoughts') {
-                        params.set('view', 'thoughts');
-                      }
-                      router.push(`?${params.toString()}`);
-                    }}
+                    onClick={() => handleToggleView('thoughts')}
                   >
                     <Brain className="h-4 w-4 text-primary" />
                     <span className="truncate">
@@ -1115,13 +1230,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     data-testid="nav-view-personal-thoughts"
                     isActive={searchParams.get('view') === 'personal-thoughts'}
                     className="rounded relative"
-                    onClick={() => {
-                      const params = buildCurrentSearchParams(searchParams);
-                      if (searchParams.get('view') !== 'personal-thoughts') {
-                        params.set('view', 'personal-thoughts');
-                      }
-                      router.push(`?${params.toString()}`);
-                    }}
+                    onClick={() => handleToggleView('personal-thoughts')}
                   >
                     <Zap className="h-4 w-4 text-primary" />
                     <span className="truncate">Personal Thoughts</span>
@@ -1140,13 +1249,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     data-testid="nav-view-kanban"
                     isActive={searchParams.get('view') === 'kanban'}
                     className="rounded relative"
-                    onClick={() => {
-                      const params = buildCurrentSearchParams(searchParams);
-                      if (searchParams.get('view') !== 'kanban') {
-                        params.set('view', 'kanban');
-                      }
-                      router.push(`?${params.toString()}`);
-                    }}
+                    onClick={() => handleToggleView('kanban')}
                   >
                     <KanbanSquare className="h-4 w-4 text-primary" />
                     <span className="truncate">Kanban Board</span>
@@ -1165,13 +1268,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <SidebarMenuButton
                       isActive={searchParams.get('view') === 'trash'}
                       className="rounded relative"
-                      onClick={() => {
-                        const params = buildCurrentSearchParams(searchParams);
-                        if (searchParams.get('view') !== 'trash') {
-                          params.set('view', 'trash');
-                        }
-                        router.push(`?${params.toString()}`);
-                      }}
+                      onClick={() => handleToggleView('trash')}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />
                       <span className="truncate">Trash</span>
@@ -1383,7 +1480,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           isOpen={deleteState.isOpen}
           itemName={deleteState.name}
           title={`Delete ${capitalizeFirst(deleteState.type)}`}
-          description="This moves the item to Trash (restorable within 7 days)."
+          description={
+            deleteState.type === 'folder'
+              ? 'This moves the folder and everything inside it to Trash (restorable within 7 days).'
+              : 'This moves the item to Trash (restorable within 7 days).'
+          }
           onClose={closeModals}
           onConfirm={handleConfirmDelete}
           isLoading={isModalLoading}

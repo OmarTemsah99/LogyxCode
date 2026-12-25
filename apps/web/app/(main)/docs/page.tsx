@@ -1,14 +1,9 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Code, Laptop, Puzzle, Shield } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { DesktopDocsGuard } from './DesktopDocsGuard';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { Kbd } from '@/components/ui/kbd';
 
 export const metadata = {
   title: 'Documentation | LogyxCode',
@@ -41,64 +36,6 @@ export const metadata = {
     images: ['/app_hero_image.png'],
   },
 };
-
-const DOC_SECTIONS = [
-  {
-    title: 'Desktop & Local-First',
-    icon: <Laptop className="h-6 w-6 text-primary" aria-hidden="true" />,
-    description:
-      'Run offline with local SQLite storage, custom data directories, Markdown vault mirroring, and LAN sync.',
-    links: [
-      { label: 'Desktop App & .logyx/ Storage Guide', href: '/docs/desktop' },
-      { label: 'Obsidian-Style Markdown Mirror', href: '/docs/desktop' },
-      { label: 'Cloud, Self-Hosted & LAN Sync', href: '/docs/desktop' },
-      { label: 'Explore Core Features', href: '/features' },
-    ],
-  },
-  {
-    title: 'Plugins & Marketplace',
-    icon: <Puzzle className="h-6 w-6 text-primary" aria-hidden="true" />,
-    description:
-      'Author capability-guarded ESM plugins with native UI slots, structured PluginUiView results, and Marketplace review.',
-    links: [
-      { label: 'Plugin Authoring & SDK Guide', href: '/docs/plugins' },
-      {
-        label: 'Submit to the Marketplace',
-        href: '/docs/plugins#submit-marketplace',
-      },
-      {
-        label: '3-Tier Verification & Unsafe Policy',
-        href: '/docs/plugins#verification-policy',
-      },
-    ],
-  },
-  {
-    title: 'MCP & Developer Tools',
-    icon: <Code className="h-6 w-6 text-primary" aria-hidden="true" />,
-    description:
-      'Connect Claude Desktop, Claude Code, Cursor, Antigravity, and Codex to your cloud or local desktop workspace.',
-    links: [
-      { label: 'MCP Server Integration (34 Tools)', href: '/docs/mcp' },
-      { label: 'Built-in Local MCP (127.0.0.1:47321)', href: '/docs/desktop' },
-      { label: 'Editor Cheat Sheet', href: '#cheat-sheet' },
-    ],
-  },
-  {
-    title: 'Security & Privacy',
-    icon: <Shield className="h-6 w-6 text-primary" aria-hidden="true" />,
-    description:
-      'Understand capability isolation, plugin trust tiers, data handling, and platform policies.',
-    links: [
-      {
-        label: 'Plugin Verification & Review Checklist',
-        href: '/docs/plugins#verification-policy',
-      },
-      { label: 'Privacy Policy', href: '/privacy' },
-      { label: 'Terms of Service', href: '/terms' },
-      { label: 'Cookie Policy', href: '/cookies' },
-    ],
-  },
-] as const;
 
 const CHEAT_SHEET_ITEMS = [
   {
@@ -133,106 +70,305 @@ const CHEAT_SHEET_ITEMS = [
   },
 ] as const;
 
+const NEXT_STEPS = [
+  {
+    title: 'Desktop App & Local-First',
+    href: '/docs/desktop',
+    icon: Laptop,
+    description:
+      'Set up local SQLite storage, custom folders, Markdown mirroring, sync, and loopback MCP.',
+  },
+  {
+    title: 'Plugins & Marketplace',
+    href: '/docs/plugins',
+    icon: Puzzle,
+    description:
+      'Build capability-guarded ESM plugins with native UI slots and PluginUiView responses.',
+  },
+  {
+    title: 'MCP Server Integration',
+    href: '/docs/mcp',
+    icon: Code,
+    description:
+      'Connect Claude Desktop, Claude Code, Cursor, Antigravity, and Codex to your workspace.',
+  },
+  {
+    title: 'Trust & Verification Policy',
+    href: '/docs/plugins#verification-policy',
+    icon: Shield,
+    description:
+      'Review how verified, unverified, and unsafe plugins are audited and enforced.',
+  },
+] as const;
+
 const DocsPage = () => {
   return (
-    <>
-      <DesktopDocsGuard />
-      <div className="container mx-auto max-w-5xl px-6 py-20">
-        <div className="mb-14">
-          <h1 className="mb-4 text-4xl font-bold md:text-5xl">Documentation</h1>
-          <p className="text-xl text-muted-foreground">
-            Everything you need to know about running LogyxCode locally,
-            building plugins, and connecting AI coding agents.
-          </p>
-        </div>
+    <div className="space-y-12">
+      <header className="space-y-4 border-b border-border/60 pb-8">
+        <Badge variant="outline" className="font-mono text-xs">
+          Documentation · v1.0
+        </Badge>
+        <h1 className="text-4xl font-bold tracking-tight text-foreground">
+          LogyxCode Docs
+        </h1>
+        <p className="text-lg leading-relaxed text-muted-foreground">
+          Welcome to the LogyxCode documentation. Learn how to run the workspace
+          locally on Desktop, collaborate on the Web, build capability-guarded
+          plugins, and connect AI coding agents over MCP.
+        </p>
+      </header>
 
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
-          {DOC_SECTIONS.map((section) => (
-            <Card
-              key={section.title}
-              className="border-primary/10 bg-card/50 backdrop-blur-sm"
+      <section className="space-y-4">
+        <h2
+          id="what-is-logyxcode"
+          className="scroll-mt-24 text-2xl font-semibold tracking-tight text-foreground"
+        >
+          What is LogyxCode?
+        </h2>
+        <p className="leading-7 text-muted-foreground">
+          LogyxCode is a connected engineering and AI-agent workspace. It brings
+          BlockNote RFCs, the Thoughts Board spatial canvas, bidirectional
+          knowledge graphs, and agile Kanban boards into a single linked graph.
+        </p>
+        <p className="leading-7 text-muted-foreground">
+          Every document, idea node, and ticket can reference one another and be
+          queried directly from coding agents through the 34-tool Model Context
+          Protocol (MCP) server. Explore the full capability overview on the{' '}
+          <Link
+            href="/features"
+            className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+          >
+            Features page
+          </Link>{' '}
+          or try the interactive{' '}
+          <Link
+            href="/canvas-playground"
+            className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+          >
+            Canvas Playground
+          </Link>
+          .
+        </p>
+      </section>
+
+      <section className="space-y-4">
+        <h2
+          id="how-to-use"
+          className="scroll-mt-24 text-2xl font-semibold tracking-tight text-foreground"
+        >
+          How to use the docs
+        </h2>
+        <p className="leading-7 text-muted-foreground">
+          The sidebar groups guides by workflow, starting with{' '}
+          <strong className="font-medium text-foreground">
+            Getting Started
+          </strong>{' '}
+          and moving through{' '}
+          <strong className="font-medium text-foreground">Guides</strong> and{' '}
+          <strong className="font-medium text-foreground">
+            Security &amp; Trust
+          </strong>
+          . On smaller screens, open the menu bar above this page to browse the
+          same navigation tree.
+        </p>
+        <ul className="list-disc space-y-2 pl-6 text-sm leading-7 text-muted-foreground">
+          <li>
+            Press <Kbd>⌘K</Kbd> (or <Kbd>Ctrl+K</Kbd>) anytime to search across
+            pages, anchors, and keywords.
+          </li>
+          <li>
+            Use the <strong className="font-medium text-foreground">On this page</strong>{' '}
+            outline on the right to jump straight to subsections.
+          </li>
+          <li>
+            Click the <strong className="font-medium text-foreground">Copy page</strong>{' '}
+            icon next to the breadcrumb to copy the current article as plain
+            text for sharing or AI prompts.
+          </li>
+        </ul>
+      </section>
+
+      <section className="space-y-4">
+        <h2
+          id="web-vs-desktop"
+          className="scroll-mt-24 text-2xl font-semibold tracking-tight text-foreground"
+        >
+          Web App vs. Desktop App
+        </h2>
+        <p className="leading-7 text-muted-foreground">
+          LogyxCode runs identically as a browser workspace or a local-first
+          Desktop application. Choose the mode that fits your privacy and
+          collaboration requirements—or link them together.
+        </p>
+        <div className="overflow-x-auto rounded-xl border border-border/70">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border/70 bg-muted/40 text-foreground">
+              <tr>
+                <th className="px-4 py-3 font-medium">Capability</th>
+                <th className="px-4 py-3 font-medium">Web App</th>
+                <th className="px-4 py-3 font-medium">Desktop App</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60 text-muted-foreground">
+              <tr>
+                <td className="px-4 py-3 font-medium text-foreground">
+                  Storage
+                </td>
+                <td className="px-4 py-3">Cloud PostgreSQL &amp; object storage</td>
+                <td className="px-4 py-3">
+                  Local SQLite WAL inside{' '}
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                    .logyx/
+                  </code>
+                </td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-medium text-foreground">
+                  Offline Mode
+                </td>
+                <td className="px-4 py-3">Requires network connection</td>
+                <td className="px-4 py-3">Full offline editing &amp; outbox sync</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-medium text-foreground">
+                  Markdown Mirror
+                </td>
+                <td className="px-4 py-3">Export on demand</td>
+                <td className="px-4 py-3">Opt-in two-way vault mirroring</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-medium text-foreground">
+                  MCP Endpoint
+                </td>
+                <td className="px-4 py-3">
+                  Remote SSE with{' '}
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                    lyx_live_
+                  </code>{' '}
+                  key
+                </td>
+                <td className="px-4 py-3">
+                  Loopback{' '}
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                    127.0.0.1:47321/mcp
+                  </code>
+                </td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-medium text-foreground">
+                  Sync Options
+                </td>
+                <td className="px-4 py-3">Always synced in real time</td>
+                <td className="px-4 py-3">Local-only, Cloud, Self-Hosted, or LAN</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="space-y-5">
+        <h2
+          id="cheat-sheet"
+          className="scroll-mt-24 text-2xl font-semibold tracking-tight text-foreground"
+        >
+          Editor Cheat Sheet
+        </h2>
+        <p className="leading-7 text-muted-foreground">
+          Use these triggers inside the BlockNote editor to link specs, insert
+          callouts, and format code without leaving the keyboard.
+        </p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+          {CHEAT_SHEET_ITEMS.map((item) => (
+            <div
+              key={item.label}
+              className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-muted/20 p-4"
             >
-              <CardHeader className="flex flex-row items-center gap-4">
-                <div className="rounded-lg bg-primary/10 p-2">
-                  {section.icon}
-                </div>
-                <div>
-                  <CardTitle>{section.title}</CardTitle>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <CardDescription className="mb-6 text-sm leading-relaxed">
-                  {section.description}
-                </CardDescription>
-                <ul className="space-y-2.5">
-                  {section.links.map((link) => (
-                    <li key={link.label}>
-                      <Link
-                        href={link.href}
-                        className="group flex items-center gap-2 text-sm text-foreground/90 transition-colors hover:text-primary"
-                      >
-                        <div className="h-1 w-1 rounded-full bg-primary/40 transition-colors group-hover:bg-primary" />
-                        <span>{link.label}</span>
-                        <ArrowRight
-                          className="ml-auto h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+              <code className="w-fit rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                {item.shortcut}
+              </code>
+              <div>
+                <p className="text-sm font-semibold text-foreground">
+                  {item.label}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  {item.desc}
+                </p>
+              </div>
+            </div>
           ))}
         </div>
+      </section>
 
-        {/* Cheat Sheet Section */}
-        <section id="cheat-sheet" className="mt-20 scroll-mt-24">
-          <h2 className="mb-8 text-center text-3xl font-bold">
-            Editor Cheat Sheet
-          </h2>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {CHEAT_SHEET_ITEMS.map((item) => (
-              <div
-                key={item.label}
-                className="flex flex-col gap-3 rounded-xl border border-primary/10 bg-card/30 p-6"
-              >
-                <code className="w-fit rounded bg-primary/10 px-2 py-1 font-mono font-bold text-primary">
-                  {item.shortcut}
-                </code>
-                <div>
-                  <p className="mb-1 text-sm font-bold">{item.label}</p>
-                  <p className="text-xs text-muted-foreground">{item.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <div className="mt-20 rounded-2xl border border-primary/10 bg-primary/5 p-8 text-center">
-          <h2 className="mb-4 text-2xl font-bold">
-            Can&apos;t find what you&apos;re looking for?
-          </h2>
-          <p className="mb-6 text-muted-foreground">
-            Reach out to our support team or explore the interactive playground.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-6">
-            <Link
-              href="mailto:logyxcode@gmail.com"
-              className="font-medium text-primary hover:underline"
-            >
-              Contact Support →
-            </Link>
-            <Link
-              href="/canvas-playground"
-              className="font-medium text-foreground/80 hover:text-primary hover:underline"
-            >
-              Canvas Playground →
-            </Link>
-          </div>
+      <section className="space-y-5">
+        <h2
+          id="next-steps"
+          className="scroll-mt-24 text-2xl font-semibold tracking-tight text-foreground"
+        >
+          Next Steps
+        </h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {NEXT_STEPS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link key={item.href} href={item.href} className="group block">
+                <Card className="h-full border-border/70 bg-card py-5 transition-colors hover:border-primary/40 hover:bg-muted/20">
+                  <CardContent className="space-y-2 px-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-sm font-semibold text-foreground group-hover:text-primary">
+                        <Icon
+                          className="size-4 text-primary"
+                          aria-hidden="true"
+                        />
+                        {item.title}
+                      </span>
+                      <ArrowRight
+                        className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {item.description}
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            );
+          })}
         </div>
-      </div>
-    </>
+
+        <p className="pt-2 text-sm text-muted-foreground">
+          Need help or reviewing platform policies? Contact us at{' '}
+          <a
+            href="mailto:logyxcode@gmail.com"
+            className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+          >
+            logyxcode@gmail.com
+          </a>
+          , or read our{' '}
+          <Link
+            href="/privacy"
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            Privacy Policy
+          </Link>
+          ,{' '}
+          <Link
+            href="/terms"
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            Terms of Service
+          </Link>
+          , and{' '}
+          <Link
+            href="/cookies"
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            Cookie Policy
+          </Link>
+          .
+        </p>
+      </section>
+    </div>
   );
 };
 

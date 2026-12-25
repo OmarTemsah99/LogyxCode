@@ -51,6 +51,7 @@ describe('DeleteModal', () => {
     const nameChip = screen.getByTestId('delete-modal-item-name');
     expect(nameChip).toHaveTextContent(longName);
     expect(nameChip).toHaveClass('select-all');
+    expect(nameChip.parentElement).toHaveClass('items-center');
     expect(nameChip.closest('.select-none')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy name' }));

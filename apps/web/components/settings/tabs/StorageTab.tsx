@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   acquireSharedDesktopRuntime,
   type DesktopRuntime,
@@ -28,7 +29,6 @@ import {
   type VaultStatus,
   type WorkspaceMirrorSummary,
 } from '@/lib/desktop-runtime';
-import { cn } from '@/lib/utils';
 import { getErrorMessage } from './shared';
 
 const VAULT_FEED_LIMIT = 20;
@@ -423,29 +423,12 @@ function DesktopStorageView(): React.ReactElement {
                 ? 'Mirroring & Watching'
                 : 'Off'}
             </Badge>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={storageConfig?.workspaceMirrorEnabled === true}
+            <Switch
+              checked={storageConfig?.workspaceMirrorEnabled === true}
               aria-label="Toggle readable workspace folder mirror"
               disabled={!runtime || busyAction !== null}
-              onClick={() => void handleToggleWorkspaceMirror()}
-              className={cn(
-                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50',
-                storageConfig?.workspaceMirrorEnabled
-                  ? 'border-primary bg-primary'
-                  : 'border-border bg-muted',
-              )}
-            >
-              <span
-                className={cn(
-                  'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform',
-                  storageConfig?.workspaceMirrorEnabled
-                    ? 'translate-x-4.5'
-                    : 'translate-x-0.5',
-                )}
-              />
-            </button>
+              onCheckedChange={() => void handleToggleWorkspaceMirror()}
+            />
           </div>
         </div>
 

@@ -615,7 +615,7 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
 
   if (media.type === 'video' && media.src) {
     return (
-      <div className="relative h-56 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
+      <div className="relative h-56 w-full overflow-hidden rounded-md border border-primary/20 bg-obsidian">
         <video
           src={media.src}
           poster={media.poster}
@@ -630,7 +630,7 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
         />
         <Badge
           variant="secondary"
-          className="absolute bottom-2 left-2 bg-black/75 text-[10px] font-mono text-white backdrop-blur-xs"
+          className="absolute bottom-2 left-2 bg-obsidian/80 text-[10px] font-mono text-porcelain backdrop-blur-xs"
         >
           1080P 60FPS PREVIEW
         </Badge>
@@ -640,7 +640,7 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
 
   if (media.type === 'image' && media.src) {
     return (
-      <div className="relative h-56 w-full overflow-hidden rounded-md border border-primary/20 bg-black">
+      <div className="relative h-56 w-full overflow-hidden rounded-md border border-primary/20 bg-obsidian">
         <Image
           src={media.src}
           alt={node.label}
@@ -648,7 +648,7 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
           sizes="500px"
           className="object-cover"
         />
-        <div className="absolute inset-0 flex items-center justify-center bg-black/35">
+        <div className="absolute inset-0 flex items-center justify-center bg-scrim">
           <Badge className="gap-1.5 font-mono text-[11px]">
             <Play className="size-3 fill-current" />
             {node.badge}
@@ -660,7 +660,7 @@ const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
 
   if (media.type === 'terminal') {
     return (
-      <div className="flex flex-col gap-1.5 rounded-md border border-primary/20 bg-black/85 p-2.5 font-mono text-[11px]">
+      <div className="flex flex-col gap-1.5 rounded-md border border-primary/20 bg-obsidian/85 p-2.5 font-mono text-[11px]">
         <div className="text-emerald-400">
           $ claude mcp add logyxcode --key lyx_live_...
         </div>
@@ -817,7 +817,7 @@ const FullScreenLayerStage: React.FC<{
               </CardDescription>
             </CardHeader>
             <CardContent className="px-4 pt-2 pb-0">
-              <div className="aspect-video w-full overflow-hidden rounded-lg border border-primary/20 bg-black">
+              <div className="aspect-video w-full overflow-hidden rounded-lg border border-primary/20 bg-obsidian">
                 <video
                   src={`${SUPABASE_MEDIA_BASE}/loop-docs.mp4`}
                   poster={`${SUPABASE_MEDIA_BASE}/poster-docs.png`}
@@ -848,7 +848,7 @@ const FullScreenLayerStage: React.FC<{
               </CardDescription>
             </CardHeader>
             <CardContent className="px-4 pt-2 pb-0">
-              <div className="aspect-video w-full overflow-hidden rounded-lg border border-primary/20 bg-black">
+              <div className="aspect-video w-full overflow-hidden rounded-lg border border-primary/20 bg-obsidian">
                 <video
                   src={`${SUPABASE_MEDIA_BASE}/loop-graph.mp4`}
                   poster={`${SUPABASE_MEDIA_BASE}/poster-graph.png`}
@@ -886,7 +886,7 @@ const FullScreenLayerStage: React.FC<{
               muted
               playsInline
               preload="metadata"
-              className="size-full object-cover bg-black"
+              className="size-full object-cover bg-obsidian"
             />
           </MacWindow>
         </div>
@@ -942,7 +942,7 @@ const FullScreenLayerStage: React.FC<{
               muted
               playsInline
               preload="metadata"
-              className="size-full object-cover bg-black"
+              className="size-full object-cover bg-obsidian"
             />
           </MacWindow>
         </div>
@@ -998,7 +998,7 @@ const FullScreenLayerStage: React.FC<{
               autoPlay
               playsInline
               preload="metadata"
-              className="size-full object-contain bg-black"
+              className="size-full object-contain bg-obsidian"
             />
           ) : (
             <div className="relative size-full group">
@@ -1013,7 +1013,7 @@ const FullScreenLayerStage: React.FC<{
                 type="button"
                 onClick={() => setShowLaunchTour(true)}
                 aria-label="Play LogyxCode product launch video"
-                className="absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-md border border-primary/40 bg-black/80 px-4 py-2 text-xs font-mono text-white shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-[0.97] hover:border-primary"
+                className="absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-md border border-primary/40 bg-obsidian/85 px-4 py-2 text-xs font-mono text-porcelain shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-[0.97] hover:border-primary"
               >
                 <Play className="size-3.5 fill-primary text-primary" />
                 Play Product Tour
@@ -1313,7 +1313,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                 {!signalsPaused && (
                   <circle
                     r={0.55}
-                    className="fill-sky-700 dark:fill-white"
+                    className="fill-sky-700 dark:fill-porcelain"
                     filter="url(#synapse-glow)"
                   >
                     <animateMotion
@@ -1347,7 +1347,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                   />
                   <circle
                     r={isRelayActive ? 0.34 : 0.24}
-                    className={isRelayActive ? 'fill-white' : 'fill-primary'}
+                    className={isRelayActive ? 'fill-porcelain' : 'fill-primary'}
                   />
                 </g>
               );
@@ -1406,14 +1406,14 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                         className={cn(
                           'relative flex size-4.5 items-center justify-center rounded-full border-2 transition-transform duration-150 ease-out group-hover:scale-125 group-active:scale-95',
                           isHovered
-                            ? 'border-white bg-primary shadow-[0_0_18px_rgba(99,102,241,0.95)]'
+                            ? 'border-porcelain bg-primary shadow-[0_0_18px_rgba(99,102,241,0.95)]'
                             : 'border-primary bg-background shadow-[0_0_10px_rgba(99,102,241,0.55)]',
                         )}
                       >
                         <span
                           className={cn(
                             'size-1.5 rounded-full transition-colors',
-                            isHovered ? 'bg-white' : 'bg-primary',
+                            isHovered ? 'bg-porcelain' : 'bg-primary',
                           )}
                         />
                       </span>

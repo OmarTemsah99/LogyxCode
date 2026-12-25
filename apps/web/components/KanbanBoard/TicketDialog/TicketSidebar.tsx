@@ -412,7 +412,7 @@ export function TicketSidebar({
                       sizes="100px"
                     />
                     {/* Hover overlay */}
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                    <div className="absolute inset-0 bg-transparent group-hover:bg-scrim transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                       <div
                         className="flex gap-1"
                         onClick={(e) => e.stopPropagation()}
@@ -429,7 +429,7 @@ export function TicketSidebar({
                                 })
                               }
                               aria-label="View image"
-                              className="p-1 rounded-full bg-white/20 hover:bg-white/40 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                              className="p-1 rounded-full bg-porcelain/20 hover:bg-porcelain/35 text-porcelain transition-colors focus-visible:ring-2 focus-visible:outline-none"
                             >
                               <Eye className="size-3" aria-hidden="true" />
                             </button>
@@ -451,7 +451,7 @@ export function TicketSidebar({
                                 })
                               }
                               aria-label="Remove attachment"
-                              className="p-1 rounded-full bg-white/20 hover:bg-red-500/80 text-white transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                              className="p-1 rounded-full bg-porcelain/20 hover:bg-red-500/80 text-porcelain transition-colors focus-visible:ring-2 focus-visible:outline-none"
                             >
                               <X className="size-3" aria-hidden="true" />
                             </button>
@@ -463,7 +463,7 @@ export function TicketSidebar({
                       </div>
                     </div>
                     {/* Filename strip */}
-                    <div className="absolute bottom-0 left-0 right-0 px-1 py-0.5 bg-black/60 text-[8px] text-white/80 truncate opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                    <div className="absolute bottom-0 left-0 right-0 px-1 py-0.5 bg-obsidian/80 text-[8px] text-porcelain/90 truncate opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                       {att.upload?.filename}
                     </div>
                   </div>

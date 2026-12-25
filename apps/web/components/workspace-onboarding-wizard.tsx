@@ -214,7 +214,7 @@ export function WorkspaceOnboardingWizard() {
       <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full bg-primary/5 blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-blue-500/5 blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-primary/10 bg-white/5 dark:bg-zinc-950/50 backdrop-blur-lg shadow-2xl p-8 overflow-hidden transition-all duration-300">
+      <div className="relative w-full max-w-md rounded-2xl border border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-lg shadow-2xl p-8 overflow-hidden transition-all duration-300">
         {/* Mascot Greeting */}
         <div className="flex flex-col items-center justify-center mb-4">
           <LogyMascot

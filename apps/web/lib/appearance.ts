@@ -101,7 +101,7 @@ function linearizeChannel(channel255: number): number {
   return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
 
-export function computeAccessibleForeground(hex: string): '#ffffff' | '#111113' {
+export function computeAccessibleForeground(hex: string): '#f5f5fa' | '#181820' {
   const normalized = normalizeHexColor(hex) ?? DEFAULT_ACCENT_COLOR;
   const r = Number.parseInt(normalized.slice(1, 3), 16);
   const g = Number.parseInt(normalized.slice(3, 5), 16);
@@ -110,7 +110,7 @@ export function computeAccessibleForeground(hex: string): '#ffffff' | '#111113' 
     0.2126 * linearizeChannel(r) +
     0.7152 * linearizeChannel(g) +
     0.0722 * linearizeChannel(b);
-  return luminance > 0.42 ? '#111113' : '#ffffff';
+  return luminance > 0.42 ? '#181820' : '#f5f5fa';
 }
 
 function resolveUiFontStack(id: UiFontId): string {

@@ -40,7 +40,7 @@ export function buildStandaloneDocumentHtml(
       padding: 0 24px;
       line-height: 1.65;
       color: #0f172a;
-      background: #ffffff;
+      background: #f9f9fb;
     }
     h1 {
       font-size: 1.85rem;

@@ -32,9 +32,13 @@ const footerLinks = {
 const Footer = () => {
   const pathname = usePathname();
   const [isHealthy, setIsHealthy] = React.useState<boolean | null>(null);
+  const isHiddenRoute =
+    pathname === '/' ||
+    pathname === '/docs' ||
+    Boolean(pathname?.startsWith('/docs/'));
 
   React.useEffect(() => {
-    if (pathname === '/') return;
+    if (isHiddenRoute) return;
     const checkHealth = async () => {
       try {
         const response = await fetch(
@@ -48,9 +52,9 @@ const Footer = () => {
     };
 
     checkHealth();
-  }, [pathname]);
+  }, [isHiddenRoute]);
 
-  if (pathname === '/') {
+  if (isHiddenRoute) {
     return null;
   }
 

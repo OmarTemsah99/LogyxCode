@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { NodeSqliteExecutor } from '@logyx/adapter-sqlite/node';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import {
   createDesktopRuntime,
   type DesktopRuntime,
@@ -684,5 +685,128 @@ describe('DesktopMcpBridge (E2E over SQLite)', () => {
     });
 
     unsubscribe();
+  });
+
+  it('rehydrates an unknown pre-restart mcp-session-id for authenticated requests and reuses it', async () => {
+    const { runtime } = await setupRuntime();
+    const bridge = runtime.mcpBridge;
+    const token = await bridge.getOrCreateLocalToken();
+    const staleSessionId = 'pre-restart-session-123';
+
+    const handleRequestSpy = jest.spyOn(
+      WebStandardStreamableHTTPServerTransport.prototype,
+      'handleRequest',
+    );
+    try {
+      const firstRes = await bridge.handleHttpRequest(
+        makeMcpPost(
+          'rehydrate-health-1',
+          {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'check_health', arguments: {} },
+          },
+          token,
+          staleSessionId,
+        ),
+      );
+      expect(firstRes.status).toBe(200);
+      expect(firstRes.body).toContain('Desktop Local MCP: UP');
+      expect(handleRequestSpy).toHaveBeenCalledTimes(3);
+      const firstInstance = handleRequestSpy.mock.instances[0];
+
+      const followUpRes = await bridge.handleHttpRequest(
+        makeMcpPost(
+          'rehydrate-health-2',
+          {
+            jsonrpc: '2.0',
+            id: 2,
+            method: 'tools/call',
+            params: { name: 'check_health', arguments: {} },
+          },
+          token,
+          staleSessionId,
+        ),
+      );
+      expect(followUpRes.status).toBe(200);
+      expect(followUpRes.body).toContain('Desktop Local MCP: UP');
+      expect(handleRequestSpy).toHaveBeenCalledTimes(4);
+      expect(handleRequestSpy.mock.instances[3]).toBe(firstInstance);
+    } finally {
+      handleRequestSpy.mockRestore();
+    }
+  });
+
+  it('returns 404 without rehydrating after explicit DELETE of a session', async () => {
+    const { runtime } = await setupRuntime();
+    const bridge = runtime.mcpBridge;
+    const token = await bridge.getOrCreateLocalToken();
+    const sessionId = await initSession(bridge, token);
+
+    const delRes = await bridge.handleHttpRequest({
+      requestId: 'del-explicit',
+      method: 'DELETE',
+      path: '/mcp',
+      headers: [
+        ['authorization', `Bearer ${token}`],
+        ['mcp-session-id', sessionId],
+      ],
+      body: '',
+    });
+    expect(delRes.status).toBe(200);
+
+    const afterDelRes = await bridge.handleHttpRequest(
+      makeMcpPost(
+        'after-explicit-del',
+        {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: { name: 'check_health', arguments: {} },
+        },
+        token,
+        sessionId,
+      ),
+    );
+    expect(afterDelRes.status).toBe(404);
+    expect(afterDelRes.body).toContain('Session unknown or expired');
+  });
+
+  it('returns 401 for unauthenticated or invalid bearer token with a stale mcp-session-id', async () => {
+    const { runtime } = await setupRuntime();
+    const bridge = runtime.mcpBridge;
+    await bridge.getOrCreateLocalToken();
+    const staleSessionId = 'stale-unauth-session-456';
+
+    const unauthRes = await bridge.handleHttpRequest(
+      makeMcpPost(
+        'stale-noauth',
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'check_health', arguments: {} },
+        },
+        undefined,
+        staleSessionId,
+      ),
+    );
+    expect(unauthRes.status).toBe(401);
+
+    const invalidRes = await bridge.handleHttpRequest(
+      makeMcpPost(
+        'stale-badauth',
+        {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: { name: 'check_health', arguments: {} },
+        },
+        'lyx_local_invalid',
+        staleSessionId,
+      ),
+    );
+    expect(invalidRes.status).toBe(401);
   });
 });

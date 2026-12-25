@@ -280,7 +280,7 @@ describe('@logyx/canvas-react hand-drawn style, 4-side bindings, 3 arrow handles
     expect(canvas.querySelector('[data-element-id="parent-bubble"] path[stroke="#10b981"]')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Canvas background Parchment' }));
-    expect((canvas as HTMLElement).style.backgroundColor).toBe('rgb(253, 248, 240)');
+    expect((canvas as HTMLElement).style.backgroundColor).toBe('rgb(247, 243, 235)');
     fireEvent.click(screen.getByRole('button', { name: 'Grid lines' }));
     fireEvent.click(screen.getByRole('button', { name: 'Toggle snap to grid' }));
 

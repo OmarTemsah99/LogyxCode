@@ -123,10 +123,10 @@ export default async function SharePage({
 
   return (
     <div
-      className={`bg-white dark:bg-gray-950 flex flex-col ${isBoard ? 'h-screen' : 'min-h-screen'}`}
+      className={`bg-background flex flex-col ${isBoard ? 'h-screen' : 'min-h-screen'}`}
     >
       {/* Top bar */}
-      <div className="border-b border-gray-100 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-sm sticky top-0 z-50">
+      <div className="border-b border-border bg-background/85 backdrop-blur-sm sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/"

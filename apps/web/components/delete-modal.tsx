@@ -99,10 +99,10 @@ export function DeleteModal({
               <p className="text-sm text-muted-foreground select-text">
                 {description} To confirm, enter the name below:
               </p>
-              <div className="flex items-start justify-between gap-2 rounded-md border border-border/70 bg-muted/40 px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/40 py-1.5 pl-3 pr-1.5">
                 <code
                   data-testid="delete-modal-item-name"
-                  className="select-all cursor-text break-all font-mono text-xs font-semibold text-foreground leading-relaxed"
+                  className="select-all cursor-text break-all font-mono text-xs font-semibold text-foreground leading-snug"
                 >
                   {itemName}
                 </code>

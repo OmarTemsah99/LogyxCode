@@ -78,7 +78,7 @@ export function ConfirmationDialog({
             variant={variant}
             onClick={handleConfirm}
             disabled={actuallyLoading}
-            className={`flex-1 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all py-6 ${variant === 'solid' ? 'bg-[#6155f5] hover:bg-[#6155f5]/90 text-white shadow-[0_0_20px_rgba(97,85,245,0.4)]' : ''}`}
+            className={`flex-1 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all py-6 ${variant === 'solid' ? 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(97,85,245,0.4)]' : ''}`}
           >
             {actuallyLoading ? (
               <>

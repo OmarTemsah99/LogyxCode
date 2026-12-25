@@ -6,7 +6,7 @@ import { Separator } from '@/components/ui/separator';
 const SocialProofSection: React.FC = () => {
   return (
     <section className="w-full max-w-4xl">
-      <Card className="group relative overflow-hidden p-8 md:p-12 transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-white/5 backdrop-blur-sm">
+      <Card className="group relative overflow-hidden p-8 md:p-12 transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-card/60 backdrop-blur-sm">
         {/* Gradient overlay */}
         <div className="absolute inset-0 bg-linear-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 

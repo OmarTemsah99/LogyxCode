@@ -285,7 +285,7 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
 
       {canResize &&
         RESIZE_HANDLES.map((h) => (
-          <button key={h.handle} type="button" data-testid={`resize-handle-${h.handle}-${element.id}`} title={`Resize (${h.handle.toUpperCase()})`} aria-label={`Resize ${h.handle} of ${element.id}`} onPointerDown={(e) => onStartResize(e, element, h.handle)} style={{ position: 'absolute', ...h.style, width: 11, height: 11, padding: 0, borderRadius: '3px', border: `1.5px solid ${theme === 'dark' ? '#111113' : '#ffffff'}`, background: '#6155f5', cursor: h.cursor, zIndex: 11 }} />
+          <button key={h.handle} type="button" data-testid={`resize-handle-${h.handle}-${element.id}`} title={`Resize (${h.handle.toUpperCase()})`} aria-label={`Resize ${h.handle} of ${element.id}`} onPointerDown={(e) => onStartResize(e, element, h.handle)} style={{ position: 'absolute', ...h.style, width: 11, height: 11, padding: 0, borderRadius: '3px', border: `1.5px solid ${theme === 'dark' ? '#141418' : '#f6f6fa'}`, background: '#6155f5', cursor: h.cursor, zIndex: 11 }} />
         ))}
     </div>
   );

@@ -310,7 +310,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
                           className={cn(
                             'shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tracking-tight',
                             isSelected
-                              ? 'bg-black/25 text-primary-foreground'
+                              ? 'bg-obsidian/25 text-primary-foreground'
                               : 'bg-muted/80 text-primary border border-border/60',
                           )}
                         >

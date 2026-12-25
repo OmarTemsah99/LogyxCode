@@ -136,7 +136,7 @@ const PricingCard: React.FC<{ tier: PricingTier; isAnnual: boolean }> = ({
 
       <Card
         className={cn(
-          'group relative flex h-full flex-col overflow-hidden transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-white/5 backdrop-blur-sm',
+          'group relative flex h-full flex-col overflow-hidden transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-card/60 backdrop-blur-sm',
           tier.highlight && 'border-primary ring-1 ring-primary',
         )}
       >

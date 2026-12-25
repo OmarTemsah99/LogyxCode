@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   Tooltip,
   TooltipContent,
@@ -342,27 +343,12 @@ export function LocalMcpCard(): React.ReactElement {
           >
             {statusLabel}
           </Badge>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={status?.enabled === true}
+          <Switch
+            checked={status?.enabled === true}
             aria-label="Enable local MCP server"
             disabled={!runtime || busyAction !== null}
-            onClick={() => void handleToggleEnabled()}
-            className={cn(
-              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              status?.enabled
-                ? 'border-primary bg-primary'
-                : 'border-border bg-muted',
-            )}
-          >
-            <span
-              className={cn(
-                'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform',
-                status?.enabled ? 'translate-x-4.5' : 'translate-x-0.5',
-              )}
-            />
-          </button>
+            onCheckedChange={() => void handleToggleEnabled()}
+          />
         </div>
       </div>
 

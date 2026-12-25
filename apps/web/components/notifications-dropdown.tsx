@@ -232,7 +232,7 @@ export function NotificationsDropdown() {
             {unreadEvents.map((event) => (
               <div
                 key={event.id}
-                className="relative group/event p-4 transition-all hover:bg-white/3 border-b border-white/5 last:border-0 bg-white/5"
+                className="relative group/event p-4 transition-all hover:bg-muted/50 border-b border-border/50 last:border-0 bg-card/60"
                 onClick={async () => {
                   await markRead({ variables: { id: event.id } });
                   markAsRead(event.id);
@@ -269,7 +269,7 @@ export function NotificationsDropdown() {
                             : 'kanban'}
                         {event.priority && (
                           <>
-                            <span className="mx-1 h-2 w-px bg-white/20" />
+                            <span className="mx-1 h-2 w-px bg-border" />
                             <span
                               className={
                                 event.priority === 'URGENT'
@@ -285,7 +285,7 @@ export function NotificationsDropdown() {
                         )}
                       </span>
 
-                      <span className="h-1 w-1 rounded-full bg-white/10" />
+                      <span className="h-1 w-1 rounded-full bg-muted-foreground/30" />
 
                       <time className="text-[10px] font-medium text-muted-foreground/40 tabular-nums">
                         {new Date(event.createdAt).toLocaleTimeString([], {
@@ -314,7 +314,7 @@ export function NotificationsDropdown() {
                   )}
                   {event.read && (
                     <div className="h-7 w-7 flex items-center justify-center shrink-0">
-                      <div className="h-1.5 w-1.5 rounded-full bg-white/10" />
+                      <div className="h-1.5 w-1.5 rounded-full bg-muted-foreground/30" />
                     </div>
                   )}
                 </div>

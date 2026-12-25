@@ -411,7 +411,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
             />
           </div>
         ) : isVideo ? (
-          <div className="relative max-w-full max-h-full rounded-lg overflow-hidden shadow-lg border border-border bg-black">
+          <div className="relative max-w-full max-h-full rounded-lg overflow-hidden shadow-lg border border-border bg-obsidian">
             <video
               src={url}
               controls

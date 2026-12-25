@@ -14,11 +14,11 @@ export interface CanvasBgPreset {
 }
 
 export const CANVAS_BG_PRESETS: readonly CanvasBgPreset[] = [
-  { label: 'Logyx Dark', value: '#111113', theme: 'dark' },
-  { label: 'Carbon', value: '#1c1b21', theme: 'dark' },
-  { label: 'Obsidian', value: '#0b0f19', theme: 'dark' },
-  { label: 'Parchment', value: '#fdf8f0', theme: 'light' },
-  { label: 'Logyx Light', value: '#fbfbfb', theme: 'light' },
+  { label: 'Logyx Dark', value: '#141418', theme: 'dark' },
+  { label: 'Carbon', value: '#1c1c23', theme: 'dark' },
+  { label: 'Obsidian', value: '#121521', theme: 'dark' },
+  { label: 'Parchment', value: '#f7f3eb', theme: 'light' },
+  { label: 'Logyx Light', value: '#f4f4f7', theme: 'light' },
 ];
 
 export interface CanvasSettingsBarProps {
@@ -44,7 +44,7 @@ export function computeCanvasBackgroundStyle(
   const scaled = Math.max(6, Math.round(gridSize * camera.zoom));
   const pos = `${Math.round(camera.scrollX)}px ${Math.round(camera.scrollY)}px`;
   const size = `${scaled}px ${scaled}px`;
-  const textColor = theme === 'dark' ? '#f2f2f2' : '#0f0e13';
+  const textColor = theme === 'dark' ? '#ececf2' : '#1a1a22';
   const dotColor = theme === 'dark' ? 'rgba(97, 85, 245, 0.28)' : 'rgba(97, 85, 245, 0.22)';
   const lineColor = theme === 'dark' ? 'rgba(97, 85, 245, 0.12)' : 'rgba(97, 85, 245, 0.09)';
 
@@ -66,7 +66,7 @@ export function computeCanvasBackgroundStyle(
 }
 
 function normalizeHex(color: string): string {
-  return /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#111113';
+  return /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#141418';
 }
 
 function renderCanvasBackgroundControls(
@@ -135,7 +135,7 @@ export function CanvasSettingsBar({
   const handleToggleTheme = (): void => {
     const nextTheme: CanvasTheme = isDark ? 'light' : 'dark';
     onChangeTheme(nextTheme);
-    onChangeBackgroundColor(nextTheme === 'dark' ? '#111113' : '#fbfbfb');
+    onChangeBackgroundColor(nextTheme === 'dark' ? '#141418' : '#f4f4f7');
   };
 
   return (

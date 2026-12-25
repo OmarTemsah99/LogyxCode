@@ -3,13 +3,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowLeft,
   Check,
   CheckCircle2,
   Copy,
   FileCode2,
   FolderOpen,
   Layers,
+  LayoutTemplate,
   Puzzle,
   Send,
   ShieldAlert,
@@ -64,10 +64,10 @@ const MANIFEST_TEMPLATE = `{
       "id": "kanban-summary-btn",
       "slot": "kanban-header",
       "label": "Sprint Summary",
-      "action": {
-        "kind": "query",
-        "name": "sprint.summary"
-      }
+      "icon": "clipboard-list",
+      "actionKind": "query",
+      "actionName": "sprint.summary",
+      "requiresProject": true
     }
   ]
 }`;
@@ -103,6 +103,7 @@ const ENTRY_TEMPLATE = `export default function createPlugin(sdk) {
             ],
             markdown: \`Found **\${tickets.length}** tickets in this project.\`,
             items: tickets.slice(0, 10).map((t) => ({
+              id: t.id,
               title: t.title,
               subtitle: t.priority,
             })),
@@ -137,6 +138,44 @@ const UI_SLOTS = [
   },
 ] as const;
 
+const UI_VIEW_FIELDS = [
+  {
+    field: 'kind',
+    type: "'logyx.ui.view.v1'",
+    note: 'Required discriminant validated by isPluginUiView and extractPluginUiView.',
+  },
+  {
+    field: 'title',
+    type: 'string (1–160)',
+    note: 'Required heading shown at the top of the rendered plugin result dialog.',
+  },
+  {
+    field: 'metrics',
+    type: 'PluginUiMetric[]',
+    note: 'Optional KPI cards (max 24) with label, value, hint, and tone.',
+  },
+  {
+    field: 'markdown',
+    type: 'string',
+    note: 'Optional Markdown summary rendered safely inside the dialog body.',
+  },
+  {
+    field: 'items',
+    type: 'PluginUiItem[]',
+    note: 'Optional list rows (max 100); each item requires a unique id and title.',
+  },
+  {
+    field: 'actions',
+    type: 'PluginUiFollowUpAction[]',
+    note: 'Optional follow-up buttons (max 12) using actionKind and actionName.',
+  },
+  {
+    field: 'openDocumentId',
+    type: 'string',
+    note: 'Optional document ID to open directly from the plugin result view.',
+  },
+] as const;
+
 const CAPABILITY_GROUPS = [
   {
     tier: 'Low Risk',
@@ -158,7 +197,8 @@ const CAPABILITY_GROUPS = [
     count: 19,
     badgeClass:
       'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    summary: 'Workspace entity repositories, events, hooks, and cross-plugin reads.',
+    summary:
+      'Workspace entity repositories, events, hooks, and cross-plugin reads.',
     items: [
       { id: 'persistence:uploads', note: 'Attachment metadata records' },
       { id: 'persistence:bookmarks', note: 'Bookmarked document toggles' },
@@ -184,9 +224,9 @@ const CAPABILITY_GROUPS = [
   {
     tier: 'High Risk',
     count: 8,
-    badgeClass:
-      'border-destructive/30 bg-destructive/10 text-destructive',
-    summary: 'Identity, keys, raw blobs, encryption, outbound mail, and write delegation.',
+    badgeClass: 'border-destructive/30 bg-destructive/10 text-destructive',
+    summary:
+      'Identity, keys, raw blobs, encryption, outbound mail, and write delegation.',
     items: [
       { id: 'persistence:users', note: 'User account records' },
       { id: 'persistence:api-keys', note: 'Workspace API key records' },
@@ -240,56 +280,48 @@ export function PluginDocsContent() {
   };
 
   return (
-    <div className="container mx-auto max-w-5xl px-6 py-20">
-      <div className="mb-10 flex flex-col gap-4">
-        <Link
-          href="/docs"
-          className="flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Documentation
-        </Link>
-
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="font-mono text-xs">
-              @logyx/plugin-sdk
-            </Badge>
-            <Badge variant="secondary" className="font-mono text-xs">
-              logyx.ui.view.v1
-            </Badge>
-            <Badge variant="outline" className="font-mono text-xs">
-              30 Capabilities
-            </Badge>
-          </div>
-          <h1 className="flex items-center gap-3 text-4xl font-bold tracking-tight md:text-5xl">
-            <Puzzle className="h-10 w-10 text-primary" aria-hidden="true" />
-            Plugins &amp; Marketplace
-          </h1>
-          <p className="max-w-3xl text-lg text-muted-foreground">
-            Extend LogyxCode with capability-guarded ESM plugins, native
-            workspace UI slots, structured{' '}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm text-foreground">
-              PluginUiView
-            </code>{' '}
-            results, and transparent trust enforcement.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-2">
-            <Button asChild variant="solid" size="sm">
-              <a href="#submit-marketplace">Submit to Marketplace</a>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <a href="#verification-policy">Verification Policy</a>
-            </Button>
-          </div>
+    <div className="space-y-12">
+      <header className="space-y-4 border-b border-border/60 pb-8">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="font-mono text-xs">
+            @logyx/plugin-sdk
+          </Badge>
+          <Badge variant="secondary" className="font-mono text-xs">
+            logyx.ui.view.v1
+          </Badge>
+          <Badge variant="outline" className="font-mono text-xs">
+            30 Capabilities
+          </Badge>
         </div>
-      </div>
+        <h1 className="flex items-center gap-3 text-4xl font-bold tracking-tight text-foreground">
+          <Puzzle className="size-9 shrink-0 text-primary" aria-hidden="true" />
+          Plugins &amp; Marketplace
+        </h1>
+        <p className="text-lg leading-relaxed text-muted-foreground">
+          Extend LogyxCode with capability-guarded ESM plugins, native workspace
+          UI slots, structured{' '}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm text-foreground">
+            PluginUiView
+          </code>{' '}
+          results, and transparent trust enforcement.
+        </p>
+        <div className="flex flex-wrap gap-3 pt-1">
+          <Button asChild variant="solid" size="sm">
+            <a href="#submit-marketplace">Submit to Marketplace</a>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href="#verification-policy">Verification Policy</a>
+          </Button>
+        </div>
+      </header>
 
-      {/* Templates */}
-      <section className="mb-14 space-y-4">
+      <section className="space-y-4">
         <div className="space-y-1">
-          <h2 className="flex items-center gap-2 text-2xl font-bold">
-            <FileCode2 className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2
+            id="quickstart"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <FileCode2 className="size-5 text-primary" aria-hidden="true" />
             Quick-Start Templates
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -310,89 +342,99 @@ export function PluginDocsContent() {
             <TabsTrigger value="entry">entry.js</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="manifest">
-            <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
-              <CardHeader className="flex flex-row items-center justify-between gap-4 pb-2">
-                <div>
-                  <CardTitle className="text-base">
-                    Manifest Template
-                  </CardTitle>
-                  <CardDescription>
-                    Declares identity, permissions, actions, and{' '}
-                    <code className="font-mono">uiContributions</code>. Prefix{' '}
-                    <code className="font-mono">core.*</code> and{' '}
-                    <code className="font-mono">logyx.core.*</code> are
-                    reserved.
-                  </CardDescription>
-                </div>
+          <TabsContent value="manifest" className="mt-4 space-y-3">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Declares identity, permissions, actions, and flat{' '}
+              <code className="font-mono text-foreground">uiContributions</code>{' '}
+              fields matching{' '}
+              <code className="font-mono text-foreground">
+                @logyx/plugin-sdk
+              </code>
+              . Prefix <code className="font-mono text-foreground">core.*</code>{' '}
+              and{' '}
+              <code className="font-mono text-foreground">logyx.core.*</code>{' '}
+              are reserved.
+            </p>
+            <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
+              <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/40 px-4 py-2">
+                <span className="truncate font-mono text-xs font-medium text-muted-foreground">
+                  manifest.json
+                </span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
+                  className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
                   onClick={() => handleCopy(MANIFEST_TEMPLATE, 'manifest')}
                 >
                   {copiedId === 'manifest' ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    <Check
+                      className="size-3.5 text-emerald-500"
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <Copy className="h-3.5 w-3.5" />
+                    <Copy className="size-3.5" aria-hidden="true" />
                   )}
                   {copiedId === 'manifest' ? 'Copied' : 'Copy JSON'}
                 </Button>
-              </CardHeader>
-              <CardContent>
-                <pre className="overflow-x-auto rounded-xl border border-border/60 bg-muted/50 p-4 font-mono text-xs leading-relaxed">
-                  {MANIFEST_TEMPLATE}
-                </pre>
-              </CardContent>
-            </Card>
+              </div>
+              <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground">
+                {MANIFEST_TEMPLATE}
+              </pre>
+            </div>
           </TabsContent>
 
-          <TabsContent value="entry">
-            <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
-              <CardHeader className="flex flex-row items-center justify-between gap-4 pb-2">
-                <div>
-                  <CardTitle className="text-base">
-                    Entry Module Template (defineLogyxPlugin)
-                  </CardTitle>
-                  <CardDescription>
-                    Returns a structured{' '}
-                    <code className="font-mono">logyx.ui.view.v1</code> payload
-                    with <code className="font-mono">metrics</code>,{' '}
-                    <code className="font-mono">markdown</code>,{' '}
-                    <code className="font-mono">items</code>,{' '}
-                    <code className="font-mono">actions</code>, or{' '}
-                    <code className="font-mono">openDocumentId</code>.
-                  </CardDescription>
-                </div>
+          <TabsContent value="entry" className="mt-4 space-y-3">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Returns a structured{' '}
+              <code className="font-mono text-foreground">
+                logyx.ui.view.v1
+              </code>{' '}
+              payload with <code className="font-mono text-foreground">metrics</code>,{' '}
+              <code className="font-mono text-foreground">markdown</code>,{' '}
+              <code className="font-mono text-foreground">items</code> (each
+              requiring <code className="font-mono text-foreground">id</code>),{' '}
+              <code className="font-mono text-foreground">actions</code>, or{' '}
+              <code className="font-mono text-foreground">openDocumentId</code>.
+            </p>
+            <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
+              <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/40 px-4 py-2">
+                <span className="truncate font-mono text-xs font-medium text-muted-foreground">
+                  entry.js — defineLogyxPlugin
+                </span>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
+                  className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
                   onClick={() => handleCopy(ENTRY_TEMPLATE, 'entry')}
                 >
                   {copiedId === 'entry' ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    <Check
+                      className="size-3.5 text-emerald-500"
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <Copy className="h-3.5 w-3.5" />
+                    <Copy className="size-3.5" aria-hidden="true" />
                   )}
                   {copiedId === 'entry' ? 'Copied' : 'Copy JS'}
                 </Button>
-              </CardHeader>
-              <CardContent>
-                <pre className="overflow-x-auto rounded-xl border border-border/60 bg-muted/50 p-4 font-mono text-xs leading-relaxed">
-                  {ENTRY_TEMPLATE}
-                </pre>
-              </CardContent>
-            </Card>
+              </div>
+              <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground">
+                {ENTRY_TEMPLATE}
+              </pre>
+            </div>
           </TabsContent>
         </Tabs>
       </section>
 
-      {/* UI Slots */}
-      <section className="mb-14 space-y-4">
+      <section className="space-y-4">
         <div className="space-y-1">
-          <h2 className="flex items-center gap-2 text-2xl font-bold">
-            <Layers className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2
+            id="ui-slots"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <Layers className="size-5 text-primary" aria-hidden="true" />
             Workspace UI Slots
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -404,12 +446,9 @@ export function PluginDocsContent() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {UI_SLOTS.map((item) => (
-            <Card
-              key={item.slot}
-              className="border-primary/10 bg-card/40 backdrop-blur-sm"
-            >
+            <Card key={item.slot} className="border-border/70 bg-card/60">
               <CardHeader className="pb-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <code className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
                     {item.slot}
                   </code>
@@ -418,7 +457,7 @@ export function PluginDocsContent() {
                   </span>
                 </div>
               </CardHeader>
-              <CardContent className="text-sm text-muted-foreground">
+              <CardContent className="text-sm leading-relaxed text-muted-foreground">
                 {item.desc}
               </CardContent>
             </Card>
@@ -426,11 +465,59 @@ export function PluginDocsContent() {
         </div>
       </section>
 
-      {/* Capabilities */}
-      <section className="mb-14 space-y-4">
+      <section className="space-y-4">
         <div className="space-y-1">
-          <h2 className="flex items-center gap-2 text-2xl font-bold">
-            <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2
+            id="plugin-ui-view"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <LayoutTemplate
+              className="size-5 text-primary"
+              aria-hidden="true"
+            />
+            Structured <code className="font-mono text-xl">PluginUiView</code>
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Queries and commands can return a{' '}
+            <code className="font-mono text-foreground">logyx.ui.view.v1</code>{' '}
+            object directly—or nested under{' '}
+            <code className="font-mono text-foreground">{'{ uiView }'}</code>
+            —so LogyxCode renders native metrics, lists, Markdown, and follow-up
+            actions without arbitrary HTML injection.
+          </p>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-border/70">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border/70 bg-muted/40 text-foreground">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Field</th>
+                <th className="px-4 py-2.5 font-medium">Type</th>
+                <th className="px-4 py-2.5 font-medium">Purpose</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60 text-xs text-muted-foreground">
+              {UI_VIEW_FIELDS.map((row) => (
+                <tr key={row.field}>
+                  <td className="px-4 py-2.5 font-mono font-medium text-foreground">
+                    {row.field}
+                  </td>
+                  <td className="px-4 py-2.5 font-mono">{row.type}</td>
+                  <td className="px-4 py-2.5 leading-relaxed">{row.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2
+            id="capabilities"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
             Capability Risk Overview (30 Total)
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -445,54 +532,96 @@ export function PluginDocsContent() {
           </p>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-8">
           {CAPABILITY_GROUPS.map((group) => (
-            <Card
-              key={group.tier}
-              className="border-primary/10 bg-card/40 backdrop-blur-sm"
-            >
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Badge variant="outline" className={group.badgeClass}>
-                      {group.tier}
-                    </Badge>
-                    <span className="text-sm font-normal text-muted-foreground">
-                      {group.count} capabilities
-                    </span>
-                  </CardTitle>
-                </div>
-                <CardDescription>{group.summary}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {group.items.map((cap) => (
-                    <div
-                      key={cap.id}
-                      className="rounded-lg border border-border/60 bg-background/50 p-2.5"
-                    >
-                      <code className="font-mono text-xs font-medium text-foreground">
-                        {cap.id}
-                      </code>
-                      <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-                        {cap.note}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+            <div key={group.tier} className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2.5 border-b border-border/60 pb-2">
+                <Badge variant="outline" className={group.badgeClass}>
+                  {group.tier}
+                </Badge>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {group.count} capabilities
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  — {group.summary}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {group.items.map((cap) => (
+                  <div
+                    key={cap.id}
+                    className="rounded-lg border border-border/70 bg-card p-3"
+                  >
+                    <code className="font-mono text-xs font-medium text-foreground">
+                      {cap.id}
+                    </code>
+                    <p className="mt-1 text-xs leading-snug text-muted-foreground">
+                      {cap.note}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       </section>
 
-      <Separator className="my-12" />
-
-      {/* Submit to Marketplace */}
-      <section id="submit-marketplace" className="mb-14 scroll-mt-24 space-y-5">
+      <section className="space-y-4">
         <div className="space-y-1">
-          <h2 className="flex items-center gap-2 text-2xl font-bold">
-            <Send className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2
+            id="local-sideloading"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <FolderOpen className="size-5 text-primary" aria-hidden="true" />
+            Local Folder Sideloading
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Develop and test extensions offline before submitting them to the
+            public Marketplace.
+          </p>
+        </div>
+
+        <Card className="border-border/60 bg-muted/25">
+          <CardContent className="space-y-3 py-5 text-sm leading-relaxed text-muted-foreground">
+            <p>
+              Place <code className="font-mono text-foreground">manifest.json</code>{' '}
+              (max 64 KiB) and your self-contained ESM bundle (max 2 MiB) inside
+              a folder named after your plugin ID, then open{' '}
+              <strong className="font-medium text-foreground">
+                Settings → Extensions → Plugins &amp; Marketplace
+              </strong>{' '}
+              to sideload it.
+            </p>
+            <p>
+              Desktop copies validated files into{' '}
+              <code className="font-mono text-foreground">
+                .logyx/plugins/&lt;id&gt;/
+              </code>
+              , rejects symlink escapes and reserved prefixes, and marks local
+              sideloads as{' '}
+              <code className="font-mono text-foreground">unverified</code>{' '}
+              until explicitly approved. See the{' '}
+              <Link
+                href="/docs/desktop"
+                className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+              >
+                Desktop Storage Guide
+              </Link>
+              .
+            </p>
+          </CardContent>
+        </Card>
+      </section>
+
+      <Separator />
+
+      <section className="space-y-5">
+        <div className="space-y-1">
+          <h2
+            id="submit-marketplace"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <Send className="size-5 text-primary" aria-hidden="true" />
             Submit to the Marketplace
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -503,53 +632,28 @@ export function PluginDocsContent() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {SUBMISSION_STEPS.map((item) => (
-            <Card
-              key={item.step}
-              className="border-primary/10 bg-card/40 backdrop-blur-sm"
-            >
+            <Card key={item.step} className="border-border/70 bg-card/60">
               <CardHeader className="pb-2">
                 <Badge variant="outline" className="w-fit font-mono text-xs">
                   Step {item.step}
                 </Badge>
                 <CardTitle className="pt-1 text-base">{item.title}</CardTitle>
               </CardHeader>
-              <CardContent className="text-sm text-muted-foreground">
+              <CardContent className="text-sm leading-relaxed text-muted-foreground">
                 {item.body}
               </CardContent>
             </Card>
           ))}
         </div>
-
-        <Card className="border-border/60 bg-muted/25">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-            <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-              <FolderOpen
-                className="h-4 w-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <span>
-                Desktop sideloading copies validated files into{' '}
-                <code className="font-mono text-foreground">
-                  .logyx/plugins/&lt;id&gt;/
-                </code>{' '}
-                and rejects symlink escapes.
-              </span>
-            </div>
-            <Link
-              href="/docs/desktop"
-              className="text-sm font-medium text-primary hover:underline"
-            >
-              Desktop Storage Guide →
-            </Link>
-          </CardContent>
-        </Card>
       </section>
 
-      {/* Verification Policy */}
-      <section id="verification-policy" className="scroll-mt-24 space-y-6">
+      <section className="space-y-6">
         <div className="space-y-1">
-          <h2 className="flex items-center gap-2 text-2xl font-bold">
-            <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h2
+            id="verification-policy"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
             3-Tier Trust &amp; Verification Policy
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -563,14 +667,14 @@ export function PluginDocsContent() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck
-                  className="h-5 w-5 text-emerald-500"
+                  className="size-5 text-emerald-500"
                   aria-hidden="true"
                 />
                 <CardTitle className="text-base">verified</CardTitle>
               </div>
               <CardDescription>SHA-256 Pinned</CardDescription>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
+            <CardContent className="text-sm leading-relaxed text-muted-foreground">
               Audited by the LogyxCode Security Review Team with its entry
               bundle pinned to a recorded SHA-256 hash. Hash mismatches prevent
               installation or execution.
@@ -581,14 +685,14 @@ export function PluginDocsContent() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2">
                 <ShieldAlert
-                  className="h-5 w-5 text-amber-500"
+                  className="size-5 text-amber-500"
                   aria-hidden="true"
                 />
                 <CardTitle className="text-base">unverified</CardTitle>
               </div>
               <CardDescription>Explicit Risk Consent</CardDescription>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
+            <CardContent className="text-sm leading-relaxed text-muted-foreground">
               Local sideloads and unpinned community plugins require explicit
               user risk consent alongside capability approval before install or
               enable.
@@ -599,14 +703,14 @@ export function PluginDocsContent() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2">
                 <ShieldX
-                  className="h-5 w-5 text-destructive"
+                  className="size-5 text-destructive"
                   aria-hidden="true"
                 />
                 <CardTitle className="text-base">unsafe</CardTitle>
               </div>
               <CardDescription>Auto-Removed &amp; Blocked</CardDescription>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
+            <CardContent className="text-sm leading-relaxed text-muted-foreground">
               Revoked by advisory: automatically disabled, unregistered from the
               runtime, purged from{' '}
               <code className="font-mono text-foreground">.logyx/plugins/</code>
@@ -615,7 +719,7 @@ export function PluginDocsContent() {
           </Card>
         </div>
 
-        <Card className="border-primary/10 bg-card/40 backdrop-blur-sm">
+        <Card className="border-border/70 bg-card/60">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">
               Security Review Team Checklist
@@ -630,7 +734,7 @@ export function PluginDocsContent() {
               {REVIEW_CHECKLIST.map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <CheckCircle2
-                    className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"
+                    className="mt-0.5 size-4 shrink-0 text-emerald-500"
                     aria-hidden="true"
                   />
                   <span>{item}</span>

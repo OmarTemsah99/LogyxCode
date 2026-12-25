@@ -285,8 +285,8 @@ const COLOR_BRAND = '#6155f5';
 
 const THEME_CONFIG = {
   dark: {
-    bg: '#0a0a0a',
-    bgFloating: 'rgba(10, 10, 10, 0.8)',
+    bg: '#141418',
+    bgFloating: 'rgba(20, 20, 24, 0.85)',
     dot: 'rgba(135,46,185,0.1)',
     glow: 'rgba(97, 85, 245, 0.1)',
     label: '#6155f5',
@@ -295,8 +295,8 @@ const THEME_CONFIG = {
     progressBg: 'rgba(97, 85, 245, 0.06)',
   },
   light: {
-    bg: '#ffffff',
-    bgFloating: 'rgba(255, 255, 255, 0.8)',
+    bg: '#f4f4f7',
+    bgFloating: 'rgba(244, 244, 247, 0.85)',
     dot: 'rgba(97, 85, 245, 0.1)',
     glow: 'rgba(97, 85, 245, 0.05)',
     label: '#6155f5',

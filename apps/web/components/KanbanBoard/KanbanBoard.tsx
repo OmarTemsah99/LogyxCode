@@ -1165,7 +1165,7 @@ export const KanbanBoard = ({
                       </Button>
                       <Button
                         size="sm"
-                        className="h-7 text-[11px] px-2.5 bg-[#6155f5] hover:bg-[#5048d9] text-white"
+                        className="h-7 text-[11px] px-2.5 bg-primary hover:bg-primary/90 text-primary-foreground"
                         onClick={handleCreateColumn}
                       >
                         Add

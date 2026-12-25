@@ -11,6 +11,10 @@ import {
   type ActorContext,
   type FolderEntity,
 } from '../index.js';
+import {
+  collectDescendantFolderIds,
+  isSameDeleteBatch,
+} from '../plugins/folders/folders.plugin.js';
 import { createInMemoryAdapters } from '../testing/in-memory-adapters.js';
 
 const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
@@ -117,7 +121,7 @@ describe('FoldersPlugin', () => {
       { workspaceId: 'org_1' },
       adminActor,
     );
-    expect(deleted.map((f) => f.id)).toEqual([root.id]);
+    expect(deleted.map((f) => f.id)).toEqual([root.id, child.id]);
 
     await expect(
       kernel.executeCommand('folders.restore', { id: root.id }, memberActor),
@@ -129,12 +133,266 @@ describe('FoldersPlugin', () => {
       adminActor,
     );
     expect(restored.deletedAt).toBeNull();
+    expect(env.state.folders.get(child.id)?.deletedAt).toBeNull();
 
     // Purge after 7 days
     await kernel.executeCommand('folders.delete', { id: root.id }, memberActor);
     env.advanceTime(FOLDER_TRASH_RETENTION_MS + 1000);
-    expect(await kernel.executeCommand<number>('folders.purgeExpired', {}, adminActor)).toBe(1);
+    expect(await kernel.executeCommand<number>('folders.purgeExpired', {}, adminActor)).toBe(2);
     expect(env.state.folders.has(root.id)).toBe(false);
+    expect(env.state.folders.has(child.id)).toBe(false);
+  });
+
+  it('cascades soft delete and batched restore across subtree folders, documents, and uploads with outbox entries', async () => {
+    const parent = await kernel.executeCommand<FolderEntity>(
+      'folders.create',
+      { name: 'Parent', projectId: 'proj_1' },
+      adminActor,
+    );
+    const child = await kernel.executeCommand<FolderEntity>(
+      'folders.create',
+      { name: 'Child', projectId: 'proj_1', parentId: parent.id },
+      adminActor,
+    );
+    const siblingFolder = await kernel.executeCommand<FolderEntity>(
+      'folders.create',
+      { name: 'Sibling', projectId: 'proj_1' },
+      adminActor,
+    );
+
+    const parentDoc = await env.adapters.repos.documents.create({
+      name: 'Parent Doc',
+      authorId: 'u_admin',
+      projectId: 'proj_1',
+      folderId: parent.id,
+    });
+    const childDoc = await env.adapters.repos.documents.create({
+      name: 'Child Doc',
+      authorId: 'u_admin',
+      projectId: 'proj_1',
+      folderId: child.id,
+    });
+    const siblingDoc = await env.adapters.repos.documents.create({
+      name: 'Sibling Doc',
+      authorId: 'u_admin',
+      projectId: 'proj_1',
+      folderId: siblingFolder.id,
+    });
+    const earlierDeletedDoc = await env.adapters.repos.documents.create({
+      name: 'Earlier Deleted Doc',
+      authorId: 'u_admin',
+      projectId: 'proj_1',
+      folderId: parent.id,
+    });
+    const earlierDeletedAt = new Date(BASE_TIME.getTime());
+    await env.adapters.repos.documents.softDelete(
+      earlierDeletedDoc.id,
+      earlierDeletedAt,
+    );
+
+    const childFolderUpload = await env.adapters.repos.uploads.create({
+      key: 'uploads/child-folder.png',
+      url: 'https://cdn.test/child-folder.png',
+      filename: 'child-folder.png',
+      mimeType: 'image/png',
+      size: 100,
+      type: 'IMAGE',
+      context: 'DOCUMENT_ATTACHMENT',
+      uploadedBy: 'u_admin',
+      projectId: 'proj_1',
+      folderId: child.id,
+      documentId: null,
+    });
+    const parentDocUpload = await env.adapters.repos.uploads.create({
+      key: 'uploads/parent-doc.png',
+      url: 'https://cdn.test/parent-doc.png',
+      filename: 'parent-doc.png',
+      mimeType: 'image/png',
+      size: 200,
+      type: 'IMAGE',
+      context: 'DOCUMENT_ATTACHMENT',
+      uploadedBy: 'u_admin',
+      projectId: 'proj_1',
+      folderId: null,
+      documentId: parentDoc.id,
+    });
+    const siblingUpload = await env.adapters.repos.uploads.create({
+      key: 'uploads/sibling.png',
+      url: 'https://cdn.test/sibling.png',
+      filename: 'sibling.png',
+      mimeType: 'image/png',
+      size: 300,
+      type: 'IMAGE',
+      context: 'DOCUMENT_ATTACHMENT',
+      uploadedBy: 'u_admin',
+      projectId: 'proj_1',
+      folderId: null,
+      documentId: siblingDoc.id,
+    });
+    const earlierDeletedUpload = await env.adapters.repos.uploads.create({
+      key: 'uploads/earlier-deleted.png',
+      url: 'https://cdn.test/earlier-deleted.png',
+      filename: 'earlier-deleted.png',
+      mimeType: 'image/png',
+      size: 400,
+      type: 'IMAGE',
+      context: 'DOCUMENT_ATTACHMENT',
+      uploadedBy: 'u_admin',
+      projectId: 'proj_1',
+      folderId: parent.id,
+      documentId: null,
+    });
+    await env.adapters.repos.uploads.softDelete(
+      earlierDeletedUpload.id,
+      earlierDeletedAt,
+    );
+
+    env.advanceTime(10_000);
+    const cascadeDeletedAt = new Date(BASE_TIME.getTime() + 10_000);
+    env.state.outbox = [];
+
+    await kernel.executeCommand('folders.delete', { id: parent.id }, adminActor);
+
+    expect(env.state.folders.get(parent.id)?.deletedAt).toEqual(cascadeDeletedAt);
+    expect(env.state.folders.get(child.id)?.deletedAt).toEqual(cascadeDeletedAt);
+    expect(env.state.folders.get(siblingFolder.id)?.deletedAt).toBeNull();
+    expect(env.state.documents.get(parentDoc.id)?.deletedAt).toEqual(cascadeDeletedAt);
+    expect(env.state.documents.get(childDoc.id)?.deletedAt).toEqual(cascadeDeletedAt);
+    expect(env.state.documents.get(siblingDoc.id)?.deletedAt).toBeNull();
+    expect(env.state.documents.get(earlierDeletedDoc.id)?.deletedAt).toEqual(earlierDeletedAt);
+    expect(env.state.uploads.get(childFolderUpload.id)?.deletedAt).toEqual(cascadeDeletedAt);
+    expect(env.state.uploads.get(parentDocUpload.id)?.deletedAt).toEqual(cascadeDeletedAt);
+    expect(env.state.uploads.get(siblingUpload.id)?.deletedAt).toBeNull();
+    expect(env.state.uploads.get(earlierDeletedUpload.id)?.deletedAt).toEqual(earlierDeletedAt);
+
+    const deleteSummary = env.state.outbox
+      .map((entry) => `${entry.entityType}:${entry.operation}:${entry.entityId}`)
+      .sort();
+    expect(deleteSummary).toEqual(
+      [
+        `document:delete:${childDoc.id}`,
+        `document:delete:${parentDoc.id}`,
+        `folder:delete:${child.id}`,
+        `folder:delete:${parent.id}`,
+        `upload:delete:${childFolderUpload.id}`,
+        `upload:delete:${parentDocUpload.id}`,
+      ].sort(),
+    );
+    expect(
+      env.state.outbox.filter(
+        (entry) => entry.entityType === 'folder' && entry.entityId === parent.id,
+      ),
+    ).toHaveLength(1);
+    for (const entry of env.state.outbox) {
+      expect(entry.workspaceId).toBe('org_1');
+      expect(entry.actorId).toBe('u_admin');
+      expect(entry.payload).toEqual({
+        id: entry.entityId,
+        projectId: 'proj_1',
+        deletedAt: cascadeDeletedAt,
+      });
+    }
+
+    env.advanceTime(5_000);
+    env.state.outbox = [];
+
+    const restored = await kernel.executeCommand<FolderEntity>(
+      'folders.restore',
+      { id: parent.id },
+      adminActor,
+    );
+    expect(restored.deletedAt).toBeNull();
+    expect(env.state.folders.get(child.id)?.deletedAt).toBeNull();
+    expect(env.state.documents.get(parentDoc.id)?.deletedAt).toBeNull();
+    expect(env.state.documents.get(childDoc.id)?.deletedAt).toBeNull();
+    expect(env.state.uploads.get(childFolderUpload.id)?.deletedAt).toBeNull();
+    expect(env.state.uploads.get(parentDocUpload.id)?.deletedAt).toBeNull();
+
+    // Sibling untouched and earlier independent deletions remain deleted
+    expect(env.state.folders.get(siblingFolder.id)?.deletedAt).toBeNull();
+    expect(env.state.documents.get(siblingDoc.id)?.deletedAt).toBeNull();
+    expect(env.state.uploads.get(siblingUpload.id)?.deletedAt).toBeNull();
+    expect(env.state.documents.get(earlierDeletedDoc.id)?.deletedAt).toEqual(earlierDeletedAt);
+    expect(env.state.uploads.get(earlierDeletedUpload.id)?.deletedAt).toEqual(earlierDeletedAt);
+
+    const restoreSummary = env.state.outbox
+      .map((entry) => `${entry.entityType}:${entry.operation}:${entry.entityId}`)
+      .sort();
+    expect(restoreSummary).toEqual(
+      [
+        `document:upsert:${childDoc.id}`,
+        `document:upsert:${parentDoc.id}`,
+        `folder:upsert:${child.id}`,
+        `folder:upsert:${parent.id}`,
+        `upload:upsert:${childFolderUpload.id}`,
+        `upload:upsert:${parentDocUpload.id}`,
+      ].sort(),
+    );
+    expect(
+      env.state.outbox.filter(
+        (entry) => entry.entityType === 'folder' && entry.entityId === parent.id,
+      ),
+    ).toHaveLength(1);
+    const uploadOutboxEntries = env.state.outbox.filter(
+      (entry) => entry.entityType === 'upload',
+    );
+    for (const entry of uploadOutboxEntries) {
+      expect(entry.payload.deletedAt).toBeNull();
+      expect(entry.payload).not.toHaveProperty('user');
+      expect(entry.payload).not.toHaveProperty('project');
+      expect(entry.payload).not.toHaveProperty('document');
+      expect(entry.payload).not.toHaveProperty('folder');
+    }
+  });
+
+  it('collects descendant folder ids safely across cycles and checks delete batch window', () => {
+    const cyclicFolders: FolderEntity[] = [
+      {
+        id: 'cyc_a',
+        name: 'A',
+        projectId: 'proj_1',
+        authorId: 'u_admin',
+        parentId: 'cyc_b',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      },
+      {
+        id: 'cyc_b',
+        name: 'B',
+        projectId: 'proj_1',
+        authorId: 'u_admin',
+        parentId: 'cyc_a',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      },
+      {
+        id: 'cyc_c',
+        name: 'C',
+        projectId: 'proj_1',
+        authorId: 'u_admin',
+        parentId: 'cyc_b',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+      },
+    ];
+    expect(Array.from(collectDescendantFolderIds('cyc_a', cyclicFolders)).sort()).toEqual([
+      'cyc_a',
+      'cyc_b',
+      'cyc_c',
+    ]);
+    expect(Array.from(collectDescendantFolderIds('isolated', cyclicFolders))).toEqual([
+      'isolated',
+    ]);
+
+    expect(isSameDeleteBatch(BASE_TIME, new Date(BASE_TIME.getTime() + 2_000))).toBe(true);
+    expect(isSameDeleteBatch(BASE_TIME, new Date(BASE_TIME.getTime() - 2_000))).toBe(true);
+    expect(isSameDeleteBatch(BASE_TIME, new Date(BASE_TIME.getTime() + 2_001))).toBe(false);
+    expect(isSameDeleteBatch(null, BASE_TIME)).toBe(false);
+    expect(isSameDeleteBatch(BASE_TIME, undefined)).toBe(false);
+    expect(isSameDeleteBatch(new Date('invalid'), BASE_TIME)).toBe(false);
   });
 
   it('terminates safely if pre-existing parent pointers form a cycle', async () => {

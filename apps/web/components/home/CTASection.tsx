@@ -19,7 +19,7 @@ const CTASection: React.FC = () => {
         viewport={{ once: true }}
         transition={{ duration: 0.5 }}
       >
-        <Card className="group relative overflow-hidden rounded-2xl transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-white/5 backdrop-blur-sm">
+        <Card className="group relative overflow-hidden rounded-2xl transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-card/60 backdrop-blur-sm">
           {/* Background Gradient */}
           <div className="absolute inset-0 bg-linear-to-br from-primary/5 via-transparent to-primary/10" />
 

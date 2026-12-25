@@ -184,8 +184,8 @@ export function AccountTab({ isDesktop }: AccountTabProps): React.ReactElement {
                   {initials}
                 </AvatarFallback>
               </Avatar>
-              <span className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
-                <Camera className="h-5 w-5 text-white" aria-hidden="true" />
+              <span className="absolute inset-0 flex items-center justify-center bg-scrim opacity-0 transition-opacity group-hover:opacity-100">
+                <Camera className="h-5 w-5 text-porcelain" aria-hidden="true" />
               </span>
             </button>
 

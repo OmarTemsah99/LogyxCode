@@ -983,7 +983,13 @@ describe('SettingsModal', () => {
     });
     expect(backfillRemoteUploads).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry Failed' }));
+    const retryButton = screen.getByRole('button', {
+      name: 'Retry Failed',
+    }) as HTMLButtonElement;
+    await waitFor(() => {
+      expect(retryButton.disabled).toBe(false);
+    });
+    fireEvent.click(retryButton);
     await waitFor(() => {
       expect(requeueFailed).toHaveBeenCalledWith('local_ws');
       expect(syncNow).toHaveBeenCalledTimes(2);

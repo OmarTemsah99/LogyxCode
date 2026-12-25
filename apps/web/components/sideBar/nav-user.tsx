@@ -163,7 +163,7 @@ export function NavUser({
                 </Avatar>
                 {isUnverified && (
                   <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-sidebar flex items-center justify-center">
-                    <AlertTriangle className="h-2 w-2 text-black" />
+                    <AlertTriangle className="h-2 w-2 text-warning-foreground" />
                   </div>
                 )}
               </div>
@@ -215,7 +215,7 @@ export function NavUser({
                       </Avatar>
                       {isUnverified && (
                         <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-background flex items-center justify-center">
-                          <AlertTriangle className="h-2 w-2 text-black" />
+                          <AlertTriangle className="h-2 w-2 text-warning-foreground" />
                         </div>
                       )}
                     </div>

@@ -5,7 +5,11 @@ import {
   hasMinimumRole,
 } from '../../auth/workspace-policy.js';
 import type { ActorContext } from '../../auth/actor-context.js';
-import type { FolderEntity } from '../../domain/entities.js';
+import type {
+  DocumentEntity,
+  FolderEntity,
+  UploadEntity,
+} from '../../domain/entities.js';
 import {
   ForbiddenError,
   NotFoundError,
@@ -18,6 +22,7 @@ import type { MembershipRepository } from '../../ports/organization.repository.j
 import type { ProjectRepository } from '../../ports/project.repository.js';
 
 export const FOLDER_TRASH_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const CASCADE_DELETE_BATCH_WINDOW_MS = 2_000;
 
 const listByProjectInputSchema = z.object({
   projectId: z.string().min(1),
@@ -74,6 +79,343 @@ const idInputSchema = z.object({
 });
 
 const emptyInputSchema = z.object({});
+
+function buildChildrenByParent(
+  projectFolders: readonly FolderEntity[],
+): Map<string, string[]> {
+  const childrenByParent = new Map<string, string[]>();
+  for (const folder of projectFolders) {
+    if (!folder.parentId) {
+      continue;
+    }
+    const siblings = childrenByParent.get(folder.parentId) ?? [];
+    siblings.push(folder.id);
+    childrenByParent.set(folder.parentId, siblings);
+  }
+  return childrenByParent;
+}
+
+export function collectDescendantFolderIds(
+  rootFolderId: string,
+  projectFolders: readonly FolderEntity[],
+): Set<string> {
+  const childrenByParent = buildChildrenByParent(projectFolders);
+  const visited = new Set<string>([rootFolderId]);
+  const queue: string[] = [rootFolderId];
+
+  for (let head = 0; head < queue.length; head++) {
+    const currentId = queue[head]!;
+    const children = childrenByParent.get(currentId);
+    if (!children) {
+      continue;
+    }
+    for (const childId of children) {
+      if (visited.has(childId)) {
+        continue;
+      }
+      visited.add(childId);
+      queue.push(childId);
+    }
+  }
+
+  return visited;
+}
+
+export function isSameDeleteBatch(
+  candidate: Date | null | undefined,
+  rootDeletedAt: Date | null | undefined,
+): boolean {
+  if (!(candidate instanceof Date) || !(rootDeletedAt instanceof Date)) {
+    return false;
+  }
+  const candidateMs = candidate.getTime();
+  const rootMs = rootDeletedAt.getTime();
+  if (!Number.isFinite(candidateMs) || !Number.isFinite(rootMs)) {
+    return false;
+  }
+  return Math.abs(candidateMs - rootMs) <= CASCADE_DELETE_BATCH_WINDOW_MS;
+}
+
+function toUploadUpsertPayload(upload: UploadEntity): Record<string, unknown> {
+  return {
+    id: upload.id,
+    key: upload.key,
+    url: upload.url,
+    filename: upload.filename,
+    mimeType: upload.mimeType,
+    size: upload.size,
+    type: upload.type,
+    context: upload.context,
+    uploadedBy: upload.uploadedBy,
+    documentId: upload.documentId,
+    projectId: upload.projectId,
+    folderId: upload.folderId,
+    createdAt: upload.createdAt,
+    updatedAt: upload.updatedAt,
+    deletedAt: null,
+  };
+}
+
+async function appendCascadeDeleteOutbox(
+  ctx: PluginSetupContext,
+  params: {
+    organizationId: string;
+    projectId: string;
+    deletedAt: Date;
+    actorId: string;
+    childFolderIds: readonly string[];
+    docs: readonly DocumentEntity[];
+    uploads: readonly UploadEntity[];
+  },
+): Promise<void> {
+  const outbox = ctx.adapters.outbox;
+  if (!outbox) {
+    return;
+  }
+  const appendDelete = (entityType: 'folder' | 'document' | 'upload', id: string) =>
+    outbox.append({
+      workspaceId: params.organizationId,
+      entityType,
+      entityId: id,
+      operation: 'delete',
+      payload: {
+        id,
+        projectId: params.projectId,
+        deletedAt: params.deletedAt,
+      },
+      actorId: params.actorId,
+    });
+
+  for (const childId of params.childFolderIds) {
+    await appendDelete('folder', childId);
+  }
+  for (const doc of params.docs) {
+    await appendDelete('document', doc.id);
+  }
+  for (const upload of params.uploads) {
+    await appendDelete('upload', upload.id);
+  }
+}
+
+async function appendCascadeRestoreOutbox(
+  ctx: PluginSetupContext,
+  params: {
+    organizationId: string;
+    actorId: string;
+    childFolders: readonly FolderEntity[];
+    docs: readonly DocumentEntity[];
+    uploads: readonly UploadEntity[];
+  },
+): Promise<void> {
+  const outbox = ctx.adapters.outbox;
+  if (!outbox) {
+    return;
+  }
+  for (const child of params.childFolders) {
+    await outbox.append({
+      workspaceId: params.organizationId,
+      entityType: 'folder',
+      entityId: child.id,
+      operation: 'upsert',
+      payload: { ...child },
+      actorId: params.actorId,
+    });
+  }
+  for (const doc of params.docs) {
+    await outbox.append({
+      workspaceId: params.organizationId,
+      entityType: 'document',
+      entityId: doc.id,
+      operation: 'upsert',
+      payload: { ...doc },
+      actorId: params.actorId,
+    });
+  }
+  for (const upload of params.uploads) {
+    await outbox.append({
+      workspaceId: params.organizationId,
+      entityType: 'upload',
+      entityId: upload.id,
+      operation: 'upsert',
+      payload: toUploadUpsertPayload(upload),
+      actorId: params.actorId,
+    });
+  }
+}
+
+async function handleDeleteFolder(
+  ctx: PluginSetupContext,
+  id: string,
+  actor: ActorContext,
+): Promise<FolderEntity> {
+  const { folders, projects, memberships, documents, uploads } = ctx.adapters.repos;
+  const { folder, organizationId } = await requireFolderWithOrg(
+    folders,
+    projects,
+    id,
+    false,
+  );
+  if (actor.readOnly) {
+    throw new ForbiddenError('Read-only actor cannot perform write operations');
+  }
+  const member = await memberships.findMember(organizationId, actor.userId);
+  if (!member) {
+    throw new UnauthorizedError(
+      'Unauthorized: You are not a member of this workspace',
+    );
+  }
+  if (!canAuthorOrAdminAct(member.role, actor.userId, folder.authorId)) {
+    throw new UnauthorizedError(
+      'Unauthorized: You can only delete your own folders',
+    );
+  }
+
+  const deletedAt = ctx.adapters.clock.now();
+  const projectFolders = await folders.list({
+    projectId: folder.projectId,
+    includeDeleted: false,
+  });
+  const subtreeFolderIds = collectDescendantFolderIds(folder.id, projectFolders);
+  const childFolderIds = Array.from(subtreeFolderIds).filter(
+    (folderId) => folderId !== folder.id,
+  );
+
+  const projectDocs = await documents.list({
+    workspaceId: organizationId,
+    projectId: folder.projectId,
+  });
+  const targetDocs = projectDocs.filter(
+    (doc) => doc.folderId !== null && subtreeFolderIds.has(doc.folderId),
+  );
+  const targetDocIds = new Set(targetDocs.map((doc) => doc.id));
+
+  const projectUploads = await uploads.listByProject(folder.projectId);
+  const targetUploads = projectUploads.filter(
+    (u) =>
+      (u.folderId !== null && subtreeFolderIds.has(u.folderId)) ||
+      (u.documentId !== null && targetDocIds.has(u.documentId)),
+  );
+
+  const deletedRoot = await ctx.adapters.unitOfWork.run(async (tx) => {
+    for (const doc of targetDocs) {
+      await tx.documents.softDelete(doc.id, deletedAt);
+    }
+    for (const upload of targetUploads) {
+      await tx.uploads.softDelete(upload.id, deletedAt);
+    }
+    for (const childId of childFolderIds) {
+      await tx.folders.softDelete(childId, deletedAt);
+    }
+    return tx.folders.softDelete(folder.id, deletedAt);
+  });
+
+  await appendCascadeDeleteOutbox(ctx, {
+    organizationId,
+    projectId: folder.projectId,
+    deletedAt,
+    actorId: actor.userId,
+    childFolderIds,
+    docs: targetDocs,
+    uploads: targetUploads,
+  });
+
+  return deletedRoot;
+}
+
+async function handleRestoreFolder(
+  ctx: PluginSetupContext,
+  id: string,
+  actor: ActorContext,
+): Promise<FolderEntity> {
+  const { folders, projects, memberships, documents, uploads } = ctx.adapters.repos;
+  const { folder, organizationId } = await requireFolderWithOrg(
+    folders,
+    projects,
+    id,
+    true,
+  );
+  if (actor.readOnly) {
+    throw new ForbiddenError('Read-only actor cannot perform write operations');
+  }
+  const member = await memberships.findMember(organizationId, actor.userId);
+  if (!member) {
+    throw new UnauthorizedError(
+      'Unauthorized: You are not a member of this workspace',
+    );
+  }
+  if (!hasMinimumRole(member.role, 'admin')) {
+    throw new UnauthorizedError(
+      'Unauthorized: Only workspace owners and admins can restore folders',
+    );
+  }
+
+  const rootDeletedAt = folder.deletedAt;
+  const allProjectFolders = await folders.list({
+    projectId: folder.projectId,
+    includeDeleted: true,
+  });
+  const subtreeFolderIds = collectDescendantFolderIds(
+    folder.id,
+    allProjectFolders,
+  );
+  const childFoldersToRestore = allProjectFolders.filter(
+    (f) =>
+      f.id !== folder.id &&
+      subtreeFolderIds.has(f.id) &&
+      isSameDeleteBatch(f.deletedAt, rootDeletedAt),
+  );
+
+  const deletedDocs = await documents.listDeletedByWorkspace(
+    organizationId,
+    new Date(0),
+  );
+  const docsToRestore = deletedDocs.filter(
+    (doc) =>
+      doc.folderId !== null &&
+      subtreeFolderIds.has(doc.folderId) &&
+      isSameDeleteBatch(doc.deletedAt, rootDeletedAt),
+  );
+  const restoredDocIds = new Set(docsToRestore.map((doc) => doc.id));
+
+  const deletedUploads = await uploads.listDeletedByWorkspace(organizationId);
+  const uploadsToRestore = deletedUploads.filter(
+    (u) =>
+      ((u.folderId !== null && subtreeFolderIds.has(u.folderId)) ||
+        (u.documentId !== null && restoredDocIds.has(u.documentId))) &&
+      isSameDeleteBatch(u.deletedAt, rootDeletedAt),
+  );
+
+  const { restoredRoot, restoredChildFolders, restoredDocs } =
+    await ctx.adapters.unitOfWork.run(async (tx) => {
+      const root = await tx.folders.restore(folder.id);
+      const childFolders: FolderEntity[] = [];
+      for (const child of childFoldersToRestore) {
+        childFolders.push(await tx.folders.restore(child.id));
+      }
+      const docs: DocumentEntity[] = [];
+      for (const doc of docsToRestore) {
+        docs.push(await tx.documents.restore(doc.id));
+      }
+      for (const upload of uploadsToRestore) {
+        await tx.uploads.restore(upload.id);
+      }
+      return {
+        restoredRoot: root,
+        restoredChildFolders: childFolders,
+        restoredDocs: docs,
+      };
+    });
+
+  await appendCascadeRestoreOutbox(ctx, {
+    organizationId,
+    actorId: actor.userId,
+    childFolders: restoredChildFolders,
+    docs: restoredDocs,
+    uploads: uploadsToRestore,
+  });
+
+  return restoredRoot;
+}
 
 export async function isFolderDescendant(
   folders: FolderRepository,
@@ -339,29 +681,7 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
         deletedAt: output.deletedAt,
       },
     }),
-    handler: async (input, actor) => {
-      const { folder, organizationId } = await requireFolderWithOrg(
-        folders,
-        projects,
-        input.id,
-        false,
-      );
-      if (actor.readOnly) {
-        throw new ForbiddenError('Read-only actor cannot perform write operations');
-      }
-      const member = await memberships.findMember(organizationId, actor.userId);
-      if (!member) {
-        throw new UnauthorizedError(
-          'Unauthorized: You are not a member of this workspace',
-        );
-      }
-      if (!canAuthorOrAdminAct(member.role, actor.userId, folder.authorId)) {
-        throw new UnauthorizedError(
-          'Unauthorized: You can only delete your own folders',
-        );
-      }
-      return folders.softDelete(input.id, ctx.adapters.clock.now());
-    },
+    handler: (input, actor) => handleDeleteFolder(ctx, input.id, actor),
   });
 
   ctx.registerCommand<z.infer<typeof idInputSchema>, FolderEntity>({
@@ -369,29 +689,7 @@ function registerFolderCommands(ctx: PluginSetupContext): void {
     inputSchema: idInputSchema,
     syncEntity: 'folder',
     syncOperation: 'upsert',
-    handler: async (input, actor) => {
-      const { organizationId } = await requireFolderWithOrg(
-        folders,
-        projects,
-        input.id,
-        true,
-      );
-      if (actor.readOnly) {
-        throw new ForbiddenError('Read-only actor cannot perform write operations');
-      }
-      const member = await memberships.findMember(organizationId, actor.userId);
-      if (!member) {
-        throw new UnauthorizedError(
-          'Unauthorized: You are not a member of this workspace',
-        );
-      }
-      if (!hasMinimumRole(member.role, 'admin')) {
-        throw new UnauthorizedError(
-          'Unauthorized: Only workspace owners and admins can restore folders',
-        );
-      }
-      return folders.restore(input.id);
-    },
+    handler: (input, actor) => handleRestoreFolder(ctx, input.id, actor),
   });
 
   ctx.registerCommand<z.infer<typeof emptyInputSchema>, number>({
@@ -415,6 +713,10 @@ export function createFoldersPlugin(): LogyxPlugin {
       'persistence:folders',
       'persistence:projects',
       'persistence:organizations',
+      'persistence:documents',
+      'persistence:uploads',
+      'persistence:uow',
+      'outbox',
     ],
     setup(ctx): void {
       registerFolderQueries(ctx);

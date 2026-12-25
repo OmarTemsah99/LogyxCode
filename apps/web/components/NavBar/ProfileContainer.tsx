@@ -41,7 +41,7 @@ const ProfileContainer = () => {
           </Avatar>
           {session?.user && !session.user.emailVerified && (
             <div className="absolute -top-1 -right-1 h-4 w-4 bg-yellow-500 rounded-full border-2 border-background flex items-center justify-center">
-              <AlertTriangle className="h-2.5 w-2.5 text-black" />
+              <AlertTriangle className="h-2.5 w-2.5 text-warning-foreground" />
             </div>
           )}
         </div>

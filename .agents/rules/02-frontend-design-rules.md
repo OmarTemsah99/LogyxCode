@@ -72,6 +72,7 @@ trigger: always_on
 1. **Aesthetic Principles**:
    - Clean, professional, developer-focused interface. High information density without visual clutter.
    - Deep contrast, refined dark mode support via `next-themes` and Tailwind CSS variables.
+   - **No true black or true white**: Never use pure `#000000` (`bg-black`, `text-black`) or pure `#ffffff` (`bg-white`, `text-white`). Always use semantic surface and ink tokens (`bg-background`, `bg-card`, `bg-popover`, `text-foreground`, `text-primary-foreground`, `bg-scrim`, `bg-obsidian`, `text-porcelain`).
    - Consistent typography using system sans-serif and monospace fonts for technical data.
 2. **ShadCN Component Usage**:
    - Always leverage existing primitives from `components/ui/` (`Button`, `Dialog`, `DropdownMenu`, `Tooltip`, `Avatar`, `Input`).

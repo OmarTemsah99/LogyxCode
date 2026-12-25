@@ -33,6 +33,7 @@ export const LOCAL_MCP_TOKEN_PREFIX = 'lyx_local_';
 export const MCP_HTTP_REQUEST_EVENT = 'mcp:http-request';
 
 const MAX_ACTIVE_SESSIONS = 32;
+const MAX_TERMINATED_SESSIONS = 256;
 const SESSION_IDLE_TTL_MS = 60 * 60 * 1000;
 
 interface AuthenticatedPrincipal {
@@ -190,6 +191,7 @@ export class DesktopMcpBridge {
   private readonly executor: LocalGraphQLExecutor;
   private readonly logger?: LoggerPort;
   private readonly sessions = new Map<string, ManagedMcpSession>();
+  private readonly terminatedSessions = new Set<string>();
   private unlisten: TauriUnlistenFn | null = null;
   private started = false;
 
@@ -226,6 +228,7 @@ export class DesktopMcpBridge {
       this.unlisten();
       this.unlisten = null;
     }
+    this.terminatedSessions.clear();
     await this.closeAllSessions();
     try {
       await invokeMcpSetBridgeReady(this.runtime.transport.invoke, false);
@@ -459,6 +462,126 @@ export class DesktopMcpBridge {
     );
   }
 
+  private recordTerminatedSession(sessionId: string): void {
+    this.terminatedSessions.delete(sessionId);
+    this.terminatedSessions.add(sessionId);
+    if (this.terminatedSessions.size > MAX_TERMINATED_SESSIONS) {
+      const oldest = this.terminatedSessions.values().next().value;
+      if (oldest !== undefined) {
+        this.terminatedSessions.delete(oldest);
+      }
+    }
+  }
+
+  private async createConnectedSession(
+    principal: AuthenticatedPrincipal,
+    fixedSessionId?: string,
+  ): Promise<{
+    server: McpServer;
+    transport: WebStandardStreamableHTTPServerTransport;
+  }> {
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => fixedSessionId ?? globalThis.crypto.randomUUID(),
+      enableJsonResponse: true,
+    });
+    transport.onclose = () => {
+      if (
+        transport.sessionId &&
+        this.sessions.get(transport.sessionId)?.transport === transport
+      ) {
+        this.sessions.delete(transport.sessionId);
+      }
+    };
+
+    const server = createLogyxMcpServer({
+      serverName: 'LogyxCode Desktop Local MCP',
+      serverVersion: '0.1.0',
+      gqlRequest: this.createLocalGqlFn(principal),
+      checkHealth: () => this.buildLocalHealthReport(),
+      sessionAuth: { token: principal.token, header: principal.header },
+      staticResources: [buildGraphqlSchemaResource()],
+    });
+
+    await server.connect(transport);
+    return { server, transport };
+  }
+
+  private async rehydrateSession(
+    url: string,
+    principal: AuthenticatedPrincipal,
+    sessionId: string,
+  ): Promise<ManagedMcpSession> {
+    const { server, transport } = await this.createConnectedSession(
+      principal,
+      sessionId,
+    );
+    try {
+      const initPayload = {
+        jsonrpc: '2.0',
+        id: '__rehydrate__',
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'rehydrated-client', version: '1.0.0' },
+        },
+      };
+      const initReq = new Request(url, {
+        method: 'POST',
+        headers: new Headers({
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json',
+          authorization: principal.header,
+        }),
+        body: JSON.stringify(initPayload),
+      });
+      const initRes = await transport.handleRequest(initReq, {
+        parsedBody: initPayload,
+      });
+      if (initRes.status !== 200) {
+        throw new Error(
+          `Failed to rehydrate MCP session: initialize returned HTTP ${initRes.status}`,
+        );
+      }
+
+      const initializedPayload = {
+        jsonrpc: '2.0',
+        method: 'notifications/initialized',
+      };
+      const initializedReq = new Request(url, {
+        method: 'POST',
+        headers: new Headers({
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json',
+          authorization: principal.header,
+          'mcp-session-id': sessionId,
+        }),
+        body: JSON.stringify(initializedPayload),
+      });
+      const initializedRes = await transport.handleRequest(initializedReq, {
+        parsedBody: initializedPayload,
+      });
+      if (initializedRes.status >= 400) {
+        throw new Error(
+          `Failed to rehydrate MCP session: notifications/initialized returned HTTP ${initializedRes.status}`,
+        );
+      }
+
+      const session: ManagedMcpSession = {
+        server,
+        transport,
+        principalKind: principal.kind,
+        principalFingerprint: principal.fingerprint,
+        lastActiveAt: Date.now(),
+      };
+      this.sessions.set(sessionId, session);
+      return session;
+    } catch (error) {
+      await transport.close().catch(() => undefined);
+      throw error;
+    }
+  }
+
   private async toBridgeResponse(
     requestId: string,
     webResponse: Response,
@@ -524,6 +647,7 @@ export class DesktopMcpBridge {
       const webReq = new Request(url, { method, headers });
       const webRes = await existing.transport.handleRequest(webReq);
       this.sessions.delete(sessionId!);
+      this.recordTerminatedSession(sessionId!);
       await existing.transport.close().catch(() => undefined);
       return this.toBridgeResponse(req.requestId, webRes);
     }
@@ -549,7 +673,23 @@ export class DesktopMcpBridge {
 
     if (sessionId && !isInitialize) {
       const existing = this.sessions.get(sessionId);
-      if (!existing || existing.principalFingerprint !== principal.fingerprint) {
+      if (existing) {
+        if (existing.principalFingerprint !== principal.fingerprint) {
+          return jsonRpcErrorResponse(
+            req.requestId,
+            404,
+            -32001,
+            'Session unknown or expired',
+          );
+        }
+        existing.lastActiveAt = Date.now();
+        const webRes = await existing.transport.handleRequest(webReq, {
+          parsedBody,
+        });
+        return this.toBridgeResponse(req.requestId, webRes);
+      }
+
+      if (this.terminatedSessions.has(sessionId)) {
         return jsonRpcErrorResponse(
           req.requestId,
           404,
@@ -557,8 +697,11 @@ export class DesktopMcpBridge {
           'Session unknown or expired',
         );
       }
-      existing.lastActiveAt = Date.now();
-      const webRes = await existing.transport.handleRequest(webReq, {
+
+      await this.evictExpiredAndOverflowSessions();
+      const recovered = await this.rehydrateSession(url, principal, sessionId);
+      recovered.lastActiveAt = Date.now();
+      const webRes = await recovered.transport.handleRequest(webReq, {
         parsedBody,
       });
       return this.toBridgeResponse(req.requestId, webRes);
@@ -581,26 +724,7 @@ export class DesktopMcpBridge {
 
     await this.evictExpiredAndOverflowSessions();
 
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: () => globalThis.crypto.randomUUID(),
-      enableJsonResponse: true,
-    });
-    transport.onclose = () => {
-      if (transport.sessionId) {
-        this.sessions.delete(transport.sessionId);
-      }
-    };
-
-    const server = createLogyxMcpServer({
-      serverName: 'LogyxCode Desktop Local MCP',
-      serverVersion: '0.1.0',
-      gqlRequest: this.createLocalGqlFn(principal),
-      checkHealth: () => this.buildLocalHealthReport(),
-      sessionAuth: { token: principal.token, header: principal.header },
-      staticResources: [buildGraphqlSchemaResource()],
-    });
-
-    await server.connect(transport);
+    const { server, transport } = await this.createConnectedSession(principal);
     const webRes = await transport.handleRequest(webReq, { parsedBody });
 
     if (transport.sessionId) {

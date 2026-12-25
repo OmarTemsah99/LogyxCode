@@ -175,7 +175,7 @@ export function TicketMainInfo({
               type="submit"
               data-testid="update-ticket-submit"
               disabled={!titleValue?.trim() || isSaving || !isDirty}
-              className="h-8 text-xs bg-[#6155f5] hover:bg-[#5048d9] text-white gap-1.5"
+              className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
             >
               {isSaving ? (
                 <Loader2 className="size-3 animate-spin" aria-hidden="true" />
@@ -525,7 +525,7 @@ export function TicketMainInfo({
             type="submit"
             data-testid="create-ticket-submit"
             disabled={!titleValue?.trim() || isSaving}
-            className="h-9 px-6 bg-[#6155f5] hover:bg-[#5048d9] text-white gap-2"
+            className="h-9 px-6 bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
           >
             {isSaving && (
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />

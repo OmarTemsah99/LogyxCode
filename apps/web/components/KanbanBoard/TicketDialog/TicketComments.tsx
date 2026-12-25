@@ -189,7 +189,7 @@ export function TicketComments({
               data-testid="ticket-comment-submit"
               disabled={!commentText.trim() || isAddingComment}
               size="sm"
-              className="bg-primary hover:bg-primary/90 text-white text-xs h-8 gap-2"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8 gap-2"
             >
               {isAddingComment && (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />

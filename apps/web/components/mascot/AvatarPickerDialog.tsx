@@ -178,8 +178,8 @@ export function AvatarPickerDialog({
                   </AvatarFallback>
                 </Avatar>
                 {isUploading && (
-                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/60">
-                    <Loader2 className="h-5 w-5 animate-spin text-white" />
+                  <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-scrim">
+                    <Loader2 className="h-5 w-5 animate-spin text-porcelain" />
                   </div>
                 )}
               </div>

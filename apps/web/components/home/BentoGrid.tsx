@@ -80,7 +80,7 @@ const LazyLoopVideo: React.FC<LazyLoopVideoProps> = ({
 
   return (
     <div className="absolute inset-0 px-3.5 py-0 opacity-85 group-hover:opacity-100 transition-opacity duration-300">
-      <div className="relative w-full h-full rounded-lg overflow-hidden border border-primary/20 bg-black/40">
+      <div className="relative w-full h-full rounded-lg overflow-hidden border border-primary/20 bg-obsidian/60">
         <video
           ref={videoRef}
           src={src}
@@ -128,7 +128,7 @@ const BentoItem: React.FC<BentoItemProps> = ({
         className,
       )}
     >
-      <Card className="group relative flex h-full flex-col gap-2.5 py-3.5 overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-white/5 backdrop-blur-sm">
+      <Card className="group relative flex h-full flex-col gap-2.5 py-3.5 overflow-hidden transition-all duration-300 hover:border-primary/50 hover:shadow-2xl hover:shadow-primary/10 border-primary/10 bg-card/60 backdrop-blur-sm">
         {/* Gradient overlay */}
         <div className="absolute inset-0 bg-linear-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
@@ -200,7 +200,7 @@ const bentoItems: BentoItemProps[] = [
     size: 'medium',
     visual: (
       <div className="flex h-full flex-col justify-center gap-2 px-4 py-3 font-mono text-xs">
-        <div className="rounded-md border border-primary/20 bg-black/50 px-3 py-2 text-emerald-400">
+        <div className="rounded-md border border-primary/20 bg-obsidian/80 px-3 py-2 text-emerald-400">
           $ LOGYX_API_KEY=lyx_live_9f8a...
         </div>
         <div className="flex flex-wrap gap-1.5">
