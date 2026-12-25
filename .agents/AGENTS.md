@@ -36,7 +36,12 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
     ├── launch/                # SLC readiness gate, ORB channels & 5-phase launch strategy
     ├── revops/                # PLG/PQL scoring, pipeline metrics & unit economics
     ├── video/                 # Programmatic & AI product demo video workflows
-    └── ...                    # Additional frontend, design, copywriting, and MCP skills
+    ├── impeccable/            # Structured UX critique, visual hierarchy & surface polish (bundled agents & references)
+    ├── make-interfaces-feel-better/ # Interaction feel, control grouping, menus & tooltip craft
+    ├── apple-design/          # Fluid native desktop interaction patterns (+ break-ui stress testing)
+    ├── accessibility/         # WCAG 2.2 AA checklists for keyboard, focus rings, ARIA & contrast
+    ├── baseline-ui/           # Tailwind + Radix/ShadCN spacing, typography & button hierarchy constraints
+    └── ...                    # Additional frontend, design, copywriting, and MCP skills (plus Google modern-web-guidance plugin)
 ```
 
 ---

@@ -80,6 +80,13 @@ trigger: always_on
    - All interactive elements must support keyboard navigation (`Tab`, `Enter`, `Escape`, arrow keys).
    - Provide `aria-label` for icon-only buttons.
    - Proper color contrast ratios (WCAG AA compliant).
+4. **Modern Web Guidance, Toolbars & Tooltip Craft**:
+   - Consult **Google Modern Web Guidance** (`pnpx modern-web-guidance@latest search "<query>"` / `retrieve "<id>"`) before building or refactoring interactive web primitives (toolbars, tooltips, popovers, dialogs, menus, focus management, motion).
+   - **Browser & WebView Support Policy**: Web targets Baseline Widely Available features plus feature-detected progressive enhancement. Tauri desktop uses WKWebView (macOS) and WebView2 (Windows), so non-Baseline platform APIs (`popover="hint"`, `focusgroup`, `interestfor`) must degrade gracefully or use existing Radix/ShadCN accessible primitives.
+   - **Pane Toolbar & Tooltip Contract**:
+     - Icon-only buttons MUST use ShadCN `<Tooltip>` (`side="bottom"` on horizontal toolbars, `sideOffset={6}`) with an explicit `aria-label` — never raw browser `title="..."` attributes.
+     - Group content/entity actions inside `role="group"` separately from pane/window chrome (`Close ✕`) with a vertical `<Separator orientation="vertical" decorative={false} className="mx-1 h-4" />`.
+     - Overflow menus (`⋮`) MUST NOT duplicate actions already visible as adjacent toolbar buttons, MUST separate destructive items with `<DropdownMenuSeparator />`, and destructive actions MUST require `<AlertDialog>` confirmation or an undo window.
 
 ---
 

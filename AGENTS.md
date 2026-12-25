@@ -94,7 +94,7 @@ Consult the relevant skill in [`.agents/skills/`](file:///C:/Users/shine/WebProj
 - **Backend Architecture**: `nestjs-best-practices`
 - **Authentication**: `better-auth-best-practices`
 - **Frontend & React**: `next-best-practices`, `vercel-react-best-practices`, `react-components`, `shadcn`, `shadcn-ui`, `zustand`
-- **Design & UX**: `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`, `design-md`
+- **Design & UX**: `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`, `design-md`, `impeccable` (includes critique & polish references), `make-interfaces-feel-better`, `apple-design`, `break-ui`, `accessibility`, `baseline-ui`, plus Google's `modern-web-guidance` plugin (`pnpx modern-web-guidance@latest`)
 - **MCP Integration**: `mcp`, `mcp-builder`
 - **Skill Discovery**: `find-skills` (`npx skills find`)
 

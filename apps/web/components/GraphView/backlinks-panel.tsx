@@ -3,6 +3,11 @@
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
 import {
   DocumentBacklinksDocument,
@@ -71,18 +76,26 @@ export default function BacklinksPanel() {
             References
           </h3>
         </div>
-        <Button
-          onClick={() => {
-            const params = new URLSearchParams(searchParams.toString());
-            params.delete('view');
-            router.push(`?${params.toString()}`);
-          }}
-          variant="ghost"
-          size="icon-sm"
-          title={`Close Panel (${toggleShortcutLabel})`}
-        >
-          <X />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              onClick={() => {
+                const params = new URLSearchParams(searchParams.toString());
+                params.delete('view');
+                router.push(`?${params.toString()}`);
+              }}
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Close references panel"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            Close references ({toggleShortcutLabel})
+          </TooltipContent>
+        </Tooltip>
       </div>
 
       <div className="flex-1 overflow-y-auto custom-scrollbar">
