@@ -36,6 +36,11 @@ const WS_MUTATION_OPS = new Set([
   'removePresence',
 ]);
 
+const DUAL_WRITE_WS_OPS = new Set([
+  'ApplyBoardOps',
+  'applyBoardOps',
+]);
+
 const REMOTE_HTTP_OPS = new Set([
   'GetNotifications',
   'getNotifications',
@@ -67,7 +72,7 @@ const BOARD_OPS_NAMES = new Set(['BoardOps', 'boardOps']);
 
 const WS_RETRY_BASE_MS = 500;
 const WS_RETRY_MAX_MS = 5_000;
-const BOARD_SYNC_DEBOUNCE_MS = 1_200;
+const BOARD_SYNC_DEBOUNCE_MS = 600;
 
 interface RemoteWsState {
   key: string | null;
@@ -339,15 +344,62 @@ export function createDesktopHybridLink(
       info.kind === 'subscription' && matchesOpSet(info, WS_SUBSCRIPTION_OPS);
     const isWsMut =
       info.kind === 'mutation' && matchesOpSet(info, WS_MUTATION_OPS);
+    const isDualWriteWsMut =
+      info.kind === 'mutation' && matchesOpSet(info, DUAL_WRITE_WS_OPS);
     const isRemoteHttp =
       (info.kind === 'query' || info.kind === 'mutation') &&
       matchesOpSet(info, REMOTE_HTTP_OPS);
 
-    if (!isWsSub && !isWsMut && !isRemoteHttp) {
+    if (!isWsSub && !isWsMut && !isDualWriteWsMut && !isRemoteHttp) {
       return localLink.request(operation, forward);
     }
 
     ensureSyncConfigListener();
+
+    if (isDualWriteWsMut) {
+      return new Observable<ApolloLink.Result>((observer) => {
+        let closed = false;
+        const localSub = localLink.request(operation, forward).subscribe({
+          next: (val) => {
+            if (!closed) observer.next(val);
+          },
+          error: (err: unknown) => {
+            if (!closed) observer.error(err);
+          },
+          complete: () => {
+            if (!closed) observer.complete();
+          },
+        });
+
+        // Fire-and-forget WS mirror must survive localLink completing synchronously.
+        void getRuntime()
+          .then(async (runtime) => {
+            const [config, rawToken] = await Promise.all([
+              runtime.getSyncConfig(),
+              runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
+            ]);
+            if (!isRemoteEligible(config, rawToken)) return;
+            const wsLink = getOrCreateWsLink(runtime, config, wsClientFactory);
+            const mirrorSub = wsLink.request(operation).subscribe({
+              next: () => {
+                mirrorSub.unsubscribe();
+              },
+              error: () => {
+                mirrorSub.unsubscribe();
+              },
+              complete: () => {
+                mirrorSub.unsubscribe();
+              },
+            });
+          })
+          .catch(() => undefined);
+
+        return () => {
+          closed = true;
+          localSub.unsubscribe();
+        };
+      });
+    }
 
     return new Observable<ApolloLink.Result>((observer) => {
       let closed = false;

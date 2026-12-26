@@ -249,7 +249,21 @@ async function loadTicketCounts(
   ticketIds: readonly string[],
 ): Promise<Map<string, KanbanTicketCounts>> {
   const commentCounts = await loadCountsMap(executor, 'TicketComment', ticketIds);
-  const attachmentCounts = await loadCountsMap(executor, 'TicketAttachment', ticketIds);
+  const attachmentCounts = new Map<string, number>();
+  if (ticketIds.length > 0) {
+    const attRows = await executor.query<{ ticketId: string; cnt: number | string }>(
+      `SELECT a.\`ticketId\`, COUNT(*) AS \`cnt\`
+       FROM \`TicketAttachment\` a
+       INNER JOIN \`Upload\` up ON up.\`id\` = a.\`uploadId\`
+       WHERE a.\`ticketId\` IN (${buildPlaceholders(ticketIds.length)})
+         AND up.\`deletedAt\` IS NULL
+       GROUP BY a.\`ticketId\``,
+      ticketIds,
+    );
+    for (const row of attRows) {
+      attachmentCounts.set(row.ticketId, Number(row.cnt));
+    }
+  }
   const result = new Map<string, KanbanTicketCounts>();
   for (const ticketId of ticketIds) {
     result.set(ticketId, {
@@ -290,6 +304,7 @@ async function loadTicketAttachments(
      FROM \`TicketAttachment\` a
      INNER JOIN \`Upload\` up ON up.\`id\` = a.\`uploadId\`
      WHERE a.\`ticketId\` = ?
+       AND up.\`deletedAt\` IS NULL
      ORDER BY a.\`id\` ASC`,
     [ticketId],
   );

@@ -37,6 +37,7 @@ import { PlanTab } from './tabs/PlanTab';
 import { PluginsTab } from './tabs/PluginsTab';
 import { ShortcutsTab } from './tabs/ShortcutsTab';
 import { StorageTab } from './tabs/StorageTab';
+import { UpdatesTab } from './tabs/UpdatesTab';
 import { WorkspaceTab } from './tabs/WorkspaceTab';
 
 function renderSettingsTab(
@@ -62,6 +63,8 @@ function renderSettingsTab(
       return <WorkspaceTab isDesktop={isDesktop} />;
     case 'plan':
       return <PlanTab isDesktop={isDesktop} />;
+    case 'updates':
+      return isDesktop ? <UpdatesTab /> : <AccountTab isDesktop={false} />;
     case 'docs':
       return isDesktop ? <DocsLinksTab /> : <AccountTab isDesktop={false} />;
   }

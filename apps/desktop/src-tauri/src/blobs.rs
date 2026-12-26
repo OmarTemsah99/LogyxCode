@@ -63,6 +63,8 @@ pub struct ProtocolResponse {
     pub status: u16,
     pub content_type: String,
     pub body: Vec<u8>,
+    pub content_range: Option<String>,
+    pub accept_ranges: bool,
 }
 
 pub struct BlobStore {
@@ -93,12 +95,22 @@ impl BlobState {
     }
 
     pub fn handle_uri_request(&self, uri: &str) -> ProtocolResponse {
+        self.handle_uri_request_with_range(uri, None)
+    }
+
+    pub fn handle_uri_request_with_range(
+        &self,
+        uri: &str,
+        range_header: Option<&str>,
+    ) -> ProtocolResponse {
         match self.read() {
-            Ok(store) => store.handle_uri_request(uri),
+            Ok(store) => store.handle_uri_request_with_range(uri, range_header),
             Err(err) => ProtocolResponse {
                 status: 503,
                 content_type: "text/plain; charset=utf-8".to_owned(),
                 body: err.to_string().into_bytes(),
+                content_range: None,
+                accept_ranges: false,
             },
         }
     }
@@ -185,6 +197,14 @@ impl BlobStore {
     }
 
     pub fn handle_uri_request(&self, uri: &str) -> ProtocolResponse {
+        self.handle_uri_request_with_range(uri, None)
+    }
+
+    pub fn handle_uri_request_with_range(
+        &self,
+        uri: &str,
+        range_header: Option<&str>,
+    ) -> ProtocolResponse {
         let (bucket, key) = match parse_blob_uri(uri) {
             Ok(parsed) => parsed,
             Err(err) => {
@@ -192,6 +212,8 @@ impl BlobStore {
                     status: 400,
                     content_type: "text/plain; charset=utf-8".to_owned(),
                     body: err.to_string().into_bytes(),
+                    content_range: None,
+                    accept_ranges: false,
                 };
             }
         };
@@ -203,6 +225,8 @@ impl BlobStore {
                     status: 404,
                     content_type: "text/plain; charset=utf-8".to_owned(),
                     body: b"Blob not found".to_vec(),
+                    content_range: None,
+                    accept_ranges: false,
                 };
             }
             Err(BlobError::InvalidPath(msg)) => {
@@ -210,6 +234,8 @@ impl BlobStore {
                     status: 400,
                     content_type: "text/plain; charset=utf-8".to_owned(),
                     body: msg.into_bytes(),
+                    content_range: None,
+                    accept_ranges: false,
                 };
             }
             Err(err) => {
@@ -217,6 +243,8 @@ impl BlobStore {
                     status: 500,
                     content_type: "text/plain; charset=utf-8".to_owned(),
                     body: err.to_string().into_bytes(),
+                    content_range: None,
+                    accept_ranges: false,
                 };
             }
         };
@@ -225,10 +253,37 @@ impl BlobStore {
             .read_content_type_sidecar(&bucket, &key)
             .unwrap_or_else(|| infer_content_type(&key).to_owned());
 
+        let total = body.len();
+        if let Some(range) = parse_byte_range(range_header, total) {
+            match range {
+                ByteRange::Range { start, end } => {
+                    let slice = body[start..=end].to_vec();
+                    return ProtocolResponse {
+                        status: 206,
+                        content_type,
+                        body: slice,
+                        content_range: Some(format!("bytes {start}-{end}/{total}")),
+                        accept_ranges: true,
+                    };
+                }
+                ByteRange::Unsatisfiable => {
+                    return ProtocolResponse {
+                        status: 416,
+                        content_type: "text/plain; charset=utf-8".to_owned(),
+                        body: Vec::new(),
+                        content_range: Some(format!("bytes */{total}")),
+                        accept_ranges: true,
+                    };
+                }
+            }
+        }
+
         ProtocolResponse {
             status: 200,
             content_type,
             body,
+            content_range: None,
+            accept_ranges: true,
         }
     }
 
@@ -549,14 +604,61 @@ pub fn blob_put(
         .map_err(|e| e.to_string())
 }
 
+enum ByteRange {
+    Range { start: usize, end: usize },
+    Unsatisfiable,
+}
+
+fn parse_byte_range(range_header: Option<&str>, total_bytes: usize) -> Option<ByteRange> {
+    let raw = range_header?.trim();
+    let spec_list = raw.strip_prefix("bytes=")?;
+    let spec = spec_list.split(',').next()?.trim();
+    if total_bytes == 0 {
+        return Some(ByteRange::Unsatisfiable);
+    }
+    let (raw_start, raw_end) = spec.split_once('-')?;
+    if raw_start.is_empty() && raw_end.is_empty() {
+        return Some(ByteRange::Unsatisfiable);
+    }
+    if raw_start.is_empty() {
+        let suffix_len = raw_end.parse::<usize>().ok()?;
+        if suffix_len == 0 {
+            return Some(ByteRange::Unsatisfiable);
+        }
+        let start = total_bytes.saturating_sub(suffix_len);
+        return Some(ByteRange::Range {
+            start,
+            end: total_bytes - 1,
+        });
+    }
+    let start = raw_start.parse::<usize>().ok()?;
+    if start >= total_bytes {
+        return Some(ByteRange::Unsatisfiable);
+    }
+    let end = if raw_end.is_empty() {
+        total_bytes - 1
+    } else {
+        raw_end.parse::<usize>().ok()?.min(total_bytes - 1)
+    };
+    if end < start {
+        return Some(ByteRange::Unsatisfiable);
+    }
+    Some(ByteRange::Range { start, end })
+}
+
 #[tauri::command]
-pub fn blob_get(
+pub async fn blob_get(
     state: State<'_, BlobState>,
     bucket: String,
     key: String,
 ) -> Result<Vec<u8>, String> {
-    let store = state.read().map_err(|e| e.to_string())?;
-    store.get(&bucket, &key).map_err(|e| e.to_string())
+    let blob_state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = blob_state.read().map_err(|e| e.to_string())?;
+        store.get(&bucket, &key).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Blob read task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -882,5 +984,53 @@ mod tests {
         assert_eq!(sanitize_suggested_filename(".."), "attachment");
         assert_eq!(sanitize_suggested_filename(".hidden"), "hidden");
         assert_eq!(sanitize_suggested_filename("   \r\n "), "attachment");
+    }
+
+    #[test]
+    fn supports_byte_range_responses_for_media_seeking() {
+        let dir = TempDir::new().expect("temp dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+        store
+            .put("media", "clip.mp4", b"0123456789", Some("video/mp4"))
+            .expect("put clip");
+
+        let full = store.handle_uri_request("logyx-blob://media/clip.mp4");
+        assert_eq!(full.status, 200);
+        assert!(full.accept_ranges);
+        assert_eq!(full.content_range, None);
+        assert_eq!(full.body, b"0123456789");
+
+        let partial = store.handle_uri_request_with_range(
+            "logyx-blob://media/clip.mp4",
+            Some("bytes=2-5"),
+        );
+        assert_eq!(partial.status, 206);
+        assert!(partial.accept_ranges);
+        assert_eq!(partial.content_range.as_deref(), Some("bytes 2-5/10"));
+        assert_eq!(partial.body, b"2345");
+
+        let open_end = store.handle_uri_request_with_range(
+            "logyx-blob://media/clip.mp4",
+            Some("bytes=7-"),
+        );
+        assert_eq!(open_end.status, 206);
+        assert_eq!(open_end.content_range.as_deref(), Some("bytes 7-9/10"));
+        assert_eq!(open_end.body, b"789");
+
+        let suffix = store.handle_uri_request_with_range(
+            "logyx-blob://media/clip.mp4",
+            Some("bytes=-3"),
+        );
+        assert_eq!(suffix.status, 206);
+        assert_eq!(suffix.content_range.as_deref(), Some("bytes 7-9/10"));
+        assert_eq!(suffix.body, b"789");
+
+        let bad = store.handle_uri_request_with_range(
+            "logyx-blob://media/clip.mp4",
+            Some("bytes=20-25"),
+        );
+        assert_eq!(bad.status, 416);
+        assert_eq!(bad.content_range.as_deref(), Some("bytes */10"));
+        assert!(bad.body.is_empty());
     }
 }

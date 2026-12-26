@@ -27,15 +27,28 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("logyx-blob", |ctx, request| {
             let uri = request.uri().to_string();
+            let range_header = request
+                .headers()
+                .get(header::RANGE)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
             let Some(blob_state) = ctx.app_handle().try_state::<BlobState>() else {
                 return build_http_response(
                     503,
                     "text/plain; charset=utf-8",
                     b"Blob store not initialized".to_vec(),
+                    None,
+                    false,
                 );
             };
-            let res = blob_state.handle_uri_request(&uri);
-            build_http_response(res.status, &res.content_type, res.body)
+            let res = blob_state.handle_uri_request_with_range(&uri, range_header.as_deref());
+            build_http_response(
+                res.status,
+                &res.content_type,
+                res.body,
+                res.content_range.as_deref(),
+                res.accept_ranges,
+            )
         })
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
@@ -145,19 +158,35 @@ pub fn run() {
         .expect("error while running LogyxCode desktop application");
 }
 
-fn build_http_response(status: u16, content_type: &str, body: Vec<u8>) -> Response<Vec<u8>> {
-    Response::builder()
+fn build_http_response(
+    status: u16,
+    content_type: &str,
+    body: Vec<u8>,
+    content_range: Option<&str>,
+    accept_ranges: bool,
+) -> Response<Vec<u8>> {
+    let mut builder = Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, "private, no-cache")
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .body(body)
-        .unwrap_or_else(|_| {
-            Response::builder()
-                .status(500)
-                .body(b"Failed to build response".to_vec())
-                .expect("fallback HTTP 500 response")
-        })
+        .header("Cross-Origin-Resource-Policy", "cross-origin")
+        .header(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            "Content-Range, Accept-Ranges, Content-Length",
+        );
+    if accept_ranges {
+        builder = builder.header(header::ACCEPT_RANGES, "bytes");
+    }
+    if let Some(range) = content_range {
+        builder = builder.header(header::CONTENT_RANGE, range);
+    }
+    builder.body(body).unwrap_or_else(|_| {
+        Response::builder()
+            .status(500)
+            .body(b"Failed to build response".to_vec())
+            .expect("fallback HTTP 500 response")
+    })
 }
 
 #[cfg(test)]
@@ -166,12 +195,24 @@ mod tests {
 
     #[test]
     fn blob_protocol_response_includes_cors_header() {
-        let res = build_http_response(200, "image/png", vec![1, 2, 3]);
+        let res = build_http_response(200, "image/png", vec![1, 2, 3], None, true);
         assert_eq!(
             res.headers()
                 .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
                 .and_then(|v| v.to_str().ok()),
             Some("*")
+        );
+        assert_eq!(
+            res.headers()
+                .get("Cross-Origin-Resource-Policy")
+                .and_then(|v| v.to_str().ok()),
+            Some("cross-origin")
+        );
+        assert_eq!(
+            res.headers()
+                .get(header::ACCEPT_RANGES)
+                .and_then(|v| v.to_str().ok()),
+            Some("bytes")
         );
         assert_eq!(
             res.headers()

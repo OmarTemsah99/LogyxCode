@@ -3,17 +3,150 @@ import {
   type CanvasElement,
   type CollaboratorPresence,
 } from '@logyx/canvas-core';
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 
 export interface CollaboratorsOverlayProps {
   readonly collaborators?: readonly CollaboratorPresence[];
   readonly elements: ReadonlyMap<string, CanvasElement>;
 }
 
+interface CursorCoords {
+  x: number;
+  y: number;
+}
+
+const SMOOTHING_RATE = 22;
+const SNAP_DISTANCE_PX = 800;
+const STOP_EPSILON_PX = 0.35;
+const MIN_DT_SEC = 0.004;
+const MAX_DT_SEC = 0.05;
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function applyCursorTransform(el: HTMLDivElement, coords: CursorCoords): void {
+  el.style.transform = `translate3d(${coords.x - 2}px, ${coords.y - 2}px, 0)`;
+}
+
 export function CollaboratorsOverlay({
   collaborators = [],
   elements,
 }: CollaboratorsOverlayProps): React.ReactElement | null {
+  const cursorNodesRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const targetCoordsRef = useRef<Map<string, CursorCoords>>(new Map());
+  const renderedCoordsRef = useRef<Map<string, CursorCoords>>(new Map());
+  const rafIdRef = useRef<number | null>(null);
+  const lastFrameTimeRef = useRef<number>(0);
+
+  const setCursorNodeRef = useCallback(
+    (userId: string) => (node: HTMLDivElement | null) => {
+      if (node) {
+        cursorNodesRef.current.set(userId, node);
+        const current = renderedCoordsRef.current.get(userId) ?? targetCoordsRef.current.get(userId);
+        if (current) {
+          applyCursorTransform(node, current);
+        }
+      } else {
+        cursorNodesRef.current.delete(userId);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const activeIds = new Set<string>();
+    const targets = targetCoordsRef.current;
+    const rendered = renderedCoordsRef.current;
+    const reduceMotion = prefersReducedMotion();
+    let needsAnimation = false;
+
+    for (const collab of collaborators) {
+      if (!collab.cursor) continue;
+      activeIds.add(collab.userId);
+      const nextTarget: CursorCoords = { x: collab.cursor.x, y: collab.cursor.y };
+      targets.set(collab.userId, nextTarget);
+
+      const prevRendered = rendered.get(collab.userId);
+      const shouldSnap =
+        reduceMotion ||
+        !prevRendered ||
+        Math.hypot(nextTarget.x - prevRendered.x, nextTarget.y - prevRendered.y) >
+          SNAP_DISTANCE_PX;
+
+      if (shouldSnap) {
+        const snapped = { x: nextTarget.x, y: nextTarget.y };
+        rendered.set(collab.userId, snapped);
+        const node = cursorNodesRef.current.get(collab.userId);
+        if (node) applyCursorTransform(node, snapped);
+      } else if (
+        Math.hypot(nextTarget.x - prevRendered.x, nextTarget.y - prevRendered.y) >
+        STOP_EPSILON_PX
+      ) {
+        needsAnimation = true;
+      }
+    }
+
+    for (const id of Array.from(targets.keys())) {
+      if (!activeIds.has(id)) {
+        targets.delete(id);
+        rendered.delete(id);
+      }
+    }
+
+    if (!needsAnimation || rafIdRef.current !== null) {
+      return undefined;
+    }
+
+    lastFrameTimeRef.current = 0;
+
+    const tick = (now: number): void => {
+      const prevTime = lastFrameTimeRef.current || now - 16;
+      const dt = Math.min(MAX_DT_SEC, Math.max(MIN_DT_SEC, (now - prevTime) / 1000));
+      lastFrameTimeRef.current = now;
+      const alpha = 1 - Math.exp(-dt * SMOOTHING_RATE);
+
+      let keepRunning = false;
+      for (const [userId, target] of targets.entries()) {
+        const current = rendered.get(userId) ?? { x: target.x, y: target.y };
+        const dx = target.x - current.x;
+        const dy = target.y - current.y;
+        if (Math.hypot(dx, dy) <= STOP_EPSILON_PX) {
+          current.x = target.x;
+          current.y = target.y;
+        } else {
+          current.x += dx * alpha;
+          current.y += dy * alpha;
+          keepRunning = true;
+        }
+        rendered.set(userId, current);
+        const node = cursorNodesRef.current.get(userId);
+        if (node) applyCursorTransform(node, current);
+      }
+
+      if (keepRunning) {
+        rafIdRef.current = window.requestAnimationFrame(tick);
+      } else {
+        rafIdRef.current = null;
+      }
+    };
+
+    rafIdRef.current = window.requestAnimationFrame(tick);
+    return undefined;
+  }, [collaborators]);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, []);
+
   if (collaborators.length === 0) return null;
 
   return (
@@ -73,14 +206,15 @@ export function CollaboratorsOverlay({
 
           {collab.cursor && (
             <div
+              ref={setCursorNodeRef(collab.userId)}
               data-testid={`collaborator-cursor-${collab.userId}`}
               style={{
                 position: 'absolute',
-                left: collab.cursor.x,
-                top: collab.cursor.y,
-                transform: 'translate(-2px, -2px)',
+                left: 0,
+                top: 0,
+                transform: `translate3d(${collab.cursor.x - 2}px, ${collab.cursor.y - 2}px, 0)`,
+                willChange: 'transform',
                 pointerEvents: 'none',
-                transition: 'left 60ms linear, top 60ms linear',
               }}
             >
               <svg

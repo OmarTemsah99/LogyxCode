@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/tooltip';
 import { useSession } from '@/lib/auth-client';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
+import { useDesktopUpdateStore } from '@/store/useDesktopUpdateStore';
 import { cn } from '@/lib/utils';
 import type { SettingsSectionId } from '@/store/useUIStore';
 import {
@@ -41,6 +42,9 @@ export function SettingsSidebar({
   onSelectSection,
 }: SettingsSidebarProps): React.ReactElement {
   const { data: session } = useSession();
+  const hasAvailableUpdate = useDesktopUpdateStore(
+    (s) => s.status === 'available',
+  );
 
   const filteredGroups = useMemo(
     () => filterSettingsNavGroups(groups, searchQuery),
@@ -194,7 +198,15 @@ export function SettingsSidebar({
                         )}
                         aria-hidden="true"
                       />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate flex-1">{item.label}</span>
+                      {isDesktop &&
+                        item.id === 'updates' &&
+                        hasAvailableUpdate && (
+                          <span
+                            aria-label="Update available"
+                            className="h-2 w-2 shrink-0 rounded-full bg-primary"
+                          />
+                        )}
                     </button>
                   );
                 })}

@@ -340,9 +340,10 @@ export const TicketDialog = ({
     },
   });
   const [removeAttachment] = useMutation(RemoveTicketAttachmentDocument, {
+    refetchQueries: ['ProjectAttachments', 'GetDeletedUploads'],
     onCompleted: () => {
       refetch();
-      toast.success('Attachment removed');
+      toast.success('Attachment moved to Trash');
     },
   });
 

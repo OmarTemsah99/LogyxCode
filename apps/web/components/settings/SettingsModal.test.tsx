@@ -1254,4 +1254,29 @@ describe('SettingsModal', () => {
 
     updateSpy.mockRestore();
   });
+
+  it('shows Updates & About only on Desktop and keeps it out of Storage & Location', async () => {
+    mockedIsTauriRuntime.mockReturnValue(false);
+    useUIStore.getState().openSettings('storage');
+    const { rerender } = render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByTestId('settings-nav-updates')).toBeNull();
+
+    mockedIsTauriRuntime.mockReturnValue(true);
+    mockedAcquireRuntime.mockResolvedValue(createDesktopRuntimeMock());
+    rerender(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+    expect(await screen.findByTestId('settings-nav-updates')).toBeTruthy();
+    expect(screen.queryByText('App Updates')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('settings-nav-updates'));
+    expect(await screen.findByText('App Updates')).toBeTruthy();
+    expect(await screen.findByText('GitHub Releases')).toBeTruthy();
+  });
 });

@@ -6,6 +6,7 @@ import {
   RotateCcw,
   Trash2,
   Clock,
+  Eye,
   Search,
   FileText,
   FolderIcon,
@@ -35,7 +36,13 @@ import {
   HardDeleteFolderDocument,
   HardDeleteProjectDocument,
   EmptyAllTrashDocument,
+  UploadContext,
 } from '@/src/gql/graphql';
+import {
+  TicketAttachmentViewerModal,
+  type ViewerAttachmentItem,
+} from '@/components/KanbanBoard/TicketDialog/TicketAttachmentViewerModal';
+import { formatFileSize } from '@/lib/attachment-types';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -70,6 +77,7 @@ import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { AccessDenied } from '@/components/errors/AccessDenied';
 
 type TrashItemType = 'document' | 'folder' | 'project' | 'upload';
+type UploadLocationFilter = 'all' | 'files' | 'tickets' | 'documents' | 'board';
 
 const ITEM_TYPE_LABELS: Record<TrashItemType, string> = {
   document: 'Document',
@@ -78,10 +86,32 @@ const ITEM_TYPE_LABELS: Record<TrashItemType, string> = {
   upload: 'Upload',
 };
 
+function getTrashUploadLocationMeta(context: string | null | undefined): {
+  label: string;
+  filter: Exclude<UploadLocationFilter, 'all'> | 'avatar';
+} {
+  switch (context) {
+    case UploadContext.TicketAttachment:
+      return { label: 'Ticket', filter: 'tickets' };
+    case UploadContext.EditorInline:
+      return { label: 'Document', filter: 'documents' };
+    case UploadContext.BoardImage:
+      return { label: 'Board', filter: 'board' };
+    case UploadContext.UserAvatar:
+      return { label: 'Avatar', filter: 'avatar' };
+    default:
+      return { label: 'File', filter: 'files' };
+  }
+}
+
 interface TrashItem {
   id: string;
   name?: string;
   filename?: string;
+  url?: string | null;
+  mimeType?: string | null;
+  size?: number | null;
+  context?: string | null;
   deletedAt: Date | string | null;
   author?: {
     id: string;
@@ -104,6 +134,10 @@ interface TrashBoardProps {
 export function TrashBoard({ onClose }: TrashBoardProps) {
   const [search, setSearch] = React.useState('');
   const [activeTab, setActiveTab] = React.useState('all');
+  const [uploadLocationFilter, setUploadLocationFilter] =
+    React.useState<UploadLocationFilter>('all');
+  const [previewUpload, setPreviewUpload] =
+    React.useState<ViewerAttachmentItem | null>(null);
   const { workspaceId, loading: workspaceLoading } = useWorkspace();
   const {
     canViewTrash,
@@ -188,6 +222,8 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         variables: { workspaceId: workspaceId ?? '' },
       },
       'ProjectAttachments',
+      'GetKanbanTickets',
+      'GetKanbanTicket',
     ],
   });
 
@@ -320,6 +356,14 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
     () => (uploadsData?.deletedUploads ?? []) as TrashItem[],
     [uploadsData?.deletedUploads],
   );
+
+  const filteredUploadsByLocation = React.useMemo(() => {
+    if (uploadLocationFilter === 'all') return uploadsItems;
+    return uploadsItems.filter(
+      (item) =>
+        getTrashUploadLocationMeta(item.context).filter === uploadLocationFilter,
+    );
+  }, [uploadLocationFilter, uploadsItems]);
 
   const allItems: TrashItem[] = React.useMemo(() => {
     const merged: TrashItem[] = [
@@ -470,6 +514,18 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
                           {displayName}
                         </TooltipContent>
                       </Tooltip>
+                      {rowType === 'upload' && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">
+                            {getTrashUploadLocationMeta(item.context).label}
+                          </Badge>
+                          {typeof item.size === 'number' && (
+                            <span className="hidden text-[11px] text-muted-foreground tabular-nums sm:inline">
+                              {formatFileSize(item.size)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -496,6 +552,38 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-2">
+                      {rowType === 'upload' && item.url && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Preview ${displayName}`}
+                              className="hover:bg-primary/10 hover:text-primary transition-colors"
+                              onClick={() =>
+                                setPreviewUpload({
+                                  id: item.id,
+                                  upload: {
+                                    id: item.id,
+                                    url: item.url!,
+                                    filename: item.filename || displayName,
+                                    mimeType:
+                                      item.mimeType ||
+                                      'application/octet-stream',
+                                    size: item.size ?? 0,
+                                  },
+                                })
+                              }
+                            >
+                              <Eye className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom" sideOffset={6}>
+                            <p>Preview</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <span
@@ -806,10 +894,38 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         </TabsContent>
         <TabsContent
           value="uploads"
-          className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="mt-0 space-y-4 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
+          {uploadsItems.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filter trashed uploads by location"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {(
+                [
+                  ['all', 'All'],
+                  ['files', 'Files'],
+                  ['tickets', 'Tickets'],
+                  ['documents', 'Documents'],
+                  ['board', 'Board'],
+                ] as const
+              ).map(([id, label]) => (
+                <Button
+                  key={id}
+                  type="button"
+                  size="sm"
+                  variant={uploadLocationFilter === id ? 'secondary' : 'ghost'}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setUploadLocationFilter(id)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
           {renderTable(
-            uploadsItems,
+            filteredUploadsByLocation,
             'upload',
             uploadsLoading || permissionsLoading,
           )}
@@ -863,6 +979,17 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <TicketAttachmentViewerModal
+        attachments={previewUpload ? [previewUpload] : []}
+        activeAttachmentId={previewUpload?.upload.id ?? null}
+        onSelectAttachment={() => undefined}
+        onClose={() => setPreviewUpload(null)}
+        canDelete={canPurgeTrash}
+        onRequestRemove={(uploadId, filename) => {
+          setPreviewUpload(null);
+          setItemToDelete({ id: uploadId, name: filename, type: 'upload' });
+        }}
+      />
       </div>
     </div>
   );

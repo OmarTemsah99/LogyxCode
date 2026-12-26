@@ -291,8 +291,8 @@ function ThoughtsBoardCanvasSurface({
     if (isReadOnly || dirtyQueueRef.current.size === 0 || inFlightRef.current) {
       return;
     }
-    const COLLAB_SYNC_THROTTLE_MS = 80;
-    const SOLO_SYNC_THROTTLE_MS = 400;
+    const COLLAB_SYNC_THROTTLE_MS = 45;
+    const SOLO_SYNC_THROTTLE_MS = 300;
     const throttleMs =
       collaboratorsCountRef.current > 0
         ? COLLAB_SYNC_THROTTLE_MS

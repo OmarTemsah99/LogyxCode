@@ -32,6 +32,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { KanbanSkeleton } from '../KanbanBoard/KanbanSkeleton';
 import { ThoughtsSkeleton } from '../ThoughtsBoard/ThoughtsSkeleton';
 import { TrashBoard } from '../TrashBoard/TrashBoard';
+import { AttachmentsGalleryView } from '../AttachmentsGallery/AttachmentsGalleryView';
 
 const DocumentGraphView = dynamic(
   () => import('@/components/GraphView/document-graph'),
@@ -300,6 +301,15 @@ const DocumentsEditorLayoutInner = ({
 
   if (view === 'trash') {
     return <TrashBoard onClose={handleCloseView} />;
+  }
+
+  if (view === 'attachments') {
+    return (
+      <AttachmentsGalleryView
+        projectId={projectId || ''}
+        onClose={handleCloseView}
+      />
+    );
   }
 
   if (view === 'kanban') {

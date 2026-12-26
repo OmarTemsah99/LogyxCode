@@ -213,6 +213,7 @@ function makeClient() {
    * - Everything else -> httpLink
    */
   const WS_MUTATION_NAMES = new Set([
+    'ApplyBoardOps',
     'UpdateBoardPresence',
     'UpdatePresence',
     'RemovePresence',
@@ -335,7 +336,7 @@ function DesktopLiveRefreshBridge() {
       acquireSharedDesktopRuntime()
         .then((runtime) => {
           if (event.deviceId !== runtime.deviceId) {
-            runtime.syncController.schedulePullSoon(150);
+            runtime.syncController.schedulePullSoon(50);
           }
         })
         .catch(() => undefined);
@@ -412,7 +413,7 @@ function DesktopLiveRefreshBridge() {
               console.warn('Desktop live refetch failed:', error);
             }
           });
-      }, 200);
+      }, 50);
     };
 
     acquireSharedDesktopRuntime()

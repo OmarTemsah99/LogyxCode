@@ -1,7 +1,7 @@
 'use client';
 
-import { Fragment } from 'react';
-import { SidebarIcon, Search, X } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { Download, Loader2, SidebarIcon, Search, X } from 'lucide-react';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -26,7 +26,9 @@ import {
   GetMyDocumentsDocument,
 } from '@/src/gql/graphql';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import { useDesktopUpdateStore } from '@/store/useDesktopUpdateStore';
 import { useUIStore } from '@/store/useUIStore';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 import { ModeToggle } from '../ui/ModeToggle';
 import { useWorkspace } from '@/components/workspace-context';
 import { NotificationsDropdown } from '@/components/notifications-dropdown';
@@ -40,6 +42,7 @@ const VIEW_LABEL_MAP: Record<string, string> = {
   'personal-thoughts': 'Personal Thoughts',
   'shared-thoughts': 'Shared Board',
   kanban: 'Kanban Board',
+  attachments: 'Attachments',
   trash: 'Trash Bin',
 };
 
@@ -49,6 +52,16 @@ export function SiteHeader() {
   const { modKey } = usePlatformShortcuts();
   const { isCollaborative } = useWorkspaceMode();
   const searchParams = useSearchParams();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isDesktop = mounted && isTauriRuntime();
+  const updateStatus = useDesktopUpdateStore((s) => s.status);
+  const updateVersion = useDesktopUpdateStore((s) => s.updateInfo?.version ?? null);
+  const updatePercent = useDesktopUpdateStore((s) => s.progress?.percent ?? null);
 
   const currentProjectId = searchParams.get('projectId');
   const { workspaceId } = useWorkspace();
@@ -260,6 +273,41 @@ export function SiteHeader() {
               aria-label="Workspace actions"
               className="flex shrink-0 flex-nowrap items-center gap-1"
             >
+              {isDesktop &&
+                (updateStatus === 'available' ||
+                  updateStatus === 'installing') && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="header-update-pill"
+                        onClick={() => useUIStore.getState().openSettings('updates')}
+                        className="h-7 gap-1.5 border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary hover:bg-primary/15"
+                      >
+                        {updateStatus === 'installing' ? (
+                          <>
+                            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                            <span className="tabular-nums">
+                              Updating {updatePercent ?? 0}%
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Download className="h-3 w-3" aria-hidden="true" />
+                            <span>
+                              Update{updateVersion ? ` v${updateVersion}` : ''}
+                            </span>
+                          </>
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      Open Updates &amp; About
+                    </TooltipContent>
+                  </Tooltip>
+                )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

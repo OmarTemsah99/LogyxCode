@@ -186,13 +186,41 @@ export function createPrismaUploadRepository(
     },
 
     async listByProject(projectId: string): Promise<UploadEntity[]> {
-      const rows =
-        (await uploads()
+      const [directRows, projectDocs] = await Promise.all([
+        uploads()
           .where((u) => u.projectId.eq(projectId))
           .where((u) => u.deletedAt.isNull())
           .orderBy((u) => u.createdAt.desc())
-          .all()) ?? [];
-      return rows.map((row) => mapUploadEntity(row));
+          .all(),
+        client.orm.public.Document.where((d) => d.projectId.eq(projectId))
+          .select('id')
+          .all(),
+      ]);
+
+      const docIds = Array.from(
+        new Set(
+          (projectDocs ?? [])
+            .map((doc) => (typeof doc.id === 'string' ? doc.id : ''))
+            .filter((id) => id.length > 0),
+        ),
+      );
+      const docRows =
+        docIds.length > 0
+          ? ((await uploads()
+              .where((u) => u.documentId.in(docIds))
+              .where((u) => u.deletedAt.isNull())
+              .orderBy((u) => u.createdAt.desc())
+              .all()) ?? [])
+          : [];
+
+      const merged = new Map<string, UploadEntity>();
+      for (const row of [...(directRows ?? []), ...docRows]) {
+        const entity = mapUploadEntity(row);
+        merged.set(entity.id, entity);
+      }
+      return Array.from(merged.values()).sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      );
     },
 
     async listInlineByDocument(documentId: string): Promise<UploadEntity[]> {

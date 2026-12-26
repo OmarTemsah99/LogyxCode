@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { formatDistanceToNow } from 'date-fns';
 import {
   CheckCircle2,
   Download,
@@ -18,84 +19,32 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import {
-  checkDesktopAppUpdate,
-  getDesktopAppVersion,
-  installDesktopAppUpdate,
-  type AppUpdateInfo,
-  type UpdaterProgressEvent,
-} from '@/lib/desktop-runtime';
-import { getErrorMessage } from '@/components/settings/tabs/shared';
-
-type UpdaterStatus =
-  | 'idle'
-  | 'checking'
-  | 'up-to-date'
-  | 'available'
-  | 'installing'
-  | 'error';
+import { useDesktopUpdateStore } from '@/store/useDesktopUpdateStore';
 
 export function DesktopUpdaterCard(): React.ReactElement {
-  const [currentVersion, setCurrentVersion] = useState<string | null>(null);
-  const [status, setStatus] = useState<UpdaterStatus>('idle');
-  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
-  const [progress, setProgress] = useState<UpdaterProgressEvent | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const currentVersion = useDesktopUpdateStore((s) => s.currentVersion);
+  const status = useDesktopUpdateStore((s) => s.status);
+  const updateInfo = useDesktopUpdateStore((s) => s.updateInfo);
+  const progress = useDesktopUpdateStore((s) => s.progress);
+  const errorMessage = useDesktopUpdateStore((s) => s.errorMessage);
+  const lastCheckedAt = useDesktopUpdateStore((s) => s.lastCheckedAt);
+  const loadVersion = useDesktopUpdateStore((s) => s.loadVersion);
+  const checkForUpdates = useDesktopUpdateStore((s) => s.checkForUpdates);
+  const installUpdate = useDesktopUpdateStore((s) => s.installUpdate);
 
   useEffect(() => {
-    let active = true;
-    void getDesktopAppVersion()
-      .then((version) => {
-        if (active && version) {
-          setCurrentVersion(version);
-        }
-      })
-      .catch(() => {
-        // Ignore version lookup failures outside native Tauri context
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    void loadVersion();
+  }, [loadVersion]);
 
-  const handleCheck = useCallback(async () => {
-    setStatus('checking');
-    setErrorMessage(null);
-    try {
-      const info = await checkDesktopAppUpdate();
-      if (!info) {
-        setStatus('idle');
-        return;
-      }
-      setCurrentVersion(info.currentVersion);
-      setUpdateInfo(info);
-      setStatus(info.updateAvailable ? 'available' : 'up-to-date');
-    } catch (err) {
-      setErrorMessage(
-        getErrorMessage(err, 'Unable to check for updates right now.'),
-      );
-      setStatus('error');
-    }
-  }, []);
+  const handleCheck = () => {
+    void checkForUpdates({ silent: false });
+  };
 
-  const handleInstall = useCallback(async () => {
-    setStatus('installing');
-    setErrorMessage(null);
-    setProgress({
-      stage: 'downloading',
-      downloadedBytes: 0,
-      totalBytes: null,
-      percent: 0,
+  const handleInstall = () => {
+    void installUpdate().catch(() => {
+      // Error state is stored in useDesktopUpdateStore and rendered below.
     });
-    try {
-      await installDesktopAppUpdate((evt) => {
-        setProgress(evt);
-      });
-    } catch (err) {
-      setErrorMessage(getErrorMessage(err, 'Unable to install the update.'));
-      setStatus('error');
-    }
-  }, []);
+  };
 
   const progressPercent = progress?.percent ?? null;
   const stageLabel =
@@ -193,16 +142,26 @@ export function DesktopUpdaterCard(): React.ReactElement {
             </p>
           )}
 
-          <p className="inline-flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-            <ShieldCheck
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500"
-              aria-hidden="true"
-            />
-            <span>
-              Your local <code className="font-mono">.logyx/</code> workspace,
-              plugins, and vault folders stay untouched across updates.
-            </span>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="inline-flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              <ShieldCheck
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500"
+                aria-hidden="true"
+              />
+              <span>
+                Your local <code className="font-mono">.logyx/</code> workspace,
+                plugins, and vault folders stay untouched across updates.
+              </span>
+            </p>
+            {lastCheckedAt && (
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                Last checked{' '}
+                {formatDistanceToNow(new Date(lastCheckedAt), {
+                  addSuffix: true,
+                })}
+              </span>
+            )}
+          </div>
         </CardContent>
 
         <CardFooter className="flex flex-wrap items-center justify-end gap-2 px-4">
@@ -211,7 +170,7 @@ export function DesktopUpdaterCard(): React.ReactElement {
             variant="outline"
             size="sm"
             disabled={status === 'checking' || status === 'installing'}
-            onClick={() => void handleCheck()}
+            onClick={handleCheck}
             className="gap-1.5"
           >
             {status === 'checking' ? (
@@ -226,7 +185,7 @@ export function DesktopUpdaterCard(): React.ReactElement {
               type="button"
               variant="solid"
               size="sm"
-              onClick={() => void handleInstall()}
+              onClick={handleInstall}
               className="gap-1.5"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />

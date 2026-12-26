@@ -210,7 +210,7 @@ async function hydrateTicketDetails(
       mapUserEntity,
     ),
     loadMapByIds<UploadEntity>(
-      pub.Upload,
+      pub.Upload.where((u) => u.deletedAt.isNull()),
       safeAtts.map((r) => toString(r.uploadId)),
       mapUploadEntity,
     ),
@@ -306,10 +306,27 @@ async function loadListExtras(
       : Promise.resolve([]),
     options.includeCounts && ticketIds.length > 0
       ? pub.TicketAttachment.where((a) => a.ticketId.in(ticketIds))
-          .select('id', 'ticketId')
+          .select('id', 'ticketId', 'uploadId')
           .all()
       : Promise.resolve([]),
   ]);
+
+  const safeAttRows = attRows ?? [];
+  const activeUploadIds = new Set<string>();
+  const uploadIds = uniqueIds(safeAttRows.map((a) => toString(a.uploadId)));
+  if (uploadIds.length > 0) {
+    const activeUploads =
+      (await pub.Upload.where((u) => u.id.in(uploadIds))
+        .where((u) => u.deletedAt.isNull())
+        .select('id')
+        .all()) ?? [];
+    for (const u of activeUploads) {
+      activeUploadIds.add(toString(u.id));
+    }
+  }
+  const activeAttRows = safeAttRows.filter((a) =>
+    activeUploadIds.has(toString(a.uploadId)),
+  );
 
   const safeAssignees = assigneeRows ?? [];
   const userIds: string[] = [];
@@ -325,7 +342,7 @@ async function loadListExtras(
     authors: users,
     assigneesByTicket: groupAssigneesByTicket(safeAssignees, users),
     commentCounts: tallyByTicketId(commentRows ?? []),
-    attachmentCounts: tallyByTicketId(attRows ?? []),
+    attachmentCounts: tallyByTicketId(activeAttRows),
   };
 }
 

@@ -714,32 +714,41 @@ describe('core.kanban plugin', () => {
     expect(hydrated.fokeraLinks).toHaveLength(1);
     expect(hydrated.attachments).toHaveLength(2);
 
-    // removeAttachment invokes uploads.hardDelete (requires owner for org upload)
-    await expect(
-      kernel.executeCommand(
-        'kanban.removeAttachment',
-        { ticketId: ticket.id, uploadId: uploadProj.id },
-        memberActor,
-      ),
-    ).rejects.toThrow(ForbiddenError);
-
-    // Re-add link and remove as owner -> deletes upload and blob
-    await kernel.executeCommand(
-      'kanban.addAttachment',
-      { ticketId: ticket.id, uploadId: uploadProj.id },
-      ownerActor,
-    );
+    // removeAttachment moves the upload to Trash (allowed for members, hides from ticket, preserves blob)
     expect(
       await kernel.executeCommand<boolean>(
         'kanban.removeAttachment',
         { ticketId: ticket.id, uploadId: uploadProj.id },
-        ownerActor,
+        memberActor,
       ),
     ).toBe(true);
-    expect(state.uploads.has(uploadProj.id)).toBe(false);
+    expect(state.uploads.get(uploadProj.id)?.deletedAt).not.toBeNull();
     expect(
       state.blobs.has(`${UPLOAD_BUCKET_MAP[UploadContext.TICKET_ATTACHMENT]}:${uploadProj.key}`),
-    ).toBe(false);
+    ).toBe(true);
+
+    const afterRemove = await kernel.executeQuery<KanbanTicketDetails>(
+      'kanban.getTicket',
+      { id: ticket.id },
+      viewerActor,
+    );
+    expect(afterRemove.attachments).toHaveLength(1);
+
+    const trashed = await kernel.executeQuery<Array<{ id: string }>>(
+      'uploads.deleted',
+      { workspaceId: 'org_1' },
+      ownerActor,
+    );
+    expect(trashed.some((item) => item.id === uploadProj.id)).toBe(true);
+
+    // Restoring from Trash brings the attachment right back onto the ticket
+    await kernel.executeCommand('uploads.restore', { id: uploadProj.id }, ownerActor);
+    const afterRestore = await kernel.executeQuery<KanbanTicketDetails>(
+      'kanban.getTicket',
+      { id: ticket.id },
+      viewerActor,
+    );
+    expect(afterRestore.attachments).toHaveLength(2);
 
     await kernel.executeCommand(
       'kanban.unlinkDocument',

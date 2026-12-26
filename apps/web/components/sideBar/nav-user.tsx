@@ -6,6 +6,7 @@ import {
   BookOpen,
   ChevronsUpDown,
   Crown,
+  Download,
   ExternalLink,
   Home,
   Keyboard,
@@ -50,6 +51,7 @@ import { isTauriRuntime } from '@/lib/desktop-runtime';
 import { DOCS_PATHS, openDocumentationLink } from '@/lib/external-docs';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { GetWorkspacePlanStatusDocument } from '@/src/gql/graphql';
+import { useDesktopUpdateStore } from '@/store/useDesktopUpdateStore';
 import { useUIStore } from '@/store/useUIStore';
 import { VerificationNotice } from '../auth/verification-notice';
 
@@ -138,6 +140,9 @@ export function NavUser({
 
   const isDesktop = mounted && isTauriRuntime();
   const isUnverified = !isDesktop && Boolean(session?.user && !session.user.emailVerified);
+  const updateStatus = useDesktopUpdateStore((s) => s.status);
+  const updateVersion = useDesktopUpdateStore((s) => s.updateInfo?.version ?? null);
+  const hasAvailableUpdate = isDesktop && updateStatus === 'available';
 
   const { data: planData } = useQuery(GetWorkspacePlanStatusDocument, {
     variables: { workspaceId: workspaceId ?? '' },
@@ -154,7 +159,7 @@ export function NavUser({
   const initials = getUserInitials(user.name, user.email);
 
   const openSettings = (
-    section?: 'account' | 'shortcuts' | 'plan',
+    section?: 'account' | 'shortcuts' | 'plan' | 'updates',
   ): void => {
     useUIStore.getState().openSettings(section);
   };
@@ -202,6 +207,12 @@ export function NavUser({
                         aria-hidden="true"
                       />
                     </div>
+                  )}
+                  {hasAvailableUpdate && (
+                    <span
+                      aria-label="Update available"
+                      className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-sidebar"
+                    />
                   )}
                 </div>
 
@@ -347,6 +358,23 @@ export function NavUser({
                   {formatShortcut([modKey, ','])}
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
+              {isDesktop && (
+                <DropdownMenuItem
+                  className={
+                    hasAvailableUpdate
+                      ? 'cursor-pointer text-primary focus:text-primary'
+                      : 'cursor-pointer'
+                  }
+                  onClick={() => openSettings('updates')}
+                >
+                  <Download className="size-4" />
+                  <span>
+                    {hasAvailableUpdate && updateVersion
+                      ? `Update Available (v${updateVersion})`
+                      : 'Check for Updates'}
+                  </span>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 className="cursor-pointer"
                 onClick={() => setAvatarPickerOpen(true)}

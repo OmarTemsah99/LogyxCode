@@ -392,4 +392,33 @@ describe('desktop-collab-link', () => {
     });
     expect(unlinked.executeRemoteGraphQL).not.toHaveBeenCalled();
   });
+
+  it('dual-writes ApplyBoardOps to localLink and remote WS without failing local mutation if WS errors', async () => {
+    const localLink = new ApolloLink(() =>
+      obsOf({ data: { applyBoardOps: { seq: 1 } } }),
+    );
+    const { runtime } = createRuntimeMock();
+    const ws = createMockWsHarness();
+    const hybrid = createDesktopHybridLink(async () => runtime, localLink, {
+      createWsClient: ws.factory as unknown as typeof import('graphql-ws').createClient,
+    });
+
+    const result = await runLink(
+      hybrid,
+      gql`
+        mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!) {
+          applyBoardOps(boardId: $boardId, ops: $ops) {
+            seq
+          }
+        }
+      `,
+      { boardId: 'b_1', ops: [] },
+    );
+
+    expect(result).toEqual({ data: { applyBoardOps: { seq: 1 } } });
+    // Flush microtasks so the parallel WS dual-write resolves runtime/config/token.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ws.subscriptions).toHaveLength(1);
+    expect(ws.subscriptions[0]?.payload.operationName).toBe('ApplyBoardOps');
+  });
 });

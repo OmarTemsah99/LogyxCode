@@ -18,6 +18,9 @@ query ProjectAttachments($projectId: ID!) {
     mimeType
     size
     type
+    context
+    documentId
+    uploadedBy
     folderId
     createdAt
   }

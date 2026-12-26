@@ -7,6 +7,7 @@ import {
   Building2,
   Clock,
   CreditCard,
+  Download,
   File,
   FilePlus,
   FolderPlus,
@@ -18,6 +19,7 @@ import {
   Moon,
   Network,
   Palette,
+  Paperclip,
   Puzzle,
   Search,
   Settings,
@@ -66,6 +68,13 @@ import {
 } from '@/components/KanbanBoard/TicketDialog/ticket-dialog.types';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import type { SettingsSectionId } from '@/store/useUIStore';
+
+function isDesktopFileSearchRuntime(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  return '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
+}
 import { DocumentNode, FolderNode, AttachmentNode } from './sideBar/fileTree';
 
 // ---------------------------------------------------------------------------
@@ -77,6 +86,7 @@ export type PaletteViewId =
   | 'thoughts'
   | 'personal-thoughts'
   | 'kanban'
+  | 'attachments'
   | 'trash';
 
 export type PalettePrefixMode =
@@ -122,6 +132,7 @@ interface SettingsCommandItem {
   label: string;
   icon: LucideIcon;
   keywords: string[];
+  desktopOnly?: boolean;
 }
 
 interface PrefixModeMeta {
@@ -192,6 +203,12 @@ const VIEW_COMMANDS: readonly ViewCommandItem[] = [
     keywords: ['view', 'kanban', 'board', 'tasks', 'tickets'],
   },
   {
+    id: 'attachments',
+    label: 'Attachments',
+    icon: Paperclip,
+    keywords: ['view', 'attachments', 'media', 'files', 'uploads', 'images', 'tickets'],
+  },
+  {
     id: 'trash',
     label: 'Trash Bin',
     icon: Trash2,
@@ -247,6 +264,13 @@ const SETTINGS_COMMANDS: readonly SettingsCommandItem[] = [
     label: 'Plan',
     icon: CreditCard,
     keywords: ['billing', 'subscription', 'pricing', 'upgrade'],
+  },
+  {
+    id: 'updates',
+    label: 'Updates & About',
+    icon: Download,
+    keywords: ['update', 'updates', 'version', 'upgrade', 'release', 'about'],
+    desktopOnly: true,
   },
 ];
 
@@ -1003,7 +1027,9 @@ export function FileSearchDialog({
 
               {showViews && onOpenSettings && (
                 <CommandGroup heading="Settings">
-                  {SETTINGS_COMMANDS.map((item) => {
+                  {SETTINGS_COMMANDS.filter(
+                    (item) => !item.desktopOnly || isDesktopFileSearchRuntime(),
+                  ).map((item) => {
                     const Icon = item.icon;
                     return (
                       <CommandItem

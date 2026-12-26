@@ -1695,7 +1695,9 @@ export function createInMemoryRepos(
         .filter((a) => a.ticketId === id)
         .map((a) => {
           const upload = state.uploads.get(a.uploadId);
-          return upload ? { ...a, upload: { ...upload } } : null;
+          return upload && upload.deletedAt === null
+            ? { ...a, upload: { ...upload } }
+            : null;
         })
         .filter((a): a is TicketAttachmentWithUpload => a !== null);
       const documentLinks: TicketDocumentLinkWithDocument[] = Array.from(
@@ -1754,9 +1756,17 @@ export function createInMemoryRepos(
           item.assignees = hydrateAssigneesForTicket(t.id);
         }
         if (options?.includeCounts) {
+          let activeAttachments = 0;
+          for (const att of state.ticketAttachments.values()) {
+            if (att.ticketId !== t.id) continue;
+            const upload = state.uploads.get(att.uploadId);
+            if (upload && upload.deletedAt === null) {
+              activeAttachments += 1;
+            }
+          }
           item._count = {
             comments: countByTicketId(state.ticketComments, t.id),
-            attachments: countByTicketId(state.ticketAttachments, t.id),
+            attachments: activeAttachments,
           };
         }
         return item;

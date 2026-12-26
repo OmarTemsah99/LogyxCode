@@ -140,7 +140,7 @@ async function loadUploadsById(
   }
   const docs = await db
     .collection<UploadDoc>(MONGO_COLLECTIONS.uploads)
-    .find({ _id: { $in: uniqueIds } }, sessionOptions(session))
+    .find({ _id: { $in: uniqueIds }, deletedAt: null }, sessionOptions(session))
     .toArray();
   for (const doc of docs) {
     map.set(doc._id, mapUploadDoc(doc));
@@ -416,9 +416,26 @@ async function listProjectTickets(
   const commentCounts = options?.includeCounts
     ? await countGroupedByTicketId(db, MONGO_COLLECTIONS.ticketComments, ticketIds, session)
     : new Map<string, number>();
-  const attachmentCounts = options?.includeCounts
-    ? await countGroupedByTicketId(db, MONGO_COLLECTIONS.ticketAttachments, ticketIds, session)
-    : new Map<string, number>();
+  const attachmentCounts = new Map<string, number>();
+  if (options?.includeCounts && ticketIds.length > 0) {
+    const attLinks = await db
+      .collection<TicketAttachmentDoc>(MONGO_COLLECTIONS.ticketAttachments)
+      .find({ ticketId: { $in: ticketIds } }, opts)
+      .toArray();
+    const activeUploads = await loadUploadsById(
+      db,
+      attLinks.map((link) => link.uploadId),
+      session,
+    );
+    for (const link of attLinks) {
+      if (activeUploads.has(link.uploadId)) {
+        attachmentCounts.set(
+          link.ticketId,
+          (attachmentCounts.get(link.ticketId) ?? 0) + 1,
+        );
+      }
+    }
+  }
 
   return docs.map((doc): KanbanTicketListItem => {
     const item: KanbanTicketListItem = mapKanbanTicketEntity(doc, includeDescription);

@@ -298,8 +298,13 @@ export function createSqliteUploadRepository(
 
     async listByProject(projectId) {
       const rows = await executor.query<UploadRow>(
-        'SELECT * FROM "Upload" WHERE "projectId" = ? AND "deletedAt" IS NULL ORDER BY "createdAt" DESC, "rowid" DESC',
-        [projectId],
+        `SELECT u.*
+         FROM "Upload" u
+         LEFT JOIN "Document" d ON d."id" = u."documentId"
+         WHERE (u."projectId" = ? OR d."projectId" = ?)
+           AND u."deletedAt" IS NULL
+         ORDER BY u."createdAt" DESC, u."rowid" DESC`,
+        [projectId, projectId],
       );
       return rows.map(mapUploadRow);
     },

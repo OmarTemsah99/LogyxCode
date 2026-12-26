@@ -23,7 +23,8 @@ import {
   formatFileSize,
   getAttachmentKind,
 } from '@/lib/attachment-types';
-import { isExternalHttpUrl, resolveBlobUrl } from '@/lib/blob-url';
+import { DesktopAssetImage } from '@/components/DesktopAssetImage';
+import { isExternalHttpUrl } from '@/lib/blob-url';
 import { openAttachmentExternal } from '@/lib/download-file';
 import { TicketAttachmentViewerModal } from './TicketAttachmentViewerModal';
 import {
@@ -245,9 +246,9 @@ export function TicketAttachmentsSection({
                 onClick={() => setViewingAttachmentId(att.upload.id)}
                 className="relative block h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={resolveBlobUrl(att.upload?.url || '')}
+                <DesktopAssetImage
+                  src={att.upload?.url || ''}
+                  mimeType={att.upload?.mimeType}
                   alt={att.upload?.filename || 'Attachment'}
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                 />

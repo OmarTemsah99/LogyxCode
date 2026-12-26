@@ -158,8 +158,8 @@ export interface UseBoardCollaborationResult {
   readonly updateConfirmedSeq: (seq: number) => void;
 }
 
-const PRESENCE_THROTTLE_MS = 100;
-const CHAT_THROTTLE_MS = 75;
+const PRESENCE_THROTTLE_MS = 40;
+const CHAT_THROTTLE_MS = 40;
 const CURSOR_MIN_DELTA_PX = 2;
 
 export function useBoardCollaboration({

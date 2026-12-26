@@ -2,6 +2,7 @@ import {
   BookOpen,
   Building2,
   CreditCard,
+  Download,
   HardDrive,
   KeyRound,
   Keyboard,
@@ -102,10 +103,6 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
           'path',
           'local',
           'backup',
-          'update',
-          'updates',
-          'version',
-          'upgrade',
         ],
       },
       {
@@ -192,6 +189,25 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     id: 'resources',
     label: 'Resources',
     items: [
+      {
+        id: 'updates',
+        label: 'Updates & About',
+        description:
+          'Check for signed desktop updates, inspect release notes, and view app version.',
+        icon: Download,
+        desktopOnly: true,
+        keywords: [
+          'update',
+          'updates',
+          'version',
+          'upgrade',
+          'release',
+          'changelog',
+          'about',
+          'desktop',
+          'install',
+        ],
+      },
       {
         id: 'docs',
         label: 'Documentation & Guides',

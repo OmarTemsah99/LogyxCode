@@ -12,6 +12,7 @@ import {
 } from '../../lib/desktop-runtime';
 import { DesktopUpdaterCard } from './DesktopUpdaterCard';
 import { DesktopUpdateNotifier } from './DesktopUpdateNotifier';
+import { useDesktopUpdateStore } from '../../store/useDesktopUpdateStore';
 
 jest.mock('../../lib/desktop-runtime', () => ({
   isTauriRuntime: jest.fn(() => false),
@@ -43,6 +44,7 @@ const mockedInstall = installDesktopAppUpdate as jest.MockedFunction<
 describe('DesktopUpdaterCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    useDesktopUpdateStore.getState().reset();
     mockedIsTauri.mockReturnValue(true);
     mockedGetVersion.mockResolvedValue('0.1.0');
   });
@@ -117,6 +119,7 @@ describe('DesktopUpdateNotifier', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    useDesktopUpdateStore.getState().reset();
   });
 
   afterEach(() => {
@@ -151,8 +154,45 @@ describe('DesktopUpdateNotifier', () => {
         'LogyxCode v0.2.0 is available',
         expect.objectContaining({
           action: expect.objectContaining({ label: 'Update & Restart' }),
+          cancel: expect.objectContaining({ label: 'View' }),
         }),
       );
+    });
+    expect(useDesktopUpdateStore.getState().status).toBe('available');
+  });
+
+  it('re-checks periodically every 4 hours while running on Desktop', async () => {
+    mockedIsTauri.mockReturnValue(true);
+    mockedCheck
+      .mockResolvedValueOnce({
+        currentVersion: '0.1.0',
+        updateAvailable: false,
+        version: null,
+        date: null,
+        body: null,
+      })
+      .mockResolvedValueOnce({
+        currentVersion: '0.1.0',
+        updateAvailable: true,
+        version: '0.2.1',
+        date: null,
+        body: null,
+      });
+
+    render(<DesktopUpdateNotifier />);
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await waitFor(() => {
+      expect(mockedCheck).toHaveBeenCalledTimes(1);
+    });
+
+    await act(async () => {
+      jest.advanceTimersByTime(4 * 60 * 60 * 1000);
+    });
+    await waitFor(() => {
+      expect(mockedCheck).toHaveBeenCalledTimes(2);
+      expect(useDesktopUpdateStore.getState().updateInfo?.version).toBe('0.2.1');
     });
   });
 });

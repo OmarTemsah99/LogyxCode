@@ -13,13 +13,13 @@ import {
 import { toast } from 'sonner';
 import { AddWebLinkPopover } from '@/components/AddWebLinkPopover';
 import { AttachmentTypeIcon } from '@/components/AttachmentPreviewContent';
+import { DesktopAssetImage } from '@/components/DesktopAssetImage';
 import {
   ATTACHMENT_ACCEPT_ATTR,
   formatAttachmentDisplayName,
   getAttachmentKind,
   isSupportedAttachmentFile,
 } from '@/lib/attachment-types';
-import { resolveBlobUrl } from '@/lib/blob-url';
 import {
   Avatar,
   AvatarFallback,
@@ -331,9 +331,9 @@ export function TicketQuickCreateModal({
                       className="inline-flex items-center gap-1.5 rounded-sm text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {isImageMime(att.upload.mimeType) ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={resolveBlobUrl(att.upload.url)}
+                        <DesktopAssetImage
+                          src={att.upload.url}
+                          mimeType={att.upload.mimeType}
                           alt={label}
                           className="size-6 rounded object-cover"
                         />

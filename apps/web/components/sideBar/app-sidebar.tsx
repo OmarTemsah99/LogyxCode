@@ -834,14 +834,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const treeData = buildFolderTree(
     foldersData?.myFolders ?? [],
     documentsData?.myDocuments ?? [],
-    (attachmentsData?.projectAttachments ?? []).map((att) => ({
-      id: att.id,
-      filename: att.filename,
-      url: att.url,
-      mimeType: att.mimeType,
-      size: att.size,
-      folderId: att.folderId,
-    })),
+    (attachmentsData?.projectAttachments ?? [])
+      .filter(
+        (att) =>
+          !att.context || att.context === UploadContext.DocumentAttachment,
+      )
+      .map((att) => ({
+        id: att.id,
+        filename: att.filename,
+        url: att.url,
+        mimeType: att.mimeType,
+        size: att.size,
+        folderId: att.folderId,
+      })),
   );
 
   const handleToggleView = (viewName: string) => {
@@ -1529,6 +1534,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+
+                {/* Attachments Gallery Link */}
+                {currentProjectId && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      data-testid="nav-view-attachments"
+                      isActive={searchParams.get('view') === 'attachments'}
+                      className="rounded relative"
+                      onClick={() => handleToggleView('attachments')}
+                    >
+                      <Paperclip className="h-4 w-4 text-primary" />
+                      <span className="truncate">Attachments</span>
+                      {searchParams.get('view') === 'attachments' && (
+                        <>
+                          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
+                          <X className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-70" />
+                        </>
+                      )}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
 
                 {/* Trash Link */}
                 {canViewTrash && (

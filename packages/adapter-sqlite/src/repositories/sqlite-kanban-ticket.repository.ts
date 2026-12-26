@@ -273,10 +273,12 @@ async function loadCountsByTicketIds(
       ticketIds,
     ),
     executor.query<{ ticketId: string; total: number }>(
-      `SELECT "ticketId", COUNT(*) AS "total"
-       FROM "TicketAttachment"
-       WHERE "ticketId" IN (${placeholders})
-       GROUP BY "ticketId"`,
+      `SELECT ta."ticketId", COUNT(*) AS "total"
+       FROM "TicketAttachment" ta
+       INNER JOIN "Upload" up ON up."id" = ta."uploadId"
+       WHERE ta."ticketId" IN (${placeholders})
+         AND up."deletedAt" IS NULL
+       GROUP BY ta."ticketId"`,
       ticketIds,
     ),
   ]);
@@ -345,7 +347,8 @@ async function loadTicketAttachments(
             up."updatedAt" AS "up_updatedAt", up."deletedAt" AS "up_deletedAt"
      FROM "TicketAttachment" att
      INNER JOIN "Upload" up ON up."id" = att."uploadId"
-     WHERE att."ticketId" = ?`,
+     WHERE att."ticketId" = ?
+       AND up."deletedAt" IS NULL`,
     [ticketId],
   );
   return rows.map((row) => ({

@@ -327,13 +327,24 @@ async function handleSoftDeleteUpload(
   id: string,
   actor: ActorContext,
 ): Promise<boolean> {
-  const upload = await ctx.adapters.repos.uploads.findById(id, {
-    includeDeleted: true,
-  });
+  const upload = await ctx.adapters.repos.uploads.findByIdWithRelations(id);
   if (!upload) {
     throw new NotFoundError('Upload not found');
   }
-  if (upload.uploadedBy !== actor.userId) {
+  let authorized = upload.uploadedBy === actor.userId;
+  if (!authorized) {
+    const orgId = resolveUploadOrganizationId(upload);
+    if (orgId) {
+      const member = await ctx.adapters.repos.memberships.findMember(
+        orgId,
+        actor.userId,
+      );
+      const minRole =
+        upload.context === UploadContext.TICKET_ATTACHMENT ? 'member' : 'admin';
+      authorized = Boolean(member && hasMinimumRole(member.role, minRole));
+    }
+  }
+  if (!authorized) {
     throw new ForbiddenError('Unauthorized');
   }
   await ctx.adapters.repos.uploads.softDelete(id, ctx.adapters.clock.now());
@@ -477,7 +488,20 @@ async function handleEmptyTrash(
     }
   }
 
-  const uploads = await ctx.adapters.repos.uploads.listDeletedByUploader(actor.userId);
+  const uploaderUploads =
+    await ctx.adapters.repos.uploads.listDeletedByUploader(actor.userId);
+  const uploadsById = new Map<string, UploadEntity>();
+  if (workspaceId) {
+    const workspaceUploads =
+      await ctx.adapters.repos.uploads.listDeletedByWorkspace(workspaceId);
+    for (const upload of workspaceUploads) {
+      uploadsById.set(upload.id, upload);
+    }
+  }
+  for (const upload of uploaderUploads) {
+    uploadsById.set(upload.id, upload);
+  }
+  const uploads = Array.from(uploadsById.values());
   let uploadCount = 0;
   if (uploads.length > 0) {
     await removeUploadsGroupedByBucket(

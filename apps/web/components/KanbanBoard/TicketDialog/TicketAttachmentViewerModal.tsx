@@ -31,7 +31,8 @@ import {
   formatFileSize,
   getAttachmentKind,
 } from '@/lib/attachment-types';
-import { isExternalHttpUrl, resolveBlobUrl } from '@/lib/blob-url';
+import { DesktopAssetImage } from '@/components/DesktopAssetImage';
+import { isExternalHttpUrl } from '@/lib/blob-url';
 import {
   downloadAttachmentFile,
   openAttachmentExternal,
@@ -320,9 +321,9 @@ export function TicketAttachmentViewerModal({
                   )}
                 >
                   {isImageMime(att.upload.mimeType) ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={resolveBlobUrl(att.upload.url)}
+                    <DesktopAssetImage
+                      src={att.upload.url}
+                      mimeType={att.upload.mimeType}
                       alt={label}
                       className="size-6 rounded object-cover"
                     />

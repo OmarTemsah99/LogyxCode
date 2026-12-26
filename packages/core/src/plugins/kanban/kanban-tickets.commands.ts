@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { canAuthorOrAdminAct } from '../../auth/workspace-policy.js';
 import {
   TicketPriority,
+  UploadContext,
   type KanbanCleanupResult,
   type KanbanTicketEntity,
 } from '../../domain/entities.js';
@@ -202,6 +203,23 @@ export function registerKanbanTicketCommands(ctx: PluginSetupContext): void {
         throw new UnauthorizedError(
           'Unauthorized: Only the ticket author or a workspace admin/owner can delete this ticket',
         );
+      }
+      const hydrated = await repos.kanbanTickets.findByIdHydrated(input.id);
+      for (const att of hydrated?.attachments ?? []) {
+        if (
+          att.upload.context === UploadContext.TICKET_ATTACHMENT &&
+          !att.upload.deletedAt
+        ) {
+          try {
+            await ctx.executeCommand('uploads.delete', { id: att.uploadId }, actor);
+          } catch (err) {
+            logger.warn('[Kanban] Failed to move ticket attachment to Trash:', {
+              ticketId: input.id,
+              uploadId: att.uploadId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
       }
       await repos.kanbanTickets.delete(input.id);
       return true;

@@ -262,5 +262,29 @@ describe('UploadsPlugin', () => {
     await expect(
       kernel.executeCommand('uploads.delete', { id: 'missing' }, ownerActor),
     ).rejects.toThrow(NotFoundError);
+
+    // Admin/owner can soft-delete a member's upload and emptyTrash(workspaceId) purges workspace-wide uploads
+    await env.adapters.blobs.putObject('attachments', 'mem_1/team.txt', new TextEncoder().encode('team'), 'text/plain');
+    const memberUp = await kernel.executeCommand<UploadEntity>(
+      'uploads.confirmUpload',
+      {
+        key: 'mem_1/team.txt',
+        context: UploadContext.DOCUMENT_ATTACHMENT,
+        filename: 'team.txt',
+        mimeType: 'text/plain',
+        size: 4,
+        projectId: 'proj_1',
+      },
+      memberActor,
+    );
+    await kernel.executeCommand('uploads.delete', { id: memberUp.id }, ownerActor);
+    expect(
+      await kernel.executeCommand<number>(
+        'uploads.emptyTrash',
+        { workspaceId: 'org_1' },
+        ownerActor,
+      ),
+    ).toBe(1);
+    expect(env.state.uploads.has(memberUp.id)).toBe(false);
   });
 });

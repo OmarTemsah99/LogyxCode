@@ -74,6 +74,7 @@ import {
   invokeBlobSaveToDisk,
   invokeMcpConfigure,
   invokeMcpStatus,
+  invokeNetDownloadToBlob,
   invokeNetSaveUrlToDisk,
   invokeOpenExternalUrl,
   invokeSqliteInfo,
@@ -277,6 +278,10 @@ export interface DesktopRuntime {
     url: string,
     suggestedFilename: string,
   ): Promise<string | null>;
+  cacheRemoteAssetToBlob(
+    url: string,
+    mimeType?: string,
+  ): Promise<{ bucket: string; key: string; url: string }>;
   dispose(): Promise<void>;
 }
 
@@ -705,7 +710,7 @@ export async function createDesktopRuntime(
   const outboxProxy: OutboxPort = {
     append: async (entry) => {
       const saved = await persistence.outbox.append(entry);
-      const delayMs = entry.entityType === 'boardElement' ? 250 : 800;
+      const delayMs = entry.entityType === 'boardElement' ? 150 : 250;
       syncControllerRef?.schedulePushSoon(delayMs);
       return saved;
     },
@@ -1406,6 +1411,55 @@ export async function createDesktopRuntime(
         headers,
       });
     },
+    cacheRemoteAssetToBlob: async (url: string, mimeType?: string) => {
+      const bucket = 'preview-cache';
+      const key = await buildPreviewCacheKey(url, mimeType);
+      if (await blobs.exists(bucket, key)) {
+        return { bucket, key, url: blobs.getPublicUrl(bucket, key) };
+      }
+
+      const headers: Array<[string, string]> = [];
+      try {
+        const cfg = await getSyncConfig();
+        const rawToken = await keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT);
+        const token = rawToken ? normalizeBearerToken(rawToken) : '';
+        if (token && cfg.serverUrl.trim()) {
+          const targetOrigin = new URL(url).origin;
+          const serverOrigin = new URL(cfg.serverUrl).origin;
+          if (targetOrigin === serverOrigin) {
+            headers.push(['Authorization', `Bearer ${token}`]);
+          }
+        }
+      } catch {
+        // Proceed without auth header if URL/config cannot be parsed.
+      }
+
+      if (isTauriRuntime()) {
+        const put = await invokeNetDownloadToBlob(transport.invoke, {
+          url,
+          bucket,
+          key,
+          headers,
+          ...(mimeType ? { contentType: mimeType } : {}),
+        });
+        return { bucket, key, url: put.url };
+      }
+
+      const response = await (options.fetchImpl ?? globalThis.fetch.bind(globalThis))(url, {
+        method: 'GET',
+        headers,
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to cache remote asset (HTTP ${response.status}).`);
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const effectiveMime =
+        mimeType ??
+        response.headers.get('content-type')?.split(';')[0]?.trim() ??
+        undefined;
+      const put = await blobs.putObjectWithResult(bucket, key, bytes, effectiveMime);
+      return { bucket, key, url: put.url };
+    },
     dispose: async (): Promise<void> => {
       syncController.dispose();
       vaultBridge.stopWatching();
@@ -1507,6 +1561,74 @@ export async function resetSharedDesktopRuntimeForTests(): Promise<void> {
       // Initialization failed or was superseded during reset.
     }
   }
+}
+
+const PREVIEW_MIME_EXT_MAP: Readonly<Record<string, string>> = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/avif': '.avif',
+  'image/bmp': '.bmp',
+  'image/svg+xml': '.svg',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+  'video/ogg': '.ogv',
+  'audio/mpeg': '.mp3',
+  'audio/wav': '.wav',
+  'audio/mp4': '.m4a',
+  'audio/ogg': '.ogg',
+  'application/pdf': '.pdf',
+  'text/html': '.html',
+  'text/markdown': '.md',
+  'text/plain': '.txt',
+  'text/csv': '.csv',
+  'application/json': '.json',
+};
+
+function inferPreviewExtension(url: string, mimeType?: string): string {
+  try {
+    const pathname = new URL(url).pathname;
+    const match = /\.([a-zA-Z0-9]{1,8})$/.exec(pathname);
+    if (match?.[1]) {
+      return `.${match[1].toLowerCase()}`;
+    }
+  } catch {
+    // Fall through to MIME lookup.
+  }
+  const normalizedMime = mimeType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  return PREVIEW_MIME_EXT_MAP[normalizedMime] ?? '';
+}
+
+function fnv1aHex(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+async function buildPreviewCacheKey(
+  url: string,
+  mimeType?: string,
+): Promise<string> {
+  let digestHex: string;
+  if (typeof globalThis.crypto?.subtle?.digest === 'function') {
+    const encoded = new TextEncoder().encode(url);
+    const buffer = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+    digestHex = Array.from(new Uint8Array(buffer), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('');
+  } else {
+    digestHex = fnv1aHex(url);
+  }
+  return `${digestHex}${inferPreviewExtension(url, mimeType)}`;
 }
 
 export function getLocalSessionSnapshot(

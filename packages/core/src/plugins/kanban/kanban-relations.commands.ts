@@ -202,22 +202,10 @@ export function registerKanbanRelationCommands(ctx: PluginSetupContext): void {
   ctx.registerCommand<z.infer<typeof attachmentInputSchema>, boolean>({
     name: 'kanban.removeAttachment',
     inputSchema: attachmentInputSchema,
-    syncEntity: 'ticketAttachment',
-    syncOperation: 'delete',
-    extractSyncRecord: (input) => ({
-      entityId: `${input.ticketId}:${input.uploadId}`,
-      operation: 'delete',
-      payload: { ...input },
-    }),
     handler: async (input, actor) => {
       await assertCanAccessTicket(repos, input.ticketId, actor, 'member');
       await assertCanAccessUpload(repos, input.uploadId, actor);
-      await repos.ticketLinks.removeAttachment(input.ticketId, input.uploadId);
-      await ctx.executeCommand(
-        'uploads.hardDelete',
-        { id: input.uploadId },
-        actor,
-      );
+      await ctx.executeCommand('uploads.delete', { id: input.uploadId }, actor);
       await publishTicketUpdate(
         ctx,
         input.ticketId,

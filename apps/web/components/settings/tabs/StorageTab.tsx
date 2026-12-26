@@ -42,7 +42,6 @@ import {
   type VaultStatus,
   type WorkspaceMirrorSummary,
 } from '@/lib/desktop-runtime';
-import { DesktopUpdaterCard } from '@/components/desktop/DesktopUpdaterCard';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from './shared';
 
@@ -782,8 +781,6 @@ function DesktopStorageView(): React.ReactElement {
           </CollapsibleContent>
         </Collapsible>
       </section>
-
-      <DesktopUpdaterCard />
     </div>
   );
 }

@@ -28,7 +28,8 @@ import {
   parseWebLinkContent,
   type AttachmentKind,
 } from '@/lib/attachment-types';
-import { isExternalHttpUrl, resolveBlobUrl } from '@/lib/blob-url';
+import { isExternalHttpUrl } from '@/lib/blob-url';
+import { useDesktopAssetUrl } from '@/lib/desktop-asset-url';
 import {
   isDesktopDownloadRuntime,
   openAttachmentExternal,
@@ -115,10 +116,12 @@ function UnavailableCard({
 
 function PdfPreview({
   url,
+  externalUrl,
   filename,
   onDownload,
 }: {
   readonly url: string;
+  readonly externalUrl: string;
   readonly filename: string;
   readonly onDownload?: () => void;
 }): React.ReactElement {
@@ -130,6 +133,12 @@ function PdfPreview({
     let objectUrl: string | null = null;
     setLoading(true);
     setFrameSrc(url);
+
+    if (url.startsWith('blob:')) {
+      setFrameSrc(url);
+      setLoading(false);
+      return undefined;
+    }
 
     fetch(url)
       .then((res) => {
@@ -170,13 +179,13 @@ function PdfPreview({
         <div className="flex items-center gap-1.5">
           <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
             <a
-              href={url}
+              href={externalUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => {
-                if (isDesktopDownloadRuntime() && isExternalHttpUrl(url)) {
+                if (isDesktopDownloadRuntime() && isExternalHttpUrl(externalUrl)) {
                   e.preventDefault();
-                  void openAttachmentExternal(url);
+                  void openAttachmentExternal(externalUrl);
                 }
               }}
             >
@@ -209,10 +218,12 @@ function PdfPreview({
 
 function HtmlPreview({
   url,
+  externalUrl,
   filename,
   onDownload,
 }: {
   readonly url: string;
+  readonly externalUrl: string;
   readonly filename: string;
   readonly onDownload?: () => void;
 }): React.ReactElement {
@@ -297,13 +308,13 @@ function HtmlPreview({
           </Button>
           <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
             <a
-              href={url}
+              href={externalUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => {
-                if (isDesktopDownloadRuntime() && isExternalHttpUrl(url)) {
+                if (isDesktopDownloadRuntime() && isExternalHttpUrl(externalUrl)) {
                   e.preventDefault();
-                  void openAttachmentExternal(url);
+                  void openAttachmentExternal(externalUrl);
                 }
               }}
             >
@@ -560,13 +571,28 @@ export function AttachmentPreviewContent({
   variant = 'pane',
 }: AttachmentPreviewContentProps): React.ReactElement {
   const [mediaError, setMediaError] = React.useState(false);
-  const resolvedUrl = resolveBlobUrl(url);
+  const { src: resolvedUrl, loading: assetLoading } = useDesktopAssetUrl(
+    url,
+    mimeType,
+  );
 
   React.useEffect(() => {
     setMediaError(false);
   }, [resolvedUrl, mimeType, filename]);
 
   const kind = getAttachmentKind(mimeType, filename);
+
+  if (assetLoading && kind !== 'other') {
+    return (
+      <div
+        className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"
+        aria-busy="true"
+      >
+        <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
+        <span>Loading preview…</span>
+      </div>
+    );
+  }
 
   if (kind === 'image' && !mediaError) {
     return (
@@ -643,11 +669,25 @@ export function AttachmentPreviewContent({
   }
 
   if (kind === 'pdf') {
-    return <PdfPreview url={resolvedUrl} filename={filename} onDownload={onDownload} />;
+    return (
+      <PdfPreview
+        url={resolvedUrl}
+        externalUrl={url}
+        filename={filename}
+        onDownload={onDownload}
+      />
+    );
   }
 
   if (kind === 'html') {
-    return <HtmlPreview url={resolvedUrl} filename={filename} onDownload={onDownload} />;
+    return (
+      <HtmlPreview
+        url={resolvedUrl}
+        externalUrl={url}
+        filename={filename}
+        onDownload={onDownload}
+      />
+    );
   }
 
   if (kind === 'link') {

@@ -10,6 +10,7 @@ export type SettingsSectionId =
   | 'sync'
   | 'workspace'
   | 'plan'
+  | 'updates'
   | 'docs';
 
 export type TicketPeekMode = 'side' | 'center';
