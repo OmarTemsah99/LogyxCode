@@ -23,6 +23,21 @@ type PublicContent =
 
 const isDesktopExport = process.env.NEXT_DESKTOP_EXPORT === '1';
 
+function parseSharedDocumentContent(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) {
+    return raw;
+  }
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export function generateStaticParams(): { token: string }[] {
   return isDesktopExport ? [{ token: '_desktop' }] : [];
 }
@@ -111,7 +126,7 @@ export default async function SharePage({
   const { token } = await params;
   if (isDesktopExport && token === '_desktop') {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 text-sm text-muted-foreground">
+      <div className="min-h-dvh flex items-center justify-center p-6 text-sm text-muted-foreground">
         Shared links open in LogyxCode Cloud.
       </div>
     );
@@ -123,20 +138,20 @@ export default async function SharePage({
 
   return (
     <div
-      className={`bg-background flex flex-col ${isBoard ? 'h-screen' : 'min-h-screen'}`}
+      className={`bg-background flex flex-col ${isBoard ? 'h-dvh' : 'min-h-dvh'}`}
     >
       {/* Top bar */}
       <div className="border-b border-border bg-background/85 backdrop-blur-sm sticky top-0 z-50">
         <div className="max-w-5xl mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/"
-            className="text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-primary transition-colors uppercase tracking-widest flex items-center gap-2"
+            className="text-xs font-medium text-muted-foreground hover:text-primary transition-colors uppercase tracking-widest flex items-center gap-2"
           >
             <span className="w-2 h-2 bg-primary rounded-full" />
             LogyxCode — Connected Engineering & AI-Agent Workspace
           </Link>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-md px-3 py-1 font-bold uppercase tracking-tighter">
+            <span className="text-xs text-muted-foreground bg-muted border border-border rounded-md px-3 py-1 font-bold uppercase tracking-tighter">
               Read-only · Shared {isBoard ? 'Thoughts Board' : 'RFC Document'}
             </span>
             <Link
@@ -160,20 +175,18 @@ export default async function SharePage({
       >
         {!isBoard ? (
           <>
-            <header className="mb-10 pb-8 border-b border-gray-100 dark:border-gray-800">
-              <h1 className="text-4xl font-bold tracking-tight text-gray-900 dark:text-gray-50 mb-2">
+            <header className="mb-10 pb-8 border-b border-border">
+              <h1 className="text-4xl font-bold tracking-tight text-foreground mb-2">
                 {content.data.name}
               </h1>
-              <p className="text-sm text-gray-400 dark:text-gray-500 uppercase tracking-widest font-bold">
+              <p className="text-sm text-muted-foreground uppercase tracking-widest font-bold">
                 Read-only · Shared document
               </p>
             </header>
             <ReadonlyEditorWrapper
               content={
                 content.type === 'document'
-                  ? Array.isArray(content.data.content)
-                    ? content.data.content
-                    : JSON.parse(content.data.content ?? '[]')
+                  ? parseSharedDocumentContent(content.data.content)
                   : []
               }
             />
@@ -190,9 +203,9 @@ export default async function SharePage({
         )}
       </div>
 
-      <footer className="border-t border-gray-100 dark:border-gray-800 bg-background/50 backdrop-blur-sm">
+      <footer className="border-t border-border bg-background/50 backdrop-blur-sm">
         <div className="max-w-5xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
+          <span className="text-xs text-muted-foreground font-medium">
             Built with LogyxCode — Where RFC specs, Thoughts Board diagrams &
             Kanban tickets share one graph.
           </span>

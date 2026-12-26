@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Kbd } from '@/components/ui/kbd';
 
 export const metadata = {
-  title: 'Documentation | LogyxCode',
+  title: 'Documentation',
   description:
     'Learn how to use LogyxCode Desktop, local-first storage, Plugins & Marketplace, MCP server integration, and workspace security.',
   alternates: {

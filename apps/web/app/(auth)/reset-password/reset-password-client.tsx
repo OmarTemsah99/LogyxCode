@@ -92,7 +92,7 @@ function ResetPasswordContent() {
   if (!token) return null;
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <div className="flex min-h-dvh items-center justify-center px-4">
       <Card className="w-full max-w-md shadow-sm">
         <CardHeader className="items-center text-center">
           <div className="mb-1 pt-2">
@@ -116,6 +116,7 @@ function ResetPasswordContent() {
                     name="password"
                     type={showPassword ? 'text' : 'password'}
                     required
+                    minLength={8}
                     value={password}
                     onFocus={() => setFocusedField('password')}
                     onBlur={() => setFocusedField(null)}
@@ -152,6 +153,7 @@ function ResetPasswordContent() {
                     name="confirmPassword"
                     type={showPassword ? 'text' : 'password'}
                     required
+                    minLength={8}
                     value={confirmPassword}
                     onFocus={() => setFocusedField('confirmPassword')}
                     onBlur={() => setFocusedField(null)}
@@ -181,6 +183,12 @@ function ResetPasswordContent() {
                 </div>
               </div>
             </div>
+
+            {formError && (
+              <p role="alert" className="text-sm text-destructive">
+                {formError}
+              </p>
+            )}
 
             <div className="space-y-4">
               <Button

@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
-  title: 'Feature Lab & Mascot Playground | LogyxCode',
+  title: 'Feature Lab & Mascot Playground',
   description:
     'Interactive sandbox for testing Logy neural mascot animations, auth reactions, empty states, and custom mascot profile pictures.',
 };

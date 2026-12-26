@@ -232,4 +232,34 @@ describe('DocumentsPlugin', () => {
     env.advanceTime(8 * 24 * 60 * 60 * 1000);
     expect(await kernel.executeCommand<number>('documents.purgeExpired', {}, ownerActor)).toBe(1);
   });
+
+  it('normalizes markdown and JSON-array strings passed in content on create and update', async () => {
+    const created = await kernel.executeCommand<DocumentEntity>(
+      'documents.create',
+      { name: 'Markdown In Content', content: '# Created Heading\n\nBody text', projectId: 'proj_1' },
+      memberActor,
+    );
+    expect(Array.isArray(created.content)).toBe(true);
+    expect((created.content as unknown[]).length).toBeGreaterThan(0);
+    expect(created.rawContent).toBe('# Created Heading\n\nBody text');
+
+    const updatedFromMd = await kernel.executeCommand<DocumentEntity>(
+      'documents.update',
+      { id: created.id, content: '# Updated Heading\n\nUpdated body' },
+      memberActor,
+    );
+    expect(Array.isArray(updatedFromMd.content)).toBe(true);
+    expect((updatedFromMd.content as unknown[]).length).toBeGreaterThan(0);
+    expect(updatedFromMd.rawContent).toBe('# Updated Heading\n\nUpdated body');
+
+    const jsonBlocks = [{ id: 'b_json', type: 'paragraph', content: [{ type: 'text', text: 'From JSON string' }] }];
+    const updatedFromJson = await kernel.executeCommand<DocumentEntity>(
+      'documents.update',
+      { id: created.id, content: JSON.stringify(jsonBlocks) },
+      memberActor,
+    );
+    expect(Array.isArray(updatedFromJson.content)).toBe(true);
+    expect(updatedFromJson.content).toHaveLength(1);
+    expect(typeof updatedFromJson.rawContent).toBe('string');
+  });
 });

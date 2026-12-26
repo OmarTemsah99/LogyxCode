@@ -334,6 +334,28 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
 }
 
 describe('SettingsModal', () => {
+  const originalResizeObserver = globalThis.ResizeObserver;
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  const originalHasPointerCapture = Element.prototype.hasPointerCapture;
+
+  beforeAll(() => {
+    class ResizeObserverMock {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver =
+      ResizeObserverMock as unknown as typeof ResizeObserver;
+    Element.prototype.scrollIntoView = jest.fn();
+    Element.prototype.hasPointerCapture = jest.fn(() => false);
+  });
+
+  afterAll(() => {
+    globalThis.ResizeObserver = originalResizeObserver;
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+    Element.prototype.hasPointerCapture = originalHasPointerCapture;
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     useUIStore.setState({
@@ -367,7 +389,11 @@ describe('SettingsModal', () => {
     mockedIsTauriRuntime.mockReturnValue(false);
     useUIStore.getState().openSettings('account');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(await screen.findByTestId('settings-nav-storage')).toBeTruthy();
     expect(screen.queryByTestId('settings-nav-sync')).toBeNull();
@@ -384,7 +410,11 @@ describe('SettingsModal', () => {
 
   it('toggles open and closed with Cmd+, keyboard shortcut', async () => {
     mockedIsTauriRuntime.mockReturnValue(false);
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(useUIStore.getState().isSettingsOpen).toBe(false);
     fireEvent.keyDown(window, { key: ',', metaKey: true });
@@ -399,7 +429,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(createDesktopRuntimeMock());
     useUIStore.getState().openSettings('plan');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(
       await screen.findByText('Local Unlimited — Free Forever'),
@@ -429,7 +463,11 @@ describe('SettingsModal', () => {
     );
     useUIStore.getState().openSettings('plan');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(
       await screen.findByText('Local Unlimited — Free Forever'),
@@ -446,7 +484,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(mockRuntime);
     useUIStore.getState().openSettings('storage');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(
       await screen.findByText('Local Unlimited · Free Forever'),
@@ -483,7 +525,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(mockRuntime);
     useUIStore.getState().openSettings('storage');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     const toggle = await screen.findByRole('switch', {
       name: 'Toggle readable workspace folder mirror',
@@ -510,7 +556,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(mockRuntime);
     useUIStore.getState().openSettings('sync');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(await screen.findByTestId('settings-nav-sync')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'LogyxCode Cloud' }));
@@ -531,11 +581,12 @@ describe('SettingsModal', () => {
       });
     });
 
-    const select = (await screen.findByLabelText(
-      'Remote Workspace',
-    )) as HTMLSelectElement;
-    expect(select.value).toBe('org_alpha');
-    fireEvent.change(select, { target: { value: 'org_beta' } });
+    const select = await screen.findByLabelText('Remote Workspace');
+    expect(select.textContent).toContain('Alpha Team (alpha)');
+    fireEvent.click(select);
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Beta Labs (beta)' }),
+    );
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Link & Sync Workspace' }),
@@ -559,7 +610,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(mockRuntime);
     useUIStore.getState().openSettings('sync');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(await screen.findByTestId('settings-nav-sync')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'LogyxCode Cloud' }));
@@ -583,11 +638,12 @@ describe('SettingsModal', () => {
       });
     });
 
-    const select = (await screen.findByLabelText(
-      'Remote Workspace',
-    )) as HTMLSelectElement;
-    expect(select.value).toBe('org_alpha');
-    fireEvent.change(select, { target: { value: 'org_beta' } });
+    const select = await screen.findByLabelText('Remote Workspace');
+    expect(select.textContent).toContain('Alpha Team (alpha)');
+    fireEvent.click(select);
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Beta Labs (beta)' }),
+    );
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Link & Sync Workspace' }),
@@ -606,7 +662,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(createDesktopRuntimeMock());
     useUIStore.getState().openSettings('account');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit display name' }));
     const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
@@ -635,7 +695,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(createDesktopRuntimeMock());
     useUIStore.getState().openSettings('account');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit email' }));
     const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
@@ -664,7 +728,11 @@ describe('SettingsModal', () => {
     mockedIsTauriRuntime.mockReturnValue(false);
     useUIStore.getState().openSettings('account');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit email' }));
     expect(
@@ -692,7 +760,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(createDesktopRuntimeMock());
     useUIStore.getState().openSettings('storage');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     const editProfileBtn = await screen.findByRole('button', {
       name: 'Edit profile',
@@ -711,7 +783,11 @@ describe('SettingsModal', () => {
     mockedIsTauriRuntime.mockReturnValue(false);
     useUIStore.getState().openSettings('appearance');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     const oceanBtn = await screen.findByRole('radio', { name: 'Ocean' });
     fireEvent.click(oceanBtn);
@@ -736,7 +812,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(createDesktopRuntimeMock());
     useUIStore.getState().openSettings('sync');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     const navSync = await screen.findByTestId('settings-nav-sync');
     expect(navSync.textContent).toContain('Server & Sync');
@@ -775,7 +855,11 @@ describe('SettingsModal', () => {
     mockedAcquireRuntime.mockResolvedValue(mockRuntime);
     useUIStore.getState().openSettings('sync');
 
-    render(<SettingsModal />);
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     const syncBtn = await screen.findByRole('button', { name: 'Sync Now' });
     fireEvent.click(syncBtn);
@@ -792,7 +876,11 @@ describe('SettingsModal', () => {
   it('hides Local MCP Server card on Web and shows it under MCP & API Keys on Desktop', async () => {
     mockedIsTauriRuntime.mockReturnValue(false);
     useUIStore.getState().openSettings('api-keys');
-    const { unmount } = render(<SettingsModal />);
+    const { unmount } = render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
 
     expect(screen.queryByTestId('local-mcp-card')).toBeNull();
     expect(screen.getByTestId('settings-nav-api-keys').textContent).toContain(

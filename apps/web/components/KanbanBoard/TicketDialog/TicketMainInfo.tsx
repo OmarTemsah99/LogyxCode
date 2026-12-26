@@ -31,6 +31,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { format } from 'date-fns';
@@ -45,7 +50,11 @@ import {
   X,
 } from 'lucide-react';
 import { useFormContext, Controller } from 'react-hook-form';
-import { PRIORITY_OPTIONS, getStatusColor } from './ticket-dialog.types';
+import {
+  PRIORITY_OPTIONS,
+  getStatusColor,
+  parseLocalDate,
+} from './ticket-dialog.types';
 import type { TicketDialogValues } from './ticket-dialog.schema';
 
 /**
@@ -84,6 +93,8 @@ interface TicketMainInfoProps {
   isDirty: boolean;
   /** Whether a save operation is in progress */
   isSaving: boolean;
+  /** Whether the user is in read-only mode (viewer) */
+  readOnly?: boolean;
   /** List of available workspace members for assignment */
   members: Member[];
   /** Loading state for members query */
@@ -107,6 +118,7 @@ export function TicketMainInfo({
   defaultStatus,
   isDirty,
   isSaving,
+  readOnly = false,
   members,
   membersLoading,
   onCancel,
@@ -149,8 +161,10 @@ export function TicketMainInfo({
                 data-testid="ticket-title-input"
                 {...register('title')}
                 placeholder="Ticket title…"
+                disabled={readOnly}
+                readOnly={readOnly}
                 className="text-xl font-bold bg-transparent border-none shadow-none px-2 h-auto focus-visible:ring-0 placeholder:text-muted-foreground/40"
-                autoFocus
+                autoFocus={!readOnly}
               />
               <FieldError errors={[errors.title]} />
             </FieldContent>
@@ -158,7 +172,7 @@ export function TicketMainInfo({
         </div>
 
         {/* Save / Reset — edit mode only */}
-        {!isCreateMode && (
+        {!isCreateMode && !readOnly && (
           <div className="flex items-center gap-2 shrink-0">
             <Button
               variant="ghost"
@@ -205,6 +219,8 @@ export function TicketMainInfo({
             {...register('description')}
             placeholder="Add details, acceptance criteria, steps to reproduce…"
             rows={5}
+            disabled={readOnly}
+            readOnly={readOnly}
             className="bg-background/50 border-primary/10 focus:border-primary/30 resize-none text-sm leading-relaxed"
           />
           <FieldError errors={[errors.description]} />
@@ -224,9 +240,9 @@ export function TicketMainInfo({
               control={control}
               render={({ field }) => (
                 <Select
-                  key={field.value}
                   value={field.value}
                   onValueChange={field.onChange}
+                  disabled={readOnly}
                 >
                   <SelectTrigger
                     data-testid="ticket-priority-select"
@@ -268,9 +284,9 @@ export function TicketMainInfo({
                 control={control}
                 render={({ field }) => (
                   <Select
-                    key={field.value}
                     value={field.value}
                     onValueChange={field.onChange}
+                    disabled={readOnly}
                   >
                     <SelectTrigger
                       data-testid="ticket-status-select"
@@ -346,28 +362,37 @@ export function TicketMainInfo({
                       {m.email}
                     </p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    title="Remove assignee"
-                    aria-label="Remove assignee"
-                    className="size-6 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
-                    onClick={() =>
-                      setValue(
-                        'assigneeIds',
-                        assigneeIds.filter((id) => id !== m.userId),
-                        { shouldDirty: true },
-                      )
-                    }
-                  >
-                    <X className="size-3" aria-hidden="true" />
-                  </Button>
+                  {!readOnly && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          type="button"
+                          aria-label="Remove assignee"
+                          className="size-6 text-muted-foreground hover:text-red-500 hover:bg-red-500/10"
+                          onClick={() =>
+                            setValue(
+                              'assigneeIds',
+                              assigneeIds.filter((id) => id !== m.userId),
+                              { shouldDirty: true },
+                            )
+                          }
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        <p>Remove assignee</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
                 </div>
               ))}
             </div>
           )}
 
+          {!readOnly && (
           <Popover>
             <PopoverTrigger asChild>
               <Button
@@ -448,6 +473,7 @@ export function TicketMainInfo({
               </Command>
             </PopoverContent>
           </Popover>
+          )}
           <FieldError errors={[errors.assigneeIds]} />
         </FieldContent>
       </Field>
@@ -461,56 +487,80 @@ export function TicketMainInfo({
           <Controller
             name="dueDate"
             control={control}
-            render={({ field }) => (
-              <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    type="button"
-                    data-testid="ticket-due-date-picker"
-                    className={cn(
-                      'w-full justify-start text-left font-normal bg-background/50 border-primary/10 h-10 text-sm',
-                      !field.value && 'text-muted-foreground',
-                    )}
+            render={({ field }) => {
+              const selectedDate = parseLocalDate(field.value);
+              return (
+                <div className="flex items-center gap-2">
+                  <Popover
+                    open={readOnly ? false : isCalendarOpen}
+                    onOpenChange={(next) => {
+                      if (!readOnly) setIsCalendarOpen(next);
+                    }}
                   >
-                    <CalendarDays className="mr-2 h-4 w-4" />
-                    {field.value ? (
-                      format(new Date(field.value), 'PPP')
-                    ) : (
-                      <span>Pick a date</span>
-                    )}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={field.value ? new Date(field.value) : undefined}
-                    onSelect={(date) => {
-                      field.onChange(date ? format(date, 'yyyy-MM-dd') : '');
-                      setIsCalendarOpen(false);
-                    }}
-                    disabled={(date) => {
-                      const today = new Date();
-                      today.setHours(0, 0, 0, 0);
-                      if (
-                        field.value &&
-                        format(date, 'yyyy-MM-dd') === field.value
-                      ) {
-                        return false;
-                      }
-                      return date < today;
-                    }}
-                  />
-                </PopoverContent>
-              </Popover>
-            )}
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={readOnly}
+                        data-testid="ticket-due-date-picker"
+                        className={cn(
+                          'flex-1 justify-start text-left font-normal bg-background/50 border-primary/10 h-10 text-sm',
+                          !selectedDate && 'text-muted-foreground',
+                        )}
+                      >
+                        <CalendarDays className="mr-2 h-4 w-4 shrink-0" />
+                        {selectedDate ? (
+                          format(selectedDate, 'PPP')
+                        ) : (
+                          <span>No due date</span>
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={selectedDate ?? undefined}
+                        onSelect={(date) => {
+                          field.onChange(
+                            date ? format(date, 'yyyy-MM-dd') : '',
+                          );
+                          setIsCalendarOpen(false);
+                        }}
+                        disabled={(date) => {
+                          const today = new Date();
+                          today.setHours(0, 0, 0, 0);
+                          if (
+                            field.value &&
+                            format(date, 'yyyy-MM-dd') === field.value
+                          ) {
+                            return false;
+                          }
+                          return date < today;
+                        }}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  {selectedDate && !readOnly && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => field.onChange('')}
+                      className="h-10 px-3 text-xs shrink-0"
+                    >
+                      Clear date
+                    </Button>
+                  )}
+                </div>
+              );
+            }}
           />
           <FieldError errors={[errors.dueDate]} />
         </FieldContent>
       </Field>
 
       {/* ── Create-mode footer ─────────────────────────────────────── */}
-      {isCreateMode && (
+      {isCreateMode && !readOnly && (
         <div className="flex justify-end gap-3 pt-2 border-t border-border/20">
           <Button
             variant="bordered"

@@ -178,19 +178,24 @@ export const KanbanColumn = memo(
             </div>
             <div className="flex items-center gap-1.5 px-0.5">
               {COLUMN_COLORS.map((colHex) => (
-                <button
-                  key={colHex}
-                  type="button"
-                  aria-label={`Select color ${colHex}`}
-                  className={cn(
-                    'size-4 rounded-full border border-border/80 transition-all hover:scale-110 cursor-pointer',
-                    selectedColor === colHex &&
-                      'ring-2 ring-primary ring-offset-2 ring-offset-background',
-                  )}
-                  style={{ backgroundColor: colHex }}
-                  onClick={() => setSelectedColor(colHex)}
-                  title="Select color"
-                />
+                <Tooltip key={colHex}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Select color ${colHex}`}
+                      className={cn(
+                        'size-4 rounded-full border border-border/80 transition-all hover:scale-110 cursor-pointer',
+                        selectedColor === colHex &&
+                          'ring-2 ring-primary ring-offset-2 ring-offset-background',
+                      )}
+                      style={{ backgroundColor: colHex }}
+                      onClick={() => setSelectedColor(colHex)}
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" sideOffset={6}>
+                    <p>Select color</p>
+                  </TooltipContent>
+                </Tooltip>
               ))}
             </div>
           </div>
@@ -213,24 +218,31 @@ export const KanbanColumn = memo(
             {label}
           </span>
           <Badge
-            variant="secondary"
-            className="px-1.5 py-0 h-5 min-w-5 justify-center rounded-md text-[10px] font-bold shrink-0"
+            variant="outline"
+            className="px-1.5 py-0 h-5 min-w-5 justify-center rounded-md text-[10px] font-bold bg-muted text-foreground border border-border tabular-nums shrink-0"
           >
             {count}
           </Badge>
           {onRenameColumn && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="size-5 p-0 rounded opacity-0 group-hover/title:opacity-100 transition-opacity text-muted-foreground shrink-0"
-              onClick={(e) => {
-                e.stopPropagation();
-                startRename();
-              }}
-              title="Rename column"
-            >
-              <Edit2 className="size-2.5" />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Rename column"
+                  className="size-5 p-0 rounded opacity-100 sm:opacity-0 sm:group-hover/title:opacity-100 sm:group-focus-within/title:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground shrink-0"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    startRename();
+                  }}
+                >
+                  <Edit2 className="size-2.5" aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                <p>Rename column</p>
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
       );
@@ -265,16 +277,22 @@ export const KanbanColumn = memo(
 
         <div className="kanban-column-header flex items-center justify-between px-3.5 py-3 border-b border-border/15 bg-background/25">
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <button
-              type="button"
-              aria-label="Drag column"
-              className="cursor-grab active:cursor-grabbing p-1 text-muted-foreground/30 hover:text-muted-foreground hover:bg-muted/50 rounded shrink-0 transition-colors"
-              {...attributes}
-              {...listeners}
-              title="Drag column"
-            >
-              <GripVertical className="size-3.5" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Drag column"
+                  className="cursor-grab active:cursor-grabbing p-1 text-muted-foreground/50 hover:text-muted-foreground hover:bg-muted/50 rounded shrink-0 transition-colors"
+                  {...attributes}
+                  {...listeners}
+                >
+                  <GripVertical className="size-3.5" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                <p>Drag column</p>
+              </TooltipContent>
+            </Tooltip>
             {renderHeaderTitle()}
           </div>
 
@@ -296,7 +314,7 @@ export const KanbanColumn = memo(
                     <Eraser className="size-3.5" aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>
+                <TooltipContent side="bottom" sideOffset={6}>
                   <p className="text-[10px]">Clear all completed</p>
                 </TooltipContent>
               </Tooltip>
@@ -319,7 +337,7 @@ export const KanbanColumn = memo(
                     <Trash2 className="size-3.5" aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>
+                <TooltipContent side="bottom" sideOffset={6}>
                   <p className="text-[10px]">Delete column</p>
                 </TooltipContent>
               </Tooltip>
@@ -327,16 +345,23 @@ export const KanbanColumn = memo(
 
             {/* Add Ticket */}
             {!readOnly && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                data-testid={`add-ticket-${colSlug}`}
-                className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
-                onClick={() => onAddTicket(status)}
-                aria-label="Add ticket"
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    data-testid={`add-ticket-${colSlug}`}
+                    className="size-7 p-0 rounded-md text-muted-foreground hover:text-primary transition-colors"
+                    onClick={() => onAddTicket(status)}
+                    aria-label="Add ticket"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={6}>
+                  <p className="text-[10px]">Add ticket</p>
+                </TooltipContent>
+              </Tooltip>
             )}
           </div>
         </div>

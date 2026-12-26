@@ -18,10 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { authClient, signOut, useSession } from '@/lib/auth-client';
-import {
-  findMascotPresetByUri,
-  resolveUserAvatar,
-} from '@/lib/mascot-avatars';
+import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { useUIStore } from '@/store/useUIStore';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -77,7 +74,6 @@ export function AccountTab({ isDesktop }: AccountTabProps): React.ReactElement {
     optimisticAvatar || user.image,
     user.id || user.email || user.name,
   );
-  const activeMascot = findMascotPresetByUri(currentAvatar);
   const initials = (user.name || user.email || 'LX').slice(0, 2).toUpperCase();
 
   const handleStartEditName = (): void => {
@@ -190,19 +186,9 @@ export function AccountTab({ isDesktop }: AccountTabProps): React.ReactElement {
             </button>
 
             <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-semibold leading-none text-foreground truncate">
-                  {user.name || 'Unnamed User'}
-                </h3>
-                {activeMascot && (
-                  <Badge
-                    variant="outline"
-                    className="border-border/70 bg-muted/60 text-muted-foreground font-mono text-[10px]"
-                  >
-                    {activeMascot.name}
-                  </Badge>
-                )}
-              </div>
+              <h3 className="text-base font-semibold leading-none text-foreground truncate">
+                {user.name || 'Unnamed User'}
+              </h3>
               <p className="text-xs text-muted-foreground truncate">
                 {user.email}
               </p>

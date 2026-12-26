@@ -7,6 +7,7 @@ import { Check, Clock, Copy, KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -118,15 +119,21 @@ export function ApiKeysTab({
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-              <input
-                type="checkbox"
+            <div className="inline-flex items-center gap-2">
+              <Checkbox
+                id="settings-api-key-readonly"
                 checked={newKeyReadOnly}
-                onChange={(e) => setNewKeyReadOnly(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-border accent-primary"
+                onCheckedChange={(checked) =>
+                  setNewKeyReadOnly(checked === true)
+                }
               />
-              <span>Read-only key (safe mode — blocks write mutations)</span>
-            </label>
+              <Label
+                htmlFor="settings-api-key-readonly"
+                className="text-xs font-normal text-muted-foreground cursor-pointer select-none"
+              >
+                Read-only key (safe mode — blocks write mutations)
+              </Label>
+            </div>
             <Button
               type="submit"
               variant="solid"

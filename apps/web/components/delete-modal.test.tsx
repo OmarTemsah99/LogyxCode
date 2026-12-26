@@ -42,6 +42,12 @@ describe('DeleteModal', () => {
       </TooltipProvider>,
     );
 
+    const alertDialog = screen.getByRole('alertdialog');
+    expect(alertDialog).toHaveAccessibleName('Delete Folder');
+    expect(alertDialog).toHaveAccessibleDescription(
+      'This moves the item to Trash (restorable within 7 days). To confirm, enter the name below:',
+    );
+
     expect(
       screen.getByText(
         /This moves the item to Trash \(restorable within 7 days\)\./,
@@ -51,6 +57,7 @@ describe('DeleteModal', () => {
     const nameChip = screen.getByTestId('delete-modal-item-name');
     expect(nameChip).toHaveTextContent(longName);
     expect(nameChip).toHaveClass('select-all');
+    expect(nameChip).toHaveClass('wrap-anywhere');
     expect(nameChip.parentElement).toHaveClass('items-center');
     expect(nameChip.closest('.select-none')).toBeNull();
 
@@ -64,8 +71,27 @@ describe('DeleteModal', () => {
     expect(deleteButton).toBeDisabled();
 
     const input = screen.getByPlaceholderText(longName);
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(
+      screen.queryByText(/Name does not match\./),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'Wrong Name' } });
+    expect(deleteButton).toBeDisabled();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', 'confirmName-hint');
+    expect(
+      screen.getByText(
+        'Name does not match. Enter the exact name shown above.',
+      ),
+    ).toBeInTheDocument();
+
     fireEvent.change(input, { target: { value: longName } });
     expect(deleteButton).not.toBeDisabled();
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(
+      screen.queryByText(/Name does not match\./),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(deleteButton);
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -84,8 +110,33 @@ describe('DeleteModal', () => {
       </TooltipProvider>,
     );
 
+    const alertDialog = screen.getByRole('alertdialog');
+    expect(alertDialog).toHaveAccessibleName('Delete Workspace');
+    expect(alertDialog).toHaveAccessibleDescription(
+      'This action cannot be undone. To confirm, enter the name below:',
+    );
+  });
+
+  it('shows mismatch hint only while typed input is non-empty and hides loading duplicate margin', () => {
+    render(
+      <TooltipProvider>
+        <DeleteModal
+          isOpen
+          onClose={jest.fn()}
+          onConfirm={jest.fn()}
+          itemName="Secret Doc"
+          title="Delete Document"
+          isLoading
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: /Deleting/ })).toBeDisabled();
     expect(
-      screen.getByText(/This action cannot be undone\./),
-    ).toBeInTheDocument();
+      screen.getByRole('button', { name: /Deleting/ }).querySelector('svg'),
+    ).not.toHaveClass('mr-2');
+    expect(
+      screen.queryByText(/Name does not match\./),
+    ).not.toBeInTheDocument();
   });
 });

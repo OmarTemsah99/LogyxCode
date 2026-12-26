@@ -447,7 +447,7 @@ export function PluginDocsContent() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {UI_SLOTS.map((item) => (
             <Card key={item.slot} className="border-border/70 bg-card/60">
-              <CardHeader className="pb-2">
+              <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <code className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
                     {item.slot}
@@ -633,7 +633,7 @@ export function PluginDocsContent() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {SUBMISSION_STEPS.map((item) => (
             <Card key={item.step} className="border-border/70 bg-card/60">
-              <CardHeader className="pb-2">
+              <CardHeader>
                 <Badge variant="outline" className="w-fit font-mono text-xs">
                   Step {item.step}
                 </Badge>
@@ -664,7 +664,7 @@ export function PluginDocsContent() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Card className="border-emerald-500/25 bg-emerald-500/5">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <div className="flex items-center gap-2">
                 <ShieldCheck
                   className="size-5 text-emerald-500"
@@ -682,7 +682,7 @@ export function PluginDocsContent() {
           </Card>
 
           <Card className="border-amber-500/25 bg-amber-500/5">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <div className="flex items-center gap-2">
                 <ShieldAlert
                   className="size-5 text-amber-500"
@@ -700,7 +700,7 @@ export function PluginDocsContent() {
           </Card>
 
           <Card className="border-destructive/30 bg-destructive/5">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <div className="flex items-center gap-2">
                 <ShieldX
                   className="size-5 text-destructive"
@@ -720,7 +720,7 @@ export function PluginDocsContent() {
         </div>
 
         <Card className="border-border/70 bg-card/60">
-          <CardHeader className="pb-3">
+          <CardHeader>
             <CardTitle className="text-base">
               Security Review Team Checklist
             </CardTitle>

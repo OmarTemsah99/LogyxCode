@@ -97,112 +97,120 @@ export function WorkspaceSwitcher() {
   };
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-            >
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground overflow-hidden">
-                {activeOrg?.logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={activeOrg.logo}
-                    alt={activeOrg.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <BuildingIcon className="size-4" />
-                )}
-              </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">
-                  {activeOrg?.name ?? 'Select Workspace'}
-                </span>
-                <span className="truncate text-xs">
-                  {activeOrg ? 'Workspace' : 'No workspace active'}
-                </span>
-              </div>
-              <ChevronsUpDown className="ml-auto" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
-            align="start"
-            side={isMobile ? 'bottom' : 'right'}
-            sideOffset={4}
-          >
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              Workspaces
-            </DropdownMenuLabel>
-            {organizations.map((org, index) => (
-              <DropdownMenuItem
-                key={org.id}
-                onClick={() => handleSwitchInfo(org.id)}
-                className="gap-2 p-2"
+    <>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuButton
+                size="lg"
+                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
-                <div className="flex size-6 items-center justify-center rounded-sm border overflow-hidden">
-                  {org.logo ? (
+                <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground overflow-hidden">
+                  {activeOrg?.logo ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={org.logo}
-                      alt={org.name}
+                      src={activeOrg.logo}
+                      alt={activeOrg.name}
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <BuildingIcon className="size-4" />
+                    <BuildingIcon className="size-4" aria-hidden="true" />
                   )}
                 </div>
-                {org.name}
-                <DropdownMenuShortcut>
-                  {formatShortcut([modKey, String(index + 1)])}
-                </DropdownMenuShortcut>
-                {activeOrg && org.id === activeOrg.id && (
-                  <Check className="ml-auto h-4 w-4" />
-                )}
+                <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-medium">
+                    {activeOrg?.name ?? 'Select Workspace'}
+                  </span>
+                  <span className="truncate text-xs">
+                    {activeOrg ? 'Workspace' : 'No workspace active'}
+                  </span>
+                </div>
+                <ChevronsUpDown
+                  className="ml-auto shrink-0"
+                  aria-hidden="true"
+                />
+              </SidebarMenuButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+              align="start"
+              side={isMobile ? 'bottom' : 'right'}
+              sideOffset={4}
+            >
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                Workspaces
+              </DropdownMenuLabel>
+              {organizations.map((org, index) => (
+                <DropdownMenuItem
+                  key={org.id}
+                  onClick={() => handleSwitchInfo(org.id)}
+                  className="gap-2 p-2"
+                >
+                  <div className="flex size-6 shrink-0 items-center justify-center rounded-sm border overflow-hidden">
+                    {org.logo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={org.logo}
+                        alt={org.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <BuildingIcon className="size-4" aria-hidden="true" />
+                    )}
+                  </div>
+                  <span className="flex-1 min-w-0 truncate">{org.name}</span>
+                  <DropdownMenuShortcut className="shrink-0">
+                    {formatShortcut([modKey, String(index + 1)])}
+                  </DropdownMenuShortcut>
+                  {activeOrg && org.id === activeOrg.id && (
+                    <Check
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="gap-2 p-2 cursor-pointer disabled:opacity-50"
+                onClick={() => {
+                  if (!isCollaborative) {
+                    useUIStore.getState().openSettings('workspace');
+                    return;
+                  }
+                  setSettingsOpen(true);
+                }}
+                disabled={!activeOrg}
+              >
+                <div className="flex size-6 shrink-0 items-center justify-center rounded-md border bg-background">
+                  <BuildingIcon className="size-4" aria-hidden="true" />
+                </div>
+                <div className="font-medium text-muted-foreground">
+                  Workspace Settings
+                </div>
               </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="gap-2 p-2 cursor-pointer disabled:opacity-50"
-              onClick={() => {
-                if (!isCollaborative) {
-                  useUIStore.getState().openSettings('workspace');
-                  return;
-                }
-                setSettingsOpen(true);
-              }}
-              disabled={!activeOrg}
-            >
-              <div className="flex size-6 items-center justify-center rounded-md border bg-background">
-                <BuildingIcon className="size-4" />
-              </div>
-              <div className="font-medium text-muted-foreground">
-                Workspace Settings
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="gap-2 p-2 cursor-pointer"
-              onClick={() => setCreateOpen(true)}
-            >
-              <div className="flex size-6 items-center justify-center rounded-md border bg-background">
-                <Plus className="size-4" />
-              </div>
-              <div className="font-medium text-muted-foreground">
-                Add workspace
-              </div>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
+              <DropdownMenuItem
+                className="gap-2 p-2 cursor-pointer"
+                onClick={() => setCreateOpen(true)}
+              >
+                <div className="flex size-6 shrink-0 items-center justify-center rounded-md border bg-background">
+                  <Plus className="size-4" aria-hidden="true" />
+                </div>
+                <div className="font-medium text-muted-foreground">
+                  Add workspace
+                </div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SidebarMenuItem>
+      </SidebarMenu>
 
       <WorkspaceSettingsModal
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
       />
       <CreateWorkspaceModal open={createOpen} onOpenChange={setCreateOpen} />
-    </SidebarMenu>
+    </>
   );
 }

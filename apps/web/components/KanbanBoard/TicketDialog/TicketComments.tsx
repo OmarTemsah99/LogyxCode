@@ -9,7 +9,6 @@ import {
 } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
@@ -50,7 +49,7 @@ interface TicketCommentsProps {
   /** Callback to submit a new comment */
   onAddComment: () => void;
   /** Callback to delete a comment by ID */
-  onDeleteComment: (id: string) => void;
+  onDeleteComment: (id: string) => void | Promise<unknown>;
   /** Whether a comment is currently being added */
   isAddingComment?: boolean;
   /** The ID of the comment currently being deleted */
@@ -86,8 +85,8 @@ export function TicketComments({
         </h4>
         {comments.length > 0 && (
           <Badge
-            variant="secondary"
-            className="h-4 px-1.5 text-[10px] font-semibold rounded-md"
+            variant="outline"
+            className="h-4 px-1.5 text-[10px] font-semibold rounded-md bg-muted text-foreground border-border tabular-nums"
           >
             {comments.length}
           </Badge>
@@ -96,8 +95,7 @@ export function TicketComments({
 
       {/* Comment list */}
       {comments.length > 0 && (
-        <ScrollArea className="max-h-50 pr-4">
-          <div className="space-y-4">
+        <div className="space-y-4">
             {comments.map((comment) => (
               <div key={comment.id} className="flex gap-3 group">
                 <Avatar className="size-7 shrink-0 mt-0.5">
@@ -161,8 +159,7 @@ export function TicketComments({
                 </div>
               </div>
             ))}
-          </div>
-        </ScrollArea>
+        </div>
       )}
 
       {/* Add comment */}
@@ -206,7 +203,6 @@ export function TicketComments({
         onConfirm={async () => {
           if (commentToDelete) {
             await onDeleteComment(commentToDelete);
-            setCommentToDelete(null);
           }
         }}
         title="Delete Comment"

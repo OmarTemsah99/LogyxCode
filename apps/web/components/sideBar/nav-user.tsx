@@ -21,6 +21,7 @@ import { useQuery } from '@apollo/client/react';
 
 import { AvatarPickerDialog } from '@/components/mascot/AvatarPickerDialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,14 +102,26 @@ function getPlanDisplay(plan: {
   };
 }
 
+function getUserInitials(name: string, email: string): string {
+  const source = name.trim() || email.trim();
+  if (!source) return '';
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]?.[0] ?? ''}${parts[1]?.[0] ?? ''}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
 export function NavUser({
   user,
+  isLoading = false,
 }: {
   user: {
     name: string;
     email: string;
     avatar: string;
   };
+  isLoading?: boolean;
 }): React.ReactElement {
   const { isMobile } = useSidebar();
   const [optimisticAvatar, setOptimisticAvatar] = useState<string | null>(null);
@@ -138,6 +151,7 @@ export function NavUser({
     optimisticAvatar || session?.user?.image || user.avatar,
     session?.user?.id || user.email || user.name,
   );
+  const initials = getUserInitials(user.name, user.email);
 
   const openSettings = (
     section?: 'account' | 'shortcuts' | 'plan',
@@ -145,53 +159,87 @@ export function NavUser({
     useUIStore.getState().openSettings(section);
   };
 
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-            >
-              <div className="relative">
-                <Avatar className="h-8 w-8 rounded-lg">
-                  <AvatarImage src={currentAvatar} alt={user.name} />
-                  <AvatarFallback className="rounded-lg">
-                    {user.name.substring(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                {isUnverified && (
-                  <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-sidebar flex items-center justify-center">
-                    <AlertTriangle className="h-2 w-2 text-warning-foreground" />
-                  </div>
-                )}
-              </div>
+  if (isLoading) {
+    return (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton size="lg" type="button" disabled aria-busy="true">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />
+            <div className="grid flex-1 gap-1.5 text-left">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-3 w-32" />
+            </div>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    );
+  }
 
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate font-medium">{user.name}</span>
-                  {!isDesktop && planDisplay && !planDisplay.isLocal && (
-                    <span
-                      data-testid="nav-user-plan-badge"
-                      className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-indigo-700 dark:text-indigo-300"
-                    >
-                      {planDisplay.isFounder ? (
-                        <Crown className="h-2.5 w-2.5 text-amber-400" />
-                      ) : (
-                        <Sparkles className="h-2.5 w-2.5 text-indigo-400" />
+  return (
+    <>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuButton
+                type="button"
+                size="lg"
+                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              >
+                <div className="relative shrink-0">
+                  <Avatar className="h-8 w-8 rounded-lg">
+                    <AvatarImage src={currentAvatar} alt={user.name} />
+                    <AvatarFallback className="rounded-lg">
+                      {initials || (
+                        <User className="size-4" aria-hidden="true" />
                       )}
-                      {planDisplay.shortBadge}
-                    </span>
+                    </AvatarFallback>
+                  </Avatar>
+                  {isUnverified && (
+                    <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-sidebar flex items-center justify-center">
+                      <AlertTriangle
+                        className="h-2 w-2 text-warning-foreground"
+                        aria-hidden="true"
+                      />
+                    </div>
                   )}
                 </div>
-                <span className="truncate text-xs text-muted-foreground">
-                  {user.email}
-                </span>
-              </div>
-              <ChevronsUpDown className="ml-auto size-4" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
+
+                <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-medium">
+                    {user.name || user.email}
+                  </span>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                      {user.email}
+                    </span>
+                    {!isDesktop && planDisplay && !planDisplay.isLocal && (
+                      <span
+                        data-testid="nav-user-plan-badge"
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-indigo-700 dark:text-indigo-300"
+                      >
+                        {planDisplay.isFounder ? (
+                          <Crown
+                            className="h-2.5 w-2.5 text-amber-400"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Sparkles
+                            className="h-2.5 w-2.5 text-indigo-400"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {planDisplay.shortBadge}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <ChevronsUpDown
+                  className="ml-auto size-4 shrink-0"
+                  aria-hidden="true"
+                />
+              </SidebarMenuButton>
+            </DropdownMenuTrigger>
 
           <DropdownMenuContent
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
@@ -203,29 +251,38 @@ export function NavUser({
               <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <div className="relative">
-                      <Avatar
-                        className="h-8 w-8 rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
-                        onClick={() => setAvatarPickerOpen(true)}
-                      >
+                    <button
+                      type="button"
+                      aria-label="Change avatar"
+                      className="relative rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => setAvatarPickerOpen(true)}
+                    >
+                      <Avatar className="h-8 w-8 rounded-lg hover:opacity-80 transition-opacity">
                         <AvatarImage src={currentAvatar} alt={user.name} />
                         <AvatarFallback className="rounded-lg">
-                          {user.name.substring(0, 2).toUpperCase()}
+                          {initials || (
+                            <User className="size-4" aria-hidden="true" />
+                          )}
                         </AvatarFallback>
                       </Avatar>
                       {isUnverified && (
                         <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-background flex items-center justify-center">
-                          <AlertTriangle className="h-2 w-2 text-warning-foreground" />
+                          <AlertTriangle
+                            className="h-2 w-2 text-warning-foreground"
+                            aria-hidden="true"
+                          />
                         </div>
                       )}
-                    </div>
+                    </button>
                   </TooltipTrigger>
-                  <TooltipContent side="right">
+                  <TooltipContent side="right" sideOffset={6}>
                     Click to change avatar
                   </TooltipContent>
                 </Tooltip>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{user.name}</span>
+                <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-medium">
+                    {user.name || user.email}
+                  </span>
                   <span className="truncate text-xs">{user.email}</span>
                 </div>
               </div>
@@ -356,6 +413,7 @@ export function NavUser({
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
+    </SidebarMenu>
 
       <AvatarPickerDialog
         open={avatarPickerOpen}
@@ -365,6 +423,6 @@ export function NavUser({
         userName={user.name}
         onAvatarUpdated={(newAvatar) => setOptimisticAvatar(newAvatar)}
       />
-    </SidebarMenu>
+    </>
   );
 }

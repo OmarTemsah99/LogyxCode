@@ -7,6 +7,7 @@ import {
   Download,
   File,
   FolderIcon,
+  GripVertical,
   MoreVertical,
   Pencil,
   Share2,
@@ -29,8 +30,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -637,25 +640,39 @@ function AttachmentTreeNode({
   });
 
   return (
-    <SidebarMenuItem
-      ref={setNodeRef}
-      style={{ opacity: isDragging ? 0.4 : 1 }}
-      {...listeners}
-      {...attributes}
-    >
-      <div className="flex items-center group/item w-full gap-1">
+    <SidebarMenuItem ref={setNodeRef} style={{ opacity: isDragging ? 0.4 : 1 }}>
+      <div
+        className={cn(
+          'group/item relative flex w-full items-center rounded-md transition-colors',
+          isActive
+            ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+            : 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+        )}
+      >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+          />
+        )}
+        <button
+          type="button"
+          aria-label={`Drag ${displayName}`}
+          className="ml-0.5 flex h-6 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 opacity-100 transition-opacity hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing sm:opacity-0 sm:group-hover/item:opacity-100 group-focus-within/item:opacity-100"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-3 w-3" aria-hidden="true" />
+        </button>
         <SidebarMenuButton
-          className="flex-1 min-w-0 rounded relative group/btn"
+          className="flex-1 min-w-0 rounded-md bg-transparent pl-1 pr-1 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent data-[active=true]:text-inherit"
           isActive={isActive}
           onClick={() => {
             if (onSelectAttachment) onSelectAttachment(node.id);
           }}
         >
-          <Paperclip className="h-4 w-4" />
+          <Paperclip className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="truncate">{displayName}</span>
-          {isActive && (
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
-          )}
         </SidebarMenuButton>
         <DropdownMenu>
           <Tooltip>
@@ -664,14 +681,16 @@ function AttachmentTreeNode({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="More actions"
-                  className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+                  aria-label={`Actions for ${displayName}`}
+                  className="mr-0.5 h-6 w-6 shrink-0 rounded text-muted-foreground opacity-100 transition-opacity hover:bg-background/50 hover:text-foreground sm:opacity-0 sm:group-hover/item:opacity-100 group-focus-within/item:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100"
                 >
                   <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
-            <TooltipContent>Actions</TooltipContent>
+            <TooltipContent side="right" sideOffset={6}>
+              Actions
+            </TooltipContent>
           </Tooltip>
           <DropdownMenuContent
             align="end"
@@ -681,28 +700,34 @@ function AttachmentTreeNode({
               <DropdownMenuItem
                 onClick={() => onRenameAttachment(node.id, displayName)}
               >
-                <Pencil className="h-4 w-4 mr-2" />
+                <Pencil className="h-4 w-4 mr-2" aria-hidden="true" />
                 Rename
               </DropdownMenuItem>
             )}
             {onOpenSplitAttachment && (
               <DropdownMenuItem onClick={() => onOpenSplitAttachment(node.id)}>
-                <SquareSplitHorizontal className="h-4 w-4 mr-2" />
+                <SquareSplitHorizontal
+                  className="h-4 w-4 mr-2"
+                  aria-hidden="true"
+                />
                 Split View
               </DropdownMenuItem>
             )}
             <DropdownMenuItem onClick={() => window.open(node.url, '_blank')}>
-              <Download className="h-4 w-4 mr-2" />
+              <Download className="h-4 w-4 mr-2" aria-hidden="true" />
               Download
             </DropdownMenuItem>
             {onDeleteAttachment && (
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => onDeleteAttachment(node.id, displayName)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => onDeleteAttachment(node.id, displayName)}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
+                  Delete
+                </DropdownMenuItem>
+              </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -827,21 +852,40 @@ function DocumentTreeNode({
         if (el) itemRef.current = el as HTMLLIElement;
       }}
       style={{ opacity: isDragging ? 0.4 : 1 }}
-      {...attributes}
-      {...listeners}
     >
-      <div className="flex items-center group/item w-full gap-1">
+      <div
+        className={cn(
+          'group/item relative flex w-full items-center rounded-md transition-colors',
+          isActive
+            ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+            : 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+        )}
+      >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+          />
+        )}
+        {canEditContent && (
+          <button
+            type="button"
+            aria-label={`Drag ${displayName}`}
+            className="ml-0.5 flex h-6 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 opacity-100 transition-opacity hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing sm:opacity-0 sm:group-hover/item:opacity-100 group-focus-within/item:opacity-100"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="h-3 w-3" aria-hidden="true" />
+          </button>
+        )}
         <SidebarMenuButton
           data-testid={`tree-doc-${docSlug}`}
-          className="flex-1 min-w-0 rounded relative group/btn"
-          isActive={node.id === currentDocumentId}
+          className="flex-1 min-w-0 rounded-md bg-transparent pl-1 pr-1 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent data-[active=true]:text-inherit"
+          isActive={isActive}
           onClick={() => onSelectDocument(node.id)}
         >
-          <File className="h-4 w-4" />
+          <File className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="truncate flex-1">{displayName}</span>
-          {isActive && (
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
-          )}
         </SidebarMenuButton>
 
         <DropdownMenu>
@@ -852,14 +896,16 @@ function DocumentTreeNode({
                   variant="ghost"
                   size="icon-sm"
                   data-testid={`tree-doc-actions-${docSlug}`}
-                  aria-label="More actions"
-                  className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 p-1 hover:bg-muted rounded text-muted-foreground transition-opacity"
+                  aria-label={`Actions for ${displayName}`}
+                  className="mr-0.5 h-6 w-6 shrink-0 rounded text-muted-foreground opacity-100 transition-opacity hover:bg-background/50 hover:text-foreground sm:opacity-0 sm:group-hover/item:opacity-100 group-focus-within/item:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100"
                 >
                   <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
-            <TooltipContent>Actions</TooltipContent>
+            <TooltipContent side="right" sideOffset={6}>
+              Actions
+            </TooltipContent>
           </Tooltip>
           <DropdownMenuContent
             align="end"
@@ -869,7 +915,7 @@ function DocumentTreeNode({
               <DropdownMenuItem
                 onClick={() => onRename(node.id, displayName, 'document')}
               >
-                <Pencil className="h-4 w-4 mr-2" />
+                <Pencil className="h-4 w-4 mr-2" aria-hidden="true" />
                 Rename
               </DropdownMenuItem>
             )}
@@ -877,41 +923,65 @@ function DocumentTreeNode({
               data-testid={`tree-split-doc-${docSlug}`}
               onClick={() => onOpenSplitDocument(node.id)}
             >
-              <SquareSplitHorizontal className="h-4 w-4 mr-2" />
+              <SquareSplitHorizontal
+                className="h-4 w-4 mr-2"
+                aria-hidden="true"
+              />
               Split View
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => onExportShare(node.id, displayName)}
             >
-              <Share2 className="h-4 w-4 mr-2" />
+              <Share2 className="h-4 w-4 mr-2" aria-hidden="true" />
               Share &amp; Export
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onToggleBookmark(node.id)}>
               {bookmarkedIds.has(node.id) ? (
                 <>
-                  <BookmarkCheck className="h-4 w-4 mr-2 text-yellow-500" />{' '}
+                  <BookmarkCheck
+                    className="h-4 w-4 mr-2 text-amber-500"
+                    aria-hidden="true"
+                  />{' '}
                   Remove Bookmark
                 </>
               ) : (
                 <>
-                  <Bookmark className="h-4 w-4 mr-2" /> Bookmark
+                  <Bookmark className="h-4 w-4 mr-2" aria-hidden="true" />{' '}
+                  Bookmark
                 </>
               )}
             </DropdownMenuItem>
             {canEditContent && (
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={!canDelete}
-                title={
-                  canDelete
-                    ? 'Delete document'
-                    : 'Only the document author or workspace admins can delete this document'
-                }
-                onClick={handleDelete}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuSeparator />
+                {canDelete ? (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={handleDelete}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
+                    Delete
+                  </DropdownMenuItem>
+                ) : (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        tabIndex={0}
+                        className="block w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <DropdownMenuItem variant="destructive" disabled>
+                          <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
+                          Delete
+                        </DropdownMenuItem>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="left" sideOffset={6}>
+                      Only the document author or workspace admins can delete
+                      this document
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </>
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1046,11 +1116,13 @@ function FolderTreeNode({
     );
   }
 
+  const isFolderActive = node.id === selectedFolderId;
+
   return (
     <SidebarMenuItem
       ref={setRef}
       style={{ opacity: isDragging ? 0.4 : 1 }}
-      className={isOver ? 'ring-1 ring-primary rounded' : ''}
+      className={isOver ? 'ring-1 ring-primary rounded-md' : ''}
       onDrop={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1060,105 +1132,142 @@ function FolderTreeNode({
         }
       }}
       onDragOver={(e) => e.preventDefault()}
-      {...listeners}
-      {...attributes}
     >
       <Collapsible
         open={isOpen}
         onOpenChange={(open) => onSetFolderOpen(node.id, open)}
         className="group/collapsible w-full"
       >
-        <div className="flex items-center group/item w-full gap-1">
+        <div
+          className={cn(
+            'group/item relative flex w-full items-center rounded-md transition-colors',
+            isFolderActive
+              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+              : 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+          )}
+        >
+          {isFolderActive && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+            />
+          )}
+          {canEditContent && (
+            <button
+              type="button"
+              aria-label={`Drag ${node.name}`}
+              className="ml-0.5 flex h-6 w-3.5 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 opacity-100 transition-opacity hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing sm:opacity-0 sm:group-hover/item:opacity-100 group-focus-within/item:opacity-100"
+              {...attributes}
+              {...listeners}
+            >
+              <GripVertical className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
           <CollapsibleTrigger asChild>
             <SidebarMenuButton
               data-testid={`tree-folder-${node.name
                 .toLowerCase()
                 .replace(/[^a-z0-9]+/g, '-')
                 .replace(/^-|-$/g, '')}`}
-              className="flex-1 min-w-0 rounded relative group/btn"
-              isActive={node.id === selectedFolderId}
+              className="flex-1 min-w-0 rounded-md bg-transparent pl-1 pr-1 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent data-[active=true]:text-inherit"
+              isActive={isFolderActive}
               onClick={() => {
                 // If clicking the folder text/icon, select it.
                 // CollapsibleTrigger will handle the expand/collapse.
                 if (onSelectFolder) onSelectFolder(node.id);
               }}
             >
-              <ChevronRight className="transition-transform h-4 w-4 group-data-[state=open]/collapsible:rotate-90" />
-              <FolderIcon className="h-4 w-4" />
+              <ChevronRight
+                className="transition-transform h-4 w-4 shrink-0 group-data-[state=open]/collapsible:rotate-90"
+                aria-hidden="true"
+              />
+              <FolderIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="truncate">{node.name}</span>
-              {node.id === selectedFolderId && (
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
-              )}
             </SidebarMenuButton>
           </CollapsibleTrigger>
 
           {canEditContent && (
-            <div className="opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 flex items-center transition-opacity">
-              <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="More actions"
-                        className="p-1 hover:bg-muted rounded text-muted-foreground focus-visible:opacity-100"
-                      >
-                        <MoreVertical
-                          className="h-3.5 w-3.5"
-                          aria-hidden="true"
-                        />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent>Actions</TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent
-                  align="end"
-                  onCloseAutoFocus={(e) => e.preventDefault()}
+            <DropdownMenu>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Actions for ${node.name}`}
+                      className="mr-0.5 h-6 w-6 shrink-0 rounded text-muted-foreground opacity-100 transition-opacity hover:bg-background/50 hover:text-foreground sm:opacity-0 sm:group-hover/item:opacity-100 group-focus-within/item:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100"
+                    >
+                      <MoreVertical
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={6}>
+                  Actions
+                </TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent
+                align="end"
+                onCloseAutoFocus={(e) => e.preventDefault()}
+              >
+                <DropdownMenuItem
+                  onClick={() =>
+                    sharedProps.onRename(node.id, node.name, 'folder')
+                  }
                 >
-                  <DropdownMenuItem
-                    onClick={() =>
-                      sharedProps.onRename(node.id, node.name, 'folder')
-                    }
-                  >
-                    <Pencil className="h-4 w-4 mr-2" />
-                    Rename
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => sharedProps.onCreateDocument(node.id)}
-                  >
-                    <FilePlus className="h-4 w-4 mr-2" />
-                    New Document
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => sharedProps.onCreateFolder(node.id)}
-                  >
-                    <FolderPlus className="h-4 w-4 mr-2" />
-                    New Folder
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => sharedProps.onImportMarkdown?.(node.id)}
-                  >
-                    <FileDown className="h-4 w-4 mr-2" />
-                    Import Markdown
-                  </DropdownMenuItem>
+                  <Pencil className="h-4 w-4 mr-2" aria-hidden="true" />
+                  Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => sharedProps.onCreateDocument(node.id)}
+                >
+                  <FilePlus className="h-4 w-4 mr-2" aria-hidden="true" />
+                  New Document
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => sharedProps.onCreateFolder(node.id)}
+                >
+                  <FolderPlus className="h-4 w-4 mr-2" aria-hidden="true" />
+                  New Folder
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => sharedProps.onImportMarkdown?.(node.id)}
+                >
+                  <FileDown className="h-4 w-4 mr-2" aria-hidden="true" />
+                  Import Markdown
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {canDelete ? (
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={!canDelete}
-                    title={
-                      canDelete
-                        ? 'Delete folder'
-                        : 'Only the folder author or workspace admins can delete this folder'
-                    }
                     onClick={handleDelete}
                   >
-                    <Trash2 className="h-4 w-4 mr-2" />
+                    <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
                     Delete
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                ) : (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        tabIndex={0}
+                        className="block w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <DropdownMenuItem variant="destructive" disabled>
+                          <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
+                          Delete
+                        </DropdownMenuItem>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="left" sideOffset={6}>
+                      Only the folder author or workspace admins can delete this
+                      folder
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
 

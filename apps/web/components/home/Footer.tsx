@@ -31,6 +31,7 @@ const footerLinks = {
 
 const Footer = () => {
   const pathname = usePathname();
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, '');
   const [isHealthy, setIsHealthy] = React.useState<boolean | null>(null);
   const isHiddenRoute =
     pathname === '/' ||
@@ -38,12 +39,10 @@ const Footer = () => {
     Boolean(pathname?.startsWith('/docs/'));
 
   React.useEffect(() => {
-    if (isHiddenRoute) return;
+    if (isHiddenRoute || !apiUrl) return;
     const checkHealth = async () => {
       try {
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/health`,
-        );
+        const response = await fetch(`${apiUrl}/health`);
         const data = await response.json();
         setIsHealthy(data.status === 'ok');
       } catch {
@@ -51,8 +50,8 @@ const Footer = () => {
       }
     };
 
-    checkHealth();
-  }, [isHiddenRoute]);
+    void checkHealth();
+  }, [apiUrl, isHiddenRoute]);
 
   if (isHiddenRoute) {
     return null;
@@ -142,25 +141,27 @@ const Footer = () => {
             © {new Date().getFullYear()} LogyxCode. All rights reserved. Built
             with precision for the systems-minded.
           </p>
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <span
-                className={cn(
-                  'h-2 w-2 rounded-full',
-                  isHealthy === null
-                    ? 'bg-muted animate-pulse'
-                    : isHealthy
-                      ? 'bg-green-500'
-                      : 'bg-red-500',
-                )}
-              />
-              {isHealthy === null
-                ? 'Checking systems...'
-                : isHealthy
-                  ? 'All systems operational'
-                  : 'Systems degradations detected'}
-            </span>
-          </div>
+          {apiUrl && (
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    'h-2 w-2 rounded-full',
+                    isHealthy === null
+                      ? 'bg-muted animate-pulse'
+                      : isHealthy
+                        ? 'bg-success'
+                        : 'bg-destructive',
+                  )}
+                />
+                {isHealthy === null
+                  ? 'Checking systems...'
+                  : isHealthy
+                    ? 'All systems operational'
+                    : 'System degradation detected'}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </footer>

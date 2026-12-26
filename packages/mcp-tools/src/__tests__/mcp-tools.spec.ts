@@ -574,4 +574,79 @@ describe('@logyx/mcp-tools', () => {
     expect(onToolCall).not.toHaveBeenCalled();
     expect(onAuthError).not.toHaveBeenCalled();
   });
+
+  it('normalizes markdown and JSON-array strings passed in content for create_document and update_document', async () => {
+    const capturedInputs: Array<Record<string, unknown>> = [];
+    const gqlRequest = makeMockGql((query, variables) => {
+      const input = variables.input as Record<string, unknown>;
+      capturedInputs.push(input);
+      if (query.includes('CreateDocument')) {
+        return {
+          createDocument: {
+            id: 'cmqi1ngbj000049gzk3cxngug',
+            sid: 1,
+            name: String(input.name ?? 'Doc'),
+            createdAt: '2026-12-26T00:00:00.000Z',
+          },
+        };
+      }
+      return {
+        updateDocument: {
+          id: String(input.id ?? 'cmqi1ngbj000049gzk3cxngug'),
+          name: String(input.name ?? 'Doc'),
+          updatedAt: '2026-12-26T00:00:00.000Z',
+        },
+      };
+    });
+
+    const { tools } = createLogyxMcpTools({ gqlRequest });
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    const extra = makeExtra();
+
+    // Markdown string in content -> routed to rawContent with content undefined
+    await byName.get('create_document')!.handler(
+      {
+        name: 'MD Create',
+        projectId: 'proj_1',
+        content: '# Hello\n\nWorld',
+      },
+      extra,
+    );
+    expect(capturedInputs[0]?.content).toBeUndefined();
+    expect(capturedInputs[0]?.rawContent).toBe('# Hello\n\nWorld');
+
+    // JSON-array string in content -> parsed to block array
+    const blocks = [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }];
+    await byName.get('update_document')!.handler(
+      {
+        id: 'cmqi1ngbj000049gzk3cxngug',
+        content: JSON.stringify(blocks),
+      },
+      extra,
+    );
+    expect(capturedInputs[1]?.content).toEqual(blocks);
+    expect(capturedInputs[1]?.rawContent).toBeUndefined();
+
+    // Block array and explicit rawContent pass through unchanged
+    await byName.get('update_document')!.handler(
+      {
+        id: 'cmqi1ngbj000049gzk3cxngug',
+        content: '# Ignored fallback',
+        rawContent: '# Explicit raw',
+      },
+      extra,
+    );
+    expect(capturedInputs[2]?.content).toBeUndefined();
+    expect(capturedInputs[2]?.rawContent).toBe('# Explicit raw');
+
+    await byName.get('create_document')!.handler(
+      {
+        name: 'Array Create',
+        projectId: 'proj_1',
+        content: blocks,
+      },
+      extra,
+    );
+    expect(capturedInputs[3]?.content).toEqual(blocks);
+  });
 });

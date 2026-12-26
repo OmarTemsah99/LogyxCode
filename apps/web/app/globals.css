@@ -8,27 +8,6 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ------------------------------------------------------------------ */
-/* Image helpers                                                       */
-/* ------------------------------------------------------------------ */
-
-.imgDark {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
-
-  .imgLight {
-    display: none;
-  }
-  .imgDark {
-    display: unset;
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /* Tailwind theme tokens (shadcn-compatible)                           */
 /* ------------------------------------------------------------------ */
 
@@ -113,6 +92,7 @@
 /* ------------------------------------------------------------------ */
 
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
 
   /* Custom palette - New Purple-Blue Scales */
@@ -224,6 +204,7 @@
 /* ------------------------------------------------------------------ */
 
 .dark {
+  color-scheme: dark;
   --obsidian: #141418;
   --porcelain: #f5f5fa;
   --scrim: rgb(14 14 20 / 0.65);
@@ -295,7 +276,16 @@
 /* ------------------------------------------------------------------ */
 
 @layer base {
-  html,
+  html {
+    font-family: var(
+      --app-font-sans,
+      var(--font-space-grotesk),
+      ui-sans-serif,
+      system-ui,
+      sans-serif
+    );
+  }
+
   body {
     max-inline-size: 100%;
     overflow-x: clip;
@@ -329,8 +319,6 @@
   *::before,
   *::after {
     box-sizing: border-box;
-    margin: 0;
-    padding: 0;
   }
 
   * {
@@ -437,43 +425,6 @@
 /* ------------------------------------------------------------------ */
 
 @layer utilities {
-  .bg-primary-dark {
-    background-color: var(--primary-dark);
-  }
-  .bg-primary-light {
-    background-color: var(--primary-light);
-  }
-  .bg-secondary-dark {
-    background-color: var(--secondary-dark);
-  }
-  .bg-secondary-light {
-    background-color: var(--secondary-light);
-  }
-  .text-copy-light {
-    color: var(--copy-light);
-  }
-  .text-copy-lighter {
-    color: var(--copy-lighter);
-  }
-  .bg-success {
-    background-color: var(--success);
-  }
-  .bg-warning {
-    background-color: var(--warning);
-  }
-  .bg-error {
-    background-color: var(--error);
-  }
-  .text-success-content {
-    color: var(--success-content);
-  }
-  .text-warning-content {
-    color: var(--warning-content);
-  }
-  .text-error-content {
-    color: var(--error-content);
-  }
-
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -523,6 +474,7 @@
   max-height: 700px !important;
   min-height: 180px !important;
   overflow-y: auto !important;
+  padding-bottom: 0.5rem !important;
   display: flex !important;
   flex-direction: column !important;
   box-shadow:
@@ -530,9 +482,9 @@
     0 4px 6px -2px rgb(14 14 20 / 0.08) !important;
 }
 
-/* Ensure the popper content is correctly layered and visible */
-[data-radix-popper-content-wrapper] {
-  z-index: 99999 !important;
+/* Scope elevated z-index strictly to poppers hosting the BlockNote suggestion menu */
+[data-radix-popper-content-wrapper]:has(.bn-suggestion-menu) {
+  z-index: 9999 !important;
 }
 
 /* Override Radix ScrollArea viewport inner wrapper (display: table; min-width: 100%) so truncate works */

@@ -209,12 +209,8 @@ export function WorkspaceOnboardingWizard() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center p-6 bg-slate-950/20 backdrop-blur-xs relative overflow-hidden h-full w-full">
-      {/* Dynamic Background Glows */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full bg-primary/5 blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-blue-500/5 blur-3xl translate-x-1/2 translate-y-1/2 pointer-events-none" />
-
-      <div className="relative w-full max-w-md rounded-2xl border border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-lg shadow-2xl p-8 overflow-hidden transition-all duration-300">
+    <div className="flex-1 flex items-center justify-center p-6 bg-background/95 backdrop-blur-xs relative overflow-hidden h-full w-full">
+      <div className="relative w-full max-w-md rounded-2xl border border-border bg-card shadow-xl p-8 overflow-hidden transition-colors duration-200">
         {/* Mascot Greeting */}
         <div className="flex flex-col items-center justify-center mb-4">
           <LogyMascot
@@ -240,13 +236,13 @@ export function WorkspaceOnboardingWizard() {
         {/* Step Indicator */}
         <div className="flex items-center gap-2 mb-6">
           <span
-            className={`h-6 w-6 rounded-full text-xs font-bold flex items-center justify-center transition-all ${currentStep === 1 ? 'bg-primary text-primary-foreground shadow-[0_0_10px_rgba(var(--primary),0.5)]' : 'bg-muted text-muted-foreground'}`}
+            className={`h-6 w-6 rounded-full text-xs font-bold flex items-center justify-center transition-colors ${currentStep === 1 ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-muted text-muted-foreground'}`}
           >
             1
           </span>
           <div className="h-px flex-1 bg-muted-foreground/20" />
           <span
-            className={`h-6 w-6 rounded-full text-xs font-bold flex items-center justify-center transition-all ${currentStep === 2 ? 'bg-primary text-primary-foreground shadow-[0_0_10px_rgba(var(--primary),0.5)]' : 'bg-muted text-muted-foreground'}`}
+            className={`h-6 w-6 rounded-full text-xs font-bold flex items-center justify-center transition-colors ${currentStep === 2 ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-muted text-muted-foreground'}`}
           >
             2
           </span>
@@ -285,6 +281,8 @@ export function WorkspaceOnboardingWizard() {
                   placeholder="e.g. Acme Corp, Personal Space"
                   value={workspaceName}
                   disabled={isSubmitting}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'workspaceName-error' : undefined}
                   onFocus={() => setInputFocused(true)}
                   onBlur={() => setInputFocused(false)}
                   onChange={(e) => {
@@ -297,7 +295,11 @@ export function WorkspaceOnboardingWizard() {
               </div>
 
               {error && (
-                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs text-destructive-foreground">
+                <div
+                  id="workspaceName-error"
+                  role="alert"
+                  className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs text-destructive"
+                >
                   {error}
                 </div>
               )}
@@ -340,8 +342,8 @@ export function WorkspaceOnboardingWizard() {
                 Initialize a Project
               </h2>
               <p className="text-sm text-muted-foreground">
-                All finished workspaces require projects to hold your graphs,
-                Kanban stages, and mind maps.
+                Projects organize your documents, graphs, Kanban boards, and
+                thoughts in one place.
               </p>
             </div>
 
@@ -364,6 +366,8 @@ export function WorkspaceOnboardingWizard() {
                   placeholder="e.g. Logyx Launch, Brainstorm"
                   value={projectName}
                   disabled={isSubmitting}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'projectName-error' : undefined}
                   onFocus={() => setInputFocused(true)}
                   onBlur={() => setInputFocused(false)}
                   onChange={(e) => {
@@ -376,7 +380,11 @@ export function WorkspaceOnboardingWizard() {
               </div>
 
               {error && (
-                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs text-destructive-foreground">
+                <div
+                  id="projectName-error"
+                  role="alert"
+                  className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-xs text-destructive"
+                >
                   {error}
                 </div>
               )}

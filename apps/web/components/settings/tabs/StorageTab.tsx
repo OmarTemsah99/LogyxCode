@@ -21,6 +21,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   acquireSharedDesktopRuntime,
   type DesktopRuntime,
   type SqliteInfo,
@@ -324,13 +329,25 @@ function DesktopStorageView(): React.ReactElement {
             <div className="text-[11px] text-muted-foreground">
               Active Folder
             </div>
-            <p
-              data-testid="storage-data-dir"
-              title={storageConfig?.dataDir ?? undefined}
-              className="truncate font-mono text-foreground"
-            >
-              {storageConfig?.dataDir ?? 'Loading…'}
-            </p>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <p
+                  data-testid="storage-data-dir"
+                  className="truncate font-mono text-foreground"
+                >
+                  {storageConfig?.dataDir ?? 'Loading…'}
+                </p>
+              </TooltipTrigger>
+              {storageConfig?.dataDir && (
+                <TooltipContent
+                  side="bottom"
+                  sideOffset={6}
+                  className="max-w-sm break-all font-mono text-xs"
+                >
+                  {storageConfig.dataDir}
+                </TooltipContent>
+              )}
+            </Tooltip>
           </div>
 
           <div className="flex items-center justify-end gap-2 shrink-0">
@@ -381,12 +398,22 @@ function DesktopStorageView(): React.ReactElement {
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-muted-foreground shrink-0">Database</span>
-            <span
-              title={sqliteInfo?.dbPath ?? undefined}
-              className="min-w-0 truncate font-mono text-right text-foreground"
-            >
-              {sqliteInfo?.dbPath ?? 'Loading…'}
-            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="min-w-0 truncate font-mono text-right text-foreground">
+                  {sqliteInfo?.dbPath ?? 'Loading…'}
+                </span>
+              </TooltipTrigger>
+              {sqliteInfo?.dbPath && (
+                <TooltipContent
+                  side="bottom"
+                  sideOffset={6}
+                  className="max-w-sm break-all font-mono text-xs"
+                >
+                  {sqliteInfo.dbPath}
+                </TooltipContent>
+              )}
+            </Tooltip>
           </div>
         </div>
       </section>

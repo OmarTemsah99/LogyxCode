@@ -20,10 +20,29 @@ import type {
   DesktopSyncConfig,
   RemoteWorkspaceSummary,
 } from '@logyx/desktop-runtime';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
   DEFAULT_SYNC_TOKEN_ACCOUNT,
@@ -201,17 +220,59 @@ function SyncStatusCard({
           </Badge>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-            disabled={busyAction !== null}
-            onClick={onDisconnect}
-          >
-            <Unplug className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Disconnect</span>
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                disabled={busyAction !== null}
+              >
+                <Unplug className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Disconnect</span>
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Disconnect from Server &amp; Sync?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {pendingOutbox > 0 || failedOutbox > 0 ? (
+                    <>
+                      You currently have{' '}
+                      <strong className="font-medium text-foreground tabular-nums">
+                        {pendingOutbox} pending
+                      </strong>{' '}
+                      and{' '}
+                      <strong className="font-medium text-foreground tabular-nums">
+                        {failedOutbox} failed
+                      </strong>{' '}
+                      outbox mutation{pendingOutbox + failedOutbox === 1 ? '' : 's'}.
+                      Disconnecting clears the saved credential and pauses sync;
+                      your local data stays intact, but unsynced changes will
+                      not be pushed until you reconnect.
+                    </>
+                  ) : (
+                    <>
+                      There are currently{' '}
+                      <span className="tabular-nums">0 pending</span> and{' '}
+                      <span className="tabular-nums">0 failed</span> outbox
+                      mutations. Disconnecting clears your saved sync credential
+                      while keeping all local workspace data on this device.
+                    </>
+                  )}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={onDisconnect}>
+                  Disconnect
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           <Button
             type="button"
             variant="solid"
@@ -782,18 +843,24 @@ export function CloudSyncTab(): React.ReactElement {
               <Label htmlFor="sync-workspace-select" className="text-xs">
                 Remote Workspace
               </Label>
-              <select
-                id="sync-workspace-select"
+              <Select
                 value={selectedWorkspaceId}
-                onChange={(e) => setSelectedWorkspaceId(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onValueChange={setSelectedWorkspaceId}
               >
-                {workspaces.map((ws) => (
-                  <option key={ws.id} value={ws.id}>
-                    {ws.name} ({ws.slug})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="sync-workspace-select"
+                  className="w-full bg-background"
+                >
+                  <SelectValue placeholder="Select a remote workspace" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {workspaces.map((ws) => (
+                    <SelectItem key={ws.id} value={ws.id}>
+                      {ws.name} ({ws.slug})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
 
@@ -835,15 +902,21 @@ export function CloudSyncTab(): React.ReactElement {
 
           {(workspaces.length > 0 || !isLinked) && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                <input
-                  type="checkbox"
+              <div className="inline-flex items-center gap-2">
+                <Checkbox
+                  id="sync-auto-sync-on-link"
                   checked={autoSyncOnLink}
-                  onChange={(e) => setAutoSyncOnLink(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-border accent-primary"
+                  onCheckedChange={(checked) =>
+                    setAutoSyncOnLink(checked === true)
+                  }
                 />
-                <span>Enable Auto-Sync</span>
-              </label>
+                <Label
+                  htmlFor="sync-auto-sync-on-link"
+                  className="text-xs font-normal text-muted-foreground cursor-pointer select-none"
+                >
+                  Enable Auto-Sync
+                </Label>
+              </div>
               <Button
                 type="button"
                 variant="solid"

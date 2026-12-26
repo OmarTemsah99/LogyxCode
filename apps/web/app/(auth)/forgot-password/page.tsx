@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import ForgotPasswordPageClient from './forgot-password-client';
 
 export const metadata: Metadata = {
-  title: 'Forgot Password | LogyxCode',
+  title: 'Forgot Password',
   robots: {
     index: false,
     follow: true,

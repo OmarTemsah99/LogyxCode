@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { DesktopDocsContent } from './DesktopDocsContent';
 
 export const metadata: Metadata = {
-  title: 'Desktop App & Local-First Guide | LogyxCode',
+  title: 'Desktop App & Local-First Guide',
   description:
     'Learn how LogyxCode Desktop stores data in .logyx/ (SQLite, blobs, plugins), mirrors an Obsidian-style Markdown vault, syncs with Cloud/Self-Hosted/LAN hosts, and runs a local MCP server on 127.0.0.1:47321.',
   alternates: {

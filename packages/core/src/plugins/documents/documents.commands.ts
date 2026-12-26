@@ -60,12 +60,40 @@ async function generateAutoDocumentName(
   return `Doc_${maxNum + 1}`;
 }
 
+function tryParseJsonBlockArray(raw: string): unknown[] | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('[')) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 async function normalizeContentAndMarkdown(
   ctx: PluginSetupContext,
   input: { content?: unknown; rawContent?: string | null },
 ): Promise<{ content?: unknown; rawContent?: string | null }> {
   let content = input.content;
   let rawContent = input.rawContent;
+
+  if (typeof content === 'string') {
+    const parsedBlocks = tryParseJsonBlockArray(content);
+    if (parsedBlocks !== null) {
+      content = parsedBlocks;
+    } else {
+      if (!rawContent) {
+        rawContent = content;
+      }
+      content =
+        content.length > 0
+          ? await ctx.adapters.docFormat.markdownToBlocks(content)
+          : [];
+    }
+  }
 
   if (typeof rawContent === 'string' && rawContent.length > 0 && content === undefined) {
     content = await ctx.adapters.docFormat.markdownToBlocks(rawContent);

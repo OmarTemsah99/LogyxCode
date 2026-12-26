@@ -1555,7 +1555,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
             asChild
             size="lg"
             radius="sm"
-            variant="bordered"
+            variant="outline"
             className="gap-2 active:scale-[0.97]"
           >
             <Link href="/canvas-playground">

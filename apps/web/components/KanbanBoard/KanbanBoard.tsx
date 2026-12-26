@@ -391,10 +391,17 @@ export const KanbanBoard = ({
     defaultStatus: '',
   });
   const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false);
+  const [isClearingCompleted, setIsClearingCompleted] = useState(false);
+  const [isDeletingColumn, setIsDeletingColumn] = useState(false);
+  const [isDeletingTicket, setIsDeletingTicket] = useState(false);
   const [columnToDelete, setColumnToDelete] = useState<{
     id: string;
     name: string;
     ticketCount: number;
+  } | null>(null);
+  const [ticketToDelete, setTicketToDelete] = useState<{
+    id: string;
+    title: string;
   } | null>(null);
 
   const [isCreatingColumn, setIsCreatingColumn] = useState(false);
@@ -745,11 +752,14 @@ export const KanbanBoard = ({
 
   const confirmDeleteColumn = useCallback(async () => {
     if (!columnToDelete) return;
+    setIsDeletingColumn(true);
     try {
       await deleteColumn({ variables: { id: columnToDelete.id } });
       setColumnToDelete(null);
     } catch {
       toast.error('Failed to delete column');
+    } finally {
+      setIsDeletingColumn(false);
     }
   }, [deleteColumn, columnToDelete]);
 
@@ -852,29 +862,44 @@ export const KanbanBoard = ({
   );
 
   const handleDeleteTicket = useCallback(
-    async (ticketId: string) => {
-      try {
-        await deleteTicket({ variables: { id: ticketId } });
-      } catch (err) {
-        console.error('Failed to delete ticket:', err);
-        toast.error('Failed to delete ticket');
-      }
+    (ticketId: string) => {
+      const target = localTickets.find((t) => t.id === ticketId);
+      setTicketToDelete({
+        id: ticketId,
+        title: target?.title || 'this ticket',
+      });
     },
-    [deleteTicket],
+    [localTickets],
   );
+
+  const confirmDeleteTicket = useCallback(async () => {
+    if (!ticketToDelete) return;
+    setIsDeletingTicket(true);
+    try {
+      await deleteTicket({ variables: { id: ticketToDelete.id } });
+      setTicketToDelete(null);
+    } catch (err) {
+      console.error('Failed to delete ticket:', err);
+      toast.error('Failed to delete ticket');
+    } finally {
+      setIsDeletingTicket(false);
+    }
+  }, [deleteTicket, ticketToDelete]);
 
   const handleClearCompleted = useCallback(() => {
     setIsClearConfirmOpen(true);
   }, []);
 
   const confirmClearCompleted = useCallback(async () => {
+    setIsClearingCompleted(true);
     try {
       await clearCompletedTickets({ variables: { projectId } });
+      setIsClearConfirmOpen(false);
     } catch (err) {
       console.error('Failed to clear tickets:', err);
       toast.error('Failed to clear tickets');
     } finally {
-      setIsClearConfirmOpen(false);
+      setIsClearingCompleted(false);
     }
   }, [clearCompletedTickets, projectId]);
 
@@ -984,8 +1009,8 @@ export const KanbanBoard = ({
           </Popover>
 
           <Badge
-            variant="secondary"
-            className="h-7 rounded-md px-2.5 font-mono text-[11px] text-muted-foreground"
+            variant="outline"
+            className="h-7 rounded-md px-2.5 font-mono text-[11px] bg-muted text-foreground border border-border tabular-nums"
           >
             {visibleTickets.length}{' '}
             {visibleTickets.length === 1 ? 'ticket' : 'tickets'}
@@ -1184,7 +1209,7 @@ export const KanbanBoard = ({
                         <Plus size={16} />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent side="right">
+                    <TooltipContent side="bottom" sideOffset={6}>
                       <p className="text-xs">Add Column</p>
                     </TooltipContent>
                   </Tooltip>
@@ -1226,7 +1251,9 @@ export const KanbanBoard = ({
 
       <AlertDialog
         open={isClearConfirmOpen}
-        onOpenChange={setIsClearConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !isClearingCompleted) setIsClearConfirmOpen(false);
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -1237,12 +1264,18 @@ export const KanbanBoard = ({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isClearingCompleted}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
-              onClick={confirmClearCompleted}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmClearCompleted();
+              }}
+              disabled={isClearingCompleted}
               variant="destructive"
             >
-              Clear All
+              {isClearingCompleted ? 'Clearing...' : 'Clear All'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1251,7 +1284,7 @@ export const KanbanBoard = ({
       <AlertDialog
         open={!!columnToDelete}
         onOpenChange={(open) => {
-          if (!open) setColumnToDelete(null);
+          if (!open && !isDeletingColumn) setColumnToDelete(null);
         }}
       >
         <AlertDialogContent>
@@ -1259,17 +1292,55 @@ export const KanbanBoard = ({
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>
               {columnToDelete && columnToDelete.ticketCount > 0
-                ? `The column "${columnToDelete.name}" contains ${columnToDelete.ticketCount} ticket(s). Deleting it will permanently delete all tickets inside. This cannot be undone.`
+                ? `The column "${columnToDelete.name}" contains ${columnToDelete.ticketCount} ${columnToDelete.ticketCount === 1 ? 'ticket' : 'tickets'}. Deleting it will permanently delete all tickets inside. This cannot be undone.`
                 : `Are you sure you want to delete the column "${columnToDelete?.name}"? This action cannot be undone.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeletingColumn}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
-              onClick={confirmDeleteColumn}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDeleteColumn();
+              }}
+              disabled={isDeletingColumn}
               variant="destructive"
             >
-              Delete
+              {isDeletingColumn ? 'Deleting...' : 'Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!ticketToDelete}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingTicket) setTicketToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete ticket?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete &ldquo;
+              {ticketToDelete?.title}&rdquo;? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeletingTicket}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDeleteTicket();
+              }}
+              disabled={isDeletingTicket}
+              variant="destructive"
+            >
+              {isDeletingTicket ? 'Deleting...' : 'Delete'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

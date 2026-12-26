@@ -23,6 +23,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
@@ -109,7 +110,7 @@ export function McpDocsContent() {
     "logyxcode": {
       "command": "node",
       "args": [
-        "C:/Users/shine/WebProjects/LogyxCode/apps/mcp/dist/index.js",
+        "C:/path/to/LogyxCode/apps/mcp/dist/index.js",
         "--stdio"
       ],
       "env": {
@@ -120,7 +121,7 @@ export function McpDocsContent() {
   }
 }`;
 
-  const localCursorWindowsCommand = `cmd /C "set MCP_TOKEN=Bearer lyx_live_YOUR_API_KEY&& set API_URL=http://localhost:8000/graphql&& node C:/Users/shine/WebProjects/LogyxCode/apps/mcp/dist/index.js --stdio"`;
+  const localCursorWindowsCommand = `cmd /C "set MCP_TOKEN=Bearer lyx_live_YOUR_API_KEY&& set API_URL=http://localhost:8000/graphql&& node C:/path/to/LogyxCode/apps/mcp/dist/index.js --stdio"`;
   const localCursorUnixCommand = `env MCP_TOKEN="Bearer lyx_live_YOUR_API_KEY" API_URL="http://localhost:8000/graphql" node /absolute/path/to/LogyxCode/apps/mcp/dist/index.js --stdio`;
 
   return (
@@ -143,38 +144,33 @@ export function McpDocsContent() {
         >
           Before you begin
         </h2>
-        <Card className="border-blue-500/20 bg-blue-500/5">
-          <CardHeader className="flex flex-row items-center gap-3 pb-2">
-            <div className="rounded bg-blue-500/10 p-1.5 text-blue-500">
-              <Info className="size-5" aria-hidden="true" />
-            </div>
-            <CardTitle className="text-base font-semibold text-blue-600 dark:text-blue-400">
-              Generate an API key
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>
-              You need a developer access token to authenticate the MCP
-              connection with the LogyxCode API. Go to your{' '}
-              <Link
-                href="/profile"
-                className="inline-flex items-center gap-0.5 text-primary underline underline-offset-4 hover:text-primary/80"
-              >
-                Profile settings{' '}
-                <ExternalLink className="size-3" aria-hidden="true" />
-              </Link>{' '}
-              and generate an <strong>MCP API Key</strong>. Keep it secret.
-            </p>
-            <p className="mt-2 flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-              <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
-              Remember to prefix your API Key with{' '}
-              <code className="rounded bg-amber-500/10 px-1 py-0.5 text-xs font-semibold">
-                Bearer{' '}
-              </code>{' '}
-              when providing it in configurations.
-            </p>
-          </CardContent>
-        </Card>
+        <Callout
+          variant="info"
+          icon={<Info />}
+          title="Generate an API key"
+          className="text-muted-foreground"
+        >
+          <p className="text-sm text-muted-foreground">
+            You need a developer access token to authenticate the MCP connection
+            with the LogyxCode API. Open{' '}
+            <Link
+              href="/profile"
+              className="inline-flex items-center gap-0.5 font-medium text-blue-700 underline underline-offset-4 hover:opacity-80 dark:text-blue-300"
+            >
+              Settings → API Keys{' '}
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </Link>{' '}
+            and generate an <strong>MCP API Key</strong>. Keep it secret.
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-amber-800 dark:text-amber-300">
+            <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+            Remember to prefix your API Key with{' '}
+            <code className="rounded bg-amber-500/15 px-1 py-0.5 text-xs font-semibold">
+              Bearer{' '}
+            </code>{' '}
+            when providing it in configurations.
+          </p>
+        </Callout>
       </section>
 
       <section className="space-y-6">
@@ -669,7 +665,7 @@ export function McpDocsContent() {
         </h2>
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="border-border/70 bg-card/40">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <CardTitle className="text-base">
                 Command failed with &quot;No active session&quot; or
                 &quot;Unauthorized&quot;
@@ -689,7 +685,7 @@ export function McpDocsContent() {
             </CardContent>
           </Card>
           <Card className="border-border/70 bg-card/40">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <CardTitle className="text-base">
                 JSON configuration errors
               </CardTitle>

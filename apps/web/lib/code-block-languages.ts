@@ -58,47 +58,108 @@ export function normalizeCodeBlockLanguage(language: unknown): string {
  * BlockNote block tree without mutating frozen Apollo cache objects.
  */
 export function sanitizeCodeBlockLanguages<T extends PartialBlock>(
-  blocks: readonly T[],
+  blocks: readonly T[] | unknown,
 ): T[] {
-  return blocks.map((block) => {
-    const rawProps =
-      block.props && typeof block.props === 'object'
-        ? (block.props as Record<string, unknown>)
-        : undefined;
-    const isCodeBlock = block.type === 'codeBlock';
-    const nextLanguage = isCodeBlock
-      ? normalizeCodeBlockLanguage(rawProps?.language)
-      : undefined;
-    const needsPropUpdate =
-      isCodeBlock && rawProps?.language !== nextLanguage;
+  if (!Array.isArray(blocks)) {
+    return [];
+  }
 
-    const rawChildren = Array.isArray(block.children)
-      ? (block.children as PartialBlock[])
-      : undefined;
-    const nextChildren =
-      rawChildren && rawChildren.length > 0
-        ? sanitizeCodeBlockLanguages(rawChildren)
+  return blocks
+    .filter((block): block is T => block !== null && typeof block === 'object')
+    .map((block) => {
+      const rawProps =
+        block.props && typeof block.props === 'object'
+          ? (block.props as Record<string, unknown>)
+          : undefined;
+      const isCodeBlock = block.type === 'codeBlock';
+      const nextLanguage = isCodeBlock
+        ? normalizeCodeBlockLanguage(rawProps?.language)
         : undefined;
-    const childrenChanged =
-      nextChildren !== undefined &&
-      rawChildren !== undefined &&
-      nextChildren.some((child, idx) => child !== rawChildren[idx]);
+      const needsPropUpdate =
+        isCodeBlock && rawProps?.language !== nextLanguage;
 
-    if (!needsPropUpdate && !childrenChanged) {
-      return block;
+      const rawChildren = Array.isArray(block.children)
+        ? (block.children as PartialBlock[])
+        : undefined;
+      const nextChildren =
+        rawChildren && rawChildren.length > 0
+          ? sanitizeCodeBlockLanguages(rawChildren)
+          : undefined;
+      const childrenChanged =
+        nextChildren !== undefined &&
+        rawChildren !== undefined &&
+        (nextChildren.length !== rawChildren.length ||
+          nextChildren.some((child, idx) => child !== rawChildren[idx]));
+
+      if (!needsPropUpdate && !childrenChanged) {
+        return block;
+      }
+
+      return {
+        ...block,
+        ...(needsPropUpdate
+          ? {
+              props: {
+                ...rawProps,
+                language: nextLanguage,
+              },
+            }
+          : {}),
+        ...(childrenChanged ? { children: nextChildren } : {}),
+      } as T;
+    });
+}
+
+export interface ParsedInitialEditorContent {
+  blocks: PartialBlock[] | undefined;
+  fallbackMarkdown: string | undefined;
+}
+
+/**
+ * Safely normalizes persisted editor `content` (BlockNote JSON array, JSON
+ * string, markdown string, or non-array value) with optional `rawContent`
+ * markdown fallback so editors never throw on `blocks.map`.
+ */
+export function parseInitialEditorContent(
+  content: unknown,
+  rawContent?: string | null,
+): ParsedInitialEditorContent {
+  const normalizedRaw =
+    typeof rawContent === 'string' && rawContent.trim().length > 0
+      ? rawContent
+      : undefined;
+
+  if (Array.isArray(content)) {
+    const sanitized = sanitizeCodeBlockLanguages(content as PartialBlock[]);
+    if (sanitized.length > 0) {
+      return { blocks: sanitized, fallbackMarkdown: undefined };
     }
+    return { blocks: undefined, fallbackMarkdown: normalizedRaw };
+  }
 
-    return {
-      ...block,
-      ...(needsPropUpdate
-        ? {
-            props: {
-              ...rawProps,
-              language: nextLanguage,
-            },
+  if (typeof content === 'string') {
+    const trimmed = content.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          const sanitized = sanitizeCodeBlockLanguages(
+            parsed as PartialBlock[],
+          );
+          if (sanitized.length > 0) {
+            return { blocks: sanitized, fallbackMarkdown: undefined };
           }
-        : {}),
-      ...(childrenChanged ? { children: nextChildren } : {}),
-    } as T;
-  });
+          return { blocks: undefined, fallbackMarkdown: normalizedRaw };
+        }
+      } catch {
+        // Invalid JSON falls through to markdown fallback below.
+      }
+    }
+    if (trimmed.length > 0) {
+      return { blocks: undefined, fallbackMarkdown: content };
+    }
+    return { blocks: undefined, fallbackMarkdown: normalizedRaw };
+  }
+
+  return { blocks: undefined, fallbackMarkdown: normalizedRaw };
 }

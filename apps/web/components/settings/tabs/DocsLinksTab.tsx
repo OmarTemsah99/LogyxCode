@@ -106,7 +106,7 @@ export function DocsLinksTab(): React.ReactElement {
           const Icon = guide.icon;
           return (
             <Card key={guide.id} className="gap-4 py-4">
-              <CardHeader className="px-4 pb-0">
+              <CardHeader className="px-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="rounded-md border border-border/70 bg-muted/40 p-1.5 text-muted-foreground shrink-0">
@@ -145,7 +145,7 @@ export function DocsLinksTab(): React.ReactElement {
       </div>
 
       <Card className="gap-3 py-4">
-        <CardHeader className="px-4 pb-0">
+        <CardHeader className="px-4">
           <CardTitle className="text-sm">Plugin Review &amp; Publishing</CardTitle>
           <CardDescription className="text-xs">
             Direct shortcuts for submitting Marketplace bundles and checking our

@@ -115,7 +115,7 @@ export function LinkCanvasDocumentDialog(
             {creatingRfc ? (
               <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
             ) : (
-              <FilePlus2 className="h-4 w-4 shrink-0 text-indigo-400" />
+              <FilePlus2 className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
             )}
             <span className="min-w-0 flex-1 truncate text-left">
               Create &amp; Link New RFC from &ldquo;{elementLabel || 'Selection'}&rdquo;
@@ -145,7 +145,7 @@ export function LinkCanvasDocumentDialog(
                     >
                       <span className="min-w-0 flex-1 truncate">{doc.name}</span>
                       {isLinked ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:text-indigo-300">
                           <Check className="h-3 w-3 shrink-0" />
                           Linked
                         </span>

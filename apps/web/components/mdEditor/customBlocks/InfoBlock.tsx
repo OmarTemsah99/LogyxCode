@@ -46,35 +46,35 @@ export const InfoBlock = createReactBlockSpec(
         info: {
           bg: 'bg-blue-500/10',
           border: 'border-blue-500/50',
-          text: 'text-blue-400',
+          text: 'text-blue-700 dark:text-blue-400',
           icon: <InfoIcon className="w-4 h-4" />,
           defaultTitle: 'Info',
         },
         tip: {
           bg: 'bg-emerald-500/10',
           border: 'border-emerald-500/50',
-          text: 'text-emerald-400',
+          text: 'text-emerald-700 dark:text-emerald-400',
           icon: <LightbulbIcon className="w-4 h-4" />,
           defaultTitle: 'Tip',
         },
         important: {
           bg: 'bg-purple-500/10',
           border: 'border-purple-500/50',
-          text: 'text-purple-400',
+          text: 'text-purple-700 dark:text-purple-400',
           icon: <StarIcon className="w-4 h-4" />,
           defaultTitle: 'Important',
         },
         warning: {
-          bg: 'bg-yellow-500/10',
-          border: 'border-yellow-500/50',
-          text: 'text-yellow-400',
+          bg: 'bg-amber-500/10',
+          border: 'border-amber-500/50',
+          text: 'text-amber-700 dark:text-amber-400',
           icon: <AlertTriangleIcon className="w-4 h-4" />,
           defaultTitle: 'Warning',
         },
         danger: {
           bg: 'bg-red-500/10',
           border: 'border-red-500/50',
-          text: 'text-red-400',
+          text: 'text-red-700 dark:text-red-400',
           icon: <AlertOctagonIcon className="w-4 h-4" />,
           defaultTitle: 'Danger',
         },
@@ -93,7 +93,7 @@ export const InfoBlock = createReactBlockSpec(
             </div>
           </div>
           <div
-            className="flex-1 px-1 text-sm leading-relaxed"
+            className="flex-1 px-1 text-sm leading-relaxed text-foreground"
             ref={props.contentRef}
           />
         </div>

@@ -18,6 +18,14 @@ export interface WorkspaceTabProps {
   readonly isDesktop: boolean;
 }
 
+function formatRoleLabel(role: string): string {
+  return role
+    .split(/[_-\s]+/)
+    .filter(Boolean)
+    .map((part) => part[0]!.toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
 export function WorkspaceTab({
   isDesktop,
 }: WorkspaceTabProps): React.ReactElement {
@@ -206,9 +214,9 @@ export function WorkspaceTab({
                   </div>
                   <Badge
                     variant="outline"
-                    className="capitalize font-mono text-[10px] shrink-0"
+                    className="font-mono text-[10px] shrink-0"
                   >
-                    {member.role}
+                    {formatRoleLabel(member.role)}
                   </Badge>
                 </div>
               ))

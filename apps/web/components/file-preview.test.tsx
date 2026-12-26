@@ -24,13 +24,15 @@ jest.mock('next/image', () => ({
     alt,
     src,
     className,
+    onError,
   }: {
     alt: string;
     src: string;
     className?: string;
+    onError?: () => void;
   }) => (
     // eslint-disable-next-line @next/next/no-img-element
-    <img alt={alt} src={src} className={className} />
+    <img alt={alt} src={src} className={className} onError={onError} />
   ),
 }));
 
@@ -239,5 +241,48 @@ describe('FilePreview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders a not-found state with Close button when loading is false and attachment is missing', () => {
+    mockedUseQuery.mockReturnValue({
+      data: { projectAttachments: [] },
+      loading: false,
+    } as ReturnType<typeof useQuery>);
+
+    const { onClose } = renderFilePreview();
+
+    expect(screen.getByText('Attachment not found')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders fallback UI when the image fails to load', () => {
+    renderFilePreview();
+
+    fireEvent.error(screen.getByRole('img', { name: 'diagram.png' }));
+
+    expect(screen.getByText('File Preview Unavailable')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'This preview failed to load or its link expired. Download it to view.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('applies wrap-anywhere to the delete confirmation description for long filenames', async () => {
+    const longFilename =
+      'super-long-unbreakable-filename-without-spaces-20261226-final-v2.png';
+    mockedUseQuery.mockReturnValue({
+      data: { projectAttachments: [{ ...mockAttachment, filename: longFilename }] },
+      loading: false,
+    } as ReturnType<typeof useQuery>);
+
+    renderFilePreview();
+    openMoreMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    const description = within(dialog).getByText(new RegExp(longFilename));
+    expect(description.className).toContain('wrap-anywhere');
   });
 });

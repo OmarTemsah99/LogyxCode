@@ -16,13 +16,6 @@ import { useWorkspacePlugins } from '@/components/plugins/WorkspacePluginsProvid
 import type { ActivePluginUiContribution } from '@/lib/desktop-runtime';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { DocumentNode, FolderNode, AttachmentNode } from './sideBar/fileTree';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from './ui/breadcrumb';
 
 // Flatten the full tree into a searchable list of documents and attachments
 interface FlatItem {
@@ -125,6 +118,7 @@ export function FileSearchDialog({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
+      showCloseButton={false}
       title="Search files"
       description="Type a name to search for documents and attachments in your project."
     >
@@ -132,16 +126,17 @@ export function FileSearchDialog({
         data-testid="file-search-input"
         placeholder="Search files..."
       />
-      <CommandList className="max-h-[320px] no-scrollbar">
+      <CommandList className="max-h-[320px] overflow-y-auto">
         <CommandEmpty>No files found.</CommandEmpty>
-        <CommandGroup>
+        <CommandGroup heading="Files">
           {allDocuments.map((item) => (
             <CommandItem
               key={item.id}
               data-testid={`search-item-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
               onSelect={() => handleSelect(item)}
               className="flex items-center gap-3 px-3 py-2 cursor-pointer"
-              value={item.name}
+              value={`${item.name}::${item.id}`}
+              keywords={[item.name, item.breadcrumb]}
             >
               {item.type === 'attachment' ? (
                 <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -150,31 +145,9 @@ export function FileSearchDialog({
               )}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{item.name}</p>
-                <Breadcrumb className="hidden sm:block">
-                  <BreadcrumbList>
-                    {item.breadcrumb.split(' / ').map((seg, i) => {
-                      const isLast =
-                        i === item.breadcrumb.split(' / ').length - 1;
-                      return (
-                        <span key={seg} className="flex items-center gap-1.5">
-                          <BreadcrumbItem>
-                            <BreadcrumbPage>{seg}</BreadcrumbPage>
-                          </BreadcrumbItem>
-                          {!isLast && (
-                            <BreadcrumbSeparator>/</BreadcrumbSeparator>
-                          )}
-                        </span>
-                      );
-                    })}
-                    {item.breadcrumb.split(' / ').length === 0 && (
-                      <BreadcrumbItem>
-                        <BreadcrumbPage className="text-muted-foreground">
-                          Select a project
-                        </BreadcrumbPage>
-                      </BreadcrumbItem>
-                    )}
-                  </BreadcrumbList>
-                </Breadcrumb>
+                <p className="hidden text-xs text-muted-foreground truncate sm:block">
+                  {item.breadcrumb}
+                </p>
               </div>
             </CommandItem>
           ))}
@@ -186,7 +159,12 @@ export function FileSearchDialog({
               return (
                 <CommandItem
                   key={`${item.pluginId}:${item.contribution.id}`}
-                  value={`${item.contribution.label} ${item.pluginName} ${item.contribution.tooltip ?? ''}`}
+                  value={`${item.contribution.label}::${item.pluginId}:${item.contribution.id}`}
+                  keywords={[
+                    item.contribution.label,
+                    item.pluginName,
+                    item.contribution.tooltip ?? '',
+                  ]}
                   onSelect={() => handleSelectPluginAction(item)}
                   className="flex items-center gap-3 px-3 py-2 cursor-pointer"
                 >

@@ -78,7 +78,7 @@ export default function DocumentGraphView({
   onSelectTicket,
 }: DocumentGraphViewProps) {
   const { workspaceId } = useWorkspace();
-  const { data, loading } = useQuery(DocumentGraphDocument, {
+  const { data, loading, error, refetch } = useQuery(DocumentGraphDocument, {
     variables: { workspaceId: workspaceId ?? '', projectId: projectId || '' },
     skip: !projectId || !workspaceId,
     fetchPolicy: 'cache-and-network',
@@ -100,13 +100,14 @@ export default function DocumentGraphView({
   const containerRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<ForceGraphMethods>(null!);
   const hasInitialFitRef = useRef(false);
+  const hasSettledFitRef = useRef(false);
 
   const linkColor = isDark
     ? 'rgba(165, 180, 252, 0.52)'
     : 'rgba(97, 85, 245, 0.35)';
   const labelColor = isDark
-    ? 'rgba(255, 255, 255, 0.92)'
-    : 'rgba(0, 0, 0, 0.78)';
+    ? 'rgba(236, 236, 242, 0.92)'
+    : 'rgba(26, 26, 34, 0.85)';
 
   const measureContainer = useCallback(() => {
     requestAnimationFrame(() => {
@@ -210,6 +211,7 @@ export default function DocumentGraphView({
 
   useEffect(() => {
     hasInitialFitRef.current = false;
+    hasSettledFitRef.current = false;
   }, [graphData]);
 
   const toggleKind = (kind: GraphEntityKind): void => {
@@ -235,7 +237,7 @@ export default function DocumentGraphView({
       />
 
       {/* Interactive Multi-Entity Filter Bar */}
-      <div className="pointer-events-auto absolute top-4 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-background/85 px-3 py-1.5 font-mono text-xs shadow-lg backdrop-blur-md">
+      <div className="pointer-events-auto absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-1.5 font-mono text-xs shadow-lg backdrop-blur-md">
         {(Object.keys(KIND_META) as GraphEntityKind[]).map((kind) => {
           const meta = KIND_META[kind];
           const active = enabledKinds[kind];
@@ -246,16 +248,16 @@ export default function DocumentGraphView({
               onClick={() => toggleKind(kind)}
               className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 transition ${
                 active
-                  ? 'border-border bg-secondary/70 text-foreground'
-                  : 'border-transparent opacity-45 hover:opacity-75'
+                  ? 'border-border bg-muted text-foreground font-medium shadow-xs'
+                  : 'border-transparent text-muted-foreground opacity-60 hover:opacity-90 hover:bg-muted/40'
               }`}
             >
               <span
-                className="inline-block h-2.5 w-2.5 rounded-[2px]"
+                className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px] border border-obsidian/20 dark:border-porcelain/25"
                 style={{ backgroundColor: meta.color }}
               />
               <span>{meta.label}</span>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-[10px] text-muted-foreground tabular-nums">
                 ({kindCounts[kind]})
               </span>
             </button>
@@ -265,9 +267,33 @@ export default function DocumentGraphView({
 
       {showLoader && <LogyxLoader isLoading={isColdLoading} fullScreen={false} />}
 
-      {!isColdLoading && graphData && graphData.nodes.length === 0 && (
+      {!isColdLoading && error && !graphData && (
         <div className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center p-6">
-          <div className="max-w-sm w-full rounded-2xl border border-border/60 bg-background/80 backdrop-blur-xl p-7 text-center shadow-2xl flex flex-col items-center">
+          <div className="max-w-sm w-full rounded-2xl border border-border bg-card p-7 text-center shadow-2xl flex flex-col items-center">
+            <LogyMascot mood="error" size={84} className="mb-3" />
+            <h3 className="text-base font-semibold tracking-tight mb-1.5">
+              Unable to Load Knowledge Graph
+            </h3>
+            <p className="text-xs text-muted-foreground leading-relaxed mb-4">
+              {error.message ||
+                'Something went wrong while fetching your graph connections.'}
+            </p>
+            <Button
+              size="sm"
+              variant="solid"
+              onClick={() => {
+                void refetch();
+              }}
+            >
+              Retry
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!isColdLoading && !error && graphData && graphData.nodes.length === 0 && (
+        <div className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center p-6">
+          <div className="max-w-sm w-full rounded-2xl border border-border bg-card p-7 text-center shadow-2xl flex flex-col items-center">
             <LogyMascot mood="sleeping" size={84} className="mb-3" />
             {(data?.documentGraph?.nodes?.length ?? 0) > 0 ? (
               <>
@@ -280,7 +306,7 @@ export default function DocumentGraphView({
                 </p>
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="outline"
                   onClick={() =>
                     setEnabledKinds({
                       DOCUMENT: true,
@@ -346,15 +372,25 @@ export default function DocumentGraphView({
                 | { distance?: (d: number) => void }
                 | undefined;
               linkForce?.distance?.(135);
-              fgRef.current.centerAt(0, 0, 0);
-              fgRef.current.zoom(1.35, 0);
+              fgRef.current.zoomToFit(300, 60);
+            }
+          }}
+          onEngineStop={() => {
+            if (fgRef.current && !hasSettledFitRef.current) {
+              hasSettledFitRef.current = true;
+              fgRef.current.zoomToFit(300, 60);
             }
           }}
           onNodeClick={(node: Record<string, unknown>) => {
+            if (!node || typeof node.id !== 'string' && typeof node.id !== 'number') {
+              return;
+            }
             const kind = normalizeKind(node.kind);
             const id = String(node.id);
             const elementId =
-              typeof node.elementId === 'string' ? node.elementId : id;
+              typeof node.elementId === 'string' && node.elementId.length > 0
+                ? node.elementId
+                : id;
             if (kind === 'DOCUMENT') {
               onSelectDocument(id);
             } else if ((kind === 'FOKERA' || kind === 'BUBBLE') && onSelectCanvasNode) {
@@ -363,7 +399,39 @@ export default function DocumentGraphView({
               onSelectTicket(id);
             }
           }}
+          nodePointerAreaPaint={(node, color, ctx, globalScale) => {
+            const x = node.x as number;
+            const y = node.y as number;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+            const radius = Math.max(
+              5.5,
+              5.5 + ((node.linkCount as number) || 0) * 1.2,
+            );
+            const hitRadius = Math.max(10, radius + 6);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, hitRadius, 0, 2 * Math.PI, false);
+            ctx.fill();
+
+            const label = String(node.name ?? '');
+            if (label) {
+              const fontSize = 11 / Math.max(globalScale || 1, 0.2);
+              ctx.font = `500 ${fontSize}px Inter, Sans-Serif`;
+              const textWidth = ctx.measureText(label).width;
+              const padX = 4 / Math.max(globalScale || 1, 0.2);
+              const boxH = fontSize + 4 / Math.max(globalScale || 1, 0.2);
+              ctx.fillRect(
+                x - textWidth / 2 - padX,
+                y + radius + fontSize / 2,
+                textWidth + padX * 2,
+                boxH,
+              );
+            }
+          }}
           nodeCanvasObject={(node, ctx, globalScale) => {
+            const x = node.x as number;
+            const y = node.y as number;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
             const label = String(node.name ?? '');
             const kind = normalizeKind((node as Record<string, unknown>).kind);
             const meta = KIND_META[kind];
@@ -374,26 +442,12 @@ export default function DocumentGraphView({
             );
 
             ctx.beginPath();
-            ctx.arc(
-              node.x as number,
-              node.y as number,
-              radius + 2.5,
-              0,
-              2 * Math.PI,
-              false,
-            );
+            ctx.arc(x, y, radius + 2.5, 0, 2 * Math.PI, false);
             ctx.fillStyle = isDark ? meta.glowDark : meta.glowLight;
             ctx.fill();
 
             ctx.beginPath();
-            ctx.arc(
-              node.x as number,
-              node.y as number,
-              radius,
-              0,
-              2 * Math.PI,
-              false,
-            );
+            ctx.arc(x, y, radius, 0, 2 * Math.PI, false);
             ctx.fillStyle = meta.color;
             ctx.fill();
 
@@ -401,11 +455,7 @@ export default function DocumentGraphView({
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillStyle = labelColor;
-            ctx.fillText(
-              label,
-              node.x as number,
-              (node.y as number) + radius + fontSize + 2,
-            );
+            ctx.fillText(label, x, y + radius + fontSize + 2);
           }}
         />
       )}

@@ -193,7 +193,18 @@ function ThoughtsBoardCanvasSurface({
   const store = useMemo(() => new SceneStore(initialElements), [boardData.id]);
   const [activeTool, setActiveTool] = useState<ToolType>('select');
   const [toolLocked, setToolLocked] = useState(false);
-  const [theme, setTheme] = useState<CanvasTheme>(resolvedTheme === 'light' ? 'light' : 'dark');
+  const [appTheme, setAppTheme] = useState<CanvasTheme>(
+    resolvedTheme === 'light' ? 'light' : 'dark',
+  );
+  const [theme, setTheme] = useState<CanvasTheme>(
+    resolvedTheme === 'light' ? 'light' : 'dark',
+  );
+  useEffect(() => {
+    if (resolvedTheme === 'light' || resolvedTheme === 'dark') {
+      setAppTheme(resolvedTheme);
+      setTheme(resolvedTheme);
+    }
+  }, [resolvedTheme]);
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'error'>('idle');
 
   const syncedMapRef = useRef<Map<string, string>>(new Map());
@@ -410,12 +421,14 @@ function ThoughtsBoardCanvasSurface({
   return (
     <div ref={surfaceRef} className="relative h-full w-full overflow-hidden">
       <CanvasView
+        key={appTheme}
         store={store}
         readOnly={isReadOnly}
         activeTool={activeTool}
         onToolChange={setActiveTool}
         toolLocked={toolLocked}
         theme={theme}
+        defaultBackgroundColor={appTheme === 'dark' ? '#141418' : '#f4f4f7'}
         onThemeChange={setTheme}
         contextMenuActions={menuActions}
         collaborators={collaborators}
@@ -428,7 +441,7 @@ function ThoughtsBoardCanvasSurface({
         </div>
       )}
       {!isReadOnly && (
-        <div className="pointer-events-auto absolute top-4 left-1/2 z-20 -translate-x-1/2">
+        <div className="pointer-events-auto absolute top-4 left-1/2 z-20 max-w-[calc(100%-32px)] -translate-x-1/2">
           <ToolboxIsland
             activeTool={activeTool}
             onSelectTool={setActiveTool}

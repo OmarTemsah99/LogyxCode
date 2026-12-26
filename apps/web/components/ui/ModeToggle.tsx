@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Check, Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 import {
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 export function ModeToggle() {
-  const { setTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
 
   // useEffect only runs on the client, so we can use it to detect when the
@@ -29,8 +29,13 @@ export function ModeToggle() {
 
   if (!mounted) {
     return (
-      <Button variant="outline" size="icon" disabled>
-        <Sun className="h-[1.2rem] w-[1.2rem]" />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Toggle theme"
+        disabled
+      >
+        <Sun className="h-4 w-4" aria-hidden="true" />
         <span className="sr-only">Toggle theme</span>
       </Button>
     );
@@ -41,24 +46,49 @@ export function ModeToggle() {
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon">
-              <Sun className="h-[1.2rem] w-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
-              <Moon className="absolute h-[1.2rem] w-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+              aria-label="Toggle theme"
+            >
+              <Sun
+                className="h-4 w-4 scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90"
+                aria-hidden="true"
+              />
+              <Moon
+                className="absolute h-4 w-4 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0"
+                aria-hidden="true"
+              />
               <span className="sr-only">Toggle theme</span>
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>Theme Toggle</TooltipContent>
+        <TooltipContent side="bottom" sideOffset={6}>
+          Theme Toggle
+        </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
         <DropdownMenuItem onClick={() => setTheme('light')}>
           Light
+          {theme === 'light' && (
+            <Check className="ml-auto h-4 w-4" aria-hidden="true" />
+          )}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setTheme('dark')}>
           Dark
+          {theme === 'dark' && (
+            <Check className="ml-auto h-4 w-4" aria-hidden="true" />
+          )}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setTheme('system')}>
           System
+          {theme === 'system' && (
+            <Check className="ml-auto h-4 w-4" aria-hidden="true" />
+          )}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

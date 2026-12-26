@@ -30,38 +30,37 @@ export const ThoughtsSkeleton = (): React.ReactElement => {
         <Skeleton className="h-8 w-8 rounded-sm" />
       </div>
 
-      {/* Top-right CanvasSettingsBar skeleton */}
-      <div className="pointer-events-none absolute top-3.5 right-4 z-20 hidden items-center gap-1.5 rounded-md border border-border/70 bg-card/90 px-2 py-1 shadow-sm backdrop-blur-md sm:flex">
-        <Skeleton className="h-6 w-14 rounded-sm" />
-        <div className="h-4 w-px bg-border/60" />
-        {[1, 2, 3, 4].map((swatch) => (
-          <Skeleton key={swatch} className="h-4 w-4 rounded-sm" />
-        ))}
-        <div className="h-4 w-px bg-border/60" />
-        <Skeleton className="h-6 w-16 rounded-sm" />
-        <Skeleton className="h-6 w-12 rounded-sm" />
+      {/* Top-left CanvasSettingsBar skeleton */}
+      <div className="pointer-events-none absolute top-4 left-4 z-20 hidden items-center gap-2 rounded-md border border-border/70 bg-card/90 px-3 py-2 shadow-sm backdrop-blur-md sm:flex">
+        <Skeleton className="h-4 w-4 rounded-sm" />
+        <Skeleton className="h-4 w-24 rounded-sm" />
+        <Skeleton className="h-3.5 w-3.5 rounded-sm" />
       </div>
 
       {/* Central hand-drawn canvas scene skeleton */}
       <div className="relative h-full w-full">
         {/* Curved connector paths between canvas elements */}
         <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
           className="pointer-events-none absolute inset-0 h-full w-full text-muted-foreground/25"
           aria-hidden="true"
         >
           <path
-            d="M 45% 44% Q 56% 34%, 64% 40%"
+            d="M 45 44 Q 56 34 64 40"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
             strokeDasharray="6 6"
+            vectorEffect="non-scaling-stroke"
           />
           <path
-            d="M 38% 60% Q 52% 68%, 66% 62%"
+            d="M 38 60 Q 52 68 66 62"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
             strokeDasharray="6 6"
+            vectorEffect="non-scaling-stroke"
           />
         </svg>
 

@@ -130,31 +130,37 @@ export function SiteHeader() {
     segments.push({ label: currentProject.name, key: 'project' });
   }
 
-  folderPath.forEach((folder) => {
-    segments.push({ label: folder.name, key: folder.id });
-  });
+  if (!activeViewLabel) {
+    folderPath.forEach((folder) => {
+      segments.push({ label: folder.name, key: folder.id });
+    });
 
-  if (currentDocument) {
-    segments.push({ label: currentDocument.name ?? 'Untitled', key: 'doc' });
+    if (currentDocument) {
+      segments.push({ label: currentDocument.name ?? 'Untitled', key: 'doc' });
+    }
   }
 
   return (
     <header className="bg-background sticky top-0 z-50 flex w-full items-center border-b">
-      <div className="flex h-(--header-height) w-full items-center gap-2 px-4">
+      <div className="flex h-(--header-height) w-full min-w-0 flex-nowrap items-center gap-2 px-4">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              className="h-8 w-8"
+              className="shrink-0"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               data-testid="header-toggle-sidebar"
               onClick={toggleSidebar}
               aria-label="Toggle Sidebar"
             >
-              <SidebarIcon />
+              <SidebarIcon className="h-4 w-4" aria-hidden="true" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="right" className="flex items-center gap-2">
+          <TooltipContent
+            side="bottom"
+            sideOffset={6}
+            className="flex items-center gap-2"
+          >
             Toggle Sidebar
             <div className="flex items-center gap-1">
               <Kbd>{modKey}</Kbd>
@@ -162,35 +168,50 @@ export function SiteHeader() {
             </div>
           </TooltipContent>
         </Tooltip>
-        <Separator orientation="vertical" className="mr-2 h-4" />
-        <div className="flex items-center justify-between w-full">
-          <Breadcrumb className="hidden sm:block">
-            <BreadcrumbList>
+        <Separator orientation="vertical" className="mr-1 h-4 shrink-0" />
+        <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-between gap-2">
+          <Breadcrumb className="min-w-0 flex-1">
+            <BreadcrumbList className="min-w-0 flex-nowrap overflow-hidden">
               {segments.map((seg, i) => {
                 const isLast = i === segments.length - 1;
+                const hideOnMobile = Boolean(activeViewLabel) || !isLast;
                 return (
                   <Fragment key={seg.key}>
-                    <BreadcrumbItem>
+                    <BreadcrumbItem
+                      className={
+                        hideOnMobile
+                          ? 'hidden min-w-0 sm:inline-flex'
+                          : 'min-w-0'
+                      }
+                    >
                       {activeViewLabel ? (
                         <button
                           type="button"
                           onClick={handleCloseView}
-                          className="text-muted-foreground hover:text-foreground font-normal transition-colors cursor-pointer"
+                          className="truncate text-muted-foreground hover:text-foreground font-normal transition-colors cursor-pointer"
                         >
                           {seg.label}
                         </button>
                       ) : (
-                        <BreadcrumbPage>{seg.label}</BreadcrumbPage>
+                        <BreadcrumbPage className="truncate">
+                          {seg.label}
+                        </BreadcrumbPage>
                       )}
                     </BreadcrumbItem>
                     {(!isLast || activeViewLabel) && (
-                      <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                      <BreadcrumbSeparator
+                        className={
+                          hideOnMobile ? 'hidden sm:list-item' : undefined
+                        }
+                      >
+                        /
+                      </BreadcrumbSeparator>
                     )}
                   </Fragment>
                 );
               })}
               {activeViewLabel && (
-                <BreadcrumbItem>
+                <BreadcrumbItem className="min-w-0">
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -198,57 +219,75 @@ export function SiteHeader() {
                         data-testid="header-close-view"
                         onClick={handleCloseView}
                         aria-label={`Close ${activeViewLabel} and return to document`}
-                        className="text-foreground hover:text-muted-foreground inline-flex items-center gap-1.5 font-normal transition-colors cursor-pointer"
+                        className="text-foreground hover:text-muted-foreground inline-flex min-w-0 max-w-full items-center gap-1.5 font-normal transition-colors cursor-pointer"
                       >
-                        <span>{activeViewLabel}</span>
-                        <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground hover:text-foreground transition-colors" />
+                        <span className="truncate">{activeViewLabel}</span>
+                        <X
+                          className="h-3.5 w-3.5 shrink-0 text-muted-foreground hover:text-foreground transition-colors"
+                          aria-hidden="true"
+                        />
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent side="bottom">
+                    <TooltipContent side="bottom" sideOffset={6}>
                       Return to document view
                     </TooltipContent>
                   </Tooltip>
                 </BreadcrumbItem>
               )}
               {segments.length === 0 && !activeViewLabel && (
-                <BreadcrumbItem>
-                  <BreadcrumbPage className="text-muted-foreground">
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbPage className="truncate text-muted-foreground">
                     Select a project
                   </BreadcrumbPage>
                 </BreadcrumbItem>
               )}
             </BreadcrumbList>
           </Breadcrumb>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1">
             <PluginSlotActions
               slot="workspace-header"
               projectId={currentProjectId}
               documentId={currentDocumentId}
               compact
             />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  data-testid="header-search-button"
-                  className="h-8 w-8 text-muted-foreground"
-                  onClick={() => useUIStore.getState().setIsSearchOpen(true)}
-                  aria-label="Search Documents"
+            <Separator
+              orientation="vertical"
+              decorative={false}
+              className="mx-1 h-4"
+            />
+            <div
+              role="group"
+              aria-label="Workspace actions"
+              className="flex shrink-0 flex-nowrap items-center gap-1"
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    data-testid="header-search-button"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => useUIStore.getState().setIsSearchOpen(true)}
+                    aria-label="Search Documents"
+                  >
+                    <Search className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="bottom"
+                  sideOffset={6}
+                  className="flex items-center gap-2"
                 >
-                  <Search className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent className="flex items-center gap-2">
-                Search
-                <div className="flex items-center gap-1">
-                  <Kbd>{modKey}</Kbd>
-                  <Kbd>P</Kbd>
-                </div>
-              </TooltipContent>
-            </Tooltip>
-            <NotificationsDropdown />
-            <ModeToggle />
+                  Search
+                  <div className="flex items-center gap-1">
+                    <Kbd>{modKey}</Kbd>
+                    <Kbd>P</Kbd>
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+              <NotificationsDropdown />
+              <ModeToggle />
+            </div>
           </div>
         </div>
       </div>

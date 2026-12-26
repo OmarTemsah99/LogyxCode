@@ -10,7 +10,6 @@
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 import { Slider } from '@/components/ui/slider';
 import { extractDocumentLinks } from '@/lib/extract-document-links';
@@ -39,7 +38,8 @@ import {
   DefaultInlineContentSchema,
   DefaultStyleSchema,
 } from '@blocknote/core';
-import { Loader2, Save, Plus, X } from 'lucide-react';
+import { AlertCircle, Check, Loader2, Save, Plus, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { LogyMascot } from '@/components/mascot/LogyMascot';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
@@ -190,6 +190,14 @@ const DocumentsEditor = ({
 
   const latestBlocksRef = useRef<Block[]>([]);
   const latestLinksRef = useRef<string[]>([]);
+  const titleTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const adjustTitleHeight = useCallback(() => {
+    const el = titleTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
 
   // Derived RBAC state: only 'viewer' is read-only on workspace documents;
   // 'member', 'admin', and 'owner' can collaboratively edit all workspace documents.
@@ -212,6 +220,20 @@ const DocumentsEditor = ({
   useEffect(() => {
     localStorage.setItem('editor-width', editorWidth.toString());
   }, [editorWidth]);
+
+  useEffect(() => {
+    adjustTitleHeight();
+  }, [adjustTitleHeight, docName, selectedDocument?.id, isSplitView, editorWidth]);
+
+  useEffect(() => {
+    const el = titleTextareaRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      adjustTitleHeight();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [adjustTitleHeight, selectedDocument?.id]);
 
   /**
    * Effect: Synchronize local state with fetched GraphQL data.
@@ -436,21 +458,28 @@ const DocumentsEditor = ({
    * handleRename: Updates the document name in the database.
    */
   const handleRename = useCallback(async () => {
-    if (!selectedDocument || !docName.trim()) return;
-    if (docName === selectedDocument.name) return;
+    const trimmed = docName.trim();
+    if (!selectedDocument) return;
+    if (!trimmed) {
+      setDocName(selectedDocument.name || 'Untitled');
+      return;
+    }
+    if (trimmed === selectedDocument.name) return;
     try {
       await renameDocument({
         variables: {
           renameDocumentInput: {
             id: selectedDocument.id,
-            name: docName,
+            name: trimmed,
           },
         },
       });
-      setSelectedDocument((prev) => (prev ? { ...prev, name: docName } : null));
-      setActiveDocumentName(docName);
+      setDocName(trimmed);
+      setSelectedDocument((prev) => (prev ? { ...prev, name: trimmed } : null));
+      setActiveDocumentName(trimmed);
     } catch (err) {
       console.error('Error renaming document:', err);
+      toast.error('Failed to rename document');
     }
   }, [selectedDocument, docName, renameDocument, setActiveDocumentName]);
 
@@ -459,7 +488,7 @@ const DocumentsEditor = ({
    */
   const handleCreateNew = async () => {
     if (!projectId) {
-      alert('Please select a project first.');
+      toast.error('Please select a project first.');
       return;
     }
     try {
@@ -499,6 +528,7 @@ const DocumentsEditor = ({
       }
     } catch (err) {
       console.error('Error creating document:', err);
+      toast.error('Failed to create document');
     }
   };
 
@@ -512,10 +542,10 @@ const DocumentsEditor = ({
 
     return (
       <div
-        className={`mx-auto transition-all duration-300 ${
+        className={`mx-auto ${
           isSplitView
-            ? 'w-full px-8 pb-24 pt-12 min-h-full'
-            : 'px-16 pb-24 pt-12 h-full'
+            ? 'w-full px-4 sm:px-8 pb-24 pt-12 min-h-full'
+            : 'px-4 sm:px-8 lg:px-16 pb-24 pt-12 h-full'
         }`}
         style={
           isSplitView
@@ -523,19 +553,21 @@ const DocumentsEditor = ({
             : { maxWidth: `${editorWidth}px`, width: '100%' }
         }
       >
-        {/* Input fields disabled if readonly */}
-        <Input
-          type="text"
+        <textarea
+          ref={titleTextareaRef}
+          rows={1}
           value={docName}
-          onChange={(e) => setDocName(e.target.value)}
+          aria-label="Document title"
+          onChange={(e) => setDocName(e.target.value.replace(/\r?\n/g, ' '))}
           onBlur={handleRename}
           disabled={isDynamicReadOnly as boolean}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
+              e.preventDefault();
               e.currentTarget.blur();
             }
           }}
-          className={`w-full bg-transparent border-none block text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/30 focus:outline-none ${isDynamicReadOnly ? 'opacity-80' : ''}`}
+          className="w-full resize-none overflow-hidden bg-transparent border-0 p-0 block text-3xl sm:text-[2.5rem] font-bold leading-tight tracking-tight text-foreground placeholder:text-muted-foreground/40 focus-visible:outline-none focus-visible:ring-0 disabled:opacity-80 disabled:cursor-default"
           placeholder="Document Title"
         />
 
@@ -543,27 +575,10 @@ const DocumentsEditor = ({
           className={`flex-1 w-full mx-auto py-4 h-full relative cursor-text min-w-0 ${isSplitView ? 'overflow-x-hidden' : ''}`}
           style={{ minHeight: '700px' }}
         >
-          {isLockedByOther ? (
-            <div className="absolute top-0 right-4 p-2 z-10 transition-opacity">
-              <Badge
-                variant="destructive"
-                className="flex flex-row items-center gap-2 px-3 py-1 text-xs"
-              >
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-destructive-foreground opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-destructive-foreground"></span>
-                </span>
-                Locked by {lockedByName || 'Another User'}
-              </Badge>
-            </div>
-          ) : isReadOnly ? (
-            <div className="absolute top-0 right-4 p-2 bg-muted/50 text-xs text-muted-foreground rounded-md z-10 border">
-              Viewer (Read-Only)
-            </div>
-          ) : null}
           <DynamicEditor
             key={editorKey || selectedDocument.id}
             initialContent={initialContent}
+            rawContent={selectedDocument.rawContent}
             onChange={handleEditorChange}
             onEditorReady={handleEditorReady}
             onLinksChange={(links) => {
@@ -582,9 +597,6 @@ const DocumentsEditor = ({
     editorKey,
     docName,
     isDynamicReadOnly,
-    isLockedByOther,
-    lockedByName,
-    isReadOnly,
     initialContent,
     handleEditorChange,
     handleEditorReady,
@@ -618,10 +630,26 @@ const DocumentsEditor = ({
       {selectedDocument ? (
         <>
           {/* Toolbar */}
-          <div className="flex items-center justify-between px-4 py-2.5 shrink-0 border-b border-border">
-            <div className="flex items-center gap-4">
+          <div
+            role="toolbar"
+            aria-label="Document toolbar"
+            className="flex items-center justify-between gap-3 px-4 py-2.5 shrink-0 border-b border-border"
+          >
+            <div
+              role="group"
+              aria-label="Document status"
+              className="flex items-center gap-3 min-w-0"
+            >
               <Button
-                variant={saveStatus === 'unsaved' ? 'solid' : 'secondary'}
+                variant={
+                  saveStatus === 'error'
+                    ? 'destructive'
+                    : saveStatus === 'unsaved'
+                      ? 'solid'
+                      : saveStatus === 'saving'
+                        ? 'secondary'
+                        : 'ghost'
+                }
                 size="sm"
                 onClick={flushSync}
                 disabled={
@@ -629,22 +657,58 @@ const DocumentsEditor = ({
                   isDynamicReadOnly ||
                   saveStatus === 'saved'
                 }
-                className="flex items-center gap-2 h-8"
+                className={`min-w-[124px] justify-center h-8 shrink-0 ${
+                  saveStatus === 'saved'
+                    ? 'text-muted-foreground disabled:opacity-100'
+                    : ''
+                }`}
               >
                 {saveStatus === 'saving' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : saveStatus === 'saved' ? (
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : saveStatus === 'error' ? (
+                  <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : (
-                  <Save className="w-3.5 h-3.5" />
+                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
                 {saveStatus === 'saving'
                   ? 'Saving...'
                   : saveStatus === 'saved'
                     ? 'Saved'
-                    : 'Save changes'}
+                    : saveStatus === 'error'
+                      ? 'Retry save'
+                      : 'Save changes'}
               </Button>
+
+              {isLockedByOther ? (
+                <Badge
+                  variant="destructive"
+                  className="flex flex-row items-center gap-2 px-2.5 py-0.5 text-xs min-w-0 max-w-xs"
+                >
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-destructive-foreground opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-destructive-foreground"></span>
+                  </span>
+                  <span className="truncate">
+                    Locked by {lockedByName || 'Another User'}
+                  </span>
+                </Badge>
+              ) : isReadOnly ? (
+                <Badge
+                  variant="outline"
+                  className="text-xs text-muted-foreground shrink-0"
+                >
+                  Viewer (Read-Only)
+                </Badge>
+              ) : null}
             </div>
 
-            <div className="flex items-center gap-1">
+            <div
+              role="group"
+              aria-label="Document actions"
+              className="flex items-center gap-1 shrink-0"
+            >
               <PluginSlotActions
                 slot="document-toolbar"
                 projectId={projectId ?? selectedDocument.projectId}
@@ -667,7 +731,7 @@ const DocumentsEditor = ({
                         size="icon-sm"
                         aria-label="Close Document"
                       >
-                        <X className="h-4 w-4" />
+                        <X className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" sideOffset={6}>
@@ -686,24 +750,36 @@ const DocumentsEditor = ({
           </div>
 
           {/* Bottom status bar */}
-          <div className="shrink-0 px-6 py-2 flex items-center justify-end gap-6 border-t border-border bg-background">
+          <div className="shrink-0 px-4 py-2 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 border-t border-border bg-background">
             {!isSplitView && (
-              <div className="flex items-center gap-3 w-48">
+              <div className="flex items-center gap-2.5 w-60">
                 <span className="text-xs text-muted-foreground whitespace-nowrap">
                   Width
                 </span>
-                <Slider
-                  value={[editorWidth]}
-                  onValueChange={(vals) => setEditorWidth(vals[0] ?? 1450)}
-                  min={500}
-                  max={2400}
-                  step={10}
-                  className="cursor-pointer"
-                  title="Adjust editor width"
-                />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Slider
+                      value={[editorWidth]}
+                      onValueChange={(vals) => setEditorWidth(vals[0] ?? 1450)}
+                      min={500}
+                      max={2400}
+                      step={10}
+                      aria-label="Adjust editor width"
+                      className="cursor-pointer flex-1"
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={6}>
+                    <span className="tabular-nums">
+                      Editor width: {editorWidth}px
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+                <span className="text-xs text-muted-foreground tabular-nums w-12 text-right shrink-0">
+                  {editorWidth}px
+                </span>
               </div>
             )}
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
               Last edited{' '}
               {new Date(selectedDocument.updatedAt).toLocaleDateString(
                 'en-US',

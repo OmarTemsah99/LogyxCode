@@ -15,6 +15,7 @@ import {
   FileIcon,
   UploadCloud,
   Loader2,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
@@ -29,9 +30,6 @@ import {
   RestoreFolderDocument,
   RestoreProjectDocument,
   RestoreUploadDocument,
-  GetMyProjectsDocument,
-  GetMyFoldersDocument,
-  GetMyDocumentsDocument,
   HardDeleteUploadDocument,
   HardDeleteDocumentDocument,
   HardDeleteFolderDocument,
@@ -39,6 +37,7 @@ import {
   EmptyAllTrashDocument,
 } from '@/src/gql/graphql';
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import {
@@ -70,6 +69,15 @@ import { useWorkspace } from '@/components/workspace-context';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { AccessDenied } from '@/components/errors/AccessDenied';
 
+type TrashItemType = 'document' | 'folder' | 'project' | 'upload';
+
+const ITEM_TYPE_LABELS: Record<TrashItemType, string> = {
+  document: 'Document',
+  folder: 'Folder',
+  project: 'Project',
+  upload: 'Upload',
+};
+
 interface TrashItem {
   id: string;
   name?: string;
@@ -86,6 +94,7 @@ interface TrashItem {
     email?: string | null;
   } | null;
   type?: string;
+  itemType?: TrashItemType;
 }
 
 interface TrashBoardProps {
@@ -94,7 +103,7 @@ interface TrashBoardProps {
 
 export function TrashBoard({ onClose }: TrashBoardProps) {
   const [search, setSearch] = React.useState('');
-  const [activeTab, setActiveTab] = React.useState('documents');
+  const [activeTab, setActiveTab] = React.useState('all');
   const { workspaceId, loading: workspaceLoading } = useWorkspace();
   const {
     canViewTrash,
@@ -138,21 +147,18 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
     },
   );
 
-  // Mutations
+  // Mutations — pass operation names for sidebar queries because TrashBoard
+  // does not hold each restored item's projectId, while Apollo refetches all
+  // active GetMyDocuments / GetMyFolders / GetMyProjects / ProjectAttachments
+  // queries with their live variables.
   const [restoreDoc] = useMutation(RestoreDocumentDocument, {
     refetchQueries: [
       {
         query: GetDeletedDocumentsDocument,
         variables: { workspaceId: workspaceId ?? '' },
       },
-      {
-        query: GetMyDocumentsDocument,
-        variables: { workspaceId: workspaceId ?? '' },
-      },
-      {
-        query: GetMyProjectsDocument,
-        variables: { workspaceId: workspaceId ?? '' },
-      },
+      'GetMyDocuments',
+      'GetMyProjects',
     ],
   });
   const [restoreFolder] = useMutation(RestoreFolderDocument, {
@@ -161,10 +167,9 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         query: GetDeletedFoldersDocument,
         variables: { workspaceId: workspaceId ?? '' },
       },
-      {
-        query: GetMyFoldersDocument,
-        variables: { workspaceId: workspaceId ?? '', projectId: '' },
-      },
+      'GetMyFolders',
+      'GetMyDocuments',
+      'GetMyProjects',
     ],
   });
   const [restoreProject] = useMutation(RestoreProjectDocument, {
@@ -173,10 +178,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         query: GetDeletedProjectsDocument,
         variables: { workspaceId: workspaceId ?? '' },
       },
-      {
-        query: GetMyProjectsDocument,
-        variables: { workspaceId: workspaceId ?? '' },
-      },
+      'GetMyProjects',
     ],
   });
   const [restoreUploadDoc] = useMutation(RestoreUploadDocument, {
@@ -185,6 +187,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         query: GetDeletedUploadsDocument,
         variables: { workspaceId: workspaceId ?? '' },
       },
+      'ProjectAttachments',
     ],
   });
 
@@ -198,15 +201,30 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
   });
 
   const [hardDeleteDocument] = useMutation(HardDeleteDocumentDocument, {
-    refetchQueries: [GetDeletedDocumentsDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedDocumentsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
   });
 
   const [hardDeleteFolder] = useMutation(HardDeleteFolderDocument, {
-    refetchQueries: [GetDeletedFoldersDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedFoldersDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
   });
 
   const [hardDeleteProject] = useMutation(HardDeleteProjectDocument, {
-    refetchQueries: [GetDeletedProjectsDocument],
+    refetchQueries: [
+      {
+        query: GetDeletedProjectsDocument,
+        variables: { workspaceId: workspaceId ?? '' },
+      },
+    ],
   });
 
   const [emptyAllTrash] = useMutation(EmptyAllTrashDocument, {
@@ -241,7 +259,9 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
       else if (type === 'project') await restoreProject({ variables: { id } });
       else if (type === 'upload') await restoreUploadDoc({ variables: { id } });
 
-      toast.success(`${type} "${name}" restored successfully`);
+      toast.success(
+        `${ITEM_TYPE_LABELS[type]} "${name}" restored successfully`,
+      );
     } catch (err) {
       console.error('Error restoring item:', err);
       toast.error(`Failed to restore ${type}`);
@@ -284,21 +304,48 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
     }
   };
 
-  const docs = (docsData?.deletedDocuments ?? []) as TrashItem[];
-  const folders = (foldersData?.deletedFolders ?? []) as TrashItem[];
-  const projects = (projectsData?.deletedProjects ?? []) as TrashItem[];
-  const uploadsItems = (uploadsData?.deletedUploads ?? []) as TrashItem[];
+  const docs = React.useMemo(
+    () => (docsData?.deletedDocuments ?? []) as TrashItem[],
+    [docsData?.deletedDocuments],
+  );
+  const folders = React.useMemo(
+    () => (foldersData?.deletedFolders ?? []) as TrashItem[],
+    [foldersData?.deletedFolders],
+  );
+  const projects = React.useMemo(
+    () => (projectsData?.deletedProjects ?? []) as TrashItem[],
+    [projectsData?.deletedProjects],
+  );
+  const uploadsItems = React.useMemo(
+    () => (uploadsData?.deletedUploads ?? []) as TrashItem[],
+    [uploadsData?.deletedUploads],
+  );
 
-  const filterItems = (items: TrashItem[]) =>
-    items.filter((item) =>
-      (item.name || item.filename || '')
-        ?.toLowerCase()
-        .includes(search.toLowerCase()),
+  const allItems: TrashItem[] = React.useMemo(() => {
+    const merged: TrashItem[] = [
+      ...docs.map((item) => ({ ...item, itemType: 'document' as const })),
+      ...folders.map((item) => ({ ...item, itemType: 'folder' as const })),
+      ...projects.map((item) => ({ ...item, itemType: 'project' as const })),
+      ...uploadsItems.map((item) => ({ ...item, itemType: 'upload' as const })),
+    ];
+    return merged.sort((a, b) => {
+      const timeA = a.deletedAt ? new Date(a.deletedAt).getTime() : 0;
+      const timeB = b.deletedAt ? new Date(b.deletedAt).getTime() : 0;
+      return timeB - timeA;
+    });
+  }, [docs, folders, projects, uploadsItems]);
+
+  const filterItems = (items: TrashItem[]) => {
+    const query = search.trim().toLowerCase();
+    if (!query) return items;
+    return items.filter((item) =>
+      (item.name || item.filename || '').toLowerCase().includes(query),
     );
+  };
 
   const renderTable = (
     items: TrashItem[],
-    type: 'document' | 'folder' | 'project' | 'upload',
+    type: TrashItemType | 'all',
     isLoading: boolean,
   ) => {
     if (isLoading) {
@@ -311,17 +358,41 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
       );
     }
 
+    if (items.length === 0) {
+      return (
+        <div className="flex flex-col items-center justify-center py-12 px-4 text-center text-muted-foreground border-2 border-dashed rounded-lg bg-muted/20">
+          <LogyMascot mood="happy" size={76} className="mb-3" />
+          <p className="text-lg font-medium text-foreground">Trash is empty</p>
+          <p className="text-sm max-w-md">
+            Items you delete will show up here. Documents, folders, and projects
+            for 7 days, and uploads for 3 days.
+          </p>
+        </div>
+      );
+    }
+
     const filtered = filterItems(items);
 
     if (filtered.length === 0) {
       return (
-        <div className="flex flex-col items-center justify-center py-12 text-muted-foreground border-2 border-dashed rounded-lg bg-muted/20">
-          <LogyMascot mood="happy" size={76} className="mb-3" />
-          <p className="text-lg font-medium text-foreground">Trash is empty</p>
-          <p className="text-sm">
-            Items you delete will show up here. Documents, folders, and projects
-            for 7 days, and uploads for 3 days.
-          </p>
+        <div className="flex flex-col items-center justify-center gap-3 py-12 px-4 text-center text-muted-foreground border-2 border-dashed rounded-lg bg-muted/20">
+          <Search className="h-8 w-8 text-muted-foreground/70" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="text-lg font-medium text-foreground">
+              No matching items
+            </p>
+            <p className="text-sm wrap-anywhere">
+              No items in Trash match &ldquo;{search.trim()}&rdquo;.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSearch('')}
+          >
+            Clear search
+          </Button>
         </div>
       );
     }
@@ -338,119 +409,155 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((item) => (
-              <TableRow key={item.id} className="group transition-colors">
-                <TableCell className="font-medium">
-                  <div className="flex items-center gap-3">
-                    {type === 'document' && (
-                      <FileText className="h-4 w-4 text-blue-500" />
-                    )}
-                    {type === 'folder' && (
-                      <FolderIcon className="h-4 w-4 text-yellow-500" />
-                    )}
-                    {type === 'project' && (
-                      <LayoutGrid className="h-4 w-4 text-purple-500" />
-                    )}
-                    {type === 'upload' &&
-                      (item.type === 'IMAGE' ? (
-                        <ImageIcon className="h-4 w-4 text-pink-500" />
-                      ) : item.type === 'VIDEO' ? (
-                        <Film className="h-4 w-4 text-red-500" />
-                      ) : (
-                        <FileIcon className="h-4 w-4 text-gray-500" />
-                      ))}
-                    <span className="truncate max-w-50 sm:max-w-md">
-                      {item.name || item.filename}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-col">
-                    <span className="text-sm">
-                      {item.author?.name || item.user?.name || 'Unknown'}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {item.author?.email || item.user?.email}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>
-                      {item.deletedAt
-                        ? formatDistanceToNow(new Date(item.deletedAt), {
-                            addSuffix: true,
-                          })
-                        : 'N/A'}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-2">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span
-                          tabIndex={canPurgeTrash ? undefined : 0}
-                          className={
-                            canPurgeTrash ? '' : 'cursor-not-allowed inline-flex'
-                          }
+            {filtered.map((item) => {
+              const rowType: TrashItemType =
+                type === 'all' ? (item.itemType ?? 'document') : type;
+              const displayName = item.name || item.filename || 'Item';
+
+              return (
+                <TableRow
+                  key={`${rowType}-${item.id}`}
+                  className="group transition-colors"
+                >
+                  <TableCell className="font-medium">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {rowType === 'document' && (
+                        <FileText
+                          className="h-4 w-4 text-blue-500 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {rowType === 'folder' && (
+                        <FolderIcon
+                          className="h-4 w-4 text-yellow-500 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {rowType === 'project' && (
+                        <LayoutGrid
+                          className="h-4 w-4 text-purple-500 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {rowType === 'upload' &&
+                        (item.type === 'IMAGE' ? (
+                          <ImageIcon
+                            className="h-4 w-4 text-pink-500 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : item.type === 'VIDEO' ? (
+                          <Film
+                            className="h-4 w-4 text-red-500 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <FileIcon
+                            className="h-4 w-4 text-muted-foreground shrink-0"
+                            aria-hidden="true"
+                          />
+                        ))}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="truncate max-w-50 sm:max-w-md">
+                            {displayName}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent
+                          side="bottom"
+                          sideOffset={6}
+                          className="max-w-sm wrap-anywhere"
                         >
+                          {displayName}
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col">
+                      <span className="text-sm">
+                        {item.author?.name || item.user?.name || 'Unknown'}
+                      </span>
+                      <span className="text-xs text-muted-foreground wrap-anywhere">
+                        {item.author?.email || item.user?.email}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="tabular-nums whitespace-nowrap">
+                        {item.deletedAt
+                          ? formatDistanceToNow(new Date(item.deletedAt), {
+                              addSuffix: true,
+                            })
+                          : 'N/A'}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span
+                            tabIndex={canPurgeTrash ? undefined : 0}
+                            className={
+                              canPurgeTrash
+                                ? 'inline-flex'
+                                : 'cursor-not-allowed inline-flex'
+                            }
+                          >
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={!canPurgeTrash}
+                              className={`text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors ${
+                                canPurgeTrash ? '' : 'pointer-events-none'
+                              }`}
+                              onClick={() =>
+                                setItemToDelete({
+                                  id: item.id,
+                                  name: displayName,
+                                  type: rowType,
+                                })
+                              }
+                              aria-label={`Permanently delete ${displayName}`}
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" sideOffset={6}>
+                          <p>
+                            {canPurgeTrash
+                              ? 'Permanently delete'
+                              : 'Only workspace owners can permanently purge items from Trash.'}
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
                           <Button
                             variant="ghost"
                             size="sm"
-                            disabled={!canPurgeTrash}
-                            className={`text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors ${
-                              canPurgeTrash ? '' : 'pointer-events-none opacity-40'
-                            }`}
+                            className="hover:bg-primary/10 hover:text-primary transition-colors gap-2"
                             onClick={() =>
-                              setItemToDelete({
-                                id: item.id,
-                                name: item.name || item.filename || 'Item',
-                                type,
-                              })
+                              handleRestore(item.id, displayName, rowType)
                             }
-                            aria-label={`Permanently delete ${item.name || item.filename || 'item'}`}
-                            title={
-                              canPurgeTrash
-                                ? 'Permanently delete'
-                                : 'Only workspace owners can permanently delete items'
-                            }
+                            aria-label={`Restore ${displayName}`}
                           >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                            <span className="hidden sm:inline">Restore</span>
                           </Button>
-                        </span>
-                      </TooltipTrigger>
-                      {!canPurgeTrash && (
-                        <TooltipContent>
-                          <p>
-                            Only workspace owners can permanently purge items
-                            from Trash.
-                          </p>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" sideOffset={6}>
+                          <p>Restore</p>
                         </TooltipContent>
-                      )}
-                    </Tooltip>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="hover:bg-primary/10 hover:text-primary transition-colors gap-2"
-                      onClick={() =>
-                        handleRestore(
-                          item.id,
-                          item.name || item.filename || 'Item',
-                          type,
-                        )
-                      }
-                      aria-label={`Restore ${item.name || item.filename || 'item'}`}
-                      title="Restore"
-                    >
-                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                      <span className="hidden sm:inline">Restore</span>
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+                      </Tooltip>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>
@@ -470,54 +577,96 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
   }
 
   return (
-    <div className="flex-1 space-y-6 p-8 pt-6 max-w-7xl mx-auto overflow-y-auto w-full h-full relative">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="space-y-1">
-          <h2 className="text-3xl font-bold tracking-tight">Trash Bin</h2>
-          <p className="text-muted-foreground">
-            Manage recently deleted docs, folders, projects, and uploads. Items
-            are permanently purged after their retention period.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge
-            variant="outline"
-            className="px-3 py-1 font-medium bg-muted/50"
-          >
-            Retention: {activeTab === 'uploads' ? '3 Days' : '7 Days'}
-          </Badge>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                tabIndex={canPurgeTrash ? undefined : 0}
-                className={canPurgeTrash ? '' : 'cursor-not-allowed inline-flex'}
+    <div className="@container flex-1 w-full h-full overflow-y-auto relative">
+      <div className="w-full max-w-7xl mx-auto space-y-6 p-4 sm:p-6 lg:p-8 lg:pt-6">
+        <div className="flex flex-col gap-4 @4xl:flex-row @4xl:items-start @4xl:justify-between">
+          <div className="min-w-0 space-y-1">
+            <h2 className="text-3xl font-bold tracking-tight">Trash Bin</h2>
+            <p className="max-w-2xl text-muted-foreground">
+              Manage recently deleted docs, folders, projects, and uploads. Items
+              are permanently purged after their retention period.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 @4xl:shrink-0">
+            <div
+              role="group"
+              aria-label="Trash actions"
+              className="flex flex-wrap items-center gap-2"
+            >
+              <Badge
+                variant="outline"
+                className="px-3 py-1 font-medium bg-muted/50 tabular-nums whitespace-nowrap"
               >
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => setEmptyTrashOpen(true)}
-                  disabled={
-                    !canPurgeTrash ||
-                    (docs.length === 0 &&
-                      folders.length === 0 &&
-                      projects.length === 0 &&
-                      uploadsItems.length === 0)
-                  }
-                  className={`gap-2 ${canPurgeTrash ? '' : 'pointer-events-none'}`}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Empty Trash
-                </Button>
-              </span>
-            </TooltipTrigger>
-            {!canPurgeTrash && (
-              <TooltipContent>
-                <p>Only workspace owners can empty the Trash Bin.</p>
-              </TooltipContent>
-            )}
-          </Tooltip>
+                Retention:{' '}
+                {activeTab === 'uploads'
+                  ? '3 Days'
+                  : activeTab === 'all'
+                    ? '7 Days (3 Days uploads)'
+                    : '7 Days'}
+              </Badge>
+              <div className="flex items-center gap-2 shrink-0">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      tabIndex={canPurgeTrash ? undefined : 0}
+                      className={
+                        canPurgeTrash ? '' : 'cursor-not-allowed inline-flex'
+                      }
+                    >
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => setEmptyTrashOpen(true)}
+                        disabled={
+                          !canPurgeTrash ||
+                          (docs.length === 0 &&
+                            folders.length === 0 &&
+                            projects.length === 0 &&
+                            uploadsItems.length === 0)
+                        }
+                        className={`gap-2 ${canPurgeTrash ? '' : 'pointer-events-none'}`}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        Empty Trash
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  {!canPurgeTrash && (
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      <p>Only workspace owners can empty the Trash Bin.</p>
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+                {onClose && (
+                  <>
+                    <Separator
+                      orientation="vertical"
+                      decorative={false}
+                      className="mx-1 h-4"
+                    />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={onClose}
+                          aria-label="Close Trash Bin"
+                          className="text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        Close Trash Bin
+                      </TooltipContent>
+                    </Tooltip>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
 
       <div className="flex items-center gap-4 py-2">
         <div className="relative flex-1 max-w-sm">
@@ -540,61 +689,99 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         onValueChange={setActiveTab}
         className="space-y-6"
       >
-        <TabsList className="bg-muted p-1 rounded-lg">
+        <TabsList className="h-auto w-full flex-wrap justify-start sm:w-fit">
+          <TabsTrigger
+            value="all"
+            className="flex-none items-center gap-1.5 px-3 py-1.5 whitespace-nowrap"
+          >
+            All
+            <Badge
+              variant="secondary"
+              className={`ml-1 h-5 min-w-5 px-1 tabular-nums hover:bg-transparent ${
+                allItems.length === 0 ? 'text-muted-foreground/60 bg-muted/60' : ''
+              }`}
+            >
+              {allItems.length}
+            </Badge>
+          </TabsTrigger>
           <TabsTrigger
             value="documents"
-            className="flex items-center gap-2 rounded-md transition-all px-6 py-2"
+            className="flex-none items-center gap-1.5 px-3 py-1.5 whitespace-nowrap"
           >
-            <FileText className="h-4 w-4" />
+            <FileText className="h-4 w-4" aria-hidden="true" />
             Documents
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
+              className={`ml-1 h-5 min-w-5 px-1 tabular-nums hover:bg-transparent ${
+                docs.length === 0 ? 'text-muted-foreground/60 bg-muted/60' : ''
+              }`}
             >
               {docs.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger
             value="folders"
-            className="flex items-center gap-2 rounded-md transition-all px-6 py-2"
+            className="flex-none items-center gap-1.5 px-3 py-1.5 whitespace-nowrap"
           >
-            <FolderIcon className="h-4 w-4" />
+            <FolderIcon className="h-4 w-4" aria-hidden="true" />
             Folders
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
+              className={`ml-1 h-5 min-w-5 px-1 tabular-nums hover:bg-transparent ${
+                folders.length === 0 ? 'text-muted-foreground/60 bg-muted/60' : ''
+              }`}
             >
               {folders.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger
             value="projects"
-            className="flex items-center gap-2 rounded-md transition-all px-6 py-2"
+            className="flex-none items-center gap-1.5 px-3 py-1.5 whitespace-nowrap"
           >
-            <LayoutGrid className="h-4 w-4" />
+            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
             Projects
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
+              className={`ml-1 h-5 min-w-5 px-1 tabular-nums hover:bg-transparent ${
+                projects.length === 0 ? 'text-muted-foreground/60 bg-muted/60' : ''
+              }`}
             >
               {projects.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger
             value="uploads"
-            className="flex items-center gap-2 rounded-md transition-all px-6 py-2"
+            className="flex-none items-center gap-1.5 px-3 py-1.5 whitespace-nowrap"
           >
-            <UploadCloud className="h-4 w-4" />
+            <UploadCloud className="h-4 w-4" aria-hidden="true" />
             Uploads
             <Badge
               variant="secondary"
-              className="ml-1 h-5 min-w-5 px-1 hover:bg-transparent"
+              className={`ml-1 h-5 min-w-5 px-1 tabular-nums hover:bg-transparent ${
+                uploadsItems.length === 0
+                  ? 'text-muted-foreground/60 bg-muted/60'
+                  : ''
+              }`}
             >
               {uploadsItems.length}
             </Badge>
           </TabsTrigger>
         </TabsList>
 
+        <TabsContent
+          value="all"
+          className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          {renderTable(
+            allItems,
+            'all',
+            docsLoading ||
+              foldersLoading ||
+              projectsLoading ||
+              uploadsLoading ||
+              permissionsLoading,
+          )}
+        </TabsContent>
         <TabsContent
           value="documents"
           className="mt-0 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -659,7 +846,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Permanently delete item?</AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription className="wrap-anywhere">
               Are you sure you want to permanently delete the{' '}
               {itemToDelete?.type} &ldquo;{itemToDelete?.name}&rdquo;? This
               cannot be undone.
@@ -676,6 +863,7 @@ export function TrashBoard({ onClose }: TrashBoardProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </div>
     </div>
   );
 }

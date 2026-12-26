@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Sparkles } from 'lucide-react';
 import Link from 'next/link';
@@ -14,6 +14,8 @@ import {
   CardFooter,
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
 interface PricingTier {
@@ -217,16 +219,6 @@ const PricingCard: React.FC<{ tier: PricingTier; isAnnual: boolean }> = ({
 
 const PricingSection: React.FC = () => {
   const [isAnnual, setIsAnnual] = useState(true);
-  const [supportsNativeSwitch, setSupportsNativeSwitch] = useState(false);
-
-  useEffect(() => {
-    if (
-      typeof HTMLInputElement !== 'undefined' &&
-      'switch' in HTMLInputElement.prototype
-    ) {
-      setSupportsNativeSwitch(true);
-    }
-  }, []);
 
   return (
     <section id="pricing" className="w-full max-w-7xl scroll-mt-24">
@@ -250,39 +242,22 @@ const PricingSection: React.FC = () => {
             Monthly
           </span>
 
-          <label
-            htmlFor="billing-cycle-switch"
-            className="relative inline-flex cursor-pointer items-center"
-          >
-            <input
-              id="billing-cycle-switch"
-              type="checkbox"
-              checked={isAnnual}
-              onChange={(e) => setIsAnnual(e.target.checked)}
-              aria-label="Toggle annual billing (save 17%)"
-              style={{ accentColor: 'var(--primary)' }}
-              className={cn(
-                supportsNativeSwitch
-                  ? 'h-5 w-9 cursor-pointer'
-                  : 'peer sr-only',
-              )}
-              {...({
-                switch: '',
-              } as React.InputHTMLAttributes<HTMLInputElement>)}
-            />
-            {!supportsNativeSwitch && (
-              <span className="h-6 w-11 rounded-full bg-muted transition-colors peer-checked:bg-primary after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:bg-background after:transition-transform peer-checked:after:translate-x-5" />
-            )}
-          </label>
+          <Switch
+            id="billing-cycle-switch"
+            checked={isAnnual}
+            onCheckedChange={setIsAnnual}
+            aria-label="Toggle annual billing (save 17%)"
+          />
 
-          <span
+          <Label
+            htmlFor="billing-cycle-switch"
             className={cn(
-              'text-sm font-medium transition-colors',
+              'cursor-pointer text-sm font-medium transition-colors',
               isAnnual ? 'text-foreground' : 'text-muted-foreground',
             )}
           >
             Annual
-          </span>
+          </Label>
           <Badge variant="secondary" className="text-xs font-mono">
             Save 17% (2 months free)
           </Badge>

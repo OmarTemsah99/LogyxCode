@@ -75,7 +75,7 @@ function ForgotPasswordContent() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <div className="flex min-h-dvh items-center justify-center px-4">
       <Card className="w-full max-w-md shadow-sm">
         <CardHeader className="items-center text-center">
           <div className="mb-1 pt-2">

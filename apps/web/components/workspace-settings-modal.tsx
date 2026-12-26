@@ -83,6 +83,8 @@ export function WorkspaceSettingsModal({
   const { data: session } = useSession();
 
   const activeOrg = organizations.find((o) => o.id === workspaceId);
+  const activeOrgId = activeOrg?.id;
+  const activeOrgName = activeOrg?.name;
 
   const {
     data: membersData,
@@ -105,10 +107,14 @@ export function WorkspaceSettingsModal({
   const canManageWorkspace = isOwner || isAdmin;
 
   React.useEffect(() => {
-    if (activeOrg && !updateName) {
-      setUpdateName(activeOrg.name);
+    if (open && activeOrgId !== undefined && activeOrgName !== undefined) {
+      setUpdateName(activeOrgName);
     }
-  }, [activeOrg, updateName]);
+  }, [open, activeOrgId, activeOrgName]);
+
+  React.useEffect(() => {
+    setInviteEmail('');
+  }, [activeOrgId]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,13 +177,14 @@ export function WorkspaceSettingsModal({
 
   const handleUpdateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!workspaceId || !updateName) return;
+    const trimmedName = updateName.trim();
+    if (!workspaceId || !trimmedName || trimmedName === activeOrg?.name) return;
 
     setIsUpdatingOrg(true);
     const { error } = await authClient.organization.update({
       organizationId: workspaceId,
       data: {
-        name: updateName,
+        name: trimmedName,
       },
     });
     setIsUpdatingOrg(false);
@@ -252,8 +259,11 @@ export function WorkspaceSettingsModal({
                       *
                     </span>
                   </label>
-                  <form onSubmit={handleInvite} className="flex gap-3">
-                    <div className="relative flex-1">
+                  <form
+                    onSubmit={handleInvite}
+                    className="flex flex-col sm:flex-row gap-3"
+                  >
+                    <div className="relative flex-1 min-w-0">
                       <Mail
                         className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
                         aria-hidden="true"
@@ -271,7 +281,7 @@ export function WorkspaceSettingsModal({
                     </div>
                     <Select value={inviteRole} onValueChange={setInviteRole}>
                       <SelectTrigger
-                        className="w-30"
+                        className="w-full sm:w-32 shrink-0"
                         aria-label="Role for invite"
                       >
                         <SelectValue placeholder="Role" />
@@ -285,10 +295,14 @@ export function WorkspaceSettingsModal({
                         )}
                       </SelectContent>
                     </Select>
-                    <Button type="submit" disabled={isInviting || !inviteEmail}>
+                    <Button
+                      type="submit"
+                      disabled={isInviting || !inviteEmail}
+                      className="w-full sm:w-auto shrink-0"
+                    >
                       {isInviting && (
                         <Loader2
-                          className="h-4 w-4 mr-2 animate-spin"
+                          className="h-4 w-4 animate-spin"
                           aria-hidden="true"
                         />
                       )}
@@ -319,25 +333,38 @@ export function WorkspaceSettingsModal({
                       return (
                         <div
                           key={member.id}
-                          className="flex items-center justify-between p-4"
+                          className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          <div className="flex flex-col gap-1">
-                            <span className="text-sm font-medium">
-                              {member.email}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
+                          <div className="flex flex-col gap-1 min-w-0 flex-1">
+                            {member.user?.name ? (
+                              <>
+                                <span className="text-sm font-medium truncate">
+                                  {member.user.name}
+                                </span>
+                                <span className="text-xs text-muted-foreground wrap-anywhere">
+                                  {member.email}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-sm font-medium wrap-anywhere">
+                                {member.email}
+                              </span>
+                            )}
+                            <span className="text-xs text-muted-foreground tabular-nums">
                               Joined:{' '}
                               {new Date(member.createdAt).toLocaleString()}
                             </span>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-md">
-                                {member.role}
-                              </span>
-                            </div>
+                            {!canManageWorkspace && (
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-muted-foreground capitalize bg-muted px-2 py-0.5 rounded-md">
+                                  {member.role}
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           {canManageWorkspace && (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                               <Select
                                 value={member.role as string}
                                 disabled={!canModifyTarget}
@@ -346,7 +373,7 @@ export function WorkspaceSettingsModal({
                                 }
                               >
                                 <SelectTrigger
-                                  className="w-27.5 h-8 text-xs"
+                                  className="w-28 h-8 text-xs shrink-0"
                                   aria-label={`Role for ${member.email}`}
                                 >
                                   <SelectValue />
@@ -372,7 +399,7 @@ export function WorkspaceSettingsModal({
                                     <Button
                                       variant="ghost"
                                       size="icon"
-                                      className="h-8 w-8"
+                                      className="h-8 w-8 shrink-0"
                                       aria-label={`Actions for ${member.email}`}
                                     >
                                       <MoreHorizontal
@@ -411,7 +438,7 @@ export function WorkspaceSettingsModal({
             </TabsContent>
             )}
 
-            <TabsContent value="general" className="mt-4 space-y-6">
+            <TabsContent value="general" className="mt-0 space-y-6">
               <div className="space-y-4 border p-4 rounded-lg">
                 <div className="space-y-2">
                   <label
@@ -429,7 +456,7 @@ export function WorkspaceSettingsModal({
                 </div>
                 <form
                   onSubmit={handleUpdateOrg}
-                  className="flex gap-4 sm:max-w-sm"
+                  className="flex flex-col sm:flex-row gap-3 sm:max-w-sm"
                 >
                   <Input
                     id="workspace-name"
@@ -439,18 +466,21 @@ export function WorkspaceSettingsModal({
                     required
                     disabled={!canManageWorkspace}
                     aria-label="Workspace Name"
+                    className="flex-1 min-w-0"
                   />
                   <Button
                     type="submit"
                     disabled={
                       !canManageWorkspace ||
                       isUpdatingOrg ||
-                      updateName === activeOrg.name
+                      !updateName.trim() ||
+                      updateName.trim() === activeOrg.name
                     }
+                    className="shrink-0"
                   >
                     {isUpdatingOrg && (
                       <Loader2
-                        className="h-4 w-4 mr-2 animate-spin"
+                        className="h-4 w-4 animate-spin"
                         aria-hidden="true"
                       />
                     )}
@@ -461,7 +491,10 @@ export function WorkspaceSettingsModal({
 
               <div className="space-y-4 border border-destructive/20 p-4 rounded-lg bg-destructive/5">
                 <div className="flex items-start gap-3 text-destructive">
-                  <ShieldAlert className="h-5 w-5 mt-0.5" aria-hidden="true" />
+                  <ShieldAlert
+                    className="h-5 w-5 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  />
                   <div>
                     <h3 className="text-sm font-medium">Delete Workspace</h3>
                     <p className="text-xs opacity-90 mt-1">
@@ -475,13 +508,13 @@ export function WorkspaceSettingsModal({
                   <TooltipTrigger asChild>
                     <span
                       tabIndex={isOwner ? undefined : 0}
-                      className={`ml-8 inline-block ${isOwner ? '' : 'cursor-not-allowed w-full'}`}
+                      className={`ml-8 inline-flex ${isOwner ? '' : 'cursor-not-allowed'}`}
                     >
                       <Button
                         variant="destructive"
                         disabled={!isOwner}
                         onClick={() => setDeleteConfirmOpen(true)}
-                        className={isOwner ? '' : 'pointer-events-none w-full'}
+                        className={isOwner ? '' : 'pointer-events-none'}
                       >
                         Delete Workspace
                       </Button>

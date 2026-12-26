@@ -12,6 +12,30 @@ export const DELETE_DOCUMENT_QUERY = `
   }
 `;
 
+function normalizeMcpDocumentContentInput(
+  content: unknown,
+  rawContent?: string,
+): { content?: unknown; rawContent?: string } {
+  if (typeof content !== 'string') {
+    return { content, rawContent };
+  }
+  const trimmed = content.trim();
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return { content: parsed, rawContent };
+      }
+    } catch {
+      // Fall through and treat invalid bracket-prefixed text as Markdown.
+    }
+  }
+  return {
+    content: undefined,
+    rawContent: rawContent && rawContent.length > 0 ? rawContent : content,
+  };
+}
+
 export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
   const createDocumentTool: LogyxMcpTool<{
     name: string;
@@ -22,7 +46,7 @@ export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
   }> = {
     name: 'create_document',
     description:
-      'Create a new document in a project. You can provide rawContent (Markdown) and the backend will automatically generate the corresponding JSON blocks.',
+      'Create a new document in a project. Pass Markdown in `rawContent` (recommended) so the backend generates BlockNote JSON blocks automatically, or pass a BlockNote JSON block array in `content`.',
     inputSchema: {
       name: z.string().describe('The name of the document'),
       projectId: z
@@ -32,11 +56,15 @@ export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
       content: z
         .unknown()
         .optional()
-        .describe('Optional document content in JSON format'),
+        .describe(
+          'Optional BlockNote JSON block array (prefer `rawContent` for Markdown strings)',
+        ),
       rawContent: z
         .string()
         .optional()
-        .describe('Optional plain text representation'),
+        .describe(
+          'Optional Markdown content (recommended; automatically converted to BlockNote JSON blocks)',
+        ),
     },
     handler: async (args, extra) => {
       const query = `
@@ -49,6 +77,11 @@ export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
           }
         }
       `;
+
+      const normalized = normalizeMcpDocumentContentInput(
+        args.content,
+        args.rawContent,
+      );
 
       const data = await deps.gqlRequest<{
         createDocument: {
@@ -64,8 +97,8 @@ export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
             name: args.name,
             projectId: args.projectId,
             folderId: args.folderId,
-            content: args.content,
-            rawContent: args.rawContent,
+            content: normalized.content,
+            rawContent: normalized.rawContent,
           },
         },
         extra,
@@ -172,12 +205,22 @@ export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
     name: 'update_document',
     description:
       'Update an existing document. Accepts ID or name for resolution. ' +
-      'If you provide rawContent (Markdown) without providing content (JSON), the backend will automatically update the JSON blocks to match.',
+      'Pass Markdown in `rawContent` (recommended) without `content` so the backend regenerates BlockNote JSON blocks automatically, or pass a BlockNote JSON block array in `content`.',
     inputSchema: {
       id: z.string().describe('The ID or name of the document to update'),
       name: z.string().optional().describe('Optional new name'),
-      content: z.unknown().optional().describe('Optional new content'),
-      rawContent: z.string().optional().describe('Optional new raw content'),
+      content: z
+        .unknown()
+        .optional()
+        .describe(
+          'Optional BlockNote JSON block array (prefer `rawContent` for Markdown strings)',
+        ),
+      rawContent: z
+        .string()
+        .optional()
+        .describe(
+          'Optional Markdown content (recommended; automatically converted to BlockNote JSON blocks)',
+        ),
       folderId: z.string().optional().describe('Optional move to folder'),
       projectId: z
         .string()
@@ -217,6 +260,11 @@ export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
         }
       `;
 
+      const normalized = normalizeMcpDocumentContentInput(
+        args.content,
+        args.rawContent,
+      );
+
       const data = await deps.gqlRequest<{
         updateDocument: { id: string; name: string; updatedAt: string };
       }>(
@@ -225,8 +273,8 @@ export function createDocumentTools(deps: McpToolDeps): LogyxMcpTool[] {
           input: {
             id: docId,
             name: args.name,
-            content: args.content,
-            rawContent: args.rawContent,
+            content: normalized.content,
+            rawContent: normalized.rawContent,
             folderId: args.folderId,
           },
         },

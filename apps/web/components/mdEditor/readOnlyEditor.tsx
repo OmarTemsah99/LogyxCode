@@ -13,7 +13,7 @@
  * is sanitized into plain text before being passed to the editor.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   BlockNoteSchema,
   createCodeBlockSpec,
@@ -33,7 +33,10 @@ import { useTheme } from 'next-themes';
 import '@blocknote/shadcn/style.css';
 
 import { InfoBlock } from './customBlocks/InfoBlock';
-import { normalizeCodeBlockLanguage } from '@/lib/code-block-languages';
+import {
+  normalizeCodeBlockLanguage,
+  parseInitialEditorContent,
+} from '@/lib/code-block-languages';
 
 // Fully-qualified InlineContent type using the two required generics
 type TypedInlineContent = InlineContent<
@@ -60,76 +63,89 @@ void defaultStyleSpecs;
  * (e.g. `documentMention`) with a plain text node showing the mention's name.
  * This prevents `useCreateBlockNote` from crashing on unrecognised specs.
  */
-function sanitizeBlocks(blocks: PartialBlock[]): PartialBlock[] {
-  return blocks.map((block) => {
-    const sanitized: PartialBlock = { ...block };
+function sanitizeBlocks(blocks: unknown): PartialBlock[] {
+  if (!Array.isArray(blocks)) {
+    return [];
+  }
 
-    // 1. Sanitize block type and codeBlock language prop
-    if (sanitized.type && !KNOWN_BLOCK_TYPES.has(sanitized.type)) {
-      // Unknown block type -> convert to paragraph to avoid editor crash
-      sanitized.type = 'paragraph';
-    }
-    if (sanitized.type === 'codeBlock') {
-      const rawProps =
-        sanitized.props && typeof sanitized.props === 'object'
-          ? (sanitized.props as Record<string, unknown>)
-          : {};
-      (sanitized as { props?: Record<string, unknown> }).props = {
-        ...rawProps,
-        language: normalizeCodeBlockLanguage(rawProps.language),
-      };
-    }
+  return blocks
+    .filter(
+      (block): block is PartialBlock =>
+        block !== null && typeof block === 'object',
+    )
+    .map((block) => {
+      const sanitized: PartialBlock = { ...block };
 
-    // 2. Sanitize inline content
-    if (Array.isArray(sanitized.content)) {
-      sanitized.content = (sanitized.content as TypedInlineContent[]).flatMap(
-        (inline): TypedInlineContent[] => {
-          if (typeof inline !== 'object' || inline === null) return [inline];
+      // 1. Sanitize block type and codeBlock language prop
+      if (sanitized.type && !KNOWN_BLOCK_TYPES.has(sanitized.type)) {
+        // Unknown block type -> convert to paragraph to avoid editor crash
+        sanitized.type = 'paragraph';
+      }
+      if (sanitized.type === 'codeBlock') {
+        const rawProps =
+          sanitized.props && typeof sanitized.props === 'object'
+            ? (sanitized.props as Record<string, unknown>)
+            : {};
+        (sanitized as { props?: Record<string, unknown> }).props = {
+          ...rawProps,
+          language: normalizeCodeBlockLanguage(rawProps.language),
+        };
+      }
 
-          const node = inline as unknown as InlineNode;
+      // 2. Sanitize inline content
+      if (Array.isArray(sanitized.content)) {
+        sanitized.content = (sanitized.content as TypedInlineContent[]).flatMap(
+          (inline): TypedInlineContent[] => {
+            if (typeof inline !== 'object' || inline === null) return [inline];
 
-          // Known type — keep as-is
-          if (KNOWN_INLINE_TYPES.has(node.type)) {
-            return [inline];
-          }
+            const node = inline as unknown as InlineNode;
 
-          // Unknown type (e.g. documentMention) — convert to bold text
-          const props = node.props ?? {};
-          const label: string =
-            props['documentName'] ??
-            props['name'] ??
-            props['label'] ??
-            props['id'] ??
-            '[[link]]';
+            // Known type — keep as-is
+            if (KNOWN_INLINE_TYPES.has(node.type)) {
+              return [inline];
+            }
 
-          return [
-            {
-              type: 'text',
-              text: label,
-              styles: { bold: true },
-            } as TypedInlineContent,
-          ];
-        },
-      );
-    }
+            // Unknown type (e.g. documentMention) — convert to bold text
+            const props = node.props ?? {};
+            const label: string =
+              props['documentName'] ??
+              props['name'] ??
+              props['label'] ??
+              props['id'] ??
+              '[[link]]';
 
-    // 3. Recurse into children
-    if (Array.isArray(sanitized.children) && sanitized.children.length > 0) {
-      sanitized.children = sanitizeBlocks(sanitized.children as PartialBlock[]);
-    }
+            return [
+              {
+                type: 'text',
+                text: label,
+                styles: { bold: true },
+              } as TypedInlineContent,
+            ];
+          },
+        );
+      }
 
-    return sanitized;
-  });
+      // 3. Recurse into children
+      if (Array.isArray(sanitized.children) && sanitized.children.length > 0) {
+        sanitized.children = sanitizeBlocks(
+          sanitized.children as PartialBlock[],
+        );
+      }
+
+      return sanitized;
+    });
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 interface ReadonlyEditorProps {
-  content: PartialBlock[];
+  content: PartialBlock[] | unknown;
+  rawContent?: string | null;
 }
 
-export function ReadonlyEditor({ content }: ReadonlyEditorProps) {
+export function ReadonlyEditor({ content, rawContent }: ReadonlyEditorProps) {
   const { resolvedTheme } = useTheme();
+  const hydratedMarkdownRef = useRef<string | null>(null);
 
   const schema = useMemo(
     () =>
@@ -144,9 +160,17 @@ export function ReadonlyEditor({ content }: ReadonlyEditorProps) {
     [],
   );
 
+  const { blocks: parsedBlocks, fallbackMarkdown } = useMemo(
+    () => parseInitialEditorContent(content, rawContent),
+    [content, rawContent],
+  );
+
   const safeContent = useMemo(
-    () => (content.length ? sanitizeBlocks(content) : undefined),
-    [content],
+    () =>
+      parsedBlocks && parsedBlocks.length > 0
+        ? sanitizeBlocks(parsedBlocks)
+        : undefined,
+    [parsedBlocks],
   );
 
   const editor = useCreateBlockNote({
@@ -159,6 +183,38 @@ export function ReadonlyEditor({ content }: ReadonlyEditorProps) {
       },
     },
   });
+
+  useEffect(() => {
+    if (!fallbackMarkdown || safeContent) return;
+    if (hydratedMarkdownRef.current === fallbackMarkdown) return;
+    let cancelled = false;
+    let completed = false;
+    hydratedMarkdownRef.current = fallbackMarkdown;
+
+    const hydrateMarkdown = async () => {
+      try {
+        const parsed = await editor.tryParseMarkdownToBlocks(fallbackMarkdown);
+        if (cancelled) return;
+        const blocks = sanitizeBlocks(parsed);
+        if (blocks.length > 0) {
+          editor.replaceBlocks(editor.document, blocks as typeof parsed);
+        }
+        completed = true;
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to hydrate markdown content:', err);
+        }
+      }
+    };
+
+    void hydrateMarkdown();
+    return () => {
+      cancelled = true;
+      if (!completed) {
+        hydratedMarkdownRef.current = null;
+      }
+    };
+  }, [editor, fallbackMarkdown, safeContent]);
 
   // Set non-editable immediately — no useEffect needed, avoids
   // the flushSync-inside-lifecycle warning

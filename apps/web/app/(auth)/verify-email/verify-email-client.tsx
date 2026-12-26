@@ -112,7 +112,7 @@ function VerifyEmailContent() {
 
   if (isPending || verifying)
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-dvh items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <LogyMascot mood="thinking" size={84} />
           <p className="text-muted-foreground">
@@ -133,7 +133,7 @@ function VerifyEmailContent() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <div className="flex min-h-dvh items-center justify-center px-4">
       <Card className="w-full max-w-md shadow-sm">
         <CardHeader className="items-center text-center">
           <div className="mb-1 pt-2">
@@ -152,8 +152,9 @@ function VerifyEmailContent() {
         <CardContent className="space-y-4">
           <Button
             onClick={handleResend}
+            variant={countdown > 0 ? 'outline' : 'solid'}
             disabled={countdown > 0 || loading}
-            className="w-full"
+            className="w-full tabular-nums disabled:opacity-80 disabled:text-foreground/80"
           >
             {loading ? (
               <>

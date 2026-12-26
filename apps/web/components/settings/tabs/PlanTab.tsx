@@ -45,8 +45,39 @@ const LOCAL_FEATURES = [
   'Full 34-tool MCP server integration',
 ];
 
+const numberFormatter = new Intl.NumberFormat('en-US');
+
+const TIER_LABELS: Record<string, string> = {
+  LOCAL_UNLIMITED: 'Local Unlimited',
+  PRO_TRIAL: 'Pro Trial',
+  FREE: 'Free',
+  STARTER: 'Starter',
+  PRO: 'Pro',
+  TEAM: 'Team',
+  ENTERPRISE: 'Enterprise',
+  FOUNDER_UNLIMITED: 'Founder Unlimited',
+};
+
+function formatTierLabel(tier: string): string {
+  const known = TIER_LABELS[tier];
+  if (known) return known;
+  return tier
+    .toLowerCase()
+    .split('_')
+    .filter(Boolean)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+function formatTierBadge(tier: string): string {
+  if (tier === 'LOCAL_UNLIMITED' || tier === 'PRO') {
+    return tier;
+  }
+  return formatTierLabel(tier);
+}
+
 function formatLimit(limit: number): string {
-  return limit > 100_000 ? 'Unlimited' : String(limit);
+  return limit > 100_000 ? 'Unlimited' : numberFormatter.format(limit);
 }
 
 function LocalUnlimitedCard(): React.ReactElement {
@@ -161,17 +192,17 @@ function CloudSubscriptionCard({
                 ? 'Founder Unlimited'
                 : plan.isTrialActive
                   ? `Pro Trial · ${plan.trialDaysRemaining}d left`
-                  : `${plan.tier} Plan`}
+                  : `${formatTierLabel(plan.tier)} Plan`}
             </h3>
           </div>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
         <Badge variant="outline" className="font-mono text-[10px]">
-          {plan.tier}
+          {formatTierBadge(plan.tier)}
         </Badge>
       </div>
 
-      <div className="rounded-lg border border-border/80 bg-muted/25 divide-y divide-border/70 text-xs font-mono">
+      <div className="rounded-lg border border-border/80 bg-muted/25 divide-y divide-border/70 text-xs font-mono tabular-nums">
         <div className="flex items-center justify-between px-3.5 py-2.5">
           <span className="text-muted-foreground">Projects</span>
           <span className="text-foreground">

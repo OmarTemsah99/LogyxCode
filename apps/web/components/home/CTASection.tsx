@@ -63,7 +63,7 @@ const CTASection: React.FC = () => {
               <Button
                 radius="sm"
                 size="lg"
-                variant="bordered"
+                variant="outline"
                 className="w-full sm:w-auto"
                 asChild
               >

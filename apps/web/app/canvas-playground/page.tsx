@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import React from 'react';
 
 export const metadata: Metadata = {
-  title: 'Canvas Engine Playground | LogyxCode',
+  title: 'Canvas Engine Playground',
   description: 'Interactive playground for the custom @logyx/canvas-core engine.',
 };
 

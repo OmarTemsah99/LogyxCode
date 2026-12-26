@@ -21,6 +21,7 @@ jest.mock('@blocknote/code-block', () => ({
 
 import {
   normalizeCodeBlockLanguage,
+  parseInitialEditorContent,
   sanitizeCodeBlockLanguages,
 } from './code-block-languages';
 
@@ -85,5 +86,91 @@ describe('code-block-languages', () => {
     expect(
       (unknownCodeBlock.props as { language: string }).language,
     ).toBe('unknownlang');
+  });
+
+  it('returns an empty array for non-array inputs and drops null/non-object items', () => {
+    expect(sanitizeCodeBlockLanguages('# Markdown string')).toEqual([]);
+    expect(sanitizeCodeBlockLanguages(null)).toEqual([]);
+    expect(sanitizeCodeBlockLanguages(undefined)).toEqual([]);
+    expect(sanitizeCodeBlockLanguages({ type: 'paragraph' })).toEqual([]);
+
+    const mixed = [
+      null,
+      'str',
+      {
+        type: 'paragraph',
+        content: [],
+        children: [null, { type: 'codeBlock', props: { language: 'ts' } }],
+      },
+    ];
+    const sanitized = sanitizeCodeBlockLanguages(mixed);
+    expect(sanitized).toHaveLength(1);
+    expect(sanitized[0]?.children).toHaveLength(1);
+    expect(
+      (sanitized[0]?.children?.[0] as { props: { language: string } }).props
+        .language,
+    ).toBe('typescript');
+  });
+
+  describe('parseInitialEditorContent', () => {
+    it('sanitizes non-empty block arrays and ignores rawContent', () => {
+      const result = parseInitialEditorContent(
+        [{ type: 'codeBlock', props: { language: 'bash' }, content: [] }],
+        '# Fallback',
+      );
+      expect(result.fallbackMarkdown).toBeUndefined();
+      expect(
+        (result.blocks?.[0] as { props: { language: string } }).props.language,
+      ).toBe('shellscript');
+    });
+
+    it('falls back to rawContent for empty arrays and non-string/non-array content', () => {
+      expect(parseInitialEditorContent([], '# Hello')).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: '# Hello',
+      });
+      expect(parseInitialEditorContent({}, '# From raw')).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: '# From raw',
+      });
+      expect(parseInitialEditorContent(null, '# Null fallback')).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: '# Null fallback',
+      });
+      expect(parseInitialEditorContent(undefined, '   ')).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: undefined,
+      });
+    });
+
+    it('parses JSON array string content and sanitizes code blocks', () => {
+      const json = JSON.stringify([
+        { type: 'codeBlock', props: { language: 'py' }, content: [] },
+      ]);
+      const result = parseInitialEditorContent(json, '# Unused');
+      expect(result.fallbackMarkdown).toBeUndefined();
+      expect(
+        (result.blocks?.[0] as { props: { language: string } }).props.language,
+      ).toBe('python');
+    });
+
+    it('treats markdown string and invalid bracket-prefixed JSON as fallbackMarkdown', () => {
+      expect(parseInitialEditorContent('# Title\n\nBody', null)).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: '# Title\n\nBody',
+      });
+      expect(parseInitialEditorContent('[not valid json', null)).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: '[not valid json',
+      });
+      expect(parseInitialEditorContent('[]', '# Raw fallback')).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: '# Raw fallback',
+      });
+      expect(parseInitialEditorContent('   ', '# Raw fallback')).toEqual({
+        blocks: undefined,
+        fallbackMarkdown: '# Raw fallback',
+      });
+    });
   });
 });

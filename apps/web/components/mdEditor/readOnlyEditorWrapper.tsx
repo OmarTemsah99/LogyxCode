@@ -30,9 +30,13 @@ const ReadonlyEditorClient = dynamic(
 );
 
 interface ReadonlyEditorProps {
-  content: PartialBlock[];
+  content: PartialBlock[] | unknown;
+  rawContent?: string | null;
 }
 
-export function ReadonlyEditorWrapper({ content }: ReadonlyEditorProps) {
-  return <ReadonlyEditorClient content={content} />;
+export function ReadonlyEditorWrapper({
+  content,
+  rawContent,
+}: ReadonlyEditorProps) {
+  return <ReadonlyEditorClient content={content} rawContent={rawContent} />;
 }

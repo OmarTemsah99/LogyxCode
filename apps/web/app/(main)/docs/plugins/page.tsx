@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { PluginDocsContent } from './PluginDocsContent';
 
 export const metadata: Metadata = {
-  title: 'Plugins & Marketplace | LogyxCode',
+  title: 'Plugins & Marketplace',
   description:
     'Build, sideload, and submit LogyxCode plugins with manifest.json, uiContributions, PluginUiView, 30 capability guards, and the 3-tier verification policy.',
   alternates: {

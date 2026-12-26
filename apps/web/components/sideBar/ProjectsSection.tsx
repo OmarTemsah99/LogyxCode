@@ -37,8 +37,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import {
   Tooltip,
   TooltipContent,
@@ -84,6 +86,7 @@ interface ProjectsSectionProps {
   onOpenCreateModal: (
     type: 'project' | 'folder' | 'document',
     parentId?: string,
+    projectId?: string,
   ) => void;
   onOpenRenameModal: (
     id: string,
@@ -98,7 +101,7 @@ interface ProjectsSectionProps {
   onRename: (newName: string) => void;
   onCreate: (name: string) => void;
   onCancelEdit: () => void;
-  onImportMarkdown: (parentId?: string) => void;
+  onImportMarkdown: (parentId?: string, projectId?: string) => void;
   onReorder: (projectIds: string[]) => void;
   SidebarSkeleton: ComponentType;
   canManageProjects?: boolean;
@@ -138,6 +141,7 @@ function SortableProjectItem({
   onOpenCreateModal: (
     type: 'project' | 'folder' | 'document',
     parentId?: string,
+    projectId?: string,
   ) => void;
   onOpenDeleteModal: (
     id: string,
@@ -146,7 +150,7 @@ function SortableProjectItem({
   ) => void;
   onRename: (newName: string) => void;
   onCancelEdit: () => void;
-  onImportMarkdown: (parentId?: string) => void;
+  onImportMarkdown: (parentId?: string, projectId?: string) => void;
   mountTime: number;
   canManageProjects?: boolean;
   canEditContent?: boolean;
@@ -167,12 +171,31 @@ function SortableProjectItem({
     zIndex: isDragging ? 10 : 1,
   };
 
+  const isActive = currentProjectId === project.id;
+  const isEditing = editingState?.id === project.id;
+  const canShowMenu = !isEditing && (canManageProjects || canEditContent);
+
   return (
     <SidebarMenuItem ref={setNodeRef} style={style}>
-      <div className="flex items-center group/item w-full gap-2">
-        {editingState?.id === project.id ? (
+      <div
+        className={cn(
+          'group/item relative flex w-full items-center rounded-md transition-colors',
+          !isEditing &&
+            (isActive
+              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+              : 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'),
+        )}
+      >
+        {!isEditing && isActive && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+          />
+        )}
+
+        {isEditing ? (
           <div className="flex items-center flex-1 gap-2 px-2 py-1.5 ml-6">
-            <LayoutGrid className="h-4 w-4 text-primary" />
+            <LayoutGrid className="h-4 w-4 text-primary" aria-hidden="true" />
             <Input
               ref={projectRenameInputRef}
               defaultValue={project.name}
@@ -197,30 +220,26 @@ function SortableProjectItem({
           </div>
         ) : (
           <SidebarMenuButton
-            isActive={currentProjectId === project.id}
-            className="flex-1 rounded relative group/btn cursor-grab active:cursor-grabbing"
+            isActive={isActive}
+            className="flex-1 min-w-0 rounded-md bg-transparent pl-2.5 pr-1 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent data-[active=true]:text-inherit cursor-grab active:cursor-grabbing"
             onClick={() => onSelectProject(project.id)}
             {...attributes}
             {...listeners}
           >
-            <LayoutGrid className="h-4 w-4" />
+            <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate flex-1">{project.name}</span>
             {project.documentCount > 0 && (
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 text-[10px] font-bold bg-muted/60 text-muted-foreground group-hover/btn:bg-primary group-hover/btn:text-primary-foreground transition-colors"
+                className="h-5 min-w-5 justify-center border-0 bg-muted/70 px-1.5 text-[10px] font-medium text-muted-foreground tabular-nums"
               >
                 {project.documentCount}
               </Badge>
             )}
-            {currentProjectId === project.id && (
-              <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 bg-primary rounded-r-full" />
-            )}
           </SidebarMenuButton>
         )}
 
-        {(!editingState || editingState.id !== project.id) &&
-        (canManageProjects || canEditContent) ? (
+        {canShowMenu ? (
           <DropdownMenu>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -228,52 +247,70 @@ function SortableProjectItem({
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    aria-label="More project actions"
-                    className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 rounded"
+                    aria-label={`Actions for ${project.name}`}
+                    className="mr-1 h-6 w-6 shrink-0 rounded text-muted-foreground opacity-100 transition-opacity hover:bg-background/50 hover:text-foreground sm:opacity-0 sm:group-hover/item:opacity-100 group-focus-within/item:opacity-100 data-[state=open]:opacity-100 focus-visible:opacity-100"
                   >
-                    <MoreVertical className="h-4 w-4" />
+                    <MoreVertical className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent>Actions</TooltipContent>
+              <TooltipContent side="right" sideOffset={6}>
+                Actions
+              </TooltipContent>
             </Tooltip>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              onCloseAutoFocus={(e) => e.preventDefault()}
+            >
               {canManageProjects && (
                 <DropdownMenuItem
                   onClick={() =>
                     onOpenRenameModal(project.id, project.name, 'project')
                   }
                 >
-                  <Pencil className="h-4 w-4 mr-2" />
+                  <Pencil className="h-4 w-4 mr-2" aria-hidden="true" />
                   Rename
                 </DropdownMenuItem>
               )}
               {canEditContent && (
                 <>
-                  <DropdownMenuItem onClick={() => onOpenCreateModal('document')}>
-                    <FilePlus className="h-4 w-4 mr-2" />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onOpenCreateModal('document', undefined, project.id)
+                    }
+                  >
+                    <FilePlus className="h-4 w-4 mr-2" aria-hidden="true" />
                     Add New Doc
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => onOpenCreateModal('folder')}>
-                    <FolderPlus className="h-4 w-4 mr-2" />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onOpenCreateModal('folder', undefined, project.id)
+                    }
+                  >
+                    <FolderPlus className="h-4 w-4 mr-2" aria-hidden="true" />
                     Add New Folder
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => onImportMarkdown()}>
-                    <FileDown className="h-4 w-4 mr-2" />
+                  <DropdownMenuItem
+                    onClick={() => onImportMarkdown(undefined, project.id)}
+                  >
+                    <FileDown className="h-4 w-4 mr-2" aria-hidden="true" />
                     Import Markdown
                   </DropdownMenuItem>
                 </>
               )}
               {canManageProjects && (
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() =>
-                    onOpenDeleteModal(project.id, project.name, 'project')
-                  }
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() =>
+                      onOpenDeleteModal(project.id, project.name, 'project')
+                    }
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
+                    Delete
+                  </DropdownMenuItem>
+                </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -390,7 +427,9 @@ export function ProjectsSection({
                 <Grid2X2Plus className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>New Project</TooltipContent>
+            <TooltipContent side="bottom" sideOffset={6}>
+              New Project
+            </TooltipContent>
           </Tooltip>
         )}
       </div>

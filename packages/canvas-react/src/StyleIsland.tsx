@@ -50,8 +50,8 @@ function normalizeHexForPicker(color: string, fallback: string): string {
 
 const STROKE_WIDTH_OPTIONS = [
   { label: 'Thin', tip: 'Thin', value: 1.5, strokeW: 1.6 },
-  { label: 'Medium', tip: 'Bold', value: 2.5, strokeW: 2.8 },
-  { label: 'Bold', tip: 'Extra bold', value: 4, strokeW: 4.2 },
+  { label: 'Medium', tip: 'Medium', value: 2.5, strokeW: 2.8 },
+  { label: 'Bold', tip: 'Bold', value: 4, strokeW: 4.2 },
 ] as const;
 
 const STROKE_STYLES: readonly { readonly value: StrokeStyle; readonly label: string; readonly dash?: string }[] = [
@@ -173,8 +173,8 @@ export function StyleIsland({
     ? { display: 'flex', flexDirection: 'column', gap: '10px' }
     : {
         position: 'absolute', left: 16, top: 64, zIndex: 35, width: 268, padding: '10px 14px', borderRadius: '10px',
-        border: `1px solid ${borderColor}`, background: isDark ? 'rgba(28, 27, 33, 0.88)' : 'rgba(255, 255, 255, 0.94)',
-        color: isDark ? '#f2f2f2' : '#0f0e13', boxShadow: isDark ? '0 8px 28px rgba(0, 0, 0, 0.35)' : '0 8px 28px rgba(15, 14, 19, 0.1)',
+        border: `1px solid ${borderColor}`, background: isDark ? 'rgba(28, 27, 33, 0.92)' : 'rgba(250, 250, 252, 0.95)',
+        color: isDark ? '#ececf2' : '#1a1a22', boxShadow: isDark ? '0 8px 28px rgba(14, 14, 20, 0.38)' : '0 8px 28px rgba(26, 26, 34, 0.1)',
         backdropFilter: 'blur(12px)', fontFamily: HAND_DRAWN_FONT_FAMILY, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', gap: '10px',
       };
 
@@ -205,9 +205,32 @@ export function StyleIsland({
       {showFill && <div>
         <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Background</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
-          <button type="button" aria-label="Fill Transparent" title="Fill: Transparent" onClick={() => applyStylePatch({ fill: 'transparent' }, 'Set fill transparent')} style={{ width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '5px', border: currentFill === 'transparent' ? '2px solid #6155f5' : '1px dashed #94a3b8', background: 'transparent', color: 'inherit', cursor: 'pointer' }}>
-            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" /><line x1="6" y1="18" x2="18" y2="6" />
+          <button
+            type="button"
+            aria-label="Fill Transparent"
+            title="Fill: Transparent"
+            onClick={() => applyStylePatch({ fill: 'transparent' }, 'Set fill transparent')}
+            style={{
+              width: 22,
+              height: 22,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '5px',
+              border: currentFill === 'transparent' ? '2px solid #6155f5' : `1px solid ${borderColor}`,
+              backgroundImage: isDark
+                ? 'linear-gradient(45deg, #2d2d3a 25%, transparent 25%), linear-gradient(-45deg, #2d2d3a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2d2d3a 75%), linear-gradient(-45deg, transparent 75%, #2d2d3a 75%)'
+                : 'linear-gradient(45deg, #d5d5df 25%, transparent 25%), linear-gradient(-45deg, #d5d5df 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d5d5df 75%), linear-gradient(-45deg, transparent 75%, #d5d5df 75%)',
+              backgroundSize: '8px 8px',
+              backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0',
+              backgroundColor: isDark ? '#1c1c23' : '#f4f4f7',
+              color: '#ef4444',
+              cursor: 'pointer',
+              overflow: 'hidden',
+            }}
+          >
+            <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
+              <line x1="2" y1="12" x2="12" y2="2" />
             </svg>
           </button>
           {CANVAS_PALETTE.slice(1).map((swatch) => {
@@ -218,8 +241,58 @@ export function StyleIsland({
           })}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <input type="color" aria-label="Fill color picker" value={normalizeHexForPicker(currentFill, '#10b981')} onChange={(e) => applyStylePatch({ fill: e.target.value }, 'Set custom fill color')} style={{ width: 26, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
-          <input type="text" aria-label="Custom fill hex" value={currentFill} placeholder="#10b981" onChange={(e) => applyStylePatch({ fill: e.target.value }, 'Set custom fill hex')} style={{ flex: 1, fontSize: 12, fontFamily: 'monospace', padding: '3px 6px', borderRadius: '6px', border: `1px solid ${borderColor}`, background: inputBg, color: 'inherit' }} />
+          <div
+            style={{
+              position: 'relative',
+              width: 26,
+              height: 24,
+              borderRadius: '5px',
+              border: `1px solid ${borderColor}`,
+              overflow: 'hidden',
+              flexShrink: 0,
+              backgroundImage:
+                currentFill === 'transparent'
+                  ? isDark
+                    ? 'linear-gradient(45deg, #2d2d3a 25%, transparent 25%), linear-gradient(-45deg, #2d2d3a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2d2d3a 75%), linear-gradient(-45deg, transparent 75%, #2d2d3a 75%)'
+                    : 'linear-gradient(45deg, #d5d5df 25%, transparent 25%), linear-gradient(-45deg, #d5d5df 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d5d5df 75%), linear-gradient(-45deg, transparent 75%, #d5d5df 75%)'
+                  : undefined,
+              backgroundSize: currentFill === 'transparent' ? '8px 8px' : undefined,
+              backgroundPosition: currentFill === 'transparent' ? '0 0, 0 4px, 4px -4px, -4px 0' : undefined,
+              backgroundColor: currentFill === 'transparent' ? (isDark ? '#1c1c23' : '#f4f4f7') : undefined,
+            }}
+          >
+            {currentFill === 'transparent' && (
+              <svg
+                width={26}
+                height={24}
+                viewBox="0 0 26 24"
+                fill="none"
+                stroke="#ef4444"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                aria-hidden="true"
+                style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+              >
+                <line x1="3" y1="21" x2="23" y2="3" />
+              </svg>
+            )}
+            <input
+              type="color"
+              aria-label="Fill color picker"
+              value={normalizeHexForPicker(currentFill, '#94a3b8')}
+              onChange={(e) => applyStylePatch({ fill: e.target.value }, 'Set custom fill color')}
+              style={{
+                width: '100%',
+                height: '100%',
+                padding: 0,
+                border: 'none',
+                background: 'transparent',
+                cursor: 'pointer',
+                opacity: currentFill === 'transparent' ? 0 : 1,
+              }}
+            />
+          </div>
+          <input type="text" aria-label="Custom fill hex" value={currentFill} placeholder="transparent" onChange={(e) => applyStylePatch({ fill: e.target.value }, 'Set custom fill hex')} style={{ flex: 1, fontSize: 12, fontFamily: 'monospace', padding: '3px 6px', borderRadius: '6px', border: `1px solid ${borderColor}`, background: inputBg, color: 'inherit' }} />
         </div>
       </div>}
 

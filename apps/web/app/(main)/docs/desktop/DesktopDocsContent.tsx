@@ -291,7 +291,7 @@ export function DesktopDocsContent() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Card className="border-border/70 bg-card/60">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <CardTitle className="text-base">LogyxCode Cloud</CardTitle>
             </CardHeader>
             <CardContent className="text-sm leading-relaxed text-muted-foreground">
@@ -304,7 +304,7 @@ export function DesktopDocsContent() {
           </Card>
 
           <Card className="border-border/70 bg-card/60">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <CardTitle className="text-base">Self-Hosted Server</CardTitle>
             </CardHeader>
             <CardContent className="text-sm leading-relaxed text-muted-foreground">
@@ -314,7 +314,7 @@ export function DesktopDocsContent() {
           </Card>
 
           <Card className="border-border/70 bg-card/60">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <CardTitle className="text-base">Local Network (LAN)</CardTitle>
             </CardHeader>
             <CardContent className="text-sm leading-relaxed text-muted-foreground">
@@ -325,7 +325,7 @@ export function DesktopDocsContent() {
         </div>
 
         <Card className="border-blue-500/20 bg-blue-500/5">
-          <CardHeader className="flex flex-row items-center gap-3 pb-2">
+          <CardHeader className="flex flex-row items-center gap-3">
             <KeyRound className="size-5 text-blue-500" aria-hidden="true" />
             <CardTitle className="text-base">
               OAuth Users: Linking with a{' '}

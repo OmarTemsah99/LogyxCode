@@ -32,7 +32,18 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Card,
   CardContent,
@@ -97,6 +108,11 @@ export default function ProfilePage() {
   const [newKeyReadOnly, setNewKeyReadOnly] = React.useState(false);
   const [generatedKey, setGeneratedKey] = React.useState<string | null>(null);
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
+  const [keyToRevoke, setKeyToRevoke] = React.useState<{
+    id: string;
+    name: string;
+    prefix: string;
+  } | null>(null);
   const [copied, setCopied] = React.useState(false);
   const [optimisticAvatar, setOptimisticAvatar] = React.useState<string | null>(
     null,
@@ -133,8 +149,9 @@ export default function ProfilePage() {
     },
   });
 
-  const [revokeKey] = useMutation(REVOKE_API_KEY, {
+  const [revokeKey, { loading: revokingKey }] = useMutation(REVOKE_API_KEY, {
     onCompleted: () => {
+      setKeyToRevoke(null);
       toast.success('API key revoked successfully');
       refetch();
     },
@@ -194,8 +211,10 @@ export default function ProfilePage() {
           <div className="relative group">
             <Tooltip>
               <TooltipTrigger asChild>
-                <div
-                  className="relative cursor-pointer overflow-hidden rounded-2xl ring-4 ring-primary/20 transition-all hover:ring-primary/40"
+                <button
+                  type="button"
+                  aria-label="Change profile avatar"
+                  className="relative cursor-pointer overflow-hidden rounded-2xl ring-4 ring-primary/20 transition-all hover:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   onClick={handleAvatarClick}
                 >
                   <Avatar className="h-32 w-32 rounded-2xl transition-transform duration-300 group-hover:scale-110">
@@ -205,9 +224,9 @@ export default function ProfilePage() {
                     </AvatarFallback>
                   </Avatar>
                   <div className="absolute inset-0 flex items-center justify-center bg-scrim opacity-0 transition-opacity group-hover:opacity-100">
-                    <Camera className="h-8 w-8 text-porcelain" />
+                    <Camera className="h-8 w-8 text-porcelain" aria-hidden="true" />
                   </div>
-                </div>
+                </button>
               </TooltipTrigger>
               <TooltipContent>
                 <p>Pick a Logy mascot or upload custom photo</p>
@@ -272,7 +291,7 @@ export default function ProfilePage() {
         />
 
         <Card className="overflow-hidden border-primary/10 bg-card/50 backdrop-blur-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <CardTitle className="text-xl">Personal Information</CardTitle>
             <CardDescription>
               Your account details and security status.
@@ -371,17 +390,21 @@ export default function ProfilePage() {
                   )}
                 </Button>
               </div>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                <input
-                  type="checkbox"
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="profile-api-key-readonly"
                   checked={newKeyReadOnly}
-                  onChange={(e) => setNewKeyReadOnly(e.target.checked)}
-                  className="h-4 w-4 rounded border-border accent-primary"
+                  onCheckedChange={(checked) =>
+                    setNewKeyReadOnly(checked === true)
+                  }
                 />
-                <span>
+                <Label
+                  htmlFor="profile-api-key-readonly"
+                  className="text-xs font-normal text-muted-foreground cursor-pointer select-none"
+                >
                   Read-Only Key (Safe Mode for AI Agents — blocks all mutations)
-                </span>
-              </label>
+                </Label>
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -460,16 +483,14 @@ export default function ProfilePage() {
                         variant="ghost"
                         size="icon"
                         className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              'Are you sure you want to revoke this API key? This cannot be undone.',
-                            )
-                          ) {
-                            revokeKey({ variables: { id: key.id } });
-                          }
-                        }}
-                        aria-label="Revoke API key"
+                        onClick={() =>
+                          setKeyToRevoke({
+                            id: key.id,
+                            name: key.name,
+                            prefix: key.prefix,
+                          })
+                        }
+                        aria-label={`Revoke API key ${key.name}`}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
@@ -481,6 +502,59 @@ export default function ProfilePage() {
           </Table>
         </Card>
       </section>
+
+      {/* Revoke API Key Confirmation Dialog */}
+      <AlertDialog
+        open={keyToRevoke !== null}
+        onOpenChange={(open) => {
+          if (!open && !revokingKey) {
+            setKeyToRevoke(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke API key?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will immediately revoke{' '}
+              <strong className="font-medium text-foreground">
+                {keyToRevoke?.name}
+              </strong>{' '}
+              (
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+                {keyToRevoke?.prefix}…
+              </code>
+              ). Any MCP clients using this key will lose access. This action
+              cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revokingKey}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={revokingKey}
+              onClick={(event) => {
+                event.preventDefault();
+                if (keyToRevoke) {
+                  void revokeKey({ variables: { id: keyToRevoke.id } });
+                }
+              }}
+            >
+              {revokingKey ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Revoking...
+                </>
+              ) : (
+                'Revoke Key'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Generated Key Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

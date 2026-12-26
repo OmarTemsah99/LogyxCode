@@ -4,13 +4,14 @@ import * as React from 'react';
 import { Check, Copy, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
+  AlertDialog,
+  AlertDialogBody,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -80,29 +81,32 @@ export function DeleteModal({
   };
 
   const isMatch = confirmName === itemName;
+  const showMismatchHint = confirmName.length > 0 && !isMatch;
 
   return (
-    <Dialog
+    <AlertDialog
       open={isOpen}
       onOpenChange={(open) => !open && !isLoading && onClose()}
     >
-      <DialogContent className="sm:max-w-md">
+      <AlertDialogContent className="sm:max-w-md">
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col flex-1 min-h-0 overflow-hidden"
+          className="flex flex-col flex-1 min-h-0 overflow-hidden gap-4"
         >
-          <DialogHeader>
-            <DialogTitle className="text-destructive">{title}</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="grid gap-4 py-4">
+          <AlertDialogHeader className="place-items-start text-left">
+            <AlertDialogTitle className="text-destructive">
+              {title}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="select-text text-left">
+              {description} To confirm, enter the name below:
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogBody className="grid gap-3 py-1">
             <div className="flex flex-col gap-3">
-              <p className="text-sm text-muted-foreground select-text">
-                {description} To confirm, enter the name below:
-              </p>
               <div className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/40 py-1.5 pl-3 pr-1.5">
                 <code
                   data-testid="delete-modal-item-name"
-                  className="select-all cursor-text break-all font-mono text-xs font-semibold text-foreground leading-snug"
+                  className="select-all cursor-text wrap-anywhere font-mono text-xs font-semibold text-foreground leading-snug"
                 >
                   {itemName}
                 </code>
@@ -139,10 +143,24 @@ export function DeleteModal({
                 autoComplete="off"
                 disabled={isLoading}
                 autoFocus
+                aria-invalid={showMismatchHint}
+                aria-describedby={
+                  showMismatchHint ? 'confirmName-hint' : undefined
+                }
               />
+              {showMismatchHint && (
+                <p
+                  id="confirmName-hint"
+                  role="status"
+                  aria-live="polite"
+                  className="text-xs text-destructive"
+                >
+                  Name does not match. Enter the exact name shown above.
+                </p>
+              )}
             </div>
-          </DialogBody>
-          <DialogFooter className="pt-2">
+          </AlertDialogBody>
+          <AlertDialogFooter className="pt-2">
             <Button
               type="button"
               variant="outline"
@@ -159,7 +177,7 @@ export function DeleteModal({
               {isLoading ? (
                 <>
                   <Loader2
-                    className="mr-2 h-4 w-4 animate-spin"
+                    className="h-4 w-4 animate-spin"
                     aria-hidden="true"
                   />
                   <span>Deleting...</span>
@@ -168,9 +186,9 @@ export function DeleteModal({
                 <span>Delete</span>
               )}
             </Button>
-          </DialogFooter>
+          </AlertDialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

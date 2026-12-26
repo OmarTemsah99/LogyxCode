@@ -5,6 +5,11 @@ import { Pencil, Search, X } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useSession } from '@/lib/auth-client';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { cn } from '@/lib/utils';
@@ -67,17 +72,23 @@ export function SettingsSidebar({
                 {userName}
               </p>
               {session?.user && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Edit profile"
-                  title="Edit profile"
-                  onClick={() => onSelectSection('account')}
-                  className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-                >
-                  <Pencil className="h-3 w-3" aria-hidden="true" />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Edit profile"
+                      onClick={() => onSelectSection('account')}
+                      className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                    >
+                      <Pencil className="h-3 w-3" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" sideOffset={6}>
+                    Edit profile
+                  </TooltipContent>
+                </Tooltip>
               )}
             </div>
             <p className="truncate text-[11px] leading-tight text-muted-foreground">

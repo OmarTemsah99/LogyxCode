@@ -8,11 +8,14 @@ import {
   UpdateUploadDocument,
 } from '@/src/gql/graphql';
 import {
+  AlertCircle,
   Check,
   Download,
   File,
   ImageIcon,
+  ImageOff,
   Video,
+  VideoOff,
   X,
   MoreVertical,
   Pencil,
@@ -103,6 +106,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
   const pendingInlineRenameRef = useRef(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const initialRenameValueRef = useRef('');
@@ -110,6 +114,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
   const attachment = data?.projectAttachments?.find(
     (a) => a.id === attachmentId,
   );
+  const attachmentUrl = attachment?.url;
 
   const setActiveAttachmentId = useActiveDocumentStore(
     (s) => s.setActiveAttachmentId,
@@ -123,7 +128,8 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
   useEffect(() => {
     setIsRenaming(false);
     setConfirmDeleteOpen(false);
-  }, [attachmentId]);
+    setMediaError(false);
+  }, [attachmentId, attachmentUrl]);
 
   useEffect(() => {
     if (!isRenaming) return;
@@ -134,7 +140,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
     input.setSelectionRange(0, getStemEndIndex(initial));
   }, [isRenaming]);
 
-  if (loading || (!attachment && projectId)) {
+  if (loading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 h-full min-h-0 bg-background text-muted-foreground w-full">
         Loading preview…
@@ -144,8 +150,21 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
 
   if (!attachment) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 h-full min-h-0 bg-background text-muted-foreground w-full">
-        Attachment not found.
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 h-full min-h-0 bg-background text-center w-full">
+        <div className="p-4 rounded-full bg-muted">
+          <AlertCircle className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-foreground">
+            Attachment not found
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            This file may have been deleted or moved.
+          </p>
+        </div>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
       </div>
     );
   }
@@ -278,7 +297,9 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
                       <Check className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom">Save name</TooltipContent>
+                  <TooltipContent side="bottom" sideOffset={6}>
+                    Save name
+                  </TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -293,7 +314,9 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
                       <X className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom">Cancel rename</TooltipContent>
+                  <TooltipContent side="bottom" sideOffset={6}>
+                    Cancel rename
+                  </TooltipContent>
                 </Tooltip>
               </div>
             ) : (
@@ -327,7 +350,9 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
                   <Download className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">Download</TooltipContent>
+              <TooltipContent side="bottom" sideOffset={6}>
+                Download
+              </TooltipContent>
             </Tooltip>
 
             <DropdownMenu>
@@ -344,7 +369,9 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
                     </Button>
                   </TooltipTrigger>
                 </DropdownMenuTrigger>
-                <TooltipContent side="bottom">More actions</TooltipContent>
+                <TooltipContent side="bottom" sideOffset={6}>
+                  More actions
+                </TooltipContent>
               </Tooltip>
               <DropdownMenuContent
                 align="end"
@@ -392,14 +419,16 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
                 <X className="h-4 w-4" aria-hidden="true" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom">Close preview</TooltipContent>
+            <TooltipContent side="bottom" sideOffset={6}>
+              Close preview
+            </TooltipContent>
           </Tooltip>
         </div>
       </div>
 
       {/* Preview Area */}
       <div className="flex-1 flex items-center justify-center p-8 overflow-auto min-h-0 bg-muted/30">
-        {isImage ? (
+        {isImage && !mediaError ? (
           <div className="relative max-w-full max-h-full rounded-lg overflow-hidden border border-border bg-background shadow-lg">
             <Image
               src={url}
@@ -408,27 +437,37 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
               height={800}
               className="object-contain w-auto h-auto max-h-[80vh] max-w-full"
               unoptimized
+              onError={() => setMediaError(true)}
             />
           </div>
-        ) : isVideo ? (
+        ) : isVideo && !mediaError ? (
           <div className="relative max-w-full max-h-full rounded-lg overflow-hidden shadow-lg border border-border bg-obsidian">
             <video
               src={url}
               controls
               className="max-h-[80vh] max-w-full outline-none"
+              onError={() => setMediaError(true)}
             />
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center max-w-sm w-full p-12 rounded-2xl bg-background border border-border shadow-lg text-center gap-6">
             <div className="p-6 bg-primary/5 rounded-full">
-              <File size={64} className="text-primary opacity-80" aria-hidden="true" />
+              {mediaError && isImage ? (
+                <ImageOff size={64} className="text-primary opacity-80" aria-hidden="true" />
+              ) : mediaError && isVideo ? (
+                <VideoOff size={64} className="text-primary opacity-80" aria-hidden="true" />
+              ) : (
+                <File size={64} className="text-primary opacity-80" aria-hidden="true" />
+              )}
             </div>
             <div className="space-y-2">
               <h3 className="font-semibold text-lg text-foreground">
                 File Preview Unavailable
               </h3>
               <p className="text-sm text-muted-foreground px-4">
-                This file type cannot be previewed. Download it to view.
+                {mediaError
+                  ? 'This preview failed to load or its link expired. Download it to view.'
+                  : 'This file type cannot be previewed. Download it to view.'}
               </p>
             </div>
             <Button
@@ -446,7 +485,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete attachment?</AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription className="wrap-anywhere">
               Move “{filename}” to the Trash Bin? You can restore it before
               retention expires.
             </AlertDialogDescription>

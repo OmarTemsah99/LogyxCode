@@ -7,6 +7,16 @@ import DocumentGraphView from './document-graph';
 
 let capturedOnNodeClick: ((node: Record<string, unknown>) => void) | null = null;
 let capturedNodeLabel: ((node: Record<string, unknown>) => string) | null = null;
+let capturedNodePointerAreaPaint:
+  | ((
+      node: Record<string, unknown>,
+      color: string,
+      ctx: CanvasRenderingContext2D,
+      globalScale: number,
+    ) => void)
+  | null = null;
+let capturedOnEngineTick: (() => void) | null = null;
+const mockZoomToFit = jest.fn();
 
 jest.mock('@apollo/client/react', () => ({
   useQuery: jest.fn(),
@@ -33,12 +43,28 @@ jest.mock('../../src/gql/graphql', () => ({
 
 jest.mock('next/dynamic', () => () => {
   return function MockForceGraph(props: {
+    ref?: React.RefObject<Record<string, unknown>>;
     graphData: { nodes: Array<Record<string, unknown>> };
     onNodeClick: (node: Record<string, unknown>) => void;
     nodeLabel: (node: Record<string, unknown>) => string;
+    nodePointerAreaPaint?: (
+      node: Record<string, unknown>,
+      color: string,
+      ctx: CanvasRenderingContext2D,
+      globalScale: number,
+    ) => void;
+    onEngineTick?: () => void;
   }) {
     capturedOnNodeClick = props.onNodeClick;
     capturedNodeLabel = props.nodeLabel;
+    capturedNodePointerAreaPaint = props.nodePointerAreaPaint ?? null;
+    capturedOnEngineTick = props.onEngineTick ?? null;
+    if (props.ref && typeof props.ref === 'object') {
+      props.ref.current = {
+        d3Force: () => ({ strength: jest.fn(), distance: jest.fn() }),
+        zoomToFit: mockZoomToFit,
+      };
+    }
     return (
       <div data-testid="mock-force-graph">
         {props.graphData.nodes.map((node) => (
@@ -68,6 +94,9 @@ describe('DocumentGraphView', () => {
   beforeEach(() => {
     capturedOnNodeClick = null;
     capturedNodeLabel = null;
+    capturedNodePointerAreaPaint = null;
+    capturedOnEngineTick = null;
+    mockZoomToFit.mockClear();
     jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
     jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
     jest
@@ -124,5 +153,50 @@ describe('DocumentGraphView', () => {
     expect(
       capturedNodeLabel?.({ kind: 'TICKET', name: 'Fix Sync' }),
     ).toBe('[TICKET] Fix Sync — Click to open');
+
+    capturedOnEngineTick?.();
+    expect(mockZoomToFit).toHaveBeenCalledWith(300, 60);
+
+    const mockCtx = {
+      fillStyle: '',
+      font: '',
+      beginPath: jest.fn(),
+      arc: jest.fn(),
+      fill: jest.fn(),
+      measureText: () => ({ width: 40 }),
+      fillRect: jest.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    capturedNodePointerAreaPaint?.(
+      { id: 'doc_1', name: 'README', x: 10, y: 20, linkCount: 2 },
+      '#123456',
+      mockCtx,
+      1,
+    );
+    expect(mockCtx.arc).toHaveBeenCalled();
+    expect(mockCtx.fillRect).toHaveBeenCalled();
+  });
+
+  it('renders an error fallback with Retry button when the graph query fails', () => {
+    const refetch = jest.fn();
+    mockedUseQuery.mockReturnValue({
+      loading: false,
+      error: new Error('Network unavailable'),
+      data: undefined,
+      refetch,
+    });
+
+    render(
+      <DocumentGraphView
+        projectId="proj_1"
+        onSelectDocument={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText('Unable to Load Knowledge Graph'),
+    ).toBeTruthy();
+    expect(screen.getByText('Network unavailable')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

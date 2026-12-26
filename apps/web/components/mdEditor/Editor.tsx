@@ -6,7 +6,7 @@
  * Uses @blocknote/shadcn for ShadCN-compatible UI.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   Block,
   DefaultBlockSchema,
@@ -39,7 +39,10 @@ import { ApolloClient } from '@apollo/client';
 
 import { DocumentMention } from '../../lib/document-mention';
 import { extractDocumentLinks } from '../../lib/extract-document-links';
-import { sanitizeCodeBlockLanguages } from '../../lib/code-block-languages';
+import {
+  parseInitialEditorContent,
+  sanitizeCodeBlockLanguages,
+} from '../../lib/code-block-languages';
 import { GetMyDocumentsDocument, UploadContext } from '@/src/gql/graphql';
 import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
 import { uploadFile } from '@/lib/upload';
@@ -49,7 +52,8 @@ import { InfoBlock } from './customBlocks/InfoBlock';
 import '@blocknote/shadcn/style.css';
 
 export interface EditorProps {
-  initialContent?: PartialBlock[];
+  initialContent?: PartialBlock[] | unknown;
+  rawContent?: string | null;
   onChange?: (blocks: Block[], markdown: string) => void;
   onLinksChange?: (links: string[]) => void;
   editable?: boolean;
@@ -77,6 +81,7 @@ export interface EditorProps {
  */
 const Editor = ({
   initialContent,
+  rawContent,
   onChange,
   onLinksChange,
   editable = true,
@@ -108,13 +113,11 @@ const Editor = ({
 
   const apolloClient = useApolloClient();
 
-  const sanitizedInitialContent = useMemo(
-    () =>
-      initialContent?.length
-        ? sanitizeCodeBlockLanguages(initialContent)
-        : undefined,
-    [initialContent],
+  const { blocks: sanitizedInitialContent, fallbackMarkdown } = useMemo(
+    () => parseInitialEditorContent(initialContent, rawContent),
+    [initialContent, rawContent],
   );
+  const hydratedMarkdownRef = useRef<string | null>(null);
 
   const editor = useCreateBlockNote({
     schema,
@@ -178,6 +181,41 @@ const Editor = ({
       return true; // Fallback to default behavior
     },
   });
+
+  useEffect(() => {
+    if (!fallbackMarkdown || sanitizedInitialContent) return;
+    if (hydratedMarkdownRef.current === fallbackMarkdown) return;
+    let cancelled = false;
+    let completed = false;
+    hydratedMarkdownRef.current = fallbackMarkdown;
+
+    const hydrateMarkdown = async () => {
+      try {
+        const parsedBlocks =
+          await editor.tryParseMarkdownToBlocks(fallbackMarkdown);
+        if (cancelled) return;
+        const blocks = sanitizeCodeBlockLanguages(
+          parsedBlocks as PartialBlock[],
+        );
+        if (blocks.length > 0) {
+          editor.replaceBlocks(editor.document, blocks as typeof parsedBlocks);
+        }
+        completed = true;
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to hydrate markdown content:', err);
+        }
+      }
+    };
+
+    void hydrateMarkdown();
+    return () => {
+      cancelled = true;
+      if (!completed) {
+        hydratedMarkdownRef.current = null;
+      }
+    };
+  }, [editor, fallbackMarkdown, sanitizedInitialContent]);
 
   useEffect(() => {
     if (!editable) {

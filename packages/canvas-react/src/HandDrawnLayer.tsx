@@ -85,7 +85,7 @@ export function HandDrawnLayer({
 }: HandDrawnLayerProps): React.ReactElement {
   const draws = visibleElements.filter((el): el is DrawElement => el.type === 'draw');
   const linears = visibleElements.filter((el): el is ArrowElement | LineElement => el.type === 'arrow' || el.type === 'line');
-  const handleBg = theme === 'dark' ? '#0f172a' : '#ffffff';
+  const handleBg = theme === 'dark' ? '#141418' : '#f6f6fa';
   const canHitLinear = activeTool === 'select' || activeTool === 'eraser';
 
   return (

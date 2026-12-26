@@ -2,12 +2,20 @@
 
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
+import { X } from 'lucide-react';
 import { useSession } from '@/lib/auth-client';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { uploadFile } from '@/lib/upload';
@@ -44,8 +52,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 
 import {
-  PRIORITY_OPTIONS,
-  TicketDialogProps,
+  getPriorityColor,
+  parseLocalDate,
+  toLocalDateInputValue,
+  type TicketDialogProps,
 } from './TicketDialog/ticket-dialog.types';
 import {
   getTicketDialogSchema,
@@ -88,9 +98,7 @@ export const TicketDialog = ({
 
   const ticket = data?.kanbanTicket;
 
-  const originalDueDate = ticket?.dueDate
-    ? new Date(String(ticket.dueDate)).toISOString().split('T')[0]
-    : '';
+  const originalDueDate = toLocalDateInputValue(ticket?.dueDate);
 
   const resolverSchema = React.useMemo(() => {
     return getTicketDialogSchema(originalDueDate);
@@ -279,8 +287,7 @@ export const TicketDialog = ({
   const members = membersData?.workspaceMembers ?? [];
 
   const priorityValue = form.watch('priority');
-  const activePriorityColor =
-    PRIORITY_OPTIONS.find((p) => p.value === priorityValue)?.color ?? '#f59e0b';
+  const activePriorityColor = getPriorityColor(priorityValue || 'medium');
 
   // Effective ticket object (combines draft attachments during creation mode)
   const effectiveTicket = isCreateMode
@@ -325,9 +332,7 @@ export const TicketDialog = ({
         priority: (ticket.priority as TicketPriority) || TicketPriority.Medium,
         status: ticket.status || columns[0]?.id || '',
         assigneeIds: ticket.assignees?.map((a) => a.id) || [],
-        dueDate: ticket.dueDate
-          ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
-          : '',
+        dueDate: toLocalDateInputValue(ticket.dueDate),
       });
       lastResetTicketId.current = ticket.id;
     }
@@ -341,7 +346,7 @@ export const TicketDialog = ({
       if (isCreateMode) {
         const res = (await onCreate({
           ...values,
-          dueDate: values.dueDate ? new Date(values.dueDate) : null,
+          dueDate: parseLocalDate(values.dueDate),
         })) as { data?: { createKanbanTicket?: { id: string } } } | undefined;
 
         const newTicketId = res?.data?.createKanbanTicket?.id;
@@ -360,7 +365,7 @@ export const TicketDialog = ({
         await onUpdate({
           ...values,
           id: ticket.id,
-          dueDate: values.dueDate ? new Date(values.dueDate) : null,
+          dueDate: parseLocalDate(values.dueDate),
         });
         reset(values);
         onSaved?.();
@@ -388,9 +393,7 @@ export const TicketDialog = ({
         priority: ticket.priority || TicketPriority.Medium,
         status: ticket.status || columns[0]?.id || '',
         assigneeIds: ticket.assignees?.map((a) => a.id) || [],
-        dueDate: ticket.dueDate
-          ? new Date(String(ticket.dueDate)).toISOString().split('T')[0] || ''
-          : '',
+        dueDate: toLocalDateInputValue(ticket.dueDate),
       });
     }
   };
@@ -483,7 +486,10 @@ export const TicketDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="h-[85vh] max-h-[85vh] w-full sm:max-w-[95vw] xl:max-w-300 2xl:max-w-350 p-0 flex flex-col bg-background/95 backdrop-blur-2xl border-primary/20 overflow-hidden gap-0">
+      <DialogContent
+        showCloseButton={false}
+        className="h-[min(85dvh,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] sm:max-h-[min(85dvh,calc(100dvh-2rem))] w-[calc(100%-2rem)] sm:max-w-[95vw] xl:max-w-300 2xl:max-w-350 p-0 flex flex-col bg-background border-border overflow-hidden gap-0"
+      >
         <FormProvider {...form}>
           {/* Priority accent stripe */}
           <div
@@ -491,17 +497,36 @@ export const TicketDialog = ({
             style={{ background: activePriorityColor }}
           />
 
-          <DialogHeader className="sr-only">
-            <DialogTitle>
-              {isCreateMode
-                ? 'Create Ticket'
-                : ticket?.title || 'Ticket Details'}
-            </DialogTitle>
-          </DialogHeader>
+          {/* Non-overlapping top bar with dedicated close button */}
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-b border-border/50 bg-background shrink-0">
+            <DialogHeader className="text-left min-w-0">
+              <DialogTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                {isCreateMode ? 'Create Ticket' : 'Ticket Details'}
+              </DialogTitle>
+            </DialogHeader>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DialogClose asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Close ticket dialog"
+                    className="size-7 text-muted-foreground hover:text-foreground shrink-0"
+                  >
+                    <X className="size-4" aria-hidden="true" />
+                  </Button>
+                </DialogClose>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                <p>Close</p>
+              </TooltipContent>
+            </Tooltip>
+          </div>
 
           {/* ── Loading skeleton ─────────────────────────────────────── */}
           {!isCreateMode && loading && !ticket && (
-            <div className="flex-1 flex flex-col p-8 space-y-8">
+            <div className="flex-1 flex flex-col p-8 space-y-8 overflow-y-auto">
               <div className="space-y-3">
                 <Skeleton className="h-8 w-1/3" />
                 <div className="flex gap-2">
@@ -535,49 +560,52 @@ export const TicketDialog = ({
 
           {/* ── Main layout ──────────────────────────────────────────── */}
           {(isCreateMode || ticket) && (
-            <div className="flex-1 flex overflow-hidden min-h-0">
+            <div className="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden min-h-0">
               {/* LEFT — main content flexbox container */}
-              <div className="flex-1 flex flex-col border-r border-border/30 min-w-0 overflow-hidden">
+              <div className="flex-1 flex flex-col lg:border-r border-border/50 min-w-0 lg:overflow-hidden">
                 <form
                   onSubmit={handleSubmit(onFormSubmit)}
-                  className="flex-1 flex flex-col min-h-0 overflow-hidden"
+                  className="flex-1 flex flex-col min-h-0 lg:overflow-hidden"
                 >
                   <ScrollArea className="flex-1 min-h-0">
-                    <div className="px-8 py-6 space-y-7">
+                    <div className="px-5 sm:px-8 py-6 space-y-7">
                       <TicketMainInfo
                         isCreateMode={isCreateMode}
                         defaultStatus={defaultStatus || columns[0]?.id || ''}
                         isDirty={isDirty}
                         isSaving={isSaving}
+                        readOnly={isViewer}
                         members={members}
                         membersLoading={membersLoading}
                         onCancel={handleCancelEdit}
                         onClose={onClose}
                         columns={columns}
                       />
+
+                      {/* Comments — edit mode only, inside ScrollArea so never squeezed */}
+                      {!isCreateMode && ticket && (
+                        <TicketComments
+                          comments={ticket.comments || []}
+                          commentText={commentText}
+                          setCommentText={setCommentText}
+                          currentUserId={session?.user?.id}
+                          readOnly={isViewer}
+                          canDeleteComment={canDeleteItem}
+                          onAddComment={handleAddComment}
+                          onDeleteComment={async (id) => {
+                            setDeletingCommentId(id);
+                            try {
+                              await deleteComment({ variables: { id } });
+                            } finally {
+                              setDeletingCommentId(null);
+                            }
+                          }}
+                          isAddingComment={isAddingComment}
+                          deletingCommentId={deletingCommentId}
+                        />
+                      )}
                     </div>
                   </ScrollArea>
-
-                  {/* Comments — edit mode only */}
-                  {!isCreateMode && ticket && (
-                    <div className="px-8 pb-4 shrink-0 bg-background/30">
-                      <TicketComments
-                        comments={ticket.comments || []}
-                        commentText={commentText}
-                        setCommentText={setCommentText}
-                        currentUserId={session?.user?.id}
-                        readOnly={isViewer}
-                        canDeleteComment={canDeleteItem}
-                        onAddComment={handleAddComment}
-                        onDeleteComment={(id) => {
-                          setDeletingCommentId(id);
-                          deleteComment({ variables: { id } });
-                        }}
-                        isAddingComment={isAddingComment}
-                        deletingCommentId={deletingCommentId}
-                      />
-                    </div>
-                  )}
                 </form>
               </div>
 
@@ -587,6 +615,12 @@ export const TicketDialog = ({
                   ticket={effectiveTicket}
                   ticketId={ticketId}
                   isCreateMode={isCreateMode}
+                  readOnly={isViewer}
+                  canDelete={
+                    isCreateMode
+                      ? !isViewer
+                      : canDeleteItem(ticket?.authorId)
+                  }
                   isUploading={isUploading}
                   currentUserId={session?.user?.id}
                   isLinkingOpen={isLinkingOpen}
@@ -600,9 +634,9 @@ export const TicketDialog = ({
                   fileInputRef={fileInputRef}
                   members={members}
                   onFileChange={handleFileUpload}
-                  onRemoveAttachment={({ uploadId, ticket: t }) => {
+                  onRemoveAttachment={async ({ uploadId, ticket: t }) => {
                     if (isCreateMode) {
-                      deleteUpload({ variables: { id: uploadId } }).catch(
+                      await deleteUpload({ variables: { id: uploadId } }).catch(
                         console.error,
                       );
                       setDraftAttachments((prev) =>
@@ -610,7 +644,7 @@ export const TicketDialog = ({
                       );
                       toast.success('Attachment removed');
                     } else if (ticketId && t) {
-                      removeAttachment({
+                      await removeAttachment({
                         variables: { ticketId, uploadId },
                         optimisticResponse: {
                           __typename: 'Mutation',
@@ -638,19 +672,19 @@ export const TicketDialog = ({
                   onLinkDoc={(documentId) =>
                     linkDoc({ variables: { ticketId: ticketId!, documentId } })
                   }
-                  onUnlinkDoc={(documentId) =>
-                    unlinkDoc({
+                  onUnlinkDoc={async (documentId) => {
+                    await unlinkDoc({
                       variables: { ticketId: ticketId!, documentId },
-                    })
-                  }
+                    });
+                  }}
                   onLinkFokera={(fokeraId) =>
                     linkFokera({ variables: { ticketId: ticketId!, fokeraId } })
                   }
-                  onUnlinkFokera={(fokeraId) =>
-                    unlinkFokera({
+                  onUnlinkFokera={async (fokeraId) => {
+                    await unlinkFokera({
                       variables: { ticketId: ticketId!, fokeraId },
-                    })
-                  }
+                    });
+                  }}
                   onToggleWatcher={handleToggleWatcher}
                   onNavigateToDoc={handleNavigateToDoc}
                   onNavigateToFokera={handleNavigateToFokera}

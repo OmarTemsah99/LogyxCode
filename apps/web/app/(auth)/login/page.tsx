@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export const metadata: Metadata = {
-  title: 'Login | LogyxCode',
+  title: 'Login',
   alternates: {
     canonical: '/login',
   },

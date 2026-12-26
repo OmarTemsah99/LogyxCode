@@ -2,14 +2,15 @@
 
 import * as React from 'react';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Loader2 } from 'lucide-react';
 
 interface ConfirmationDialogProps {
@@ -37,6 +38,8 @@ export function ConfirmationDialog({
 }: ConfirmationDialogProps) {
   const [internalLoading, setInternalLoading] = React.useState(false);
 
+  const actuallyLoading = isLoading || internalLoading;
+
   const handleConfirm = async () => {
     try {
       setInternalLoading(true);
@@ -49,51 +52,46 @@ export function ConfirmationDialog({
     }
   };
 
-  const actuallyLoading = isLoading || internalLoading;
-
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        showCloseButton={false}
-        className="sm:max-w-[425px] bg-background/80 backdrop-blur-xl border-[#6155f5]/20 shadow-2xl rounded-2xl p-6"
-      >
-        <DialogHeader className="flex flex-col items-start gap-4">
-          <DialogTitle className="text-xl font-black uppercase tracking-widest text-foreground">
-            {title}
-          </DialogTitle>
-          <DialogDescription className="text-[12px] font-medium text-muted-foreground/80 leading-relaxed">
-            {description}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex flex-col sm:flex-row gap-3">
-          <Button
-            variant="outline"
-            onClick={onClose}
-            disabled={actuallyLoading}
-            className="flex-1 rounded-xl font-black uppercase text-[10px] tracking-widest border-[#6155f5]/20 hover:bg-[#6155f5]/5 transition-all py-6"
-          >
+    <AlertDialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !actuallyLoading) {
+          onClose();
+        }
+      }}
+    >
+      <AlertDialogContent className="sm:max-w-[425px] bg-background border-border">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={actuallyLoading}>
             {cancelText}
-          </Button>
-          <Button
+          </AlertDialogCancel>
+          <AlertDialogAction
             variant={variant}
-            onClick={handleConfirm}
             disabled={actuallyLoading}
-            className={`flex-1 rounded-xl font-black uppercase text-[10px] tracking-widest transition-all py-6 ${variant === 'solid' ? 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(97,85,245,0.4)]' : ''}`}
+            onClick={(e) => {
+              e.preventDefault();
+              void handleConfirm();
+            }}
           >
             {actuallyLoading ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                <span aria-hidden="true">Processing...</span>
+                <Loader2
+                  className="mr-2 h-4 w-4 animate-spin"
+                  aria-hidden="true"
+                />
+                <span>Processing...</span>
               </>
             ) : (
-              <span aria-hidden="true">{confirmText}</span>
+              confirmText
             )}
-            <span className="sr-only">
-              {actuallyLoading ? 'Processing...' : confirmText}
-            </span>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

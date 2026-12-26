@@ -28,6 +28,16 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -55,7 +65,11 @@ import {
 import Image from 'next/image';
 import React, { useMemo, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
-import { isImageMime, isVideoMime } from './ticket-dialog.types';
+import {
+  isImageMime,
+  isVideoMime,
+  parseLocalDate,
+} from './ticket-dialog.types';
 import type { TicketDialogValues } from './ticket-dialog.schema';
 
 // ── Internal types ────────────────────────────────────────────────────────
@@ -133,6 +147,10 @@ export interface TicketSidebarProps {
   ticketId?: string;
   /** Whether the dialog is in creation mode */
   isCreateMode: boolean;
+  /** Whether the user is in read-only mode (viewer) */
+  readOnly?: boolean;
+  /** Whether the user can delete attachments and linked assets */
+  canDelete?: boolean;
   /** Whether an attachment is currently being uploaded */
   isUploading: boolean;
   /** ID of the currently logged-in user */
@@ -164,15 +182,15 @@ export interface TicketSidebarProps {
     ticketId: string;
     uploadId: string;
     ticket: NonNullable<TicketSidebarProps['ticket']>;
-  }) => void;
+  }) => void | Promise<unknown>;
   /** Handler for linking a document */
   onLinkDoc: (documentId: string) => void;
   /** Handler for unlinking a document */
-  onUnlinkDoc: (documentId: string) => void;
+  onUnlinkDoc: (documentId: string) => void | Promise<unknown>;
   /** Handler for linking a fokera */
   onLinkFokera: (fokeraId: string) => void;
   /** Handler for unlinking a fokera */
-  onUnlinkFokera: (fokeraId: string) => void;
+  onUnlinkFokera: (fokeraId: string) => void | Promise<unknown>;
   /** Handler for toggling watcher status */
   onToggleWatcher: () => void;
   /** Handler for navigating to a linked document */
@@ -216,6 +234,8 @@ export function TicketSidebar({
   ticket,
   ticketId,
   isCreateMode,
+  readOnly = false,
+  canDelete = true,
   isUploading,
   currentUserId,
   isLinkingOpen,
@@ -242,6 +262,38 @@ export function TicketSidebar({
     url: string;
     filename: string;
   } | null>(null);
+  const [pendingRemoval, setPendingRemoval] = useState<
+    | { kind: 'attachment'; uploadId: string; filename: string }
+    | { kind: 'document'; id: string; name: string }
+    | { kind: 'fokera'; id: string; name: string }
+    | null
+  >(null);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const canLinkAsset = !readOnly && !isCreateMode && Boolean(ticketId);
+  const canRemoveItems = !readOnly && canDelete;
+
+  const handleConfirmRemoval = async () => {
+    if (!pendingRemoval) return;
+    setIsRemoving(true);
+    try {
+      if (pendingRemoval.kind === 'attachment') {
+        await onRemoveAttachment({
+          ticketId: ticketId || '',
+          uploadId: pendingRemoval.uploadId,
+          ticket: ticket || { attachments: [] },
+        });
+      } else if (pendingRemoval.kind === 'document') {
+        await onUnlinkDoc(pendingRemoval.id);
+      } else {
+        await onUnlinkFokera(pendingRemoval.id);
+      }
+      setPendingRemoval(null);
+    } catch {
+      // Leave dialog open on error so user can retry or cancel
+    } finally {
+      setIsRemoving(false);
+    }
+  };
   const { watch } = useFormContext<TicketDialogValues>();
 
   const watchedAssigneeIds = watch('assigneeIds');
@@ -250,6 +302,7 @@ export function TicketSidebar({
     [watchedAssigneeIds],
   );
   const formDueDate = watch('dueDate');
+  const parsedDueDate = parseLocalDate(formDueDate);
 
   const isWatching = ticket?.watchers?.some((w) => w.user.id === currentUserId);
   const imageAtts = (ticket?.attachments || []).filter((att) =>
@@ -280,7 +333,7 @@ export function TicketSidebar({
   }, [members, formAssigneeIds]);
 
   return (
-    <div className="sm:w-100 xl:w-112.5 2xl:w-150 shrink-0 flex flex-col bg-muted/10 border-l border-border/10">
+    <div className="w-full lg:w-80 xl:w-96 shrink-0 flex flex-col bg-muted/10 border-t lg:border-t-0 lg:border-l border-border/30">
       <ScrollArea className="flex-1">
         <div className="p-6 space-y-7">
           {/* ── People ─────────────────────────────────────────────── */}
@@ -326,8 +379,8 @@ export function TicketSidebar({
                   <Eye className="size-3" /> Watchers
                 </span>
                 <Badge
-                  variant="secondary"
-                  className="h-4 px-1.5 text-[10px] font-semibold rounded-md"
+                  variant="outline"
+                  className="h-4 px-1.5 text-[10px] font-semibold rounded-md bg-muted text-foreground border-border tabular-nums"
                 >
                   {(ticket?.watchers || []).length}
                 </Badge>
@@ -345,11 +398,11 @@ export function TicketSidebar({
               </span>
               <span
                 className={
-                  formDueDate ? 'font-medium' : 'italic text-muted-foreground'
+                  parsedDueDate ? 'font-medium' : 'italic text-muted-foreground'
                 }
               >
-                {formDueDate
-                  ? format(new Date(formDueDate), 'MMM d, yyyy')
+                {parsedDueDate
+                  ? format(parsedDueDate, 'MMM d, yyyy')
                   : 'No due date'}
               </span>
             </div>
@@ -361,33 +414,42 @@ export function TicketSidebar({
           <SidebarSection
             label="Attachments"
             action={
-              <>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  className="hidden"
-                  accept="image/*,video/*"
-                  onChange={onFileChange}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-6 text-muted-foreground hover:text-primary"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploading}
-                  aria-label="Upload attachment"
-                >
-                  {isUploading ? (
-                    <Loader2
-                      className="size-3 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Paperclip className="size-3" aria-hidden="true" />
-                  )}
-                  <span className="sr-only">Upload attachment</span>
-                </Button>
-              </>
+              !readOnly ? (
+                <>
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    className="hidden"
+                    accept="image/*,video/*"
+                    onChange={onFileChange}
+                  />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-6 text-muted-foreground hover:text-primary"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploading}
+                        aria-label="Upload attachment"
+                      >
+                        {isUploading ? (
+                          <Loader2
+                            className="size-3 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Paperclip className="size-3" aria-hidden="true" />
+                        )}
+                        <span className="sr-only">Upload attachment</span>
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      <p>Upload attachment</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </>
+              ) : undefined
             }
           >
             {/* Image grid — Compact 3-column grid with Image Viewer Modal */}
@@ -439,27 +501,30 @@ export function TicketSidebar({
                           </TooltipContent>
                         </Tooltip>
 
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onRemoveAttachment({
-                                  ticketId: ticketId || '',
-                                  uploadId: att.upload.id,
-                                  ticket: ticket || { attachments: [] },
-                                })
-                              }
-                              aria-label="Remove attachment"
-                              className="p-1 rounded-full bg-porcelain/20 hover:bg-red-500/80 text-porcelain transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                            >
-                              <X className="size-3" aria-hidden="true" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>Remove attachment</p>
-                          </TooltipContent>
-                        </Tooltip>
+                        {canRemoveItems && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingRemoval({
+                                    kind: 'attachment',
+                                    uploadId: att.upload.id,
+                                    filename:
+                                      att.upload?.filename || 'this attachment',
+                                  })
+                                }
+                                aria-label="Remove attachment"
+                                className="p-1 rounded-full bg-porcelain/20 hover:bg-red-500/80 text-porcelain transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                              >
+                                <X className="size-3" aria-hidden="true" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" sideOffset={6}>
+                              <p>Remove attachment</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                       </div>
                     </div>
                     {/* Filename strip */}
@@ -517,42 +582,51 @@ export function TicketSidebar({
                     </TooltipContent>
                   </Tooltip>
 
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onRemoveAttachment({
-                            ticketId: ticketId || '',
-                            uploadId: att.upload.id,
-                            ticket: ticket || { attachments: [] },
-                          })
-                        }
-                        aria-label="Remove attachment"
-                        className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
-                      >
-                        <X className="size-3" aria-hidden="true" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>Remove attachment</p>
-                    </TooltipContent>
-                  </Tooltip>
+                  {canRemoveItems && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingRemoval({
+                              kind: 'attachment',
+                              uploadId: att.upload.id,
+                              filename:
+                                att.upload?.filename || 'this attachment',
+                            })
+                          }
+                          aria-label="Remove attachment"
+                          className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        <p>Remove attachment</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
                 </div>
               </div>
             ))}
 
             {/* Empty state */}
-            {(!ticket?.attachments || ticket.attachments.length === 0) && (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/40 border border-dashed border-border/40 rounded-lg hover:border-primary/30 hover:text-muted-foreground/60 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-              >
-                <ImageIcon className="size-7" aria-hidden="true" />
-                <p className="text-[11px]">Click to upload an attachment</p>
-              </button>
-            )}
+            {(!ticket?.attachments || ticket.attachments.length === 0) &&
+              (readOnly ? (
+                <div className="w-full flex flex-col items-center justify-center py-5 gap-1.5 text-muted-foreground/60 border border-dashed border-border/50 rounded-lg">
+                  <ImageIcon className="size-6" aria-hidden="true" />
+                  <p className="text-[11px] italic">No attachments</p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full flex flex-col items-center justify-center py-6 gap-2 text-muted-foreground/60 border border-dashed border-border/50 rounded-lg hover:border-primary/30 hover:text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <ImageIcon className="size-7" aria-hidden="true" />
+                  <p className="text-[11px]">Click to upload an attachment</p>
+                </button>
+              ))}
           </SidebarSection>
 
           {/* ── Image Viewer Dialog ─────────────────────────────────── */}
@@ -560,7 +634,7 @@ export function TicketSidebar({
             open={!!viewingImage}
             onOpenChange={(open) => !open && setViewingImage(null)}
           >
-            <DialogContent className="sm:max-w-4xl p-4 flex flex-col items-center justify-center bg-background/95 backdrop-blur-xl border-border/40">
+            <DialogContent className="sm:max-w-4xl p-4 flex flex-col items-center justify-center bg-background border-border">
               <DialogHeader className="w-full flex items-center justify-between pb-2 border-b border-border/20">
                 <DialogTitle className="text-sm font-semibold truncate max-w-[85%]">
                   {viewingImage?.filename || 'Attachment Preview'}
@@ -585,21 +659,47 @@ export function TicketSidebar({
           <SidebarSection
             label="Linked Assets"
             action={
-              <Popover open={isLinkingOpen} onOpenChange={setIsLinkingOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    data-testid="ticket-add-linked-asset"
-                    className="size-6 text-muted-foreground hover:text-primary"
-                    disabled={isCreateMode}
-                    title={isCreateMode ? 'Save the ticket first' : undefined}
-                    aria-label="Add linked asset"
-                  >
-                    <Plus className="size-3" aria-hidden="true" />
-                    <span className="sr-only">Add linked asset</span>
-                  </Button>
-                </PopoverTrigger>
+              !readOnly ? (
+                !canLinkAsset ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-flex">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          data-testid="ticket-add-linked-asset"
+                          className="size-6 text-muted-foreground"
+                          disabled
+                          aria-label="Add linked asset"
+                        >
+                          <Plus className="size-3" aria-hidden="true" />
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      <p>Save the ticket first</p>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Popover open={isLinkingOpen} onOpenChange={setIsLinkingOpen}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            data-testid="ticket-add-linked-asset"
+                            className="size-6 text-muted-foreground hover:text-primary"
+                            aria-label="Add linked asset"
+                          >
+                            <Plus className="size-3" aria-hidden="true" />
+                          </Button>
+                        </PopoverTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        <p>Add linked asset</p>
+                      </TooltipContent>
+                    </Tooltip>
                 <PopoverContent className="w-80 p-0" align="end">
                   <Tabs
                     defaultValue="docs"
@@ -703,6 +803,8 @@ export function TicketSidebar({
                   </Tabs>
                 </PopoverContent>
               </Popover>
+                )
+              ) : undefined
             }
           >
             <div className="space-y-2">
@@ -728,21 +830,29 @@ export function TicketSidebar({
                     </span>
                   </button>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => onUnlinkDoc(link.document.id)}
-                          aria-label="Unlink document"
-                          className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Unlink document</p>
-                      </TooltipContent>
-                    </Tooltip>
+                    {canRemoveItems && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingRemoval({
+                                kind: 'document',
+                                id: link.document.id,
+                                name: link.document?.name || 'this document',
+                              })
+                            }
+                            aria-label="Unlink document"
+                            className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
+                          >
+                            <X className="size-3" aria-hidden="true" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" sideOffset={6}>
+                          <p>Unlink document</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
 
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -788,21 +898,29 @@ export function TicketSidebar({
                     </span>
                   </button>
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => onUnlinkFokera(link.fokera.id)}
-                          aria-label="Unlink fokera"
-                          className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Unlink fokera</p>
-                      </TooltipContent>
-                    </Tooltip>
+                    {canRemoveItems && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingRemoval({
+                                kind: 'fokera',
+                                id: link.fokera.id,
+                                name: link.fokera?.name || 'this fokera',
+                              })
+                            }
+                            aria-label="Unlink fokera"
+                            className="p-1 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none rounded"
+                          >
+                            <X className="size-3" aria-hidden="true" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" sideOffset={6}>
+                          <p>Unlink fokera</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
 
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -832,15 +950,37 @@ export function TicketSidebar({
                     <p className="text-[11px] text-muted-foreground italic">
                       No linked assets
                     </p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 text-[10px] px-2 text-primary hover:text-primary hover:bg-primary/10"
-                      onClick={() => setIsLinkingOpen(true)}
-                    >
-                      <Plus className="size-3 mr-1" aria-hidden="true" /> Link
-                      asset
-                    </Button>
+                    {!readOnly &&
+                      (!canLinkAsset ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled
+                                className="h-6 text-[10px] px-2 text-muted-foreground"
+                              >
+                                <Plus className="size-3 mr-1" aria-hidden="true" />{' '}
+                                Link asset
+                              </Button>
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom" sideOffset={6}>
+                            <p>Save the ticket first</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 text-[10px] px-2 text-primary hover:text-primary hover:bg-primary/10"
+                          onClick={() => setIsLinkingOpen(true)}
+                        >
+                          <Plus className="size-3 mr-1" aria-hidden="true" />{' '}
+                          Link asset
+                        </Button>
+                      ))}
                   </div>
                 )}
             </div>
@@ -882,36 +1022,84 @@ export function TicketSidebar({
           {ticket?.watchers && ticket.watchers.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {ticket.watchers.map((w) => (
-                <div
-                  key={w.id}
-                  className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-md bg-background border border-border/50 text-[10px]"
-                  title={w.user.name || w.user.email || undefined}
-                >
-                  <Avatar className="size-4 shrink-0">
-                    {w.user.image ? (
-                      <AvatarImage asChild src={w.user.image || undefined}>
-                        <Image
-                          src={w.user.image || ''}
-                          alt={w.user.name || ''}
-                          width={16}
-                          height={16}
-                          className="rounded-full object-cover"
-                        />
-                      </AvatarImage>
-                    ) : null}
-                    <AvatarFallback className="text-[8px]">
-                      {(w.user.name || 'U')[0]}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="max-w-25 truncate">
-                    {w.user.name || w.user.email?.split('@')[0] || 'Unknown'}
-                  </span>
-                </div>
+                <Tooltip key={w.id}>
+                  <TooltipTrigger asChild>
+                    <div className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-md bg-background border border-border/50 text-[10px]">
+                      <Avatar className="size-4 shrink-0">
+                        {w.user.image ? (
+                          <AvatarImage asChild src={w.user.image || undefined}>
+                            <Image
+                              src={w.user.image || ''}
+                              alt={w.user.name || ''}
+                              width={16}
+                              height={16}
+                              className="rounded-full object-cover"
+                            />
+                          </AvatarImage>
+                        ) : null}
+                        <AvatarFallback className="text-[8px]">
+                          {(w.user.name || 'U')[0]}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span className="max-w-25 truncate">
+                        {w.user.name ||
+                          w.user.email?.split('@')[0] ||
+                          'Unknown'}
+                      </span>
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" sideOffset={6}>
+                    <p>{w.user.name || w.user.email || 'Watcher'}</p>
+                  </TooltipContent>
+                </Tooltip>
               ))}
             </div>
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={!!pendingRemoval}
+        onOpenChange={(open) => {
+          if (!open && !isRemoving) setPendingRemoval(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingRemoval?.kind === 'attachment'
+                ? 'Remove attachment?'
+                : pendingRemoval?.kind === 'document'
+                  ? 'Unlink document?'
+                  : 'Unlink fokera?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingRemoval?.kind === 'attachment'
+                ? `Are you sure you want to remove "${pendingRemoval.filename}" from this ticket?`
+                : pendingRemoval?.kind === 'document'
+                  ? `Are you sure you want to unlink "${pendingRemoval.name}" from this ticket?`
+                  : `Are you sure you want to unlink "${pendingRemoval?.name}" from this ticket?`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isRemoving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isRemoving}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmRemoval();
+              }}
+            >
+              {isRemoving
+                ? 'Removing...'
+                : pendingRemoval?.kind === 'attachment'
+                  ? 'Remove'
+                  : 'Unlink'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

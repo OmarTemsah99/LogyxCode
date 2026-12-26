@@ -10,6 +10,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useWorkspace } from '@/components/workspace-context';
 import {
   ClearBoardDocument,
@@ -485,8 +490,9 @@ export function useBoardDomainActions(
       await onRefreshBoard();
       setClearOpen(false);
       toast.success('Board cleared');
-    } catch {
+    } catch (err) {
       toast.error('Failed to clear board');
+      throw err;
     }
   };
 
@@ -657,7 +663,7 @@ export function useBoardDomainActions(
         confirmText="Clear Board"
         isLoading={isClearing}
         variant="destructive"
-        onConfirm={() => void handleClear()}
+        onConfirm={handleClear}
       />
       <ExportToTeamDialog
         open={exportOpen}
@@ -717,8 +723,8 @@ export function BoardStatusPill(props: {
       style={{
         background:
           theme === 'dark'
-            ? 'rgba(28, 27, 33, 0.88)'
-            : 'rgba(255, 255, 255, 0.94)',
+            ? 'rgba(28, 27, 33, 0.92)'
+            : 'rgba(250, 250, 252, 0.96)',
         color: theme === 'dark' ? '#d8d8d8' : '#334155',
         borderColor:
           theme === 'dark'
@@ -761,29 +767,35 @@ export function BoardStatusPill(props: {
       >
         +
       </button>
-      <button
-        type="button"
-        onClick={(e) => {
-          const surface = e.currentTarget.parentElement?.parentElement;
-          const width =
-            surface?.clientWidth ||
-            (typeof window !== 'undefined' ? window.innerWidth : 1280);
-          const height =
-            surface?.clientHeight ||
-            (typeof window !== 'undefined' ? window.innerHeight : 800);
-          zoomStoreToFit(store, { width, height }, 'smart');
-        }}
-        className="flex cursor-pointer items-center px-2.5 py-1.5 opacity-80 hover:opacity-100"
-        aria-label="Zoom to fit"
-        title="Zoom to fit (Shift+1 all / Shift+2 selection)"
-      >
-        <Maximize2 className="h-3.5 w-3.5" />
-      </button>
-      <span className="flex items-center px-2.5 py-1.5">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={(e) => {
+              const surface = e.currentTarget.parentElement?.parentElement;
+              const width =
+                surface?.clientWidth ||
+                (typeof window !== 'undefined' ? window.innerWidth : 1280);
+              const height =
+                surface?.clientHeight ||
+                (typeof window !== 'undefined' ? window.innerHeight : 800);
+              zoomStoreToFit(store, { width, height }, 'smart');
+            }}
+            className="flex cursor-pointer items-center px-2.5 py-1.5 opacity-80 hover:opacity-100"
+            aria-label="Zoom to fit"
+          >
+            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          <p>Zoom to fit (Shift+1 all / Shift+2 selection)</p>
+        </TooltipContent>
+      </Tooltip>
+      <span className="flex items-center px-2.5 py-1.5 tabular-nums">
         Items: {visibleCount}
       </span>
       {collaboratorsCount > 0 && (
-        <span className="flex items-center px-2.5 py-1.5 text-emerald-400">
+        <span className="flex items-center px-2.5 py-1.5 text-emerald-700 dark:text-emerald-400 tabular-nums">
           Online: {collaboratorsCount + 1}
         </span>
       )}

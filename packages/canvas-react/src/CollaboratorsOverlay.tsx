@@ -55,14 +55,14 @@ export function CollaboratorsOverlay({
                     top: -20,
                     right: 0,
                     background: collab.color,
-                    color: '#ffffff',
+                    color: '#f6f6fa',
                     fontSize: 10,
                     fontWeight: 700,
                     fontFamily: 'system-ui, sans-serif',
                     padding: '1px 6px',
                     borderRadius: 4,
                     whiteSpace: 'nowrap',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+                    boxShadow: '0 2px 6px rgba(14,14,20,0.28)',
                   }}
                 >
                   {collab.name}
@@ -88,12 +88,12 @@ export function CollaboratorsOverlay({
                 height="22"
                 viewBox="0 0 18 22"
                  fill="none"
-                style={{ filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.35))' }}
+                style={{ filter: 'drop-shadow(0 2px 4px rgba(14,14,20,0.38))' }}
               >
                 <path
                   d="M2 2L15.5 11.2L9.2 12.6L6.4 18.8L2 2Z"
                   fill={collab.color}
-                  stroke="#ffffff"
+                  stroke="#f6f6fa"
                   strokeWidth="1.5"
                   strokeLinejoin="round"
                 />
@@ -103,14 +103,14 @@ export function CollaboratorsOverlay({
                   marginLeft: 12,
                   marginTop: -4,
                   background: collab.color,
-                  color: '#ffffff',
+                  color: '#f6f6fa',
                   fontFamily: HAND_DRAWN_FONT_FAMILY,
                   fontSize: 13,
                   fontWeight: 700,
                   padding: '1px 8px',
                   borderRadius: 999,
                   whiteSpace: 'nowrap',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.28)',
+                  boxShadow: '0 2px 8px rgba(14,14,20,0.3)',
                 }}
               >
                 {collab.name}

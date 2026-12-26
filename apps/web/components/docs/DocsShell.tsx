@@ -169,11 +169,17 @@ function readHeadings(container: HTMLElement | null): TocHeading[] {
 
 interface DocsTocProps {
   headings: readonly TocHeading[];
+  hasScannedHeadings: boolean;
   activeId: string | null;
   onSelect: (id: string) => void;
 }
 
-function DocsToc({ headings, activeId, onSelect }: DocsTocProps) {
+function DocsToc({
+  headings,
+  hasScannedHeadings,
+  activeId,
+  onSelect,
+}: DocsTocProps) {
   return (
     <aside
       aria-label="On this page"
@@ -213,8 +219,10 @@ function DocsToc({ headings, activeId, onSelect }: DocsTocProps) {
             })}
           </ul>
         </nav>
-      ) : (
+      ) : hasScannedHeadings ? (
         <p className="text-xs text-muted-foreground">No subsections</p>
+      ) : (
+        <div className="min-h-12" aria-hidden="true" />
       )}
 
       <Separator className="my-5" />
@@ -255,6 +263,7 @@ export function DocsShell({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [copiedPage, setCopiedPage] = useState(false);
   const [headings, setHeadings] = useState<TocHeading[]>([]);
+  const [hasScannedHeadings, setHasScannedHeadings] = useState(false);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
 
   const { currentPage, prevPage, nextPage } = getDocsPageMeta(pathname);
@@ -262,6 +271,7 @@ export function DocsShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const extracted = readHeadings(articleRef.current);
     setHeadings(extracted);
+    setHasScannedHeadings(true);
     setActiveHeadingId(extracted[0]?.id ?? null);
 
     if (
@@ -487,6 +497,7 @@ export function DocsShell({ children }: { children: React.ReactNode }) {
         {/* Right Sticky Rail */}
         <DocsToc
           headings={headings}
+          hasScannedHeadings={hasScannedHeadings}
           activeId={activeHeadingId}
           onSelect={handleHeadingClick}
         />

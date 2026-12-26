@@ -137,7 +137,7 @@ export function LoginForm({
                   onBlur={() => setFocusedField(null)}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2"
+                  className="border-input rounded-md px-3 py-2"
                 />
               </Field>
               <Field>
@@ -166,7 +166,7 @@ export function LoginForm({
                     onBlur={() => setFocusedField(null)}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    className="border border-gray-200 dark:border-gray-700 rounded-md px-3 py-2 pr-10"
+                    className="border-input rounded-md px-3 py-2 pr-10"
                   />
                   <button
                     type="button"
@@ -184,7 +184,11 @@ export function LoginForm({
                   </button>
                 </div>
               </Field>
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
               <Field>
                 <Button
                   type="submit"

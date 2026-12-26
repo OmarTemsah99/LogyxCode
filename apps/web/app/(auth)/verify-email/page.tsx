@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import VerifyEmailPageClient from './verify-email-client';
 
 export const metadata: Metadata = {
-  title: 'Verify Email | LogyxCode',
+  title: 'Verify Email',
   robots: {
     index: false,
     follow: true,

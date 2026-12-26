@@ -15,7 +15,6 @@ import {
 } from '@/src/gql/graphql';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -117,7 +116,7 @@ export function WorkspaceWelcomeDashboard({
       action: 'create_doc',
     });
     try {
-      const defaultContent = '# New Document';
+      const defaultContent = '';
       const result = await createDocument({
         variables: {
           createDocumentInput: {
@@ -350,18 +349,11 @@ export function WorkspaceWelcomeDashboard({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-background text-foreground overflow-y-auto px-6 py-12 md:p-16 relative">
-      {/* Decorative Blur Spheres */}
-      <div className="absolute top-10 left-10 w-72 h-72 rounded-full bg-primary/5 blur-3xl pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-72 h-72 rounded-full bg-blue-500/5 blur-3xl pointer-events-none" />
-
+    <div className="flex-1 flex flex-col min-h-0 bg-background text-foreground overflow-y-auto px-6 py-8 md:px-12 md:py-10 relative">
       {/* Header section with Skip option */}
-      <div className="max-w-4xl mx-auto w-full flex items-center justify-between border-b border-border pb-6 mb-10 shrink-0">
+      <div className="max-w-4xl mx-auto w-full flex items-center justify-between border-b border-border pb-4 mb-6 shrink-0">
         <div className="flex items-center gap-2">
-          <Sparkles
-            className="h-5 w-5 text-primary animate-pulse"
-            aria-hidden="true"
-          />
+          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Onboarding Playground
           </span>
@@ -378,9 +370,9 @@ export function WorkspaceWelcomeDashboard({
       </div>
 
       {/* Main Content Area */}
-      <div className="max-w-4xl mx-auto w-full space-y-10 flex-1">
+      <div className="max-w-4xl mx-auto w-full space-y-6 flex-1">
         {/* Welcome Headline */}
-        <div className="flex flex-col md:flex-row items-center md:items-start gap-6 text-center md:text-left">
+        <div className="flex flex-col md:flex-row items-center md:items-start gap-5 text-center md:text-left">
           <LogyMascot
             mood={
               seedingTemplate || docCreating
@@ -389,14 +381,14 @@ export function WorkspaceWelcomeDashboard({
                   ? 'happy'
                   : 'idle'
             }
-            size={80}
+            size={68}
             className="shrink-0"
           />
-          <div className="space-y-3">
-            <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-foreground">
+          <div className="space-y-2">
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
               Welcome to your new <span className="text-primary">workspace_</span>
             </h1>
-            <p className="text-base md:text-lg text-muted-foreground max-w-2xl leading-relaxed">
+            <p className="text-sm md:text-base text-muted-foreground max-w-2xl leading-relaxed">
               Start from a blank page or seed a connected sample engineering
               architecture (linked RFCs, Thoughts Board diagram, Knowledge Graph,
               and Kanban ticket) in one click.
@@ -406,16 +398,16 @@ export function WorkspaceWelcomeDashboard({
 
         {/* 1-Click Starter Architecture Banner */}
         <Card
-          className="border-primary/40 bg-primary/5 backdrop-blur-xs"
+          className="border-primary/40 bg-primary/5 py-4"
           onMouseEnter={() => setHoveringStarter(true)}
           onMouseLeave={() => setHoveringStarter(false)}
         >
-          <CardContent className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <Layers className="h-5 w-5 text-primary" aria-hidden="true" />
+          <CardContent className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 px-5">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Layers className="h-4 w-4 text-primary" aria-hidden="true" />
                 <span className="font-semibold text-base">
-                  Instant AHA: Load Sample Engineering Architecture
+                  Load Sample Engineering Architecture
                 </span>
                 <Badge variant="secondary" className="text-[11px] font-mono">
                   Recommended
@@ -428,6 +420,7 @@ export function WorkspaceWelcomeDashboard({
               </p>
             </div>
             <Button
+              variant="solid"
               onClick={handleLoadSampleArchitecture}
               disabled={seedingTemplate || docCreating}
               className="shrink-0 gap-2"
@@ -451,148 +444,129 @@ export function WorkspaceWelcomeDashboard({
         </Card>
 
         {/* Feature Grid: 1-col on mobile, 2-col on desktop */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Card 1: Notion Editor */}
-          <motion.div
-            whileHover={{ scale: 1.01, y: -2 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-          >
-            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
-              <CardHeader className="pb-3">
-                <div className="h-10 w-10 rounded-lg bg-primary/15 flex items-center justify-center text-primary mb-3">
-                  <FileText className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <CardTitle className="text-lg">
-                  Notion-Style Block Editor
-                </CardTitle>
-                <CardDescription className="text-sm text-muted-foreground">
-                  Create pages with rich components, headers, slash commands,
-                  and block-level controls.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-2 pb-6">
-                <Button
-                  onClick={handleCreateFirstPage}
-                  disabled={docCreating}
-                  className="w-full justify-between font-medium group"
-                >
-                  {docCreating ? (
-                    <div className="flex items-center gap-2">
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span>Creating page...</span>
-                    </div>
-                  ) : (
-                    'Create First Page'
-                  )}
-                  <ArrowRight
-                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
-                    aria-hidden="true"
-                  />
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
+          <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
+            <CardHeader className="px-5">
+              <div className="h-9 w-9 rounded-lg bg-primary/15 flex items-center justify-center text-primary mb-2">
+                <FileText className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <CardTitle className="text-base">
+                Notion-Style Block Editor
+              </CardTitle>
+              <CardDescription className="text-sm text-muted-foreground">
+                Create pages with rich components, headers, slash commands, and
+                block-level controls.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-5">
+              <Button
+                variant="outline"
+                onClick={handleCreateFirstPage}
+                disabled={docCreating}
+                className="w-full justify-between font-medium group"
+              >
+                {docCreating ? (
+                  <div className="flex items-center gap-2">
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Creating page...</span>
+                  </div>
+                ) : (
+                  'Create First Page'
+                )}
+                <ArrowRight
+                  className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Button>
+            </CardContent>
+          </Card>
 
           {/* Card 2: Knowledge Graph */}
-          <motion.div
-            whileHover={{ scale: 1.01, y: -2 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-          >
-            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
-              <CardHeader className="pb-3">
-                <div className="h-10 w-10 rounded-lg bg-blue-500/15 flex items-center justify-center text-blue-500 mb-3">
-                  <Network className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <CardTitle className="text-lg">
-                  Interactive Knowledge Graph
-                </CardTitle>
-                <CardDescription className="text-sm text-muted-foreground">
-                  Visualize connections between documents. Reveal maps of your
-                  thinking hidden in flat directory files.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-2 pb-6">
-                <Button
-                  variant="secondary"
-                  onClick={() => handleNavigateView('graph')}
-                  className="w-full justify-between font-medium group"
-                >
-                  Open Graph View
-                  <ArrowRight
-                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
-                    aria-hidden="true"
-                  />
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
+          <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
+            <CardHeader className="px-5">
+              <div className="h-9 w-9 rounded-lg bg-blue-500/15 flex items-center justify-center text-blue-500 mb-2">
+                <Network className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <CardTitle className="text-base">
+                Interactive Knowledge Graph
+              </CardTitle>
+              <CardDescription className="text-sm text-muted-foreground">
+                Visualize connections between documents. Reveal maps of your
+                thinking hidden in flat directory files.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-5">
+              <Button
+                variant="outline"
+                onClick={() => handleNavigateView('graph')}
+                className="w-full justify-between font-medium group"
+              >
+                Open Graph View
+                <ArrowRight
+                  className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Button>
+            </CardContent>
+          </Card>
 
           {/* Card 3: Kanban Board */}
-          <motion.div
-            whileHover={{ scale: 1.01, y: -2 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-          >
-            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
-              <CardHeader className="pb-3">
-                <div className="h-10 w-10 rounded-lg bg-green-500/15 flex items-center justify-center text-green-500 mb-3">
-                  <Kanban className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <CardTitle className="text-lg">Project Kanban Board</CardTitle>
-                <CardDescription className="text-sm text-muted-foreground">
-                  Track files and tasks across project phases with drag-and-drop
-                  workflow lists.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-2 pb-6">
-                <Button
-                  variant="secondary"
-                  onClick={() => handleNavigateView('kanban')}
-                  className="w-full justify-between font-medium group"
-                >
-                  Open Kanban Board
-                  <ArrowRight
-                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
-                    aria-hidden="true"
-                  />
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
+          <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
+            <CardHeader className="px-5">
+              <div className="h-9 w-9 rounded-lg bg-green-500/15 flex items-center justify-center text-green-500 mb-2">
+                <Kanban className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <CardTitle className="text-base">Project Kanban Board</CardTitle>
+              <CardDescription className="text-sm text-muted-foreground">
+                Track files and tasks across project phases with drag-and-drop
+                workflow lists.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-5">
+              <Button
+                variant="outline"
+                onClick={() => handleNavigateView('kanban')}
+                className="w-full justify-between font-medium group"
+              >
+                Open Kanban Board
+                <ArrowRight
+                  className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Button>
+            </CardContent>
+          </Card>
 
           {/* Card 4: Fokera Mind Map */}
-          <motion.div
-            whileHover={{ scale: 1.01, y: -2 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-          >
-            <Card className="h-full border-primary/10 bg-card/80 dark:bg-card/60 backdrop-blur-xs flex flex-col justify-between hover:border-primary/45 transition-all">
-              <CardHeader className="pb-3">
-                <div className="h-10 w-10 rounded-lg bg-purple-500/15 flex items-center justify-center text-purple-500 mb-3">
-                  <Brain className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <CardTitle className="text-lg">Fokera Thoughts Board</CardTitle>
-                <CardDescription className="text-sm text-muted-foreground">
-                  Brainstorm rapid-fire cards and draw links on a zoomable, 2D
-                  visual layout canvas.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-2 pb-6">
-                <Button
-                  variant="secondary"
-                  onClick={() => handleNavigateView('thoughts')}
-                  className="w-full justify-between font-medium group"
-                >
-                  Open Thoughts Board
-                  <ArrowRight
-                    className="h-4 w-4 transition-transform group-hover:translate-x-1"
-                    aria-hidden="true"
-                  />
-                </Button>
-              </CardContent>
-            </Card>
-          </motion.div>
+          <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
+            <CardHeader className="px-5">
+              <div className="h-9 w-9 rounded-lg bg-purple-500/15 flex items-center justify-center text-purple-500 mb-2">
+                <Brain className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <CardTitle className="text-base">Fokera Thoughts Board</CardTitle>
+              <CardDescription className="text-sm text-muted-foreground">
+                Brainstorm rapid-fire cards and draw links on a zoomable, 2D
+                visual layout canvas.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="px-5">
+              <Button
+                variant="outline"
+                onClick={() => handleNavigateView('thoughts')}
+                className="w-full justify-between font-medium group"
+              >
+                Open Thoughts Board
+                <ArrowRight
+                  className="h-4 w-4 transition-transform group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Button>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Technical Debt refactoring notes hidden from client rendering but kept in source code */}
@@ -602,7 +576,7 @@ export function WorkspaceWelcomeDashboard({
         */}
 
         {/* Drag and Drop notice */}
-        <div className="p-4 rounded-xl border border-muted bg-muted/20 flex flex-col gap-2 text-xs md:text-sm text-muted-foreground">
+        <div className="p-3.5 rounded-xl border border-muted bg-muted/20 flex flex-col gap-1 text-xs md:text-sm text-muted-foreground">
           <p className="font-semibold text-foreground">
             Tip: Upload Files Anytime
           </p>

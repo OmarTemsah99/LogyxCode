@@ -68,6 +68,10 @@ import {
   RenameDocumentDocument,
   RenameFolderDocument,
   RenameProjectDocument,
+  RestoreDocumentDocument,
+  RestoreFolderDocument,
+  RestoreProjectDocument,
+  RestoreUploadDocument,
   ToggleBookmarkDocument,
   UpdateUploadDocument,
   UploadContext,
@@ -105,6 +109,7 @@ interface DeleteState {
 interface CreatingState {
   type: 'project' | 'folder' | 'document';
   parentId?: string;
+  projectId?: string;
 }
 
 interface ExportState {
@@ -123,7 +128,7 @@ interface ExportState {
 // Constants
 // ---------------------------------------------------------------------------
 
-const DEFAULT_DOCUMENT_CONTENT = '# New Document';
+const DEFAULT_DOCUMENT_CONTENT = '';
 
 const DEFAULT_DELETE_STATE: DeleteState = {
   isOpen: false,
@@ -135,6 +140,16 @@ const DEFAULT_DELETE_STATE: DeleteState = {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName.toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+  return (
+    target.isContentEditable ||
+    target.closest('[contenteditable="true"]') !== null
+  );
+}
 
 function buildCurrentSearchParams(
   searchParams: ReturnType<typeof useSearchParams>,
@@ -237,8 +252,13 @@ function clearDeletedIdsFromParams(
  * - CRUD modals for all file system entities.
  */
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
-  const { data: session } = useSession();
-  const { workspaceId, loading: workspaceLoading } = useWorkspace();
+  const { data: session, isPending: sessionPending } = useSession();
+  const {
+    workspaceId,
+    setWorkspaceId,
+    organizations,
+    loading: workspaceLoading,
+  } = useWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { modKey, altKey } = usePlatformShortcuts();
@@ -280,17 +300,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   }, []);
 
   const user = {
-    name: mounted ? (session?.user?.name ?? 'John Doe') : 'John Doe',
-    email: mounted
-      ? (session?.user?.email ?? 'john.doe@example.com')
-      : 'john.doe@example.com',
-    avatar: mounted
-      ? resolveUserAvatar(
-          session?.user?.image,
-          session?.user?.id || session?.user?.email || session?.user?.name,
-        )
-      : resolveUserAvatar(null, 'john.doe@example.com'),
+    name: mounted ? (session?.user?.name ?? '') : '',
+    email: mounted ? (session?.user?.email ?? '') : '',
+    avatar:
+      mounted && session?.user
+        ? resolveUserAvatar(
+            session.user.image,
+            session.user.id || session.user.email || session.user.name,
+          )
+        : '',
   };
+  const isUserLoading = !mounted || (sessionPending && !session?.user);
 
   // ── Queries ──────────────────────────────────────────────────────────────
 
@@ -388,6 +408,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [deleteProject] = useMutation(DeleteProjectDocument, {
     refetchQueries: projectRefetch,
   });
+  const [restoreProject] = useMutation(RestoreProjectDocument, {
+    refetchQueries: projectRefetch,
+  });
   const [renameProject] = useMutation(RenameProjectDocument, {
     refetchQueries: projectRefetch,
   });
@@ -403,6 +426,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       ...projectRefetch,
     ],
   });
+  const [restoreFolder] = useMutation(RestoreFolderDocument, {
+    refetchQueries: [
+      ...folderRefetch,
+      ...documentRefetch,
+      ...attachmentRefetch,
+      ...projectRefetch,
+    ],
+  });
   const [renameFolder] = useMutation(RenameFolderDocument, {
     refetchQueries: folderRefetch,
   });
@@ -411,6 +442,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     refetchQueries: documentRefetch,
   });
   const [deleteDocument] = useMutation(DeleteDocumentDocument, {
+    refetchQueries: documentRefetch,
+  });
+  const [restoreDocument] = useMutation(RestoreDocumentDocument, {
     refetchQueries: documentRefetch,
   });
   const [renameDocument] = useMutation(RenameDocumentDocument, {
@@ -430,6 +464,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   });
 
   const [deleteAttachment] = useMutation(DeleteUploadDocument, {
+    refetchQueries: attachmentRefetch,
+  });
+  const [restoreUpload] = useMutation(RestoreUploadDocument, {
     refetchQueries: attachmentRefetch,
   });
   const [updateUpload] = useMutation(UpdateUploadDocument, {
@@ -477,11 +514,34 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   };
 
+  const setActiveWorkspace = useNavigationStore((s) => s.setActiveWorkspace);
+  const setActiveProject = useNavigationStore((s) => s.setActiveProject);
+  const setProjectContext = useNavigationStore((s) => s.setProjectContext);
+  const workspaceContexts = useNavigationStore((s) => s.workspaceContexts);
+  const projectContexts = useNavigationStore((s) => s.projectContexts);
+
   const openCreateModal = useCallback(
-    (type: 'project' | 'folder' | 'document', parentId?: string) => {
-      setCreatingState({ type, parentId });
+    (
+      type: 'project' | 'folder' | 'document',
+      parentId?: string,
+      projectId?: string,
+    ) => {
+      if (projectId && projectId !== currentProjectId) {
+        if (workspaceId) {
+          setActiveProject(workspaceId, projectId);
+        }
+        const params = buildCurrentSearchParams(searchParams);
+        params.set('projectId', projectId);
+        params.delete('folderId');
+        params.delete('documentId');
+        params.delete('splitDocumentId');
+        params.delete('attachmentId');
+        params.delete('splitAttachmentId');
+        router.push(`?${params.toString()}`);
+      }
+      setCreatingState({ type, parentId, projectId });
     },
-    [],
+    [currentProjectId, router, searchParams, setActiveProject, workspaceId],
   );
 
   // ── State ─────────────────────────────────────────────────────────────────
@@ -538,18 +598,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   }, [editingState]);
 
-  const [importParentId, setImportParentId] = useState<string | undefined>(
-    undefined,
-  );
+  const importTargetRef = useRef<{ parentId?: string; projectId?: string }>({});
 
-  const handleImportMarkdown = (parentId?: string) => {
-    setImportParentId(parentId);
+  const handleImportMarkdown = (parentId?: string, projectId?: string) => {
+    importTargetRef.current = { parentId, projectId };
     importInputRef.current?.click();
   };
 
   const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !currentProjectId) return;
+    const targetProjectId = importTargetRef.current.projectId ?? currentProjectId;
+    const targetParentId = importTargetRef.current.parentId;
+    if (!file || !targetProjectId) return;
 
     const reader = new FileReader();
     reader.onload = async (event) => {
@@ -563,13 +623,26 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           await createDocument({
             variables: {
               createDocumentInput: {
-                projectId: currentProjectId,
-                folderId: importParentId,
+                projectId: targetProjectId,
+                folderId: targetParentId,
                 name,
                 rawContent: markdown,
                 content: blocks,
               },
             },
+            refetchQueries: [
+              {
+                query: GetMyDocumentsDocument,
+                variables: {
+                  workspaceId: workspaceId ?? '',
+                  projectId: targetProjectId,
+                },
+              },
+              {
+                query: GetMyProjectsDocument,
+                variables: { workspaceId: workspaceId ?? '' },
+              },
+            ],
           });
           toast.success(`Imported ${file.name}`);
         } catch (err) {
@@ -584,47 +657,84 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Ctrl + P for Search
-      if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
+      const key = e.key.toLowerCase();
+      const hasMod = e.ctrlKey || e.metaKey;
+
+      // Ctrl/Cmd + P or Ctrl/Cmd + K for Search
+      if (hasMod && !e.shiftKey && !e.altKey && (key === 'p' || key === 'k')) {
         e.preventDefault();
         setIsSearchOpen(true);
+        return;
       }
 
-      // Ctrl + / for Shortcuts
-      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+      // Ctrl/Cmd + 1..9 for Workspace Switching
+      if (hasMod && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key)) {
+        const targetOrg = organizations[Number(e.key) - 1];
+        if (!targetOrg) return;
+        e.preventDefault();
+        if (targetOrg.id === workspaceId) return;
+
+        setWorkspaceId(targetOrg.id);
+        setActiveWorkspace(targetOrg.id);
+
+        const targetProjectId = workspaceContexts[targetOrg.id]?.activeProjectId;
+        const params = new URLSearchParams();
+        if (targetProjectId) {
+          params.set('projectId', targetProjectId);
+          const projState = projectContexts[targetProjectId];
+          if (projState?.activeDocumentId)
+            params.set('documentId', projState.activeDocumentId);
+          if (projState?.activeAttachmentId)
+            params.set('attachmentId', projState.activeAttachmentId);
+          if (projState?.splitDocumentId)
+            params.set('splitDocumentId', projState.splitDocumentId);
+          if (projState?.splitAttachmentId)
+            params.set('splitAttachmentId', projState.splitAttachmentId);
+        }
+        const qs = params.toString();
+        router.push(qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+        return;
+      }
+
+      // Ctrl/Cmd + / for Shortcuts
+      if (hasMod && e.key === '/') {
         e.preventDefault();
         const { setIsShortcutsOpen, isShortcutsOpen } = useUIStore.getState();
         setIsShortcutsOpen(!isShortcutsOpen);
+        return;
       }
 
-      // Alt/Option + N for New Document
+      // Alt/Option + N for New Document (guarded outside editable targets)
       if (
         canEditContent &&
         e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        (e.key.toLowerCase() === 'n' || e.code === 'KeyN')
+        !hasMod &&
+        (key === 'n' || e.code === 'KeyN')
       ) {
+        if (isEditableTarget(e.target)) return;
         e.preventDefault();
         openCreateModal('document', selectedFolderId ?? undefined);
+        return;
       }
 
-      // Ctrl/Cmd + Alt/Option + N for New Folder
+      // Ctrl/Cmd + Alt/Option + N for New Folder (guarded outside editable targets)
       if (
         canEditContent &&
         e.altKey &&
-        (e.ctrlKey || e.metaKey) &&
-        (e.key.toLowerCase() === 'n' || e.code === 'KeyN')
+        hasMod &&
+        (key === 'n' || e.code === 'KeyN')
       ) {
+        if (isEditableTarget(e.target)) return;
         e.preventDefault();
         openCreateModal('folder', selectedFolderId ?? undefined);
+        return;
       }
 
       // Ctrl/Cmd + Shift + G for Backlinks (only allowed when viewing a document in Docs view)
       if (
-        (e.ctrlKey || e.metaKey) &&
+        hasMod &&
         e.shiftKey &&
-        (e.key.toLowerCase() === 'g' || e.code === 'KeyG')
+        (key === 'g' || e.code === 'KeyG')
       ) {
         const params = buildCurrentSearchParams(searchParams);
         const currentView = params.get('view');
@@ -661,6 +771,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     activeDocumentId,
     currentDocumentId,
     canEditContent,
+    organizations,
+    workspaceId,
+    setWorkspaceId,
+    setActiveWorkspace,
+    workspaceContexts,
+    projectContexts,
   ]);
 
   // ── Derived data ──────────────────────────────────────────────────────────
@@ -678,10 +794,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       folderId: att.folderId,
     })),
   );
-
-  const setActiveProject = useNavigationStore((s) => s.setActiveProject);
-  const setProjectContext = useNavigationStore((s) => s.setProjectContext);
-  const projectContexts = useNavigationStore((s) => s.projectContexts);
 
   const handleToggleView = (viewName: string) => {
     const params = buildCurrentSearchParams(searchParams);
@@ -872,7 +984,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const handleCreate = async (name: string) => {
     if (!creatingState) return;
-    const { type, parentId } = creatingState;
+    const { type, parentId, projectId } = creatingState;
+    const targetProjectId = projectId ?? currentProjectId;
     setIsModalLoading(true);
     try {
       if (type === 'project') {
@@ -884,27 +997,64 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         if (data?.createProject) {
           router.push(`?projectId=${data.createProject.id}`);
         }
-      } else if (type === 'folder' && currentProjectId) {
+      } else if (type === 'folder' && targetProjectId) {
         await createFolder({
           variables: {
             createFolderInput: {
               name,
-              projectId: currentProjectId,
+              projectId: targetProjectId,
               parentId: parentId || null,
             },
           },
+          refetchQueries: [
+            {
+              query: GetMyFoldersDocument,
+              variables: { projectId: targetProjectId },
+            },
+          ],
         });
-      } else if (type === 'document' && currentProjectId) {
-        await createDocument({
+      } else if (type === 'document' && targetProjectId) {
+        const { data } = await createDocument({
           variables: {
             createDocumentInput: {
-              projectId: currentProjectId,
+              projectId: targetProjectId,
               folderId: parentId || null,
               name,
               rawContent: DEFAULT_DOCUMENT_CONTENT,
             },
           },
+          refetchQueries: [
+            {
+              query: GetMyDocumentsDocument,
+              variables: {
+                workspaceId: workspaceId ?? '',
+                projectId: targetProjectId,
+              },
+            },
+            {
+              query: GetMyProjectsDocument,
+              variables: { workspaceId: workspaceId ?? '' },
+            },
+          ],
         });
+        const newDocId = data?.createDocument?.id;
+        if (newDocId) {
+          const params = new URLSearchParams(window.location.search);
+          params.set('projectId', targetProjectId);
+          params.delete('view');
+          params.delete('token');
+          params.delete('attachmentId');
+          params.delete('splitDocumentId');
+          params.delete('splitAttachmentId');
+          params.set('documentId', newDocId);
+          router.push(`?${params.toString()}`);
+          setProjectContext(targetProjectId, {
+            activeDocumentId: newDocId,
+            splitDocumentId: undefined,
+            activeAttachmentId: undefined,
+            splitAttachmentId: undefined,
+          });
+        }
       }
       toast.success(`${capitalizeFirst(type)} created successfully`);
       closeModals();
@@ -915,132 +1065,103 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   };
 
-  const scheduleDeleteItem = (
+  const restoreDeletedItem = async (
     id: string,
     name: string,
     type: 'project' | 'folder' | 'document' | 'attachment',
   ) => {
-    let isCancelled = false;
+    try {
+      if (type === 'project') {
+        await restoreProject({ variables: { id } });
+      } else if (type === 'folder') {
+        await restoreFolder({ variables: { id } });
+      } else if (type === 'document') {
+        await restoreDocument({ variables: { id } });
+      } else if (type === 'attachment') {
+        await restoreUpload({ variables: { id } });
+      }
+      toast.success(`Restored ${type} "${name}"`);
+    } catch (err) {
+      console.error('Error restoring item:', err);
+      toast.error(
+        `Failed to restore ${type}: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      );
+    }
+  };
 
-    const toastId = toast.warning(`Deleting ${type} "${name}"...`, {
-      description:
-        'You have 5 seconds to undo. Deleted items can also be restored from Trash within 7 days.',
-      duration: 5000,
-      action: {
-        label: 'Undo',
-        onClick: () => {
-          isCancelled = true;
-          toast.dismiss(toastId);
-          toast.success(`Restored ${type} "${name}"`);
-        },
-      },
-      onAutoClose: async () => {
-        if (isCancelled) return;
+  const executeDeleteItem = async (
+    id: string,
+    name: string,
+    type: 'project' | 'folder' | 'document' | 'attachment',
+  ) => {
+    try {
+      const params = new URLSearchParams(window.location.search);
 
-        try {
-          if (type === 'project') {
-            await deleteProject({ variables: { id } });
-            if (currentProjectId === id) router.push(window.location.pathname);
-          } else if (type === 'folder') {
-            const subtreeFolderIds = collectSubtreeFolderIds(
-              id,
-              foldersData?.myFolders ?? [],
-            );
-            const deletedDocIds = new Set(
-              (documentsData?.myDocuments ?? [])
-                .filter(
-                  (doc) => doc.folderId && subtreeFolderIds.has(doc.folderId),
-                )
-                .map((doc) => doc.id),
-            );
-            const deletedAttachmentIds = new Set(
-              (attachmentsData?.projectAttachments ?? [])
-                .filter(
-                  (att) => att.folderId && subtreeFolderIds.has(att.folderId),
-                )
-                .map((att) => att.id),
-            );
-
-            await deleteFolder({ variables: { id } });
-
-            const params = buildCurrentSearchParams(searchParams);
-            if (
-              clearDeletedIdsFromParams(
-                params,
-                deletedDocIds,
-                deletedAttachmentIds,
-              )
-            ) {
-              const qs = params.toString();
-              router.push(qs ? `?${qs}` : window.location.pathname);
-            }
-          } else if (type === 'document') {
-            await deleteDocument({ variables: { id } });
-
-            // Handle routing if the deleted document was open
-            const params = buildCurrentSearchParams(searchParams);
-            const docId = params.get('documentId');
-            const splitId = params.get('splitDocumentId');
-
-            let updated = false;
-            if (id === docId) {
-              if (splitId) {
-                // Shift split document to main view
-                params.set('documentId', splitId);
-                params.delete('splitDocumentId');
-              } else {
-                params.delete('documentId');
-              }
-              updated = true;
-            } else if (id === splitId) {
-              params.delete('splitDocumentId');
-              updated = true;
-            }
-
-            if (updated) {
-              router.push(`?${params.toString()}`);
-            }
-          } else if (type === 'attachment') {
-            await deleteAttachment({ variables: { id } });
-
-            // Handle routing if the deleted attachment was being previewed
-            const params = buildCurrentSearchParams(searchParams);
-            const currentAttId = params.get('attachmentId');
-            const splitAttId = params.get('splitAttachmentId');
-            let attUpdated = false;
-
-            if (id === currentAttId) {
-              if (splitAttId) {
-                params.set('attachmentId', splitAttId);
-                params.delete('splitAttachmentId');
-              } else {
-                params.delete('attachmentId');
-              }
-              attUpdated = true;
-            } else if (id === splitAttId) {
-              params.delete('splitAttachmentId');
-              attUpdated = true;
-            }
-
-            if (attUpdated) {
-              router.push(`?${params.toString()}`);
-            }
-          }
-          toast.success(`${capitalizeFirst(type)} deleted successfully`);
-        } catch (err) {
-          console.error('Error deleting item:', err);
-          toast.error(
-            `Failed to delete ${type}: ${err instanceof Error ? err.message : 'Unknown error'}`,
-          );
+      if (type === 'project') {
+        await deleteProject({ variables: { id } });
+        if (params.get('projectId') === id) {
+          router.push(window.location.pathname);
         }
-      },
-    });
+      } else if (type === 'folder') {
+        const subtreeFolderIds = collectSubtreeFolderIds(
+          id,
+          foldersData?.myFolders ?? [],
+        );
+        const deletedDocIds = new Set(
+          (documentsData?.myDocuments ?? [])
+            .filter((doc) => doc.folderId && subtreeFolderIds.has(doc.folderId))
+            .map((doc) => doc.id),
+        );
+        const deletedAttachmentIds = new Set(
+          (attachmentsData?.projectAttachments ?? [])
+            .filter((att) => att.folderId && subtreeFolderIds.has(att.folderId))
+            .map((att) => att.id),
+        );
+
+        await deleteFolder({ variables: { id } });
+
+        if (
+          clearDeletedIdsFromParams(params, deletedDocIds, deletedAttachmentIds)
+        ) {
+          const qs = params.toString();
+          router.push(qs ? `?${qs}` : window.location.pathname);
+        }
+      } else if (type === 'document') {
+        await deleteDocument({ variables: { id } });
+        if (clearDeletedIdsFromParams(params, new Set([id]), new Set())) {
+          const qs = params.toString();
+          router.push(qs ? `?${qs}` : window.location.pathname);
+        }
+      } else if (type === 'attachment') {
+        await deleteAttachment({ variables: { id } });
+        if (clearDeletedIdsFromParams(params, new Set(), new Set([id]))) {
+          const qs = params.toString();
+          router.push(qs ? `?${qs}` : window.location.pathname);
+        }
+      }
+
+      toast.success(`${capitalizeFirst(type)} "${name}" moved to Trash`, {
+        description: 'Restorable from Trash within 7 days.',
+        duration: 7000,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void restoreDeletedItem(id, name, type);
+          },
+        },
+      });
+    } catch (err) {
+      console.error('Error deleting item:', err);
+      toast.error(
+        `Failed to delete ${type}: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      );
+    }
   };
 
   const handleConfirmDelete = () => {
     const { id, type, name } = deleteState;
     closeModals();
-    scheduleDeleteItem(id, name, type);
+    void executeDeleteItem(id, name, type);
   };
 
   const handleRename = async (newName: string) => {
@@ -1366,7 +1487,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent className="flex items-center gap-2">
+                      <TooltipContent
+                        side="bottom"
+                        sideOffset={6}
+                        className="flex items-center gap-2"
+                      >
                         New Folder
                         <div className="flex items-center gap-1">
                           <Kbd>{modKey}</Kbd>
@@ -1388,7 +1513,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Import Markdown</TooltipContent>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        Import Markdown
+                      </TooltipContent>
                     </Tooltip>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -1402,7 +1529,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent className="flex items-center gap-2">
+                      <TooltipContent
+                        side="bottom"
+                        sideOffset={6}
+                        className="flex items-center gap-2"
+                      >
                         New Document
                         <div className="flex items-center gap-1">
                           <Kbd>{altKey}</Kbd>
@@ -1448,7 +1579,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       openDeleteModal(id, name, 'folder');
                     }}
                     onDeleteDocument={(id, name) =>
-                      scheduleDeleteItem(id, name, 'document')
+                      void executeDeleteItem(id, name, 'document')
                     }
                     onRename={openRenameModal}
                     onConfirmCreate={handleCreate}
@@ -1491,7 +1622,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         />
 
         <SidebarFooter>
-          <NavUser user={user} />
+          <NavUser user={user} isLoading={isUserLoading} />
         </SidebarFooter>
       </Sidebar>
 

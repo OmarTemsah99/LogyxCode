@@ -1,6 +1,6 @@
 import { HAND_DRAWN_FONT_FAMILY, type Camera, type CanvasTheme } from '@logyx/canvas-core';
 import { Popover } from 'radix-ui';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const UI_FONT_FAMILY = HAND_DRAWN_FONT_FAMILY;
 const MONO_FONT_FAMILY = 'var(--font-fira-code), ui-monospace, SFMono-Regular, monospace';
@@ -123,14 +123,42 @@ export function CanvasSettingsBar({
   gridMode, onChangeGridMode, snapToGrid, onToggleSnapToGrid, autoExpand = false, children,
 }: CanvasSettingsBarProps): React.ReactElement {
   const [isOpen, setIsOpen] = useState<boolean>(autoExpand);
+  const [isCompact, setIsCompact] = useState<boolean>(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     setIsOpen(autoExpand);
   }, [autoExpand]);
 
+  useEffect(() => {
+    const updateLayout = (): void => {
+      const parentWidth = rootRef.current?.parentElement?.clientWidth;
+      const width =
+        parentWidth && parentWidth > 0
+          ? parentWidth
+          : typeof window !== 'undefined'
+            ? window.innerWidth
+            : 1280;
+      setIsCompact(width < 1080);
+    };
+    updateLayout();
+    const parent = rootRef.current?.parentElement;
+    if (typeof ResizeObserver !== 'undefined' && parent) {
+      const observer = new ResizeObserver(updateLayout);
+      observer.observe(parent);
+      return () => observer.disconnect();
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', updateLayout);
+      return () => window.removeEventListener('resize', updateLayout);
+    }
+    return undefined;
+  }, []);
+
   const isDark = theme === 'dark';
-  const surfaceBg = isDark ? 'rgba(28, 27, 33, 0.88)' : 'rgba(255, 255, 255, 0.94)';
-  const surfaceColor = isDark ? '#f2f2f2' : '#0f0e13';
-  const borderColor = isDark ? 'rgba(97, 85, 245, 0.24)' : 'rgba(15, 14, 19, 0.12)';
+  const surfaceBg = isDark ? 'rgba(28, 27, 33, 0.92)' : 'rgba(250, 250, 252, 0.95)';
+  const surfaceColor = isDark ? '#ececf2' : '#1a1a22';
+  const borderColor = isDark ? 'rgba(97, 85, 245, 0.24)' : 'rgba(26, 26, 34, 0.14)';
 
   const handleToggleTheme = (): void => {
     const nextTheme: CanvasTheme = isDark ? 'light' : 'dark';
@@ -140,12 +168,13 @@ export function CanvasSettingsBar({
 
   return (
     <div
+      ref={rootRef}
       role="region"
       aria-label="Canvas background and grid settings"
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
       style={{
-        position: 'absolute', left: 16, top: 16, zIndex: 35,
+        position: 'absolute', left: 16, top: isCompact ? 68 : 16, zIndex: 35,
         fontFamily: UI_FONT_FAMILY, pointerEvents: 'auto',
       }}
     >
@@ -160,7 +189,7 @@ export function CanvasSettingsBar({
               display: 'flex', alignItems: 'center', gap: 8, padding: '8px 13px',
               borderRadius: '10px', border: isOpen ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
               background: surfaceBg, color: surfaceColor,
-              boxShadow: isDark ? '0 8px 24px rgba(0, 0, 0, 0.35)' : '0 4px 16px rgba(15, 14, 19, 0.08)',
+              boxShadow: isDark ? '0 8px 24px rgba(14, 14, 20, 0.38)' : '0 4px 16px rgba(26, 26, 34, 0.08)',
               backdropFilter: 'blur(12px)', fontSize: 12.5, fontWeight: 600,
               fontFamily: UI_FONT_FAMILY, cursor: 'pointer', transition: 'border-color 150ms ease, box-shadow 150ms ease',
             }}
@@ -189,11 +218,11 @@ export function CanvasSettingsBar({
           }}
           className="logyx-canvas-sidebar-scroll"
           style={{
-            width: 272, maxHeight: 'min(calc(100vh - 210px), calc(var(--radix-popover-content-available-height, 100vh) - 16px))', overflowY: 'auto',
-            scrollbarWidth: 'thin', scrollbarColor: isDark ? 'rgba(97, 85, 245, 0.35) transparent' : 'rgba(15, 14, 19, 0.22) transparent',
+            width: 272, maxHeight: 'min(calc(100dvh - 120px), calc(var(--radix-popover-content-available-height, 100dvh) - 16px))', overflowY: 'auto',
+            scrollbarWidth: 'thin', scrollbarColor: isDark ? 'rgba(97, 85, 245, 0.35) transparent' : 'rgba(26, 26, 34, 0.22) transparent',
             padding: '14px', borderRadius: '10px', border: `1px solid ${borderColor}`,
             background: surfaceBg, color: surfaceColor,
-            boxShadow: isDark ? '0 12px 32px rgba(0, 0, 0, 0.45)' : '0 8px 24px rgba(15, 14, 19, 0.1)',
+            boxShadow: isDark ? '0 12px 32px rgba(14, 14, 20, 0.48)' : '0 8px 24px rgba(26, 26, 34, 0.1)',
             backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: '12px', outline: 'none',
             fontFamily: UI_FONT_FAMILY,
           }}
@@ -228,7 +257,7 @@ export function CanvasSettingsBar({
 
           <div style={{ display: 'flex', gap: 6 }}>
             <button
-              type="button" aria-label="Toggle canvas theme" title={isDark ? 'Switch to Light theme (black strokes)' : 'Switch to Dark theme (white strokes)'}
+              type="button" aria-label="Toggle canvas theme" title={isDark ? 'Switch to Light theme (dark strokes)' : 'Switch to Dark theme (light strokes)'}
               onClick={handleToggleTheme}
               style={{
                 flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px', borderRadius: '7px',
