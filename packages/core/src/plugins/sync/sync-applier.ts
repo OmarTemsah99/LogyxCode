@@ -268,7 +268,7 @@ async function applyFolderChange(
     includeDeleted: true,
     includeProject: true,
   });
-  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId, options?.cache))) {
     return false;
   }
   if (change.operation === 'delete') {
@@ -293,7 +293,7 @@ async function applyFolderChange(
     return true;
   }
   const projectId = asString(change.payload.projectId);
-  if (!name || !projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+  if (!name || !projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId, options?.cache))) {
     return false;
   }
   const authorId = resolveUserId(change.payload.authorId, actorId, options);
@@ -318,7 +318,7 @@ async function applyDocumentChange(
   const existing = await tx.documents.findById(change.entityId, {
     includeDeleted: true,
   });
-  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId, options?.cache))) {
     return false;
   }
   if (change.operation === 'delete') {
@@ -335,7 +335,7 @@ async function applyDocumentChange(
   if (existing) {
     const targetProjectId = asString(p.projectId);
     const validTargetProject =
-      targetProjectId && (await isProjectInWorkspace(tx, targetProjectId, workspaceId))
+      targetProjectId && (await isProjectInWorkspace(tx, targetProjectId, workspaceId, options?.cache))
         ? targetProjectId
         : undefined;
     const updatedBy = resolveUserId(p.updatedBy, actorId, options);
@@ -382,7 +382,7 @@ async function applyDocumentChange(
     return true;
   }
   const projectId = asString(p.projectId);
-  if (!projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+  if (!projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId, options?.cache))) {
     return false;
   }
   const authorId = resolveUserId(p.authorId, actorId, options);
@@ -446,7 +446,7 @@ async function applyBookmarkChange(
   const documentId = asString(change.payload.documentId) ?? change.entityId;
   const userId = resolveUserId(change.payload.userId, actorId, options);
   const doc = await tx.documents.findById(documentId, { includeDeleted: true });
-  if (!doc || !(await isProjectInWorkspace(tx, doc.projectId, workspaceId))) {
+  if (!doc || !(await isProjectInWorkspace(tx, doc.projectId, workspaceId, options?.cache))) {
     return false;
   }
   const existing = await tx.bookmarks.findByUserAndDocument(userId, documentId);
@@ -480,7 +480,7 @@ async function applyThoughtsBoardChange(
   const p = change.payload;
   const existing = await tx.thoughtsBoards.findById(change.entityId);
   if (existing) {
-    if (!(await isBoardAuthorized(tx, existing, workspaceId, actorId))) {
+    if (!(await isBoardAuthorized(tx, existing, workspaceId, actorId, options?.cache))) {
       return false;
     }
     await tx.thoughtsBoards.update(existing.id, {
@@ -514,7 +514,7 @@ async function applyThoughtsBoardChange(
     return true;
   }
   const projectId = asString(p.projectId);
-  if (!projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+  if (!projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId, options?.cache))) {
     return false;
   }
   await tx.thoughtsBoards.create({
@@ -535,6 +535,7 @@ async function applyThoughtBubbleChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const p = change.payload;
   if (change.operation === 'delete') {
@@ -544,7 +545,7 @@ async function applyThoughtBubbleChange(
     const rows = await tx.thoughtBubbles.findByIds(targetIds);
     const allowedIds: string[] = [];
     for (const row of rows) {
-      if (await isBoardIdAuthorized(tx, row.thoughtsBoardId, workspaceId, actorId)) {
+      if (await isBoardIdAuthorized(tx, row.thoughtsBoardId, workspaceId, actorId, options?.cache)) {
         allowedIds.push(row.id);
       }
     }
@@ -560,7 +561,7 @@ async function applyThoughtBubbleChange(
   }
   const existing = await tx.thoughtBubbles.findById(change.entityId);
   if (existing) {
-    if (!(await isBoardIdAuthorized(tx, existing.thoughtsBoardId, workspaceId, actorId))) {
+    if (!(await isBoardIdAuthorized(tx, existing.thoughtsBoardId, workspaceId, actorId, options?.cache))) {
       return false;
     }
     await tx.thoughtBubbles.update(existing.id, {
@@ -577,7 +578,7 @@ async function applyThoughtBubbleChange(
     return true;
   }
   const boardId = asString(p.thoughtsBoardId);
-  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId))) {
+  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId, options?.cache))) {
     return false;
   }
   await tx.thoughtBubbles.create({
@@ -599,6 +600,7 @@ async function applyFokeraChange(
   workspaceId: string,
   actorId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const p = change.payload;
   if (change.operation === 'delete') {
@@ -608,7 +610,7 @@ async function applyFokeraChange(
     const rows = await tx.fokeras.findByIds(targetIds);
     const allowedIds: string[] = [];
     for (const row of rows) {
-      if (await isBoardIdAuthorized(tx, row.thoughtsBoardId, workspaceId, actorId)) {
+      if (await isBoardIdAuthorized(tx, row.thoughtsBoardId, workspaceId, actorId, options?.cache)) {
         allowedIds.push(row.id);
       }
     }
@@ -619,7 +621,7 @@ async function applyFokeraChange(
   const requestedElementId = asNullableString(p.elementId);
   const existingById = await tx.fokeras.findById(change.entityId);
   if (existingById) {
-    if (!(await isBoardIdAuthorized(tx, existingById.thoughtsBoardId, workspaceId, actorId))) {
+    if (!(await isBoardIdAuthorized(tx, existingById.thoughtsBoardId, workspaceId, actorId, options?.cache))) {
       return false;
     }
     let nextElementIdPatch: { elementId?: string | null } = {};
@@ -653,7 +655,7 @@ async function applyFokeraChange(
     : null;
   if (
     existingByElement &&
-    (await isBoardIdAuthorized(tx, existingByElement.thoughtsBoardId, workspaceId, actorId))
+    (await isBoardIdAuthorized(tx, existingByElement.thoughtsBoardId, workspaceId, actorId, options?.cache))
   ) {
     await tx.fokeras.update(existingByElement.id, {
       ...(asNullableString(p.name) !== undefined ? { name: asNullableString(p.name) } : {}),
@@ -670,7 +672,7 @@ async function applyFokeraChange(
     return true;
   }
   const boardId = asString(p.thoughtsBoardId);
-  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId))) {
+  if (!(await isBoardIdAuthorized(tx, boardId, workspaceId, actorId, options?.cache))) {
     return false;
   }
   await tx.fokeras.create({
@@ -877,9 +879,10 @@ async function applyKanbanColumnChange(
   tx: CoreRepositories,
   workspaceId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const existing = await tx.kanbanColumns.findById(change.entityId);
-  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId, options?.cache))) {
     return false;
   }
   if (change.operation === 'delete') {
@@ -897,7 +900,7 @@ async function applyKanbanColumnChange(
   }
   const projectId = asString(p.projectId);
   const name = asString(p.name);
-  if (!name || !projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+  if (!name || !projectId || !(await isProjectInWorkspace(tx, projectId, workspaceId, options?.cache))) {
     return false;
   }
   await tx.kanbanColumns.create({
@@ -920,7 +923,7 @@ async function applyKanbanTicketChange(
   const p = change.payload;
   if (change.operation === 'delete' && p.clearCompleted === true) {
     const projectId = asString(p.projectId) ?? change.entityId;
-    if (!(await isProjectInWorkspace(tx, projectId, workspaceId))) {
+    if (!(await isProjectInWorkspace(tx, projectId, workspaceId, options?.cache))) {
       return false;
     }
     const cols = await tx.kanbanColumns.listByProject(projectId);
@@ -933,7 +936,7 @@ async function applyKanbanTicketChange(
     return true;
   }
   const existing = await tx.kanbanTickets.findById(change.entityId);
-  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId))) {
+  if (existing && !(await isProjectInWorkspace(tx, existing.projectId, workspaceId, options?.cache))) {
     return false;
   }
   if (change.operation === 'delete') {
@@ -988,7 +991,7 @@ async function applyKanbanTicketChange(
     !projectId ||
     !title ||
     !status ||
-    !(await isProjectInWorkspace(tx, projectId, workspaceId))
+    !(await isProjectInWorkspace(tx, projectId, workspaceId, options?.cache))
   ) {
     return false;
   }
@@ -1074,16 +1077,17 @@ async function resolveUploadWorkspaceMatch(
     readonly documentId?: string | null;
     readonly folderId?: string | null;
   },
+  cache?: SyncApplyContext,
 ): Promise<{ authorized: boolean; projectId: string | null }> {
   if (target.projectId) {
-    const ok = await isProjectInWorkspace(tx, target.projectId, workspaceId);
+    const ok = await isProjectInWorkspace(tx, target.projectId, workspaceId, cache);
     return { authorized: ok, projectId: ok ? target.projectId : null };
   }
   if (target.documentId) {
     const doc = await tx.documents.findById(target.documentId, {
       includeDeleted: true,
     });
-    if (doc && (await isProjectInWorkspace(tx, doc.projectId, workspaceId))) {
+    if (doc && (await isProjectInWorkspace(tx, doc.projectId, workspaceId, cache))) {
       return { authorized: true, projectId: doc.projectId };
     }
     return { authorized: false, projectId: null };
@@ -1092,7 +1096,7 @@ async function resolveUploadWorkspaceMatch(
     const folder = await tx.folders.findById(target.folderId, {
       includeDeleted: true,
     });
-    if (folder && (await isProjectInWorkspace(tx, folder.projectId, workspaceId))) {
+    if (folder && (await isProjectInWorkspace(tx, folder.projectId, workspaceId, cache))) {
       return { authorized: true, projectId: folder.projectId };
     }
     return { authorized: false, projectId: null };
@@ -1104,12 +1108,18 @@ async function isExistingUploadInWorkspace(
   tx: CoreRepositories,
   upload: UploadEntity,
   workspaceId: string,
+  cache?: SyncApplyContext,
 ): Promise<boolean> {
-  const match = await resolveUploadWorkspaceMatch(tx, workspaceId, {
-    projectId: upload.projectId,
-    documentId: upload.documentId,
-    folderId: upload.folderId,
-  });
+  const match = await resolveUploadWorkspaceMatch(
+    tx,
+    workspaceId,
+    {
+      projectId: upload.projectId,
+      documentId: upload.documentId,
+      folderId: upload.folderId,
+    },
+    cache,
+  );
   return match.authorized;
 }
 
@@ -1126,7 +1136,7 @@ async function applyUploadChange(
     (await tx.uploads.findById(change.entityId, { includeDeleted: true })) ??
     (key ? await tx.uploads.findByKey(key, { includeDeleted: true }) : null);
 
-  if (existing && !(await isExistingUploadInWorkspace(tx, existing, workspaceId))) {
+  if (existing && !(await isExistingUploadInWorkspace(tx, existing, workspaceId, options?.cache))) {
     return false;
   }
 
@@ -1179,11 +1189,16 @@ async function applyUploadChange(
     return false;
   }
 
-  const targetMatch = await resolveUploadWorkspaceMatch(tx, workspaceId, {
-    projectId: asString(p.projectId),
-    documentId: resolvedDocumentId,
-    folderId: resolvedFolderId,
-  });
+  const targetMatch = await resolveUploadWorkspaceMatch(
+    tx,
+    workspaceId,
+    {
+      projectId: asString(p.projectId),
+      documentId: resolvedDocumentId,
+      folderId: resolvedFolderId,
+    },
+    options?.cache,
+  );
   if (!targetMatch.authorized || !targetMatch.projectId) {
     return false;
   }
@@ -1217,6 +1232,7 @@ async function applyTicketAttachmentChange(
   tx: CoreRepositories,
   workspaceId: string,
   change: SyncApplierInput,
+  options?: SyncApplierOptions,
 ): Promise<boolean> {
   const p = change.payload;
   const fallbackParts = change.entityId.split(':');
@@ -1226,7 +1242,7 @@ async function applyTicketAttachmentChange(
     return false;
   }
   const ticket = await tx.kanbanTickets.findByIdHydrated(ticketId);
-  if (!ticket || !(await isProjectInWorkspace(tx, ticket.projectId, workspaceId))) {
+  if (!ticket || !(await isProjectInWorkspace(tx, ticket.projectId, workspaceId, options?.cache))) {
     return false;
   }
   if (change.operation === 'delete') {
@@ -1449,13 +1465,13 @@ export async function applySyncChangeToRepositories(
     case 'thoughtsBoard':
       return applyThoughtsBoardChange(tx, workspaceId, actorId, change, options);
     case 'thoughtBubble':
-      return applyThoughtBubbleChange(tx, workspaceId, actorId, change);
+      return applyThoughtBubbleChange(tx, workspaceId, actorId, change, options);
     case 'fokera':
-      return applyFokeraChange(tx, workspaceId, actorId, change);
+      return applyFokeraChange(tx, workspaceId, actorId, change, options);
     case 'boardElement':
       return applyBoardElementChange(tx, workspaceId, actorId, change, options);
     case 'kanbanColumn':
-      return applyKanbanColumnChange(tx, workspaceId, change);
+      return applyKanbanColumnChange(tx, workspaceId, change, options);
     case 'kanbanTicket':
       return applyKanbanTicketChange(tx, workspaceId, actorId, change, options);
     case 'ticketComment':
@@ -1467,7 +1483,7 @@ export async function applySyncChangeToRepositories(
     case 'ticketWatcher':
       return applyTicketWatcherChange(tx, workspaceId, actorId, change, options);
     case 'ticketAttachment':
-      return applyTicketAttachmentChange(tx, workspaceId, change);
+      return applyTicketAttachmentChange(tx, workspaceId, change, options);
     case 'pluginRecord':
       return applyPluginRecordChange(tx, workspaceId, change);
     default:

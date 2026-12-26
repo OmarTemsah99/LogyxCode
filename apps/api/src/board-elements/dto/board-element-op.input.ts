@@ -86,4 +86,10 @@ export class UpdateBoardPresenceInput {
   @IsString()
   @MaxLength(32)
   color?: string | null;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(140)
+  chatMessage?: string | null;
 }

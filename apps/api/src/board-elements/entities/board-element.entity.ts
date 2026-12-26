@@ -99,6 +99,9 @@ export class BoardCollaboratorPresence {
   @Field(() => [String])
   selectedIds: string[];
 
+  @Field(() => String, { nullable: true })
+  chatMessage?: string | null;
+
   @Field(() => Float)
   updatedAt: number;
 }

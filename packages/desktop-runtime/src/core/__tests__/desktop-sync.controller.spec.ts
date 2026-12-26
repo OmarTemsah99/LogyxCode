@@ -454,4 +454,165 @@ describe('DesktopSyncController', () => {
     unsub();
     controller.dispose();
   });
+
+  it('skips onAfterSyncApplied for self-echoed pulls and passes appliedEntityTypes when applied', async () => {
+    const syncRepo = makeSyncRepo();
+    const outbox = makeOutbox();
+    const remote = makeRemote();
+    const onAfterSyncApplied = jest.fn();
+
+    remote.pull.mockResolvedValueOnce({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      nextSeq: 2,
+      hasMore: false,
+      changes: [
+        {
+          id: 'ch_self',
+          workspaceId: 'ws_1',
+          seq: 2,
+          entityType: 'document',
+          entityId: 'doc_1',
+          operation: 'upsert',
+          payload: { id: 'doc_1', name: 'Echo' },
+          mutationId: 'm_self',
+          deviceId: 'dev_1',
+          actorId: 'u_1',
+          baseVersion: null,
+          serverVersion: 1,
+          createdAt: new Date(),
+        },
+      ],
+    });
+
+    const controller = new DesktopSyncController({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      userId: 'u_1',
+      outbox,
+      unitOfWork: makeUnitOfWork(syncRepo),
+      syncRepo,
+      remote,
+      exportSnapshot: async () => ({}),
+      onAfterSyncApplied,
+      eventTarget: null,
+      isOnline: () => true,
+    });
+
+    await controller.syncNow();
+    expect(onAfterSyncApplied).not.toHaveBeenCalled();
+
+    const projectStore = new Map<string, Record<string, unknown>>();
+    const uowWithProjects: UnitOfWork = {
+      run: async (fn) =>
+        fn({
+          sync: syncRepo,
+          users: {
+            findById: jest.fn(async () => ({ id: 'u_2' })),
+            create: jest.fn(),
+          },
+          projects: {
+            findById: jest.fn(async (id: string) => projectStore.get(id) ?? null),
+            create: jest.fn(async (data: Record<string, unknown>) => {
+              projectStore.set(String(data.id), data);
+              return data;
+            }),
+            update: jest.fn(),
+            softDelete: jest.fn(),
+            restore: jest.fn(),
+          },
+        } as never),
+    };
+
+    remote.pull.mockResolvedValueOnce({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      nextSeq: 3,
+      hasMore: false,
+      changes: [
+        {
+          id: 'ch_other',
+          workspaceId: 'ws_1',
+          seq: 3,
+          entityType: 'project',
+          entityId: 'p_remote',
+          operation: 'upsert',
+          payload: { id: 'p_remote', name: 'Remote Project', authorId: 'u_2' },
+          mutationId: 'm_other',
+          deviceId: 'dev_2',
+          actorId: 'u_2',
+          baseVersion: null,
+          serverVersion: 1,
+          createdAt: new Date(),
+        },
+      ],
+    });
+
+    const controller2 = new DesktopSyncController({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      userId: 'u_1',
+      outbox,
+      unitOfWork: uowWithProjects,
+      syncRepo,
+      remote,
+      exportSnapshot: async () => ({}),
+      onAfterSyncApplied,
+      eventTarget: null,
+      isOnline: () => true,
+    });
+
+    const res2 = await controller2.syncNow();
+    expect(res2.appliedCount).toBe(1);
+    expect(res2.appliedEntityTypes).toEqual(['project']);
+    expect(onAfterSyncApplied).toHaveBeenCalledWith(['project']);
+    controller.dispose();
+    controller2.dispose();
+  });
+
+  it('triggers a fast pull on schedulePullSoon and advances cursor after snapshot import', async () => {
+    jest.useFakeTimers();
+    const syncRepo = makeSyncRepo();
+    const outbox = makeOutbox();
+    const remote = makeRemote();
+    remote.exportWorkspaceSnapshot = jest.fn(async () => ({ uploads: [] }));
+    remote.syncStatus = jest.fn(async () => ({
+      workspaceId: 'ws_cloud',
+      deviceId: 'dev_1',
+      latestServerSeq: 42,
+      deviceLastSeq: 0,
+      pendingOutboxCount: 0,
+      lastPulledAt: null,
+      lastPushedAt: null,
+    }));
+
+    const controller = new DesktopSyncController({
+      workspaceId: 'ws_1',
+      deviceId: 'dev_1',
+      userId: 'u_1',
+      outbox,
+      unitOfWork: makeUnitOfWork(syncRepo),
+      syncRepo,
+      remote,
+      exportSnapshot: async () => ({}),
+      eventTarget: null,
+      isOnline: () => true,
+      pollIntervalMs: 30_000,
+    });
+
+    await controller.importRemoteWorkspaceSnapshot('ws_cloud');
+    expect(syncRepo.upsertCursor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: 'ws_1',
+        deviceId: 'dev_1',
+        lastSeq: 42,
+      }),
+    );
+
+    controller.start();
+    controller.schedulePullSoon(150);
+    await jest.advanceTimersByTimeAsync(200);
+    expect(remote.pull).toHaveBeenCalledTimes(1);
+    controller.dispose();
+  });
 });

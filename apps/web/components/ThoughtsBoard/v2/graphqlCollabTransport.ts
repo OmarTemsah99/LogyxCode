@@ -76,6 +76,7 @@ export class GraphqlCollabTransport implements CollabTransport {
         cursorY: presence.cursor ? presence.cursor.y : null,
         selectedIds: [...presence.selectedIds],
         color: presence.color,
+        chatMessage: presence.chatMessage ?? null,
       },
     }).catch(() => undefined);
   }
@@ -124,6 +125,7 @@ export class GraphqlCollabTransport implements CollabTransport {
       color: event.color || getCollaboratorColor(event.userId),
       cursor: event.cursor ? { x: event.cursor.x, y: event.cursor.y } : null,
       selectedIds: event.selectedIds,
+      chatMessage: event.chatMessage ?? null,
       updatedAt: event.updatedAt || Date.now(),
     };
     const msg: CollabMessage = {
@@ -152,10 +154,12 @@ export interface UseBoardCollaborationParams {
 export interface UseBoardCollaborationResult {
   readonly collaborators: readonly CollaboratorPresence[];
   readonly handleCursorMove: (worldPoint: Point | null) => void;
+  readonly handleCursorChatChange: (message: string | null) => void;
   readonly updateConfirmedSeq: (seq: number) => void;
 }
 
 const PRESENCE_THROTTLE_MS = 100;
+const CHAT_THROTTLE_MS = 75;
 const CURSOR_MIN_DELTA_PX = 2;
 
 export function useBoardCollaboration({
@@ -180,8 +184,11 @@ export function useBoardCollaboration({
   const lastCursorRef = useRef<Point | null>(null);
   const lastSentCursorRef = useRef<Point | null>(null);
   const lastSentSelectionSigRef = useRef<string>('');
+  const chatMessageRef = useRef<string | null>(null);
+  const lastSentChatRef = useRef<string | null>(null);
   const lastPresenceSentAtRef = useRef<number>(0);
   const presenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const transport = useMemo(
     () =>
@@ -277,17 +284,27 @@ export function useBoardCollaboration({
   }, [catchUpSinceSeq, isCollabDisabled]);
 
   const sendPresenceNow = useCallback(
-    (cursor: Point | null, sel: ReadonlySet<string>): void => {
+    (cursor: Point | null, sel: ReadonlySet<string>, forceChat = false): void => {
       if (isCollabDisabled || !currentUserId) return;
       const selectionArr = Array.from(sel);
       const selectionSig = selectionArr.join(',');
       const prevCursor = lastSentCursorRef.current;
       const prevSelectionSig = lastSentSelectionSigRef.current;
+      const currentChat = chatMessageRef.current;
+      const chatChanged = currentChat !== lastSentChatRef.current;
 
-      if (cursor === null && prevCursor === null && selectionSig === prevSelectionSig) {
+      if (
+        !forceChat &&
+        !chatChanged &&
+        cursor === null &&
+        prevCursor === null &&
+        selectionSig === prevSelectionSig
+      ) {
         return;
       }
       if (
+        !forceChat &&
+        !chatChanged &&
         cursor !== null &&
         prevCursor !== null &&
         selectionSig === prevSelectionSig &&
@@ -300,6 +317,7 @@ export function useBoardCollaboration({
       lastPresenceSentAtRef.current = now;
       lastSentCursorRef.current = cursor;
       lastSentSelectionSigRef.current = selectionSig;
+      lastSentChatRef.current = currentChat;
 
       transport.sendPresence({
         userId: currentUserId,
@@ -307,6 +325,7 @@ export function useBoardCollaboration({
         color: getCollaboratorColor(currentUserId),
         cursor,
         selectedIds: selectionArr,
+        chatMessage: currentChat,
         updatedAt: now,
       });
     },
@@ -341,6 +360,10 @@ export function useBoardCollaboration({
         clearTimeout(presenceTimerRef.current);
         presenceTimerRef.current = null;
       }
+      if (chatTimerRef.current) {
+        clearTimeout(chatTimerRef.current);
+        chatTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -350,6 +373,33 @@ export function useBoardCollaboration({
       emitPresence(worldPoint, selectedIds, worldPoint === null);
     },
     [emitPresence, selectedIds],
+  );
+
+  const handleCursorChatChange = useCallback(
+    (message: string | null): void => {
+      const normalized =
+        typeof message === 'string' && message.trim().length > 0
+          ? message.slice(0, 140)
+          : null;
+      chatMessageRef.current = normalized;
+      if (isCollabDisabled || !currentUserId) return;
+      if (normalized === null) {
+        if (chatTimerRef.current) {
+          clearTimeout(chatTimerRef.current);
+          chatTimerRef.current = null;
+        }
+        sendPresenceNow(lastCursorRef.current, selectedIds, true);
+        return;
+      }
+      if (chatTimerRef.current) {
+        clearTimeout(chatTimerRef.current);
+      }
+      chatTimerRef.current = setTimeout(() => {
+        chatTimerRef.current = null;
+        sendPresenceNow(lastCursorRef.current, selectedIds, true);
+      }, CHAT_THROTTLE_MS);
+    },
+    [currentUserId, isCollabDisabled, selectedIds, sendPresenceNow],
   );
 
   useEffect(() => {
@@ -367,5 +417,10 @@ export function useBoardCollaboration({
     [collaboratorsMap],
   );
 
-  return { collaborators, handleCursorMove, updateConfirmedSeq };
+  return {
+    collaborators,
+    handleCursorMove,
+    handleCursorChatChange,
+    updateConfirmedSeq,
+  };
 }

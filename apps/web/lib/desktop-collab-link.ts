@@ -23,6 +23,8 @@ const WS_SUBSCRIPTION_OPS = new Set([
   'presenceChanged',
   'OnNotification',
   'onNotification',
+  'SyncChangesAvailable',
+  'syncChangesAvailable',
 ]);
 
 const WS_MUTATION_OPS = new Set([
@@ -57,6 +59,8 @@ const USER_SCOPED_OPS = new Set([
 const WORKSPACE_SCOPED_OPS = new Set([
   'GetWorkspaceMembers',
   'workspaceMembers',
+  'SyncChangesAvailable',
+  'syncChangesAvailable',
 ]);
 
 const BOARD_OPS_NAMES = new Set(['BoardOps', 'boardOps']);

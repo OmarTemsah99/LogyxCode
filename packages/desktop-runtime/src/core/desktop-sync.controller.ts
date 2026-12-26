@@ -7,6 +7,7 @@ import {
   type SyncOnceResult,
   type SyncRemoteTransport,
   type SyncRepository,
+  type SyncStatusResult,
   type UnitOfWork,
   type WorkspaceClaimResult,
   type WorkspaceClaimSnapshot,
@@ -48,6 +49,10 @@ export interface SyncTransportWithClaim extends SyncRemoteTransport {
   getUploadUrl?(
     input: GetRemoteUploadUrlInput,
   ): Promise<RemoteSignedUploadResult>;
+  syncStatus?(input: {
+    workspaceId: string;
+    deviceId: string;
+  }): Promise<SyncStatusResult>;
 }
 
 export interface ConnectivityEventTarget {
@@ -68,7 +73,9 @@ export interface DesktopSyncControllerOptions {
   readonly clock?: ClockPort;
   readonly blobSync?: DesktopBlobSyncBridge;
   readonly beforeSyncCycle?: () => Promise<void>;
-  readonly onAfterSyncApplied?: () => Promise<void> | void;
+  readonly onAfterSyncApplied?: (
+    appliedEntityTypes?: readonly string[],
+  ) => Promise<void> | void;
   readonly batchSize?: number;
   readonly pollIntervalMs?: number;
   readonly baseBackoffMs?: number;
@@ -183,7 +190,9 @@ export class DesktopSyncController {
   private activeTimer: ReturnType<typeof setTimeout> | null = null;
   private inflightSync: Promise<SyncOnceResult> | null = null;
   private pendingPushSoon = false;
-  private pushSoonDelayMs = 2_000;
+  private pushSoonDelayMs = 800;
+  private pendingPullSoon = false;
+  private pullSoonDelayMs = 150;
   private cleanupConnectivity: (() => void) | null = null;
 
   constructor(private readonly options: DesktopSyncControllerOptions) {
@@ -271,6 +280,7 @@ export class DesktopSyncController {
   public stop(): void {
     this.clearTimer();
     this.pendingPushSoon = false;
+    this.pendingPullSoon = false;
     this.cleanupConnectivity?.();
     this.cleanupConnectivity = null;
     if (this.state.running) {
@@ -283,7 +293,7 @@ export class DesktopSyncController {
     }
   }
 
-  public schedulePushSoon(delayMs = 2_000): void {
+  public schedulePushSoon(delayMs = 800): void {
     if (!this.state.running || !this.isOnlineFn()) {
       return;
     }
@@ -291,6 +301,19 @@ export class DesktopSyncController {
     this.pushSoonDelayMs = clampedDelay;
     if (this.inflightSync) {
       this.pendingPushSoon = true;
+      return;
+    }
+    this.scheduleNext(clampedDelay);
+  }
+
+  public schedulePullSoon(delayMs = 150): void {
+    if (!this.state.running || !this.isOnlineFn()) {
+      return;
+    }
+    const clampedDelay = Math.max(0, Math.min(delayMs, this.pollIntervalMs));
+    this.pullSoonDelayMs = clampedDelay;
+    if (this.inflightSync) {
+      this.pendingPullSoon = true;
       return;
     }
     this.scheduleNext(clampedDelay);
@@ -403,6 +426,33 @@ export class DesktopSyncController {
         },
       ),
     );
+    if (this.remote.syncStatus) {
+      try {
+        const remoteStatus = await this.remote.syncStatus({
+          workspaceId: cloudWorkspaceId,
+          deviceId: this.options.deviceId,
+        });
+        if (remoteStatus.latestServerSeq > 0) {
+          const existingCursor = await this.options.syncRepo.getCursor(
+            this.options.workspaceId,
+            this.options.deviceId,
+          );
+          const nextSeq = Math.max(
+            existingCursor?.lastSeq ?? 0,
+            remoteStatus.latestServerSeq,
+          );
+          await this.options.syncRepo.upsertCursor({
+            workspaceId: this.options.workspaceId,
+            deviceId: this.options.deviceId,
+            userId: this.options.userId,
+            lastSeq: nextSeq,
+            lastPulledAt: this.clock.now(),
+          });
+        }
+      } catch {
+        // Leave cursor unchanged; the next incremental pull will catch up.
+      }
+    }
     if (importedCount > 0) {
       await this.notifyAfterSyncApplied();
     }
@@ -605,10 +655,17 @@ export class DesktopSyncController {
         lastResult: result,
         syncProgress: null,
       });
-      if (result.pulledCount > 0 || result.appliedCount > 0) {
-        await this.notifyAfterSyncApplied();
+      if (result.appliedCount > 0) {
+        await this.notifyAfterSyncApplied(result.appliedEntityTypes);
       }
-      if (this.pendingPushSoon) {
+      if (this.pendingPullSoon) {
+        this.pendingPullSoon = false;
+        const delay = this.pendingPushSoon
+          ? Math.min(this.pullSoonDelayMs, this.pushSoonDelayMs)
+          : this.pullSoonDelayMs;
+        this.pendingPushSoon = false;
+        this.scheduleNext(delay);
+      } else if (this.pendingPushSoon) {
         this.pendingPushSoon = false;
         this.scheduleNext(this.pushSoonDelayMs);
       } else {
@@ -620,12 +677,14 @@ export class DesktopSyncController {
     }
   }
 
-  private async notifyAfterSyncApplied(): Promise<void> {
+  private async notifyAfterSyncApplied(
+    appliedEntityTypes?: readonly string[],
+  ): Promise<void> {
     if (!this.options.onAfterSyncApplied) {
       return;
     }
     try {
-      await this.options.onAfterSyncApplied();
+      await this.options.onAfterSyncApplied(appliedEntityTypes);
     } catch {
       // Post-sync hooks (e.g. local folder mirroring) must never fail cloud sync state.
     }

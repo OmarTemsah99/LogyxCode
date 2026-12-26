@@ -53,6 +53,21 @@ export class HistoryStack {
     this.redoStack = [];
   }
 
+  public peekUndo(): HistoryBatch | null {
+    return this.undoStack.length > 0
+      ? (this.undoStack[this.undoStack.length - 1] ?? null)
+      : null;
+  }
+
+  public replaceTopUndo(batch: HistoryBatch): void {
+    if (this.undoStack.length === 0) {
+      this.undoStack.push(batch);
+    } else {
+      this.undoStack[this.undoStack.length - 1] = batch;
+    }
+    this.redoStack = [];
+  }
+
   public popUndo(): HistoryBatch | null {
     const batch = this.undoStack.pop() ?? null;
     if (batch) {

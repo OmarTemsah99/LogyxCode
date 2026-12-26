@@ -8,14 +8,17 @@ import {
   InMemoryCache,
   SSRMultipartLink,
 } from '@apollo/client-integration-nextjs';
-import { useApolloClient } from '@apollo/client/react';
+import { useApolloClient, useSubscription } from '@apollo/client/react';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { createClient, type Client as WsClient } from 'graphql-ws';
 import {
   DESKTOP_LOCAL_DATA_CHANGED_EVENT,
   createLocalApolloLink,
+  type DesktopLocalDataChangedPayload,
 } from '@logyx/desktop-runtime';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
+import { SyncChangesAvailableDocument } from '@/src/gql/graphql';
 import { authClient } from './auth-client';
 import {
   acquireSharedDesktopRuntime,
@@ -278,13 +281,66 @@ function isApolloAbortError(error: unknown): boolean {
   );
 }
 
+const ENTITY_TYPE_TO_QUERIES: Readonly<Record<string, readonly string[]>> = {
+  project: ['GetMyProjects', 'GetProject', 'GetDeletedProjects'],
+  folder: ['GetMyFolders', 'GetFolder', 'GetMyDocuments', 'GetDeletedFolders'],
+  document: [
+    'GetMyDocuments',
+    'GetDocument',
+    'DocumentGraph',
+    'DocumentBacklinks',
+    'DocumentOutgoingLinks',
+    'MyBookmarks',
+    'GetDeletedDocuments',
+  ],
+  documentLink: ['DocumentGraph', 'DocumentBacklinks', 'DocumentOutgoingLinks'],
+  bookmark: ['MyBookmarks', 'GetMyDocuments'],
+  upload: [
+    'ProjectAttachments',
+    'DocumentAttachments',
+    'GetMyDocuments',
+    'GetKanbanTickets',
+    'GetKanbanTicket',
+    'GetDeletedUploads',
+  ],
+  kanbanColumn: ['GetKanbanColumns', 'GetKanbanTickets'],
+  kanbanTicket: ['GetKanbanTickets', 'GetKanbanTicket'],
+  ticketComment: ['GetKanbanTicket'],
+  ticketAttachment: ['GetKanbanTicket', 'GetKanbanTickets', 'ProjectAttachments'],
+  ticketDocumentLink: ['GetKanbanTicket', 'DocumentBacklinks'],
+  ticketFokeraLink: ['GetKanbanTicket', 'GetMyFokeras'],
+  ticketWatcher: ['GetKanbanTicket'],
+  thoughtsBoard: ['ThoughtsBoard', 'PersonalThoughtsBoard', 'BoardElements'],
+  thoughtBubble: ['ThoughtsBoard', 'PersonalThoughtsBoard', 'BoardElements'],
+  fokera: ['ThoughtsBoard', 'PersonalThoughtsBoard', 'BoardElements', 'GetMyFokeras'],
+  boardElement: ['ThoughtsBoard', 'BoardElements'],
+};
+
 /**
  * Listens for out-of-band Desktop SQLite mutations (MCP server, Obsidian vault
- * inbound edits, and background cloud sync pulls) and refetches active Apollo
- * queries with a short debounce so views stay live without `resetStore()` flashes.
+ * inbound edits, and background cloud sync pulls) and refetches only matching
+ * active Apollo queries with a short debounce. Also subscribes to cloud
+ * `syncChangesAvailable` events so remote edits pull in ~150ms instead of 30s.
  */
 function DesktopLiveRefreshBridge() {
   const apolloClient = useApolloClient();
+  const { isDesktop, isRemoteLinked, cloudWorkspaceId } = useWorkspaceMode();
+
+  useSubscription(SyncChangesAvailableDocument, {
+    variables: { workspaceId: cloudWorkspaceId ?? '' },
+    skip: !isDesktop || !isRemoteLinked || !cloudWorkspaceId,
+    onData: ({ data }) => {
+      const event = data.data?.syncChangesAvailable;
+      if (!event) return;
+      acquireSharedDesktopRuntime()
+        .then((runtime) => {
+          if (event.deviceId !== runtime.deviceId) {
+            runtime.syncController.schedulePullSoon(150);
+          }
+        })
+        .catch(() => undefined);
+    },
+  });
 
   useEffect(() => {
     if (!isTauriRuntime()) {
@@ -294,21 +350,69 @@ function DesktopLiveRefreshBridge() {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let unsubscribe: (() => void) | null = null;
+    let refetchAllActive = false;
+    const pendingEntityTypes = new Set<string>();
 
-    const scheduleRefetch = () => {
+    const scheduleRefetch = (payload?: unknown) => {
+      const entityTypes = (
+        payload as Partial<DesktopLocalDataChangedPayload> | undefined
+      )?.entityTypes;
+      if (!entityTypes || entityTypes.length === 0) {
+        refetchAllActive = true;
+      } else {
+        for (const t of entityTypes) {
+          pendingEntityTypes.add(t);
+        }
+      }
       if (timer !== null) {
         clearTimeout(timer);
       }
       timer = setTimeout(() => {
         timer = null;
+        const doAll = refetchAllActive;
+        const typesSnapshot = Array.from(pendingEntityTypes);
+        refetchAllActive = false;
+        pendingEntityTypes.clear();
+
+        if (doAll) {
+          void apolloClient
+            .refetchQueries({ include: 'active' })
+            .catch((error: unknown) => {
+              if (!isApolloAbortError(error)) {
+                console.warn('Desktop live refetch failed:', error);
+              }
+            });
+          return;
+        }
+
+        const queryNames = new Set<string>();
+        for (const entityType of typesSnapshot) {
+          const mapped = ENTITY_TYPE_TO_QUERIES[entityType];
+          if (!mapped) {
+            void apolloClient
+              .refetchQueries({ include: 'active' })
+              .catch((error: unknown) => {
+                if (!isApolloAbortError(error)) {
+                  console.warn('Desktop live refetch failed:', error);
+                }
+              });
+            return;
+          }
+          for (const q of mapped) {
+            queryNames.add(q);
+          }
+        }
+        if (queryNames.size === 0) {
+          return;
+        }
         void apolloClient
-          .refetchQueries({ include: 'active' })
+          .refetchQueries({ include: Array.from(queryNames) })
           .catch((error: unknown) => {
             if (!isApolloAbortError(error)) {
               console.warn('Desktop live refetch failed:', error);
             }
           });
-      }, 250);
+      }, 200);
     };
 
     acquireSharedDesktopRuntime()

@@ -5,8 +5,6 @@ import { format } from 'date-fns';
 import {
   CalendarDays,
   Check,
-  Download,
-  ExternalLink,
   Loader2,
   Paperclip,
   User as UserIcon,
@@ -14,16 +12,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AddWebLinkPopover } from '@/components/AddWebLinkPopover';
-import {
-  AttachmentPreviewContent,
-  AttachmentTypeIcon,
-} from '@/components/AttachmentPreviewContent';
+import { AttachmentTypeIcon } from '@/components/AttachmentPreviewContent';
 import {
   ATTACHMENT_ACCEPT_ATTR,
   formatAttachmentDisplayName,
   getAttachmentKind,
   isSupportedAttachmentFile,
 } from '@/lib/attachment-types';
+import { resolveBlobUrl } from '@/lib/blob-url';
 import {
   Avatar,
   AvatarFallback,
@@ -42,7 +38,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -65,6 +60,7 @@ import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { cn } from '@/lib/utils';
 import { TicketPriority } from '@/src/gql/graphql';
 import { DynamicTicketRichEditor } from './DynamicTicketRichEditor';
+import { TicketAttachmentViewerModal } from './TicketAttachmentViewerModal';
 import { TicketHeaderBar } from './TicketHeaderBar';
 import {
   type TicketAttachmentItem,
@@ -143,9 +139,9 @@ export function TicketQuickCreateModal({
   const [createMore, setCreateMore] = React.useState(false);
   const [instanceKey, setInstanceKey] = React.useState(0);
   const [calendarOpen, setCalendarOpen] = React.useState(false);
-  const [viewingDraft, setViewingDraft] = React.useState<
-    TicketAttachmentItem['upload'] | null
-  >(null);
+  const [viewingDraftId, setViewingDraftId] = React.useState<string | null>(
+    null,
+  );
   const [isDragging, setIsDragging] = React.useState(false);
   const dragDepthRef = React.useRef(0);
 
@@ -331,13 +327,13 @@ export function TicketQuickCreateModal({
                   >
                     <button
                       type="button"
-                      onClick={() => setViewingDraft(att.upload)}
+                      onClick={() => setViewingDraftId(att.upload.id)}
                       className="inline-flex items-center gap-1.5 rounded-sm text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {isImageMime(att.upload.mimeType) ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
-                          src={att.upload.url}
+                          src={resolveBlobUrl(att.upload.url)}
                           alt={label}
                           className="size-6 rounded object-cover"
                         />
@@ -598,54 +594,12 @@ export function TicketQuickCreateModal({
       </DialogContent>
     </Dialog>
 
-    <Dialog
-      open={Boolean(viewingDraft)}
-      onOpenChange={(next) => !next && setViewingDraft(null)}
-    >
-      <DialogContent className="flex max-h-[90dvh] flex-col border-border bg-background p-4 sm:max-w-4xl">
-        <DialogHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/40 pb-2 pr-8">
-          <DialogTitle className="min-w-0 truncate text-sm font-semibold">
-            {viewingDraft
-              ? formatAttachmentDisplayName(
-                  viewingDraft.filename,
-                  getAttachmentKind(viewingDraft.mimeType, viewingDraft.filename),
-                )
-              : 'Attachment Preview'}
-          </DialogTitle>
-          {viewingDraft && (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
-                <a
-                  href={viewingDraft.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <ExternalLink className="size-3.5" aria-hidden="true" />
-                  Open
-                </a>
-              </Button>
-              <Button asChild type="button" variant="ghost" size="sm" className="h-7 gap-1.5 text-xs">
-                <a href={viewingDraft.url} download={viewingDraft.filename}>
-                  <Download className="size-3.5" aria-hidden="true" />
-                  Download
-                </a>
-              </Button>
-            </div>
-          )}
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto py-2">
-          {viewingDraft && (
-            <AttachmentPreviewContent
-              url={viewingDraft.url}
-              filename={viewingDraft.filename}
-              mimeType={viewingDraft.mimeType}
-              size={viewingDraft.size}
-              variant="dialog"
-            />
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <TicketAttachmentViewerModal
+      attachments={draftAttachments}
+      activeAttachmentId={viewingDraftId}
+      onSelectAttachment={setViewingDraftId}
+      onClose={() => setViewingDraftId(null)}
+    />
   </>
   );
 }

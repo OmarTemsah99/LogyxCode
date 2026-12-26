@@ -4,7 +4,7 @@ import {
   type AnchorSide, type CanvasElement, type CanvasTheme, type CollaboratorPresence,
   type ElementStyle, type Point, type SceneStore, type Size, type ToolType,
 } from '@logyx/canvas-core';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { buildCanvasAriaAnnouncement, CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
 import { CollaboratorsOverlay } from './CollaboratorsOverlay.js';
@@ -33,6 +33,11 @@ export interface CanvasViewProps {
   readonly contextMenuActions?: readonly CanvasMenuActionItem[];
   readonly collaborators?: readonly CollaboratorPresence[];
   readonly onCursorMove?: (worldPoint: Point | null) => void;
+  readonly onCursorChatChange?: (message: string | null) => void;
+  readonly cursorChatOpen?: boolean;
+  readonly onCursorChatOpenChange?: (open: boolean) => void;
+  readonly localUserColor?: string;
+  readonly localUserName?: string;
 }
 
 const GRID_SNAP_SIZE = 20;
@@ -48,9 +53,21 @@ export function CanvasView({
   store, className = '', readOnly = false, activeTool = 'select', onToolChange, toolLocked = false,
   theme: controlledTheme, defaultTheme = 'dark', onThemeChange, defaultBackgroundColor,
   defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions, collaborators = [], onCursorMove,
+  onCursorChatChange, cursorChatOpen: controlledChatOpen, onCursorChatOpenChange,
+  localUserColor = '#6155f5', localUserName,
 }: CanvasViewProps): React.ReactElement {
   const state = useSceneState(store);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const lastScreenPosRef = useRef<Point>({ x: 320, y: 220 });
+  const idleChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pinnedChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCursorChatChangeRef = useRef(onCursorChatChange);
+  onCursorChatChangeRef.current = onCursorChatChange;
+  const [internalChatOpen, setInternalChatOpen] = useState(false);
+  const isChatOpen = controlledChatOpen ?? internalChatOpen;
+  const [chatMode, setChatMode] = useState<'typing' | 'pinned'>('typing');
+  const [chatText, setChatText] = useState('');
+  const [chatAnchorPos, setChatAnchorPos] = useState<Point>({ x: 320, y: 220 });
   const [session, setSession] = useState<ActiveSession | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [arrowHover, setArrowHover] = useState<{ readonly elementId: string; readonly side: AnchorSide } | null>(null);
@@ -66,9 +83,91 @@ export function CanvasView({
     width: surfaceRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280),
     height: surfaceRef.current?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 800),
   }), []);
+  const clearChatTimers = useCallback((): void => {
+    if (idleChatTimerRef.current !== null) {
+      clearTimeout(idleChatTimerRef.current);
+      idleChatTimerRef.current = null;
+    }
+    if (pinnedChatTimerRef.current !== null) {
+      clearTimeout(pinnedChatTimerRef.current);
+      pinnedChatTimerRef.current = null;
+    }
+  }, []);
+
+  const setChatOpen = useCallback((open: boolean): void => {
+    if (controlledChatOpen === undefined) {
+      setInternalChatOpen(open);
+    }
+    onCursorChatOpenChange?.(open);
+  }, [controlledChatOpen, onCursorChatOpenChange]);
+
+  const closeCursorChat = useCallback((broadcastClear = true): void => {
+    clearChatTimers();
+    setChatText('');
+    setChatMode('typing');
+    setChatOpen(false);
+    if (broadcastClear) {
+      onCursorChatChangeRef.current?.(null);
+    }
+  }, [clearChatTimers, setChatOpen]);
+
+  const openCursorChat = useCallback((): void => {
+    clearChatTimers();
+    setChatAnchorPos(lastScreenPosRef.current);
+    setChatMode('typing');
+    setChatOpen(true);
+    idleChatTimerRef.current = setTimeout(() => {
+      closeCursorChat(true);
+    }, 5_000);
+  }, [clearChatTimers, closeCursorChat, setChatOpen]);
+
+  useEffect(() => {
+    if (isChatOpen && chatMode === 'typing') {
+      setChatAnchorPos(lastScreenPosRef.current);
+      clearChatTimers();
+      idleChatTimerRef.current = setTimeout(() => {
+        closeCursorChat(true);
+      }, 5_000);
+    }
+    if (!isChatOpen) {
+      clearChatTimers();
+    }
+  }, [isChatOpen, chatMode, clearChatTimers, closeCursorChat]);
+
+  useEffect(() => {
+    if (readOnly || !onCursorChatChange) return undefined;
+    const handleSlashKey = (e: KeyboardEvent): void => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      openCursorChat();
+    };
+    window.addEventListener('keydown', handleSlashKey);
+    return () => window.removeEventListener('keydown', handleSlashKey);
+  }, [readOnly, onCursorChatChange, openCursorChat]);
+
+  useEffect(() => {
+    return () => {
+      clearChatTimers();
+      onCursorChatChangeRef.current?.(null);
+    };
+  }, [clearChatTimers]);
+
   const handleEscape = useCallback((): void => {
+    if (isChatOpen) {
+      closeCursorChat(true);
+      return;
+    }
     setContextMenu(null); setSession(null); setEditingId(null); setArrowHover(null); setTextHoverId(null); onToolChange?.('select');
-  }, [onToolChange]);
+  }, [isChatOpen, closeCursorChat, onToolChange]);
   const { clipboard, spacePressed, copySelection, pasteClipboard } = useCanvasClipboardShortcuts(store, readOnly, handleEscape, getViewport, setEditingId);
   const handleThemeChange = (nextTheme: CanvasTheme): void => { setInternalTheme(nextTheme); onThemeChange?.(nextTheme); };
   const snapSize = snapToGrid ? GRID_SNAP_SIZE : 0;
@@ -150,6 +249,10 @@ export function CanvasView({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
+    lastScreenPosRef.current = screenPt;
+    if (isChatOpen) {
+      setChatAnchorPos(screenPt);
+    }
     onCursorMove?.(worldPt);
     if (!session) {
       if (activeTool === 'arrow' && !readOnly) {
@@ -299,6 +402,95 @@ export function CanvasView({
         />
         <CollaboratorsOverlay collaborators={collaborators} elements={state.elements} />
       </div>
+      {isChatOpen && !readOnly && (
+        <div
+          data-testid="local-cursor-chat"
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            left: chatAnchorPos.x + 14,
+            top: chatAnchorPos.y + 14,
+            zIndex: 80,
+            maxWidth: 260,
+            background: localUserColor,
+            color: '#f6f6fa',
+            borderRadius: '4px 16px 16px 16px',
+            padding: '6px 11px',
+            boxShadow: '0 8px 24px rgba(14,14,20,0.38)',
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+            pointerEvents: 'auto',
+          }}
+        >
+          {localUserName && (
+            <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.85, marginBottom: 2 }}>
+              {localUserName}
+            </div>
+          )}
+          {chatMode === 'typing' ? (
+            <input
+              autoFocus
+              aria-label="Cursor chat message"
+              data-testid="local-cursor-chat-input"
+              maxLength={140}
+              placeholder="Say something…"
+              value={chatText}
+              onChange={(e) => {
+                const next = e.target.value;
+                setChatText(next);
+                onCursorChatChange?.(next.trim().length > 0 ? next : null);
+                clearChatTimers();
+                idleChatTimerRef.current = setTimeout(() => {
+                  closeCursorChat(true);
+                }, 5_000);
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  closeCursorChat(true);
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const trimmed = chatText.trim();
+                  if (!trimmed) {
+                    closeCursorChat(true);
+                    return;
+                  }
+                  setChatText(trimmed);
+                  setChatMode('pinned');
+                  onCursorChatChange?.(trimmed);
+                  clearChatTimers();
+                  pinnedChatTimerRef.current = setTimeout(() => {
+                    closeCursorChat(true);
+                  }, 4_000);
+                }
+              }}
+              style={{
+                width: 196,
+                background: 'transparent',
+                border: 'none',
+                outline: 'none',
+                color: '#f6f6fa',
+                fontSize: 13,
+                fontWeight: 500,
+                padding: 0,
+              }}
+            />
+          ) : (
+            <div
+              data-testid="local-cursor-chat-pinned"
+              style={{
+                fontSize: 13,
+                fontWeight: 500,
+                lineHeight: 1.35,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {chatText}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

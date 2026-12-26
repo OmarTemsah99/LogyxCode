@@ -65,6 +65,7 @@ const updatePresenceInputSchema = z.object({
   cursorY: z.number().optional(),
   selectedIds: z.array(z.string()).optional(),
   color: z.string().optional(),
+  chatMessage: z.string().max(140).nullable().optional(),
 });
 
 const ensureMigratedInputSchema = z.object({
@@ -510,6 +511,10 @@ export function createBoardElementsPlugin(): LogyxPlugin {
           const hasCursor =
             typeof input.cursorX === 'number' &&
             typeof input.cursorY === 'number';
+          const trimmedChat =
+            typeof input.chatMessage === 'string'
+              ? input.chatMessage.trim()
+              : null;
           const presence: BoardCollaboratorPresence = {
             boardId: input.boardId,
             userId: actor.userId,
@@ -519,6 +524,8 @@ export function createBoardElementsPlugin(): LogyxPlugin {
               ? { x: input.cursorX!, y: input.cursorY! }
               : null,
             selectedIds: input.selectedIds ?? [],
+            chatMessage:
+              trimmedChat && trimmedChat.length > 0 ? trimmedChat : null,
             updatedAt: now,
           };
           await events.publish('boardPresence', { boardPresence: presence });

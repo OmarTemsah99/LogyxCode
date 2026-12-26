@@ -99,6 +99,8 @@ export interface ToolboxIslandProps {
   readonly onUndo?: () => void;
   readonly onRedo?: () => void;
   readonly onDeleteSelected?: () => void;
+  readonly cursorChatActive?: boolean;
+  readonly onToggleCursorChat?: () => void;
   readonly extraActions?: readonly CanvasMenuActionItem[];
   readonly theme?: CanvasTheme;
 }
@@ -132,8 +134,8 @@ function useToolboxShortcuts({ activeTool, toolLocked, onSelectTool, onToggleToo
 }
 
 export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
-  const { activeTool, onSelectTool, toolLocked, onToggleToolLock, extraActions, theme = 'dark' } = props;
-  const [hoveredId, setHoveredId] = useState<'lock' | 'more' | ToolType | null>(null);
+  const { activeTool, onSelectTool, toolLocked, onToggleToolLock, cursorChatActive = false, onToggleCursorChat, extraActions, theme = 'dark' } = props;
+  const [hoveredId, setHoveredId] = useState<'lock' | 'chat' | 'more' | ToolType | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [hoveredMoreItem, setHoveredMoreItem] = useState<string | null>(null);
   const isDark = theme === 'dark';
@@ -210,6 +212,30 @@ export function ToolboxIsland(props: ToolboxIslandProps): React.ReactElement {
             );
           })}
           <div style={{ width: 1, height: 22, background: borderColor, margin: '0 2px', flexShrink: 0 }} />
+
+          {onToggleCursorChat && (
+            <div style={{ position: 'relative', flexShrink: 0 }} onMouseEnter={() => setHoveredId('chat')} onMouseLeave={() => setHoveredId((prev) => (prev === 'chat' ? null : prev))}>
+              <Tooltip.Root open={hoveredId === 'chat'}>
+                <Tooltip.Trigger asChild>
+                  <button
+                    type="button" aria-label="Cursor Chat (/)" aria-pressed={cursorChatActive} onClick={onToggleCursorChat}
+                    style={{
+                      position: 'relative', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      borderRadius: '7px', border: cursorChatActive ? `1px solid ${activeBg}` : '1px solid transparent',
+                      background: cursorChatActive ? activeBg : hoveredId === 'chat' ? hoverBg : 'transparent',
+                      color: cursorChatActive ? '#f6f6fa' : idleIconColor, cursor: 'pointer', transition: 'background 120ms ease, color 120ms ease',
+                    }}
+                  >
+                    <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    <span style={{ position: 'absolute', right: 3, bottom: 2, fontSize: 9, lineHeight: 1, opacity: cursorChatActive ? 0.92 : 0.62, fontFamily: MONO_FONT_FAMILY }}>/</span>
+                  </button>
+                </Tooltip.Trigger>
+                {renderTooltipContent('Cursor Chat', ['/'], isDark)}
+              </Tooltip.Root>
+            </div>
+          )}
 
           <Popover.Root open={moreOpen} onOpenChange={setMoreOpen}>
             <div style={{ position: 'relative', flexShrink: 0 }} onMouseEnter={() => setHoveredId('more')} onMouseLeave={() => setHoveredId((prev) => (prev === 'more' ? null : prev))}>

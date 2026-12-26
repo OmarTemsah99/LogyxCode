@@ -8,11 +8,21 @@ import type {
   SyncRepository,
 } from '@logyx/core';
 
+export interface CloudSyncChangeNotification {
+  readonly workspaceId: string;
+  readonly latestSeq: number;
+  readonly entityType: string;
+  readonly deviceId: string;
+}
+
 export interface CloudSyncChangeOutboxAdapterDeps {
   readonly syncRepo: SyncRepository;
   readonly ids: IdGeneratorPort;
   readonly clock: ClockPort;
   readonly logger: LoggerPort;
+  readonly onChangeAppended?: (
+    change: CloudSyncChangeNotification,
+  ) => Promise<void> | void;
 }
 
 /**
@@ -50,7 +60,7 @@ export class CloudSyncChangeOutboxAdapter implements OutboxPort {
     }
 
     try {
-      await this.deps.syncRepo.appendChange({
+      const saved = await this.deps.syncRepo.appendChange({
         workspaceId: entry.workspaceId,
         entityType: entry.entityType,
         entityId: entry.entityId,
@@ -61,6 +71,12 @@ export class CloudSyncChangeOutboxAdapter implements OutboxPort {
         actorId: entry.actorId,
         serverVersion: 1,
         createdAt: now,
+      });
+      await this.deps.onChangeAppended?.({
+        workspaceId: saved.workspaceId,
+        latestSeq: saved.seq,
+        entityType: saved.entityType,
+        deviceId: saved.deviceId ?? 'cloud-web',
       });
     } catch (error) {
       this.deps.logger.warn('Failed to record cloud sync change', {

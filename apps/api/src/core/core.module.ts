@@ -61,7 +61,7 @@ import { NoopConsoleMailAdapter } from '@logyx/adapters-infra/mail/noop';
 import { ResendMailAdapter } from '@logyx/adapters-infra/mail/resend';
 import { Prisma8Module } from '../prisma8.module.js';
 import { Prisma8Service } from '../prisma8.service.js';
-import { sharedEventBus } from '../pubsub.js';
+import { pubSub, sharedEventBus } from '../pubsub.js';
 import { CloudSyncChangeOutboxAdapter } from './cloud-sync-outbox.adapter.js';
 import { loadCoreConfig, type CoreConfig } from './core.config.js';
 import { loadExternalPluginsFromDir } from './dynamic-plugin-loader.js';
@@ -222,6 +222,10 @@ function createPostgresHandle(prisma8: Prisma8Service): PersistenceHandle {
       ids: idGeneratorAdapter,
       clock: clockAdapter,
       logger: createNestLoggerPort('CloudSyncOutbox'),
+      onChangeAppended: (change) =>
+        pubSub.publish('syncChangesAvailable', {
+          syncChangesAvailable: change,
+        }),
     }),
     init: async () => undefined,
     close: async () => undefined,

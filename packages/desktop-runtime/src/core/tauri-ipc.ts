@@ -838,6 +838,40 @@ export async function invokeOpenExternalUrl(
   await invoke('open_external_url', { url });
 }
 
+export async function invokeBlobSaveToDisk(
+  invoke: TauriInvokeFn,
+  args: {
+    readonly bucket: string;
+    readonly key: string;
+    readonly suggestedFilename: string;
+  },
+): Promise<string | null> {
+  const result = await invoke('blob_save_to_disk', {
+    bucket: args.bucket,
+    key: args.key,
+    suggestedFilename: args.suggestedFilename,
+  });
+  return typeof result === 'string' && result.length > 0 ? result : null;
+}
+
+export async function invokeNetSaveUrlToDisk(
+  invoke: TauriInvokeFn,
+  args: {
+    readonly url: string;
+    readonly suggestedFilename: string;
+    readonly headers?: Array<[string, string]>;
+  },
+): Promise<string | null> {
+  const result = await invoke('net_save_url_to_disk', {
+    args: {
+      url: args.url,
+      suggestedFilename: args.suggestedFilename,
+      headers: args.headers ?? [],
+    },
+  });
+  return typeof result === 'string' && result.length > 0 ? result : null;
+}
+
 export function createTauriFetch(invoke: TauriInvokeFn): typeof fetch {
   return async (
     input: RequestInfo | URL,

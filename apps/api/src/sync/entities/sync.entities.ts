@@ -109,6 +109,21 @@ export class SyncPullResultType {
 }
 
 @ObjectType()
+export class SyncChangeNotificationType {
+  @Field(() => String)
+  workspaceId!: string;
+
+  @Field(() => Int)
+  latestSeq!: number;
+
+  @Field(() => String)
+  entityType!: string;
+
+  @Field(() => String)
+  deviceId!: string;
+}
+
+@ObjectType()
 export class SyncStatusType {
   @Field(() => String)
   workspaceId!: string;

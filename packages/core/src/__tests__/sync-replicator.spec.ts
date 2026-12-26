@@ -113,6 +113,7 @@ describe('SyncReplicator', () => {
     const runA = await repA.syncOnce();
     expect(runA.pushedCount).toBe(1);
     expect(runA.appliedCount).toBe(0); // Skips echoing its own change back
+    expect(runA.appliedEntityTypes).toEqual([]);
     expect(runA.cursorSeq).toBe(1);
     expect(await devAEnv.adapters.outbox!.countPending('ws_1')).toBe(0);
 
@@ -129,6 +130,7 @@ describe('SyncReplicator', () => {
     const runB = await repB.syncOnce();
     expect(runB.pulledCount).toBe(1);
     expect(runB.appliedCount).toBe(1);
+    expect(runB.appliedEntityTypes).toEqual(['project']);
     expect(runB.cursorSeq).toBe(1);
     expect(devBEnv.state.projects.get(createdProject.id)?.name).toBe(
       'From Device A',

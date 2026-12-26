@@ -46,6 +46,7 @@ import {
 import { GetMyDocumentsDocument, UploadContext } from '@/src/gql/graphql';
 import type { GetMyDocumentsQuery } from '@/src/gql/graphql';
 import { uploadFile } from '@/lib/upload';
+import { resolveBlobUrl } from '@/lib/blob-url';
 import { useWorkspace } from '@/components/workspace-context';
 import { InfoBlock } from './customBlocks/InfoBlock';
 
@@ -122,6 +123,7 @@ const Editor = ({
   const editor = useCreateBlockNote({
     schema,
     initialContent: sanitizedInitialContent,
+    resolveFileUrl: async (url: string) => resolveBlobUrl(url),
     uploadFile: async (file: File) => {
       const { url } = await uploadFile(
         apolloClient as ApolloClient,

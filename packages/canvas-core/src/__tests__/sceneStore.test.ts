@@ -253,5 +253,56 @@ describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
     expect(pruned.has('user-fresh')).toBe(true);
     expect(pruned.has('user-stale')).toBe(false);
   });
+
+  it('coalesces initial auto-edit typing into element creation and records single undo for edits', () => {
+    const store = new SceneStore([]);
+    const created = createCardElement({ id: 'card-new', x: 20, y: 30, title: 'New' });
+    store.upsertElements([created], { label: 'Create Fokera' });
+    expect(store.getState().canUndo).toBe(true);
+
+    // Live keystrokes do not push history entries
+    store.upsertElements([{ ...created, title: 'H' }], { recordHistory: false });
+    store.upsertElements([{ ...created, title: 'Hello' }], { recordHistory: false });
+    expect(store.getState().canUndo).toBe(true);
+
+    // Finalizing auto-edit merges into creation batch
+    const finalCreated = store.getState().elements.get('card-new')!;
+    store.upsertElements([finalCreated], {
+      recordHistory: true,
+      label: 'Edit Fokera',
+      beforeMap: new Map([['card-new', created]]),
+      coalesceCreationId: 'card-new',
+    });
+    expect(store.getState().canUndo).toBe(true);
+
+    // A single undo removes the entire newly-created element
+    store.stepHistory('undo');
+    expect(store.getState().elements.get('card-new')?.isDeleted).toBe(true);
+    expect(store.getState().canUndo).toBe(false);
+
+    // Redo restores the element with its finalized title
+    store.stepHistory('redo');
+    expect(store.getState().elements.get('card-new')?.title).toBe('Hello');
+
+    // Editing an existing element creates one undo batch restoring pre-edit snapshot
+    const beforeEdit = store.getState().elements.get('card-new')!;
+    store.upsertElements([{ ...beforeEdit, title: 'Hello World' }], { recordHistory: false });
+    const afterEdit = store.getState().elements.get('card-new')!;
+    store.upsertElements([afterEdit], {
+      recordHistory: true,
+      label: 'Edit Fokera',
+      beforeMap: new Map([['card-new', beforeEdit]]),
+    });
+    expect(store.getState().canUndo).toBe(true);
+
+    store.stepHistory('undo');
+    expect(store.getState().elements.get('card-new')?.title).toBe('Hello');
+    expect(store.getState().canUndo).toBe(true);
+
+    // Second undo removes the creation batch
+    store.stepHistory('undo');
+    expect(store.getState().elements.get('card-new')?.isDeleted).toBe(true);
+    expect(store.getState().canUndo).toBe(false);
+  });
 });
 

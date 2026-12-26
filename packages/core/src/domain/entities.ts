@@ -362,6 +362,7 @@ export interface BoardCollaboratorPresence {
   color: string;
   cursor: { x: number; y: number } | null;
   selectedIds: string[];
+  chatMessage?: string | null;
   updatedAt: number;
 }
 

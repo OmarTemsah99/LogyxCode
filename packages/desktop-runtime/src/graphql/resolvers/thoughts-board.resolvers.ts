@@ -22,6 +22,7 @@ interface UpdateBoardPresenceInputShape {
   readonly cursorX?: number | null;
   readonly cursorY?: number | null;
   readonly selectedIds?: string[];
+  readonly chatMessage?: string | null;
 }
 
 async function resolveThoughtsBoard(
@@ -135,6 +136,7 @@ export const thoughtsBoardResolvers: ResolverModule = {
           ...optionalField('cursorX', input.cursorX ?? undefined),
           ...optionalField('cursorY', input.cursorY ?? undefined),
           ...optionalField('color', input.color ?? undefined),
+          ...optionalField('chatMessage', input.chatMessage ?? undefined),
           selectedIds: input.selectedIds ?? [],
         },
       );

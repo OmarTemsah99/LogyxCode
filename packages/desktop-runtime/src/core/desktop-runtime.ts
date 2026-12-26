@@ -71,8 +71,10 @@ import { TauriBlobStorageAdapter } from './tauri-blob.adapter.js';
 import {
   createTauriFetch,
   createTauriIpcTransport,
+  invokeBlobSaveToDisk,
   invokeMcpConfigure,
   invokeMcpStatus,
+  invokeNetSaveUrlToDisk,
   invokeOpenExternalUrl,
   invokeSqliteInfo,
   invokeStorageGetConfig,
@@ -113,7 +115,15 @@ export interface DesktopLocalDataChangedPayload {
   readonly source: 'mcp' | 'vault' | 'sync' | 'plugin';
   readonly workspaceId: string;
   readonly operation?: string;
+  readonly entityTypes?: readonly string[];
 }
+
+const MIRRORED_ENTITY_TYPES = new Set([
+  'project',
+  'folder',
+  'document',
+  'upload',
+]);
 
 const LOCAL_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const UPLOADS_BACKFILL_VERSION = 'v2';
@@ -258,6 +268,15 @@ export interface DesktopRuntime {
   getLocalMcpToken(): Promise<string>;
   regenerateLocalMcpToken(): Promise<string>;
   openExternalUrl(url: string): Promise<void>;
+  saveBlobToDisk(
+    bucket: string,
+    key: string,
+    suggestedFilename: string,
+  ): Promise<string | null>;
+  saveUrlToDisk(
+    url: string,
+    suggestedFilename: string,
+  ): Promise<string | null>;
   dispose(): Promise<void>;
 }
 
@@ -686,7 +705,7 @@ export async function createDesktopRuntime(
   const outboxProxy: OutboxPort = {
     append: async (entry) => {
       const saved = await persistence.outbox.append(entry);
-      const delayMs = entry.entityType === 'boardElement' ? 250 : 2_000;
+      const delayMs = entry.entityType === 'boardElement' ? 250 : 800;
       syncControllerRef?.schedulePushSoon(delayMs);
       return saved;
     },
@@ -779,6 +798,11 @@ export async function createDesktopRuntime(
     logger,
   });
 
+  let backfillCooldownMarker: string | null = null;
+  let backfillDownloadFailures = 0;
+  let backfillUnsupportedCount = 0;
+  let backfillRetryAfterMs = 0;
+  const BACKFILL_COOLDOWN_MS = 5 * 60_000;
   const syncController: DesktopSyncController = new DesktopSyncController({
     workspaceId,
     deviceId,
@@ -802,23 +826,54 @@ export async function createDesktopRuntime(
         return;
       }
       const marker = formatUploadsBackfillMarker(cfg.cloudWorkspaceId);
-      if (cfg.uploadsBackfilledForWorkspaceId !== marker) {
-        const backfill = await syncController.backfillRemoteUploads(
-          cfg.cloudWorkspaceId,
-        );
-        if (backfill.supported && backfill.failedDownloads === 0) {
-          await saveSyncConfig({
-            uploadsBackfilledForWorkspaceId: marker,
-          });
+      if (cfg.uploadsBackfilledForWorkspaceId === marker) {
+        return;
+      }
+      if (backfillCooldownMarker !== marker) {
+        backfillCooldownMarker = marker;
+        backfillDownloadFailures = 0;
+        backfillUnsupportedCount = 0;
+        backfillRetryAfterMs = 0;
+      }
+      const nowMs = clock.now().getTime();
+      if (backfillRetryAfterMs > nowMs) {
+        return;
+      }
+      const backfill = await syncController.backfillRemoteUploads(
+        cfg.cloudWorkspaceId,
+      );
+      if (backfill.supported && backfill.failedDownloads === 0) {
+        await saveSyncConfig({
+          uploadsBackfilledForWorkspaceId: marker,
+        });
+        backfillDownloadFailures = 0;
+        backfillUnsupportedCount = 0;
+        backfillRetryAfterMs = 0;
+      } else if (backfill.supported && backfill.failedDownloads > 0) {
+        backfillDownloadFailures += 1;
+        if (backfillDownloadFailures >= 2) {
+          backfillRetryAfterMs = nowMs + BACKFILL_COOLDOWN_MS;
+        }
+      } else {
+        backfillUnsupportedCount += 1;
+        if (backfillUnsupportedCount >= 2) {
+          backfillRetryAfterMs = nowMs + BACKFILL_COOLDOWN_MS;
         }
       }
     },
-    onAfterSyncApplied: () => {
-      onMirrorMutation?.();
+    onAfterSyncApplied: (appliedEntityTypes) => {
+      const shouldMirror =
+        !appliedEntityTypes ||
+        appliedEntityTypes.length === 0 ||
+        appliedEntityTypes.some((type) => MIRRORED_ENTITY_TYPES.has(type));
+      if (shouldMirror) {
+        onMirrorMutation?.();
+      }
       void events
         .publish(DESKTOP_LOCAL_DATA_CHANGED_EVENT, {
           source: 'sync',
           workspaceId,
+          ...(appliedEntityTypes ? { entityTypes: appliedEntityTypes } : {}),
         } satisfies DesktopLocalDataChangedPayload)
         .catch(() => undefined);
     },
@@ -1322,6 +1377,34 @@ export async function createDesktopRuntime(
         return;
       }
       globalThis.open?.(url, '_blank', 'noopener,noreferrer');
+    },
+    saveBlobToDisk: (bucket: string, key: string, suggestedFilename: string) =>
+      invokeBlobSaveToDisk(transport.invoke, {
+        bucket,
+        key,
+        suggestedFilename,
+      }),
+    saveUrlToDisk: async (url: string, suggestedFilename: string) => {
+      const headers: Array<[string, string]> = [];
+      try {
+        const cfg = await getSyncConfig();
+        const rawToken = await keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT);
+        const token = rawToken ? normalizeBearerToken(rawToken) : '';
+        if (token && cfg.serverUrl.trim()) {
+          const targetOrigin = new URL(url).origin;
+          const serverOrigin = new URL(cfg.serverUrl).origin;
+          if (targetOrigin === serverOrigin) {
+            headers.push(['Authorization', `Bearer ${token}`]);
+          }
+        }
+      } catch {
+        // Proceed without auth header if URL/config cannot be parsed.
+      }
+      return invokeNetSaveUrlToDisk(transport.invoke, {
+        url,
+        suggestedFilename,
+        headers,
+      });
     },
     dispose: async (): Promise<void> => {
       syncController.dispose();

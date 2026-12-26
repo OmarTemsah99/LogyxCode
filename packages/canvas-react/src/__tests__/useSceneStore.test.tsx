@@ -290,6 +290,78 @@ describe('@logyx/canvas-react hand-drawn style, 4-side bindings, 3 arrow handles
     fireEvent.pointerUp(canvas);
     expect(screen.getByTestId('target-pos').textContent).toBe('660,120');
   });
+
+  it('coalesces keystrokes during node text edit into one undo step and renders collaborator cursor chat bubble', () => {
+    const store = new SceneStore([
+      createCardElement({
+        id: 'card-edit',
+        x: 40,
+        y: 40,
+        title: 'Original',
+        text: 'Body',
+      }),
+    ]);
+
+    function ChatAndUndoHarness(): React.ReactElement {
+      const [tool, setTool] = useState<ToolType>('select');
+      const [chatOpen, setChatOpen] = useState(false);
+      const state = useSceneState(store);
+      const card = state.elements.get('card-edit') as { title?: string } | undefined;
+      return (
+        <div>
+          <div data-testid="card-title">{card?.title}</div>
+          <div data-testid="can-undo">{String(state.canUndo)}</div>
+          <ToolboxIsland
+            activeTool={tool}
+            onSelectTool={setTool}
+            toolLocked={false}
+            onToggleToolLock={() => undefined}
+            cursorChatActive={chatOpen}
+            onToggleCursorChat={() => setChatOpen((v) => !v)}
+            onUndo={() => store.stepHistory('undo')}
+          />
+          <CanvasView
+            store={store}
+            activeTool={tool}
+            onToolChange={setTool}
+            cursorChatOpen={chatOpen}
+            onCursorChatOpenChange={setChatOpen}
+            onCursorChatChange={() => undefined}
+            collaborators={[
+              {
+                userId: 'bob',
+                name: 'Bob',
+                color: '#8b5cf6',
+                cursor: { x: 100, y: 120 },
+                selectedIds: [],
+                chatMessage: 'Checking this idea',
+                updatedAt: Date.now(),
+              },
+            ]}
+          />
+        </div>
+      );
+    }
+
+    const { container } = render(<ChatAndUndoHarness />);
+    expect(screen.getByTestId('collaborator-chat-bob').textContent).toContain('Checking this idea');
+
+    // Double-click to edit existing card title, type multiple keystrokes, blur -> ONE undo step
+    const cardEl = container.querySelector('[data-element-id="card-edit"]')!;
+    fireEvent.doubleClick(cardEl);
+    const titleInput = screen.getByLabelText('Edit card title') as HTMLTextAreaElement;
+    fireEvent.change(titleInput, { target: { value: 'Updated 1' } });
+    fireEvent.change(titleInput, { target: { value: 'Updated 12' } });
+    fireEvent.change(titleInput, { target: { value: 'Updated 123' } });
+    expect(screen.getByTestId('can-undo').textContent).toBe('false');
+    fireEvent.blur(titleInput);
+    expect(screen.getByTestId('can-undo').textContent).toBe('true');
+    expect(screen.getByTestId('card-title').textContent).toBe('Updated 123');
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(screen.getByTestId('card-title').textContent).toBe('Original');
+    expect(screen.getByTestId('can-undo').textContent).toBe('false');
+  });
 });
 
 

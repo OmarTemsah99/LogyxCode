@@ -5,7 +5,6 @@ import { format, formatDistanceToNow } from 'date-fns';
 import {
   CalendarDays,
   Check,
-  Download,
   ExternalLink,
   Eye,
   Image as ImageIcon,
@@ -16,7 +15,6 @@ import {
 } from 'lucide-react';
 import { AddWebLinkPopover } from '@/components/AddWebLinkPopover';
 import {
-  AttachmentPreviewContent,
   AttachmentTypeIcon,
 } from '@/components/AttachmentPreviewContent';
 import {
@@ -25,6 +23,9 @@ import {
   formatFileSize,
   getAttachmentKind,
 } from '@/lib/attachment-types';
+import { isExternalHttpUrl, resolveBlobUrl } from '@/lib/blob-url';
+import { openAttachmentExternal } from '@/lib/download-file';
+import { TicketAttachmentViewerModal } from './TicketAttachmentViewerModal';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,12 +52,6 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import {
   Popover,
@@ -147,8 +142,8 @@ export function TicketAttachmentsSection({
   onRemoveAttachment,
   compact = false,
 }: TicketAttachmentsSectionProps): React.ReactElement {
-  const [viewingAttachment, setViewingAttachment] = React.useState<
-    TicketAttachmentItem['upload'] | null
+  const [viewingAttachmentId, setViewingAttachmentId] = React.useState<
+    string | null
   >(null);
   const [pendingRemoval, setPendingRemoval] = React.useState<{
     uploadId: string;
@@ -242,58 +237,47 @@ export function TicketAttachmentsSection({
           {imageAtts.map((att) => (
             <div
               key={att.id}
-              className="group relative aspect-square cursor-pointer overflow-hidden rounded-lg border border-border bg-muted/30 transition-all hover:ring-2 hover:ring-primary/40"
-              onClick={() => setViewingAttachment(att.upload)}
+              className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-muted/30 transition-all hover:ring-2 hover:ring-primary/40"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={att.upload?.url || ''}
-                alt={att.upload?.filename || 'Attachment'}
-                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-              />
-              <div
-                className="absolute inset-0 flex items-center justify-center gap-1 bg-transparent opacity-0 transition-all group-hover:bg-scrim group-hover:opacity-100 group-focus-within:opacity-100"
-                onClick={(e) => e.stopPropagation()}
+              <button
+                type="button"
+                aria-label={`Preview ${att.upload?.filename || 'attachment'}`}
+                onClick={() => setViewingAttachmentId(att.upload.id)}
+                className="relative block h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={resolveBlobUrl(att.upload?.url || '')}
+                  alt={att.upload?.filename || 'Attachment'}
+                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                />
+                <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-transparent opacity-0 transition-all group-hover:bg-scrim/60 group-hover:opacity-100">
+                  <Eye className="size-4 text-porcelain" aria-hidden="true" />
+                </span>
+              </button>
+              {!readOnly && canDelete && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <a
-                      href={att.upload?.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Open attachment"
-                      className="rounded bg-background/85 p-1 text-foreground hover:text-primary"
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPendingRemoval({
+                          uploadId: att.upload.id,
+                          filename: att.upload?.filename || 'this attachment',
+                        });
+                      }}
+                      aria-label="Remove attachment"
+                      className="absolute top-1 right-1 z-10 rounded bg-background/90 p-1 text-foreground opacity-0 shadow-sm transition-opacity hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                     >
-                      <ExternalLink className="size-3" aria-hidden="true" />
-                    </a>
+                      <X className="size-3" aria-hidden="true" />
+                    </button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" sideOffset={6}>
-                    Open attachment
+                    Remove attachment
                   </TooltipContent>
                 </Tooltip>
-                {!readOnly && canDelete && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingRemoval({
-                            uploadId: att.upload.id,
-                            filename: att.upload?.filename || 'this attachment',
-                          })
-                        }
-                        aria-label="Remove attachment"
-                        className="rounded bg-background/85 p-1 text-foreground hover:text-destructive"
-                      >
-                        <X className="size-3" aria-hidden="true" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={6}>
-                      Remove attachment
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
+              )}
             </div>
           ))}
         </div>
@@ -310,6 +294,7 @@ export function TicketAttachmentsSection({
               att.upload?.filename || 'Attachment',
               kind,
             );
+            const showExternal = isExternalHttpUrl(att.upload?.url || '');
             return (
               <div
                 key={att.id}
@@ -317,7 +302,7 @@ export function TicketAttachmentsSection({
               >
                 <button
                   type="button"
-                  onClick={() => setViewingAttachment(att.upload)}
+                  onClick={() => setViewingAttachmentId(att.upload.id)}
                   className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <AttachmentTypeIcon
@@ -331,22 +316,25 @@ export function TicketAttachmentsSection({
                     {kind === 'link' ? 'Link' : formatFileSize(att.upload.size)}
                   </span>
                 </button>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <a
-                      href={att.upload?.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open ${displayName} in new tab`}
-                      className="rounded p-0.5 text-muted-foreground opacity-70 hover:text-primary hover:opacity-100"
-                    >
-                      <ExternalLink className="size-3.5" aria-hidden="true" />
-                    </a>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    Open in new tab
-                  </TooltipContent>
-                </Tooltip>
+                {showExternal && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void openAttachmentExternal(att.upload?.url || '')
+                        }
+                        aria-label={`Open ${displayName} in new tab`}
+                        className="rounded p-0.5 text-muted-foreground opacity-70 hover:text-primary hover:opacity-100"
+                      >
+                        <ExternalLink className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      Open in new tab
+                    </TooltipContent>
+                  </Tooltip>
+                )}
                 {!readOnly && canDelete && (
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -394,60 +382,17 @@ export function TicketAttachmentsSection({
           </button>
         ))}
 
-      <Dialog
-        open={Boolean(viewingAttachment)}
-        onOpenChange={(open) => !open && setViewingAttachment(null)}
-      >
-        <DialogContent className="flex max-h-[90dvh] flex-col border-border bg-background p-4 sm:max-w-4xl">
-          <DialogHeader className="flex flex-row items-center justify-between gap-2 border-b border-border/40 pb-2 pr-8">
-            <DialogTitle className="min-w-0 truncate text-sm font-semibold">
-              {viewingAttachment
-                ? formatAttachmentDisplayName(
-                    viewingAttachment.filename,
-                    getAttachmentKind(
-                      viewingAttachment.mimeType,
-                      viewingAttachment.filename,
-                    ),
-                  )
-                : 'Attachment Preview'}
-            </DialogTitle>
-            {viewingAttachment && (
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
-                  <a
-                    href={viewingAttachment.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink className="size-3.5" aria-hidden="true" />
-                    Open
-                  </a>
-                </Button>
-                <Button asChild type="button" variant="ghost" size="sm" className="h-7 gap-1.5 text-xs">
-                  <a
-                    href={viewingAttachment.url}
-                    download={viewingAttachment.filename}
-                  >
-                    <Download className="size-3.5" aria-hidden="true" />
-                    Download
-                  </a>
-                </Button>
-              </div>
-            )}
-          </DialogHeader>
-          <div className="my-2 flex min-h-0 flex-1 items-center justify-center overflow-auto p-1">
-            {viewingAttachment && (
-              <AttachmentPreviewContent
-                url={viewingAttachment.url}
-                filename={viewingAttachment.filename}
-                mimeType={viewingAttachment.mimeType}
-                size={viewingAttachment.size}
-                variant="dialog"
-              />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <TicketAttachmentViewerModal
+        attachments={attachments}
+        activeAttachmentId={viewingAttachmentId}
+        onSelectAttachment={setViewingAttachmentId}
+        onClose={() => setViewingAttachmentId(null)}
+        canDelete={!readOnly && canDelete}
+        onRequestRemove={(uploadId, filename) => {
+          setViewingAttachmentId(null);
+          setPendingRemoval({ uploadId, filename });
+        }}
+      />
 
       <AlertDialog
         open={Boolean(pendingRemoval)}

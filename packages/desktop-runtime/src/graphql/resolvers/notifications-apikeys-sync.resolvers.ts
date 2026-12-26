@@ -189,6 +189,21 @@ export const notificationsApiKeysSyncResolvers: ResolverModule = {
     },
   },
   Subscription: {
+    syncChangesAvailable: {
+      subscribe: (_parent, args, context): AsyncIterableIterator<unknown> => {
+        const workspaceId = String(args.workspaceId);
+        return createEventSubscription<{
+          readonly syncChangesAvailable?: { readonly workspaceId: string };
+        }>(
+          context.runtime.events,
+          'syncChangesAvailable',
+          (payload) => payload.syncChangesAvailable?.workspaceId === workspaceId,
+        );
+      },
+      resolve: (payload): unknown =>
+        (payload as { readonly syncChangesAvailable?: unknown })
+          .syncChangesAvailable,
+    },
     onNotification: {
       subscribe: (
         _parent,

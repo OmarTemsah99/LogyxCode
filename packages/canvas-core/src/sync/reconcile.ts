@@ -26,6 +26,7 @@ export interface CollaboratorPresence {
   readonly cursor: Point | null;
   readonly selectedIds: readonly string[];
   readonly camera?: Camera;
+  readonly chatMessage?: string | null;
   readonly updatedAt: number;
 }
 

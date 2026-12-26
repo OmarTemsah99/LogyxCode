@@ -31,9 +31,23 @@ interface PresencePayload {
 
 export function usePresence(documentId: string) {
   const { data: session } = useSession();
-  const { isDesktop, cloudUserId } = useWorkspaceMode();
+  const { isDesktop, cloudUserId, isLoading: isModeLoading } = useWorkspaceMode();
+  const sessionUserId = session?.user?.id;
   const effectiveUserId =
-    isDesktop && cloudUserId ? cloudUserId : session?.user?.id;
+    isDesktop && cloudUserId ? cloudUserId : sessionUserId;
+  const isIdentityPending = isDesktop && isModeLoading;
+
+  const isOwnUserId = useCallback(
+    (candidateId: string | null | undefined): boolean => {
+      if (!candidateId) return false;
+      return Boolean(
+        (effectiveUserId && candidateId === effectiveUserId) ||
+          (sessionUserId && candidateId === sessionUserId),
+      );
+    },
+    [effectiveUserId, sessionUserId],
+  );
+
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const [activeUsers, setActiveUsers] = useState<
     Omit<PresenceState, '__typename'>[]
@@ -59,6 +73,17 @@ export function usePresence(documentId: string) {
   const currentBlockIdRef = useRef<string>('');
   const [lockedByName, setLockedByName] = useState<string | null>(null);
 
+  // Clear stale lock/presence state whenever switching documents so a lock from
+  // one document never bleeds into another.
+  useEffect(() => {
+    setLockedBy(null);
+    setLockedByName(null);
+    setLocks([]);
+    setActiveUsers([]);
+    presenceActiveRef.current = false;
+    currentBlockIdRef.current = '';
+  }, [documentId]);
+
   const applyPayload = useCallback(
     (payload: PresencePayload | null | undefined) => {
       if (!payload) return;
@@ -70,7 +95,7 @@ export function usePresence(documentId: string) {
 
       // Filter out our own presence from the display list
       const remoteUsers = currentActiveUsers.filter(
-        (u: PresenceState) => u.userId !== effectiveUserId,
+        (u: PresenceState) => !isOwnUserId(u.userId),
       );
 
       // Only update if something meaningful changed
@@ -107,13 +132,13 @@ export function usePresence(documentId: string) {
         return isIdentical ? prev : remoteUsers;
       });
     },
-    [effectiveUserId],
+    [isOwnUserId],
   );
 
   // 1. Subscribe to incoming presence changes from other users
   useSubscription(PresenceChangedDocument, {
     variables: { docId: documentId },
-    skip: !documentId || !effectiveUserId,
+    skip: !documentId || !effectiveUserId || isIdentityPending,
     onData: ({ data }) => {
       applyPayload(data.data?.presenceChanged);
     },
@@ -127,6 +152,7 @@ export function usePresence(documentId: string) {
       if (
         !documentId ||
         !effectiveUserId ||
+        isIdentityPending ||
         documentId !== activeDocumentId ||
         document.visibilityState === 'hidden'
       ) {
@@ -153,6 +179,7 @@ export function usePresence(documentId: string) {
     [
       documentId,
       effectiveUserId,
+      isIdentityPending,
       updatePresence,
       activeDocumentId,
       applyPayload,
@@ -175,11 +202,11 @@ export function usePresence(documentId: string) {
     (blockId: string) => {
       const lock = locks.find((l) => l.blockId === blockId);
       if (!lock) return { lockedBy: null, lockedByName: null };
-      if (lock.userId === effectiveUserId)
+      if (isOwnUserId(lock.userId))
         return { lockedBy: null, lockedByName: null };
       return { lockedBy: lock.userId, lockedByName: lock.name };
     },
-    [locks, effectiveUserId],
+    [locks, isOwnUserId],
   );
 
   // 3. Ensure we remove presence/lock when this document is no longer active globally (e.g. split view)
@@ -262,10 +289,15 @@ export function usePresence(documentId: string) {
     };
   }, [documentId, effectiveUserId, removePresence]);
 
+  const isLockedByOther = Boolean(
+    lockedBy && !isOwnUserId(lockedBy) && !isIdentityPending,
+  );
+
   return {
     remoteUsers: activeUsers,
     lockedBy,
     lockedByName,
+    isLockedByOther,
     locks,
     getBlockLock,
     updatePresenceWithBlock,

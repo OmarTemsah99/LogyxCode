@@ -4,7 +4,7 @@ import {
   type AnchorSide, type CanvasElement, type CanvasTheme, type CardElement, type ContainerElement, type Point, type SceneStore,
 } from '@logyx/canvas-core';
 import { Tooltip } from 'radix-ui';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CanvasTooltip } from './StyleTypographyAndLayout.js';
 
 export type ConnectionSide = AnchorSide;
@@ -48,16 +48,66 @@ export function getPortWorldPoint(element: CanvasElement, side: AnchorSide): Poi
   return { x: element.x, y: element.y + element.height / 2 };
 }
 
-function commitNodeText(store: SceneStore, element: CanvasElement, nextTitle?: string, nextBody?: string): void {
+function updateNodeTextLive(store: SceneStore, element: CanvasElement, nextTitle?: string, nextBody?: string): void {
   const current = store.getState().elements.get(element.id) ?? element;
-  if (current.type === 'card') store.upsertElements([{ ...current, title: nextTitle ?? current.title, text: nextBody ?? current.text }], { label: 'Edit Fokera' });
-  else if (current.type === 'container' && nextTitle !== undefined) store.upsertElements([{ ...current, label: nextTitle }], { label: 'Rename Bubble' });
-  else if (current.type === 'text' && nextTitle !== undefined) {
-    if (nextTitle.trim().length === 0) store.deleteElements([current.id]);
-    else store.upsertElements([{ ...current, text: nextTitle }], { label: 'Edit Text' });
+  if (current.type === 'card') {
+    store.upsertElements([{ ...current, title: nextTitle ?? current.title, text: nextBody ?? current.text }], { recordHistory: false });
+  } else if (current.type === 'container' && nextTitle !== undefined) {
+    store.upsertElements([{ ...current, label: nextTitle }], { recordHistory: false });
+  } else if (current.type === 'text' && nextTitle !== undefined) {
+    store.upsertElements([{ ...current, text: nextTitle }], { recordHistory: false });
   } else if ((current.type === 'rect' || current.type === 'diamond' || current.type === 'ellipse') && nextTitle !== undefined) {
-    store.upsertElements([{ ...current, label: nextTitle }], { label: 'Edit Shape Label' });
+    store.upsertElements([{ ...current, label: nextTitle }], { recordHistory: false });
   }
+}
+
+function hasNodeTextOrBoundsChanged(before: CanvasElement, after: CanvasElement): boolean {
+  if (before.width !== after.width || before.height !== after.height) return true;
+  if (before.type === 'card' && after.type === 'card') {
+    return before.title !== after.title || before.text !== after.text;
+  }
+  if (before.type === 'container' && after.type === 'container') {
+    return before.label !== after.label;
+  }
+  if (before.type === 'text' && after.type === 'text') {
+    return before.text !== after.text;
+  }
+  if (
+    (before.type === 'rect' || before.type === 'diamond' || before.type === 'ellipse') &&
+    after.type === before.type
+  ) {
+    return (before.label ?? '') !== (after.label ?? '');
+  }
+  return false;
+}
+
+function getEditLabel(type: CanvasElement['type']): string {
+  if (type === 'card') return 'Edit Fokera';
+  if (type === 'container') return 'Rename Bubble';
+  if (type === 'text') return 'Edit Text';
+  return 'Edit Shape Label';
+}
+
+function finalizeNodeTextEdit(
+  store: SceneStore,
+  elementId: string,
+  initialEl: CanvasElement | null,
+  wasAutoEdit: boolean,
+): void {
+  if (!initialEl) return;
+  const finalEl = store.getState().elements.get(elementId);
+  if (!finalEl || finalEl.isDeleted) return;
+  if (finalEl.type === 'text' && finalEl.text.trim().length === 0) {
+    store.deleteElements([finalEl.id]);
+    return;
+  }
+  if (!hasNodeTextOrBoundsChanged(initialEl, finalEl)) return;
+  store.upsertElements([finalEl], {
+    recordHistory: true,
+    label: getEditLabel(finalEl.type),
+    beforeMap: new Map([[elementId, initialEl]]),
+    coalesceCreationId: wasAutoEdit ? elementId : undefined,
+  });
 }
 
 function renderContainerHeader(element: ContainerElement, store: SceneStore, readOnly: boolean, strokeColor: string, editing: boolean, onDone: () => void, onSave: (title?: string) => void): React.ReactElement {
@@ -137,6 +187,12 @@ function syncTextareaAndExpandElement(el: HTMLTextAreaElement, store?: SceneStor
 }
 
 function handleMultilineKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>, store?: SceneStore, element?: CanvasElement): void {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.blur();
+    return;
+  }
   if (e.key !== 'Enter') return;
   if (!e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); return; }
   e.preventDefault();
@@ -180,7 +236,49 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
   const [editing, setEditing] = useState(false);
   const [cardField, setCardField] = useState<'title' | 'body'>('title');
   const isEditing = editing || autoEdit;
-  const finishEditing = (): void => { setEditing(false); setCardField('title'); onEditDone?.(); };
+  const editInitialRef = useRef<CanvasElement | null>(null);
+  const wasAutoEditRef = useRef(false);
+  const prevEditingRef = useRef(false);
+  const latestStoreRef = useRef(store);
+  latestStoreRef.current = store;
+
+  // Capture the pre-edit snapshot synchronously when entering edit mode so
+  // even immediate onChange calls inside the same commit cycle know the baseline.
+  if (isEditing && !prevEditingRef.current) {
+    editInitialRef.current = store.getState().elements.get(element.id) ?? element;
+    wasAutoEditRef.current = autoEdit;
+  }
+  prevEditingRef.current = isEditing;
+
+  const commitPendingEdit = useCallback((): void => {
+    const initialEl = editInitialRef.current;
+    const wasAuto = wasAutoEditRef.current;
+    editInitialRef.current = null;
+    wasAutoEditRef.current = false;
+    prevEditingRef.current = false;
+    if (initialEl) {
+      finalizeNodeTextEdit(latestStoreRef.current, element.id, initialEl, wasAuto);
+    }
+  }, [element.id]);
+
+  useEffect(() => {
+    return () => {
+      if (editInitialRef.current) {
+        const initialEl = editInitialRef.current;
+        const wasAuto = wasAutoEditRef.current;
+        editInitialRef.current = null;
+        wasAutoEditRef.current = false;
+        finalizeNodeTextEdit(latestStoreRef.current, element.id, initialEl, wasAuto);
+      }
+    };
+  }, [element.id]);
+
+  const finishEditing = (): void => {
+    commitPendingEdit();
+    setEditing(false);
+    setCardField('title');
+    onEditDone?.();
+  };
   const zIndex = props.zIndex ?? (element.type === 'container' ? (isSelected ? 2 : 1) : (isSelected ? 20 : 10));
 
   const sketch = useMemo(() => {
@@ -204,7 +302,7 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
   const isHexFill = fillVal.startsWith('#') && fillVal.length === 7;
   const fillOpacity = fillVal === 'transparent' ? (isTextTarget ? 0.12 : 0) : isHexFill ? (element.type === 'container' && !element.collapsed ? 0.14 : 0.28) : 1;
   const hachureStroke = isHexFill ? fillVal : strokeColor;
-  const saveText = (title?: string, body?: string): void => commitNodeText(store, element, title, body);
+  const saveText = (title?: string, body?: string): void => updateNodeTextLive(store, element, title, body);
   const canResize = isSelected && !readOnly && !isBoundText && !(element.type === 'container' && element.collapsed);
   const dashArray = getStrokeDasharray(element.style.strokeStyle, element.style.strokeWidth);
   const nodePadding =

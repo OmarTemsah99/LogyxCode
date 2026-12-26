@@ -97,6 +97,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         cursorY: 200,
         selectedIds: ['card-1'],
         color: '#10b981',
+        chatMessage: null,
       },
     });
 
@@ -144,6 +145,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         color: '#10b981',
         cursor: { __typename: 'BoardCollaboratorCursor', x: 10, y: 20 },
         selectedIds: [],
+        chatMessage: null,
         updatedAt: 2000,
       },
       'user-local',
@@ -159,6 +161,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         color: '#f43f5e',
         cursor: { __typename: 'BoardCollaboratorCursor', x: 320, y: 480 },
         selectedIds: ['card-1'],
+        chatMessage: 'Hello live!',
         updatedAt: 2500,
       },
       'user-local',
@@ -172,6 +175,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         color: '#f43f5e',
         cursor: { x: 320, y: 480 },
         selectedIds: ['card-1'],
+        chatMessage: 'Hello live!',
         updatedAt: 2500,
       },
     });

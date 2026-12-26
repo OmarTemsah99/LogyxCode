@@ -32,6 +32,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { sanitizeCodeBlockLanguages } from '@/lib/code-block-languages';
+import { resolveBlobUrl } from '@/lib/blob-url';
 import { cn } from '@/lib/utils';
 import {
   TICKET_DESCRIPTION_MAX_CHARS,
@@ -118,6 +119,7 @@ export default function TicketRichEditor({
 
   const editor = useCreateBlockNote({
     schema,
+    resolveFileUrl: async (url: string) => resolveBlobUrl(url),
     ...(uploadImage ? { uploadFile: uploadImage } : {}),
     dictionary: {
       ...en,

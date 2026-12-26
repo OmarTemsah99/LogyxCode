@@ -42,6 +42,7 @@ type BoardCollaboratorCursor {
 
 type BoardCollaboratorPresence {
   boardId: ID!
+  chatMessage: String
   color: String!
   cursor: BoardCollaboratorCursor
   name: String!
@@ -584,7 +585,15 @@ type Subscription {
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
   onNotification(userId: ID!): Notification!
   presenceChanged(docId: String!): DocumentPresenceResult!
+  syncChangesAvailable(workspaceId: String!): SyncChangeNotificationType!
   ticketUpdated(ticketId: ID!): TicketUpdatedEvent!
+}
+
+type SyncChangeNotificationType {
+  deviceId: String!
+  entityType: String!
+  latestSeq: Int!
+  workspaceId: String!
 }
 
 type SyncChangeType {
@@ -742,6 +751,7 @@ type TicketWatcher {
 
 input UpdateBoardPresenceInput {
   boardId: ID!
+  chatMessage: String
   color: String
   cursorX: Float
   cursorY: Float

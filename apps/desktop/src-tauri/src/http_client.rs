@@ -1,11 +1,14 @@
+use std::fs;
 use std::io::Read;
+use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 use ureq::Agent;
 
-use crate::blobs::{infer_content_type, BlobPutResult, BlobState};
+use crate::blobs::{infer_content_type, sanitize_suggested_filename, BlobPutResult, BlobState};
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(60);
 const BLOB_HTTP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -104,6 +107,26 @@ fn validate_header_pair(name: &str, value: &str) -> Result<(String, String), Str
     Ok((trimmed_name.to_string(), value.to_string()))
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetSaveUrlToDiskArgs {
+    pub url: String,
+    pub suggested_filename: String,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+}
+
+static SHARED_HTTP_AGENT: OnceLock<Agent> = OnceLock::new();
+static SHARED_BLOB_AGENT: OnceLock<Agent> = OnceLock::new();
+
+fn shared_http_agent() -> &'static Agent {
+    SHARED_HTTP_AGENT.get_or_init(build_agent)
+}
+
+fn shared_blob_agent() -> &'static Agent {
+    SHARED_BLOB_AGENT.get_or_init(build_blob_agent)
+}
+
 fn build_agent() -> Agent {
     Agent::config_builder()
         .http_status_as_error(false)
@@ -152,7 +175,7 @@ pub fn execute_http_request(args: NetHttpRequestArgs) -> Result<NetHttpResponse,
         headers.push(validate_header_pair(name, value)?);
     }
 
-    let agent = build_agent();
+    let agent = shared_http_agent();
     let mut response = match method.as_str() {
         "GET" => {
             let mut req = agent.get(&url);
@@ -253,7 +276,7 @@ pub fn execute_download_to_blob(
         headers.push(validate_header_pair(name, value)?);
     }
 
-    let agent = build_blob_agent();
+    let agent = shared_blob_agent();
     let mut req = agent.get(&url);
     for (name, value) in &headers {
         req = req.header(name, value);
@@ -331,7 +354,7 @@ pub fn execute_upload_blob(
         headers.push(("Content-Type".to_string(), effective_ct.to_string()));
     }
 
-    let agent = build_blob_agent();
+    let agent = shared_blob_agent();
     let mut response = match method.as_str() {
         "POST" => {
             let mut req = agent.post(&url);
@@ -436,6 +459,61 @@ pub async fn net_upload_blob(
     tauri::async_runtime::spawn_blocking(move || execute_upload_blob(&state, args))
         .await
         .map_err(|err| format!("HTTP upload task join error: {err}"))?
+}
+
+fn download_url_bytes(url: &str, headers: &[(String, String)]) -> Result<Vec<u8>, String> {
+    let agent = shared_blob_agent();
+    let mut req = agent.get(url);
+    for (name, value) in headers {
+        req = req.header(name, value);
+    }
+    let mut response = req
+        .call()
+        .map_err(|err| format!("HTTP file download error: {err}"))?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(format!("Failed to download file (HTTP {status})."));
+    }
+    read_capped_bytes(response.body_mut(), MAX_BLOB_BYTES)
+}
+
+#[tauri::command]
+pub async fn net_save_url_to_disk(
+    app: AppHandle,
+    args: NetSaveUrlToDiskArgs,
+) -> Result<Option<String>, String> {
+    let url = validate_url(&args.url)?;
+    let mut headers = Vec::with_capacity(args.headers.len());
+    for (name, value) in &args.headers {
+        headers.push(validate_header_pair(name, value)?);
+    }
+    let safe_name = sanitize_suggested_filename(&args.suggested_filename);
+
+    let (tx, rx) = mpsc::channel();
+    app.dialog()
+        .file()
+        .set_file_name(&safe_name)
+        .save_file(move |selected| {
+            let _ = tx.send(selected);
+        });
+
+    let selected = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| format!("Save file dialog task failed: {e}"))?
+        .map_err(|_| "Save file dialog closed unexpectedly".to_owned())?;
+
+    let Some(file_path) = selected else {
+        return Ok(None);
+    };
+    let dest_path = file_path.into_path().map_err(|e| e.to_string())?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = download_url_bytes(&url, &headers)?;
+        fs::write(&dest_path, &bytes).map_err(|e| format!("Failed to save file: {e}"))?;
+        Ok(Some(dest_path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|err| format!("File save task join error: {err}"))?
 }
 
 #[cfg(test)]

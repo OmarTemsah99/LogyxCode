@@ -2,11 +2,12 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{mpsc, Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 use thiserror::Error;
 
 const META_DIR_NAME: &str = ".meta";
@@ -578,10 +579,68 @@ pub fn blob_exists(
     store.exists(&bucket, &key).map_err(|e| e.to_string())
 }
 
+pub(crate) fn sanitize_suggested_filename(raw: &str) -> String {
+    let normalized = raw.replace('\\', "/");
+    let base = normalized.rsplit('/').next().unwrap_or("");
+    let cleaned: String = base
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+        .collect();
+    let trimmed = cleaned.trim().trim_start_matches('.');
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        "attachment".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
 #[tauri::command]
 pub fn blob_info(state: State<'_, BlobState>) -> Result<BlobInfo, String> {
     let store = state.read().map_err(|e| e.to_string())?;
     Ok(store.info())
+}
+
+#[tauri::command]
+pub async fn blob_save_to_disk(
+    app: AppHandle,
+    state: State<'_, BlobState>,
+    bucket: String,
+    key: String,
+    suggested_filename: String,
+) -> Result<Option<String>, String> {
+    let blob_state = state.inner().clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let store = blob_state.read().map_err(|e| e.to_string())?;
+        store.get(&bucket, &key).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Blob read task failed: {e}"))??;
+
+    let safe_name = sanitize_suggested_filename(&suggested_filename);
+    let (tx, rx) = mpsc::channel();
+    app.dialog()
+        .file()
+        .set_file_name(&safe_name)
+        .save_file(move |selected| {
+            let _ = tx.send(selected);
+        });
+
+    let selected = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| format!("Save file dialog task failed: {e}"))?
+        .map_err(|_| "Save file dialog closed unexpectedly".to_owned())?;
+
+    let Some(file_path) = selected else {
+        return Ok(None);
+    };
+    let dest_path = file_path.into_path().map_err(|e| e.to_string())?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::write(&dest_path, &bytes).map_err(|e| format!("Failed to save file: {e}"))?;
+        Ok(Some(dest_path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| format!("Blob save task failed: {e}"))?
 }
 
 #[cfg(test)]
@@ -807,5 +866,21 @@ mod tests {
         assert_eq!(res.status, 200);
         assert_eq!(res.content_type, "text/plain");
         assert_eq!(res.body, b"from-b");
+    }
+
+    #[test]
+    fn sanitizes_suggested_filenames_for_save_dialog() {
+        assert_eq!(sanitize_suggested_filename("report.pdf"), "report.pdf");
+        assert_eq!(
+            sanitize_suggested_filename("../../dir/my:file*?.png"),
+            "myfile.png"
+        );
+        assert_eq!(
+            sanitize_suggested_filename("C:\\Users\\test\\shot.jpg"),
+            "shot.jpg"
+        );
+        assert_eq!(sanitize_suggested_filename(".."), "attachment");
+        assert_eq!(sanitize_suggested_filename(".hidden"), "hidden");
+        assert_eq!(sanitize_suggested_filename("   \r\n "), "attachment");
     }
 }

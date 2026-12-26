@@ -383,6 +383,28 @@ describe('core.board-elements plugin', () => {
     await expect(
       kernel.executeCommand(
         'boardElements.updatePresence',
+        { boardId: board.id, chatMessage: 'x'.repeat(141) },
+        memberActor,
+      ),
+    ).rejects.toThrow();
+
+    const pChat = await kernel.executeCommand<BoardCollaboratorPresence>(
+      'boardElements.updatePresence',
+      { boardId: board.id, cursorX: 5, cursorY: 6, chatMessage: '  Hello live!  ' },
+      memberActor,
+    );
+    expect(pChat.chatMessage).toBe('Hello live!');
+
+    const pBlank = await kernel.executeCommand<BoardCollaboratorPresence>(
+      'boardElements.updatePresence',
+      { boardId: board.id, chatMessage: '   ' },
+      memberActor,
+    );
+    expect(pBlank.chatMessage).toBeNull();
+
+    await expect(
+      kernel.executeCommand(
+        'boardElements.updatePresence',
         { boardId: board.id },
         outsiderActor,
       ),

@@ -171,6 +171,7 @@ export class BoardElementsService {
         cursorY: input.cursorY ?? undefined,
         selectedIds: input.selectedIds,
         color: input.color ?? undefined,
+        chatMessage: input.chatMessage ?? undefined,
       },
       actor ?? createUserActor(user.id, user.name, user.email),
     );

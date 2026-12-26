@@ -103,6 +103,7 @@ export class SceneStore {
       readonly recordHistory?: boolean;
       readonly label?: string;
       readonly beforeMap?: ReadonlyMap<string, CanvasElement>;
+      readonly coalesceCreationId?: string;
     },
   ): CanvasElement[] {
     const recordHistory = options?.recordHistory ?? true;
@@ -133,7 +134,24 @@ export class SceneStore {
     }
 
     if (recordHistory && ops.length > 0) {
-      this.history.push(ops, options?.label ?? 'Upsert elements');
+      const coalesceId = options?.coalesceCreationId;
+      const top = coalesceId ? this.history.peekUndo() : null;
+      if (
+        coalesceId &&
+        ops.length === 1 &&
+        ops[0]?.elementId === coalesceId &&
+        top &&
+        top.ops.length === 1 &&
+        top.ops[0]?.elementId === coalesceId &&
+        top.ops[0].before === null
+      ) {
+        this.history.replaceTopUndo({
+          ...top,
+          ops: [{ elementId: coalesceId, before: null, after: ops[0].after }],
+        });
+      } else {
+        this.history.push(ops, options?.label ?? 'Upsert elements');
+      }
     }
     this.emit();
     return stored;

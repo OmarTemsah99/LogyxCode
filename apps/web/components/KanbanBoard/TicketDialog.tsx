@@ -32,6 +32,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useSession } from '@/lib/auth-client';
 import {
@@ -129,6 +130,19 @@ export const TicketDialog = ({
   const isCreateMode = !ticketId;
 
   const { data: session } = useSession();
+  const { isDesktop, cloudUserId } = useWorkspaceMode();
+  const sessionUserId = session?.user?.id;
+  const effectiveUserId =
+    isDesktop && cloudUserId ? cloudUserId : sessionUserId;
+  const isOwnUserId = useCallback(
+    (candidateId: string | null | undefined): boolean =>
+      Boolean(
+        candidateId &&
+          ((effectiveUserId && candidateId === effectiveUserId) ||
+            (sessionUserId && candidateId === sessionUserId)),
+      ),
+    [effectiveUserId, sessionUserId],
+  );
   const client = useApolloClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -234,7 +248,7 @@ export const TicketDialog = ({
     skip: !ticketId || !open,
     onData: ({ data: subData }) => {
       const event = subData.data?.ticketUpdated;
-      if (event && event.updatedBy !== session?.user?.id) {
+      if (event && !isOwnUserId(event.updatedBy)) {
         toast.info(
           `Ticket updated: ${event.changeType.replace('_', ' ').toLowerCase()}`,
         );
@@ -469,7 +483,7 @@ export const TicketDialog = ({
   const resolvedProjectName =
     projectName || projectData?.project?.name || 'Project';
   const isWatching = Boolean(
-    ticket?.watchers?.some((w) => w.user.id === session?.user?.id),
+    ticket?.watchers?.some((w) => isOwnUserId(w.user.id)),
   );
 
   const openOnlyPicker = useCallback(

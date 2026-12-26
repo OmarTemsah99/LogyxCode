@@ -66,6 +66,7 @@ export interface SyncOnceResult {
   readonly failedCount: number;
   readonly pulledCount: number;
   readonly appliedCount: number;
+  readonly appliedEntityTypes: readonly string[];
   readonly cursorSeq: number;
   readonly errorMessage?: string;
 }
@@ -320,6 +321,7 @@ export class SyncReplicator {
         failedCount: pushOutcome.failedCount,
         pulledCount: 0,
         appliedCount: 0,
+        appliedEntityTypes: [],
         cursorSeq: cursor?.lastSeq ?? 0,
         ...(pushOutcome.errorMessage !== undefined
           ? { errorMessage: pushOutcome.errorMessage }
@@ -341,6 +343,7 @@ export class SyncReplicator {
       failedCount: 0,
       pulledCount: pullOutcome.pulledCount,
       appliedCount: pullOutcome.appliedCount,
+      appliedEntityTypes: Array.from(pullOutcome.appliedEntityTypes),
       cursorSeq: pullOutcome.cursorSeq,
     };
   }
@@ -530,6 +533,7 @@ export class SyncReplicator {
   ): Promise<{
     pulledCount: number;
     appliedCount: number;
+    appliedEntityTypes: Set<string>;
     cursorSeq: number;
     maxPulledSeqByEntity: Map<string, number>;
   }> {
@@ -540,6 +544,7 @@ export class SyncReplicator {
     let sinceSeq = initialCursor?.lastSeq ?? 0;
     let pulledCount = 0;
     let appliedCount = 0;
+    const appliedEntityTypes = new Set<string>();
     const maxPulledSeqByEntity = new Map<string, number>();
 
     while (true) {
@@ -555,6 +560,7 @@ export class SyncReplicator {
         now,
         conflictsByEntity,
         maxPulledSeqByEntity,
+        appliedEntityTypes,
       );
       pulledCount += page.changes.length;
       appliedCount += appliedInPage;
@@ -565,7 +571,13 @@ export class SyncReplicator {
       }
     }
 
-    return { pulledCount, appliedCount, cursorSeq: sinceSeq, maxPulledSeqByEntity };
+    return {
+      pulledCount,
+      appliedCount,
+      appliedEntityTypes,
+      cursorSeq: sinceSeq,
+      maxPulledSeqByEntity,
+    };
   }
 
   private async applyPulledPage(
@@ -573,6 +585,7 @@ export class SyncReplicator {
     now: Date,
     conflictsByEntity: ReadonlyMap<string, SyncPushItemResult>,
     maxPulledSeqByEntity: Map<string, number>,
+    appliedEntityTypes: Set<string>,
   ): Promise<number> {
     const applicableChanges = page.changes.filter((change) => {
       if (change.deviceId === this.deps.deviceId) {
@@ -605,6 +618,7 @@ export class SyncReplicator {
         );
         if (ok) {
           applied += 1;
+          appliedEntityTypes.add(change.entityType);
           const prev = maxPulledSeqByEntity.get(key) ?? 0;
           if (change.seq > prev) {
             maxPulledSeqByEntity.set(key, change.seq);

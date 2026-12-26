@@ -541,9 +541,10 @@ const DocumentsEditor = ({
   // via a ref (syncStatusRef) in the background-update branch below.
 
   // Real-time Presence / Focus Tracking
-  const { lockedBy, lockedByName } = usePresence(selectedDocument?.id ?? '');
+  const { lockedByName, isLockedByOther } = usePresence(
+    selectedDocument?.id ?? '',
+  );
 
-  const isLockedByOther = !!lockedBy && lockedBy !== session?.user?.id;
   const isDynamicReadOnly = isReadOnly || isLockedByOther;
 
   /**

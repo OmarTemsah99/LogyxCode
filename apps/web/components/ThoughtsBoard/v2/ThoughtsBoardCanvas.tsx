@@ -18,6 +18,7 @@ import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   SceneStore,
+  getCollaboratorColor,
   zoomStoreToFit,
   type CanvasElement,
   type CanvasTheme,
@@ -251,7 +252,13 @@ function ThoughtsBoardCanvasSurface({
   const camera = useCamera(store);
   const history = useHistoryControls(store);
 
-  const { collaborators, handleCursorMove, updateConfirmedSeq } = useBoardCollaboration({
+  const [cursorChatOpen, setCursorChatOpen] = useState(false);
+  const {
+    collaborators,
+    handleCursorMove,
+    handleCursorChatChange,
+    updateConfirmedSeq,
+  } = useBoardCollaboration({
     boardId: boardData.id,
     initialSeq: Number(boardData.seq ?? 0),
     isReadOnly,
@@ -263,6 +270,12 @@ function ThoughtsBoardCanvasSurface({
     selectedIds,
     onMarkSynced: markElementsSynced,
   });
+  const canUseCursorChat = !isReadOnly && !isPersonal;
+  const localUserName =
+    sessionData?.user?.name || sessionData?.user?.email?.split('@')[0] || undefined;
+  const localUserColor = effectiveUserId
+    ? getCollaboratorColor(effectiveUserId)
+    : undefined;
 
   collaboratorsCountRef.current = collaborators.length;
 
@@ -437,6 +450,11 @@ function ThoughtsBoardCanvasSurface({
         contextMenuActions={menuActions}
         collaborators={collaborators}
         onCursorMove={handleCursorMove}
+        onCursorChatChange={canUseCursorChat ? handleCursorChatChange : undefined}
+        cursorChatOpen={canUseCursorChat ? cursorChatOpen : false}
+        onCursorChatOpenChange={canUseCursorChat ? setCursorChatOpen : undefined}
+        localUserColor={localUserColor}
+        localUserName={localUserName}
         className="h-full w-full"
       />
       {isReadOnly && !shareToken && (
@@ -454,6 +472,10 @@ function ThoughtsBoardCanvasSurface({
             onUndo={() => history.undo()}
             onRedo={() => history.redo()}
             onDeleteSelected={() => selectedIds.size > 0 && store.deleteElements(Array.from(selectedIds))}
+            cursorChatActive={canUseCursorChat ? cursorChatOpen : false}
+            onToggleCursorChat={
+              canUseCursorChat ? () => setCursorChatOpen((prev) => !prev) : undefined
+            }
             extraActions={menuActions}
             theme={theme}
           />

@@ -27,17 +27,19 @@ describe('CloudSyncChangeOutboxAdapter', () => {
       warn: jest.fn(),
       error: jest.fn(),
     };
+    const onChangeAppended = jest.fn(async () => undefined);
     const adapter = new CloudSyncChangeOutboxAdapter({
       syncRepo: { appendChange } as unknown as SyncRepository,
       ids: { cuid: () => 'cid_1', uuid: () => 'uid_1' },
       clock: { now: () => fixedNow },
       logger,
+      onChangeAppended,
     });
-    return { adapter, appendChange, logger };
+    return { adapter, appendChange, logger, onChangeAppended };
   }
 
   it('appends web mutations with actorId into SyncChange as cloud-web', async () => {
-    const { adapter, appendChange } = makeHarness();
+    const { adapter, appendChange, onChangeAppended } = makeHarness();
 
     const result = await adapter.append({
       workspaceId: 'ws_cloud_1',
@@ -60,6 +62,12 @@ describe('CloudSyncChangeOutboxAdapter', () => {
       actorId: 'u_owner',
       serverVersion: 1,
       createdAt: fixedNow,
+    });
+    expect(onChangeAppended).toHaveBeenCalledWith({
+      workspaceId: 'ws_cloud_1',
+      latestSeq: 1,
+      entityType: 'document',
+      deviceId: 'cloud-web',
     });
     expect(await adapter.listPending()).toEqual([]);
     expect(await adapter.countPending()).toBe(0);

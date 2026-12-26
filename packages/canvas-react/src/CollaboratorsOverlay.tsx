@@ -98,23 +98,65 @@ export function CollaboratorsOverlay({
                   strokeLinejoin="round"
                 />
               </svg>
-              <div
-                style={{
-                  marginLeft: 12,
-                  marginTop: -4,
-                  background: collab.color,
-                  color: '#f6f6fa',
-                  fontFamily: HAND_DRAWN_FONT_FAMILY,
-                  fontSize: 13,
-                  fontWeight: 700,
-                  padding: '1px 8px',
-                  borderRadius: 999,
-                  whiteSpace: 'nowrap',
-                  boxShadow: '0 2px 8px rgba(14,14,20,0.3)',
-                }}
-              >
-                {collab.name}
-              </div>
+              {collab.chatMessage && collab.chatMessage.trim().length > 0 ? (
+                <div
+                  data-testid={`collaborator-chat-${collab.userId}`}
+                  style={{
+                    marginLeft: 12,
+                    marginTop: -4,
+                    maxWidth: 240,
+                    background: collab.color,
+                    color: '#f6f6fa',
+                    fontFamily: 'system-ui, -apple-system, sans-serif',
+                    padding: '6px 11px',
+                    borderRadius: '4px 16px 16px 16px',
+                    boxShadow: '0 6px 20px rgba(14,14,20,0.34)',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      opacity: 0.85,
+                      marginBottom: 1,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {collab.name}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 500,
+                      lineHeight: 1.35,
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {collab.chatMessage}
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    marginLeft: 12,
+                    marginTop: -4,
+                    background: collab.color,
+                    color: '#f6f6fa',
+                    fontFamily: HAND_DRAWN_FONT_FAMILY,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '1px 8px',
+                    borderRadius: 999,
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 2px 8px rgba(14,14,20,0.3)',
+                  }}
+                >
+                  {collab.name}
+                </div>
+              )}
             </div>
           )}
         </React.Fragment>

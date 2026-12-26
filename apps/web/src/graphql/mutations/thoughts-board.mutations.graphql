@@ -255,6 +255,7 @@ mutation UpdateBoardPresence($input: UpdateBoardPresenceInput!) {
       y
     }
     selectedIds
+    chatMessage
     updatedAt
   }
 }

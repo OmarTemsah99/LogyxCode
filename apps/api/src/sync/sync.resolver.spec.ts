@@ -8,6 +8,7 @@ import {
 import type { ActorContext } from '@logyx/core';
 import { SyncResolver } from './sync.resolver.js';
 import { SyncService } from './sync.service.js';
+import { pubSub } from '../pubsub.js';
 
 describe('SyncResolver', () => {
   let resolver: SyncResolver;
@@ -173,5 +174,70 @@ describe('SyncResolver', () => {
       'ws-1',
       expectedActor,
     );
+  });
+
+  it('publishes syncChangesAvailable when push applies non-deduplicated mutations', async () => {
+    const publishSpy = jest
+      .spyOn(pubSub, 'publish')
+      .mockResolvedValue(undefined);
+    const input = {
+      workspaceId: 'ws-1',
+      deviceId: 'dev-1',
+      mutations: [
+        {
+          mutationId: 'm-1',
+          entityType: 'document',
+          entityId: 'doc-1',
+          operation: 'upsert' as const,
+          payload: { id: 'doc-1' },
+        },
+      ],
+    };
+    mockSyncService.push.mockResolvedValue({
+      workspaceId: 'ws-1',
+      deviceId: 'dev-1',
+      cursorSeq: 7,
+      results: [
+        {
+          mutationId: 'm-1',
+          entityType: 'document',
+          entityId: 'doc-1',
+          status: 'applied',
+          resolution: 'accepted',
+          seq: 7,
+          serverVersion: 1,
+        },
+      ],
+    } as never);
+
+    await resolver.pushSyncMutations(input, mockSession);
+    expect(publishSpy).toHaveBeenCalledWith('syncChangesAvailable', {
+      syncChangesAvailable: {
+        workspaceId: 'ws-1',
+        latestSeq: 7,
+        entityType: 'document',
+        deviceId: 'dev-1',
+      },
+    });
+    publishSpy.mockRestore();
+  });
+
+  it('authorizes syncChangesAvailable subscription via syncService.status', async () => {
+    mockSyncService.status.mockResolvedValue({
+      workspaceId: 'ws-1',
+      deviceId: 'subscription',
+      latestServerSeq: 0,
+      deviceLastSeq: 0,
+      pendingOutboxCount: 0,
+      lastPulledAt: null,
+      lastPushedAt: null,
+    } as never);
+
+    const iter = await resolver.syncChangesAvailable('ws-1', mockSession);
+    expect(mockSyncService.status).toHaveBeenCalledWith(
+      { workspaceId: 'ws-1', deviceId: 'subscription' },
+      expectedActor,
+    );
+    expect(typeof iter.next).toBe('function');
   });
 });

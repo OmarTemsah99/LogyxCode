@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{params_from_iter, Connection};
@@ -43,15 +43,16 @@ struct SqliteInner {
     conn: Connection,
 }
 
+#[derive(Clone)]
 pub struct SqliteState {
-    inner: Mutex<SqliteInner>,
+    inner: Arc<Mutex<SqliteInner>>,
 }
 
 impl SqliteState {
     pub fn open(path: &Path) -> Result<Self, SqliteError> {
         let (conn, db_path) = open_connection(path)?;
         Ok(Self {
-            inner: Mutex::new(SqliteInner { db_path, conn }),
+            inner: Arc::new(Mutex::new(SqliteInner { db_path, conn })),
         })
     }
 
@@ -59,10 +60,10 @@ impl SqliteState {
         let conn = Connection::open_in_memory()?;
         configure_connection(&conn, true)?;
         Ok(Self {
-            inner: Mutex::new(SqliteInner {
+            inner: Arc::new(Mutex::new(SqliteInner {
                 db_path: ":memory:".to_owned(),
                 conn,
-            }),
+            })),
         })
     }
 
@@ -214,6 +215,11 @@ fn configure_connection(conn: &Connection, is_in_memory: bool) -> Result<(), Sql
             return Err(SqliteError::Db(err));
         }
     }
+    if !is_in_memory {
+        conn.execute_batch(
+            "PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16000;",
+        )?;
+    }
     Ok(())
 }
 
@@ -286,45 +292,63 @@ pub fn sql_ref_to_json(value: ValueRef<'_>) -> JsonValue {
 }
 
 #[tauri::command]
-pub fn sqlite_query(
+pub async fn sqlite_query(
     state: State<'_, SqliteState>,
     sql: String,
     params: Option<Vec<JsonValue>>,
 ) -> Result<Vec<JsonMap<String, JsonValue>>, String> {
-    state
-        .query(&sql, params.unwrap_or_default())
-        .map_err(|e| e.to_string())
+    let db = state.inner().clone();
+    let params = params.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || db.query(&sql, params).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("SQLite task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn sqlite_execute(
+pub async fn sqlite_execute(
     state: State<'_, SqliteState>,
     sql: String,
     params: Option<Vec<JsonValue>>,
 ) -> Result<SqliteExecuteResult, String> {
-    state
-        .execute(&sql, params.unwrap_or_default())
-        .map_err(|e| e.to_string())
+    let db = state.inner().clone();
+    let params = params.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        db.execute(&sql, params).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("SQLite task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn sqlite_begin(state: State<'_, SqliteState>) -> Result<(), String> {
-    state.begin().map_err(|e| e.to_string())
+pub async fn sqlite_begin(state: State<'_, SqliteState>) -> Result<(), String> {
+    let db = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || db.begin().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("SQLite task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn sqlite_commit(state: State<'_, SqliteState>) -> Result<(), String> {
-    state.commit().map_err(|e| e.to_string())
+pub async fn sqlite_commit(state: State<'_, SqliteState>) -> Result<(), String> {
+    let db = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || db.commit().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("SQLite task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn sqlite_rollback(state: State<'_, SqliteState>) -> Result<(), String> {
-    state.rollback().map_err(|e| e.to_string())
+pub async fn sqlite_rollback(state: State<'_, SqliteState>) -> Result<(), String> {
+    let db = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || db.rollback().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("SQLite task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn sqlite_info(state: State<'_, SqliteState>) -> Result<SqliteInfo, String> {
-    state.info().map_err(|e| e.to_string())
+pub async fn sqlite_info(state: State<'_, SqliteState>) -> Result<SqliteInfo, String> {
+    let db = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || db.info().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("SQLite task failed: {e}"))?
 }
 
 #[cfg(test)]
@@ -627,5 +651,27 @@ mod tests {
             .expect("query db_a");
         assert_eq!(rows_a.len(), 1);
         assert_eq!(rows_a[0].get("body"), Some(&json!("first db")));
+    }
+
+    #[test]
+    fn configures_wal_tuning_pragmas_for_file_backed_db() {
+        let dir = TempDir::new().expect("temp dir");
+        let db_path = dir.path().join("tuned.sqlite");
+        let state = SqliteState::open(&db_path).expect("open db");
+
+        let sync_rows = state
+            .query("PRAGMA synchronous;", vec![])
+            .expect("query synchronous pragma");
+        assert_eq!(sync_rows[0].get("synchronous"), Some(&json!(1)));
+
+        let temp_rows = state
+            .query("PRAGMA temp_store;", vec![])
+            .expect("query temp_store pragma");
+        assert_eq!(temp_rows[0].get("temp_store"), Some(&json!(2)));
+
+        let cache_rows = state
+            .query("PRAGMA cache_size;", vec![])
+            .expect("query cache_size pragma");
+        assert_eq!(cache_rows[0].get("cache_size"), Some(&json!(-16000)));
     }
 }

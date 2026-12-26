@@ -28,6 +28,11 @@ import {
   parseWebLinkContent,
   type AttachmentKind,
 } from '@/lib/attachment-types';
+import { isExternalHttpUrl, resolveBlobUrl } from '@/lib/blob-url';
+import {
+  isDesktopDownloadRuntime,
+  openAttachmentExternal,
+} from '@/lib/download-file';
 import { cn } from '@/lib/utils';
 
 export function AttachmentTypeIcon({
@@ -164,7 +169,17 @@ function PdfPreview({
         </div>
         <div className="flex items-center gap-1.5">
           <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
-            <a href={url} target="_blank" rel="noopener noreferrer">
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                if (isDesktopDownloadRuntime() && isExternalHttpUrl(url)) {
+                  e.preventDefault();
+                  void openAttachmentExternal(url);
+                }
+              }}
+            >
               <ExternalLink className="size-3.5" aria-hidden="true" />
               Open in new tab
             </a>
@@ -281,7 +296,17 @@ function HtmlPreview({
             Copy
           </Button>
           <Button asChild type="button" variant="outline" size="sm" className="h-7 gap-1.5 text-xs">
-            <a href={url} target="_blank" rel="noopener noreferrer">
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                if (isDesktopDownloadRuntime() && isExternalHttpUrl(url)) {
+                  e.preventDefault();
+                  void openAttachmentExternal(url);
+                }
+              }}
+            >
               <ExternalLink className="size-3.5" aria-hidden="true" />
               Open
             </a>
@@ -496,7 +521,17 @@ function WebLinkPreview({
       </div>
       <div className="flex w-full flex-col gap-2 sm:flex-row">
         <Button asChild type="button" className="flex-1 gap-1.5">
-          <a href={targetUrl} target="_blank" rel="noopener noreferrer">
+          <a
+            href={targetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              if (isDesktopDownloadRuntime() && isExternalHttpUrl(targetUrl)) {
+                e.preventDefault();
+                void openAttachmentExternal(targetUrl);
+              }
+            }}
+          >
             <ExternalLink className="size-4" aria-hidden="true" />
             Open Link
           </a>
@@ -525,10 +560,11 @@ export function AttachmentPreviewContent({
   variant = 'pane',
 }: AttachmentPreviewContentProps): React.ReactElement {
   const [mediaError, setMediaError] = React.useState(false);
+  const resolvedUrl = resolveBlobUrl(url);
 
   React.useEffect(() => {
     setMediaError(false);
-  }, [url, mimeType, filename]);
+  }, [resolvedUrl, mimeType, filename]);
 
   const kind = getAttachmentKind(mimeType, filename);
 
@@ -537,7 +573,7 @@ export function AttachmentPreviewContent({
       <div className="relative max-h-full max-w-full overflow-hidden rounded-lg border border-border bg-background shadow-lg">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={url}
+          src={resolvedUrl}
           alt={filename}
           onError={() => setMediaError(true)}
           className={cn(
@@ -553,7 +589,7 @@ export function AttachmentPreviewContent({
     return (
       <div className="relative max-h-full max-w-full overflow-hidden rounded-lg border border-border bg-obsidian shadow-lg">
         <video
-          src={url}
+          src={resolvedUrl}
           controls
           playsInline
           onError={() => setMediaError(true)}
@@ -583,7 +619,7 @@ export function AttachmentPreviewContent({
           )}
         </div>
         <audio
-          src={url}
+          src={resolvedUrl}
           controls
           className="w-full"
           onError={() => setMediaError(true)}
@@ -607,23 +643,23 @@ export function AttachmentPreviewContent({
   }
 
   if (kind === 'pdf') {
-    return <PdfPreview url={url} filename={filename} onDownload={onDownload} />;
+    return <PdfPreview url={resolvedUrl} filename={filename} onDownload={onDownload} />;
   }
 
   if (kind === 'html') {
-    return <HtmlPreview url={url} filename={filename} onDownload={onDownload} />;
+    return <HtmlPreview url={resolvedUrl} filename={filename} onDownload={onDownload} />;
   }
 
   if (kind === 'link') {
     return (
-      <WebLinkPreview url={url} filename={filename} onDownload={onDownload} />
+      <WebLinkPreview url={resolvedUrl} filename={filename} onDownload={onDownload} />
     );
   }
 
   if (kind === 'text') {
     return (
       <TextPreview
-        url={url}
+        url={resolvedUrl}
         filename={filename}
         mimeType={mimeType}
         onDownload={onDownload}

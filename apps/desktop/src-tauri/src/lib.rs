@@ -101,6 +101,7 @@ pub fn run() {
             blobs::blob_delete,
             blobs::blob_exists,
             blobs::blob_info,
+            blobs::blob_save_to_disk,
             keychain::keychain_set,
             keychain::keychain_get,
             keychain::keychain_delete,
@@ -120,6 +121,7 @@ pub fn run() {
             http_client::net_http_request,
             http_client::net_download_to_blob,
             http_client::net_upload_blob,
+            http_client::net_save_url_to_disk,
             mcp_server::mcp_status,
             mcp_server::mcp_configure,
             mcp_server::mcp_http_respond,
@@ -148,6 +150,7 @@ fn build_http_response(status: u16, content_type: &str, body: Vec<u8>) -> Respon
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, "private, no-cache")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .body(body)
         .unwrap_or_else(|_| {
             Response::builder()
@@ -155,4 +158,26 @@ fn build_http_response(status: u16, content_type: &str, body: Vec<u8>) -> Respon
                 .body(b"Failed to build response".to_vec())
                 .expect("fallback HTTP 500 response")
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blob_protocol_response_includes_cors_header() {
+        let res = build_http_response(200, "image/png", vec![1, 2, 3]);
+        assert_eq!(
+            res.headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .and_then(|v| v.to_str().ok()),
+            Some("*")
+        );
+        assert_eq!(
+            res.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("image/png")
+        );
+    }
 }
