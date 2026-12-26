@@ -24,7 +24,9 @@ function toRunResult(value: unknown): SqliteRunResult {
 
 function normalizeParams(params: readonly SqliteParam[]): unknown[] {
   return params.map((param) =>
-    param instanceof Uint8Array ? Array.from(param) : param,
+    ArrayBuffer.isView(param)
+      ? Array.from(new Uint8Array(param.buffer, param.byteOffset, param.byteLength))
+      : param,
   );
 }
 

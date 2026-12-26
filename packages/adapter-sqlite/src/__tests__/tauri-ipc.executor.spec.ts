@@ -157,4 +157,25 @@ describe('TauriIpcSqliteExecutor', () => {
       },
     ]);
   });
+
+  it('serializes sliced Uint8Array views using byteOffset and byteLength', async () => {
+    const captured: RecordedCall[] = [];
+    const invoke: TauriInvoke = async (cmd, args) => {
+      captured.push({ cmd, ...(args ? { args } : {}) });
+      return { changes: 1, lastInsertRowid: 8 };
+    };
+
+    const executor = new TauriIpcSqliteExecutor(invoke);
+    const backing = new Uint8Array([10, 20, 30, 40]);
+    const slice = backing.subarray(1, 3);
+
+    await executor.execute('INSERT INTO blobs VALUES (?);', [slice]);
+
+    expect(captured).toEqual([
+      {
+        cmd: 'sqlite_execute',
+        args: { sql: 'INSERT INTO blobs VALUES (?);', params: [[20, 30]] },
+      },
+    ]);
+  });
 });

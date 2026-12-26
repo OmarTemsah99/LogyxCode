@@ -20,7 +20,7 @@ export function buildLocalUnlimitedPlanStatus(
 ): WorkspacePlanStatus {
   return {
     workspaceId,
-    tier: 'LOCAL_UNLIMITED' as WorkspacePlanStatus['tier'],
+    tier: 'LOCAL_UNLIMITED',
     isFounderUnlimited: false,
     isTrialActive: false,
     trialDaysRemaining: 0,

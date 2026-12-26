@@ -14,6 +14,11 @@ import {
   type StoredPlanMetadata,
   type WorkspacePlanStatus,
 } from '../index.js';
+import {
+  UNLIMITED_QUOTA,
+  buildQuotasForTier,
+  verifySignedPlan,
+} from '../plugins/organizations/workspace-plan.logic.js';
 import { createInMemoryAdapters } from '../testing/in-memory-adapters.js';
 
 const BASE_TIME = new Date('2026-01-01T00:00:00.000Z');
@@ -248,5 +253,25 @@ describe('OrganizationsPlugin', () => {
     const fallbackSignerA = createWebCryptoHmacSigner(() => '   ');
     const fallbackSignerB = createWebCryptoHmacSigner();
     expect(await fallbackSignerA.sign(payload)).toBe(await fallbackSignerB.sign(payload));
+  });
+
+  it('supports LOCAL_UNLIMITED in PlanTier quotas while rejecting signed cloud LOCAL_UNLIMITED plans', async () => {
+    const status = buildQuotasForTier('org_1', 'LOCAL_UNLIMITED', false, 0, null);
+    expect(status.tier).toBe('LOCAL_UNLIMITED');
+    expect(status.maxProjects).toBe(UNLIMITED_QUOTA);
+    expect(status.maxDocuments).toBe(UNLIMITED_QUOTA);
+    expect(status.maxCanvasElements).toBe(UNLIMITED_QUOTA);
+    expect(status.mcpWriteEnabled).toBe(true);
+    expect(status.isFounderUnlimited).toBe(false);
+
+    const signer = createWebCryptoHmacSigner(() => masterSecret);
+    const sig = await signer.sign(buildEntitlementPayload('org_1', 'LOCAL_UNLIMITED', 'never'));
+    const verified = await verifySignedPlan(
+      signer,
+      'org_1',
+      { tier: 'LOCAL_UNLIMITED', expiresAt: 'never', signature: sig },
+      BASE_TIME.getTime(),
+    );
+    expect(verified).toBeNull();
   });
 });

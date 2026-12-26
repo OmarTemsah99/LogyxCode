@@ -27,7 +27,6 @@ const config = {
   collectCoverage: true,
   collectCoverageFrom: [
     'runtime/**/*.ts',
-    '!runtime/index.ts',
     '!runtime/__tests__/**',
     '!**/*.test.ts',
     '!**/*.spec.ts',

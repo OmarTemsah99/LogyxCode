@@ -73,3 +73,6 @@ pnpm-debug.log*
 # Rust / Tauri Desktop
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+
+# Local data
+.logyx-data/

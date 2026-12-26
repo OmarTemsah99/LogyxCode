@@ -113,7 +113,8 @@ export type PlanTier =
   | 'PRO_TRIAL'
   | 'PRO'
   | 'TEAM'
-  | 'FOUNDER_UNLIMITED';
+  | 'FOUNDER_UNLIMITED'
+  | 'LOCAL_UNLIMITED';
 
 export interface StoredPlanMetadata {
   readonly tier?: PlanTier;

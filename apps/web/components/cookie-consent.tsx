@@ -5,12 +5,17 @@ import { Button } from './ui/button';
 import { Card, CardContent } from './ui/card';
 import { Cookie, X } from 'lucide-react';
 import Link from 'next/link';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 
 export function CookieConsent() {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_DEMO_MODE === 'true') {
+    if (
+      process.env.NEXT_PUBLIC_DEMO_MODE === 'true' ||
+      process.env.NEXT_PUBLIC_DESKTOP_MODE === '1' ||
+      isTauriRuntime()
+    ) {
       return;
     }
     const consent = localStorage.getItem('cookie-consent');

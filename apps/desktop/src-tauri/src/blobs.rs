@@ -271,13 +271,40 @@ impl BlobStore {
     }
 
     fn verify_contained(&self, target: PathBuf, create_parents: bool) -> Result<PathBuf, BlobError> {
-        if create_parents {
-            if let Some(parent) = target.parent() {
+        if let Some(parent) = target.parent() {
+            let mut probe = parent;
+            while !probe.exists() {
+                match probe.parent() {
+                    Some(next) if !next.as_os_str().is_empty() => probe = next,
+                    _ => break,
+                }
+            }
+            if probe.exists() {
+                let canonical_ancestor = fs::canonicalize(probe)?;
+                if !canonical_ancestor.starts_with(&self.canonical_root) {
+                    return Err(BlobError::InvalidPath(
+                        "resolved directory escapes blob root".to_owned(),
+                    ));
+                }
+            }
+            if create_parents {
                 fs::create_dir_all(parent)?;
                 let canonical_parent = fs::canonicalize(parent)?;
                 if !canonical_parent.starts_with(&self.canonical_root) {
                     return Err(BlobError::InvalidPath(
                         "resolved directory escapes blob root".to_owned(),
+                    ));
+                }
+            }
+        }
+        if let Ok(meta) = target.symlink_metadata() {
+            if meta.file_type().is_symlink() {
+                let canonical_target = fs::canonicalize(&target).map_err(|_| {
+                    BlobError::InvalidPath("resolved path escapes blob root".to_owned())
+                })?;
+                if !canonical_target.starts_with(&self.canonical_root) {
+                    return Err(BlobError::InvalidPath(
+                        "resolved path escapes blob root".to_owned(),
                     ));
                 }
             }
@@ -711,6 +738,42 @@ mod tests {
 
         let res = store.handle_uri_request("logyx-blob://docs/link.txt");
         assert_eq!(res.status, 400);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_nested_dir_creation_through_escaping_symlink() {
+        let dir = TempDir::new().expect("temp dir");
+        let outside = TempDir::new().expect("outside dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("docs"))
+            .expect("create symlink");
+
+        let err = store
+            .put("docs", "nested/deep/file.txt", b"x", None)
+            .expect_err("must reject escaping parent symlink before create_dir_all");
+        assert!(matches!(err, BlobError::InvalidPath(_)));
+        assert!(!outside.path().join("nested").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_dangling_symlink_target() {
+        let dir = TempDir::new().expect("temp dir");
+        let outside = TempDir::new().expect("outside dir");
+        let store = BlobStore::open(dir.path()).expect("open store");
+        let bucket_dir = dir.path().join("docs");
+        fs::create_dir_all(&bucket_dir).expect("create bucket dir");
+        std::os::unix::fs::symlink(
+            outside.path().join("missing.txt"),
+            bucket_dir.join("dangle.txt"),
+        )
+        .expect("create dangling symlink");
+
+        let err = store
+            .put("docs", "dangle.txt", b"x", None)
+            .expect_err("must reject dangling symlink target");
+        assert!(matches!(err, BlobError::InvalidPath(_)));
     }
 
     #[test]
