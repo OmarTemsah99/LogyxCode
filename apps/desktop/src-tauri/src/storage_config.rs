@@ -751,10 +751,12 @@ fn copy_file_atomic(src: &Path, dst: &Path) -> Result<(), std::io::Error> {
     let tmp_path = parent.join(format!(".logyx-migrate-tmp-{}-{seq}", std::process::id()));
 
     let res = (|| -> Result<(), std::io::Error> {
-        fs::copy(src, &tmp_path)?;
-        let file = fs::File::open(&tmp_path)?;
-        file.sync_all()?;
-        drop(file);
+        let mut reader = fs::File::open(src)?;
+        let mut writer = fs::File::create(&tmp_path)?;
+        std::io::copy(&mut reader, &mut writer)?;
+        writer.sync_all()?;
+        drop(writer);
+        drop(reader);
         fs::rename(&tmp_path, dst)?;
         Ok(())
     })();

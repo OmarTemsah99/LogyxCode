@@ -487,7 +487,23 @@ fn start_watcher(
         ) {
             return;
         }
+        let is_dir_event = matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_));
         for path in event.paths {
+            if is_dir_event && is_visible_directory(&watched_root, &path) {
+                let mut nested = Vec::new();
+                if collect_markdown_files(&path, &mut nested).is_ok() {
+                    for md_path in nested {
+                        handle_watched_path(
+                            &watched_root,
+                            &md_path,
+                            &suppressed,
+                            &path_to_doc_id,
+                            &event_sink,
+                        );
+                    }
+                }
+                continue;
+            }
             handle_watched_path(&watched_root, &path, &suppressed, &path_to_doc_id, &event_sink);
         }
     })?;
@@ -547,6 +563,18 @@ fn handle_watched_path(
             markdown: None,
         });
     }
+}
+
+fn is_visible_directory(vault_dir: &Path, path: &Path) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    let rel = path.strip_prefix(vault_dir).unwrap_or(path);
+    !rel.components().any(|comp| {
+        comp.as_os_str()
+            .to_str()
+            .is_some_and(|name| name.starts_with('.'))
+    })
 }
 
 fn is_visible_markdown_file(vault_dir: &Path, path: &Path) -> bool {
