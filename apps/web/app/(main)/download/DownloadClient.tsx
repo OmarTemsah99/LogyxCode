@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -42,6 +42,68 @@ import {
 } from '@/lib/detect-platform';
 import { cn } from '@/lib/utils';
 
+type AutoDownloadState = 'idle' | 'counting' | 'started' | 'cancelled';
+
+const AUTO_DOWNLOAD_SECONDS = 2;
+
+export interface DownloadClientProps {
+  readonly onTriggerDownload?: (url: string, fileName?: string) => void;
+}
+
+function defaultTriggerDownload(url: string, fileName?: string): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  if (fileName) {
+    anchor.setAttribute('download', fileName);
+  }
+  anchor.rel = 'noopener noreferrer';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}
+
+function getAutoDownloadKey(
+  tagName: string,
+  platformId: DesktopPlatformId,
+): string {
+  return `logyx_auto_download:${tagName}:${platformId}`;
+}
+
+function hasAutoDownloadRun(key: string): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' && window.sessionStorage.getItem(key) === '1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function markAutoDownloadHandled(key: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(key, '1');
+    }
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
+function isAutoDownloadDisabledByQuery(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('auto') === '0'
+    );
+  } catch {
+    return false;
+  }
+}
+
 function getPlatformIcon(id: DesktopPlatformId) {
   if (id === 'windows-x64') {
     return Monitor;
@@ -58,7 +120,7 @@ function defaultInstallTab(id: DesktopPlatformId): string {
   return 'macos';
 }
 
-export function DownloadClient() {
+export function DownloadClient({ onTriggerDownload }: DownloadClientProps = {}) {
   const router = useRouter();
   const [selectedPlatform, setSelectedPlatform] =
     useState<DesktopPlatformId>('macos-arm64');
@@ -72,7 +134,32 @@ export function DownloadClient() {
     'loading' | 'ready' | 'unavailable'
   >('loading');
   const [installTab, setInstallTab] = useState<string>('macos');
+  const [autoDownloadState, setAutoDownloadState] =
+    useState<AutoDownloadState>('idle');
+  const [countdownSeconds, setCountdownSeconds] = useState<number>(
+    AUTO_DOWNLOAD_SECONDS,
+  );
   const userSelectedRef = useRef(false);
+  const autoTriggeredRef = useRef(false);
+  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const onTriggerDownloadRef = useRef(onTriggerDownload);
+
+  useEffect(() => {
+    onTriggerDownloadRef.current = onTriggerDownload;
+  }, [onTriggerDownload]);
+
+  const clearCountdown = useCallback(() => {
+    if (countdownTimerRef.current !== null) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearCountdown();
+    };
+  }, [clearCountdown]);
 
   useEffect(() => {
     if (isTauriRuntime()) {
@@ -132,11 +219,111 @@ export function DownloadClient() {
   const isMacSelected =
     selectedPlatform === 'macos-arm64' || selectedPlatform === 'macos-x64';
   const versionLabel = release?.tag_name ?? 'Latest Release';
+  const activeSessionKey = release
+    ? getAutoDownloadKey(release.tag_name, detectedPlatform ?? selectedPlatform)
+    : null;
+
+  useEffect(() => {
+    if (
+      releaseStatus !== 'ready' ||
+      !release ||
+      !detectedPlatform ||
+      isMobileDevice ||
+      confidence === 'fallback' ||
+      userSelectedRef.current ||
+      autoTriggeredRef.current ||
+      isAutoDownloadDisabledByQuery()
+    ) {
+      return;
+    }
+
+    const primary = resolvedDownloads[detectedPlatform].primary;
+    if (!primary.isDirectAsset) {
+      return;
+    }
+
+    const sessionKey = getAutoDownloadKey(release.tag_name, detectedPlatform);
+    if (hasAutoDownloadRun(sessionKey)) {
+      return;
+    }
+
+    autoTriggeredRef.current = true;
+    setAutoDownloadState('counting');
+    setCountdownSeconds(AUTO_DOWNLOAD_SECONDS);
+
+    let remaining = AUTO_DOWNLOAD_SECONDS;
+    countdownTimerRef.current = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearCountdown();
+        markAutoDownloadHandled(sessionKey);
+        setCountdownSeconds(0);
+        setAutoDownloadState('started');
+        (onTriggerDownloadRef.current ?? defaultTriggerDownload)(
+          primary.url,
+          primary.fileName,
+        );
+        return;
+      }
+      setCountdownSeconds(remaining);
+    }, 1000);
+  }, [
+    clearCountdown,
+    confidence,
+    detectedPlatform,
+    isMobileDevice,
+    release,
+    releaseStatus,
+    resolvedDownloads,
+  ]);
 
   const handleSelectPlatform = (platformId: DesktopPlatformId) => {
     userSelectedRef.current = true;
+    clearCountdown();
+    setAutoDownloadState((current) =>
+      current === 'counting' ? 'cancelled' : current,
+    );
     setSelectedPlatform(platformId);
     setInstallTab(defaultInstallTab(platformId));
+  };
+
+  const handleCancelAutoDownload = () => {
+    clearCountdown();
+    if (activeSessionKey) {
+      markAutoDownloadHandled(activeSessionKey);
+    }
+    setAutoDownloadState('cancelled');
+  };
+
+  const handleDownloadNow = () => {
+    clearCountdown();
+    if (activeSessionKey) {
+      markAutoDownloadHandled(activeSessionKey);
+    }
+    setCountdownSeconds(0);
+    setAutoDownloadState('started');
+    (onTriggerDownloadRef.current ?? defaultTriggerDownload)(
+      activeDownload.primary.url,
+      activeDownload.primary.fileName,
+    );
+  };
+
+  const handleDirectLinkClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    url: string,
+    fileName?: string,
+  ) => {
+    clearCountdown();
+    if (activeSessionKey) {
+      markAutoDownloadHandled(activeSessionKey);
+    }
+    setAutoDownloadState((current) =>
+      current === 'counting' ? 'started' : current,
+    );
+    if (onTriggerDownloadRef.current) {
+      event.preventDefault();
+      onTriggerDownloadRef.current(url, fileName);
+    }
   };
 
   return (
@@ -148,10 +335,7 @@ export function DownloadClient() {
             <Badge variant="outline" className="font-mono text-xs">
               {releaseStatus === 'ready' ? versionLabel : 'Open Source · MIT'}
             </Badge>
-            <Badge
-              variant="secondary"
-              className="font-mono text-xs"
-            >
+            <Badge variant="secondary" className="font-mono text-xs">
               Local Unlimited · Free Forever
             </Badge>
             <Badge variant="outline" className="font-mono text-xs">
@@ -168,6 +352,102 @@ export function DownloadClient() {
             Self-Hosted, or LAN sync.
           </p>
         </header>
+
+        {/* Auto-Download Status Banner */}
+        {autoDownloadState === 'counting' &&
+        activeDownload.primary.isDirectAsset ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/40 bg-primary/10 px-5 py-3.5 text-sm text-foreground"
+          >
+            <div className="flex items-center gap-2.5">
+              <Download
+                className="size-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>
+                Starting download for{' '}
+                <strong className="font-semibold">{activeMeta.name}</strong>
+                {activeDownload.primary.fileName ? (
+                  <>
+                    {' '}
+                    (
+                    <code className="font-mono text-xs">
+                      {activeDownload.primary.fileName}
+                    </code>
+                    )
+                  </>
+                ) : null}{' '}
+                in <span className="font-mono font-semibold">{countdownSeconds}s</span>…
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCancelAutoDownload}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleDownloadNow}
+              >
+                Download now
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {autoDownloadState === 'started' &&
+        activeDownload.primary.isDirectAsset ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/40 px-5 py-3.5 text-sm text-foreground"
+          >
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2
+                className="size-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>
+                Your download for{' '}
+                <strong className="font-semibold">{activeMeta.name}</strong>
+                {activeDownload.primary.fileName ? (
+                  <>
+                    {' '}
+                    (
+                    <code className="font-mono text-xs">
+                      {activeDownload.primary.fileName}
+                    </code>
+                    )
+                  </>
+                ) : null}{' '}
+                has started.
+              </span>
+            </div>
+            <a
+              href={activeDownload.primary.url}
+              download={activeDownload.primary.fileName ?? ''}
+              rel="noopener noreferrer"
+              onClick={(event) =>
+                handleDirectLinkClick(
+                  event,
+                  activeDownload.primary.url,
+                  activeDownload.primary.fileName,
+                )
+              }
+              className="text-xs font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+            >
+              Download again
+            </a>
+          </div>
+        ) : null}
 
         {/* Recommended Download Card */}
         <section aria-labelledby="recommended-download-heading">
@@ -230,37 +510,74 @@ export function DownloadClient() {
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button asChild variant="solid" size="lg">
-                  <a
-                    href={activeDownload.primary.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={activeDownload.primary.label}
-                  >
-                    <Download className="size-4" aria-hidden="true" />
-                    <span>{activeDownload.primary.label}</span>
-                    {activeDownload.primary.sizeLabel ? (
-                      <span className="font-mono text-xs opacity-85">
-                        ({activeDownload.primary.sizeLabel})
-                      </span>
-                    ) : null}
-                  </a>
+                  {activeDownload.primary.isDirectAsset ? (
+                    <a
+                      href={activeDownload.primary.url}
+                      download={activeDownload.primary.fileName ?? ''}
+                      rel="noopener noreferrer"
+                      aria-label={activeDownload.primary.label}
+                      onClick={(event) =>
+                        handleDirectLinkClick(
+                          event,
+                          activeDownload.primary.url,
+                          activeDownload.primary.fileName,
+                        )
+                      }
+                    >
+                      <Download className="size-4" aria-hidden="true" />
+                      <span>{activeDownload.primary.label}</span>
+                      {activeDownload.primary.sizeLabel ? (
+                        <span className="font-mono text-xs opacity-85">
+                          ({activeDownload.primary.sizeLabel})
+                        </span>
+                      ) : null}
+                    </a>
+                  ) : (
+                    <a
+                      href={activeDownload.primary.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={activeDownload.primary.label}
+                    >
+                      <Download className="size-4" aria-hidden="true" />
+                      <span>{activeDownload.primary.label}</span>
+                    </a>
+                  )}
                 </Button>
 
                 {activeDownload.secondary ? (
                   <Button asChild variant="outline" size="lg">
-                    <a
-                      href={activeDownload.secondary.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={activeDownload.secondary.label}
-                    >
-                      <span>{activeDownload.secondary.label}</span>
-                      {activeDownload.secondary.sizeLabel ? (
-                        <span className="font-mono text-xs text-muted-foreground">
-                          ({activeDownload.secondary.sizeLabel})
-                        </span>
-                      ) : null}
-                    </a>
+                    {activeDownload.secondary.isDirectAsset ? (
+                      <a
+                        href={activeDownload.secondary.url}
+                        download={activeDownload.secondary.fileName ?? ''}
+                        rel="noopener noreferrer"
+                        aria-label={activeDownload.secondary.label}
+                        onClick={(event) =>
+                          handleDirectLinkClick(
+                            event,
+                            activeDownload.secondary!.url,
+                            activeDownload.secondary!.fileName,
+                          )
+                        }
+                      >
+                        <span>{activeDownload.secondary.label}</span>
+                        {activeDownload.secondary.sizeLabel ? (
+                          <span className="font-mono text-xs text-muted-foreground">
+                            ({activeDownload.secondary.sizeLabel})
+                          </span>
+                        ) : null}
+                      </a>
+                    ) : (
+                      <a
+                        href={activeDownload.secondary.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={activeDownload.secondary.label}
+                      >
+                        <span>{activeDownload.secondary.label}</span>
+                      </a>
+                    )}
                   </Button>
                 ) : null}
 
@@ -397,19 +714,34 @@ export function DownloadClient() {
                       size="sm"
                       className="w-full"
                     >
-                      <a
-                        href={download.primary.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`${platform.name} ${download.primary.format}`}
-                      >
-                        <Download className="size-3.5" aria-hidden="true" />
-                        <span>
-                          {download.primary.isDirectAsset
-                            ? `Download ${download.primary.format}`
-                            : `Releases (${download.primary.format})`}
-                        </span>
-                      </a>
+                      {download.primary.isDirectAsset ? (
+                        <a
+                          href={download.primary.url}
+                          download={download.primary.fileName ?? ''}
+                          rel="noopener noreferrer"
+                          aria-label={`${platform.name} ${download.primary.format}`}
+                          onClick={(event) =>
+                            handleDirectLinkClick(
+                              event,
+                              download.primary.url,
+                              download.primary.fileName,
+                            )
+                          }
+                        >
+                          <Download className="size-3.5" aria-hidden="true" />
+                          <span>{`Download ${download.primary.format}`}</span>
+                        </a>
+                      ) : (
+                        <a
+                          href={download.primary.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${platform.name} ${download.primary.format}`}
+                        >
+                          <Download className="size-3.5" aria-hidden="true" />
+                          <span>{`Releases (${download.primary.format})`}</span>
+                        </a>
+                      )}
                     </Button>
                     {download.secondary ? (
                       <Button
@@ -418,14 +750,32 @@ export function DownloadClient() {
                         size="sm"
                         className="w-full text-xs"
                       >
-                        <a
-                          href={download.secondary.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`${platform.name} ${download.secondary.format}`}
-                        >
-                          Also available: {download.secondary.format}
-                        </a>
+                        {download.secondary.isDirectAsset ? (
+                          <a
+                            href={download.secondary.url}
+                            download={download.secondary.fileName ?? ''}
+                            rel="noopener noreferrer"
+                            aria-label={`${platform.name} ${download.secondary.format}`}
+                            onClick={(event) =>
+                              handleDirectLinkClick(
+                                event,
+                                download.secondary!.url,
+                                download.secondary!.fileName,
+                              )
+                            }
+                          >
+                            Also available: {download.secondary.format}
+                          </a>
+                        ) : (
+                          <a
+                            href={download.secondary.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`${platform.name} ${download.secondary.format}`}
+                          >
+                            Also available: {download.secondary.format}
+                          </a>
+                        )}
                       </Button>
                     ) : (
                       <button

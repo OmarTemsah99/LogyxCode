@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   detectPlatformAsync,
   GITHUB_RELEASES_URL,
@@ -70,11 +70,20 @@ const SAMPLE_RELEASE: GitHubReleasePayload = {
   ],
 };
 
+async function flushAsyncEffects(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
 describe('DownloadClient', () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.sessionStorage.clear();
     mockedDetectPlatformAsync.mockResolvedValue({
       platformId: 'macos-arm64',
       confidence: 'high',
@@ -86,12 +95,16 @@ describe('DownloadClient', () => {
     }) as unknown as typeof fetch;
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   afterAll(() => {
     global.fetch = originalFetch;
   });
 
-  it('detects Apple Silicon macOS and binds the direct .dmg download', async () => {
-    render(<DownloadClient />);
+  it('detects Apple Silicon macOS and binds an in-place direct .dmg download', async () => {
+    render(<DownloadClient onTriggerDownload={jest.fn()} />);
 
     const cta = await screen.findByRole('link', {
       name: 'Download for Apple Silicon (.dmg)',
@@ -100,11 +113,13 @@ describe('DownloadClient', () => {
       'href',
       'https://example.com/LogyxCode_0.1.0_aarch64.dmg',
     );
+    expect(cta).toHaveAttribute('download', 'LogyxCode_0.1.0_aarch64.dmg');
+    expect(cta).not.toHaveAttribute('target', '_blank');
     expect(screen.getByText('Detected for your device')).toBeInTheDocument();
   });
 
   it('switches from Apple Silicon to Intel Mac when requested', async () => {
-    render(<DownloadClient />);
+    render(<DownloadClient onTriggerDownload={jest.fn()} />);
 
     await screen.findByText('Detected for your device');
     await screen.findByRole('link', {
@@ -121,6 +136,8 @@ describe('DownloadClient', () => {
       'href',
       'https://example.com/LogyxCode_0.1.0_x64.dmg',
     );
+    expect(intelCta).toHaveAttribute('download', 'LogyxCode_0.1.0_x64.dmg');
+    expect(intelCta).not.toHaveAttribute('target', '_blank');
   });
 
   it('detects Windows and displays both .exe and .msi downloads', async () => {
@@ -130,7 +147,7 @@ describe('DownloadClient', () => {
       isMobile: false,
     });
 
-    render(<DownloadClient />);
+    render(<DownloadClient onTriggerDownload={jest.fn()} />);
 
     const exeCta = await screen.findByRole('link', {
       name: 'Download for Windows (.exe)',
@@ -139,6 +156,8 @@ describe('DownloadClient', () => {
       'href',
       'https://example.com/LogyxCode_0.1.0_x64-setup.exe',
     );
+    expect(exeCta).toHaveAttribute('download', 'LogyxCode_0.1.0_x64-setup.exe');
+    expect(exeCta).not.toHaveAttribute('target', '_blank');
     expect(
       screen.getByRole('link', { name: 'MSI Installer (.msi)' }),
     ).toHaveAttribute('href', 'https://example.com/LogyxCode_0.1.0_x64.msi');
@@ -151,7 +170,7 @@ describe('DownloadClient', () => {
       isMobile: false,
     });
 
-    render(<DownloadClient />);
+    render(<DownloadClient onTriggerDownload={jest.fn()} />);
 
     const appImageCta = await screen.findByRole('link', {
       name: 'Download AppImage (.AppImage)',
@@ -165,12 +184,12 @@ describe('DownloadClient', () => {
     ).toHaveAttribute('href', 'https://example.com/LogyxCode_0.1.0_amd64.deb');
   });
 
-  it('falls back gracefully to GitHub Releases when release fetch fails', async () => {
+  it('falls back gracefully to GitHub Releases in a new tab when release fetch fails', async () => {
     global.fetch = jest
       .fn()
       .mockResolvedValue({ ok: false, status: 404 }) as unknown as typeof fetch;
 
-    render(<DownloadClient />);
+    render(<DownloadClient onTriggerDownload={jest.fn()} />);
 
     const viewAllLink = await screen.findByRole('link', {
       name: 'View all releases',
@@ -180,5 +199,116 @@ describe('DownloadClient', () => {
       name: 'Get on GitHub Releases (.dmg)',
     });
     expect(cta).toHaveAttribute('href', GITHUB_RELEASES_URL);
+    expect(cta).toHaveAttribute('target', '_blank');
+  });
+
+  it('auto-starts download after 2s countdown and guards repeats via sessionStorage', async () => {
+    jest.useFakeTimers();
+    const onTriggerDownload = jest.fn();
+    mockedDetectPlatformAsync.mockResolvedValue({
+      platformId: 'windows-x64',
+      confidence: 'high',
+      isMobile: false,
+    });
+
+    const { unmount } = render(
+      <DownloadClient onTriggerDownload={onTriggerDownload} />,
+    );
+    await flushAsyncEffects();
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /Starting download for Windows \(64-bit\)/,
+    );
+    expect(onTriggerDownload).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('in 1s…');
+    expect(onTriggerDownload).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(onTriggerDownload).toHaveBeenCalledTimes(1);
+    expect(onTriggerDownload).toHaveBeenCalledWith(
+      'https://example.com/LogyxCode_0.1.0_x64-setup.exe',
+      'LogyxCode_0.1.0_x64-setup.exe',
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/has started\./);
+    expect(
+      screen.getByRole('link', { name: 'Download again' }),
+    ).toHaveAttribute('download', 'LogyxCode_0.1.0_x64-setup.exe');
+
+    // Second render in the same session must not auto-start again.
+    unmount();
+    render(<DownloadClient onTriggerDownload={onTriggerDownload} />);
+    await flushAsyncEffects();
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(onTriggerDownload).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('cancels the auto-download when Cancel is clicked during countdown', async () => {
+    jest.useFakeTimers();
+    const onTriggerDownload = jest.fn();
+    mockedDetectPlatformAsync.mockResolvedValue({
+      platformId: 'windows-x64',
+      confidence: 'high',
+      isMobile: false,
+    });
+
+    render(<DownloadClient onTriggerDownload={onTriggerDownload} />);
+    await flushAsyncEffects();
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Starting download/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(onTriggerDownload).not.toHaveBeenCalled();
+  });
+
+  it('skips auto-download when detection confidence is fallback or device is mobile', async () => {
+    jest.useFakeTimers();
+    const onTriggerDownload = jest.fn();
+    mockedDetectPlatformAsync.mockResolvedValue({
+      platformId: 'macos-arm64',
+      confidence: 'fallback',
+      isMobile: false,
+    });
+
+    const { unmount } = render(
+      <DownloadClient onTriggerDownload={onTriggerDownload} />,
+    );
+    await flushAsyncEffects();
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(onTriggerDownload).not.toHaveBeenCalled();
+
+    unmount();
+    mockedDetectPlatformAsync.mockResolvedValue({
+      platformId: 'macos-arm64',
+      confidence: 'high',
+      isMobile: true,
+    });
+    render(<DownloadClient onTriggerDownload={onTriggerDownload} />);
+    await flushAsyncEffects();
+    await waitFor(() => {
+      expect(
+        screen.getByText(/visiting from a mobile device/i),
+      ).toBeInTheDocument();
+    });
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(onTriggerDownload).not.toHaveBeenCalled();
   });
 });
