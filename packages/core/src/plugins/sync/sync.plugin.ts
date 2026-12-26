@@ -467,6 +467,7 @@ export function createSyncPlugin(): LogyxPlugin {
       'persistence:board-elements',
       'persistence:kanban',
       'persistence:organizations',
+      'persistence:users',
       'persistence:uow',
       'blobs',
       'crypto',

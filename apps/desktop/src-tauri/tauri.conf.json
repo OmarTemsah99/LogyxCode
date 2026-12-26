@@ -27,7 +27,7 @@
         "enable": true,
         "scope": ["$APPDATA/blobs/**"]
       },
-      "csp": "default-src 'self' logyx-blob: http://logyx-blob.localhost data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' logyx-blob: http://logyx-blob.localhost data: blob: https://avatars.githubusercontent.com https://tvyjiddpzcgikydgdmra.supabase.co; media-src 'self' logyx-blob: http://logyx-blob.localhost data: blob: https://tvyjiddpzcgikydgdmra.supabase.co; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' logyx-blob: http://logyx-blob.localhost http://localhost:8000 https://api.logyxcode.dev https://tvyjiddpzcgikydgdmra.supabase.co ws://localhost:8000 wss://api.logyxcode.dev ipc: http://ipc.localhost"
+      "csp": "default-src 'self' logyx-blob: http://logyx-blob.localhost data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' logyx-blob: http://logyx-blob.localhost data: blob: https://avatars.githubusercontent.com https://tvyjiddpzcgikydgdmra.supabase.co; media-src 'self' logyx-blob: http://logyx-blob.localhost data: blob: https://tvyjiddpzcgikydgdmra.supabase.co; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' logyx-blob: http://logyx-blob.localhost http://localhost:8000 https://api.logyxcode.dev https://tvyjiddpzcgikydgdmra.supabase.co ws://localhost:8000 wss://api.logyxcode.dev ws: wss: ipc: http://ipc.localhost"
     }
   },
   "bundle": {

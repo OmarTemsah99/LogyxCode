@@ -4,9 +4,12 @@ import { createAuthClient } from 'better-auth/react';
 import { organizationClient } from 'better-auth/client/plugins';
 import { getApiUrl } from './env';
 import {
+  DEFAULT_SYNC_TOKEN_ACCOUNT,
   acquireSharedDesktopRuntime,
   getLocalSessionSnapshot,
   isTauriRuntime,
+  normalizeBearerToken,
+  normalizeServerOrigin,
   type DesktopRuntime,
   type LocalSessionSnapshot,
 } from './desktop-runtime';
@@ -329,6 +332,83 @@ async function updateLocalUser(patch: LocalUpdateUserInput) {
   }
 }
 
+async function callRemoteOrgAuth<TData = Record<string, unknown>>(
+  actionLabel: string,
+  path: string,
+  options: {
+    readonly method: 'GET' | 'POST';
+    readonly body?: Record<string, unknown>;
+    readonly emptyOnUnlinkedOrApiKey?: boolean;
+  },
+): Promise<{ data: TData | null; error: LocalError | null }> {
+  try {
+    const runtime = await acquireSharedDesktopRuntime();
+    const [config, rawToken] = await Promise.all([
+      runtime.getSyncConfig(),
+      runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
+    ]);
+    const token = rawToken ? normalizeBearerToken(rawToken) : '';
+    if (!config.cloudWorkspaceId || !config.serverUrl.trim() || !token) {
+      if (options.emptyOnUnlinkedOrApiKey) {
+        return { data: [] as unknown as TData, error: null };
+      }
+      return cloudOnlyError(actionLabel);
+    }
+    if (token.startsWith('lyx_live_')) {
+      if (options.emptyOnUnlinkedOrApiKey) {
+        return { data: [] as unknown as TData, error: null };
+      }
+      return {
+        data: null,
+        error: {
+          message:
+            'Managing invitations and member roles requires signing in with Email & Password or a session Bearer token (API keys do not have Better Auth organization-admin access).',
+        },
+      };
+    }
+
+    const { origin } = normalizeServerOrigin(config.serverUrl);
+    let nextBody = options.body;
+    if (
+      nextBody &&
+      typeof nextBody.organizationId === 'string' &&
+      nextBody.organizationId === runtime.workspaceId
+    ) {
+      nextBody = { ...nextBody, organizationId: config.cloudWorkspaceId };
+    }
+
+    const response = await runtime.remoteFetch(
+      `${origin}/api/auth/organization/${path}`,
+      {
+        method: options.method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        ...(options.method === 'POST' && nextBody
+          ? { body: JSON.stringify(nextBody) }
+          : {}),
+      },
+    );
+    const parsed = (await response.json().catch(() => null)) as
+      | (TData & { message?: unknown; error?: unknown })
+      | null;
+    if (!response.ok) {
+      const msg =
+        (parsed && typeof parsed.message === 'string' && parsed.message) ||
+        (parsed && typeof parsed.error === 'string' && parsed.error) ||
+        `Request failed with HTTP ${response.status}.`;
+      return { data: null, error: { message: msg } };
+    }
+    return { data: parsed, error: null };
+  } catch (err) {
+    return {
+      data: null,
+      error: { message: toErrorMessage(err, `${actionLabel} failed`) },
+    };
+  }
+}
+
 function createDesktopAuthClient(): typeof baseAuthClient {
   const localOrganization = {
     ...baseAuthClient.organization,
@@ -351,12 +431,37 @@ function createDesktopAuthClient(): typeof baseAuthClient {
     },
     create: createLocalOrganization,
     update: updateLocalOrganization,
-    listUserInvitations: async () => ({ data: [], error: null }),
-    inviteMember: async () => cloudOnlyError('Inviting members'),
-    updateMemberRole: async () => cloudOnlyError('Managing member roles'),
-    removeMember: async () => cloudOnlyError('Removing members'),
-    acceptInvitation: async () => cloudOnlyError('Workspace invitations'),
-    rejectInvitation: async () => cloudOnlyError('Workspace invitations'),
+    listUserInvitations: async () =>
+      callRemoteOrgAuth<unknown[]>(
+        'Listing invitations',
+        'list-user-invitations',
+        { method: 'GET', emptyOnUnlinkedOrApiKey: true },
+      ),
+    inviteMember: async (input: Record<string, unknown>) =>
+      callRemoteOrgAuth('Inviting members', 'invite-member', {
+        method: 'POST',
+        body: input,
+      }),
+    updateMemberRole: async (input: Record<string, unknown>) =>
+      callRemoteOrgAuth('Managing member roles', 'update-member-role', {
+        method: 'POST',
+        body: input,
+      }),
+    removeMember: async (input: Record<string, unknown>) =>
+      callRemoteOrgAuth('Removing members', 'remove-member', {
+        method: 'POST',
+        body: input,
+      }),
+    acceptInvitation: async (input: Record<string, unknown>) =>
+      callRemoteOrgAuth('Workspace invitations', 'accept-invitation', {
+        method: 'POST',
+        body: input,
+      }),
+    rejectInvitation: async (input: Record<string, unknown>) =>
+      callRemoteOrgAuth('Workspace invitations', 'reject-invitation', {
+        method: 'POST',
+        body: input,
+      }),
   };
 
   return {

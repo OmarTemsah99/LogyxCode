@@ -21,6 +21,10 @@ import {
   acquireSharedDesktopRuntime,
   isTauriRuntime,
 } from './desktop-runtime';
+import {
+  createDesktopHybridLink,
+  reconnectDesktopCollabClient,
+} from './desktop-collab-link';
 import { getApiUrl } from './env';
 
 let activeWsClient: WsClient | null = null;
@@ -30,6 +34,9 @@ let activeWsClient: WsClient | null = null;
  * reconnect with a fresh one-time session token (e.g. when the logged-in user changes).
  */
 export function reconnectWsClient(): void {
+  if (isTauriRuntime()) {
+    reconnectDesktopCollabClient();
+  }
   if (activeWsClient) {
     activeWsClient.terminate();
   }
@@ -125,12 +132,14 @@ function makeClient() {
   const workspaceLink = createWorkspaceLink();
 
   if (isTauriRuntime()) {
+    const localLink = createLocalApolloLink(acquireSharedDesktopRuntime);
+    const desktopLink = createDesktopHybridLink(
+      acquireSharedDesktopRuntime,
+      localLink,
+    );
     return new ApolloClient({
       cache: createApolloCache(),
-      link: ApolloLink.from([
-        workspaceLink,
-        createLocalApolloLink(acquireSharedDesktopRuntime),
-      ]),
+      link: ApolloLink.from([workspaceLink, desktopLink]),
     });
   }
 

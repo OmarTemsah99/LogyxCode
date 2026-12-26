@@ -10,6 +10,7 @@ import {
   type SyncPushResult,
   type WorkspaceClaimSnapshot,
 } from '@logyx/core';
+import { normalizeBearerToken } from './cloud-auth.client.js';
 import type {
   GetRemoteUploadUrlInput,
   RemoteSignedUploadResult,
@@ -270,14 +271,14 @@ export class DesktopBlobSyncBridge {
     ]);
     const serverOrigin = getOriginOrNull(serverUrl);
     const targetOrigin = getOriginOrNull(remoteUrl);
+    const normalizedToken = token ? normalizeBearerToken(token) : '';
     if (
-      token &&
-      token.trim().length > 0 &&
+      normalizedToken.length > 0 &&
       serverOrigin &&
       targetOrigin &&
       serverOrigin === targetOrigin
     ) {
-      headers.push(['Authorization', `Bearer ${token.trim()}`]);
+      headers.push(['Authorization', `Bearer ${normalizedToken}`]);
     }
 
     if (this.useTauriBlobHttp) {

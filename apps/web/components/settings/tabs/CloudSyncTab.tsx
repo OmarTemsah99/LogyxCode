@@ -734,16 +734,24 @@ export function CloudSyncTab(): React.ReactElement {
 
   const handleSaveManualToken = (): Promise<void> =>
     runAction('manual-token', async (rt) => {
+      if (!resolvedServerUrl) {
+        throw new Error('Enter a valid server URL first.');
+      }
       const trimmed = manualToken.trim();
       if (!trimmed) {
         throw new Error('Enter a bearer token to save.');
       }
-      await rt.keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, trimmed);
-      if (resolvedServerUrl) {
-        await rt.saveSyncConfig({ serverUrl: resolvedServerUrl });
-      }
+      const result = await rt.connectWithBearerTokenAndLoadWorkspaces({
+        serverUrl: resolvedServerUrl,
+        token: trimmed,
+      });
       setManualToken('');
-      toast.success('Bearer token saved to local keystore');
+      setWorkspaces(result.workspaces);
+      setSelectedWorkspaceId(result.workspaces[0]?.id ?? '');
+      notifySyncConfigChanged();
+      toast.success(
+        `Connected as ${result.user.email} (${result.workspaces.length} workspace(s))`,
+      );
     });
 
   const isSignedIn = hasSavedToken;

@@ -11,6 +11,7 @@ import {
 const mockUseWorkspace = jest.fn();
 const mockUseSession = jest.fn();
 const mockUseQuery = jest.fn();
+const mockUseWorkspaceMode = jest.fn();
 
 jest.mock('../components/workspace-context', () => ({
   useWorkspace: () => mockUseWorkspace(),
@@ -20,6 +21,10 @@ jest.mock('../lib/auth-client', () => ({
   useSession: () => mockUseSession(),
 }));
 
+jest.mock('./use-workspace-mode', () => ({
+  useWorkspaceMode: () => mockUseWorkspaceMode(),
+}));
+
 jest.mock('@apollo/client/react', () => ({
   useQuery: (...args: unknown[]) => mockUseQuery(...args),
 }));
@@ -27,6 +32,14 @@ jest.mock('@apollo/client/react', () => ({
 describe('use-workspace-permissions', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseWorkspaceMode.mockReturnValue({
+      isDesktop: false,
+      isRemoteLinked: true,
+      isCollaborative: true,
+      serverUrl: null,
+      cloudWorkspaceId: null,
+      cloudUserId: null,
+    });
   });
 
   it('normalizes valid and unknown roles accurately', () => {
@@ -110,5 +123,37 @@ describe('use-workspace-permissions', () => {
     expect(result.current.isAdmin).toBe(true);
     expect(result.current.canViewTrash).toBe(true);
     expect(result.current.canPurgeTrash).toBe(false);
+  });
+
+  it('matches desktop cloudUserId against remote workspaceMembers and allows self-authored deletion for local or cloud ids', () => {
+    mockUseWorkspace.mockReturnValue({ workspaceId: 'local_ws', loading: false });
+    mockUseSession.mockReturnValue({
+      data: { user: { id: 'local_owner' } },
+      isPending: false,
+    });
+    mockUseWorkspaceMode.mockReturnValue({
+      isDesktop: true,
+      isRemoteLinked: true,
+      isCollaborative: true,
+      serverUrl: 'https://api.logyxcode.dev/graphql',
+      cloudWorkspaceId: 'cloud_ws_1',
+      cloudUserId: 'cloud_u_member',
+    });
+    mockUseQuery.mockReturnValue({
+      data: {
+        workspaceMembers: [
+          { id: 'm1', userId: 'cloud_u_owner', role: 'owner' },
+          { id: 'm2', userId: 'cloud_u_member', role: 'member' },
+        ],
+      },
+      loading: false,
+    });
+
+    const { result } = renderHook(() => useWorkspacePermissions());
+    expect(result.current.role).toBe('member');
+    expect(result.current.isMember).toBe(true);
+    expect(result.current.canDeleteItem('cloud_u_member')).toBe(true);
+    expect(result.current.canDeleteItem('local_owner')).toBe(true);
+    expect(result.current.canDeleteItem('cloud_u_owner')).toBe(false);
   });
 });

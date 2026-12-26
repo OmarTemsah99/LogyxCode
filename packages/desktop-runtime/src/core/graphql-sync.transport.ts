@@ -9,6 +9,11 @@ import type {
   WorkspaceClaimSnapshot,
 } from '@logyx/core';
 
+import {
+  normalizeBearerToken,
+  normalizeServerOrigin,
+} from './cloud-auth.client.js';
+
 export const LOCAL_GRAPHQL_ENDPOINT = 'http://localhost:8000/graphql';
 export const CLOUD_GRAPHQL_ENDPOINT = 'https://api.logyxcode.dev/graphql';
 
@@ -189,13 +194,21 @@ function sanitizeMutations(
 
 export class GraphQLSyncTransport implements SyncRemoteTransport {
   private readonly fetchImpl: typeof fetch;
+  private readonly normalizedEndpoint: string;
 
   constructor(private readonly options: GraphQLSyncTransportOptions) {
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+    try {
+      this.normalizedEndpoint = normalizeServerOrigin(
+        options.endpoint,
+      ).graphqlEndpoint;
+    } catch {
+      this.normalizedEndpoint = options.endpoint;
+    }
   }
 
   public get endpoint(): string {
-    return this.options.endpoint;
+    return this.normalizedEndpoint;
   }
 
   public async push(input: {
@@ -304,11 +317,12 @@ export class GraphQLSyncTransport implements SyncRemoteTransport {
       'content-type': 'application/json',
     };
     const token = await this.options.getBearerToken?.();
-    if (token && token.trim().length > 0) {
-      headers.authorization = `Bearer ${token.trim()}`;
+    const normalizedToken = token ? normalizeBearerToken(token) : '';
+    if (normalizedToken.length > 0) {
+      headers.authorization = `Bearer ${normalizedToken}`;
     }
 
-    const response = await this.fetchImpl(this.options.endpoint, {
+    const response = await this.fetchImpl(this.normalizedEndpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify({ query, variables }),

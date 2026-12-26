@@ -63,7 +63,7 @@ export function WorkspaceSettingsModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const { workspaceId, organizations } = useWorkspace();
-  const { isCollaborative } = useWorkspaceMode();
+  const { isDesktop, isCollaborative, cloudUserId } = useWorkspaceMode();
   const [inviteEmail, setInviteEmail] = React.useState('');
   const [inviteRole, setInviteRole] = React.useState('member');
   const [isInviting, setIsInviting] = React.useState(false);
@@ -96,11 +96,17 @@ export function WorkspaceSettingsModal({
   });
 
   const currentMember = React.useMemo(() => {
-    if (!session?.user?.id || !membersData?.workspaceMembers) return null;
+    const sessionUserId = session?.user?.id;
+    const effectiveUserId =
+      isDesktop && cloudUserId ? cloudUserId : sessionUserId;
+    if ((!effectiveUserId && !sessionUserId) || !membersData?.workspaceMembers)
+      return null;
     return membersData.workspaceMembers.find(
-      (m) => m.userId === session.user.id,
+      (m) =>
+        (effectiveUserId && m.userId === effectiveUserId) ||
+        (sessionUserId && m.userId === sessionUserId),
     );
-  }, [session, membersData]);
+  }, [session, isDesktop, cloudUserId, membersData]);
 
   const isOwner = currentMember?.role === 'owner';
   const isAdmin = currentMember?.role === 'admin';

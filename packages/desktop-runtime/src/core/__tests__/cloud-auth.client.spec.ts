@@ -1,9 +1,11 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import {
   connectWithApiKey,
+  connectWithBearerToken,
   fetchRemoteWorkspacePlanStatus,
   fetchRemoteWorkspaces,
   isManagedCloudHost,
+  normalizeBearerToken,
   normalizeServerOrigin,
   signInToCloudServer,
 } from '../cloud-auth.client.js';
@@ -375,6 +377,61 @@ describe('cloud-auth.client', () => {
           { id: 'org_1', name: 'Main WS', slug: 'main-ws', logo: null },
         ],
       });
+    });
+
+    it('normalizes leading Bearer prefixes and supports session tokens and API keys in connectWithBearerToken', async () => {
+      expect(normalizeBearerToken('  Bearer  abc.def.ghi  ')).toBe('abc.def.ghi');
+      expect(normalizeBearerToken('bearer lyx_live_123')).toBe('lyx_live_123');
+      expect(normalizeBearerToken('  plain_token  ')).toBe('plain_token');
+
+      const fetchImpl = jest.fn<typeof fetch>(async (url, init) => {
+        expect(url).toBe('https://api.logyxcode.dev/graphql');
+        expect(init?.headers).toEqual({
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer session_tok_999',
+        });
+        return makeJsonResponse({
+          data: {
+            me: {
+              id: 'u_member_1',
+              email: 'crossdragox@gmail.com',
+              name: 'CrossDragox',
+              image: null,
+            },
+            myOrganizations: [
+              { id: 'org_shared', name: 'Shared WS', slug: 'shared-ws', logo: null },
+            ],
+          },
+        });
+      });
+
+      const sessionRes = await connectWithBearerToken({
+        serverUrl: 'https://api.logyxcode.dev',
+        token: 'Bearer session_tok_999',
+        fetchImpl,
+      });
+      expect(sessionRes).toEqual({
+        token: 'session_tok_999',
+        user: {
+          id: 'u_member_1',
+          email: 'crossdragox@gmail.com',
+          name: 'CrossDragox',
+          image: null,
+        },
+        serverOrigin: 'https://api.logyxcode.dev',
+        graphqlEndpoint: 'https://api.logyxcode.dev/graphql',
+        workspaces: [
+          { id: 'org_shared', name: 'Shared WS', slug: 'shared-ws', logo: null },
+        ],
+      });
+
+      await expect(
+        connectWithBearerToken({
+          serverUrl: 'https://api.logyxcode.dev',
+          token: 'Bearer lyx_live_ro_denied',
+          fetchImpl,
+        }),
+      ).rejects.toThrow('read-only key');
     });
 
     it('rejects empty, read-only, and invalid-prefix keys before issuing network calls', async () => {

@@ -5,6 +5,7 @@ import { useQuery } from '@apollo/client/react';
 import { useWorkspace } from '../components/workspace-context';
 import { useSession } from '../lib/auth-client';
 import { GetWorkspaceMembersDocument } from '../src/gql/graphql';
+import { useWorkspaceMode } from './use-workspace-mode';
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'viewer';
 
@@ -41,6 +42,7 @@ export function resolveWorkspacePermissions(
   role: WorkspaceRole | null,
   currentUserId?: string | null,
   loading = false,
+  secondaryUserId?: string | null,
 ): WorkspacePermissions {
   const isOwner = role === 'owner';
   const isAdmin = role === 'admin';
@@ -53,9 +55,17 @@ export function resolveWorkspacePermissions(
   const canViewTrash = isOwner || isAdmin;
   const canPurgeTrash = isOwner;
 
+  const isAuthor = (authorId?: string | null): boolean => {
+    if (!authorId) return false;
+    return (
+      (Boolean(currentUserId) && authorId === currentUserId) ||
+      (Boolean(secondaryUserId) && authorId === secondaryUserId)
+    );
+  };
+
   const canDeleteItem = (authorId?: string | null): boolean => {
     if (isOwner || isAdmin) return true;
-    if (isMember && Boolean(currentUserId) && authorId === currentUserId) {
+    if (isMember && isAuthor(authorId)) {
       return true;
     }
     return false;
@@ -63,7 +73,7 @@ export function resolveWorkspacePermissions(
 
   const canShareDocument = (authorId?: string | null): boolean => {
     if (isOwner || isAdmin) return true;
-    if (isMember && Boolean(currentUserId) && authorId === currentUserId) {
+    if (isMember && isAuthor(authorId)) {
       return true;
     }
     return false;
@@ -92,6 +102,7 @@ export function useWorkspacePermissions(
   const { workspaceId: contextWorkspaceId, loading: workspaceLoading } =
     useWorkspace();
   const { data: session, isPending: sessionLoading } = useSession();
+  const { isDesktop, cloudUserId } = useWorkspaceMode();
 
   const targetWorkspaceId =
     overrideWorkspaceId !== undefined ? overrideWorkspaceId : contextWorkspaceId;
@@ -104,20 +115,31 @@ export function useWorkspacePermissions(
     },
   );
 
-  const currentUserId = session?.user?.id ?? null;
+  const sessionUserId = session?.user?.id ?? null;
+  const effectiveUserId =
+    isDesktop && cloudUserId ? cloudUserId : sessionUserId;
 
   const role = useMemo((): WorkspaceRole | null => {
-    if (!currentUserId || !membersData?.workspaceMembers) return null;
+    if (!membersData?.workspaceMembers) return null;
+    if (!effectiveUserId && !sessionUserId) return null;
     const member = membersData.workspaceMembers.find(
-      (m) => m.userId === currentUserId,
+      (m) =>
+        (effectiveUserId && m.userId === effectiveUserId) ||
+        (sessionUserId && m.userId === sessionUserId),
     );
     return normalizeRole(member?.role);
-  }, [currentUserId, membersData]);
+  }, [effectiveUserId, sessionUserId, membersData]);
 
   const loading = workspaceLoading || sessionLoading || membersLoading;
 
   return useMemo(
-    () => resolveWorkspacePermissions(role, currentUserId, loading),
-    [role, currentUserId, loading],
+    () =>
+      resolveWorkspacePermissions(
+        role,
+        effectiveUserId,
+        loading,
+        sessionUserId,
+      ),
+    [role, effectiveUserId, loading, sessionUserId],
   );
 }

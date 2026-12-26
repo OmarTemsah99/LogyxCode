@@ -616,15 +616,46 @@ async function applyFokeraChange(
     await tx.fokeras.deleteByIds(allowedIds);
     return true;
   }
-  const existing = await tx.fokeras.findById(change.entityId);
-  if (existing) {
-    if (!(await isBoardIdAuthorized(tx, existing.thoughtsBoardId, workspaceId, actorId))) {
+  const requestedElementId = asNullableString(p.elementId);
+  const existingById = await tx.fokeras.findById(change.entityId);
+  if (existingById) {
+    if (!(await isBoardIdAuthorized(tx, existingById.thoughtsBoardId, workspaceId, actorId))) {
       return false;
     }
-    await tx.fokeras.update(existing.id, {
-      ...(asNullableString(p.elementId) !== undefined
-        ? { elementId: asNullableString(p.elementId) }
+    let nextElementIdPatch: { elementId?: string | null } = {};
+    if (requestedElementId !== undefined) {
+      if (requestedElementId === null || requestedElementId === existingById.elementId) {
+        nextElementIdPatch = { elementId: requestedElementId };
+      } else {
+        const elementOwner = await tx.fokeras.findByElementId(requestedElementId);
+        if (!elementOwner || elementOwner.id === existingById.id) {
+          nextElementIdPatch = { elementId: requestedElementId };
+        }
+      }
+    }
+    await tx.fokeras.update(existingById.id, {
+      ...nextElementIdPatch,
+      ...(asNullableString(p.name) !== undefined ? { name: asNullableString(p.name) } : {}),
+      ...(p.content !== undefined ? { content: p.content } : {}),
+      ...(asNumber(p.positionX) !== undefined ? { positionX: asNumber(p.positionX) } : {}),
+      ...(asNumber(p.positionY) !== undefined ? { positionY: asNumber(p.positionY) } : {}),
+      ...(asNumber(p.width) !== undefined ? { width: asNumber(p.width) } : {}),
+      ...(asNumber(p.height) !== undefined ? { height: asNumber(p.height) } : {}),
+      ...(asNullableString(p.color) !== undefined ? { color: asNullableString(p.color) } : {}),
+      ...(asNullableString(p.thoughtBubbleId) !== undefined
+        ? { thoughtBubbleId: asNullableString(p.thoughtBubbleId) }
         : {}),
+    });
+    return true;
+  }
+  const existingByElement = requestedElementId
+    ? await tx.fokeras.findByElementId(requestedElementId)
+    : null;
+  if (
+    existingByElement &&
+    (await isBoardIdAuthorized(tx, existingByElement.thoughtsBoardId, workspaceId, actorId))
+  ) {
+    await tx.fokeras.update(existingByElement.id, {
       ...(asNullableString(p.name) !== undefined ? { name: asNullableString(p.name) } : {}),
       ...(p.content !== undefined ? { content: p.content } : {}),
       ...(asNumber(p.positionX) !== undefined ? { positionX: asNumber(p.positionX) } : {}),
@@ -645,7 +676,7 @@ async function applyFokeraChange(
   await tx.fokeras.create({
     id: change.entityId,
     thoughtsBoardId: boardId!,
-    elementId: asNullableString(p.elementId) ?? null,
+    elementId: existingByElement ? null : (requestedElementId ?? null),
     name: asNullableString(p.name) ?? null,
     content: p.content,
     positionX: asNumber(p.positionX) ?? 0,
@@ -909,6 +940,30 @@ async function applyKanbanTicketChange(
     if (!existing) return false;
     return tx.kanbanTickets.delete(existing.id);
   }
+  const syncAssignees = async (ticketId: string): Promise<void> => {
+    if (!Array.isArray(p.assigneeIds)) {
+      return;
+    }
+    const candidateIds = Array.from(
+      new Set(
+        p.assigneeIds.filter(
+          (id): id is string => typeof id === 'string' && id.length > 0,
+        ),
+      ),
+    );
+    const validIds: string[] = [];
+    for (const uid of candidateIds) {
+      if (options?.enforceActorId) {
+        if (await tx.users.findById(uid)) {
+          validIds.push(uid);
+        }
+      } else {
+        await ensureReferencedUserExists(tx, uid, options);
+        validIds.push(uid);
+      }
+    }
+    await tx.ticketCollaboration.replaceAssignees(ticketId, validIds);
+  };
   if (existing) {
     await tx.kanbanTickets.update(existing.id, {
       ...(asString(p.title) !== undefined ? { title: asString(p.title) } : {}),
@@ -923,6 +978,7 @@ async function applyKanbanTicketChange(
         ? { completedAt: parseNullableDate(p.completedAt) }
         : {}),
     });
+    await syncAssignees(existing.id);
     return true;
   }
   const projectId = asString(p.projectId);
@@ -950,6 +1006,7 @@ async function applyKanbanTicketChange(
     dueDate: parseNullableDate(p.dueDate) ?? null,
     completedAt: parseNullableDate(p.completedAt) ?? null,
   });
+  await syncAssignees(change.entityId);
   return true;
 }
 

@@ -12,6 +12,7 @@ import {
 } from '@/store/useNotificationStore';
 import { reconnectWsClient } from '@/lib/apollo-wrapper';
 import { useSession } from '@/lib/auth-client';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { toast } from 'sonner';
 
 /**
@@ -20,30 +21,41 @@ import { toast } from 'sonner';
  */
 export function NotificationListener() {
   const { data: session } = useSession();
+  const { isDesktop, isCollaborative, cloudUserId } = useWorkspaceMode();
   const addEvent = useNotificationStore((state) => state.addEvent);
   const setEvents = useNotificationStore((state) => state.setEvents);
   const triggerInvitationRefresh = useNotificationStore(
     (state) => state.triggerInvitationRefresh,
   );
 
-  const userId = session?.user?.id;
-  const prevUserIdRef = useRef<string | undefined>(undefined);
+  const effectiveUserId = isDesktop
+    ? isCollaborative
+      ? cloudUserId
+      : null
+    : session?.user?.id;
+  const prevUserIdRef = useRef<string | undefined | null>(undefined);
+
+  useEffect(() => {
+    if (isDesktop && !effectiveUserId) {
+      setEvents([]);
+    }
+  }, [isDesktop, effectiveUserId, setEvents]);
 
   useEffect(() => {
     if (
       prevUserIdRef.current &&
-      userId &&
-      prevUserIdRef.current !== userId
+      effectiveUserId &&
+      prevUserIdRef.current !== effectiveUserId
     ) {
       reconnectWsClient();
     }
-    prevUserIdRef.current = userId;
-  }, [userId]);
+    prevUserIdRef.current = effectiveUserId;
+  }, [effectiveUserId]);
 
   // 1. Fetch historical notifications
   const { data: initialData } = useQuery(GetNotificationsDocument, {
-    variables: { userId: userId ?? '' },
-    skip: !userId,
+    variables: { userId: effectiveUserId ?? '' },
+    skip: !effectiveUserId,
     fetchPolicy: 'cache-and-network',
   });
 
@@ -55,8 +67,8 @@ export function NotificationListener() {
 
   // 2. Real-time subscription
   useSubscription(OnNotificationDocument, {
-    variables: { userId: userId ?? '' },
-    skip: !userId,
+    variables: { userId: effectiveUserId ?? '' },
+    skip: !effectiveUserId,
     onData: ({ data: subData }) => {
       const notification = subData.data?.onNotification;
       if (!notification) return;

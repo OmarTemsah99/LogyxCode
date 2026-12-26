@@ -794,6 +794,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
         cloudWorkspaceName: null,
         cloudWorkspaceLogo: null,
         autoSyncEnabled: false,
+        accountUserId: 'cloud_u_1',
         accountEmail: 'cloud@example.com',
         accountName: 'Cloud User',
         accountImage: null,
@@ -834,6 +835,7 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
         cloudWorkspaceName: null,
         cloudWorkspaceLogo: null,
         autoSyncEnabled: false,
+        accountUserId: null,
         accountEmail: null,
         accountName: null,
         accountImage: null,
@@ -1906,6 +1908,88 @@ describe('DesktopRuntime E2E over JSON-serialized Tauri IPC boundary', () => {
     } finally {
       await rt.dispose();
       await mirrorHost.rawSqlite.close();
+    }
+  });
+
+  it('connects with bearer token, persists accountUserId, backfills identity, and executes remote GraphQL', async () => {
+    const bearerHost = createMockTauriHost(path.join(tmpDir, 'bearer-flow.db'));
+    const seenHeaders: Array<{ url: string; auth: string | null; ws: string | null }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      seenHeaders.push({
+        url,
+        auth: headers.get('authorization'),
+        ws: headers.get('x-workspace-id'),
+      });
+      const body = JSON.parse(String(init?.body ?? '{}')) as { query: string };
+      if (body.query.includes('ConnectWithApiKey')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              me: {
+                id: 'u_remote_member',
+                email: 'crossdragox@gmail.com',
+                name: 'CrossDragox',
+                image: null,
+              },
+              myOrganizations: [
+                { id: 'org_remote_1', name: 'Team WS', slug: 'team-ws', logo: null },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (body.query.includes('generateWsToken')) {
+        return new Response(
+          JSON.stringify({ data: { generateWsToken: 'ws_tok_123' } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected remote GraphQL query: ${body.query}`);
+    };
+
+    const rt = await createDesktopRuntime({
+      transport: bearerHost.transport,
+      deviceId: 'bearer-device',
+      fetchImpl: mockFetch,
+      logger: silentLogger,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      const connected = await rt.connectWithBearerTokenAndLoadWorkspaces({
+        serverUrl: 'https://api.logyxcode.dev',
+        token: 'Bearer sess_tok_abc',
+      });
+      expect(connected.user.id).toBe('u_remote_member');
+      expect(connected.graphqlEndpoint).toBe('https://api.logyxcode.dev/graphql');
+      expect(bearerHost.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT)).toBe('sess_tok_abc');
+      expect((await rt.getSyncConfig()).accountUserId).toBe('u_remote_member');
+
+      // Simulate legacy config missing accountUserId and verify backfill
+      await rt.saveSyncConfig({
+        accountUserId: null,
+        cloudWorkspaceId: 'org_remote_1',
+        autoSyncEnabled: false,
+      });
+      const backfilled = await rt.ensureRemoteAccountIdentity();
+      expect(backfilled).toBe('u_remote_member');
+      expect((await rt.getSyncConfig()).accountUserId).toBe('u_remote_member');
+
+      const wsTokRes = await rt.executeRemoteGraphQL<{ generateWsToken: string }>(
+        'mutation { generateWsToken }',
+      );
+      expect(wsTokRes.data?.generateWsToken).toBe('ws_tok_123');
+      expect(seenHeaders[seenHeaders.length - 1]).toEqual({
+        url: 'https://api.logyxcode.dev/graphql',
+        auth: 'Bearer sess_tok_abc',
+        ws: 'org_remote_1',
+      });
+    } finally {
+      await rt.dispose();
+      await bearerHost.rawSqlite.close();
     }
   });
 });

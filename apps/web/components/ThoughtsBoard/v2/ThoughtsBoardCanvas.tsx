@@ -3,6 +3,7 @@
 import { AccessDenied } from '@/components/errors/AccessDenied';
 import { ErrorFallback } from '@/components/errors/ErrorFallback';
 import { useQueryErrorType } from '@/hooks/useQueryErrorType';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useSession } from '@/lib/auth-client';
 import {
@@ -188,6 +189,9 @@ function ThoughtsBoardCanvasSurface({
   const [mutateApplyOps] = useMutation(ApplyBoardOpsDocument);
   const { resolvedTheme } = useTheme();
   const { data: sessionData } = useSession();
+  const { isDesktop, cloudUserId } = useWorkspaceMode();
+  const effectiveUserId =
+    isDesktop && cloudUserId ? cloudUserId : sessionData?.user?.id;
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const store = useMemo(() => new SceneStore(initialElements), [boardData.id]);
@@ -252,7 +256,7 @@ function ThoughtsBoardCanvasSurface({
     initialSeq: Number(boardData.seq ?? 0),
     isReadOnly,
     isPersonal,
-    currentUserId: sessionData?.user?.id,
+    currentUserId: effectiveUserId,
     currentUserName: sessionData?.user?.name || sessionData?.user?.email?.split('@')[0],
     store,
     adapter,

@@ -1257,4 +1257,218 @@ describe('core.sync plugin', () => {
     const saved = await env.adapters.repos.documents.findById('doc_offline_lww');
     expect(saved?.rawContent).toBe('Full content');
   });
+
+  it('claims boardElements before fokeras, remaps Fokera.elementId, and re-links idempotently without duplicate elementId errors', async () => {
+    const claimRes = await kernel.executeCommand<WorkspaceClaimResult>(
+      'sync.claimWorkspace',
+      {
+        localWorkspaceId: 'local_ws',
+        cloudWorkspaceId: 'ws_1',
+        localUserId: 'local_u',
+        deviceId: 'laptop_fokera_1',
+        snapshot: {
+          projects: [
+            { id: 'lp_fok', name: 'Board Claim', authorId: 'unknown_local_user', position: 0 },
+          ],
+          thoughtsBoards: [
+            { id: 'ltb_fok', type: BoardType.TEAM, projectId: 'lp_fok', seq: 1, engineVersion: 2 },
+          ],
+          boardElements: [
+            {
+              id: 'lbe_card_1',
+              thoughtsBoardId: 'ltb_fok',
+              type: 'card',
+              index: 'a0',
+              data: { title: 'Canvas Card' },
+              version: 1,
+              versionNonce: 1,
+              seq: 1,
+              isDeleted: false,
+              createdById: 'unknown_local_user',
+            },
+          ],
+          fokeras: [
+            {
+              id: 'lfok_card_1',
+              thoughtsBoardId: 'ltb_fok',
+              elementId: 'lbe_card_1',
+              name: 'Canvas Card',
+              content: 'hello',
+              positionX: 10,
+              positionY: 20,
+              width: 300,
+              height: 200,
+            },
+          ],
+        },
+      },
+      ownerActor,
+    );
+
+    expect(claimRes.remappedCounts.boardElements).toBe(1);
+    expect(claimRes.remappedCounts.fokeras).toBe(1);
+
+    const cloudProjects = Array.from(env.state.projects.values()).filter(
+      (p) => p.organizationId === 'ws_1' && p.name === 'Board Claim',
+    );
+    expect(cloudProjects).toHaveLength(1);
+    expect(cloudProjects[0]?.authorId).toBe('u_owner');
+    const cloudProjectId = cloudProjects[0]!.id;
+
+    const cloudBoard = await env.adapters.repos.thoughtsBoards.findByProjectId(cloudProjectId);
+    expect(cloudBoard).not.toBeNull();
+    const cloudElements = await env.adapters.repos.boardElements.listByBoard(cloudBoard!.id);
+    expect(cloudElements).toHaveLength(1);
+    const cloudElementId = cloudElements[0]!.id;
+    expect(cloudElementId).not.toBe('lbe_card_1');
+
+    const cloudFokeras = await env.adapters.repos.fokeras.listByBoard(cloudBoard!.id);
+    expect(cloudFokeras).toHaveLength(1);
+    expect(cloudFokeras[0]?.elementId).toBe(cloudElementId);
+    const existingCloudFokeraId = cloudFokeras[0]!.id;
+
+    // Re-link from a second device carrying the already-synced cloud IDs
+    const relinkRes = await kernel.executeCommand<WorkspaceClaimResult>(
+      'sync.claimWorkspace',
+      {
+        localWorkspaceId: 'local_ws_2',
+        cloudWorkspaceId: 'ws_1',
+        localUserId: 'local_u_2',
+        deviceId: 'laptop_fokera_2',
+        snapshot: {
+          projects: [
+            { id: cloudProjectId, name: 'Board Claim', authorId: 'u_owner', position: 0 },
+          ],
+          thoughtsBoards: [
+            { id: cloudBoard!.id, type: BoardType.TEAM, projectId: cloudProjectId, seq: 1, engineVersion: 2 },
+          ],
+          boardElements: [
+            {
+              id: cloudElementId,
+              thoughtsBoardId: cloudBoard!.id,
+              type: 'card',
+              index: 'a0',
+              data: { title: 'Canvas Card' },
+              version: 1,
+              versionNonce: 1,
+              seq: 1,
+              isDeleted: false,
+              createdById: 'u_owner',
+            },
+          ],
+          fokeras: [
+            {
+              id: existingCloudFokeraId,
+              thoughtsBoardId: cloudBoard!.id,
+              elementId: cloudElementId,
+              name: 'Canvas Card',
+              content: 'hello',
+              positionX: 10,
+              positionY: 20,
+              width: 300,
+              height: 200,
+            },
+            {
+              // Different Fokera ID pointing at the SAME elementId on the same board
+              id: 'mismatched_fok_id',
+              thoughtsBoardId: cloudBoard!.id,
+              elementId: cloudElementId,
+              name: 'Canvas Card Duplicate',
+              content: 'hello 2',
+              positionX: 10,
+              positionY: 20,
+              width: 300,
+              height: 200,
+            },
+          ],
+        },
+      },
+      ownerActor,
+    );
+
+    expect(relinkRes.remappedCounts.projects ?? 0).toBe(0);
+    expect(relinkRes.remappedCounts.boardElements ?? 0).toBe(0);
+    expect(relinkRes.remappedCounts.fokeras ?? 0).toBe(0);
+    expect(await env.adapters.repos.fokeras.listByBoard(cloudBoard!.id)).toHaveLength(1);
+    expect(
+      Array.from(env.state.projects.values()).filter(
+        (p) => p.organizationId === 'ws_1' && p.name === 'Board Claim',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('updates existing fokera by elementId in sync.push instead of failing on duplicate elementId', async () => {
+    env.state.projects.set('proj_fok_sync', {
+      id: 'proj_fok_sync',
+      name: 'Fokera Sync',
+      organizationId: 'ws_1',
+      authorId: 'u_owner',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    env.state.thoughtsBoards.set('tb_fok_sync', {
+      id: 'tb_fok_sync',
+      type: BoardType.TEAM,
+      projectId: 'proj_fok_sync',
+      userId: null,
+      isPublic: false,
+      shareToken: null,
+      strings: null,
+      seq: 1,
+      engineVersion: 2,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+    env.state.fokeras.set('fok_existing', {
+      id: 'fok_existing',
+      thoughtsBoardId: 'tb_fok_sync',
+      elementId: 'shared_el_1',
+      name: 'Original Title',
+      content: 'old',
+      positionX: 0,
+      positionY: 0,
+      width: 200,
+      height: 150,
+      color: null,
+      thoughtBubbleId: null,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+    });
+
+    const pushRes = await kernel.executeCommand<SyncPushResult>(
+      'sync.push',
+      {
+        workspaceId: 'ws_1',
+        deviceId: 'dev_fok',
+        mutations: [
+          {
+            mutationId: 'm_fok_dup_el',
+            entityType: 'fokera',
+            entityId: 'fok_other_id',
+            operation: 'upsert',
+            payload: {
+              id: 'fok_other_id',
+              thoughtsBoardId: 'tb_fok_sync',
+              elementId: 'shared_el_1',
+              name: 'Updated Title',
+              content: 'new',
+              positionX: 50,
+              positionY: 60,
+            },
+          },
+        ],
+      },
+      ownerActor,
+    );
+
+    expect(pushRes.results[0]?.status).toBe('applied');
+    const boardFokeras = await env.adapters.repos.fokeras.listByBoard('tb_fok_sync');
+    expect(boardFokeras).toHaveLength(1);
+    expect(boardFokeras[0]?.id).toBe('fok_existing');
+    expect(boardFokeras[0]?.name).toBe('Updated Title');
+    expect(boardFokeras[0]?.content).toBe('new');
+    expect(boardFokeras[0]?.elementId).toBe('shared_el_1');
+  });
 });

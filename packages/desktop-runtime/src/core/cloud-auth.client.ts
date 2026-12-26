@@ -63,6 +63,16 @@ export interface CloudApiKeyConnectInput {
   readonly fetchImpl?: typeof fetch;
 }
 
+export interface CloudBearerTokenConnectInput {
+  readonly serverUrl: string;
+  readonly token: string;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export function normalizeBearerToken(raw: string): string {
+  return raw.trim().replace(/^Bearer\s+/i, '').trim();
+}
+
 export interface CloudApiKeyConnectResult {
   readonly token: string;
   readonly user: CloudAuthUser;
@@ -319,7 +329,7 @@ export async function fetchRemoteWorkspaces(
   input: FetchRemoteWorkspacesInput,
 ): Promise<RemoteWorkspaceSummary[]> {
   const { graphqlEndpoint } = normalizeServerOrigin(input.graphqlEndpoint);
-  const token = input.token.trim();
+  const token = normalizeBearerToken(input.token);
   if (!token) {
     throw new Error('Bearer token is required to load workspaces.');
   }
@@ -371,11 +381,96 @@ export async function fetchRemoteWorkspaces(
     .filter((item): item is RemoteWorkspaceSummary => item !== null);
 }
 
+export async function connectWithBearerToken(
+  input: CloudBearerTokenConnectInput,
+): Promise<CloudApiKeyConnectResult> {
+  const { origin, graphqlEndpoint } = normalizeServerOrigin(input.serverUrl);
+  const token = normalizeBearerToken(input.token);
+  if (!token) {
+    throw new Error('Bearer token is required.');
+  }
+  if (token.startsWith('lyx_live_ro_')) {
+    throw new Error(
+      'Sync requires a Read & Write API key (lyx_live_...), not a read-only key (lyx_live_ro_...).',
+    );
+  }
+
+  const fetchFn = resolveFetch(input.fetchImpl);
+  let response: Response;
+  try {
+    response = await fetchFn(graphqlEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ query: CONNECT_WITH_API_KEY_QUERY }),
+    });
+  } catch {
+    throw new Error(
+      `Unable to reach ${graphqlEndpoint}. Check that the server is running and accessible.`,
+    );
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        'Invalid, expired, or revoked token. Reconnect your account or generate a new Read & Write token.',
+      );
+    }
+    throw new Error(
+      `Failed to connect with bearer token (HTTP ${response.status}).`,
+    );
+  }
+
+  const envelope = (await readJsonSafely(response)) as GraphQLResponseEnvelope<{
+    me?: {
+      readonly id?: unknown;
+      readonly email?: unknown;
+      readonly name?: unknown;
+      readonly image?: unknown;
+    } | null;
+    myOrganizations?: unknown[];
+  }> | null;
+
+  if (envelope?.errors && envelope.errors.length > 0) {
+    const messages = envelope.errors
+      .map((err) => err.message ?? 'Unknown GraphQL error')
+      .join('; ');
+    throw new Error(`Failed to connect with bearer token: ${messages}`);
+  }
+
+  const rawMe = envelope?.data?.me;
+  const items = envelope?.data?.myOrganizations;
+  if (!rawMe || typeof rawMe.email !== 'string' || !Array.isArray(items)) {
+    throw new Error('Remote server returned an invalid token response.');
+  }
+
+  const user: CloudAuthUser = {
+    id: typeof rawMe.id === 'string' ? rawMe.id : '',
+    email: rawMe.email.trim(),
+    name: typeof rawMe.name === 'string' ? rawMe.name : null,
+    image: typeof rawMe.image === 'string' ? rawMe.image : null,
+  };
+
+  const workspaces = items
+    .map(toWorkspaceSummary)
+    .filter((item): item is RemoteWorkspaceSummary => item !== null);
+
+  return {
+    token,
+    user,
+    serverOrigin: origin,
+    graphqlEndpoint,
+    workspaces,
+  };
+}
+
 export async function connectWithApiKey(
   input: CloudApiKeyConnectInput,
 ): Promise<CloudApiKeyConnectResult> {
   const { origin, graphqlEndpoint } = normalizeServerOrigin(input.serverUrl);
-  const apiKey = input.apiKey.trim();
+  const apiKey = normalizeBearerToken(input.apiKey);
   if (!apiKey) {
     throw new Error('API key is required.');
   }
@@ -502,7 +597,7 @@ export async function fetchRemoteWorkspacePlanStatus(
   input: FetchRemoteWorkspacePlanInput,
 ): Promise<RemoteWorkspacePlanStatus> {
   const { graphqlEndpoint } = normalizeServerOrigin(input.graphqlEndpoint);
-  const token = input.token.trim();
+  const token = normalizeBearerToken(input.token);
   if (!token) {
     throw new Error('Bearer token is required to load workspace plan.');
   }

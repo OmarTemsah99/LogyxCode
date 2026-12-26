@@ -36,6 +36,8 @@ interface ClaimContext {
   readonly elementMap: Map<string, string>;
   readonly columnMap: Map<string, string>;
   readonly ticketMap: Map<string, string>;
+  readonly existingBoardElementIds: Map<string, Set<string>>;
+  readonly verifiedUserIds: Set<string>;
 }
 
 function asString(value: unknown): string | undefined {
@@ -50,16 +52,23 @@ function asNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-function remapUser(
+async function resolveClaimUserId(
+  cc: ClaimContext,
   rawUserId: unknown,
-  localUserId: string,
-  cloudUserId: string,
-): string {
+): Promise<string> {
   const id = asString(rawUserId);
-  if (!id || id === localUserId) {
-    return cloudUserId;
+  if (!id || id === cc.input.localUserId) {
+    return cc.cloudUserId;
   }
-  return id;
+  if (cc.verifiedUserIds.has(id)) {
+    return id;
+  }
+  const existing = await cc.tx.users.findById(id);
+  if (existing) {
+    cc.verifiedUserIds.add(id);
+    return id;
+  }
+  return cc.cloudUserId;
 }
 
 function incrementCount(counts: Record<string, number>, key: string): void {
@@ -146,9 +155,14 @@ async function claimProjects(cc: ClaimContext): Promise<void> {
       cc.projectMap.set(localId, existingEntityId);
       continue;
     }
+    const existing = await cc.tx.projects.findById(localId, { includeDeleted: true });
+    if (existing && existing.organizationId === cc.input.cloudWorkspaceId) {
+      cc.projectMap.set(localId, existing.id);
+      continue;
+    }
     const created = await cc.tx.projects.create({
       name: asString(raw.name) ?? 'Untitled Project',
-      authorId: remapUser(raw.authorId, cc.input.localUserId, cc.cloudUserId),
+      authorId: await resolveClaimUserId(cc, raw.authorId),
       organizationId: cc.input.cloudWorkspaceId,
       position: asNumber(raw.position, 0),
     });
@@ -176,11 +190,16 @@ async function claimFolders(cc: ClaimContext): Promise<void> {
     }
     const cloudProjectId = cc.projectMap.get(localProjectId);
     if (!cloudProjectId) continue;
+    const existing = await cc.tx.folders.findById(localId, { includeDeleted: true });
+    if (existing && existing.projectId === cloudProjectId) {
+      cc.folderMap.set(localId, existing.id);
+      continue;
+    }
     const rawParentId = asString(raw.parentId);
     const cloudParentId = rawParentId ? (cc.folderMap.get(rawParentId) ?? null) : null;
     const created = await cc.tx.folders.create({
       name: asString(raw.name) ?? 'Untitled Folder',
-      authorId: remapUser(raw.authorId, cc.input.localUserId, cc.cloudUserId),
+      authorId: await resolveClaimUserId(cc, raw.authorId),
       projectId: cloudProjectId,
       parentId: cloudParentId,
     });
@@ -208,6 +227,11 @@ async function claimDocuments(cc: ClaimContext): Promise<void> {
     }
     const cloudProjectId = cc.projectMap.get(localProjectId);
     if (!cloudProjectId) continue;
+    const existing = await cc.tx.documents.findById(localId, { includeDeleted: true });
+    if (existing && existing.projectId === cloudProjectId) {
+      cc.documentMap.set(localId, existing.id);
+      continue;
+    }
     const rawFolderId = asString(raw.folderId);
     const cloudFolderId = rawFolderId ? (cc.folderMap.get(rawFolderId) ?? null) : null;
     const rawContent = asNullableString(raw.rawContent);
@@ -233,7 +257,7 @@ async function claimDocuments(cc: ClaimContext): Promise<void> {
       name: asString(raw.name) ?? 'Untitled',
       content: encryptedContent,
       rawContent: encryptedRawContent,
-      authorId: remapUser(raw.authorId, cc.input.localUserId, cc.cloudUserId),
+      authorId: await resolveClaimUserId(cc, raw.authorId),
       projectId: cloudProjectId,
       folderId: cloudFolderId,
     });
@@ -244,7 +268,7 @@ async function claimDocuments(cc: ClaimContext): Promise<void> {
       projectId: cloudProjectId,
       folderId: cloudFolderId,
       authorId: created.authorId,
-      updatedBy: remapUser(raw.updatedBy, cc.input.localUserId, cc.cloudUserId),
+      updatedBy: await resolveClaimUserId(cc, raw.updatedBy),
       _localId: localId,
     });
   }
@@ -270,6 +294,17 @@ async function claimUploads(cc: ClaimContext): Promise<void> {
     const cloudFolderId = localFolderId ? (cc.folderMap.get(localFolderId) ?? null) : null;
     const cloudDocumentId = localDocumentId ? (cc.documentMap.get(localDocumentId) ?? null) : null;
     if (!cloudProjectId && !cloudDocumentId && !cloudFolderId) continue;
+
+    const existingById = await cc.tx.uploads.findById(localId, { includeDeleted: true });
+    if (
+      existingById &&
+      (existingById.projectId === cloudProjectId ||
+        existingById.documentId === cloudDocumentId ||
+        existingById.folderId === cloudFolderId)
+    ) {
+      cc.uploadMap.set(localId, existingById.id);
+      continue;
+    }
 
     const rawContext = raw.context;
     const context: UploadContext =
@@ -305,7 +340,7 @@ async function claimUploads(cc: ClaimContext): Promise<void> {
         size: asNumber(raw.size, 0),
         type: uploadType,
         context,
-        uploadedBy: remapUser(raw.uploadedBy, cc.input.localUserId, cc.cloudUserId),
+        uploadedBy: await resolveClaimUserId(cc, raw.uploadedBy),
         projectId: cloudProjectId,
         folderId: cloudFolderId,
         documentId: cloudDocumentId,
@@ -371,7 +406,7 @@ async function claimBookmarks(cc: ClaimContext): Promise<void> {
     if (!cloudDocId) continue;
     const doc = await cc.tx.documents.findById(cloudDocId, { includeDeleted: true });
     if (!doc) continue;
-    const userId = remapUser(raw.userId, cc.input.localUserId, cc.cloudUserId);
+    const userId = await resolveClaimUserId(cc, raw.userId);
     const existing = await cc.tx.bookmarks.findByUserAndDocument(userId, cloudDocId);
     const bookmark =
       existing ??
@@ -464,6 +499,11 @@ async function claimThoughtBubbles(cc: ClaimContext): Promise<void> {
     }
     const cloudBoardId = cc.boardMap.get(localBoardId);
     if (!cloudBoardId) continue;
+    const existing = await cc.tx.thoughtBubbles.findById(localId);
+    if (existing && existing.thoughtsBoardId === cloudBoardId) {
+      cc.bubbleMap.set(localId, existing.id);
+      continue;
+    }
     const rawParent = asString(raw.thoughtBubbleId);
     const cloudParent = rawParent ? (cc.bubbleMap.get(rawParent) ?? null) : null;
     const created = await cc.tx.thoughtBubbles.create({
@@ -506,11 +546,31 @@ async function claimFokeras(cc: ClaimContext): Promise<void> {
     }
     const cloudBoardId = cc.boardMap.get(localBoardId);
     if (!cloudBoardId) continue;
+    const existingById = await cc.tx.fokeras.findById(localId);
+    if (existingById && existingById.thoughtsBoardId === cloudBoardId) {
+      cc.fokeraMap.set(localId, existingById.id);
+      continue;
+    }
+    const rawElementId = asNullableString(raw.elementId);
+    const mappedElementId = rawElementId
+      ? (cc.elementMap.get(rawElementId) ?? rawElementId)
+      : null;
+    const existingByElement = mappedElementId
+      ? await cc.tx.fokeras.findByElementId(mappedElementId)
+      : null;
+    if (existingByElement && existingByElement.thoughtsBoardId === cloudBoardId) {
+      cc.fokeraMap.set(localId, existingByElement.id);
+      continue;
+    }
+    const safeElementId =
+      existingByElement && existingByElement.thoughtsBoardId !== cloudBoardId
+        ? null
+        : mappedElementId;
     const rawBubble = asString(raw.thoughtBubbleId);
     const cloudBubble = rawBubble ? (cc.bubbleMap.get(rawBubble) ?? null) : null;
     const created = await cc.tx.fokeras.create({
       thoughtsBoardId: cloudBoardId,
-      elementId: asNullableString(raw.elementId),
+      elementId: safeElementId,
       name: asNullableString(raw.name),
       content: raw.content,
       positionX: asNumber(raw.positionX, 0),
@@ -525,6 +585,7 @@ async function claimFokeras(cc: ClaimContext): Promise<void> {
       ...raw,
       id: created.id,
       thoughtsBoardId: cloudBoardId,
+      elementId: created.elementId,
       thoughtBubbleId: cloudBubble,
       _localId: localId,
     });
@@ -548,6 +609,16 @@ async function claimBoardElements(cc: ClaimContext): Promise<void> {
     }
     const cloudBoardId = cc.boardMap.get(localBoardId);
     if (!cloudBoardId) continue;
+    let existingSet = cc.existingBoardElementIds.get(cloudBoardId);
+    if (!existingSet) {
+      const existingElements = await cc.tx.boardElements.listByBoard(cloudBoardId);
+      existingSet = new Set(existingElements.map((el) => el.id));
+      cc.existingBoardElementIds.set(cloudBoardId, existingSet);
+    }
+    if (existingSet.has(localId)) {
+      cc.elementMap.set(localId, localId);
+      continue;
+    }
     const rawParent = asString(raw.parentId);
     const cloudParent = rawParent ? (cc.elementMap.get(rawParent) ?? null) : null;
     const data =
@@ -574,8 +645,9 @@ async function claimBoardElements(cc: ClaimContext): Promise<void> {
       versionNonce: asNumber(raw.versionNonce, 0),
       seq: asNumber(raw.seq, 0),
       isDeleted: Boolean(raw.isDeleted),
-      createdById: remapUser(raw.createdById, cc.input.localUserId, cc.cloudUserId),
+      createdById: await resolveClaimUserId(cc, raw.createdById),
     });
+    existingSet.add(created.id);
     cc.elementMap.set(localId, created.id);
     await recordClaimedEntity(
       cc,
@@ -611,6 +683,11 @@ async function claimKanbanColumns(cc: ClaimContext): Promise<void> {
     }
     const cloudProjectId = cc.projectMap.get(localProjectId);
     if (!cloudProjectId) continue;
+    const existing = await cc.tx.kanbanColumns.findById(localId);
+    if (existing && existing.projectId === cloudProjectId) {
+      cc.columnMap.set(localId, existing.id);
+      continue;
+    }
     const created = await cc.tx.kanbanColumns.create({
       name: asString(raw.name) ?? 'Column',
       projectId: cloudProjectId,
@@ -650,6 +727,11 @@ async function claimKanbanTickets(cc: ClaimContext): Promise<void> {
     }
     const cloudProjectId = cc.projectMap.get(localProjectId);
     if (!cloudProjectId) continue;
+    const existing = await cc.tx.kanbanTickets.findById(localId);
+    if (existing && existing.projectId === cloudProjectId) {
+      cc.ticketMap.set(localId, existing.id);
+      continue;
+    }
     const rawStatus = asString(raw.status) ?? 'todo';
     const status = cc.columnMap.get(rawStatus) ?? rawStatus;
     const priority =
@@ -665,7 +747,7 @@ async function claimKanbanTickets(cc: ClaimContext): Promise<void> {
       priority,
       position: asNumber(raw.position, 0),
       projectId: cloudProjectId,
-      authorId: remapUser(raw.authorId, cc.input.localUserId, cc.cloudUserId),
+      authorId: await resolveClaimUserId(cc, raw.authorId),
       status,
       dueDate:
         typeof raw.dueDate === 'string' ? new Date(raw.dueDate) : null,
@@ -762,6 +844,8 @@ export async function handleClaimWorkspace(
       elementMap: new Map(),
       columnMap: new Map(),
       ticketMap: new Map(),
+      existingBoardElementIds: new Map(),
+      verifiedUserIds: new Set([actor.userId]),
     };
 
     await claimProjects(cc);
@@ -771,8 +855,8 @@ export async function handleClaimWorkspace(
     await claimBookmarks(cc);
     await claimThoughtsBoards(cc);
     await claimThoughtBubbles(cc);
-    await claimFokeras(cc);
     await claimBoardElements(cc);
+    await claimFokeras(cc);
     await claimKanbanColumns(cc);
     await claimKanbanTickets(cc);
     await claimTicketAttachments(cc);

@@ -58,6 +58,7 @@ import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import DynamicEditor from './DynamicEditor';
 import { useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
 import { usePresence } from '@/hooks/usePresence';
 import { PluginSlotActions } from '@/components/plugins/PluginSlotActions';
@@ -290,13 +291,19 @@ const DocumentsEditor = ({
   });
 
   // Workspace Role for RBAC
+  const { isDesktop, cloudUserId } = useWorkspaceMode();
   const { data: membersData } = useQuery(GetWorkspaceMembersDocument, {
     variables: { workspaceId: workspaceId ?? '' },
     skip: !workspaceId,
   });
 
+  const sessionUserId = session?.user?.id;
+  const effectiveUserId =
+    isDesktop && cloudUserId ? cloudUserId : sessionUserId;
   const currentMember = membersData?.workspaceMembers?.find(
-    (m) => m.userId === session?.user?.id,
+    (m) =>
+      (effectiveUserId && m.userId === effectiveUserId) ||
+      (sessionUserId && m.userId === sessionUserId),
   );
 
   // Component State

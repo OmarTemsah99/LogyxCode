@@ -1,13 +1,16 @@
 export {
   connectWithApiKey,
+  connectWithBearerToken,
   fetchRemoteWorkspacePlanStatus,
   fetchRemoteWorkspaces,
   isManagedCloudHost,
+  normalizeBearerToken,
   normalizeServerOrigin,
   signInToCloudServer,
   type CloudApiKeyConnectInput,
   type CloudApiKeyConnectResult,
   type CloudAuthUser,
+  type CloudBearerTokenConnectInput,
   type CloudSignInInput,
   type CloudSignInResult,
   type FetchRemoteWorkspacePlanInput,
@@ -81,6 +84,8 @@ export {
   type SignInAndLoadWorkspacesInput,
   type SignInAndLoadWorkspacesResult,
   type ConnectWithApiKeyAndLoadWorkspacesInput,
+  type ConnectWithBearerTokenAndLoadWorkspacesInput,
+  type GraphQLRemoteResult,
 } from './desktop-runtime.js';
 export {
   BLOB_PROTOCOL_SCHEME,

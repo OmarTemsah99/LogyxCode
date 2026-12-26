@@ -43,9 +43,11 @@ import {
 import { createId } from '@paralleldrive/cuid2';
 import {
   connectWithApiKey,
+  connectWithBearerToken,
   fetchRemoteWorkspacePlanStatus,
   fetchRemoteWorkspaces,
   isManagedCloudHost,
+  normalizeBearerToken,
   normalizeServerOrigin,
   signInToCloudServer,
   type CloudAuthUser,
@@ -126,6 +128,7 @@ export interface DesktopSyncConfig {
   readonly cloudWorkspaceName: string | null;
   readonly cloudWorkspaceLogo: string | null;
   readonly autoSyncEnabled: boolean;
+  readonly accountUserId: string | null;
   readonly accountEmail: string | null;
   readonly accountName: string | null;
   readonly accountImage: string | null;
@@ -142,6 +145,16 @@ export interface SignInAndLoadWorkspacesInput {
 export interface ConnectWithApiKeyAndLoadWorkspacesInput {
   readonly serverUrl: string;
   readonly apiKey: string;
+}
+
+export interface ConnectWithBearerTokenAndLoadWorkspacesInput {
+  readonly serverUrl: string;
+  readonly token: string;
+}
+
+export interface GraphQLRemoteResult<TData = Record<string, unknown>> {
+  readonly data?: TData | null;
+  readonly errors?: ReadonlyArray<{ readonly message?: string; readonly extensions?: Record<string, unknown> }>;
 }
 
 export interface SignInAndLoadWorkspacesResult {
@@ -196,6 +209,7 @@ export interface DesktopRuntime {
   readonly vaultBridge: DesktopVaultBridge;
   readonly mcpBridge: DesktopMcpBridge;
   readonly pluginManager: DesktopPluginManager;
+  readonly remoteFetch: typeof fetch;
   readonly actor: ActorContext;
   readonly workspaceId: string;
   readonly userId: string;
@@ -213,6 +227,15 @@ export interface DesktopRuntime {
   connectWithApiKeyAndLoadWorkspaces(
     input: ConnectWithApiKeyAndLoadWorkspacesInput,
   ): Promise<SignInAndLoadWorkspacesResult>;
+  connectWithBearerTokenAndLoadWorkspaces(
+    input: ConnectWithBearerTokenAndLoadWorkspacesInput,
+  ): Promise<SignInAndLoadWorkspacesResult>;
+  ensureRemoteAccountIdentity(): Promise<string | null>;
+  executeRemoteGraphQL<TData = Record<string, unknown>>(
+    query: string,
+    variables?: Record<string, unknown>,
+    operationName?: string,
+  ): Promise<GraphQLRemoteResult<TData>>;
   loadCloudWorkspaces(): Promise<RemoteWorkspaceSummary[]>;
   linkCloudWorkspace(
     cloudWorkspaceId: string,
@@ -382,6 +405,7 @@ function buildDefaultSyncConfig(defaultServerUrl: string): DesktopSyncConfig {
     cloudWorkspaceName: null,
     cloudWorkspaceLogo: null,
     autoSyncEnabled: false,
+    accountUserId: null,
     accountEmail: null,
     accountName: null,
     accountImage: null,
@@ -469,6 +493,10 @@ function mergeSyncConfig(
       patch.autoSyncEnabled !== undefined
         ? patch.autoSyncEnabled === true
         : current.autoSyncEnabled,
+    accountUserId:
+      patch.accountUserId !== undefined
+        ? asNullableTrimmedString(patch.accountUserId)
+        : current.accountUserId,
     accountEmail:
       patch.accountEmail !== undefined
         ? asNullableTrimmedString(patch.accountEmail)
@@ -509,13 +537,28 @@ async function readStoredSyncConfig(
   if (!raw || typeof raw !== 'object') {
     return defaults;
   }
+  const rawServerUrl =
+    typeof raw.serverUrl === 'string' && raw.serverUrl.trim().length > 0
+      ? raw.serverUrl
+      : defaults.serverUrl;
+  let normalizedServerUrl = rawServerUrl;
+  if (rawServerUrl.trim().length > 0) {
+    try {
+      normalizedServerUrl = resolveCanonicalServerUrl(
+        rawServerUrl,
+        defaults.serverUrl,
+      );
+    } catch {
+      normalizedServerUrl = rawServerUrl;
+    }
+  }
   return {
-    serverUrl:
-      typeof raw.serverUrl === 'string' ? raw.serverUrl : defaults.serverUrl,
+    serverUrl: normalizedServerUrl,
     cloudWorkspaceId: asNullableTrimmedString(raw.cloudWorkspaceId),
     cloudWorkspaceName: asNullableTrimmedString(raw.cloudWorkspaceName),
     cloudWorkspaceLogo: asNullableTrimmedString(raw.cloudWorkspaceLogo),
     autoSyncEnabled: raw.autoSyncEnabled === true,
+    accountUserId: asNullableTrimmedString(raw.accountUserId),
     accountEmail: asNullableTrimmedString(raw.accountEmail),
     accountName: asNullableTrimmedString(raw.accountName),
     accountImage: asNullableTrimmedString(raw.accountImage),
@@ -643,7 +686,8 @@ export async function createDesktopRuntime(
   const outboxProxy: OutboxPort = {
     append: async (entry) => {
       const saved = await persistence.outbox.append(entry);
-      syncControllerRef?.schedulePushSoon(2_000);
+      const delayMs = entry.entityType === 'boardElement' ? 250 : 2_000;
+      syncControllerRef?.schedulePushSoon(delayMs);
       return saved;
     },
     listPending: (wsId, limit) => persistence.outbox.listPending(wsId, limit),
@@ -711,6 +755,8 @@ export async function createDesktopRuntime(
   const effectiveFetch =
     options.fetchImpl ??
     (isTauriRuntime() ? createTauriFetch(transport.invoke) : undefined);
+  const remoteFetch: typeof fetch =
+    effectiveFetch ?? globalThis.fetch.bind(globalThis);
 
   const buildSyncTransport = (endpoint: string): GraphQLSyncTransport =>
     new GraphQLSyncTransport({
@@ -852,6 +898,7 @@ export async function createDesktopRuntime(
     await keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, authResult.token);
     await saveSyncConfig({
       serverUrl: authResult.graphqlEndpoint,
+      accountUserId: authResult.user.id || null,
       accountEmail: authResult.user.email,
       accountName: authResult.user.name,
       accountImage: authResult.user.image,
@@ -880,6 +927,7 @@ export async function createDesktopRuntime(
     await keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, result.token);
     await saveSyncConfig({
       serverUrl: result.graphqlEndpoint,
+      accountUserId: result.user.id || null,
       accountEmail: result.user.email,
       accountName: result.user.name,
       accountImage: result.user.image,
@@ -889,6 +937,102 @@ export async function createDesktopRuntime(
       serverOrigin: result.serverOrigin,
       graphqlEndpoint: result.graphqlEndpoint,
       workspaces: result.workspaces,
+    };
+  };
+
+  const connectWithBearerTokenAndLoadWorkspaces = async (
+    input: ConnectWithBearerTokenAndLoadWorkspacesInput,
+  ): Promise<SignInAndLoadWorkspacesResult> => {
+    const result = await connectWithBearerToken({
+      serverUrl: input.serverUrl,
+      token: input.token,
+      fetchImpl: effectiveFetch,
+    });
+    await keychain.set(DEFAULT_SYNC_TOKEN_ACCOUNT, result.token);
+    await saveSyncConfig({
+      serverUrl: result.graphqlEndpoint,
+      accountUserId: result.user.id || null,
+      accountEmail: result.user.email,
+      accountName: result.user.name,
+      accountImage: result.user.image,
+    });
+    return {
+      user: result.user,
+      serverOrigin: result.serverOrigin,
+      graphqlEndpoint: result.graphqlEndpoint,
+      workspaces: result.workspaces,
+    };
+  };
+
+  const ensureRemoteAccountIdentity = async (): Promise<string | null> => {
+    const config = await getSyncConfig();
+    if (config.accountUserId) {
+      return config.accountUserId;
+    }
+    const token = await keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT);
+    const normalizedToken = token ? normalizeBearerToken(token) : '';
+    if (!normalizedToken || !config.serverUrl.trim()) {
+      return null;
+    }
+    try {
+      const result = await connectWithBearerToken({
+        serverUrl: config.serverUrl,
+        token: normalizedToken,
+        fetchImpl: effectiveFetch,
+      });
+      const resolvedId = result.user.id || null;
+      await saveSyncConfig({
+        accountUserId: resolvedId,
+        accountEmail: config.accountEmail ?? result.user.email,
+        accountName: config.accountName ?? result.user.name,
+        accountImage: config.accountImage ?? result.user.image,
+      });
+      return resolvedId;
+    } catch {
+      return null;
+    }
+  };
+
+  const executeRemoteGraphQL = async <TData = Record<string, unknown>>(
+    query: string,
+    variables?: Record<string, unknown>,
+    operationName?: string,
+  ): Promise<GraphQLRemoteResult<TData>> => {
+    const [config, token] = await Promise.all([
+      getSyncConfig(),
+      keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
+    ]);
+    const normalizedToken = token ? normalizeBearerToken(token) : '';
+    if (!normalizedToken) {
+      throw new Error('No bearer token configured for remote server.');
+    }
+    if (!config.serverUrl.trim()) {
+      throw new Error('No remote server URL configured.');
+    }
+    const { graphqlEndpoint } = normalizeServerOrigin(config.serverUrl);
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${normalizedToken}`,
+    };
+    if (config.cloudWorkspaceId) {
+      headers['x-workspace-id'] = config.cloudWorkspaceId;
+    }
+    const response = await remoteFetch(graphqlEndpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        query,
+        ...(variables ? { variables } : {}),
+        ...(operationName ? { operationName } : {}),
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Remote GraphQL request failed with HTTP ${response.status}.`);
+    }
+    const body = (await response.json()) as GraphQLRemoteResult<TData>;
+    return {
+      data: body?.data ?? null,
+      ...(body?.errors ? { errors: body.errors } : {}),
     };
   };
 
@@ -1050,6 +1194,7 @@ export async function createDesktopRuntime(
       cloudWorkspaceName: null,
       cloudWorkspaceLogo: null,
       autoSyncEnabled: false,
+      accountUserId: null,
       accountEmail: null,
       accountName: null,
       accountImage: null,
@@ -1126,6 +1271,7 @@ export async function createDesktopRuntime(
     get pluginManager(): DesktopPluginManager {
       return pluginManagerRef!;
     },
+    remoteFetch,
     get actor(): ActorContext {
       return currentActor;
     },
@@ -1141,6 +1287,9 @@ export async function createDesktopRuntime(
     getRemoteCloudPlanStatus,
     signInAndLoadCloudWorkspaces,
     connectWithApiKeyAndLoadWorkspaces,
+    connectWithBearerTokenAndLoadWorkspaces,
+    ensureRemoteAccountIdentity,
+    executeRemoteGraphQL,
     loadCloudWorkspaces,
     linkCloudWorkspace,
     disconnectCloudSync,

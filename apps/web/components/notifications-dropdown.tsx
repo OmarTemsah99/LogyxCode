@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/components/workspace-context';
 import { authClient, useSession } from '@/lib/auth-client';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import {
   MarkAllNotificationsAsReadDocument,
   MarkNotificationAsReadDocument,
@@ -37,6 +38,12 @@ type InvitationResponse = {
 
 export function NotificationsDropdown() {
   const { data: session } = useSession();
+  const { isDesktop, isCollaborative, cloudUserId } = useWorkspaceMode();
+  const effectiveUserId = isDesktop
+    ? isCollaborative
+      ? cloudUserId
+      : null
+    : session?.user?.id;
   const { refreshOrganizations, setWorkspaceId } = useWorkspace();
   const events = useNotificationStore((state) => state.events);
   const markAsRead = useNotificationStore((state) => state.markAsRead);
@@ -60,7 +67,7 @@ export function NotificationsDropdown() {
   );
 
   const fetchInvitations = React.useCallback(async () => {
-    if (!session?.user?.id) {
+    if (!effectiveUserId) {
       setInvitations([]);
       setLoading(false);
       return;
@@ -80,7 +87,7 @@ export function NotificationsDropdown() {
     } finally {
       setLoading(false);
     }
-  }, [session?.user?.id]);
+  }, [effectiveUserId]);
 
   React.useEffect(() => {
     void fetchInvitations();
@@ -205,9 +212,9 @@ export function NotificationsDropdown() {
               className="h-7 px-2 text-[11px] font-medium shrink-0"
               disabled={isMarkingAllRead}
               onClick={async () => {
-                if (session?.user?.id) {
+                if (effectiveUserId) {
                   try {
-                    await markAllRead({ variables: { userId: session.user.id } });
+                    await markAllRead({ variables: { userId: effectiveUserId } });
                     markAllAsRead();
                     toast.success('All notifications marked as read');
                   } catch {

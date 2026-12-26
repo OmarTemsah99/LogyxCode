@@ -20,12 +20,16 @@ export interface WorkspaceModeState {
   readonly isRemoteLinked: boolean;
   readonly isCollaborative: boolean;
   readonly serverUrl: string | null;
+  readonly cloudWorkspaceId: string | null;
+  readonly cloudUserId: string | null;
 }
 
 export function useWorkspaceMode(): WorkspaceModeState {
   const [mounted, setMounted] = useState(false);
   const [isRemoteLinked, setIsRemoteLinked] = useState(false);
   const [serverUrl, setServerUrl] = useState<string | null>(null);
+  const [cloudWorkspaceId, setCloudWorkspaceId] = useState<string | null>(null);
+  const [cloudUserId, setCloudUserId] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -42,15 +46,24 @@ export function useWorkspaceMode(): WorkspaceModeState {
 
     const refresh = (): void => {
       acquireSharedDesktopRuntime()
-        .then((rt) => rt.getSyncConfig())
-        .then((config) => {
+        .then(async (rt) => {
+          const config = await rt.getSyncConfig();
+          const hasCloudWorkspace = Boolean(config.cloudWorkspaceId);
+          let resolvedUserId = config.accountUserId ?? null;
+          if (hasCloudWorkspace && !resolvedUserId) {
+            resolvedUserId = await rt.ensureRemoteAccountIdentity();
+          }
           if (!active) return;
-          setIsRemoteLinked(Boolean(config.cloudWorkspaceId));
+          setIsRemoteLinked(hasCloudWorkspace);
+          setCloudWorkspaceId(config.cloudWorkspaceId ?? null);
+          setCloudUserId(resolvedUserId);
           setServerUrl(config.serverUrl || null);
         })
         .catch(() => {
           if (!active) return;
           setIsRemoteLinked(false);
+          setCloudWorkspaceId(null);
+          setCloudUserId(null);
           setServerUrl(null);
         });
     };
@@ -69,6 +82,8 @@ export function useWorkspaceMode(): WorkspaceModeState {
       isRemoteLinked: true,
       isCollaborative: true,
       serverUrl: null,
+      cloudWorkspaceId: null,
+      cloudUserId: null,
     };
   }
 
@@ -77,5 +92,7 @@ export function useWorkspaceMode(): WorkspaceModeState {
     isRemoteLinked,
     isCollaborative: isRemoteLinked,
     serverUrl,
+    cloudWorkspaceId,
+    cloudUserId,
   };
 }

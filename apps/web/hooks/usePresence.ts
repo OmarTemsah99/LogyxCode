@@ -7,6 +7,7 @@ import {
   LockState,
 } from '@/src/gql/graphql';
 import { useSession } from '@/lib/auth-client';
+import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { PresenceState } from '@/src/gql/graphql';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
 
@@ -30,6 +31,9 @@ interface PresencePayload {
 
 export function usePresence(documentId: string) {
   const { data: session } = useSession();
+  const { isDesktop, cloudUserId } = useWorkspaceMode();
+  const effectiveUserId =
+    isDesktop && cloudUserId ? cloudUserId : session?.user?.id;
   const activeDocumentId = useActiveDocumentStore((s) => s.activeDocumentId);
   const [activeUsers, setActiveUsers] = useState<
     Omit<PresenceState, '__typename'>[]
@@ -66,7 +70,7 @@ export function usePresence(documentId: string) {
 
       // Filter out our own presence from the display list
       const remoteUsers = currentActiveUsers.filter(
-        (u: PresenceState) => u.userId !== session?.user?.id,
+        (u: PresenceState) => u.userId !== effectiveUserId,
       );
 
       // Only update if something meaningful changed
@@ -103,13 +107,13 @@ export function usePresence(documentId: string) {
         return isIdentical ? prev : remoteUsers;
       });
     },
-    [session?.user?.id],
+    [effectiveUserId],
   );
 
   // 1. Subscribe to incoming presence changes from other users
   useSubscription(PresenceChangedDocument, {
     variables: { docId: documentId },
-    skip: !documentId || !session?.user?.id,
+    skip: !documentId || !effectiveUserId,
     onData: ({ data }) => {
       applyPayload(data.data?.presenceChanged);
     },
@@ -122,7 +126,7 @@ export function usePresence(documentId: string) {
       // and the document is actually visible to the user
       if (
         !documentId ||
-        !session?.user?.id ||
+        !effectiveUserId ||
         documentId !== activeDocumentId ||
         document.visibilityState === 'hidden'
       ) {
@@ -148,7 +152,7 @@ export function usePresence(documentId: string) {
     },
     [
       documentId,
-      session?.user?.id,
+      effectiveUserId,
       updatePresence,
       activeDocumentId,
       applyPayload,
@@ -171,16 +175,16 @@ export function usePresence(documentId: string) {
     (blockId: string) => {
       const lock = locks.find((l) => l.blockId === blockId);
       if (!lock) return { lockedBy: null, lockedByName: null };
-      if (lock.userId === session?.user?.id)
+      if (lock.userId === effectiveUserId)
         return { lockedBy: null, lockedByName: null };
       return { lockedBy: lock.userId, lockedByName: lock.name };
     },
-    [locks, session?.user?.id],
+    [locks, effectiveUserId],
   );
 
   // 3. Ensure we remove presence/lock when this document is no longer active globally (e.g. split view)
   useEffect(() => {
-    if (documentId && session?.user?.id && activeDocumentId !== documentId) {
+    if (documentId && effectiveUserId && activeDocumentId !== documentId) {
       if (presenceActiveRef.current) {
         presenceActiveRef.current = false;
         removePresence({
@@ -191,7 +195,7 @@ export function usePresence(documentId: string) {
       }
     } else if (
       documentId &&
-      session?.user?.id &&
+      effectiveUserId &&
       activeDocumentId === documentId &&
       !presenceActiveRef.current
     ) {
@@ -199,7 +203,7 @@ export function usePresence(documentId: string) {
     }
   }, [
     documentId,
-    session?.user?.id,
+    effectiveUserId,
     removePresence,
     activeDocumentId,
     broadcastPresence,
@@ -248,7 +252,7 @@ export function usePresence(documentId: string) {
   // 6. Unmount cleanup
   useEffect(() => {
     return () => {
-      if (documentId && session?.user?.id) {
+      if (documentId && effectiveUserId) {
         removePresence({
           variables: { docId: documentId },
         }).catch((err) =>
@@ -256,7 +260,7 @@ export function usePresence(documentId: string) {
         );
       }
     };
-  }, [documentId, session?.user?.id, removePresence]);
+  }, [documentId, effectiveUserId, removePresence]);
 
   return {
     remoteUsers: activeUsers,
