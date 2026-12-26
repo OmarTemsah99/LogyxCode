@@ -747,6 +747,90 @@ export async function invokePluginsDismissRemovedNotice(
   );
 }
 
+export const UPDATER_PROGRESS_EVENT = 'updater:download-progress';
+
+export type UpdaterProgressStage = 'downloading' | 'installing' | 'restarting';
+
+export interface AppUpdateInfo {
+  readonly currentVersion: string;
+  readonly updateAvailable: boolean;
+  readonly version: string | null;
+  readonly date: string | null;
+  readonly body: string | null;
+}
+
+export interface UpdaterProgressEvent {
+  readonly stage: UpdaterProgressStage;
+  readonly downloadedBytes: number;
+  readonly totalBytes: number | null;
+  readonly percent: number | null;
+}
+
+export async function invokeUpdaterCurrentVersion(
+  invoke: TauriInvokeFn,
+): Promise<string> {
+  const result = await invoke('updater_current_version');
+  if (typeof result !== 'string' || !result) {
+    throw new Error('updater_current_version IPC command returned an invalid version');
+  }
+  return result;
+}
+
+export async function invokeUpdaterCheck(
+  invoke: TauriInvokeFn,
+): Promise<AppUpdateInfo> {
+  const result = await invoke('updater_check');
+  if (!result || typeof result !== 'object') {
+    throw new Error('updater_check IPC command returned an invalid payload');
+  }
+  return result as AppUpdateInfo;
+}
+
+export async function invokeUpdaterInstallAndRelaunch(
+  invoke: TauriInvokeFn,
+): Promise<boolean> {
+  return (await invoke('updater_install_and_relaunch')) === true;
+}
+
+export async function getDesktopAppVersion(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invokeUpdaterCurrentVersion(tauriInvoke);
+}
+
+export async function checkDesktopAppUpdate(): Promise<AppUpdateInfo | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invokeUpdaterCheck(tauriInvoke);
+}
+
+export async function installDesktopAppUpdate(
+  onProgress?: (event: UpdaterProgressEvent) => void,
+  transport?: TauriIpcTransport,
+): Promise<boolean> {
+  if (!transport && !isTauriRuntime()) {
+    return false;
+  }
+  const invoke = transport?.invoke ?? tauriInvoke;
+  const listen = transport?.listen ?? (tauriListen as TauriListenFn);
+  let unlisten: TauriUnlistenFn | null = null;
+  if (onProgress) {
+    unlisten = await listen<UpdaterProgressEvent>(
+      UPDATER_PROGRESS_EVENT,
+      (envelope) => {
+        onProgress(envelope.payload);
+      },
+    );
+  }
+  try {
+    return await invokeUpdaterInstallAndRelaunch(invoke);
+  } finally {
+    unlisten?.();
+  }
+}
+
 export async function invokeOpenExternalUrl(
   invoke: TauriInvokeFn,
   url: string,

@@ -102,6 +102,10 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
           'path',
           'local',
           'backup',
+          'update',
+          'updates',
+          'version',
+          'upgrade',
         ],
       },
       {

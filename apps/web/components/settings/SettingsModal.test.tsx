@@ -78,6 +78,9 @@ jest.mock('../../lib/desktop-runtime', () => ({
   DEFAULT_SYNC_TOKEN_ACCOUNT: 'cloud-sync-bearer-token',
   LOCAL_GRAPHQL_ENDPOINT: 'http://localhost:8000/graphql',
   acquireSharedDesktopRuntime: jest.fn(),
+  checkDesktopAppUpdate: jest.fn(async () => null),
+  getDesktopAppVersion: jest.fn(async () => '0.1.0'),
+  installDesktopAppUpdate: jest.fn(async () => false),
   isTauriRuntime: jest.fn(),
 }));
 

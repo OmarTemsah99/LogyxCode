@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, useEffect, useState } from 'react';
+import { DesktopUpdateNotifier } from '@/components/desktop/DesktopUpdateNotifier';
 import { PluginViewDialog } from '@/components/plugins/PluginViewDialog';
 import { WorkspacePluginsProvider } from '@/components/plugins/WorkspacePluginsProvider';
 import { AppSidebar } from '@/components/sideBar/app-sidebar';
@@ -64,6 +65,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         <Suspense fallback={null}>
           <PluginViewDialog />
         </Suspense>
+        <DesktopUpdateNotifier />
       </WorkspacePluginsProvider>
     </div>
   );

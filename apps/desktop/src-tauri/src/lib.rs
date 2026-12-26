@@ -6,6 +6,7 @@ pub mod mcp_server;
 pub mod plugins;
 pub mod sqlite;
 pub mod storage_config;
+pub mod updater;
 pub mod vault;
 
 use std::path::Path;
@@ -23,6 +24,7 @@ use vault::VaultManager;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("logyx-blob", |ctx, request| {
             let uri = request.uri().to_string();
             let Some(blob_state) = ctx.app_handle().try_state::<BlobState>() else {
@@ -133,6 +135,9 @@ pub fn run() {
             plugins::plugins_list_removed_unsafe,
             plugins::plugins_dismiss_removed_notice,
             external_url::open_external_url,
+            updater::updater_current_version,
+            updater::updater_check,
+            updater::updater_install_and_relaunch,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LogyxCode desktop application");
