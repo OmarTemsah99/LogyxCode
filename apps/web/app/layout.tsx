@@ -223,7 +223,7 @@ export default function RootLayout({
                   <CookieConsent />
                   <ShortcutsDialog />
                   <SettingsModal />
-                  <Analytics />
+                  {process.env.NEXT_PUBLIC_DESKTOP_MODE !== '1' && <Analytics />}
                 </TooltipProvider>
               </ThemeProvider>
             </WorkspaceProvider>

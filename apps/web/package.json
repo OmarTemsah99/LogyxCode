@@ -6,9 +6,9 @@
   "packageManager": "pnpm@12.11.2",
   "scripts": {
     "dev": "next dev --turbopack --port 3001",
-    "dev:desktop": "NEXT_DESKTOP_DEV=1 NEXT_PUBLIC_DESKTOP_MODE=1 next dev --turbopack --port 3010",
+    "dev:desktop": "node scripts/run-desktop-next.mjs dev",
     "build": "next build",
-    "build:desktop": "NEXT_DESKTOP_EXPORT=1 NEXT_PUBLIC_DESKTOP_MODE=1 next build",
+    "build:desktop": "node scripts/run-desktop-next.mjs build",
     "start": "next start",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",

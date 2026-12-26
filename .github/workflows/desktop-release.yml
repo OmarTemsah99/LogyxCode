@@ -108,10 +108,13 @@ jobs:
           if [ -n "$RUST_TARGET" ]; then
             EXTRA_ARGS+=(--target "$RUST_TARGET")
           fi
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            EXTRA_ARGS+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
+          fi
+          if [ "${#EXTRA_ARGS[@]}" -gt 0 ]; then
             pnpm --filter @logyx/desktop tauri:build -- "${EXTRA_ARGS[@]}"
           else
-            pnpm --filter @logyx/desktop tauri:build -- "${EXTRA_ARGS[@]}" --config '{"bundle":{"createUpdaterArtifacts":false}}'
+            pnpm --filter @logyx/desktop tauri:build
           fi
 
       - name: Upload desktop bundle artifacts
