@@ -11,9 +11,10 @@ import {
   type StrokeStyle,
   type ToolType,
 } from '@logyx/canvas-core';
+import { Tooltip } from 'radix-ui';
 import React from 'react';
 import { StyleLinearControls } from './StyleLinearControls.js';
-import { StyleTypographyAndLayout, TooltipIconButton } from './StyleTypographyAndLayout.js';
+import { CanvasTooltip, StyleTypographyAndLayout, TooltipIconButton } from './StyleTypographyAndLayout.js';
 
 export interface ColorOption {
   readonly label: string;
@@ -179,67 +180,73 @@ export function StyleIsland({
       };
 
   return (
-    <div
-      role="region"
-      aria-label="Element color and style controls"
-      onPointerDown={(e) => e.stopPropagation()}
-      onWheel={(e) => e.stopPropagation()}
-      style={containerStyle}
-    >
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
-          {CANVAS_PALETTE.map((swatch) => {
-            const active = currentStroke.toLowerCase() === swatch.stroke.toLowerCase();
-            return (
-              <button key={swatch.label} type="button" aria-label={`Stroke ${swatch.label}`} title={`Stroke: ${swatch.label}`} onClick={() => applyStylePatch({ stroke: swatch.stroke }, `Set stroke ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.stroke, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />
-            );
-          })}
+    <Tooltip.Provider delayDuration={0}>
+      <div
+        role="region"
+        aria-label="Element color and style controls"
+        onPointerDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+        style={containerStyle}
+      >
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Stroke</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+            {CANVAS_PALETTE.map((swatch) => {
+              const active = currentStroke.toLowerCase() === swatch.stroke.toLowerCase();
+              return (
+                <CanvasTooltip key={swatch.label} content={`Stroke: ${swatch.label}`} isDark={isDark}>
+                  <button type="button" aria-label={`Stroke ${swatch.label}`} onClick={() => applyStylePatch({ stroke: swatch.stroke }, `Set stroke ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.stroke, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />
+                </CanvasTooltip>
+              );
+            })}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input type="color" aria-label="Stroke color picker" value={normalizeHexForPicker(currentStroke, defaultThemeStroke)} onChange={(e) => applyStylePatch({ stroke: e.target.value }, 'Set custom stroke color')} style={{ width: 26, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
+            <input type="text" aria-label="Custom stroke hex" value={currentStroke} placeholder={defaultThemeStroke} onChange={(e) => applyStylePatch({ stroke: e.target.value }, 'Set custom stroke hex')} style={{ flex: 1, fontSize: 12, fontFamily: 'monospace', padding: '3px 6px', borderRadius: '6px', border: `1px solid ${borderColor}`, background: inputBg, color: 'inherit' }} />
+          </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <input type="color" aria-label="Stroke color picker" value={normalizeHexForPicker(currentStroke, defaultThemeStroke)} onChange={(e) => applyStylePatch({ stroke: e.target.value }, 'Set custom stroke color')} style={{ width: 26, height: 24, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }} />
-          <input type="text" aria-label="Custom stroke hex" value={currentStroke} placeholder={defaultThemeStroke} onChange={(e) => applyStylePatch({ stroke: e.target.value }, 'Set custom stroke hex')} style={{ flex: 1, fontSize: 12, fontFamily: 'monospace', padding: '3px 6px', borderRadius: '6px', border: `1px solid ${borderColor}`, background: inputBg, color: 'inherit' }} />
-        </div>
-      </div>
 
-      {showFill && <div>
-        <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Background</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
-          <button
-            type="button"
-            aria-label="Fill Transparent"
-            title="Fill: Transparent"
-            onClick={() => applyStylePatch({ fill: 'transparent' }, 'Set fill transparent')}
-            style={{
-              width: 22,
-              height: 22,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '5px',
-              border: currentFill === 'transparent' ? '2px solid #6155f5' : `1px solid ${borderColor}`,
-              backgroundImage: isDark
-                ? 'linear-gradient(45deg, #2d2d3a 25%, transparent 25%), linear-gradient(-45deg, #2d2d3a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2d2d3a 75%), linear-gradient(-45deg, transparent 75%, #2d2d3a 75%)'
-                : 'linear-gradient(45deg, #d5d5df 25%, transparent 25%), linear-gradient(-45deg, #d5d5df 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d5d5df 75%), linear-gradient(-45deg, transparent 75%, #d5d5df 75%)',
-              backgroundSize: '8px 8px',
-              backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0',
-              backgroundColor: isDark ? '#1c1c23' : '#f4f4f7',
-              color: '#ef4444',
-              cursor: 'pointer',
-              overflow: 'hidden',
-            }}
-          >
-            <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
-              <line x1="2" y1="12" x2="12" y2="2" />
-            </svg>
-          </button>
-          {CANVAS_PALETTE.slice(1).map((swatch) => {
-            const active = currentFill.toLowerCase() === swatch.fill.toLowerCase();
-            return (
-              <button key={swatch.label} type="button" aria-label={`Fill ${swatch.label}`} title={`Fill: ${swatch.label}`} onClick={() => applyStylePatch({ fill: swatch.fill }, `Set fill ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.fill, opacity: 0.65, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />
-            );
-          })}
-        </div>
+        {showFill && <div>
+          <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85, marginBottom: 4 }}>Background</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+            <CanvasTooltip content="Fill: Transparent" isDark={isDark}>
+              <button
+                type="button"
+                aria-label="Fill Transparent"
+                onClick={() => applyStylePatch({ fill: 'transparent' }, 'Set fill transparent')}
+                style={{
+                  width: 22,
+                  height: 22,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: '5px',
+                  border: currentFill === 'transparent' ? '2px solid #6155f5' : `1px solid ${borderColor}`,
+                  backgroundImage: isDark
+                    ? 'linear-gradient(45deg, #2d2d3a 25%, transparent 25%), linear-gradient(-45deg, #2d2d3a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #2d2d3a 75%), linear-gradient(-45deg, transparent 75%, #2d2d3a 75%)'
+                    : 'linear-gradient(45deg, #d5d5df 25%, transparent 25%), linear-gradient(-45deg, #d5d5df 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d5d5df 75%), linear-gradient(-45deg, transparent 75%, #d5d5df 75%)',
+                  backgroundSize: '8px 8px',
+                  backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0',
+                  backgroundColor: isDark ? '#1c1c23' : '#f4f4f7',
+                  color: '#ef4444',
+                  cursor: 'pointer',
+                  overflow: 'hidden',
+                }}
+              >
+                <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
+                  <line x1="2" y1="12" x2="12" y2="2" />
+                </svg>
+              </button>
+            </CanvasTooltip>
+            {CANVAS_PALETTE.slice(1).map((swatch) => {
+              const active = currentFill.toLowerCase() === swatch.fill.toLowerCase();
+              return (
+                <CanvasTooltip key={swatch.label} content={`Fill: ${swatch.label}`} isDark={isDark}>
+                  <button type="button" aria-label={`Fill ${swatch.label}`} onClick={() => applyStylePatch({ fill: swatch.fill }, `Set fill ${swatch.label}`)} style={{ width: 22, height: 22, borderRadius: '5px', border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`, background: swatch.fill, opacity: 0.65, cursor: 'pointer', transform: active ? 'scale(1.1)' : undefined }} />
+                </CanvasTooltip>
+              );
+            })}
+          </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <div
             style={{
@@ -316,7 +323,8 @@ export function StyleIsland({
         borderColor={borderColor}
         onApplyStylePatch={applyStylePatch}
       />
-    </div>
+      </div>
+    </Tooltip.Provider>
   );
 }
 

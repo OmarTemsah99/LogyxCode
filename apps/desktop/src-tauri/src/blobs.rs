@@ -445,10 +445,12 @@ pub fn infer_content_type(key: &str) -> &'static str {
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
         Some("webp") => "image/webp",
+        Some("avif") => "image/avif",
+        Some("bmp") => "image/bmp",
         Some("svg") => "image/svg+xml",
         Some("ico") => "image/x-icon",
         Some("pdf") => "application/pdf",
-        Some("txt") => "text/plain; charset=utf-8",
+        Some("txt" | "url") => "text/plain; charset=utf-8",
         Some("md") => "text/markdown; charset=utf-8",
         Some("html" | "htm") => "text/html; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
@@ -458,8 +460,14 @@ pub fn infer_content_type(key: &str) -> &'static str {
         Some("csv") => "text/csv; charset=utf-8",
         Some("mp3") => "audio/mpeg",
         Some("wav") => "audio/wav",
+        Some("m4a") => "audio/mp4",
         Some("ogg") => "audio/ogg",
+        Some("ogv") => "video/ogg",
         Some("mp4") => "video/mp4",
+        Some("m4v") => "video/x-m4v",
+        Some("mov") => "video/quicktime",
+        Some("mkv") => "video/x-matroska",
+        Some("avi") => "video/x-msvideo",
         Some("webm") => "video/webm",
         Some("woff") => "font/woff",
         Some("woff2") => "font/woff2",
@@ -672,9 +680,18 @@ mod tests {
     #[test]
     fn infers_mime_types_by_extension() {
         assert_eq!(infer_content_type("photo.JPG"), "image/jpeg");
+        assert_eq!(infer_content_type("hero.avif"), "image/avif");
+        assert_eq!(infer_content_type("bitmap.bmp"), "image/bmp");
         assert_eq!(infer_content_type("doc.pdf"), "application/pdf");
         assert_eq!(infer_content_type("notes.md"), "text/markdown; charset=utf-8");
+        assert_eq!(infer_content_type("link.url"), "text/plain; charset=utf-8");
         assert_eq!(infer_content_type("data.json"), "application/json");
+        assert_eq!(infer_content_type("clip.mov"), "video/quicktime");
+        assert_eq!(infer_content_type("clip.m4v"), "video/x-m4v");
+        assert_eq!(infer_content_type("clip.mkv"), "video/x-matroska");
+        assert_eq!(infer_content_type("clip.avi"), "video/x-msvideo");
+        assert_eq!(infer_content_type("clip.ogv"), "video/ogg");
+        assert_eq!(infer_content_type("voice.m4a"), "audio/mp4");
         assert_eq!(infer_content_type("noext"), "application/octet-stream");
     }
 

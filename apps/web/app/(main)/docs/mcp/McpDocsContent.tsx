@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Terminal,
@@ -28,17 +28,40 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
 
+const HOSTED_MCP_URL = 'https://api.logyxcode.dev/mcp';
+
 export function McpDocsContent() {
   const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
   const [showLocalDev, setShowLocalDev] = useState(false);
+  const copyTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
 
-  const handleCopy = (text: string, id: string) => {
-    void navigator.clipboard.writeText(text);
-    setCopiedStates((prev) => ({ ...prev, [id]: true }));
-    toast.success('Copied to clipboard');
-    setTimeout(() => {
-      setCopiedStates((prev) => ({ ...prev, [id]: false }));
-    }, 2000);
+  useEffect(() => {
+    const timeouts = copyTimeoutsRef.current;
+    return () => {
+      for (const timer of timeouts.values()) {
+        clearTimeout(timer);
+      }
+      timeouts.clear();
+    };
+  }, []);
+
+  const handleCopy = async (text: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedStates((prev) => ({ ...prev, [id]: true }));
+      toast.success('Copied to clipboard');
+      const existing = copyTimeoutsRef.current.get(id);
+      if (existing) clearTimeout(existing);
+      const timer = setTimeout(() => {
+        setCopiedStates((prev) => ({ ...prev, [id]: false }));
+        copyTimeoutsRef.current.delete(id);
+      }, 2000);
+      copyTimeoutsRef.current.set(id, timer);
+    } catch {
+      toast.error('Unable to copy to clipboard');
+    }
   };
 
   const tabs = [
@@ -76,7 +99,7 @@ export function McpDocsContent() {
       "args": [
         "-y",
         "mcp-remote",
-        "https://logyxcode.onrender.com/mcp",
+        "${HOSTED_MCP_URL}",
         "--header",
         "Authorization: Bearer lyx_live_YOUR_API_KEY"
       ]
@@ -84,9 +107,9 @@ export function McpDocsContent() {
   }
 }`;
 
-  const cursorCommand = `npx -y mcp-remote https://logyxcode.onrender.com/mcp --header "Authorization: Bearer lyx_live_YOUR_API_KEY"`;
+  const cursorCommand = `npx -y mcp-remote ${HOSTED_MCP_URL} --header "Authorization: Bearer lyx_live_YOUR_API_KEY"`;
 
-  const claudeCodeCommand = `claude mcp add logyxcode -- npx -y mcp-remote https://logyxcode.onrender.com/mcp --header "Authorization: Bearer lyx_live_YOUR_API_KEY"`;
+  const claudeCodeCommand = `claude mcp add logyxcode -- npx -y mcp-remote ${HOSTED_MCP_URL} --header "Authorization: Bearer lyx_live_YOUR_API_KEY"`;
 
   const antigravityConfig = `{
   "mcpServers": {
@@ -96,7 +119,7 @@ export function McpDocsContent() {
       "args": [
         "-y",
         "mcp-remote",
-        "https://logyxcode.onrender.com/mcp",
+        "${HOSTED_MCP_URL}",
         "--header",
         "Authorization: Bearer lyx_live_YOUR_API_KEY"
       ],
@@ -183,7 +206,13 @@ export function McpDocsContent() {
           </h2>
           <p className="text-sm text-muted-foreground">
             Select your editor or CLI client below for copy-ready SSE or
-            stdio-to-SSE bridge configuration.
+            stdio-to-SSE bridge configuration. Examples target the hosted
+            endpoint{' '}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+              {HOSTED_MCP_URL}
+            </code>
+            —replace it with your self-hosted MCP server URL if running your own
+            deployment.
           </p>
         </div>
 
@@ -243,7 +272,7 @@ export function McpDocsContent() {
                     variant="ghost"
                     size="sm"
                     onClick={() =>
-                      handleCopy(claudeDesktopConfig, 'claude-desktop')
+                      void handleCopy(claudeDesktopConfig, 'claude-desktop')
                     }
                     className="h-7 gap-1.5"
                   >
@@ -334,7 +363,7 @@ export function McpDocsContent() {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => handleCopy(cursorCommand, 'cursor-cmd')}
+                    onClick={() => void handleCopy(cursorCommand, 'cursor-cmd')}
                     className="h-7 gap-1.5"
                   >
                     {copiedStates['cursor-cmd'] ? (
@@ -345,7 +374,7 @@ export function McpDocsContent() {
                     ) : (
                       <Copy className="size-3.5" aria-hidden="true" />
                     )}
-                    Copy Command
+                    {copiedStates['cursor-cmd'] ? 'Copied' : 'Copy Command'}
                   </Button>
                 </div>
                 <pre className="select-all overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground">
@@ -385,7 +414,9 @@ export function McpDocsContent() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => handleCopy(claudeCodeCommand, 'clacode-cmd')}
+                  onClick={() =>
+                    void handleCopy(claudeCodeCommand, 'clacode-cmd')
+                  }
                   className="h-7 gap-1.5"
                 >
                   {copiedStates['clacode-cmd'] ? (
@@ -396,7 +427,7 @@ export function McpDocsContent() {
                   ) : (
                     <Copy className="size-3.5" aria-hidden="true" />
                   )}
-                  Copy Command
+                  {copiedStates['clacode-cmd'] ? 'Copied' : 'Copy Command'}
                 </Button>
               </div>
               <pre className="select-all overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground">
@@ -448,7 +479,9 @@ export function McpDocsContent() {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => handleCopy(antigravityConfig, 'antigravity')}
+                    onClick={() =>
+                      void handleCopy(antigravityConfig, 'antigravity')
+                    }
                     className="h-7 gap-1.5"
                   >
                     {copiedStates['antigravity'] ? (
@@ -493,7 +526,7 @@ export function McpDocsContent() {
               <li>
                 <strong>SSE Endpoint URL:</strong>{' '}
                 <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary">
-                  https://logyxcode.onrender.com/mcp
+                  {HOSTED_MCP_URL}
                 </code>
               </li>
               <li>
@@ -565,7 +598,7 @@ export function McpDocsContent() {
                     variant="ghost"
                     size="sm"
                     onClick={() =>
-                      handleCopy(localClaudeDesktopConfig, 'local-claude')
+                      void handleCopy(localClaudeDesktopConfig, 'local-claude')
                     }
                     className="h-7 gap-1 text-xs"
                   >
@@ -577,7 +610,7 @@ export function McpDocsContent() {
                     ) : (
                       <Copy className="size-3" aria-hidden="true" />
                     )}
-                    Copy
+                    {copiedStates['local-claude'] ? 'Copied' : 'Copy'}
                   </Button>
                 </div>
                 <pre className="overflow-x-auto rounded-lg border border-border/60 bg-muted/40 p-3 font-mono text-xs">
@@ -600,7 +633,10 @@ export function McpDocsContent() {
                         variant="ghost"
                         size="sm"
                         onClick={() =>
-                          handleCopy(localCursorWindowsCommand, 'local-cur-win')
+                          void handleCopy(
+                            localCursorWindowsCommand,
+                            'local-cur-win',
+                          )
                         }
                         className="h-6 gap-1 text-[11px]"
                       >
@@ -612,7 +648,7 @@ export function McpDocsContent() {
                         ) : (
                           <Copy className="size-3" aria-hidden="true" />
                         )}
-                        Copy
+                        {copiedStates['local-cur-win'] ? 'Copied' : 'Copy'}
                       </Button>
                     </div>
                     <pre className="overflow-x-auto rounded-lg border border-border/60 bg-muted/40 p-2.5 font-mono text-[10px]">
@@ -629,7 +665,10 @@ export function McpDocsContent() {
                         variant="ghost"
                         size="sm"
                         onClick={() =>
-                          handleCopy(localCursorUnixCommand, 'local-cur-unix')
+                          void handleCopy(
+                            localCursorUnixCommand,
+                            'local-cur-unix',
+                          )
                         }
                         className="h-6 gap-1 text-[11px]"
                       >
@@ -641,7 +680,7 @@ export function McpDocsContent() {
                         ) : (
                           <Copy className="size-3" aria-hidden="true" />
                         )}
-                        Copy
+                        {copiedStates['local-cur-unix'] ? 'Copied' : 'Copy'}
                       </Button>
                     </div>
                     <pre className="overflow-x-auto rounded-lg border border-border/60 bg-muted/40 p-2.5 font-mono text-[10px]">

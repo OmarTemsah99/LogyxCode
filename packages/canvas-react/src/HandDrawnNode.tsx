@@ -3,7 +3,9 @@ import {
   sketchCollapsedDeckPath, sketchDiamondPath, sketchEllipsePath, sketchRectPath,
   type AnchorSide, type CanvasElement, type CanvasTheme, type CardElement, type ContainerElement, type Point, type SceneStore,
 } from '@logyx/canvas-core';
+import { Tooltip } from 'radix-ui';
 import React, { useMemo, useState } from 'react';
+import { CanvasTooltip } from './StyleTypographyAndLayout.js';
 
 export type ConnectionSide = AnchorSide;
 export type ResizeHandle = 'nw' | 'ne' | 'se' | 'sw';
@@ -33,10 +35,10 @@ const SIDE_HIGHLIGHT_STYLES: Readonly<Record<AnchorSide, React.CSSProperties>> =
 };
 
 const RESIZE_HANDLES: readonly { readonly handle: ResizeHandle; readonly cursor: string; readonly style: React.CSSProperties }[] = [
-  { handle: 'nw', cursor: 'nwse-resize', style: { top: -6, left: -6 } },
-  { handle: 'ne', cursor: 'nesw-resize', style: { top: -6, right: -6 } },
-  { handle: 'se', cursor: 'nwse-resize', style: { bottom: -6, right: -6 } },
-  { handle: 'sw', cursor: 'nesw-resize', style: { bottom: -6, left: -6 } },
+  { handle: 'nw', cursor: 'nwse-resize', style: { top: -12, left: -12 } },
+  { handle: 'ne', cursor: 'nesw-resize', style: { top: -12, right: -12 } },
+  { handle: 'se', cursor: 'nwse-resize', style: { bottom: -12, right: -12 } },
+  { handle: 'sw', cursor: 'nesw-resize', style: { bottom: -12, left: -12 } },
 ];
 
 export function getPortWorldPoint(element: CanvasElement, side: AnchorSide): Point {
@@ -179,7 +181,7 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
   const [cardField, setCardField] = useState<'title' | 'body'>('title');
   const isEditing = editing || autoEdit;
   const finishEditing = (): void => { setEditing(false); setCardField('title'); onEditDone?.(); };
-  const zIndex = element.type === 'container' ? (isSelected ? 2 : 1) : (isSelected ? 20 : 10);
+  const zIndex = props.zIndex ?? (element.type === 'container' ? (isSelected ? 2 : 1) : (isSelected ? 20 : 10));
 
   const sketch = useMemo(() => {
     const r = 1.4;
@@ -283,10 +285,46 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
         />
       )}
 
-      {canResize &&
-        RESIZE_HANDLES.map((h) => (
-          <button key={h.handle} type="button" data-testid={`resize-handle-${h.handle}-${element.id}`} title={`Resize (${h.handle.toUpperCase()})`} aria-label={`Resize ${h.handle} of ${element.id}`} onPointerDown={(e) => onStartResize(e, element, h.handle)} style={{ position: 'absolute', ...h.style, width: 11, height: 11, padding: 0, borderRadius: '3px', border: `1.5px solid ${theme === 'dark' ? '#141418' : '#f6f6fa'}`, background: '#6155f5', cursor: h.cursor, zIndex: 11 }} />
-        ))}
+      {canResize && (
+        <Tooltip.Provider delayDuration={0}>
+          {RESIZE_HANDLES.map((h) => (
+            <CanvasTooltip key={h.handle} content={`Resize (${h.handle.toUpperCase()})`} isDark={theme === 'dark'}>
+              <button
+                type="button"
+                data-testid={`resize-handle-${h.handle}-${element.id}`}
+                aria-label={`Resize ${h.handle} of ${element.id}`}
+                onPointerDown={(e) => onStartResize(e, element, h.handle)}
+                style={{
+                  position: 'absolute',
+                  ...h.style,
+                  width: 24,
+                  height: 24,
+                  padding: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: 'none',
+                  background: 'transparent',
+                  cursor: h.cursor,
+                  zIndex: 11,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 11,
+                    height: 11,
+                    borderRadius: '3px',
+                    border: `1.5px solid ${theme === 'dark' ? '#141418' : '#f6f6fa'}`,
+                    background: '#6155f5',
+                    pointerEvents: 'none',
+                  }}
+                />
+              </button>
+            </CanvasTooltip>
+          ))}
+        </Tooltip.Provider>
+      )}
     </div>
   );
 }

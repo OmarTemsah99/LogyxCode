@@ -12,6 +12,20 @@ export type SettingsSectionId =
   | 'plan'
   | 'docs';
 
+export type TicketPeekMode = 'side' | 'center';
+
+const TICKET_PEEK_MODE_STORAGE_KEY = 'logyx:ticket-peek-mode';
+
+function readStoredTicketPeekMode(): TicketPeekMode {
+  if (typeof window === 'undefined') return 'side';
+  try {
+    const stored = window.localStorage.getItem(TICKET_PEEK_MODE_STORAGE_KEY);
+    return stored === 'center' ? 'center' : 'side';
+  } catch {
+    return 'side';
+  }
+}
+
 interface UIState {
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
@@ -22,6 +36,8 @@ interface UIState {
   openSettings: (section?: SettingsSectionId) => void;
   closeSettings: () => void;
   setSettingsSection: (section: SettingsSectionId) => void;
+  ticketPeekMode: TicketPeekMode;
+  setTicketPeekMode: (mode: TicketPeekMode) => void;
 }
 
 /**
@@ -42,4 +58,15 @@ export const useUIStore = create<UIState>((set) => ({
     })),
   closeSettings: () => set({ isSettingsOpen: false }),
   setSettingsSection: (section) => set({ settingsSection: section }),
+  ticketPeekMode: readStoredTicketPeekMode(),
+  setTicketPeekMode: (mode) => {
+    set({ ticketPeekMode: mode });
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(TICKET_PEEK_MODE_STORAGE_KEY, mode);
+      } catch {
+        // Ignore storage quota or access errors
+      }
+    }
+  },
 }));

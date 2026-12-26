@@ -109,10 +109,12 @@ export interface TicketDialogProps {
   open: boolean;
   /** Current project ID context. */
   projectId: string;
+  /** Optional display name of the active project for breadcrumbs. */
+  projectName?: string;
   /** Default status when creating a new ticket. */
   defaultStatus?: string;
   /** Available project columns. */
-  columns: Array<{ id: string; name: string }>;
+  columns: Array<{ id: string; name: string; color?: string | null }>;
   /** Callback to close the dialog. */
   onClose: () => void;
   /** Callback fired after a successful save. */
@@ -128,6 +130,10 @@ export interface TicketDialogProps {
       id: string;
     },
   ) => Promise<void>;
+  /** Optional handler for deleting a ticket from the dialog overflow menu. */
+  onDelete?: (ticketId: string) => Promise<void>;
+  /** Where the ticket dialog was opened from ('board' defaults to Side Peek; 'deeplink' defaults to 70/30 Center Modal). */
+  openSource?: 'board' | 'deeplink';
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────

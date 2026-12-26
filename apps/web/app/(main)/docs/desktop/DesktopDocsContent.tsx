@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -78,14 +78,31 @@ const LOCAL_MCP_ANTIGRAVITY = `{
 
 export function DesktopDocsContent() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleCopy = (text: string, id: string) => {
-    void navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    toast.success('Copied to clipboard');
-    setTimeout(() => {
-      setCopiedId((current) => (current === id ? null : current));
-    }, 2000);
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current !== null) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = async (text: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      toast.success('Copied to clipboard');
+      if (copyTimeoutRef.current !== null) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopiedId((current) => (current === id ? null : current));
+        copyTimeoutRef.current = null;
+      }, 2000);
+    } catch {
+      toast.error('Unable to copy to clipboard');
+    }
   };
 
   return (
@@ -426,7 +443,7 @@ export function DesktopDocsContent() {
                     variant="ghost"
                     size="sm"
                     className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
-                    onClick={() => handleCopy(item.code, item.id)}
+                    onClick={() => void handleCopy(item.code, item.id)}
                   >
                     {copiedId === item.id ? (
                       <Check

@@ -4,6 +4,14 @@ import { ArrowRight, Code, Laptop, Puzzle, Shield } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Kbd } from '@/components/ui/kbd';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 export const metadata = {
   title: 'Documentation',
@@ -111,7 +119,7 @@ const DocsPage = () => {
         <h1 className="text-4xl font-bold tracking-tight text-foreground">
           LogyxCode Docs
         </h1>
-        <p className="text-lg leading-relaxed text-muted-foreground">
+        <p className="max-w-[68ch] text-lg leading-relaxed text-muted-foreground">
           Welcome to the LogyxCode documentation. Learn how to run the workspace
           locally on Desktop, collaborate on the Web, build capability-guarded
           plugins, and connect AI coding agents over MCP.
@@ -125,12 +133,12 @@ const DocsPage = () => {
         >
           What is LogyxCode?
         </h2>
-        <p className="leading-7 text-muted-foreground">
+        <p className="max-w-[68ch] leading-7 text-muted-foreground">
           LogyxCode is a connected engineering and AI-agent workspace. It brings
           BlockNote RFCs, the Thoughts Board spatial canvas, bidirectional
           knowledge graphs, and agile Kanban boards into a single linked graph.
         </p>
-        <p className="leading-7 text-muted-foreground">
+        <p className="max-w-[68ch] leading-7 text-muted-foreground">
           Every document, idea node, and ticket can reference one another and be
           queried directly from coding agents through the 34-tool Model Context
           Protocol (MCP) server. Explore the full capability overview on the{' '}
@@ -158,7 +166,7 @@ const DocsPage = () => {
         >
           How to use the docs
         </h2>
-        <p className="leading-7 text-muted-foreground">
+        <p className="max-w-[68ch] leading-7 text-muted-foreground">
           The sidebar groups guides by workflow, starting with{' '}
           <strong className="font-medium text-foreground">
             Getting Started
@@ -171,7 +179,7 @@ const DocsPage = () => {
           . On smaller screens, open the menu bar above this page to browse the
           same navigation tree.
         </p>
-        <ul className="list-disc space-y-2 pl-6 text-sm leading-7 text-muted-foreground">
+        <ul className="max-w-[68ch] list-disc space-y-2 pl-6 text-sm leading-7 text-muted-foreground">
           <li>
             Press <Kbd>⌘K</Kbd> (or <Kbd>Ctrl+K</Kbd>) anytime to search across
             pages, anchors, and keywords.
@@ -195,74 +203,94 @@ const DocsPage = () => {
         >
           Web App vs. Desktop App
         </h2>
-        <p className="leading-7 text-muted-foreground">
+        <p className="max-w-[68ch] leading-7 text-muted-foreground">
           LogyxCode runs identically as a browser workspace or a local-first
           Desktop application. Choose the mode that fits your privacy and
           collaboration requirements—or link them together.
         </p>
-        <div className="overflow-x-auto rounded-xl border border-border/70">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border/70 bg-muted/40 text-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Capability</th>
-                <th className="px-4 py-3 font-medium">Web App</th>
-                <th className="px-4 py-3 font-medium">Desktop App</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60 text-muted-foreground">
-              <tr>
-                <td className="px-4 py-3 font-medium text-foreground">
+        <div className="overflow-hidden rounded-xl border border-border/70">
+          <Table>
+            <TableHeader className="bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-auto px-4 py-3 whitespace-normal">
+                  Capability
+                </TableHead>
+                <TableHead className="h-auto px-4 py-3 whitespace-normal">
+                  Web App
+                </TableHead>
+                <TableHead className="h-auto px-4 py-3 whitespace-normal">
+                  Desktop App
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="text-muted-foreground">
+              <TableRow>
+                <TableCell className="px-4 py-3 font-medium text-foreground whitespace-normal">
                   Storage
-                </td>
-                <td className="px-4 py-3">Cloud PostgreSQL &amp; object storage</td>
-                <td className="px-4 py-3">
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
+                  Cloud PostgreSQL &amp; object storage
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
                   Local SQLite WAL inside{' '}
                   <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                     .logyx/
                   </code>
-                </td>
-              </tr>
-              <tr>
-                <td className="px-4 py-3 font-medium text-foreground">
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="px-4 py-3 font-medium text-foreground whitespace-normal">
                   Offline Mode
-                </td>
-                <td className="px-4 py-3">Requires network connection</td>
-                <td className="px-4 py-3">Full offline editing &amp; outbox sync</td>
-              </tr>
-              <tr>
-                <td className="px-4 py-3 font-medium text-foreground">
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
+                  Requires network connection
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
+                  Full offline editing &amp; outbox sync
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="px-4 py-3 font-medium text-foreground whitespace-normal">
                   Markdown Mirror
-                </td>
-                <td className="px-4 py-3">Export on demand</td>
-                <td className="px-4 py-3">Opt-in two-way vault mirroring</td>
-              </tr>
-              <tr>
-                <td className="px-4 py-3 font-medium text-foreground">
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
+                  Export on demand
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
+                  Opt-in two-way vault mirroring
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="px-4 py-3 font-medium text-foreground whitespace-normal">
                   MCP Endpoint
-                </td>
-                <td className="px-4 py-3">
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
                   Remote SSE with{' '}
                   <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                     lyx_live_
                   </code>{' '}
                   key
-                </td>
-                <td className="px-4 py-3">
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
                   Loopback{' '}
                   <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
                     127.0.0.1:47321/mcp
                   </code>
-                </td>
-              </tr>
-              <tr>
-                <td className="px-4 py-3 font-medium text-foreground">
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="px-4 py-3 font-medium text-foreground whitespace-normal">
                   Sync Options
-                </td>
-                <td className="px-4 py-3">Always synced in real time</td>
-                <td className="px-4 py-3">Local-only, Cloud, Self-Hosted, or LAN</td>
-              </tr>
-            </tbody>
-          </table>
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
+                  Always synced in real time
+                </TableCell>
+                <TableCell className="px-4 py-3 whitespace-normal">
+                  Local-only, Cloud, Self-Hosted, or LAN
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </div>
       </section>
 
@@ -273,7 +301,7 @@ const DocsPage = () => {
         >
           Editor Cheat Sheet
         </h2>
-        <p className="leading-7 text-muted-foreground">
+        <p className="max-w-[68ch] leading-7 text-muted-foreground">
           Use these triggers inside the BlockNote editor to link specs, insert
           callouts, and format code without leaving the keyboard.
         </p>
@@ -336,7 +364,7 @@ const DocsPage = () => {
           })}
         </div>
 
-        <p className="pt-2 text-sm text-muted-foreground">
+        <p className="max-w-[68ch] pt-2 text-sm text-muted-foreground">
           Need help or reviewing platform policies? Contact us at{' '}
           <a
             href="mailto:logyxcode@gmail.com"

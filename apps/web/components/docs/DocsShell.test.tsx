@@ -3,10 +3,17 @@
  */
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { toast } from 'sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { DocsShell } from './DocsShell';
+import { DocsShell, computeTocState } from './DocsShell';
 
 const mockPush = jest.fn();
 let mockPathname = '/docs';
@@ -115,11 +122,23 @@ describe('DocsShell', () => {
     });
   });
 
-  it('copies article content when clicking the Copy page button', async () => {
+  it('copies clean Markdown without Copy JSON or button noise when clicking Copy page', async () => {
     renderDocsShell(
       <div>
         <h1>Guide Title</h1>
         <p>Helpful documentation body text.</p>
+        <h2>Setup Steps</h2>
+        <ul>
+          <li>First item</li>
+          <li>Second item</li>
+        </ul>
+        <div>
+          <div>
+            <span>manifest.json</span>
+            <button type="button">Copy JSON</button>
+          </div>
+          <pre>{`{\n  "id": "demo.plugin"\n}`}</pre>
+        </div>
       </div>,
     );
 
@@ -127,15 +146,197 @@ describe('DocsShell', () => {
     fireEvent.click(copyButton);
 
     await waitFor(() => {
-      expect(writeTextMock).toHaveBeenCalledWith(
-        expect.stringContaining('Helpful documentation body text.'),
-      );
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
       expect(toast.success).toHaveBeenCalledWith('Copied page to clipboard');
     });
+
+    const copied = writeTextMock.mock.calls[0]?.[0] as string;
+    expect(copied).toContain('# Guide Title');
+    expect(copied).toContain('Helpful documentation body text.');
+    expect(copied).toContain('## Setup Steps');
+    expect(copied).toContain('- First item');
+    expect(copied).toContain('- Second item');
+    expect(copied).toContain('```\n{\n  "id": "demo.plugin"\n}\n```');
+    expect(copied).not.toContain('Copy JSON');
 
     expect(
       screen.getByRole('button', { name: 'Page copied' }),
     ).toBeInTheDocument();
+  });
+
+  it('displays the platform-appropriate search shortcut badge', () => {
+    const platformDescriptor = Object.getOwnPropertyDescriptor(
+      navigator,
+      'platform',
+    );
+    const setPlatform = (value: string) => {
+      Object.defineProperty(navigator, 'platform', {
+        configurable: true,
+        value,
+      });
+    };
+
+    try {
+      setPlatform('Win32');
+      const { unmount } = renderDocsShell(<h1>Intro</h1>);
+      expect(screen.getByText('Ctrl+K')).toBeInTheDocument();
+      unmount();
+
+      setPlatform('MacIntel');
+      renderDocsShell(<h1>Intro</h1>);
+      expect(screen.getByText('⌘K')).toBeInTheDocument();
+    } finally {
+      if (platformDescriptor) {
+        Object.defineProperty(navigator, 'platform', platformDescriptor);
+      }
+    }
+  });
+
+  it('computes active and visible TOC sections across top, middle, scroll-up, and short bottom sections', () => {
+    const headings = [
+      { id: 'before-you-begin', top: 200 },
+      { id: 'connect-client', top: 650 },
+      { id: 'local-dev', top: 1500 },
+      { id: 'troubleshooting', top: 1750 },
+    ];
+    const viewportHeight = 900;
+    const scrollHeight = 2050; // maxScroll = 1150
+
+    // Top of page
+    const atTop = computeTocState(headings, 0, viewportHeight, scrollHeight);
+    expect(atTop.activeId).toBe('before-you-begin');
+    expect(atTop.visibleIds.has('before-you-begin')).toBe(true);
+    expect(atTop.visibleIds.has('connect-client')).toBe(true);
+
+    // Middle of page
+    const atMiddle = computeTocState(
+      headings,
+      600,
+      viewportHeight,
+      scrollHeight,
+    );
+    expect(atMiddle.activeId).toBe('connect-client');
+
+    // Scrolling back up restores earlier heading
+    const scrolledUp = computeTocState(
+      headings,
+      100,
+      viewportHeight,
+      scrollHeight,
+    );
+    expect(scrolledUp.activeId).toBe('before-you-begin');
+
+    // Entering bottom zone smoothly advances to short lower headings
+    const nearBottom = computeTocState(
+      headings,
+      1000,
+      viewportHeight,
+      scrollHeight,
+    );
+    expect(nearBottom.activeId).toBe('local-dev');
+    expect(nearBottom.visibleIds.has('local-dev')).toBe(true);
+    expect(nearBottom.visibleIds.has('troubleshooting')).toBe(true);
+
+    // Reaching page bottom always highlights the last heading even when short
+    const atBottom = computeTocState(
+      headings,
+      1150,
+      viewportHeight,
+      scrollHeight,
+    );
+    expect(atBottom.activeId).toBe('troubleshooting');
+  });
+
+  it('keeps clicked TOC heading locked against scroll snap-back until user scrolls', () => {
+    const origScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    const origInnerHeight = Object.getOwnPropertyDescriptor(
+      window,
+      'innerHeight',
+    );
+    const origScrollHeight = Object.getOwnPropertyDescriptor(
+      document.documentElement,
+      'scrollHeight',
+    );
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const flushRaf = () => {
+      const pending = rafCallbacks.splice(0, rafCallbacks.length);
+      for (const cb of pending) cb(0);
+    };
+
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: 900,
+    });
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      value: 2000,
+    });
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    };
+    window.cancelAnimationFrame = () => {
+      rafCallbacks.length = 0;
+    };
+
+    try {
+      renderDocsShell(
+        <div>
+          <h2 id="overview">Overview</h2>
+          <h2 id="local-dev">Local Development</h2>
+          <h2 id="troubleshooting">Troubleshooting</h2>
+        </div>,
+      );
+
+      const overviewEl = document.getElementById('overview')!;
+      const localDevEl = document.getElementById('local-dev')!;
+      const troubleshootingEl = document.getElementById('troubleshooting')!;
+      overviewEl.getBoundingClientRect = () => ({ top: 120 }) as DOMRect;
+      localDevEl.getBoundingClientRect = () => ({ top: 1400 }) as DOMRect;
+      troubleshootingEl.getBoundingClientRect = () => ({ top: 1650 }) as DOMRect;
+
+      const toc = screen.getByRole('navigation', { name: 'Table of contents' });
+      const overviewLink = within(toc).getByRole('link', { name: 'Overview' });
+      const localDevLink = within(toc).getByRole('link', {
+        name: 'Local Development',
+      });
+
+      fireEvent.click(localDevLink);
+      expect(localDevLink).toHaveAttribute('aria-current', 'location');
+
+      // Non-user scroll event while click-locked keeps clicked heading active
+      act(() => {
+        window.dispatchEvent(new Event('scroll'));
+        flushRaf();
+      });
+      expect(localDevLink).toHaveAttribute('aria-current', 'location');
+
+      // Manual user wheel releases click-lock and syncs back to scroll position
+      act(() => {
+        window.dispatchEvent(new Event('wheel'));
+        window.dispatchEvent(new Event('scroll'));
+        flushRaf();
+      });
+      expect(overviewLink).toHaveAttribute('aria-current', 'location');
+      expect(localDevLink).not.toHaveAttribute('aria-current');
+    } finally {
+      if (origScrollY) Object.defineProperty(window, 'scrollY', origScrollY);
+      if (origInnerHeight) {
+        Object.defineProperty(window, 'innerHeight', origInnerHeight);
+      }
+      if (origScrollHeight) {
+        Object.defineProperty(
+          document.documentElement,
+          'scrollHeight',
+          origScrollHeight,
+        );
+      }
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancelRaf;
+    }
   });
 
   it('renders accurate Previous and Next pagination links', () => {

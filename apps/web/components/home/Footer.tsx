@@ -7,7 +7,18 @@ import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
-const footerLinks = {
+interface FooterLinkItem {
+  label: string;
+  href?: string;
+  external?: boolean;
+  badge?: string;
+}
+
+const footerLinks: {
+  product: FooterLinkItem[];
+  company: FooterLinkItem[];
+  legal: FooterLinkItem[];
+} = {
   product: [
     { label: 'Features', href: '/features' },
     { label: 'Try Live Canvas', href: '/canvas-playground' },
@@ -16,18 +27,59 @@ const footerLinks = {
     { label: 'LLMs.txt (AI Index)', href: '/llms.txt' },
   ],
   company: [
-    { label: 'About', href: '#' },
-    { label: 'Blog', href: '#' },
-    { label: 'GitHub', href: 'https://github.com/OmarTemsah99/LogyxCode' },
-    { label: 'Careers', href: '#' },
+    { label: 'About', href: '/features' },
+    { label: 'Blog', badge: 'Soon' },
+    {
+      label: 'GitHub',
+      href: 'https://github.com/OmarTemsah99/LogyxCode',
+      external: true,
+    },
+    { label: 'Careers', href: 'mailto:logyxcode@gmail.com?subject=Careers' },
   ],
   legal: [
     { label: 'Privacy', href: '/privacy' },
     { label: 'Terms', href: '/terms' },
     { label: 'Cookies', href: '/cookies' },
-    { label: 'Security', href: '#' },
+    { label: 'Security', href: '/docs/plugins#verification-policy' },
   ],
 };
+
+function FooterLinkEntry({ link }: { link: FooterLinkItem }) {
+  if (!link.href) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground/80">
+        {link.label}
+        {link.badge ? (
+          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+            {link.badge}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+
+  if (link.external) {
+    return (
+      <a
+        href={link.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-sm text-muted-foreground hover:text-primary transition-colors"
+      >
+        {link.label}
+      </a>
+    );
+  }
+
+  return (
+    <Link
+      href={link.href}
+      className="text-sm text-muted-foreground hover:text-primary transition-colors"
+    >
+      {link.label}
+    </Link>
+  );
+}
 
 const Footer = () => {
   const pathname = usePathname();
@@ -86,12 +138,7 @@ const Footer = () => {
             <ul className="flex flex-col gap-2">
               {footerLinks.product.map((link) => (
                 <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
-                  >
-                    {link.label}
-                  </Link>
+                  <FooterLinkEntry link={link} />
                 </li>
               ))}
             </ul>
@@ -104,12 +151,7 @@ const Footer = () => {
             <ul className="flex flex-col gap-2">
               {footerLinks.company.map((link) => (
                 <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
-                  >
-                    {link.label}
-                  </Link>
+                  <FooterLinkEntry link={link} />
                 </li>
               ))}
             </ul>
@@ -122,12 +164,7 @@ const Footer = () => {
             <ul className="flex flex-col gap-2">
               {footerLinks.legal.map((link) => (
                 <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
-                  >
-                    {link.label}
-                  </Link>
+                  <FooterLinkEntry link={link} />
                 </li>
               ))}
             </ul>

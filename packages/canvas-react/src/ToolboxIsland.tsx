@@ -29,8 +29,6 @@ export const CANVAS_TOOLS: readonly ToolDefinition[] = [
 ];
 
 const EXTRA_MENU_TOOLS: readonly { readonly type: ToolType; readonly label: string; readonly shortcut?: string }[] = [
-  { type: 'container', label: 'Thought Bubble (Frame)', shortcut: 'B' },
-  { type: 'card', label: 'Fokera Card', shortcut: 'F' },
   { type: 'laser', label: 'Laser pointer', shortcut: 'K' },
   { type: 'lasso', label: 'Lasso selection' },
 ];

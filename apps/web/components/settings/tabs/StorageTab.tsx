@@ -1,9 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
+  ChevronRight,
   Cloud,
+  Copy,
   Database,
   FolderOpen,
   FolderSync,
@@ -17,6 +20,11 @@ import { toast } from 'sonner';
 import type { DesktopStorageConfig } from '@logyx/desktop-runtime';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -34,6 +42,7 @@ import {
   type VaultStatus,
   type WorkspaceMirrorSummary,
 } from '@/lib/desktop-runtime';
+import { cn } from '@/lib/utils';
 import { getErrorMessage } from './shared';
 
 const VAULT_FEED_LIMIT = 20;
@@ -42,6 +51,45 @@ interface VaultEventEntry {
   readonly id: string;
   readonly event: VaultFileChangedEvent;
   readonly receivedAt: string;
+}
+
+interface CopyPathButtonProps {
+  readonly label: string;
+  readonly copied: boolean;
+  readonly onCopy: () => void;
+}
+
+function CopyPathButton({
+  label,
+  copied,
+  onCopy,
+}: CopyPathButtonProps): React.ReactElement {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          onClick={onCopy}
+          className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+        >
+          {copied ? (
+            <Check
+              className="h-3.5 w-3.5 text-emerald-500"
+              aria-hidden="true"
+            />
+          ) : (
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {copied ? 'Copied' : label}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 export interface StorageTabProps {
@@ -116,6 +164,38 @@ function DesktopStorageView(): React.ReactElement {
   const [mirrorSummary, setMirrorSummary] =
     useState<WorkspaceMirrorSummary | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [copiedPathKey, setCopiedPathKey] = useState<string | null>(null);
+  const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        clearTimeout(copyResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyPath = async (
+    key: string,
+    path: string,
+    label: string,
+  ): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(path);
+      setCopiedPathKey(key);
+      toast.success(`Copied ${label}`);
+      if (copyResetTimerRef.current !== null) {
+        clearTimeout(copyResetTimerRef.current);
+      }
+      copyResetTimerRef.current = setTimeout(() => {
+        copyResetTimerRef.current = null;
+        setCopiedPathKey(null);
+      }, 2000);
+    } catch {
+      toast.error('Unable to access clipboard');
+    }
+  };
 
   const refreshAll = useCallback(async (rt: DesktopRuntime): Promise<void> => {
     const [config, info, vault] = await Promise.all([
@@ -329,25 +409,40 @@ function DesktopStorageView(): React.ReactElement {
             <div className="text-[11px] text-muted-foreground">
               Active Folder
             </div>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <p
-                  data-testid="storage-data-dir"
-                  className="truncate font-mono text-foreground"
-                >
-                  {storageConfig?.dataDir ?? 'Loading…'}
-                </p>
-              </TooltipTrigger>
+            <div className="flex items-center gap-1 min-w-0">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <p
+                    data-testid="storage-data-dir"
+                    className="min-w-0 truncate font-mono text-foreground"
+                  >
+                    {storageConfig?.dataDir ?? 'Loading…'}
+                  </p>
+                </TooltipTrigger>
+                {storageConfig?.dataDir && (
+                  <TooltipContent
+                    side="bottom"
+                    sideOffset={6}
+                    className="max-w-sm break-all font-mono text-xs"
+                  >
+                    {storageConfig.dataDir}
+                  </TooltipContent>
+                )}
+              </Tooltip>
               {storageConfig?.dataDir && (
-                <TooltipContent
-                  side="bottom"
-                  sideOffset={6}
-                  className="max-w-sm break-all font-mono text-xs"
-                >
-                  {storageConfig.dataDir}
-                </TooltipContent>
+                <CopyPathButton
+                  label="Copy active folder path"
+                  copied={copiedPathKey === 'data-dir'}
+                  onCopy={() =>
+                    void handleCopyPath(
+                      'data-dir',
+                      storageConfig.dataDir,
+                      'active folder path',
+                    )
+                  }
+                />
               )}
-            </Tooltip>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 shrink-0">
@@ -396,24 +491,39 @@ function DesktopStorageView(): React.ReactElement {
               </Badge>
             </div>
           </div>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 min-w-0">
             <span className="text-muted-foreground shrink-0">Database</span>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="min-w-0 truncate font-mono text-right text-foreground">
-                  {sqliteInfo?.dbPath ?? 'Loading…'}
-                </span>
-              </TooltipTrigger>
+            <div className="flex items-center justify-end gap-1 min-w-0 flex-1">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="min-w-0 truncate font-mono text-right text-foreground">
+                    {sqliteInfo?.dbPath ?? 'Loading…'}
+                  </span>
+                </TooltipTrigger>
+                {sqliteInfo?.dbPath && (
+                  <TooltipContent
+                    side="bottom"
+                    sideOffset={6}
+                    className="max-w-sm break-all font-mono text-xs"
+                  >
+                    {sqliteInfo.dbPath}
+                  </TooltipContent>
+                )}
+              </Tooltip>
               {sqliteInfo?.dbPath && (
-                <TooltipContent
-                  side="bottom"
-                  sideOffset={6}
-                  className="max-w-sm break-all font-mono text-xs"
-                >
-                  {sqliteInfo.dbPath}
-                </TooltipContent>
+                <CopyPathButton
+                  label="Copy database path"
+                  copied={copiedPathKey === 'db-path'}
+                  onCopy={() =>
+                    void handleCopyPath(
+                      'db-path',
+                      sqliteInfo.dbPath,
+                      'database path',
+                    )
+                  }
+                />
               )}
-            </Tooltip>
+            </div>
           </div>
         </div>
       </section>
@@ -475,13 +585,37 @@ function DesktopStorageView(): React.ReactElement {
 
         {storageConfig?.workspaceMirrorEnabled && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/25 px-3 py-2.5 text-xs">
-            <div className="space-y-0.5 min-w-0">
+            <div className="space-y-0.5 min-w-0 flex-1">
               <div className="font-medium text-foreground">
                 Active Mirror Folder
               </div>
-              <p className="truncate font-mono text-[11px] text-muted-foreground">
-                {storageConfig.dataDir}
-              </p>
+              <div className="flex items-center gap-1 min-w-0">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <p className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
+                      {storageConfig.dataDir}
+                    </p>
+                  </TooltipTrigger>
+                  <TooltipContent
+                    side="bottom"
+                    sideOffset={6}
+                    className="max-w-sm break-all font-mono text-xs"
+                  >
+                    {storageConfig.dataDir}
+                  </TooltipContent>
+                </Tooltip>
+                <CopyPathButton
+                  label="Copy mirror folder path"
+                  copied={copiedPathKey === 'mirror-dir'}
+                  onCopy={() =>
+                    void handleCopyPath(
+                      'mirror-dir',
+                      storageConfig.dataDir,
+                      'mirror folder path',
+                    )
+                  }
+                />
+              </div>
               {mirrorSummary && (
                 <p
                   data-testid="workspace-mirror-summary"
@@ -511,12 +645,28 @@ function DesktopStorageView(): React.ReactElement {
           </div>
         )}
 
-        <details className="rounded-lg border border-border/60 bg-background/40 p-3 group">
-          <summary className="cursor-pointer select-none text-xs font-medium text-muted-foreground hover:text-foreground">
-            Advanced: Custom Vault Folder &amp; Live Event Log
-          </summary>
+        <Collapsible
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen}
+          className="rounded-lg border border-border/60 bg-background/40 p-3"
+        >
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex w-full items-center gap-1.5 rounded-sm text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <ChevronRight
+                className={cn(
+                  'h-3.5 w-3.5 shrink-0 transition-transform duration-150',
+                  advancedOpen && 'rotate-90',
+                )}
+                aria-hidden="true"
+              />
+              <span>Advanced: Custom Vault Folder &amp; Live Event Log</span>
+            </button>
+          </CollapsibleTrigger>
 
-          <div className="mt-4 space-y-4">
+          <CollapsibleContent className="pt-4 space-y-4">
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <Label htmlFor="settings-vault-path" className="text-xs">
@@ -565,7 +715,7 @@ function DesktopStorageView(): React.ReactElement {
                     Scan Notes
                   </Button>
                   {scannedNotes && (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       Last scan: {scannedNotes.length} note
                       {scannedNotes.length === 1 ? '' : 's'}
                     </span>
@@ -620,7 +770,7 @@ function DesktopStorageView(): React.ReactElement {
                       <span className="truncate">
                         [{item.event.kind}] {item.event.relativePath}
                       </span>
-                      <span className="shrink-0 text-muted-foreground">
+                      <span className="shrink-0 text-muted-foreground tabular-nums">
                         {item.receivedAt}
                       </span>
                     </div>
@@ -628,8 +778,8 @@ function DesktopStorageView(): React.ReactElement {
                 )}
               </div>
             </div>
-          </div>
-        </details>
+          </CollapsibleContent>
+        </Collapsible>
       </section>
     </div>
   );

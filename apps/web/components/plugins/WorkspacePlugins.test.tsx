@@ -444,9 +444,10 @@ describe('Workspace Plugins UI', () => {
       harness.runtime.vaultBridge.scheduleWorkspaceMirror,
     ).not.toHaveBeenCalled();
     expect(screen.getByText('Verified Safe')).toBeInTheDocument();
-    expect(screen.getByTestId('plugin-preview-scroll-area')).toHaveClass(
-      '[&>[data-slot=scroll-area-viewport]]:max-h-72',
-    );
+    expect(screen.getByTestId('plugin-preview-scroll-area')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Done' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Completed')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('Shipped plugin UI')).toBeInTheDocument();

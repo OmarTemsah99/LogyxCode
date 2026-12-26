@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useQuery } from '@apollo/client/react';
 import { toast } from 'sonner';
 import { authClient, refreshLocalSession } from '../../lib/auth-client';
@@ -1085,5 +1085,166 @@ describe('SettingsModal', () => {
         'Requeued 3 mutation(s) (pushed 2, pulled 0)',
       );
     });
+  });
+
+  it('shows the floating unsaved-changes bar when editing Display Name in AccountTab', async () => {
+    mockedIsTauriRuntime.mockReturnValue(false);
+    useUIStore.getState().openSettings('account');
+
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.queryByText('Careful — you have unsaved changes!'),
+    ).toBeNull();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Edit display name' }),
+    );
+    const input = screen.getByLabelText('Display name');
+    fireEvent.change(input, { target: { value: 'Unsaved Dev Name' } });
+
+    const bar = await screen.findByRole('status');
+    expect(bar.getAttribute('aria-live')).toBe('polite');
+    expect(bar.textContent).toContain('Careful — you have unsaved changes!');
+  });
+
+  it('blocks tab switching and modal close while dirty and shakes the unsaved-changes bar', async () => {
+    mockedIsTauriRuntime.mockReturnValue(false);
+    useUIStore.getState().openSettings('account');
+
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Edit display name' }),
+    );
+    fireEvent.change(screen.getByLabelText('Display name'), {
+      target: { value: 'Blocking Edit' },
+    });
+
+    const bar = await screen.findByRole('status');
+    fireEvent.click(screen.getByTestId('settings-nav-appearance'));
+    expect(useUIStore.getState().settingsSection).toBe('account');
+    expect(bar.getAttribute('data-shaking')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
+    expect(useUIStore.getState().isSettingsOpen).toBe(true);
+    expect(
+      screen.getByText('Careful — you have unsaved changes!'),
+    ).toBeTruthy();
+  });
+
+  it('discards edits and hides the unsaved-changes bar when clicking Reset', async () => {
+    mockedIsTauriRuntime.mockReturnValue(false);
+    useUIStore.getState().openSettings('account');
+
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Edit display name' }),
+    );
+    fireEvent.change(screen.getByLabelText('Display name'), {
+      target: { value: 'Will Discard' },
+    });
+
+    const bar = await screen.findByRole('status');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Reset' }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Careful — you have unsaved changes!'),
+      ).toBeNull();
+    });
+    expect(authClient.updateUser).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('settings-nav-appearance'));
+    expect(useUIStore.getState().settingsSection).toBe('appearance');
+  });
+
+  it('persists edits via AccountTab handler and hides the unsaved-changes bar on Save Changes', async () => {
+    mockedIsTauriRuntime.mockReturnValue(false);
+    useUIStore.getState().openSettings('account');
+
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Edit display name' }),
+    );
+    fireEvent.change(screen.getByLabelText('Display name'), {
+      target: { value: 'Saved Via Bar' },
+    });
+
+    const bar = await screen.findByRole('status');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() => {
+      expect(authClient.updateUser).toHaveBeenCalledWith({
+        name: 'Saved Via Bar',
+      });
+      expect(
+        screen.queryByText('Careful — you have unsaved changes!'),
+      ).toBeNull();
+    });
+    expect(toast.success).toHaveBeenCalledWith('Display name updated');
+  });
+
+  it('registers custom accent hex edits in AppearanceTab with the unsaved-changes bar', async () => {
+    const initialAccent = useSettingsStore.getState().settings.accentColor;
+    const updateSpy = jest
+      .spyOn(useSettingsStore.getState(), 'updateSetting')
+      .mockResolvedValue(undefined);
+    mockedIsTauriRuntime.mockReturnValue(false);
+    useUIStore.getState().openSettings('appearance');
+
+    render(
+      <TooltipProvider>
+        <SettingsModal />
+      </TooltipProvider>,
+    );
+
+    const hexInput = (await screen.findByLabelText(
+      'Custom accent hex color',
+    )) as HTMLInputElement;
+    fireEvent.change(hexInput, { target: { value: '#10b981' } });
+
+    const bar = await screen.findByRole('status');
+    expect(bar.textContent).toContain('Careful — you have unsaved changes!');
+
+    fireEvent.click(screen.getByTestId('settings-nav-shortcuts'));
+    expect(useUIStore.getState().settingsSection).toBe('appearance');
+
+    fireEvent.click(within(bar).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => {
+      expect(hexInput.value).toBe(initialAccent);
+      expect(
+        screen.queryByText('Careful — you have unsaved changes!'),
+      ).toBeNull();
+    });
+
+    fireEvent.change(hexInput, { target: { value: '#10b981' } });
+    const barAfterEdit = await screen.findByRole('status');
+    fireEvent.click(
+      within(barAfterEdit).getByRole('button', { name: 'Save Changes' }),
+    );
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith('accentColor', '#10b981');
+    });
+
+    updateSpy.mockRestore();
   });
 });

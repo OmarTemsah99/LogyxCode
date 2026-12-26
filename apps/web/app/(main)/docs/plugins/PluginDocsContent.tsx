@@ -27,6 +27,14 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const MANIFEST_TEMPLATE = `{
@@ -297,7 +305,7 @@ export function PluginDocsContent() {
           <Puzzle className="size-9 shrink-0 text-primary" aria-hidden="true" />
           Plugins &amp; Marketplace
         </h1>
-        <p className="text-lg leading-relaxed text-muted-foreground">
+        <p className="max-w-[68ch] text-lg leading-relaxed text-muted-foreground">
           Extend LogyxCode with capability-guarded ESM plugins, native workspace
           UI slots, structured{' '}
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm text-foreground">
@@ -324,7 +332,7 @@ export function PluginDocsContent() {
             <FileCode2 className="size-5 text-primary" aria-hidden="true" />
             Quick-Start Templates
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[68ch] text-sm text-muted-foreground">
             Every plugin consists of a validated{' '}
             <code className="font-mono text-foreground">manifest.json</code>{' '}
             (max 64 KiB) and a self-contained ESM entry file (max 2 MiB) stored
@@ -343,7 +351,7 @@ export function PluginDocsContent() {
           </TabsList>
 
           <TabsContent value="manifest" className="mt-4 space-y-3">
-            <p className="text-sm leading-relaxed text-muted-foreground">
+            <p className="max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
               Declares identity, permissions, actions, and flat{' '}
               <code className="font-mono text-foreground">uiContributions</code>{' '}
               fields matching{' '}
@@ -385,7 +393,7 @@ export function PluginDocsContent() {
           </TabsContent>
 
           <TabsContent value="entry" className="mt-4 space-y-3">
-            <p className="text-sm leading-relaxed text-muted-foreground">
+            <p className="max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
               Returns a structured{' '}
               <code className="font-mono text-foreground">
                 logyx.ui.view.v1
@@ -437,7 +445,7 @@ export function PluginDocsContent() {
             <Layers className="size-5 text-primary" aria-hidden="true" />
             Workspace UI Slots
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[68ch] text-sm text-muted-foreground">
             Plugins attach actions declaratively via{' '}
             <code className="font-mono text-foreground">uiContributions</code>{' '}
             and LogyxCode renders them with native UI primitives.
@@ -477,7 +485,7 @@ export function PluginDocsContent() {
             />
             Structured <code className="font-mono text-xl">PluginUiView</code>
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[68ch] text-sm text-muted-foreground">
             Queries and commands can return a{' '}
             <code className="font-mono text-foreground">logyx.ui.view.v1</code>{' '}
             object directly—or nested under{' '}
@@ -487,27 +495,37 @@ export function PluginDocsContent() {
           </p>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-border/70">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border/70 bg-muted/40 text-foreground">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Field</th>
-                <th className="px-4 py-2.5 font-medium">Type</th>
-                <th className="px-4 py-2.5 font-medium">Purpose</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/60 text-xs text-muted-foreground">
+        <div className="overflow-hidden rounded-xl border border-border/70">
+          <Table>
+            <TableHeader className="bg-muted/40">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-auto px-4 py-2.5 whitespace-normal">
+                  Field
+                </TableHead>
+                <TableHead className="h-auto px-4 py-2.5 whitespace-normal">
+                  Type
+                </TableHead>
+                <TableHead className="h-auto px-4 py-2.5 whitespace-normal">
+                  Purpose
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="text-xs text-muted-foreground">
               {UI_VIEW_FIELDS.map((row) => (
-                <tr key={row.field}>
-                  <td className="px-4 py-2.5 font-mono font-medium text-foreground">
+                <TableRow key={row.field}>
+                  <TableCell className="px-4 py-2.5 font-mono font-medium text-foreground whitespace-normal">
                     {row.field}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono">{row.type}</td>
-                  <td className="px-4 py-2.5 leading-relaxed">{row.note}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="px-4 py-2.5 font-mono whitespace-normal">
+                    {row.type}
+                  </TableCell>
+                  <TableCell className="px-4 py-2.5 leading-relaxed whitespace-normal">
+                    {row.note}
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </section>
 
@@ -520,7 +538,7 @@ export function PluginDocsContent() {
             <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
             Capability Risk Overview (30 Total)
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[68ch] text-sm text-muted-foreground">
             <code className="font-mono text-foreground">CapabilityGuard</code>{' '}
             wraps every repository and platform adapter (including database
             transactions). Undeclared access throws{' '}
@@ -575,7 +593,7 @@ export function PluginDocsContent() {
             <FolderOpen className="size-5 text-primary" aria-hidden="true" />
             Local Folder Sideloading
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[68ch] text-sm text-muted-foreground">
             Develop and test extensions offline before submitting them to the
             public Marketplace.
           </p>
@@ -583,7 +601,7 @@ export function PluginDocsContent() {
 
         <Card className="border-border/60 bg-muted/25">
           <CardContent className="space-y-3 py-5 text-sm leading-relaxed text-muted-foreground">
-            <p>
+            <p className="max-w-[68ch]">
               Place <code className="font-mono text-foreground">manifest.json</code>{' '}
               (max 64 KiB) and your self-contained ESM bundle (max 2 MiB) inside
               a folder named after your plugin ID, then open{' '}
@@ -592,7 +610,7 @@ export function PluginDocsContent() {
               </strong>{' '}
               to sideload it.
             </p>
-            <p>
+            <p className="max-w-[68ch]">
               Desktop copies validated files into{' '}
               <code className="font-mono text-foreground">
                 .logyx/plugins/&lt;id&gt;/
@@ -624,7 +642,7 @@ export function PluginDocsContent() {
             <Send className="size-5 text-primary" aria-hidden="true" />
             Submit to the Marketplace
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[68ch] text-sm text-muted-foreground">
             Publish reviewed extensions for Desktop and Web users, or sideload
             internally from a local folder.
           </p>
@@ -656,7 +674,7 @@ export function PluginDocsContent() {
             <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
             3-Tier Trust &amp; Verification Policy
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="max-w-[68ch] text-sm text-muted-foreground">
             Every Marketplace and local plugin is classified into one of three
             enforcement states.
           </p>

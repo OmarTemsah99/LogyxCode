@@ -1,10 +1,15 @@
-import { useActiveDocumentStore } from './useActiveDocumentStore';
+import {
+  useActiveDocumentStore,
+  type DocumentHeading,
+} from './useActiveDocumentStore';
 
 describe('useActiveDocumentStore', () => {
   beforeEach(() => {
     useActiveDocumentStore.setState({
       activeDocumentId: null,
       activeDocumentName: null,
+      activeDocumentProjectId: null,
+      activeDocumentHeadings: [],
       activeAttachmentId: null,
       activeSlot: 'main',
     });
@@ -14,6 +19,8 @@ describe('useActiveDocumentStore', () => {
     const state = useActiveDocumentStore.getState();
     expect(state.activeDocumentId).toBeNull();
     expect(state.activeDocumentName).toBeNull();
+    expect(state.activeDocumentProjectId).toBeNull();
+    expect(state.activeDocumentHeadings).toEqual([]);
     expect(state.activeAttachmentId).toBeNull();
     expect(state.activeSlot).toBe('main');
   });
@@ -32,6 +39,31 @@ describe('useActiveDocumentStore', () => {
 
     useActiveDocumentStore.getState().setActiveDocumentName(null);
     expect(useActiveDocumentStore.getState().activeDocumentName).toBeNull();
+  });
+
+  it('should set and clear active document project id', () => {
+    useActiveDocumentStore.getState().setActiveDocumentProjectId('proj-42');
+    expect(useActiveDocumentStore.getState().activeDocumentProjectId).toBe(
+      'proj-42',
+    );
+
+    useActiveDocumentStore.getState().setActiveDocumentProjectId(null);
+    expect(useActiveDocumentStore.getState().activeDocumentProjectId).toBeNull();
+  });
+
+  it('should set and clear active document headings', () => {
+    const headings: DocumentHeading[] = [
+      { id: 'h-1', text: 'Overview', level: 1 },
+      { id: 'h-2', text: 'Data Model', level: 2 },
+      { id: 'h-3', text: 'Indexes', level: 3 },
+    ];
+    useActiveDocumentStore.getState().setActiveDocumentHeadings(headings);
+    expect(useActiveDocumentStore.getState().activeDocumentHeadings).toEqual(
+      headings,
+    );
+
+    useActiveDocumentStore.getState().setActiveDocumentHeadings([]);
+    expect(useActiveDocumentStore.getState().activeDocumentHeadings).toEqual([]);
   });
 
   it('should set and clear active attachment id', () => {

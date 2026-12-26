@@ -13,12 +13,16 @@ import {
   Share2,
   SquareSplitHorizontal,
   Trash2,
-  Paperclip,
   FilePlus,
   FolderPlus,
   FileDown,
 } from 'lucide-react';
 import * as React from 'react';
+import { AttachmentTypeIcon } from '@/components/AttachmentPreviewContent';
+import {
+  formatAttachmentDisplayName,
+  getAttachmentKind,
+} from '@/lib/attachment-types';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -462,6 +466,10 @@ function DragPreview() {
 import { Plus } from 'lucide-react';
 import { Input } from '../ui/input';
 
+function hasFilesTransfer(dataTransfer: DataTransfer | null): boolean {
+  return Array.from(dataTransfer?.types ?? []).includes('Files');
+}
+
 function RootDropZone({
   children,
   onDropFiles,
@@ -490,7 +498,7 @@ function RootDropZone({
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.dataTransfer.types.includes('Files')) {
+    if (hasFilesTransfer(e.dataTransfer)) {
       e.dataTransfer.dropEffect = 'copy';
     }
   };
@@ -498,7 +506,7 @@ function RootDropZone({
   const handleDragEnter = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.dataTransfer.types.includes('Files')) {
+    if (hasFilesTransfer(e.dataTransfer)) {
       dragCounter.current += 1;
       setIsNativeOver(true);
     }
@@ -507,7 +515,7 @@ function RootDropZone({
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    dragCounter.current -= 1;
+    dragCounter.current = Math.max(0, dragCounter.current - 1);
     if (dragCounter.current === 0) {
       setIsNativeOver(false);
     }
@@ -518,6 +526,10 @@ function RootDropZone({
   return (
     <div
       ref={setNodeRef}
+      onDropCapture={() => {
+        dragCounter.current = 0;
+        setIsNativeOver(false);
+      }}
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}
@@ -529,7 +541,7 @@ function RootDropZone({
       }`}
     >
       {isNativeOver && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm border-2 border-primary border-dashed rounded-lg">
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm border-2 border-primary border-dashed rounded-lg">
           <p className="text-primary font-medium pointer-events-none px-4 py-2 bg-background border rounded-lg shadow-sm">
             Drop files to upload
           </p>
@@ -628,6 +640,8 @@ function AttachmentTreeNode({
   isActive?: boolean;
 }) {
   const displayName = node.name || 'Attachment';
+  const kind = getAttachmentKind(node.mimeType, displayName);
+  const label = formatAttachmentDisplayName(displayName, kind);
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: node.id,
@@ -643,7 +657,7 @@ function AttachmentTreeNode({
     <SidebarMenuItem ref={setNodeRef} style={{ opacity: isDragging ? 0.4 : 1 }}>
       <div
         className={cn(
-          'group/item relative flex w-full items-center rounded-md transition-colors',
+          'group/item relative flex w-full items-center overflow-hidden rounded-md transition-colors',
           isActive
             ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
             : 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -652,7 +666,7 @@ function AttachmentTreeNode({
         {isActive && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+            className="pointer-events-none absolute left-0.5 top-1/2 z-10 h-4 w-[3px] -translate-y-1/2 rounded-full bg-primary"
           />
         )}
         <button
@@ -671,8 +685,8 @@ function AttachmentTreeNode({
             if (onSelectAttachment) onSelectAttachment(node.id);
           }}
         >
-          <Paperclip className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{displayName}</span>
+          <AttachmentTypeIcon kind={kind} className="h-4 w-4 shrink-0" />
+          <span className="truncate">{label}</span>
         </SidebarMenuButton>
         <DropdownMenu>
           <Tooltip>
@@ -855,7 +869,7 @@ function DocumentTreeNode({
     >
       <div
         className={cn(
-          'group/item relative flex w-full items-center rounded-md transition-colors',
+          'group/item relative flex w-full items-center overflow-hidden rounded-md transition-colors',
           isActive
             ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
             : 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -864,7 +878,7 @@ function DocumentTreeNode({
         {isActive && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+            className="pointer-events-none absolute left-0.5 top-1/2 z-10 h-4 w-[3px] -translate-y-1/2 rounded-full bg-primary"
           />
         )}
         {canEditContent && (
@@ -1131,7 +1145,12 @@ function FolderTreeNode({
             sharedProps.onDropFiles(Array.from(e.dataTransfer.files), node.id);
         }
       }}
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={(e) => {
+        if (hasFilesTransfer(e.dataTransfer)) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      }}
     >
       <Collapsible
         open={isOpen}
@@ -1140,7 +1159,7 @@ function FolderTreeNode({
       >
         <div
           className={cn(
-            'group/item relative flex w-full items-center rounded-md transition-colors',
+            'group/item relative flex w-full items-center overflow-hidden rounded-md transition-colors',
             isFolderActive
               ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
               : 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -1149,7 +1168,7 @@ function FolderTreeNode({
           {isFolderActive && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+              className="pointer-events-none absolute left-0.5 top-1/2 z-10 h-4 w-[3px] -translate-y-1/2 rounded-full bg-primary"
             />
           )}
           {canEditContent && (

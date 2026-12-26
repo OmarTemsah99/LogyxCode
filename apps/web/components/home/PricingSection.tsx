@@ -114,7 +114,7 @@ const pricingTiers: PricingTier[] = [
     ],
     comingSoon: ['SAML 2.0 / OIDC SSO', 'SOC 2 Type II compliance report'],
     cta: 'Contact Architecture Team',
-    href: 'mailto:founders@logyxcode.com',
+    href: 'mailto:logyxcode@gmail.com',
   },
 ];
 

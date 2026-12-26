@@ -13,17 +13,24 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { VerificationNotice } from '../auth/verification-notice';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, User } from 'lucide-react';
 
 const ProfileContainer = () => {
   const { data: session } = useSession();
   const router = useRouter();
 
+  const trimmedName = session?.user?.name?.trim() ?? '';
+  const userInitial = trimmedName ? Array.from(trimmedName)[0] : '';
+
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <div className="relative">
-          <Avatar className="cursor-pointer h-10 w-10">
+        <button
+          type="button"
+          aria-label="Open profile menu"
+          className="relative cursor-pointer rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <Avatar className="h-10 w-10">
             <AvatarImage
               src={resolveUserAvatar(
                 session?.user?.image,
@@ -33,18 +40,21 @@ const ProfileContainer = () => {
               )}
               alt={session?.user?.name || ''}
             />
-            {session ? (
-              <AvatarFallback>{session?.user?.name?.[0]}</AvatarFallback>
-            ) : (
-              <AvatarFallback>CN</AvatarFallback>
-            )}
+            <AvatarFallback>
+              {userInitial || (
+                <User
+                  className="h-4 w-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              )}
+            </AvatarFallback>
           </Avatar>
           {session?.user && !session.user.emailVerified && (
             <div className="absolute -top-1 -right-1 h-4 w-4 bg-yellow-500 rounded-full border-2 border-background flex items-center justify-center">
               <AlertTriangle className="h-2.5 w-2.5 text-warning-foreground" />
             </div>
           )}
-        </div>
+        </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>

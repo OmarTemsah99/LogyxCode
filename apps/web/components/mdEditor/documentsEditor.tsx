@@ -7,7 +7,10 @@
  * Integrates with Apollo/GraphQL for document persistence.
  */
 
-import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+import {
+  useActiveDocumentStore,
+  type DocumentHeading,
+} from '@/store/useActiveDocumentStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -38,7 +41,16 @@ import {
   DefaultInlineContentSchema,
   DefaultStyleSchema,
 } from '@blocknote/core';
-import { AlertCircle, Check, Loader2, Save, Plus, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Database,
+  Loader2,
+  Network,
+  Plus,
+  Save,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { LogyMascot } from '@/components/mascot/LogyMascot';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -49,9 +61,130 @@ import { useWorkspace } from '@/components/workspace-context';
 import { useSyncEngine } from '@/hooks/useSyncEngine';
 import { usePresence } from '@/hooks/usePresence';
 import { PluginSlotActions } from '@/components/plugins/PluginSlotActions';
-import { useWorkspacePlugins } from '@/components/plugins/WorkspacePluginsProvider';
 import { Separator } from '@/components/ui/separator';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+
+interface DocumentStats {
+  words: number;
+  readingMinutes: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function extractInlineText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+
+  const parts: string[] = [];
+  for (const item of content) {
+    if (typeof item === 'string') {
+      parts.push(item);
+      continue;
+    }
+    if (!isRecord(item)) continue;
+    if (item.type === 'text' && typeof item.text === 'string') {
+      parts.push(item.text);
+    } else if (item.type === 'link' && Array.isArray(item.content)) {
+      parts.push(extractInlineText(item.content));
+    } else if (
+      item.type === 'documentMention' &&
+      isRecord(item.props) &&
+      typeof item.props.documentName === 'string'
+    ) {
+      parts.push(item.props.documentName);
+    }
+  }
+  return parts.join('');
+}
+
+function collectBlockTexts(blocks: unknown, out: string[]): void {
+  if (!Array.isArray(blocks)) return;
+  for (const node of blocks) {
+    if (!isRecord(node)) continue;
+    if (node.content !== undefined) {
+      const text = extractInlineText(node.content);
+      if (text) out.push(text);
+    }
+    if (isRecord(node.content) && Array.isArray(node.content.rows)) {
+      collectTableRowTexts(node.content.rows, out);
+    }
+    if (Array.isArray(node.children)) {
+      collectBlockTexts(node.children, out);
+    }
+  }
+}
+
+function collectTableRowTexts(rows: unknown[], out: string[]): void {
+  for (const row of rows) {
+    if (!isRecord(row) || !Array.isArray(row.cells)) continue;
+    for (const cell of row.cells) {
+      const text = extractInlineText(cell);
+      if (text) out.push(text);
+    }
+  }
+}
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
+function extractDocumentStats(
+  blocks: unknown,
+  rawContent?: string | null,
+): DocumentStats {
+  const textParts: string[] = [];
+  collectBlockTexts(blocks, textParts);
+  const blockText = textParts.join(' ');
+  const words = countWords(blockText) || countWords(rawContent ?? '');
+  return {
+    words,
+    readingMinutes: words === 0 ? 0 : Math.max(1, Math.ceil(words / 200)),
+  };
+}
+
+function extractDocumentHeadings(blocks: unknown): DocumentHeading[] {
+  const headings: DocumentHeading[] = [];
+
+  const visit = (nodes: unknown): void => {
+    if (!Array.isArray(nodes)) return;
+    for (const node of nodes) {
+      if (!isRecord(node)) continue;
+      if (node.type === 'heading' && isRecord(node.props)) {
+        const level = node.props.level;
+        const id = typeof node.id === 'string' ? node.id : '';
+        const text = extractInlineText(node.content).trim();
+        if (id && text && (level === 1 || level === 2 || level === 3)) {
+          headings.push({ id, text, level });
+        }
+      }
+      if (Array.isArray(node.children)) {
+        visit(node.children);
+      }
+    }
+  };
+
+  visit(blocks);
+  return headings;
+}
+
+function areHeadingsEqual(
+  a: DocumentHeading[],
+  b: DocumentHeading[],
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every(
+    (item, idx) =>
+      item.id === b[idx]?.id &&
+      item.text === b[idx]?.text &&
+      item.level === b[idx]?.level,
+  );
+}
 
 /**
  * @interface Document
@@ -101,11 +234,17 @@ const DocumentsEditor = ({
   const setActiveDocumentName = useActiveDocumentStore(
     (s) => s.setActiveDocumentName,
   );
+  const setActiveDocumentProjectId = useActiveDocumentStore(
+    (s) => s.setActiveDocumentProjectId,
+  );
+  const setActiveDocumentHeadings = useActiveDocumentStore(
+    (s) => s.setActiveDocumentHeadings,
+  );
   const { data: session } = useSession();
   const { workspaceId } = useWorkspace();
-  const { getSlotContributions } = useWorkspacePlugins();
-  const hasDocumentPluginActions =
-    getSlotContributions('document-toolbar').length > 0;
+  const { modKey, shiftKey, formatShortcut } = usePlatformShortcuts();
+  const referencesShortcutLabel = formatShortcut([modKey, shiftKey, 'G']);
+  const isBacklinksOpen = searchParams.get('view') === 'backlinks';
 
   // Fetch document data from GraphQL
   const {
@@ -169,6 +308,17 @@ const DocumentsEditor = ({
     'saved' | 'saving' | 'unsaved' | 'error'
   >('saved');
   const [editorWidth, setEditorWidth] = useState(1450);
+  const [docStats, setDocStats] = useState<DocumentStats>({
+    words: 0,
+    readingMinutes: 0,
+  });
+  const [isMounted, setIsMounted] = useState(false);
+
+  const isDesktopRuntime = isMounted && isTauriRuntime();
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   /**
    * `editorKey` is used as the `key` prop on <DynamicEditor>.
@@ -190,7 +340,36 @@ const DocumentsEditor = ({
 
   const latestBlocksRef = useRef<Block[]>([]);
   const latestLinksRef = useRef<string[]>([]);
+  const latestHeadingsRef = useRef<DocumentHeading[]>([]);
   const titleTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const { data: backlinksData } = useQuery(DocumentBacklinksDocument, {
+    variables: { documentId: selectedDocument?.id ?? '' },
+    skip: !selectedDocument?.id,
+    fetchPolicy: 'cache-and-network',
+  });
+  const { data: outgoingLinksData } = useQuery(DocumentOutgoingLinksDocument, {
+    variables: { documentId: selectedDocument?.id ?? '' },
+    skip: !selectedDocument?.id,
+    fetchPolicy: 'cache-and-network',
+  });
+  const referenceCount =
+    (backlinksData?.documentBacklinks?.length ?? 0) +
+    (outgoingLinksData?.documentOutgoingLinks?.length ?? 0);
+
+  const syncHeadingsToStore = useCallback(
+    (headings: DocumentHeading[], nextProjectId: string | null) => {
+      latestHeadingsRef.current = headings;
+      const store = useActiveDocumentStore.getState();
+      if (!areHeadingsEqual(store.activeDocumentHeadings, headings)) {
+        setActiveDocumentHeadings(headings);
+      }
+      if (store.activeDocumentProjectId !== nextProjectId) {
+        setActiveDocumentProjectId(nextProjectId);
+      }
+    },
+    [setActiveDocumentHeadings, setActiveDocumentProjectId],
+  );
 
   const adjustTitleHeight = useCallback(() => {
     const el = titleTextareaRef.current;
@@ -228,12 +407,33 @@ const DocumentsEditor = ({
   useEffect(() => {
     const el = titleTextareaRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    let rafId: number | null = null;
     const observer = new ResizeObserver(() => {
-      adjustTitleHeight();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        adjustTitleHeight();
+      });
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
   }, [adjustTitleHeight, selectedDocument?.id]);
+
+  useEffect(() => {
+    return () => {
+      const store = useActiveDocumentStore.getState();
+      if (!documentId || store.activeDocumentId === documentId) {
+        store.setActiveDocumentHeadings([]);
+      }
+    };
+  }, [documentId]);
 
   /**
    * Effect: Synchronize local state with fetched GraphQL data.
@@ -281,7 +481,14 @@ const DocumentsEditor = ({
 
       if (content) {
         latestLinksRef.current = extractDocumentLinks(content);
+      } else {
+        latestLinksRef.current = [];
       }
+
+      const initialStats = extractDocumentStats(content, doc.rawContent);
+      setDocStats(initialStats);
+      const initialHeadings = extractDocumentHeadings(content);
+      syncHeadingsToStore(initialHeadings, projectId ?? doc.projectId ?? null);
 
       setActiveDocumentId(doc.id);
       setActiveDocumentName(doc.name || 'Untitled');
@@ -302,13 +509,26 @@ const DocumentsEditor = ({
     } else if (!documentId) {
       setSelectedDocument(null);
       setDocName('');
+      setDocStats({ words: 0, readingMinutes: 0 });
+      latestHeadingsRef.current = [];
       setActiveDocumentId(null);
       setActiveDocumentName(null);
+      setActiveDocumentProjectId(null);
+      setActiveDocumentHeadings([]);
       mountedUpdatedAtRef.current = '';
       setEditorKey('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docData, documentId, setActiveDocumentId, setActiveDocumentName]);
+  }, [
+    docData,
+    documentId,
+    projectId,
+    setActiveDocumentId,
+    setActiveDocumentName,
+    setActiveDocumentProjectId,
+    setActiveDocumentHeadings,
+    syncHeadingsToStore,
+  ]);
   // NOTE: `saveStatus` and `selectedDocument` are intentionally omitted from
   // the dep array to avoid re-running on every keystroke.  We read saveStatus
   // via a ref (syncStatusRef) in the background-update branch below.
@@ -423,11 +643,34 @@ const DocumentsEditor = ({
         DefaultStyleSchema
       >,
     ) => {
+      const normalizedBlocks = editor.document as Block[];
+      latestBlocksRef.current = normalizedBlocks;
+      setDocStats(
+        extractDocumentStats(normalizedBlocks, selectedDocument?.rawContent),
+      );
+      const headings = extractDocumentHeadings(normalizedBlocks);
+      latestHeadingsRef.current = headings;
+      const store = useActiveDocumentStore.getState();
+      if (!isSplitView || store.activeDocumentId === selectedDocument?.id) {
+        syncHeadingsToStore(
+          headings,
+          projectId ?? selectedDocument?.projectId ?? null,
+        );
+      }
       if (!isDynamicReadOnly) {
-        seedBaseline(editor.document as Block[]);
+        seedBaseline(normalizedBlocks);
       }
     },
-    [isDynamicReadOnly, seedBaseline],
+    [
+      isDynamicReadOnly,
+      isSplitView,
+      projectId,
+      seedBaseline,
+      selectedDocument?.id,
+      selectedDocument?.projectId,
+      selectedDocument?.rawContent,
+      syncHeadingsToStore,
+    ],
   );
 
   /**
@@ -446,13 +689,50 @@ const DocumentsEditor = ({
       if (isDynamicReadOnly) return;
 
       latestBlocksRef.current = blocks;
+      setDocStats(extractDocumentStats(blocks, markdown));
+      syncHeadingsToStore(
+        extractDocumentHeadings(blocks),
+        projectId ?? selectedDocument?.projectId ?? null,
+      );
 
       // 1. Pass blocks and markdown to the engine. It will diff the JSON blocks
       //    against baseline and auto-debounce the combined package save.
       handleEditorChangeDebounced(blocks, markdown);
     },
-    [isDynamicReadOnly, handleEditorChangeDebounced],
+    [
+      isDynamicReadOnly,
+      handleEditorChangeDebounced,
+      projectId,
+      selectedDocument?.projectId,
+      syncHeadingsToStore,
+    ],
   );
+
+  const handleToggleReferences = useCallback(() => {
+    if (selectedDocument) {
+      const store = useActiveDocumentStore.getState();
+      store.setActiveDocument(selectedDocument.id, docName || 'Untitled', slot);
+      syncHeadingsToStore(
+        latestHeadingsRef.current,
+        projectId ?? selectedDocument.projectId ?? null,
+      );
+    }
+    const params = new URLSearchParams(searchParams.toString());
+    if (params.get('view') === 'backlinks') {
+      params.delete('view');
+    } else {
+      params.set('view', 'backlinks');
+    }
+    router.push(`?${params.toString()}`);
+  }, [
+    docName,
+    projectId,
+    router,
+    searchParams,
+    selectedDocument,
+    slot,
+    syncHeadingsToStore,
+  ]);
 
   /**
    * handleRename: Updates the document name in the database.
@@ -518,8 +798,12 @@ const DocumentsEditor = ({
           updatedAt: newDoc.updatedAt.toString(),
         });
         setDocName('Untitled');
+        setDocStats({ words: 0, readingMinutes: 0 });
+        latestHeadingsRef.current = [];
         setActiveDocumentId(newDoc.id);
         setActiveDocumentName('Untitled');
+        setActiveDocumentProjectId(newDoc.projectId);
+        setActiveDocumentHeadings([]);
 
         // Update URL to the new document
         const params = new URLSearchParams(searchParams.toString());
@@ -621,9 +905,12 @@ const DocumentsEditor = ({
       className="flex-1 flex flex-col min-h-0 min-w-0 h-full bg-background text-foreground overflow-hidden"
       onClickCapture={() => {
         if (documentId) {
-          useActiveDocumentStore
-            .getState()
-            .setActiveDocument(documentId, docName || 'Untitled', slot);
+          const store = useActiveDocumentStore.getState();
+          store.setActiveDocument(documentId, docName || 'Untitled', slot);
+          syncHeadingsToStore(
+            latestHeadingsRef.current,
+            projectId ?? selectedDocument?.projectId ?? null,
+          );
         }
       }}
     >
@@ -714,15 +1001,44 @@ const DocumentsEditor = ({
                 projectId={projectId ?? selectedDocument.projectId}
                 documentId={selectedDocument.id}
               />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant={isBacklinksOpen ? 'secondary' : 'ghost'}
+                    size="sm"
+                    onClick={handleToggleReferences}
+                    aria-pressed={isBacklinksOpen}
+                    aria-label={
+                      referenceCount > 0
+                        ? `Toggle references panel (${referenceCount})`
+                        : 'Toggle references panel'
+                    }
+                    className="h-8 gap-1.5 px-2.5 text-xs font-medium shrink-0"
+                  >
+                    <Network className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>References</span>
+                    {referenceCount > 0 && (
+                      <Badge
+                        variant={isBacklinksOpen ? 'outline' : 'secondary'}
+                        className="h-4 min-w-4 px-1 text-[10px] font-mono tabular-nums leading-none"
+                      >
+                        {referenceCount}
+                      </Badge>
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={6}>
+                  <span>References ({referencesShortcutLabel})</span>
+                </TooltipContent>
+              </Tooltip>
               {isSplitView && onClose && (
                 <>
-                  {hasDocumentPluginActions && (
-                    <Separator
-                      orientation="vertical"
-                      decorative={false}
-                      className="mx-1 h-4"
-                    />
-                  )}
+                  <Separator
+                    orientation="vertical"
+                    decorative={false}
+                    className="mx-1 h-4"
+                  />
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -750,48 +1066,66 @@ const DocumentsEditor = ({
           </div>
 
           {/* Bottom status bar */}
-          <div className="shrink-0 px-4 py-2 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 border-t border-border bg-background">
-            {!isSplitView && (
-              <div className="flex items-center gap-2.5 w-60">
-                <span className="text-xs text-muted-foreground whitespace-nowrap">
-                  Width
-                </span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Slider
-                      value={[editorWidth]}
-                      onValueChange={(vals) => setEditorWidth(vals[0] ?? 1450)}
-                      min={500}
-                      max={2400}
-                      step={10}
-                      aria-label="Adjust editor width"
-                      className="cursor-pointer flex-1"
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={6}>
-                    <span className="tabular-nums">
-                      Editor width: {editorWidth}px
-                    </span>
-                  </TooltipContent>
-                </Tooltip>
-                <span className="text-xs text-muted-foreground tabular-nums w-12 text-right shrink-0">
-                  {editorWidth}px
-                </span>
-              </div>
-            )}
-            <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-              Last edited{' '}
-              {new Date(selectedDocument.updatedAt).toLocaleDateString(
-                'en-US',
-                {
-                  year: 'numeric',
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                },
+          <div className="shrink-0 px-4 py-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border bg-background">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                {docStats.words === 0
+                  ? '0 words'
+                  : `${docStats.words.toLocaleString()} ${docStats.words === 1 ? 'word' : 'words'} · ${docStats.readingMinutes} min read`}
+              </span>
+              {isDesktopRuntime && (
+                <Badge
+                  variant="outline"
+                  className="gap-1 px-2 py-0 text-[10px] font-medium text-muted-foreground shrink-0"
+                >
+                  <Database className="h-3 w-3" aria-hidden="true" />
+                  <span>Local SQLite</span>
+                </Badge>
               )}
-            </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
+              {!isSplitView && (
+                <div className="flex items-center gap-2.5 w-60">
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">
+                    Width
+                  </span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Slider
+                        value={[editorWidth]}
+                        onValueChange={(vals) => setEditorWidth(vals[0] ?? 1450)}
+                        min={500}
+                        max={2400}
+                        step={10}
+                        aria-label="Adjust editor width"
+                        className="cursor-pointer flex-1"
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent side="top" sideOffset={6}>
+                      <span className="tabular-nums">
+                        Editor width: {editorWidth}px
+                      </span>
+                    </TooltipContent>
+                  </Tooltip>
+                  <span className="text-xs text-muted-foreground tabular-nums w-12 text-right shrink-0">
+                    {editorWidth}px
+                  </span>
+                </div>
+              )}
+              <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                Last edited{' '}
+                {new Date(selectedDocument.updatedAt).toLocaleDateString(
+                  'en-US',
+                  {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  },
+                )}
+              </span>
+            </div>
           </div>
         </>
       ) : (

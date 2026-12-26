@@ -247,7 +247,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
           </CardHeader>
           <CardContent className="@container flex-1 flex flex-col justify-between gap-6">
             {/* Stage Canvas */}
-            <div className="relative flex flex-col items-center justify-center min-h-[260px] sm:min-h-[290px] rounded-2xl border border-primary/15 bg-zinc-950/60 px-4 pt-12 pb-6 sm:px-8 overflow-hidden">
+            <div className="relative flex flex-col items-center justify-center min-h-[260px] sm:min-h-[290px] rounded-2xl border border-primary/15 bg-obsidian/85 dark:bg-obsidian/65 px-4 pt-12 pb-6 sm:px-8 overflow-hidden">
               <LogyMascot
                 mood={stageMood}
                 size={stageSize}
@@ -391,7 +391,7 @@ export default function MascotPlaygroundPage(): React.ReactElement {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex-1 flex flex-col justify-between gap-5">
-            <div className="flex-1 flex flex-col items-center justify-center min-h-[210px] rounded-2xl border border-border/60 bg-zinc-950/50 px-4 pt-12 pb-6">
+            <div className="flex-1 flex flex-col items-center justify-center min-h-[210px] rounded-2xl border border-border/60 bg-obsidian/85 dark:bg-obsidian/65 px-4 pt-12 pb-6">
               <LogyMascot
                 mood={authMood}
                 size={112}

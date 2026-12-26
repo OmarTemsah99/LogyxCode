@@ -29,7 +29,53 @@ describe('Domain helpers', () => {
       expect(verifyFileSignature(mp4, 'video/mp4')).toBe(true);
       expect(verifyFileSignature(webm, 'video/webm')).toBe(true);
       expect(verifyFileSignature(ogg, 'video/ogg')).toBe(true);
+      expect(new TextDecoder().decode(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]))).toBe('%PDF-');
       expect(verifyFileSignature(new Uint8Array(), 'text/plain')).toBe(false);
+    });
+
+    it('accepts extended image, video, audio, PDF (with XMP), and HTML signatures and rejects spoofs', () => {
+      const encoder = new TextEncoder();
+      const bmp = new Uint8Array([0x42, 0x4d, 0x00, 0x00]);
+      const avif = new Uint8Array([0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70]);
+      const mov = new Uint8Array([0x00, 0x00, 0x00, 0x08, 0x6d, 0x6f, 0x6f, 0x76]);
+      const mkv = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f]);
+      const avi = new Uint8Array([
+        0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x41, 0x56, 0x49, 0x20,
+      ]);
+      const mp3Id3 = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00]);
+      const mp3Sync = new Uint8Array([0xff, 0xfb, 0x90, 0x00]);
+      const wav = new Uint8Array([
+        0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+      ]);
+      const pdfWithXmp = encoder.encode('%PDF-1.7\n<?xml version="1.0"?><x:xmpmeta/>');
+      const fakePdf = encoder.encode('PK\x03\x04not-a-pdf');
+      const htmlDoc = encoder.encode('<!doctype html><html><body><h1>Hi</h1></body></html>');
+      const safeSvg = encoder.encode('<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>');
+      const unsafeSvg = encoder.encode('<svg><script>alert(1)</script></svg>');
+      const unsafeSvgAttr = encoder.encode('<svg onload="alert(1)"></svg>');
+      const binaryDocx = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]);
+
+      expect(verifyFileSignature(bmp, 'image/bmp')).toBe(true);
+      expect(verifyFileSignature(avif, 'image/avif')).toBe(true);
+      expect(verifyFileSignature(mov, 'video/quicktime')).toBe(true);
+      expect(verifyFileSignature(mkv, 'video/x-matroska')).toBe(true);
+      expect(verifyFileSignature(avi, 'video/x-msvideo')).toBe(true);
+      expect(verifyFileSignature(mp3Id3, 'audio/mpeg')).toBe(true);
+      expect(verifyFileSignature(mp3Sync, 'audio/mpeg')).toBe(true);
+      expect(verifyFileSignature(wav, 'audio/wav')).toBe(true);
+      expect(verifyFileSignature(pdfWithXmp, 'application/pdf')).toBe(true);
+      expect(verifyFileSignature(fakePdf, 'application/pdf')).toBe(false);
+      expect(verifyFileSignature(htmlDoc, 'text/html; charset=utf-8')).toBe(true);
+      expect(verifyFileSignature(new Uint8Array([0x3c, 0x00, 0x68]), 'text/html')).toBe(false);
+      expect(verifyFileSignature(safeSvg, 'image/svg+xml')).toBe(true);
+      expect(verifyFileSignature(unsafeSvg, 'image/svg+xml')).toBe(false);
+      expect(verifyFileSignature(unsafeSvgAttr, 'image/svg+xml')).toBe(false);
+      expect(
+        verifyFileSignature(
+          binaryDocx,
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ),
+      ).toBe(false);
     });
 
     it('rejects XSS payloads in text uploads and allows clean text', () => {

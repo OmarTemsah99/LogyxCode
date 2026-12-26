@@ -11,11 +11,6 @@ import {
   AlertCircle,
   Check,
   Download,
-  File,
-  ImageIcon,
-  ImageOff,
-  Video,
-  VideoOff,
   X,
   MoreVertical,
   Pencil,
@@ -46,27 +41,25 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import Image from 'next/image';
 import { toast } from 'sonner';
+import {
+  AttachmentPreviewContent,
+  AttachmentTypeIcon,
+} from '@/components/AttachmentPreviewContent';
+import {
+  formatAttachmentDisplayName,
+  formatFileSize,
+  getAttachmentKind,
+} from '@/lib/attachment-types';
 import { useActiveDocumentStore } from '@/store/useActiveDocumentStore';
+
+export { formatFileSize };
 
 interface FilePreviewProps {
   attachmentId: string;
   projectId: string;
   onClose: () => void;
   onRename?: (id: string, name: string) => void;
-}
-
-export function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return `0\u00A0B`;
-  if (bytes < 1024) return `${Math.round(bytes)}\u00A0B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) {
-    return `${kb >= 10 ? Math.round(kb) : kb.toFixed(1)}\u00A0KB`;
-  }
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(2)}\u00A0MB`;
-  return `${(mb / 1024).toFixed(2)}\u00A0GB`;
 }
 
 function getStemEndIndex(filename: string): number {
@@ -106,7 +99,6 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const [mediaError, setMediaError] = useState(false);
   const pendingInlineRenameRef = useRef(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const initialRenameValueRef = useRef('');
@@ -128,7 +120,6 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
   useEffect(() => {
     setIsRenaming(false);
     setConfirmDeleteOpen(false);
-    setMediaError(false);
   }, [attachmentId, attachmentUrl]);
 
   useEffect(() => {
@@ -244,8 +235,8 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
     }
   };
 
-  const isImage = mimeType.startsWith('image/');
-  const isVideo = mimeType.startsWith('video/');
+  const kind = getAttachmentKind(mimeType, filename);
+  const displayName = formatAttachmentDisplayName(filename, kind);
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 bg-background overflow-hidden relative w-full">
@@ -253,13 +244,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
       <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border bg-background/50 backdrop-blur-sm z-10 shrink-0">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="p-1.5 bg-primary/10 rounded-md shrink-0">
-            {isImage ? (
-              <ImageIcon size={16} className="text-primary" aria-hidden="true" />
-            ) : isVideo ? (
-              <Video size={16} className="text-primary" aria-hidden="true" />
-            ) : (
-              <File size={16} className="text-primary" aria-hidden="true" />
-            )}
+            <AttachmentTypeIcon kind={kind} className="size-4 text-primary" />
           </div>
           <div className="flex flex-col min-w-0 flex-1">
             {isRenaming ? (
@@ -320,10 +305,10 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
                 </Tooltip>
               </div>
             ) : (
-              <h2 className="text-sm font-semibold truncate">{filename}</h2>
+              <h2 className="text-sm font-semibold truncate">{displayName}</h2>
             )}
             <p className="text-xs text-muted-foreground tabular-nums truncate">
-              {formatFileSize(size)} • {mimeType}
+              {formatFileSize(size)} • {kind === 'link' ? 'Web link' : mimeType}
             </p>
           </div>
         </div>
@@ -427,58 +412,15 @@ export const FilePreview: React.FC<FilePreviewProps> = ({
       </div>
 
       {/* Preview Area */}
-      <div className="flex-1 flex items-center justify-center p-8 overflow-auto min-h-0 bg-muted/30">
-        {isImage && !mediaError ? (
-          <div className="relative max-w-full max-h-full rounded-lg overflow-hidden border border-border bg-background shadow-lg">
-            <Image
-              src={url}
-              alt={filename}
-              width={1200}
-              height={800}
-              className="object-contain w-auto h-auto max-h-[80vh] max-w-full"
-              unoptimized
-              onError={() => setMediaError(true)}
-            />
-          </div>
-        ) : isVideo && !mediaError ? (
-          <div className="relative max-w-full max-h-full rounded-lg overflow-hidden shadow-lg border border-border bg-obsidian">
-            <video
-              src={url}
-              controls
-              className="max-h-[80vh] max-w-full outline-none"
-              onError={() => setMediaError(true)}
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center max-w-sm w-full p-12 rounded-2xl bg-background border border-border shadow-lg text-center gap-6">
-            <div className="p-6 bg-primary/5 rounded-full">
-              {mediaError && isImage ? (
-                <ImageOff size={64} className="text-primary opacity-80" aria-hidden="true" />
-              ) : mediaError && isVideo ? (
-                <VideoOff size={64} className="text-primary opacity-80" aria-hidden="true" />
-              ) : (
-                <File size={64} className="text-primary opacity-80" aria-hidden="true" />
-              )}
-            </div>
-            <div className="space-y-2">
-              <h3 className="font-semibold text-lg text-foreground">
-                File Preview Unavailable
-              </h3>
-              <p className="text-sm text-muted-foreground px-4">
-                {mediaError
-                  ? 'This preview failed to load or its link expired. Download it to view.'
-                  : 'This file type cannot be previewed. Download it to view.'}
-              </p>
-            </div>
-            <Button
-              type="button"
-              onClick={() => void handleDownload()}
-              className="w-full"
-            >
-              Download File
-            </Button>
-          </div>
-        )}
+      <div className="flex-1 flex items-center justify-center p-6 overflow-auto min-h-0 bg-muted/30">
+        <AttachmentPreviewContent
+          url={url}
+          filename={filename}
+          mimeType={mimeType}
+          size={size}
+          onDownload={() => void handleDownload()}
+          variant="pane"
+        />
       </div>
 
       <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>

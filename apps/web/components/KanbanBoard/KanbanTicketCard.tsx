@@ -43,6 +43,7 @@ interface KanbanTicketCardProps {
   onDelete?: (id: string) => void;
   isOverlay?: boolean;
   dragDisabled?: boolean;
+  isFocused?: boolean;
 }
 
 function getDueDateMeta(date: string | Date): {
@@ -96,6 +97,7 @@ export const KanbanTicketCard = React.memo(
     onDelete,
     isOverlay = false,
     dragDisabled = false,
+    isFocused = false,
   }: KanbanTicketCardProps) => {
     const {
       attributes,
@@ -134,6 +136,7 @@ export const KanbanTicketCard = React.memo(
       <Card
         ref={setNodeRef}
         style={style}
+        data-ticket-id={ticket.id}
         data-testid={`ticket-card-${ticketSlug}`}
         {...attributes}
         {...listeners}
@@ -142,6 +145,8 @@ export const KanbanTicketCard = React.memo(
           dragDisabled
             ? 'cursor-pointer'
             : 'cursor-grab active:cursor-grabbing',
+          isFocused &&
+            'ring-2 ring-primary ring-offset-2 ring-offset-background border-primary/60 bg-card',
           isDragging && 'opacity-45 shadow-xl ring-1 ring-primary/30',
           isOverlay && 'w-[300px] shadow-2xl ring-1 ring-primary/40 rotate-1',
         )}

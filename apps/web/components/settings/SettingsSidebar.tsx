@@ -24,6 +24,8 @@ export interface SettingsSidebarProps {
   readonly activeSection: SettingsSectionId;
   readonly searchQuery: string;
   readonly isDesktop: boolean;
+  readonly mobileOpen?: boolean;
+  readonly onCloseMobile?: () => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSelectSection: (section: SettingsSectionId) => void;
 }
@@ -33,6 +35,8 @@ export function SettingsSidebar({
   activeSection,
   searchQuery,
   isDesktop,
+  mobileOpen = false,
+  onCloseMobile,
   onSearchChange,
   onSelectSection,
 }: SettingsSidebarProps): React.ReactElement {
@@ -55,9 +59,38 @@ export function SettingsSidebar({
 
   return (
     <aside
+      id="settings-sidebar-nav"
       aria-label="Settings navigation"
-      className="flex flex-col min-h-0 max-h-56 md:max-h-none border-b md:border-b-0 md:border-r border-border/60 bg-muted/35 dark:bg-card/45"
+      className={cn(
+        'flex-col min-h-0 border-r border-border/60 bg-background md:static md:inset-auto md:z-auto md:flex md:w-auto md:shadow-none md:bg-muted/35 md:dark:bg-card/45',
+        mobileOpen
+          ? 'absolute inset-y-0 left-0 z-30 flex w-[min(280px,85vw)] shadow-xl'
+          : 'hidden',
+      )}
     >
+      <div className="flex items-center justify-between border-b border-border/60 px-3.5 py-2.5 md:hidden shrink-0">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          Settings
+        </span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              aria-label="Close settings navigation"
+              onClick={onCloseMobile}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            Close menu
+          </TooltipContent>
+        </Tooltip>
+      </div>
+
       <div className="p-3.5 pb-2.5 shrink-0 space-y-3">
         <div className="flex items-center gap-2.5 px-1.5 py-1">
           <Avatar className="h-9 w-9 rounded-lg shrink-0">
@@ -108,7 +141,7 @@ export function SettingsSidebar({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search"
             aria-label="Search settings"
-            className="h-8 pl-8 pr-7 text-xs bg-background/80 border-border/70"
+            className="h-8 pl-8 pr-7 text-xs"
           />
           {searchQuery && (
             <Button

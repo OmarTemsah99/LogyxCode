@@ -38,7 +38,7 @@ const sections = [
 
 const TermsPage = () => {
   return (
-    <div className="min-h-screen text-foreground">
+    <div className="min-h-dvh text-foreground">
       <div className="container mx-auto py-20 px-6 max-w-6xl">
         {/* Header */}
         <div className="mb-16 pb-8 border-b border-border">

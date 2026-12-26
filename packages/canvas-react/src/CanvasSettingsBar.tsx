@@ -1,6 +1,7 @@
 import { HAND_DRAWN_FONT_FAMILY, type Camera, type CanvasTheme } from '@logyx/canvas-core';
-import { Popover } from 'radix-ui';
+import { Popover, Tooltip } from 'radix-ui';
 import React, { useEffect, useRef, useState } from 'react';
+import { CanvasTooltip } from './StyleTypographyAndLayout.js';
 
 const UI_FONT_FAMILY = HAND_DRAWN_FONT_FAMILY;
 const MONO_FONT_FAMILY = 'var(--font-fira-code), ui-monospace, SFMono-Regular, monospace';
@@ -84,16 +85,18 @@ function renderCanvasBackgroundControls(
         {CANVAS_BG_PRESETS.map((preset) => {
           const active = backgroundColor.toLowerCase() === preset.value.toLowerCase();
           return (
-            <button
-              key={preset.label} type="button" aria-label={`Canvas background ${preset.label}`} title={`Background: ${preset.label}`}
-              onClick={() => { onChangeBackgroundColor(preset.value); onChangeTheme(preset.theme); }}
-              style={{
-                width: 22, height: 22, borderRadius: '6px',
-                border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`,
-                boxShadow: active ? '0 0 0 2px rgba(97, 85, 245, 0.25)' : undefined,
-                background: preset.value, cursor: 'pointer',
-              }}
-            />
+            <CanvasTooltip key={preset.label} content={`Background: ${preset.label}`} isDark={isDark}>
+              <button
+                type="button" aria-label={`Canvas background ${preset.label}`}
+                onClick={() => { onChangeBackgroundColor(preset.value); onChangeTheme(preset.theme); }}
+                style={{
+                  width: 22, height: 22, borderRadius: '6px',
+                  border: active ? '2px solid #6155f5' : `1px solid ${borderColor}`,
+                  boxShadow: active ? '0 0 0 2px rgba(97, 85, 245, 0.25)' : undefined,
+                  background: preset.value, cursor: 'pointer',
+                }}
+              />
+            </CanvasTooltip>
           );
         })}
       </div>
@@ -167,8 +170,9 @@ export function CanvasSettingsBar({
   };
 
   return (
-    <div
-      ref={rootRef}
+    <Tooltip.Provider delayDuration={0}>
+      <div
+        ref={rootRef}
       role="region"
       aria-label="Canvas background and grid settings"
       onPointerDown={(e) => e.stopPropagation()}
@@ -238,51 +242,58 @@ export function CanvasSettingsBar({
               {(['dots', 'lines', 'none'] as const).map((mode) => {
                 const active = gridMode === mode;
                 return (
-                  <button
-                    key={mode} type="button" aria-label={`Grid ${mode}`} aria-pressed={active} title={`Grid: ${mode}`}
-                    onClick={() => onChangeGridMode(mode)}
-                    style={{
-                      flex: 1, padding: '5px 8px', borderRadius: '7px',
-                      border: active ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
-                      background: active ? 'rgba(97, 85, 245, 0.2)' : 'transparent',
-                      color: surfaceColor, fontSize: 12, fontWeight: active ? 600 : 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer', textTransform: 'capitalize',
-                    }}
-                  >
-                    {mode}
-                  </button>
+                  <CanvasTooltip key={mode} content={`Grid: ${mode}`} isDark={isDark}>
+                    <button
+                      type="button" aria-label={`Grid ${mode}`} aria-pressed={active}
+                      onClick={() => onChangeGridMode(mode)}
+                      style={{
+                        flex: 1, padding: '5px 8px', borderRadius: '7px',
+                        border: active ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
+                        background: active ? 'rgba(97, 85, 245, 0.2)' : 'transparent',
+                        color: surfaceColor, fontSize: 12, fontWeight: active ? 600 : 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer', textTransform: 'capitalize',
+                      }}
+                    >
+                      {mode}
+                    </button>
+                  </CanvasTooltip>
                 );
               })}
             </div>
           </div>
 
           <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button" aria-label="Toggle canvas theme" title={isDark ? 'Switch to Light theme (dark strokes)' : 'Switch to Dark theme (light strokes)'}
-              onClick={handleToggleTheme}
-              style={{
-                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px', borderRadius: '7px',
-                border: `1px solid ${borderColor}`,
-                background: isDark ? 'rgba(17, 17, 19, 0.7)' : 'rgba(242, 242, 242, 0.9)',
-                color: surfaceColor, fontSize: 12, fontWeight: 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer',
-              }}
-            >
-              <span>{isDark ? 'Dark' : 'Light'}</span>
-            </button>
-            <button
-              type="button" aria-label="Toggle snap to grid" aria-pressed={snapToGrid} title="Snap elements and endpoints to 20px grid"
-              onClick={onToggleSnapToGrid}
-              style={{
-                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px', borderRadius: '7px',
-                border: snapToGrid ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
-                background: snapToGrid ? 'rgba(97, 85, 245, 0.22)' : 'transparent',
-                color: surfaceColor, fontSize: 12, fontWeight: snapToGrid ? 600 : 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer',
-              }}
-            >
-              <span>Snap</span>
-            </button>
+            <CanvasTooltip content={isDark ? 'Switch to Light theme (dark strokes)' : 'Switch to Dark theme (light strokes)'} isDark={isDark}>
+              <button
+                type="button" aria-label="Toggle canvas theme"
+                onClick={handleToggleTheme}
+                style={{
+                  flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px', borderRadius: '7px',
+                  border: `1px solid ${borderColor}`,
+                  background: isDark ? 'rgba(17, 17, 19, 0.7)' : 'rgba(242, 242, 242, 0.9)',
+                  color: surfaceColor, fontSize: 12, fontWeight: 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer',
+                }}
+              >
+                <span>{isDark ? 'Dark' : 'Light'}</span>
+              </button>
+            </CanvasTooltip>
+            <CanvasTooltip content="Snap elements and endpoints to 20px grid" isDark={isDark}>
+              <button
+                type="button" aria-label="Toggle snap to grid" aria-pressed={snapToGrid}
+                onClick={onToggleSnapToGrid}
+                style={{
+                  flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '5px 8px', borderRadius: '7px',
+                  border: snapToGrid ? '1.5px solid #6155f5' : `1px solid ${borderColor}`,
+                  background: snapToGrid ? 'rgba(97, 85, 245, 0.22)' : 'transparent',
+                  color: surfaceColor, fontSize: 12, fontWeight: snapToGrid ? 600 : 500, fontFamily: UI_FONT_FAMILY, cursor: 'pointer',
+                }}
+              >
+                <span>Snap</span>
+              </button>
+            </CanvasTooltip>
           </div>
         </Popover.Content>
       </Popover.Root>
-    </div>
+      </div>
+    </Tooltip.Provider>
   );
 }

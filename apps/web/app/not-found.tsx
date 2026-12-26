@@ -6,7 +6,7 @@ import { NotFoundHomeButton } from '@/components/not-found-home-button';
 
 export default function NotFound() {
   return (
-    <div className="relative flex flex-col items-center justify-center w-full min-h-screen bg-background overflow-hidden p-6">
+    <div className="relative flex flex-col items-center justify-center w-full min-h-dvh bg-background overflow-hidden p-6">
       {/* Signature Dots Background */}
       <div
         className="absolute inset-0 pointer-events-none opacity-[0.03] dark:opacity-[0.05]"

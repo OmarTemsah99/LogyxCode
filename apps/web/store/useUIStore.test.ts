@@ -1,13 +1,32 @@
+/**
+ * @jest-environment jsdom
+ */
 import { useUIStore } from './useUIStore';
 
 describe('useUIStore', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     useUIStore.setState({
       isSearchOpen: false,
       isShortcutsOpen: false,
       isSettingsOpen: false,
       settingsSection: 'account',
+      ticketPeekMode: 'side',
     });
+  });
+
+  it('should switch and persist ticketPeekMode in localStorage', () => {
+    expect(useUIStore.getState().ticketPeekMode).toBe('side');
+
+    useUIStore.getState().setTicketPeekMode('center');
+    expect(useUIStore.getState().ticketPeekMode).toBe('center');
+    expect(window.localStorage.getItem('logyx:ticket-peek-mode')).toBe(
+      'center',
+    );
+
+    useUIStore.getState().setTicketPeekMode('side');
+    expect(useUIStore.getState().ticketPeekMode).toBe('side');
+    expect(window.localStorage.getItem('logyx:ticket-peek-mode')).toBe('side');
   });
 
   it('should have initial state with all modals closed and account section selected', () => {

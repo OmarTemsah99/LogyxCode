@@ -28,14 +28,88 @@ const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
   '.svg': 'image/svg+xml',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.ogg': 'video/ogg',
+  '.ogv': 'video/ogg',
+  '.mov': 'video/quicktime',
+  '.m4v': 'video/x-m4v',
+  '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
   '.pdf': 'application/pdf',
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.url': 'text/plain; charset=utf-8',
   '.json': 'application/json',
 };
+
+const SANDBOX_CSP =
+  "sandbox; default-src 'none'; style-src 'unsafe-inline' data:; img-src 'self' data: https:; font-src data: https:;";
+
+function buildFrameAncestorsCsp(): string {
+  const configured = process.env.FRONTEND_URL
+    ? process.env.FRONTEND_URL.split(',')
+        .map((url) => url.trim())
+        .filter(Boolean)
+    : [];
+  const defaults = [
+    "'self'",
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'http://localhost:3010',
+    'tauri://localhost',
+    'http://tauri.localhost',
+    'https://tauri.localhost',
+  ];
+  const origins = Array.from(new Set([...defaults, ...configured]));
+  return `frame-ancestors ${origins.join(' ')};`;
+}
+
+function parseByteRange(
+  rangeHeader: string | undefined,
+  totalBytes: number,
+): { start: number; end: number } | 'unsatisfiable' | null {
+  if (!rangeHeader || !rangeHeader.startsWith('bytes=')) {
+    return null;
+  }
+  const spec = rangeHeader.slice('bytes='.length).split(',')[0]?.trim();
+  if (!spec || totalBytes <= 0) {
+    return 'unsatisfiable';
+  }
+  const match = /^(\d*)-(\d*)$/.exec(spec);
+  if (!match) {
+    return null;
+  }
+  const [, rawStart, rawEnd] = match;
+  if (!rawStart && !rawEnd) {
+    return 'unsatisfiable';
+  }
+  if (!rawStart) {
+    const suffixLength = Number.parseInt(rawEnd!, 10);
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) {
+      return 'unsatisfiable';
+    }
+    const start = Math.max(0, totalBytes - suffixLength);
+    return { start, end: totalBytes - 1 };
+  }
+  const start = Number.parseInt(rawStart, 10);
+  const end = rawEnd
+    ? Math.min(Number.parseInt(rawEnd, 10), totalBytes - 1)
+    : totalBytes - 1;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= totalBytes || end < start) {
+    return 'unsatisfiable';
+  }
+  return { start, end };
+}
 
 function extractKeyParam(raw: string | string[] | undefined): string {
   if (Array.isArray(raw)) {
@@ -152,9 +226,45 @@ export class LocalBlobTransportController {
       mapDomainErrorToNest(error);
     }
 
-    res.setHeader('Content-Type', guessContentType(key));
+    const contentType = guessContentType(key);
+    res.setHeader('Content-Type', contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.status(200).send(Buffer.from(data));
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Accept-Ranges', 'bytes');
+
+    if (
+      contentType.startsWith('text/html') ||
+      contentType === 'image/svg+xml'
+    ) {
+      res.setHeader('Content-Security-Policy', SANDBOX_CSP);
+    } else {
+      if (typeof res.removeHeader === 'function') {
+        res.removeHeader('X-Frame-Options');
+      }
+      res.setHeader('Content-Security-Policy', buildFrameAncestorsCsp());
+    }
+
+    const buf = Buffer.from(data);
+    const rangeHeader =
+      typeof req.headers.range === 'string' ? req.headers.range : undefined;
+    const range = parseByteRange(rangeHeader, buf.length);
+    if (range === 'unsatisfiable') {
+      res.setHeader('Content-Range', `bytes */${buf.length}`);
+      res.status(416).send(Buffer.alloc(0));
+      return;
+    }
+    if (range) {
+      const slice = buf.subarray(range.start, range.end + 1);
+      res.setHeader(
+        'Content-Range',
+        `bytes ${range.start}-${range.end}/${buf.length}`,
+      );
+      res.setHeader('Content-Length', String(slice.length));
+      res.status(206).send(slice);
+      return;
+    }
+    res.setHeader('Content-Length', String(buf.length));
+    res.status(200).send(buf);
   }
 
   private requireLocalFsAdapter(): LocalFsBlobAdapter {

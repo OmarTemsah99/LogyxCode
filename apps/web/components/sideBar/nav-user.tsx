@@ -216,7 +216,7 @@ export function NavUser({
                     {!isDesktop && planDisplay && !planDisplay.isLocal && (
                       <span
                         data-testid="nav-user-plan-badge"
-                        className="inline-flex shrink-0 items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-indigo-700 dark:text-indigo-300"
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-primary"
                       >
                         {planDisplay.isFounder ? (
                           <Crown
@@ -225,7 +225,7 @@ export function NavUser({
                           />
                         ) : (
                           <Sparkles
-                            className="h-2.5 w-2.5 text-indigo-400"
+                            className="h-2.5 w-2.5 text-primary"
                             aria-hidden="true"
                           />
                         )}
@@ -266,7 +266,7 @@ export function NavUser({
                         </AvatarFallback>
                       </Avatar>
                       {isUnverified && (
-                        <div className="absolute -top-1 -right-1 h-3 w-3 bg-yellow-500 rounded-full border border-background flex items-center justify-center">
+                        <div className="absolute -top-1 -right-1 h-3 w-3 bg-warning rounded-full border border-background flex items-center justify-center">
                           <AlertTriangle
                             className="h-2 w-2 text-warning-foreground"
                             aria-hidden="true"
@@ -292,19 +292,19 @@ export function NavUser({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  className="cursor-pointer flex items-center justify-between gap-2 rounded-md border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1.5 font-mono text-[11px] text-indigo-700 dark:text-indigo-300 focus:bg-indigo-500/20 mx-1 my-1"
+                  className="cursor-pointer flex items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1.5 font-mono text-[11px] text-primary focus:bg-primary/15 mx-1 my-1"
                   onClick={() => openSettings('plan')}
                 >
                   <span className="flex items-center gap-1.5 truncate">
                     {planDisplay.isFounder ? (
                       <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                     ) : (
-                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
                     )}
                     <span className="truncate">{planDisplay.fullLabel}</span>
                   </span>
                   <ShieldCheck
-                    className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                    className="h-3.5 w-3.5 shrink-0 text-success"
                     aria-label="Workspace encryption active"
                   />
                 </DropdownMenuItem>

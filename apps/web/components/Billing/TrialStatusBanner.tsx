@@ -42,18 +42,18 @@ export function TrialStatusBanner(): React.ReactElement | null {
       <button
         type="button"
         onClick={() => setModalOpen(true)}
-        className="flex w-full items-center justify-between gap-2 rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1.5 font-mono text-[11px] text-indigo-300 transition hover:border-indigo-500/45 hover:bg-indigo-500/15"
+        className="flex w-full items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/10 px-2.5 py-1.5 font-mono text-[11px] text-primary transition hover:border-primary/45 hover:bg-primary/15"
       >
         <span className="flex items-center gap-1.5 truncate">
           {plan.isFounderUnlimited ? (
             <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
           ) : (
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
           )}
           <span className="truncate">{badgeLabel}</span>
         </span>
         <ShieldCheck
-          className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+          className="h-3.5 w-3.5 shrink-0 text-success"
           aria-label="AES-256-GCM workspace encryption active"
         />
       </button>
@@ -62,14 +62,14 @@ export function TrialStatusBanner(): React.ReactElement | null {
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-400" />
+              <ShieldCheck className="h-5 w-5 text-success" />
               Workspace Plan &amp; Encryption Status
             </DialogTitle>
           </DialogHeader>
 
           <DialogBody className="space-y-4 py-4">
-            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3">
-              <div className="text-xs font-semibold text-emerald-300">
+            <div className="rounded-lg border border-success/25 bg-success/10 p-3">
+              <div className="text-xs font-semibold text-success">
                 AES-256-GCM Per-Tenant Envelope Encryption Active
               </div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -87,7 +87,7 @@ export function TrialStatusBanner(): React.ReactElement | null {
               {plan.isTrialActive && (
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Trial Remaining</span>
-                  <span className="text-indigo-400">
+                  <span className="text-primary">
                     {plan.trialDaysRemaining} days
                   </span>
                 </div>

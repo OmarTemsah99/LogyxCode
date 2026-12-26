@@ -24,13 +24,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { useWorkspacePlugins } from './WorkspacePluginsProvider';
@@ -157,16 +157,27 @@ function renderMarkdownBlock(
   if (headingMatch) {
     const level = headingMatch[1]?.length ?? 2;
     const content = renderInlineMarkdown(headingMatch[2] ?? '');
-    const headingClass =
-      level === 1
-        ? 'text-base font-semibold text-foreground'
-        : level === 2
-          ? 'text-sm font-semibold text-foreground'
-          : 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
+    if (level === 1) {
+      return (
+        <h1 key={index} className="text-base font-semibold text-foreground">
+          {content}
+        </h1>
+      );
+    }
+    if (level === 2) {
+      return (
+        <h2 key={index} className="text-sm font-semibold text-foreground">
+          {content}
+        </h2>
+      );
+    }
     return (
-      <p key={index} className={headingClass}>
+      <h3
+        key={index}
+        className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+      >
         {content}
-      </p>
+      </h3>
     );
   }
   const lines = block.split('\n');
@@ -307,14 +318,14 @@ function PluginMarkdownSection({
           )}
         </Button>
       </div>
-      <ScrollArea
+      <div
         data-testid="plugin-preview-scroll-area"
-        className="max-h-72 w-full rounded-md border bg-muted/20 [&>[data-slot=scroll-area-viewport]]:max-h-72"
+        className="w-full rounded-md bg-muted/25"
       >
-        <div className="space-y-2.5 p-3.5 pr-4">
+        <div className="space-y-2.5 p-3.5">
           {blocks.map((block, index) => renderMarkdownBlock(block, index))}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }
@@ -440,7 +451,7 @@ export function PluginViewDialog(): React.ReactElement | null {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+        <DialogBody className="space-y-4">
           {loading && !view && (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -521,13 +532,11 @@ export function PluginViewDialog(): React.ReactElement | null {
           )}
 
           {!view && rawJson && (
-            <ScrollArea className="max-h-72 w-full rounded-md border bg-muted/20 [&>[data-slot=scroll-area-viewport]]:max-h-72">
-              <pre className="p-3 pr-4 font-mono text-xs text-foreground">
-                {rawJson}
-              </pre>
-            </ScrollArea>
+            <pre className="overflow-x-auto rounded-md bg-muted/25 p-3 font-mono text-xs text-foreground">
+              {rawJson}
+            </pre>
           )}
-        </div>
+        </DialogBody>
 
         <Separator />
 
@@ -553,6 +562,14 @@ export function PluginViewDialog(): React.ReactElement | null {
           </div>
 
           <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={closeActiveView}
+            >
+              Close
+            </Button>
             {view?.openDocumentId && (
               <Button
                 type="button"
@@ -564,14 +581,6 @@ export function PluginViewDialog(): React.ReactElement | null {
                 Open Document
               </Button>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={closeActiveView}
-            >
-              Close
-            </Button>
           </div>
         </DialogFooter>
       </DialogContent>

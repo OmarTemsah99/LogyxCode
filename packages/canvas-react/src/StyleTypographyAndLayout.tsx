@@ -7,6 +7,75 @@ import {
 import { Tooltip } from 'radix-ui';
 import React, { useState } from 'react';
 
+export interface CanvasTooltipProps {
+  readonly content: string;
+  readonly isDark: boolean;
+  readonly side?: 'top' | 'bottom' | 'left' | 'right';
+  readonly sideOffset?: number;
+  readonly disabled?: boolean;
+  readonly children: React.ReactElement;
+}
+
+export function CanvasTooltip({
+  content, isDark, side = 'bottom', sideOffset = 6, disabled = false, children,
+}: CanvasTooltipProps): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const childProps = children.props as {
+    onMouseEnter?: React.MouseEventHandler;
+    onMouseLeave?: React.MouseEventHandler;
+    onFocus?: React.FocusEventHandler;
+    onBlur?: React.FocusEventHandler;
+    onPointerDown?: React.PointerEventHandler;
+  };
+  const wrappedChild = React.cloneElement(
+    children as React.ReactElement<Record<string, unknown>>,
+    {
+      onMouseEnter: (e: React.MouseEvent) => {
+        if (!disabled) setOpen(true);
+        childProps.onMouseEnter?.(e);
+      },
+      onMouseLeave: (e: React.MouseEvent) => {
+        setOpen(false);
+        childProps.onMouseLeave?.(e);
+      },
+      onFocus: (e: React.FocusEvent) => {
+        if (!disabled) setOpen(true);
+        childProps.onFocus?.(e);
+      },
+      onBlur: (e: React.FocusEvent) => {
+        setOpen(false);
+        childProps.onBlur?.(e);
+      },
+      onPointerDown: (e: React.PointerEvent) => {
+        setOpen(false);
+        childProps.onPointerDown?.(e);
+      },
+    },
+  );
+
+  return (
+    <Tooltip.Root open={open && !disabled}>
+      <Tooltip.Trigger asChild>{wrappedChild}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          side={side}
+          sideOffset={sideOffset}
+          collisionPadding={8}
+          style={{
+            padding: '4px 8px', borderRadius: '6px',
+            border: isDark ? '1px solid rgba(97, 85, 245, 0.28)' : '1px solid rgba(15, 14, 19, 0.14)',
+            background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(246, 246, 250, 0.98)',
+            color: isDark ? '#ececf2' : '#1a1a22', fontSize: 11, fontFamily: HAND_DRAWN_FONT_FAMILY,
+            whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(14, 14, 20, 0.35)', pointerEvents: 'none', zIndex: 9999,
+          }}
+        >
+          {content}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 export interface TooltipIconButtonProps {
   readonly label: string;
   readonly tooltip?: string;
@@ -69,9 +138,9 @@ export function TooltipIconButton({
               style={{
                 padding: '4px 8px', borderRadius: '6px',
                 border: isDark ? '1px solid rgba(97, 85, 245, 0.28)' : '1px solid rgba(15, 14, 19, 0.14)',
-                background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+                background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(246, 246, 250, 0.98)',
                 color: isDark ? '#f2f2f2' : '#0f0e13', fontSize: 11, fontFamily: HAND_DRAWN_FONT_FAMILY,
-                whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)', pointerEvents: 'none', zIndex: 9999,
+                whiteSpace: 'nowrap', boxShadow: '0 4px 14px rgba(14, 14, 20, 0.35)', pointerEvents: 'none', zIndex: 9999,
               }}
             >
               {tipText}
@@ -186,14 +255,14 @@ export function StyleTypographyAndLayout({
           aria-label="Element opacity"
           min={10}
           max={100}
-          step={5}
+          step={10}
           value={Math.round(currentOpacity * 100)}
           onChange={(e) => onApplyStylePatch({ opacity: Number(e.target.value) / 100 }, 'Set opacity')}
           style={{ width: '100%', accentColor: '#6155f5', cursor: 'pointer' }}
         />
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, opacity: 0.75, marginTop: -2 }}>
-          <span>0</span>
-          <span>{Math.round(currentOpacity * 100)}</span>
+          <span>10%</span>
+          <span>{Math.round(currentOpacity * 100)}%</span>
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import {
   FolderPlus,
   KanbanSquare,
   Network,
+  Paperclip,
   Trash2,
   X,
   Zap,
@@ -51,6 +52,13 @@ import { useWorkspace } from '@/components/workspace-context';
 import { useSession } from '@/lib/auth-client';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { LogyMascot } from '@/components/mascot/LogyMascot';
+import { AddWebLinkPopover } from '@/components/AddWebLinkPopover';
+import {
+  ATTACHMENT_ACCEPT_ATTR,
+  SUPPORTED_ATTACHMENTS_SUMMARY,
+  createWebLinkFile,
+  isSupportedAttachmentFile,
+} from '@/lib/attachment-types';
 import { uploadFile } from '@/lib/upload';
 import {
   CreateDocumentDocument,
@@ -60,6 +68,8 @@ import {
   DeleteFolderDocument,
   DeleteProjectDocument,
   DeleteUploadDocument,
+  GetKanbanColumnsDocument,
+  GetKanbanTicketsDocument,
   GetMyDocumentsDocument,
   GetMyFoldersDocument,
   GetMyProjectsDocument,
@@ -83,7 +93,13 @@ import { BlockNoteEditor } from '@blocknote/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DeleteModal } from '../delete-modal';
 import { ExportShareDialog } from '../export-share-dialog';
-import { FileSearchDialog } from '../file-search-dialog';
+import { getStatusColor } from '../KanbanBoard/TicketDialog/ticket-dialog.types';
+import {
+  FileSearchDialog,
+  recordRecentDocument,
+  type PaletteTicketItem,
+  type PaletteViewId,
+} from '../file-search-dialog';
 import { Button } from '../ui/button';
 import { ProjectsSection } from './ProjectsSection';
 import { FileTree, RenameTargetType, buildFolderTree } from './fileTree';
@@ -268,6 +284,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   const isSearchOpen = useUIStore((s) => s.isSearchOpen);
   const setIsSearchOpen = useUIStore((s) => s.setIsSearchOpen);
+  const [searchInitialQuery, setSearchInitialQuery] = useState('');
+
+  const handleSearchOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      setIsSearchOpen(nextOpen);
+      if (!nextOpen) {
+        setSearchInitialQuery('');
+      }
+    },
+    [setIsSearchOpen],
+  );
 
   const currentProjectId = searchParams.get('projectId');
   const currentDocumentId = searchParams.get('documentId');
@@ -364,6 +391,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       skip: !currentProjectId,
     },
   );
+
+  const { data: kanbanTicketsData } = useQuery(GetKanbanTicketsDocument, {
+    variables: { projectId: currentProjectId ?? '' },
+    skip: !isSearchOpen || !currentProjectId,
+    fetchPolicy: 'cache-first',
+  });
+
+  const { data: kanbanColumnsData } = useQuery(GetKanbanColumnsDocument, {
+    variables: { projectId: currentProjectId ?? '' },
+    skip: !isSearchOpen || !currentProjectId,
+    fetchPolicy: 'cache-first',
+  });
 
   // ── Mutations ─────────────────────────────────────────────────────────────
 
@@ -579,6 +618,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   }, [projectsData, currentProjectId, searchParams, router, workspaceId]);
 
   const importInputRef = useRef<HTMLInputElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
   const projectCreateInputRef = useRef<HTMLInputElement>(null);
   const projectRenameInputRef = useRef<HTMLInputElement>(null);
   const mountTimeRef = useRef<number>(0);
@@ -663,6 +703,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       // Ctrl/Cmd + P or Ctrl/Cmd + K for Search
       if (hasMod && !e.shiftKey && !e.altKey && (key === 'p' || key === 'k')) {
         e.preventDefault();
+        setSearchInitialQuery('');
+        setIsSearchOpen(true);
+        return;
+      }
+
+      // Ctrl/Cmd + Shift + P for Command Palette (commands mode)
+      if (hasMod && e.shiftKey && !e.altKey && key === 'p') {
+        e.preventDefault();
+        setSearchInitialQuery('> ');
         setIsSearchOpen(true);
         return;
       }
@@ -807,6 +856,60 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     router.push(qs ? `?${qs}` : window.location.pathname);
   };
 
+  const handleNavigateView = (viewName: PaletteViewId) => {
+    if (viewName === 'trash' && !canViewTrash) return;
+    const params = buildCurrentSearchParams(searchParams);
+    params.set('view', viewName);
+    const qs = params.toString();
+    router.push(qs ? `?${qs}` : window.location.pathname);
+  };
+
+  const handleSelectTicket = (ticketId: string) => {
+    const params = buildCurrentSearchParams(searchParams);
+    if (currentProjectId) {
+      params.set('projectId', currentProjectId);
+    }
+    params.set('view', 'kanban');
+    params.set('ticketId', ticketId);
+    const qs = params.toString();
+    router.push(qs ? `?${qs}` : window.location.pathname);
+  };
+
+  const paletteTickets = useMemo<PaletteTicketItem[]>(() => {
+    const columnsById = new Map<string, { name: string; color?: string | null }>();
+    for (const col of kanbanColumnsData?.kanbanColumns ?? []) {
+      columnsById.set(col.id, { name: col.name, color: col.color });
+    }
+    return (kanbanTicketsData?.kanbanTickets ?? []).map((ticket) => {
+      const col = columnsById.get(ticket.status);
+      return {
+        id: ticket.id,
+        title: ticket.title,
+        status: ticket.status,
+        columnName: col?.name,
+        color: col?.color || getStatusColor(col?.name ?? ticket.status),
+        priority: ticket.priority,
+      };
+    });
+  }, [kanbanTicketsData, kanbanColumnsData]);
+
+  const lastRecordedDocRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!currentProjectId || !currentDocumentId) return;
+    const recordKey = `${currentProjectId}:${currentDocumentId}`;
+    if (lastRecordedDocRef.current === recordKey) return;
+    const matched = documentsData?.myDocuments?.find(
+      (doc) => doc.id === currentDocumentId,
+    );
+    if (!matched) return;
+    lastRecordedDocRef.current = recordKey;
+    recordRecentDocument(currentProjectId, {
+      id: matched.id,
+      name: matched.name || 'Untitled',
+    });
+  }, [currentProjectId, currentDocumentId, documentsData]);
+
   const handleSelectProject = (id: string) => {
     // Save current state before switching is now handled instantly on selecting docs
 
@@ -869,6 +972,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setSelectedFolderId(null);
 
     if (currentProjectId) {
+      const matched = documentsData?.myDocuments?.find((doc) => doc.id === id);
+      if (matched) {
+        lastRecordedDocRef.current = `${currentProjectId}:${id}`;
+        recordRecentDocument(currentProjectId, {
+          id: matched.id,
+          name: matched.name || 'Untitled',
+        });
+      }
       setProjectContext(currentProjectId, {
         activeDocumentId: params.get('documentId') || undefined,
         splitDocumentId: params.get('splitDocumentId') || undefined,
@@ -1039,6 +1150,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         });
         const newDocId = data?.createDocument?.id;
         if (newDocId) {
+          lastRecordedDocRef.current = `${targetProjectId}:${newDocId}`;
+          recordRecentDocument(targetProjectId, {
+            id: newDocId,
+            name: name || 'Untitled',
+          });
           const params = new URLSearchParams(window.location.search);
           params.set('projectId', targetProjectId);
           params.delete('view');
@@ -1236,14 +1352,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   };
 
   const handleDropFiles = async (files: File[]) => {
-    if (!currentProjectId) return;
+    if (!currentProjectId || files.length === 0) return;
+
+    const validFiles = files.filter(isSupportedAttachmentFile);
+    const rejectedCount = files.length - validFiles.length;
+    if (validFiles.length === 0) {
+      toast.error(
+        `Unsupported file type. Supported: ${SUPPORTED_ATTACHMENTS_SUMMARY}.`,
+      );
+      return;
+    }
+    if (rejectedCount > 0) {
+      toast.error(
+        `Skipped ${rejectedCount} unsupported file(s). Supported: ${SUPPORTED_ATTACHMENTS_SUMMARY}.`,
+      );
+    }
 
     setIsModalLoading(true);
     const toastId = toast.loading('Uploading files...');
 
     try {
       await Promise.all(
-        files.map((file) =>
+        validFiles.map((file) =>
           uploadFile(apolloClient, file, UploadContext.DocumentAttachment, {
             projectId: currentProjectId,
             // We ignore parentId because attachments belong to the project, not a specific folder in schema
@@ -1254,10 +1384,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       refetchAttachments();
     } catch (err) {
       console.error('Failed to upload files:', err);
-      toast.error('Failed to upload files', { id: toastId });
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to upload files',
+        { id: toastId },
+      );
     } finally {
       setIsModalLoading(false);
     }
+  };
+
+  const handleAttachmentFileSelect = (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (fileList.length === 0) return;
+    void handleDropFiles(fileList);
+  };
+
+  const handleAddProjectWebLink = async (url: string, title?: string) => {
+    const { file } = createWebLinkFile(url, title);
+    await handleDropFiles([file]);
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -1471,14 +1618,41 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   Files
                 </SidebarGroupLabel>
                 {canEditContent && (
-                  <div className="flex gap-1">
+                  <div className="flex items-center gap-0.5">
+                    <AddWebLinkPopover
+                      variant="icon"
+                      tooltip="Add Web Link"
+                      disabled={isModalLoading}
+                      onAddLink={handleAddProjectWebLink}
+                      triggerClassName="size-7 rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon-sm"
+                          variant="light"
+                          aria-label="Upload Attachment"
+                          disabled={isModalLoading}
+                          className="size-7 p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                          onClick={() => attachmentInputRef.current?.click()}
+                        >
+                          <Paperclip
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        Upload Attachment
+                      </TooltipContent>
+                    </Tooltip>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           size="icon-sm"
                           variant="light"
                           aria-label="New Folder"
-                          className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                          className="size-7 p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                           onClick={() => openCreateModal('folder')}
                         >
                           <FolderPlus
@@ -1507,7 +1681,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           size="icon-sm"
                           variant="light"
                           aria-label="Import Markdown"
-                          className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                          className="size-7 p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                           onClick={() => handleImportMarkdown()}
                         >
                           <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1523,7 +1697,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           size="icon-sm"
                           variant="light"
                           aria-label="New Document"
-                          className="p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
+                          className="size-7 p-1 hover:bg-muted rounded text-muted-foreground transition-colors"
                           onClick={() => openCreateModal('document')}
                         >
                           <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1628,15 +1802,55 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
       <FileSearchDialog
         open={isSearchOpen}
-        onOpenChange={setIsSearchOpen}
+        onOpenChange={handleSearchOpenChange}
         treeData={treeData}
+        tickets={paletteTickets}
+        initialQuery={searchInitialQuery}
+        projectId={currentProjectId}
+        projects={projects.map((p) => ({ id: p.id, name: p.name }))}
+        onSelectTicket={(ticketId) => {
+          handleSelectTicket(ticketId);
+          handleSearchOpenChange(false);
+        }}
+        onSelectProject={(id) => {
+          handleSelectProject(id);
+          handleSearchOpenChange(false);
+        }}
+        onNavigateView={(view) => {
+          handleNavigateView(view);
+          handleSearchOpenChange(false);
+        }}
+        onCreateDocument={
+          canEditContent
+            ? () => {
+                openCreateModal('document', selectedFolderId ?? undefined);
+                handleSearchOpenChange(false);
+              }
+            : undefined
+        }
+        onCreateFolder={
+          canEditContent
+            ? () => {
+                openCreateModal('folder', selectedFolderId ?? undefined);
+                handleSearchOpenChange(false);
+              }
+            : undefined
+        }
+        onOpenSettings={(section) => {
+          useUIStore.getState().openSettings(section);
+          handleSearchOpenChange(false);
+        }}
+        onOpenShortcuts={() => {
+          useUIStore.getState().setIsShortcutsOpen(true);
+          handleSearchOpenChange(false);
+        }}
         onSelectDocument={(id) => {
           handleSelectDocument(id);
-          setIsSearchOpen(false);
+          handleSearchOpenChange(false);
         }}
         onSelectAttachment={(id) => {
           handleSelectAttachment(id);
-          setIsSearchOpen(false);
+          handleSearchOpenChange(false);
         }}
       />
 
@@ -1656,6 +1870,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         style={{ display: 'none' }}
         accept=".md"
         onChange={handleFileImport}
+      />
+      <input
+        type="file"
+        ref={attachmentInputRef}
+        style={{ display: 'none' }}
+        accept={ATTACHMENT_ACCEPT_ATTR}
+        multiple
+        onChange={handleAttachmentFileSelect}
       />
     </>
   );

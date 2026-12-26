@@ -101,6 +101,7 @@ describe('uploadFile', () => {
     expect(result).toEqual({
       id: 'up_1',
       url: 'logyx-blob://editor-uploads/ws/photo.png',
+      mimeType: 'image/png',
     });
     expect(putObject).toHaveBeenCalledWith(
       'editor-uploads',
@@ -147,6 +148,7 @@ describe('uploadFile', () => {
     expect(result).toEqual({
       id: 'up_1',
       url: 'https://storage.example.com/signed-put',
+      mimeType: 'image/png',
     });
     expect(fetchSpy).toHaveBeenCalledWith(
       'https://storage.example.com/signed-put',
@@ -157,5 +159,32 @@ describe('uploadFile', () => {
       },
     );
     expect(mockedAcquireRuntime).not.toHaveBeenCalled();
+  });
+
+  it('supports PDF, HTML, QuickTime with empty MIME, and web link files while rejecting docx', async () => {
+    const fetchSpy = jest.fn().mockResolvedValue({ ok: true, statusText: 'OK' });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    const cases = [
+      { file: createMockFile('spec.pdf', 'application/pdf'), expectedMime: 'application/pdf' },
+      { file: createMockFile('page.html', 'text/html'), expectedMime: 'text/html' },
+      { file: createMockFile('clip.mov', ''), expectedMime: 'video/quicktime' },
+      { file: createMockFile('docs.url', 'text/plain'), expectedMime: 'text/plain' },
+    ];
+
+    for (const item of cases) {
+      const client = createMockClient('https://storage.example.com/put', `ws/${item.file.name}`);
+      const res = await uploadFile(client, item.file, UploadContext.TicketAttachment);
+      expect(res.mimeType).toBe(item.expectedMime);
+    }
+
+    const docx = createMockFile(
+      'report.docx',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    const client = createMockClient('https://storage.example.com/put', 'ws/report.docx');
+    await expect(
+      uploadFile(client, docx, UploadContext.TicketAttachment),
+    ).rejects.toThrow(/Unsupported file type/);
   });
 });

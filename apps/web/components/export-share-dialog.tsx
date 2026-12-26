@@ -15,6 +15,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   GenerateShareLinkDocument,
   GetMyDocumentsDocument,
   RevokeShareLinkDocument,
@@ -248,23 +253,29 @@ export function ExportShareDialog({
                     className="flex-1 text-xs text-muted-foreground"
                     aria-label="Share Link URL"
                   />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    onClick={handleCopy}
-                    title={copied ? 'Link copied' : 'Copy link'}
-                    aria-label={copied ? 'Link copied' : 'Copy link'}
-                  >
-                    {copied ? (
-                      <Check
-                        className="h-4 w-4 text-green-500"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Copy className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={handleCopy}
+                        aria-label={copied ? 'Link copied' : 'Copy link'}
+                      >
+                        {copied ? (
+                          <Check
+                            className="h-4 w-4 text-green-500"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Copy className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      {copied ? 'Link copied' : 'Copy link'}
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
                 {canManageShare && (
                   <Button
@@ -346,7 +357,7 @@ export function ExportShareDialog({
                 setVaultOpen(true);
               }}
             >
-              <Lock className="mr-2 h-4 w-4 text-indigo-400" />
+              <Lock className="mr-2 h-4 w-4 text-primary" />
               Configure Zero-Knowledge Vault Lock
             </Button>
           </div>

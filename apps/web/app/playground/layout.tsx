@@ -1,11 +1,23 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import React from 'react';
-import { FlaskConical, Home, LayoutDashboard, Palette, User } from 'lucide-react';
+import {
+  FlaskConical,
+  Home,
+  KanbanSquare,
+  LayoutDashboard,
+  Palette,
+  User,
+} from 'lucide-react';
 import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import { ModeToggle } from '@/components/ui/ModeToggle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 export const metadata: Metadata = {
   title: 'Feature Lab & Mascot Playground',
@@ -52,50 +64,105 @@ export default function PlaygroundLayout({
           </div>
 
           <nav className="flex items-center gap-1 sm:gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              asChild
-              className="h-8 px-2 sm:px-3 text-xs"
-            >
-              <Link href="/" title="Home">
-                <Home className="h-3.5 w-3.5 sm:mr-1.5" />
-                <span className="hidden sm:inline">Home</span>
-              </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              asChild
-              className="h-8 px-2 sm:px-3 text-xs"
-            >
-              <Link href="/workspace" title="Workspace">
-                <LayoutDashboard className="h-3.5 w-3.5 sm:mr-1.5" />
-                <span className="hidden sm:inline">Workspace</span>
-              </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              asChild
-              className="h-8 px-2 sm:px-3 text-xs"
-            >
-              <Link href="/profile" title="Profile">
-                <User className="h-3.5 w-3.5 sm:mr-1.5" />
-                <span className="hidden sm:inline">Profile</span>
-              </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              asChild
-              className="h-8 px-2 sm:px-3 text-xs"
-            >
-              <Link href="/canvas-playground" title="Canvas Lab">
-                <Palette className="h-3.5 w-3.5 sm:mr-1.5" />
-                <span className="hidden md:inline">Canvas Lab</span>
-              </Link>
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="h-8 px-2 sm:px-3 text-xs"
+                >
+                  <Link href="/" aria-label="Home">
+                    <Home className="h-3.5 w-3.5 sm:mr-1.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Home</span>
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                Home
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="h-8 px-2 sm:px-3 text-xs"
+                >
+                  <Link href="/workspace" aria-label="Workspace">
+                    <LayoutDashboard
+                      className="h-3.5 w-3.5 sm:mr-1.5"
+                      aria-hidden="true"
+                    />
+                    <span className="hidden sm:inline">Workspace</span>
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                Workspace
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="h-8 px-2 sm:px-3 text-xs"
+                >
+                  <Link href="/profile" aria-label="Profile">
+                    <User className="h-3.5 w-3.5 sm:mr-1.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Profile</span>
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                Profile
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="h-8 px-2 sm:px-3 text-xs"
+                >
+                  <Link href="/canvas-playground" aria-label="Canvas Lab">
+                    <Palette
+                      className="h-3.5 w-3.5 sm:mr-1.5"
+                      aria-hidden="true"
+                    />
+                    <span className="hidden md:inline">Canvas Lab</span>
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                Canvas Lab
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="h-8 px-2 sm:px-3 text-xs"
+                >
+                  <Link href="/playground/tickets" aria-label="Ticket Lab">
+                    <KanbanSquare
+                      className="h-3.5 w-3.5 sm:mr-1.5"
+                      aria-hidden="true"
+                    />
+                    <span className="hidden md:inline">Ticket Lab</span>
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                Ticket UI Lab
+              </TooltipContent>
+            </Tooltip>
             <ModeToggle />
           </nav>
         </div>

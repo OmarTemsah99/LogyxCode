@@ -13,6 +13,7 @@ import {
   DragOverEvent,
   DragOverlay,
   DragStartEvent,
+  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
@@ -20,6 +21,7 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
+  sortableKeyboardCoordinates,
   verticalListSortingStrategy,
   horizontalListSortingStrategy,
   arrayMove,
@@ -49,14 +51,34 @@ import {
   MoveKanbanTicketMutationVariables,
   UpdateKanbanTicketMutationVariables,
 } from '@/src/gql/graphql';
-import { Users, X, Check, FilterX, Plus, GripVertical } from 'lucide-react';
+import {
+  Users,
+  X,
+  Check,
+  FilterX,
+  Plus,
+  GripVertical,
+  Search,
+  CalendarClock,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import './KanbanBoard.css';
 import { KanbanColumn } from './KanbanColumn';
 import { KanbanTicketCard } from './KanbanTicketCard';
 import { TicketDialog } from './TicketDialog';
-import { getStatusColor } from './TicketDialog/ticket-dialog.types';
+import {
+  getPriorityMeta,
+  getStatusColor,
+  parseLocalDate,
+} from './TicketDialog/ticket-dialog.types';
 import { Badge } from '@/components/ui/badge';
 import {
   Popover,
@@ -106,6 +128,72 @@ interface DialogState {
   /** undefined = create mode */
   ticketId?: string;
   defaultStatus: string;
+  openSource?: 'board' | 'deeplink';
+}
+
+type PriorityFilter = 'ALL' | TicketPriority;
+
+const PRIORITY_FILTER_ITEMS: ReadonlyArray<{
+  value: PriorityFilter;
+  label: string;
+  dotClass?: string;
+}> = [
+  { value: 'ALL', label: 'All' },
+  {
+    value: TicketPriority.Urgent,
+    label: 'Urgent',
+    dotClass: getPriorityMeta(TicketPriority.Urgent).dotClass,
+  },
+  {
+    value: TicketPriority.High,
+    label: 'High',
+    dotClass: getPriorityMeta(TicketPriority.High).dotClass,
+  },
+  {
+    value: TicketPriority.Medium,
+    label: 'Medium',
+    dotClass: getPriorityMeta(TicketPriority.Medium).dotClass,
+  },
+  {
+    value: TicketPriority.Low,
+    label: 'Low',
+    dotClass: getPriorityMeta(TicketPriority.Low).dotClass,
+  },
+];
+
+function isEditableEventTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (target.isContentEditable) return true;
+  return Boolean(
+    target.closest(
+      '[contenteditable="true"], [contenteditable=""], [role="combobox"], [role="listbox"]',
+    ),
+  );
+}
+
+function isTicketDueTodayOrOverdue(
+  dueDate: string | Date | null | undefined,
+  todayMs: number,
+): boolean {
+  const target = parseLocalDate(dueDate);
+  if (!target) return false;
+  return target.getTime() <= todayMs;
+}
+
+function matchesTicketSearch(ticket: Ticket, query: string): boolean {
+  if (ticket.title.toLowerCase().includes(query)) return true;
+  const description = (ticket as unknown as { description?: unknown })
+    .description;
+  if (typeof description === 'string' && description.toLowerCase().includes(query)) {
+    return true;
+  }
+  return Boolean(
+    ticket.assignees?.some((assignee) =>
+      assignee.name?.toLowerCase().includes(query),
+    ),
+  );
 }
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -152,6 +240,21 @@ export const KanbanBoard = ({
   const [localColumns, setLocalColumns] = useState<
     GetKanbanColumnsQuery['kanbanColumns']
   >([]);
+  const [collapsedColumnIds, setCollapsedColumnIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const toggleColumnCollapse = useCallback((columnId: string) => {
+    setCollapsedColumnIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(columnId)) {
+        next.delete(columnId);
+      } else {
+        next.add(columnId);
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (columnsData?.kanbanColumns) {
@@ -386,6 +489,11 @@ export const KanbanBoard = ({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [localTickets, setLocalTickets] = useState<Ticket[]>([]);
   const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('ALL');
+  const [dueTodayOrOverdueOnly, setDueTodayOrOverdueOnly] = useState(false);
+  const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [dialogState, setDialogState] = useState<DialogState>({
     open: false,
     defaultStatus: '',
@@ -460,14 +568,58 @@ export const KanbanBoard = ({
     return filterableMembers.filter((member) => selectedSet.has(member.userId));
   }, [filterableMembers, selectedAssigneeIds]);
 
-  const visibleTickets = useMemo(() => {
-    if (selectedAssigneeIds.length === 0) return localTickets;
+  const completedColumnIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const col of columns) {
+      if (col.name.toLowerCase() === 'completed' || col.id.startsWith('col_cmp_')) {
+        ids.add(col.id);
+      }
+    }
+    return ids;
+  }, [columns]);
 
-    const selectedSet = new Set(selectedAssigneeIds);
-    return localTickets.filter((ticket) =>
-      ticket.assigneeIds?.some((assigneeId) => selectedSet.has(assigneeId)),
-    );
-  }, [localTickets, selectedAssigneeIds]);
+  const visibleTickets = useMemo(() => {
+    const selectedSet =
+      selectedAssigneeIds.length > 0 ? new Set(selectedAssigneeIds) : null;
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const now = new Date();
+    const todayMs = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    ).getTime();
+
+    return localTickets.filter((ticket) => {
+      if (
+        selectedSet &&
+        !ticket.assigneeIds?.some((assigneeId) => selectedSet.has(assigneeId))
+      ) {
+        return false;
+      }
+      if (priorityFilter !== 'ALL' && ticket.priority !== priorityFilter) {
+        return false;
+      }
+      if (normalizedQuery && !matchesTicketSearch(ticket, normalizedQuery)) {
+        return false;
+      }
+      if (dueTodayOrOverdueOnly) {
+        const isCompleted =
+          completedColumnIds.has(ticket.status) ||
+          ticket.status === 'COMPLETED' ||
+          ticket.status.startsWith('col_cmp_');
+        if (isCompleted) return false;
+        if (!isTicketDueTodayOrOverdue(ticket.dueDate, todayMs)) return false;
+      }
+      return true;
+    });
+  }, [
+    localTickets,
+    selectedAssigneeIds,
+    searchQuery,
+    priorityFilter,
+    dueTodayOrOverdueOnly,
+    completedColumnIds,
+  ]);
 
   const ticketsByStatus = useMemo(() => {
     const grouped: Record<string, Ticket[]> = {};
@@ -492,7 +644,21 @@ export const KanbanBoard = ({
     return grouped;
   }, [visibleTickets, columns]);
 
-  const isFilterActive = selectedAssigneeIds.length > 0;
+  const orderedVisibleTicketIds = useMemo(
+    () =>
+      columns.flatMap((col) =>
+        collapsedColumnIds.has(col.id)
+          ? []
+          : (ticketsByStatus[col.id] ?? []).map((ticket) => ticket.id),
+      ),
+    [columns, collapsedColumnIds, ticketsByStatus],
+  );
+
+  const isFilterActive =
+    selectedAssigneeIds.length > 0 ||
+    searchQuery.trim().length > 0 ||
+    priorityFilter !== 'ALL' ||
+    dueTodayOrOverdueOnly;
 
   const selectedAssigneesSet = useMemo(
     () => new Set(selectedAssigneeIds),
@@ -513,6 +679,9 @@ export const KanbanBoard = ({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   );
 
   const handleDragStart = useCallback(
@@ -766,7 +935,12 @@ export const KanbanBoard = ({
   // ── Dialog handlers ──────────────────────────────────────────────────────
 
   const openCreate = useCallback((status: string) => {
-    setDialogState({ open: true, ticketId: undefined, defaultStatus: status });
+    setDialogState({
+      open: true,
+      ticketId: undefined,
+      defaultStatus: status,
+      openSource: 'board',
+    });
   }, []);
 
   const openView = useCallback(
@@ -775,6 +949,7 @@ export const KanbanBoard = ({
         open: true,
         ticketId,
         defaultStatus: columns[0]?.id || '',
+        openSource: 'board',
       });
     },
     [columns],
@@ -796,6 +971,7 @@ export const KanbanBoard = ({
       open: true,
       ticketId: initialTicketId,
       defaultStatus: prev.defaultStatus || columns[0]?.id || '',
+      openSource: 'deeplink',
     }));
   }, [initialTicketId, columns]);
 
@@ -911,9 +1087,160 @@ export const KanbanBoard = ({
     );
   }, []);
 
-  const clearAssigneeFilters = useCallback(() => {
+  const clearAllFilters = useCallback(() => {
     setSelectedAssigneeIds([]);
+    setSearchQuery('');
+    setPriorityFilter('ALL');
+    setDueTodayOrOverdueOnly(false);
   }, []);
+
+  useEffect(() => {
+    if (
+      focusedTicketId &&
+      !orderedVisibleTicketIds.includes(focusedTicketId)
+    ) {
+      setFocusedTicketId(null);
+    }
+  }, [focusedTicketId, orderedVisibleTicketIds]);
+
+  useEffect(() => {
+    if (!focusedTicketId) return;
+    const container = boardScrollRef.current;
+    if (!container) return;
+    const cards = container.querySelectorAll<HTMLElement>('[data-ticket-id]');
+    for (const card of cards) {
+      if (card.dataset.ticketId === focusedTicketId) {
+        card.scrollIntoView?.({ block: 'nearest' });
+        break;
+      }
+    }
+  }, [focusedTicketId]);
+
+  const isAnyDialogOpen =
+    dialogState.open ||
+    isClearConfirmOpen ||
+    Boolean(columnToDelete) ||
+    Boolean(ticketToDelete) ||
+    isCreatingColumn;
+
+  useEffect(() => {
+    if (loading || columnsLoading || errorType) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      // Allow j/k card stepping while the Side Peek drawer is open
+      if (
+        dialogState.open &&
+        dialogState.ticketId &&
+        (e.key === 'j' || e.key === 'k') &&
+        !e.shiftKey
+      ) {
+        if (
+          isEditableEventTarget(e.target) ||
+          document.querySelector(
+            '[role="alertdialog"], [role="menu"], [role="listbox"], .bn-suggestion-menu',
+          )
+        ) {
+          return;
+        }
+        if (orderedVisibleTicketIds.length === 0) return;
+        e.preventDefault();
+        const currentIndex = orderedVisibleTicketIds.indexOf(
+          dialogState.ticketId,
+        );
+        const nextIndex =
+          e.key === 'j'
+            ? (currentIndex + 1) % orderedVisibleTicketIds.length
+            : (currentIndex - 1 + orderedVisibleTicketIds.length) %
+              orderedVisibleTicketIds.length;
+        const nextTicketId = orderedVisibleTicketIds[nextIndex];
+        if (nextTicketId) {
+          setDialogState((prev) => ({ ...prev, ticketId: nextTicketId }));
+          setFocusedTicketId(nextTicketId);
+        }
+        return;
+      }
+
+      if (isAnyDialogOpen) return;
+      if (isEditableEventTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+        return;
+      }
+
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
+      if (e.key === 'c' && !e.shiftKey) {
+        if (!canEditContent) return;
+        e.preventDefault();
+        openCreate(columns[0]?.id || '');
+        return;
+      }
+
+      if ((e.key === 'j' || e.key === 'k') && !e.shiftKey) {
+        if (orderedVisibleTicketIds.length === 0) return;
+        e.preventDefault();
+        setFocusedTicketId((prev) => {
+          const currentIndex = prev ? orderedVisibleTicketIds.indexOf(prev) : -1;
+          if (e.key === 'j') {
+            if (currentIndex === -1) return orderedVisibleTicketIds[0] ?? null;
+            const nextIndex = Math.min(
+              orderedVisibleTicketIds.length - 1,
+              currentIndex + 1,
+            );
+            return orderedVisibleTicketIds[nextIndex] ?? null;
+          }
+          if (currentIndex === -1) {
+            return (
+              orderedVisibleTicketIds[orderedVisibleTicketIds.length - 1] ??
+              null
+            );
+          }
+          const prevIndex = Math.max(0, currentIndex - 1);
+          return orderedVisibleTicketIds[prevIndex] ?? null;
+        });
+        return;
+      }
+
+      if (e.key === 'Enter' && focusedTicketId) {
+        if (
+          e.target instanceof HTMLElement &&
+          e.target.closest('button, a, [role="menuitem"], [role="option"]')
+        ) {
+          return;
+        }
+        if (!orderedVisibleTicketIds.includes(focusedTicketId)) return;
+        e.preventDefault();
+        openView(focusedTicketId);
+        return;
+      }
+
+      if (e.key === 'Escape' && focusedTicketId) {
+        e.preventDefault();
+        setFocusedTicketId(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    loading,
+    columnsLoading,
+    errorType,
+    isAnyDialogOpen,
+    dialogState.open,
+    dialogState.ticketId,
+    canEditContent,
+    columns,
+    orderedVisibleTicketIds,
+    focusedTicketId,
+    openCreate,
+    openView,
+  ]);
 
   // ── Loading ──────────────────────────────────────────────────────────────
 
@@ -933,6 +1260,103 @@ export const KanbanBoard = ({
       {/* Compact Top Board Toolbar */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-5 py-2.5 border-b border-border/40 bg-background/75 backdrop-blur-md shrink-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="relative w-44 sm:w-52 shrink-0">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (searchQuery) {
+                    e.stopPropagation();
+                    setSearchQuery('');
+                  } else {
+                    e.currentTarget.blur();
+                  }
+                }
+              }}
+              placeholder="Search tickets..."
+              aria-label="Search tickets"
+              className="h-8 pl-8 pr-8 text-xs shadow-xs"
+            />
+            {searchQuery ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Clear ticket search"
+                    onClick={() => {
+                      setSearchQuery('');
+                      searchInputRef.current?.focus();
+                    }}
+                    className="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={6}>
+                  Clear search
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground"
+              >
+                /
+              </kbd>
+            )}
+          </div>
+
+          <Select
+            value={priorityFilter}
+            onValueChange={(value) =>
+              setPriorityFilter(value as PriorityFilter)
+            }
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label="Filter by priority"
+              className="h-8 w-[124px] rounded-md text-xs shadow-xs"
+            >
+              <SelectValue placeholder="Priority" />
+            </SelectTrigger>
+            <SelectContent align="start">
+              {PRIORITY_FILTER_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value} className="text-xs">
+                  <span className="flex items-center gap-2">
+                    {item.dotClass && (
+                      <span
+                        className={`size-1.5 rounded-full ${item.dotClass.replace('animate-pulse', '')}`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{item.label}</span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Button
+            type="button"
+            variant={dueTodayOrOverdueOnly ? 'faded' : 'outline'}
+            size="sm"
+            aria-pressed={dueTodayOrOverdueOnly}
+            onClick={() => setDueTodayOrOverdueOnly((prev) => !prev)}
+            className="h-8 rounded-md gap-1.5 text-xs shadow-xs"
+          >
+            <CalendarClock className="size-3.5" aria-hidden="true" />
+            Overdue / Today
+          </Button>
+
           <Popover>
             <PopoverTrigger asChild>
               <Button
@@ -941,7 +1365,7 @@ export const KanbanBoard = ({
                 className="h-8 rounded-md border border-border bg-background/80 backdrop-blur-md shadow-xs gap-2 text-xs"
               >
                 <Users className="size-3.5" />
-                {isFilterActive
+                {selectedAssigneeIds.length > 0
                   ? `${selectedAssigneeIds.length} member${selectedAssigneeIds.length === 1 ? '' : 's'}`
                   : 'Assigned members'}
               </Button>
@@ -1045,7 +1469,7 @@ export const KanbanBoard = ({
                 variant="ghost"
                 size="sm"
                 className="h-7 rounded-md px-2.5 text-xs"
-                onClick={clearAssigneeFilters}
+                onClick={clearAllFilters}
               >
                 <FilterX className="size-3.5" />
                 Clear filters
@@ -1058,7 +1482,7 @@ export const KanbanBoard = ({
           {!isViewer && (
             <span className="hidden xl:inline-block text-[11px] text-muted-foreground">
               {isFilterActive
-                ? 'Member filter active • Clear filters to drag tickets'
+                ? 'Filter active • Clear filters to drag tickets'
                 : 'Drag tickets to reorder • Double-click column header to rename'}
             </span>
           )}
@@ -1092,7 +1516,11 @@ export const KanbanBoard = ({
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
-          <div ref={boardScrollRef} className="kanban-board h-full">
+          <div
+            ref={boardScrollRef}
+            className="kanban-board h-full"
+            data-column-count={columns.length}
+          >
             <SortableContext
               items={columns.map((col) => col.id)}
               strategy={horizontalListSortingStrategy}
@@ -1114,6 +1542,8 @@ export const KanbanBoard = ({
                     count={columnTickets.length}
                     ticketIds={columnTickets.map((t: Ticket) => t.id)}
                     readOnly={!canEditContent}
+                    isCollapsed={collapsedColumnIds.has(col.id)}
+                    onToggleCollapse={toggleColumnCollapse}
                     onAddTicket={openCreate}
                     onClearAll={
                       canEditContent ? handleClearCompleted : undefined
@@ -1130,10 +1560,20 @@ export const KanbanBoard = ({
                       strategy={verticalListSortingStrategy}
                     >
                       {columnTickets.length === 0 && (
-                        <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground/50">
-                          <p className="text-[11px] font-medium italic">
-                            No tickets yet
-                          </p>
+                        <div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-muted-foreground">
+                          <p className="text-xs font-medium">No tickets yet</p>
+                          {canEditContent && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2.5 text-xs"
+                              onClick={() => openCreate(col.id)}
+                            >
+                              <Plus className="size-3" aria-hidden="true" />
+                              Add ticket
+                            </Button>
+                          )}
                         </div>
                       )}
                       {columnTickets.map((ticket: Ticket) => (
@@ -1142,6 +1582,7 @@ export const KanbanBoard = ({
                           ticket={ticket}
                           isCompleted={isCompletedColumn}
                           dragDisabled={isFilterActive || !canEditContent}
+                          isFocused={focusedTicketId === ticket.id}
                           onClick={openView}
                           onEdit={canEditContent ? openView : undefined}
                           onDelete={
@@ -1241,12 +1682,18 @@ export const KanbanBoard = ({
         open={dialogState.open}
         ticketId={dialogState.ticketId}
         projectId={projectId}
+        projectName={projectData?.project?.name}
         defaultStatus={dialogState.defaultStatus}
+        openSource={dialogState.openSource}
         columns={columns}
         onClose={closeDialog}
         onSaved={() => {}}
         onCreate={handleCreate}
         onUpdate={handleUpdate}
+        onDelete={async (id) => {
+          await deleteTicket({ variables: { id } });
+          closeDialog();
+        }}
       />
 
       <AlertDialog

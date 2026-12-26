@@ -177,7 +177,7 @@ export function TicketComments({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onAddComment();
             }}
-            className="bg-background/50 border-primary/10 min-h-17.5 focus:border-primary/30 resize-none text-sm"
+            className="min-h-17.5 resize-none text-sm"
             disabled={isAddingComment}
           />
           <div className="flex justify-end">

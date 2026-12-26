@@ -610,13 +610,55 @@ function computeHoverCardPlacement(
   return { side, align, sideOffset, cardWidth };
 }
 
-const NodeTeaserVisual: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => {
+interface MotionSafeVideoProps
+  extends React.VideoHTMLAttributes<HTMLVideoElement> {
+  reducedMotion: boolean;
+}
+
+const MotionSafeVideo: React.FC<MotionSafeVideoProps> = ({
+  reducedMotion,
+  autoPlay = true,
+  controls,
+  ...props
+}) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (reducedMotion) {
+      el.pause();
+    } else if (autoPlay) {
+      const maybePromise = el.play();
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {
+          // Ignore autoplay restriction rejections.
+        });
+      }
+    }
+  }, [autoPlay, reducedMotion]);
+
+  return (
+    <video
+      ref={videoRef}
+      autoPlay={autoPlay && !reducedMotion}
+      controls={controls || reducedMotion}
+      {...props}
+    />
+  );
+};
+
+const NodeTeaserVisual: React.FC<{
+  node: PrimaryNeuralNode;
+  reducedMotion: boolean;
+}> = ({ node, reducedMotion }) => {
   const media = node.teaserMedia;
 
   if (media.type === 'video' && media.src) {
     return (
       <div className="relative h-56 w-full overflow-hidden rounded-md border border-primary/20 bg-obsidian">
-        <video
+        <MotionSafeVideo
+          reducedMotion={reducedMotion}
           src={media.src}
           poster={media.poster}
           width={1920}
@@ -734,7 +776,14 @@ const FullScreenLayerStage: React.FC<{
   isAuthenticated: boolean;
   showLaunchTour: boolean;
   setShowLaunchTour: React.Dispatch<React.SetStateAction<boolean>>;
-}> = ({ node, isAuthenticated, showLaunchTour, setShowLaunchTour }) => {
+  reducedMotion: boolean;
+}> = ({
+  node,
+  isAuthenticated,
+  showLaunchTour,
+  setShowLaunchTour,
+  reducedMotion,
+}) => {
   if (node.id === 'workspace') {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-10 py-6">
@@ -818,7 +867,8 @@ const FullScreenLayerStage: React.FC<{
             </CardHeader>
             <CardContent className="px-4 pt-2 pb-0">
               <div className="aspect-video w-full overflow-hidden rounded-lg border border-primary/20 bg-obsidian">
-                <video
+                <MotionSafeVideo
+                  reducedMotion={reducedMotion}
                   src={`${SUPABASE_MEDIA_BASE}/loop-docs.mp4`}
                   poster={`${SUPABASE_MEDIA_BASE}/poster-docs.png`}
                   width={1920}
@@ -849,7 +899,8 @@ const FullScreenLayerStage: React.FC<{
             </CardHeader>
             <CardContent className="px-4 pt-2 pb-0">
               <div className="aspect-video w-full overflow-hidden rounded-lg border border-primary/20 bg-obsidian">
-                <video
+                <MotionSafeVideo
+                  reducedMotion={reducedMotion}
                   src={`${SUPABASE_MEDIA_BASE}/loop-graph.mp4`}
                   poster={`${SUPABASE_MEDIA_BASE}/poster-graph.png`}
                   width={1920}
@@ -876,7 +927,8 @@ const FullScreenLayerStage: React.FC<{
       <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-12 pb-12">
         <div className="w-full max-w-5xl">
           <MacWindow ratio={16 / 9} title="logyxcode-graph-linked-kanban.mp4">
-            <video
+            <MotionSafeVideo
+              reducedMotion={reducedMotion}
               src={`${SUPABASE_MEDIA_BASE}/loop-kanban.mp4`}
               poster={`${SUPABASE_MEDIA_BASE}/poster-kanban.png`}
               width={1920}
@@ -932,7 +984,8 @@ const FullScreenLayerStage: React.FC<{
 
         <div className="w-full max-w-5xl">
           <MacWindow ratio={16 / 9} title="logyxcode-thoughts-board-canvas.mp4">
-            <video
+            <MotionSafeVideo
+              reducedMotion={reducedMotion}
               src={`${SUPABASE_MEDIA_BASE}/loop-canvas.mp4`}
               poster={`${SUPABASE_MEDIA_BASE}/poster-canvas.png`}
               width={1920}
@@ -989,7 +1042,8 @@ const FullScreenLayerStage: React.FC<{
           }
         >
           {showLaunchTour ? (
-            <video
+            <MotionSafeVideo
+              reducedMotion={reducedMotion}
               src={`${SUPABASE_MEDIA_BASE}/launch-tour.mp4`}
               poster="/app_hero_image.png"
               width={1920}
@@ -1053,6 +1107,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
   const [lastVisitedNode, setLastVisitedNode] =
     useState<PrimaryNeuralNode | null>(null);
   const [showLaunchTour, setShowLaunchTour] = useState(true);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [signalsPaused, setSignalsPaused] = useState(false);
 
   const activeLayerNode =
@@ -1081,9 +1136,11 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
     if (window.matchMedia) {
       const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
       if (mediaQuery.matches) {
+        setPrefersReducedMotion(true);
         setSignalsPaused(true);
       }
       const handleChange = (event: MediaQueryListEvent) => {
+        setPrefersReducedMotion(event.matches);
         setSignalsPaused(event.matches);
       };
       mediaQuery.addEventListener('change', handleChange);
@@ -1193,7 +1250,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
         {/* Ambient radial glow */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(99,102,241,0.16),transparent_58%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,color-mix(in_srgb,var(--primary)_16%,transparent),transparent_58%)]"
         />
 
         {/* Floating Header Above the Brain with Generous Bottom Margin */}
@@ -1406,8 +1463,8 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                         className={cn(
                           'relative flex size-4.5 items-center justify-center rounded-full border-2 transition-transform duration-150 ease-out group-hover:scale-125 group-active:scale-95',
                           isHovered
-                            ? 'border-porcelain bg-primary shadow-[0_0_18px_rgba(99,102,241,0.95)]'
-                            : 'border-primary bg-background shadow-[0_0_10px_rgba(99,102,241,0.55)]',
+                            ? 'border-porcelain bg-primary shadow-[0_0_18px_color-mix(in_srgb,var(--primary)_90%,transparent)]'
+                            : 'border-primary bg-background shadow-[0_0_10px_color-mix(in_srgb,var(--primary)_55%,transparent)]',
                         )}
                       >
                         <span
@@ -1451,7 +1508,6 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                     side={hoverPlacement.side}
                     align={hoverPlacement.align}
                     sideOffset={hoverPlacement.sideOffset}
-                    avoidCollisions={false}
                     style={{ width: `${hoverPlacement.cardWidth}px` }}
                     className="border-primary/35 bg-popover/95 p-5 shadow-2xl backdrop-blur-md"
                   >
@@ -1478,7 +1534,10 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                         </p>
                       </div>
 
-                      <NodeTeaserVisual node={node} />
+                      <NodeTeaserVisual
+                        node={node}
+                        reducedMotion={prefersReducedMotion}
+                      />
 
                       {node.teaserMedia.type !== 'docs' &&
                         node.teaserMedia.type !== 'legal' && (
@@ -1533,7 +1592,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
         </div>
 
         {/* Restored Original ShadCN Action Buttons (Crisp radius="sm", Not Rounded Pills) */}
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-7 flex w-full max-w-full flex-wrap items-center justify-center gap-2.5 px-2 sm:gap-3">
           <Button
             type="button"
             size="lg"
@@ -1545,10 +1604,10 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                   : '/signup?callbackURL=/workspace',
               )
             }
-            className="gap-2 font-semibold shadow-lg shadow-primary/20 active:scale-[0.97]"
+            className="w-full max-w-full gap-2 font-semibold shadow-lg shadow-primary/20 active:scale-[0.97] sm:w-auto"
           >
             {isAuthenticated ? 'Enter Workspace' : 'Start 14-Day Pro Trial'}
-            <ArrowUpRight className="size-4" />
+            <ArrowUpRight className="size-4 shrink-0" />
           </Button>
 
           <Button
@@ -1556,10 +1615,10 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
             size="lg"
             radius="sm"
             variant="outline"
-            className="gap-2 active:scale-[0.97]"
+            className="w-full max-w-full gap-2 active:scale-[0.97] sm:w-auto"
           >
             <Link href="/canvas-playground">
-              <Workflow className="size-4 text-primary" />
+              <Workflow className="size-4 shrink-0 text-primary" />
               Try Live Canvas (No Login)
             </Link>
           </Button>
@@ -1575,9 +1634,9 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
               );
               if (tourNode) handleSelectLayer(tourNode);
             }}
-            className="gap-2 active:scale-[0.97]"
+            className="w-full max-w-full gap-2 active:scale-[0.97] sm:w-auto"
           >
-            <Play className="size-3.5 fill-primary text-primary" />
+            <Play className="size-3.5 shrink-0 fill-primary text-primary" />
             Watch 55s Product Tour
           </Button>
         </div>
@@ -1665,6 +1724,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
                 isAuthenticated={isAuthenticated}
                 showLaunchTour={showLaunchTour}
                 setShowLaunchTour={setShowLaunchTour}
+                reducedMotion={prefersReducedMotion}
               />
             </div>
           </motion.div>

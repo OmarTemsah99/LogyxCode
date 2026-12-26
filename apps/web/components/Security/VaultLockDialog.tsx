@@ -148,9 +148,9 @@ export function VaultLockDialog(
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {isLocked ? (
-              <Unlock className="h-5 w-5 text-emerald-400" />
+              <Unlock className="h-5 w-5 text-success" />
             ) : (
-              <ShieldCheck className="h-5 w-5 text-indigo-400" />
+              <ShieldCheck className="h-5 w-5 text-primary" />
             )}
             {isLocked
               ? `Unlock Zero-Knowledge ${entityLabel}`

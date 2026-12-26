@@ -2,10 +2,10 @@
 
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import {
   Tooltip,
   TooltipContent,
@@ -138,8 +138,17 @@ export function NotificationsDropdown() {
     }
   };
 
+  const handleMarkRead = async (eventId: string) => {
+    try {
+      await markRead({ variables: { id: eventId } });
+      markAsRead(eventId);
+    } catch {
+      toast.error('Failed to mark notification as read');
+    }
+  };
+
   return (
-    <DropdownMenu
+    <Popover
       onOpenChange={(open) => {
         if (open) {
           void fetchInvitations();
@@ -148,10 +157,11 @@ export function NotificationsDropdown() {
     >
       <Tooltip>
         <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
+          <PopoverTrigger asChild>
             <Button
+              type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               className="relative rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
               aria-label="Open notifications"
             >
@@ -163,15 +173,17 @@ export function NotificationsDropdown() {
                 </span>
               )}
             </Button>
-          </DropdownMenuTrigger>
+          </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>Notifications</TooltipContent>
+        <TooltipContent side="bottom" sideOffset={6}>
+          Notifications
+        </TooltipContent>
       </Tooltip>
 
-      <DropdownMenuContent
+      <PopoverContent
         align="end"
         sideOffset={8}
-        className="w-96 p-0 overflow-hidden rounded-xl border border-border/60 shadow-lg"
+        className="w-[min(24rem,calc(100vw-2rem))] p-0 overflow-hidden rounded-xl border border-border/60 shadow-lg"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-3.5 py-3 border-b border-border/60">
@@ -179,7 +191,7 @@ export function NotificationsDropdown() {
             <Bell className="h-[15px] w-[15px] text-foreground shrink-0" />
             <span className="text-[13px] font-medium">Notifications</span>
             {invitations.length + unreadEvents.length > 0 && (
-              <Badge variant="outline">
+              <Badge variant="outline" className="tabular-nums">
                 {invitations.length + unreadEvents.length} active
               </Badge>
             )}
@@ -187,6 +199,7 @@ export function NotificationsDropdown() {
 
           {unreadEvents.length > 0 && (
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-[11px] font-medium shrink-0"
@@ -233,16 +246,16 @@ export function NotificationsDropdown() {
               <div
                 key={event.id}
                 className="relative group/event p-4 transition-all hover:bg-muted/50 border-b border-border/50 last:border-0 bg-card/60"
-                onClick={async () => {
-                  await markRead({ variables: { id: event.id } });
-                  markAsRead(event.id);
-                }}
               >
                 <div className="flex items-start gap-3">
-                  <div className="flex-1 flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    className="flex-1 flex flex-col gap-1.5 text-left rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    onClick={() => void handleMarkRead(event.id)}
+                  >
                     {/* Format: User A {action} {Title} */}
                     <p className="text-[13px] leading-snug">
-                      <span className="font-semibold ">{event.actorName}</span>{' '}
+                      <span className="font-semibold">{event.actorName}</span>{' '}
                       <span className="text-muted-foreground">
                         {event.message ||
                           `${event.action || 'performed an action'} ${event.ticketTitle || event.docName || 'Untitled Item'}`}
@@ -254,28 +267,28 @@ export function NotificationsDropdown() {
                       <span
                         className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[9px] font-bold border shadow-sm ${
                           event.type.includes('DOC')
-                            ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                            ? 'bg-info/10 text-info border-info/25'
                             : event.type.includes('BOARD') ||
                                 event.type.includes('FOKERA')
                               ? 'bg-primary/10 text-primary border-primary/20'
-                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20'
                         }`}
                       >
                         {event.type.includes('DOC')
-                          ? 'document'
+                          ? 'Document'
                           : event.type.includes('BOARD') ||
                               event.type.includes('FOKERA')
-                            ? 'thoughtsBoard'
-                            : 'kanban'}
+                            ? 'Thoughts Board'
+                            : 'Kanban'}
                         {event.priority && (
                           <>
                             <span className="mx-1 h-2 w-px bg-border" />
                             <span
                               className={
                                 event.priority === 'URGENT'
-                                  ? 'text-red-400'
+                                  ? 'text-red-700 dark:text-red-400'
                                   : event.priority === 'HIGH'
-                                    ? 'text-orange-400'
+                                    ? 'text-orange-700 dark:text-orange-400'
                                     : 'text-muted-foreground'
                               }
                             >
@@ -287,7 +300,7 @@ export function NotificationsDropdown() {
 
                       <span className="h-1 w-1 rounded-full bg-muted-foreground/30" />
 
-                      <time className="text-[10px] font-medium text-muted-foreground/40 tabular-nums">
+                      <time className="text-[10px] font-medium text-muted-foreground tabular-nums">
                         {new Date(event.createdAt).toLocaleTimeString([], {
                           hour: '2-digit',
                           minute: '2-digit',
@@ -295,28 +308,18 @@ export function NotificationsDropdown() {
                         })}
                       </time>
                     </div>
-                  </div>
+                  </button>
 
-                  {!event.read && (
-                    <Button
-                      variant={'light'}
-                      size="icon"
-                      className="h-7 w-7 rounded-full text-green-400 bg-green-500/10 hover:bg-green-500/20!"
-                      aria-label="Mark notification as read"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        await markRead({ variables: { id: event.id } });
-                        markAsRead(event.id);
-                      }}
-                    >
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  )}
-                  {event.read && (
-                    <div className="h-7 w-7 flex items-center justify-center shrink-0">
-                      <div className="h-1.5 w-1.5 rounded-full bg-muted-foreground/30" />
-                    </div>
-                  )}
+                  <Button
+                    type="button"
+                    variant="light"
+                    size="icon-sm"
+                    className="h-7 w-7 shrink-0 rounded-full text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20!"
+                    aria-label="Mark notification as read"
+                    onClick={() => void handleMarkRead(event.id)}
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
                 </div>
               </div>
             ))}
@@ -355,6 +358,7 @@ export function NotificationsDropdown() {
                   {/* Action buttons — constrained to full width of the card */}
                   <div className="grid grid-cols-2 gap-2 w-full">
                     <Button
+                      type="button"
                       size="sm"
                       className="h-7 text-xs w-full"
                       onClick={(e) => handleAccept(e, inv.id)}
@@ -376,6 +380,7 @@ export function NotificationsDropdown() {
                       )}
                     </Button>
                     <Button
+                      type="button"
                       size="sm"
                       variant="outline"
                       className="h-7 text-xs w-full"
@@ -400,7 +405,7 @@ export function NotificationsDropdown() {
             })}
           </div>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   );
 }

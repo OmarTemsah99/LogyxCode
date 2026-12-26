@@ -18,24 +18,6 @@ jest.mock('@apollo/client/react', () => ({
   useMutation: jest.fn(),
 }));
 
-jest.mock('next/image', () => ({
-  __esModule: true,
-  default: ({
-    alt,
-    src,
-    className,
-    onError,
-  }: {
-    alt: string;
-    src: string;
-    className?: string;
-    onError?: () => void;
-  }) => (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img alt={alt} src={src} className={className} onError={onError} />
-  ),
-}));
-
 jest.mock('sonner', () => ({
   toast: {
     success: jest.fn(),
@@ -284,5 +266,123 @@ describe('FilePreview', () => {
     const dialog = await screen.findByRole('alertdialog');
     const description = within(dialog).getByText(new RegExp(longFilename));
     expect(description.className).toContain('wrap-anywhere');
+  });
+
+  it('previews PDF, sandboxed HTML, video, and web link attachments', async () => {
+    const originalFetch = globalThis.fetch;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = jest.fn(() => 'blob:preview-pdf');
+    URL.revokeObjectURL = jest.fn();
+
+    try {
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        blob: async () => new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
+        text: async () => '<html><body><p>Preview</p></body></html>',
+      }) as unknown as typeof fetch;
+
+      mockedUseQuery.mockReturnValue({
+        data: {
+          projectAttachments: [
+            {
+              ...mockAttachment,
+              filename: 'spec.pdf',
+              mimeType: 'application/pdf',
+              url: 'http://localhost:8000/internal/local-blobs/attachments/u1/spec.pdf',
+            },
+          ],
+        },
+        loading: false,
+      } as ReturnType<typeof useQuery>);
+
+      const { container, rerender } = renderFilePreview();
+      const pdfFrame = await screen.findByTitle('spec.pdf');
+      await waitFor(() => {
+        expect(pdfFrame.getAttribute('src')).toBe('blob:preview-pdf');
+      });
+
+      mockedUseQuery.mockReturnValue({
+        data: {
+          projectAttachments: [
+            {
+              ...mockAttachment,
+              filename: 'demo.html',
+              mimeType: 'text/html',
+              url: 'http://localhost:8000/internal/local-blobs/attachments/u1/demo.html',
+            },
+          ],
+        },
+        loading: false,
+      } as ReturnType<typeof useQuery>);
+      rerender(
+        <TooltipProvider delayDuration={300} skipDelayDuration={250}>
+          <FilePreview
+            attachmentId="att-1"
+            projectId="proj-1"
+            onClose={jest.fn()}
+          />
+        </TooltipProvider>,
+      );
+      const htmlFrame = await screen.findByTitle('demo.html');
+      expect(htmlFrame.getAttribute('sandbox')).toBe('');
+
+      mockedUseQuery.mockReturnValue({
+        data: {
+          projectAttachments: [
+            {
+              ...mockAttachment,
+              filename: 'clip.mov',
+              mimeType: 'video/quicktime',
+              url: 'http://localhost:8000/internal/local-blobs/attachments/u1/clip.mov',
+            },
+          ],
+        },
+        loading: false,
+      } as ReturnType<typeof useQuery>);
+      rerender(
+        <TooltipProvider delayDuration={300} skipDelayDuration={250}>
+          <FilePreview
+            attachmentId="att-1"
+            projectId="proj-1"
+            onClose={jest.fn()}
+          />
+        </TooltipProvider>,
+      );
+      expect(container.querySelector('video')).toBeTruthy();
+
+      globalThis.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        text: async () => '[InternetShortcut]\nURL=https://example.com/rfc\n',
+      }) as unknown as typeof fetch;
+      mockedUseQuery.mockReturnValue({
+        data: {
+          projectAttachments: [
+            {
+              ...mockAttachment,
+              filename: 'RFC.url',
+              mimeType: 'text/plain',
+              url: 'http://localhost:8000/internal/local-blobs/attachments/u1/RFC.url',
+            },
+          ],
+        },
+        loading: false,
+      } as ReturnType<typeof useQuery>);
+      rerender(
+        <TooltipProvider delayDuration={300} skipDelayDuration={250}>
+          <FilePreview
+            attachmentId="att-1"
+            projectId="proj-1"
+            onClose={jest.fn()}
+          />
+        </TooltipProvider>,
+      );
+      const openLink = await screen.findByRole('link', { name: 'Open Link' });
+      expect(openLink.getAttribute('href')).toBe('https://example.com/rfc');
+    } finally {
+      globalThis.fetch = originalFetch;
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
   });
 });

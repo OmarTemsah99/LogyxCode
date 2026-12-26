@@ -99,7 +99,7 @@ function ExportToTeamDialog(props: {
       <DialogContent className="sm:max-w-106.25">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Import className="h-5 w-5 rotate-180 text-indigo-500" />
+            <Import className="h-5 w-5 rotate-180 text-primary" />
             Export to Team Board
           </DialogTitle>
         </DialogHeader>
@@ -176,7 +176,7 @@ function LinkFokeraTicketDialog(props: {
       <DialogContent className="sm:max-w-106.25">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Link2 className="h-5 w-5 text-indigo-500" />
+            <Link2 className="h-5 w-5 text-primary" />
             Link Fokera to Kanban Ticket
           </DialogTitle>
         </DialogHeader>
@@ -711,7 +711,6 @@ export function BoardStatusPill(props: {
 }): React.ReactElement {
   const {
     store,
-    theme,
     camera,
     visibleCount,
     isReadOnly,
@@ -720,18 +719,7 @@ export function BoardStatusPill(props: {
   } = props;
   return (
     <div
-      style={{
-        background:
-          theme === 'dark'
-            ? 'rgba(28, 27, 33, 0.92)'
-            : 'rgba(250, 250, 252, 0.96)',
-        color: theme === 'dark' ? '#d8d8d8' : '#334155',
-        borderColor:
-          theme === 'dark'
-            ? 'rgba(97, 85, 245, 0.24)'
-            : 'rgba(15, 14, 19, 0.12)',
-      }}
-      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-primary/20 rounded-md border font-mono text-xs shadow-lg backdrop-blur-md"
+      className="pointer-events-auto absolute bottom-4 left-4 z-20 flex items-stretch divide-x divide-primary/20 rounded-md border border-border bg-popover/95 text-popover-foreground font-mono text-xs shadow-lg backdrop-blur-md"
     >
       <button
         type="button"

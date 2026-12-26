@@ -179,7 +179,7 @@ function SortableProjectItem({
     <SidebarMenuItem ref={setNodeRef} style={style}>
       <div
         className={cn(
-          'group/item relative flex w-full items-center rounded-md transition-colors',
+          'group/item relative flex w-full items-center overflow-hidden rounded-md transition-colors',
           !isEditing &&
             (isActive
               ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
@@ -189,7 +189,7 @@ function SortableProjectItem({
         {!isEditing && isActive && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute left-0 top-1/2 z-10 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+            className="pointer-events-none absolute left-0.5 top-1/2 z-10 h-4 w-[3px] -translate-y-1/2 rounded-full bg-primary"
           />
         )}
 
@@ -221,7 +221,7 @@ function SortableProjectItem({
         ) : (
           <SidebarMenuButton
             isActive={isActive}
-            className="flex-1 min-w-0 rounded-md bg-transparent pl-2.5 pr-1 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent data-[active=true]:text-inherit cursor-grab active:cursor-grabbing"
+            className="flex-1 min-w-0 rounded-md bg-transparent pl-3 pr-1 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent data-[active=true]:text-inherit cursor-grab active:cursor-grabbing"
             onClick={() => onSelectProject(project.id)}
             {...attributes}
             {...listeners}

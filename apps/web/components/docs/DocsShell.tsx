@@ -37,6 +37,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { usePlatformShortcuts } from '@/hooks/use-platform';
 import {
   DOCS_NAV_GROUPS,
   getDocsPageMeta,
@@ -55,6 +56,9 @@ interface DocsSidebarHeaderProps {
 }
 
 function DocsSidebarHeader({ onOpenSearch }: DocsSidebarHeaderProps) {
+  const { modKey, formatShortcut } = usePlatformShortcuts();
+  const searchShortcut = formatShortcut([modKey, 'K']);
+
   return (
     <div className="shrink-0 space-y-3 border-b border-border/60 px-4 py-4">
       <Link
@@ -92,7 +96,7 @@ function DocsSidebarHeader({ onOpenSearch }: DocsSidebarHeaderProps) {
           <Search className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Search docs…</span>
         </span>
-        <Kbd className="shrink-0 text-[10px]">⌘K</Kbd>
+        <Kbd className="shrink-0 text-[10px]">{searchShortcut}</Kbd>
       </Button>
     </div>
   );
@@ -167,10 +171,244 @@ function readHeadings(container: HTMLElement | null): TocHeading[] {
     .filter((heading) => heading.id.length > 0 && heading.text.length > 0);
 }
 
+const SKIPPED_MARKDOWN_TAGS = new Set([
+  'BUTTON',
+  'SVG',
+  'SCRIPT',
+  'STYLE',
+  'NOSCRIPT',
+]);
+
+const BLOCK_CONTAINER_TAGS = new Set([
+  'ARTICLE',
+  'ASIDE',
+  'DIV',
+  'FOOTER',
+  'HEADER',
+  'MAIN',
+  'SECTION',
+]);
+
+function shouldSkipMarkdownElement(el: Element): boolean {
+  if (SKIPPED_MARKDOWN_TAGS.has(el.tagName)) return true;
+  if (el.getAttribute('aria-hidden') === 'true') return true;
+  if (el.getAttribute('role') === 'tablist') return true;
+  if (el.hasAttribute('data-copy-ignore')) return true;
+  return false;
+}
+
+function serializeChildren(node: Node, insidePre: boolean): string {
+  return Array.from(node.childNodes)
+    .map((child) => serializeNodeToMarkdown(child, insidePre))
+    .join('');
+}
+
+function serializeListToMarkdown(list: Element, ordered: boolean): string {
+  const items = Array.from(list.children).filter(
+    (child) => child.tagName === 'LI',
+  );
+  const lines = items.map((item, index) => {
+    const prefix = ordered ? `${index + 1}. ` : '- ';
+    const content = serializeChildren(item, false)
+      .replace(/\n{2,}/g, '\n')
+      .trim();
+    return `${prefix}${content}`;
+  });
+  return lines.length > 0 ? `${lines.join('\n')}\n\n` : '';
+}
+
+function serializeTableRow(row: Element): string {
+  const cells = Array.from(row.children)
+    .filter((cell) => cell.tagName === 'TH' || cell.tagName === 'TD')
+    .map((cell) =>
+      serializeChildren(cell, false).replace(/\s+/g, ' ').trim(),
+    );
+  return `| ${cells.join(' | ')} |`;
+}
+
+function serializeTableToMarkdown(table: Element): string {
+  const rows = Array.from(table.querySelectorAll('tr'));
+  if (rows.length === 0) return '';
+  const firstRow = rows[0]!;
+  const colCount = Array.from(firstRow.children).filter(
+    (cell) => cell.tagName === 'TH' || cell.tagName === 'TD',
+  ).length;
+  const headerLine = serializeTableRow(firstRow);
+  const dividerLine = `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`;
+  const bodyLines = rows.slice(1).map(serializeTableRow);
+  return `${[headerLine, dividerLine, ...bodyLines].join('\n')}\n\n`;
+}
+
+function serializeElementToMarkdown(el: Element, insidePre: boolean): string {
+  if (shouldSkipMarkdownElement(el)) return '';
+
+  const tag = el.tagName;
+  if (tag === 'PRE') {
+    const code = (el.textContent ?? '').replace(/\n+$/, '');
+    return code ? `\`\`\`\n${code}\n\`\`\`\n\n` : '';
+  }
+
+  if (/^H[1-6]$/.test(tag)) {
+    const level = Number(tag.slice(1));
+    const text = serializeChildren(el, false).replace(/\s+/g, ' ').trim();
+    return text ? `${'#'.repeat(level)} ${text}\n\n` : '';
+  }
+
+  if (tag === 'P') {
+    const text = serializeChildren(el, false).trim();
+    return text ? `${text}\n\n` : '';
+  }
+
+  if (tag === 'UL' || tag === 'OL') {
+    return serializeListToMarkdown(el, tag === 'OL');
+  }
+
+  if (tag === 'TABLE') {
+    return serializeTableToMarkdown(el);
+  }
+
+  if (tag === 'BLOCKQUOTE') {
+    const inner = serializeChildren(el, false).trim();
+    if (!inner) return '';
+    return `${inner
+      .split('\n')
+      .map((line) => `> ${line}`)
+      .join('\n')}\n\n`;
+  }
+
+  if (tag === 'CODE' && !insidePre) {
+    const text = (el.textContent ?? '').trim();
+    return text ? `\`${text}\`` : '';
+  }
+
+  if (tag === 'STRONG' || tag === 'B') {
+    const text = serializeChildren(el, insidePre).trim();
+    return text ? `**${text}**` : '';
+  }
+
+  if (tag === 'EM' || tag === 'I') {
+    const text = serializeChildren(el, insidePre).trim();
+    return text ? `*${text}*` : '';
+  }
+
+  if (tag === 'A') {
+    const text = serializeChildren(el, insidePre).replace(/\s+/g, ' ').trim();
+    const href = el.getAttribute('href');
+    if (!text) return '';
+    return href ? `[${text}](${href})` : text;
+  }
+
+  if (tag === 'BR') return '\n';
+  if (tag === 'HR') return '---\n\n';
+
+  const content = serializeChildren(el, insidePre);
+  if (BLOCK_CONTAINER_TAGS.has(tag)) {
+    const trimmed = content.trim();
+    return trimmed ? `${trimmed}\n\n` : '';
+  }
+  return content;
+}
+
+function serializeNodeToMarkdown(node: Node, insidePre: boolean): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const raw = node.nodeValue ?? '';
+    return insidePre ? raw : raw.replace(/\s+/g, ' ');
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  return serializeElementToMarkdown(node as Element, insidePre);
+}
+
+function serializeArticleToMarkdown(container: HTMLElement | null): string {
+  if (!container) return '';
+  return serializeChildren(container, false)
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export interface TocHeadingPosition {
+  readonly id: string;
+  readonly top: number;
+}
+
+export interface TocScrollState {
+  readonly activeId: string | null;
+  readonly visibleIds: Set<string>;
+}
+
+const TOC_HEADER_OFFSET_PX = 96;
+const TOC_VIEWPORT_BOTTOM_PADDING_PX = 32;
+const TOC_ACTIVE_BOTTOM_MARGIN_PX = 64;
+const TOC_BOTTOM_ZONE_RATIO = 0.45;
+const TOC_CLICK_LOCK_MS = 800;
+
+export function computeTocState(
+  headings: ReadonlyArray<TocHeadingPosition>,
+  scrollY: number,
+  viewportHeight: number,
+  scrollHeight: number,
+): TocScrollState {
+  const visibleIds = new Set<string>();
+  if (headings.length === 0) {
+    return { activeId: null, visibleIds };
+  }
+
+  const viewTop = scrollY + TOC_HEADER_OFFSET_PX;
+  const viewBottom = Math.max(
+    viewTop,
+    scrollY + viewportHeight - TOC_VIEWPORT_BOTTOM_PADDING_PX,
+  );
+
+  for (let i = 0; i < headings.length; i += 1) {
+    const start = headings[i]!.top;
+    const end = headings[i + 1]?.top ?? Math.max(scrollHeight, start);
+    if (end > viewTop && start < viewBottom) {
+      visibleIds.add(headings[i]!.id);
+    }
+  }
+
+  const maxScroll = Math.max(0, scrollHeight - viewportHeight);
+  if (maxScroll <= 0) {
+    return { activeId: headings[0]!.id, visibleIds };
+  }
+
+  const remaining = Math.max(0, maxScroll - scrollY);
+  if (remaining <= 2) {
+    return { activeId: headings[headings.length - 1]!.id, visibleIds };
+  }
+
+  const bottomZone = Math.min(
+    viewportHeight * TOC_BOTTOM_ZONE_RATIO,
+    maxScroll,
+  );
+  const bottomProgress =
+    bottomZone > 0 && remaining < bottomZone ? 1 - remaining / bottomZone : 0;
+  const readingLineY =
+    scrollY +
+    TOC_HEADER_OFFSET_PX +
+    bottomProgress *
+      Math.max(
+        0,
+        viewportHeight - TOC_HEADER_OFFSET_PX - TOC_ACTIVE_BOTTOM_MARGIN_PX,
+      );
+
+  let activeId = headings[0]!.id;
+  for (const heading of headings) {
+    if (heading.top <= readingLineY) {
+      activeId = heading.id;
+    } else {
+      break;
+    }
+  }
+
+  return { activeId, visibleIds };
+}
+
 interface DocsTocProps {
   headings: readonly TocHeading[];
   hasScannedHeadings: boolean;
   activeId: string | null;
+  visibleIds: ReadonlySet<string>;
   onSelect: (id: string) => void;
 }
 
@@ -178,6 +416,7 @@ function DocsToc({
   headings,
   hasScannedHeadings,
   activeId,
+  visibleIds,
   onSelect,
 }: DocsTocProps) {
   return (
@@ -196,10 +435,12 @@ function DocsToc({
           <ul className="space-y-1 text-xs">
             {headings.map((heading) => {
               const isActive = activeId === heading.id;
+              const isVisible = !isActive && visibleIds.has(heading.id);
               return (
                 <li key={heading.id}>
                   <a
                     href={`#${heading.id}`}
+                    aria-current={isActive ? 'location' : undefined}
                     onClick={(event) => {
                       event.preventDefault();
                       onSelect(heading.id);
@@ -209,7 +450,9 @@ function DocsToc({
                       heading.level === 3 ? 'pl-5' : 'pl-3',
                       isActive
                         ? 'border-l-2 border-primary font-medium text-foreground'
-                        : 'border-border/60 text-muted-foreground hover:text-foreground',
+                        : isVisible
+                          ? 'border-l-2 border-primary/40 text-foreground/85 hover:text-foreground'
+                          : 'border-border/60 text-muted-foreground hover:text-foreground',
                     )}
                   >
                     {heading.text}
@@ -259,47 +502,134 @@ function DocsToc({
 export function DocsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? '/docs';
   const articleRef = useRef<HTMLElement>(null);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lockedTargetRef = useRef<{ id: string; until: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [copiedPage, setCopiedPage] = useState(false);
   const [headings, setHeadings] = useState<TocHeading[]>([]);
   const [hasScannedHeadings, setHasScannedHeadings] = useState(false);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  const [visibleHeadingIds, setVisibleHeadingIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const { currentPage, prevPage, nextPage } = getDocsPageMeta(pathname);
 
   useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current !== null) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    lockedTargetRef.current = null;
     const extracted = readHeadings(articleRef.current);
     setHeadings(extracted);
     setHasScannedHeadings(true);
-    setActiveHeadingId(extracted[0]?.id ?? null);
 
-    if (
-      extracted.length === 0 ||
-      typeof IntersectionObserver === 'undefined'
-    ) {
+    if (extracted.length === 0) {
+      setActiveHeadingId(null);
+      setVisibleHeadingIds(new Set());
       return undefined;
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.find((entry) => entry.isIntersecting);
-        if (visible?.target.id) {
-          setActiveHeadingId(visible.target.id);
-        }
-      },
-      { rootMargin: '-80px 0px -70% 0px', threshold: 0.1 },
-    );
+    let rafId: number | null = null;
+    const syncActiveHeading = () => {
+      const scrollY = window.scrollY || 0;
+      const viewportHeight = window.innerHeight || 0;
+      const scrollHeight = Math.max(
+        document.documentElement?.scrollHeight ?? 0,
+        document.body?.scrollHeight ?? 0,
+      );
+      const positions: TocHeadingPosition[] = [];
+      for (const heading of extracted) {
+        const node = document.getElementById(heading.id);
+        if (!node) continue;
+        positions.push({
+          id: heading.id,
+          top: scrollY + node.getBoundingClientRect().top,
+        });
+      }
 
-    for (const heading of extracted) {
-      const node = document.getElementById(heading.id);
-      if (node) observer.observe(node);
+      const nextState = computeTocState(
+        positions,
+        scrollY,
+        viewportHeight,
+        scrollHeight,
+      );
+      setVisibleHeadingIds(nextState.visibleIds);
+
+      const lock = lockedTargetRef.current;
+      if (lock && Date.now() < lock.until) {
+        setActiveHeadingId(lock.id);
+        return;
+      }
+      if (lock) {
+        lockedTargetRef.current = null;
+      }
+      setActiveHeadingId(nextState.activeId);
+    };
+
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        syncActiveHeading();
+      });
+    };
+
+    const releaseClickLock = () => {
+      lockedTargetRef.current = null;
+    };
+
+    const handleNavKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'PageUp' ||
+        event.key === 'PageDown' ||
+        event.key === 'Home' ||
+        event.key === 'End' ||
+        event.key === ' '
+      ) {
+        releaseClickLock();
+      }
+    };
+
+    syncActiveHeading();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && articleRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        scheduleSync();
+      });
+      resizeObserver.observe(articleRef.current);
     }
 
-    return () => observer.disconnect();
+    window.addEventListener('scroll', scheduleSync, { passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    window.addEventListener('wheel', releaseClickLock, { passive: true });
+    window.addEventListener('touchstart', releaseClickLock, { passive: true });
+    window.addEventListener('keydown', handleNavKeyDown);
+
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      resizeObserver?.disconnect();
+      window.removeEventListener('scroll', scheduleSync);
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('wheel', releaseClickLock);
+      window.removeEventListener('touchstart', releaseClickLock);
+      window.removeEventListener('keydown', handleNavKeyDown);
+    };
   }, [pathname]);
 
   const handleHeadingClick = useCallback((id: string) => {
+    lockedTargetRef.current = { id, until: Date.now() + TOC_CLICK_LOCK_MS };
     setActiveHeadingId(id);
     const target = document.getElementById(id);
     if (target && typeof target.scrollIntoView === 'function') {
@@ -311,15 +641,20 @@ export function DocsShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const handleCopyPage = useCallback(async () => {
-    const node = articleRef.current;
-    const text = (node?.innerText || node?.textContent || '').trim();
-    if (!text) return;
+    const markdown = serializeArticleToMarkdown(articleRef.current);
+    if (!markdown) return;
 
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(markdown);
       setCopiedPage(true);
       toast.success('Copied page to clipboard');
-      setTimeout(() => setCopiedPage(false), 2000);
+      if (copyTimeoutRef.current !== null) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopiedPage(false);
+        copyTimeoutRef.current = null;
+      }, 2000);
     } catch {
       toast.error('Unable to copy page');
     }
@@ -499,6 +834,7 @@ export function DocsShell({ children }: { children: React.ReactNode }) {
           headings={headings}
           hasScannedHeadings={hasScannedHeadings}
           activeId={activeHeadingId}
+          visibleIds={visibleHeadingIds}
           onSelect={handleHeadingClick}
         />
       </div>

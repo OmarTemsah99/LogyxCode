@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { toast } from 'sonner';
 import {
   DEFAULT_ACCENT_COLOR,
   type MonoFontId,
@@ -20,6 +21,7 @@ import {
 } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useRegisterSettingsDirty } from '../settings-dirty-context';
 
 type ThemeOptionId = 'light' | 'dark' | 'system';
 
@@ -101,9 +103,20 @@ export function AppearanceTab(): React.ReactElement {
 
   const [mounted, setMounted] = useState(false);
   const [hexDraft, setHexDraft] = useState(accentColor);
+  const colorDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingColorCommit = (): void => {
+    if (colorDebounceRef.current !== null) {
+      clearTimeout(colorDebounceRef.current);
+      colorDebounceRef.current = null;
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
+    return () => {
+      clearPendingColorCommit();
+    };
   }, []);
 
   useEffect(() => {
@@ -111,21 +124,70 @@ export function AppearanceTab(): React.ReactElement {
   }, [accentColor]);
 
   const activeTheme = mounted ? (theme ?? 'system') : 'system';
+  const trimmedHexDraft = hexDraft.trim();
   const normalizedDraft = normalizeHexColor(hexDraft);
+  const hexValidationError =
+    trimmedHexDraft.length > 0 && normalizedDraft === null
+      ? 'Enter a valid 6-digit hex color (e.g. #6155f5).'
+      : null;
   const isCustomColorDirty =
     normalizedDraft !== null &&
     normalizedDraft !== accentColor.toLowerCase();
+  const isHexDraftDirty =
+    trimmedHexDraft.toLowerCase() !== accentColor.toLowerCase();
   const isAccentCustomized =
     accentColor.toLowerCase() !== DEFAULT_ACCENT_COLOR;
   const isTypographyCustomized =
     uiFont !== 'space-grotesk' || monoFont !== 'fira-code';
 
   const commitAccentColor = (hex: string): void => {
+    clearPendingColorCommit();
     const normalized = normalizeHexColor(hex);
     if (!normalized) return;
     setHexDraft(normalized);
     applyAppearanceToDocument({ accentColor: normalized, uiFont, monoFont });
     void updateSetting('accentColor', normalized);
+  };
+
+  const handleSaveHexDraft = async (): Promise<void> => {
+    if (!normalizedDraft) {
+      toast.error('Enter a valid 6-digit hex color (e.g. #6155f5).');
+      return;
+    }
+    commitAccentColor(normalizedDraft);
+  };
+
+  const handleResetHexDraft = (): void => {
+    clearPendingColorCommit();
+    setHexDraft(accentColor);
+    applyAppearanceToDocument({ accentColor, uiFont, monoFont }, false);
+  };
+
+  useRegisterSettingsDirty('appearance', {
+    isDirty: isHexDraftDirty,
+    onSave: handleSaveHexDraft,
+    onReset: handleResetHexDraft,
+  });
+
+  const handleColorPickerChange = (rawHex: string): void => {
+    const normalized = normalizeHexColor(rawHex);
+    if (!normalized) return;
+    setHexDraft(normalized);
+    applyAppearanceToDocument(
+      { accentColor: normalized, uiFont, monoFont },
+      false,
+    );
+    clearPendingColorCommit();
+    colorDebounceRef.current = setTimeout(() => {
+      colorDebounceRef.current = null;
+      const latestSettings = useSettingsStore.getState().settings;
+      applyAppearanceToDocument({
+        accentColor: normalized,
+        uiFont: latestSettings.uiFont,
+        monoFont: latestSettings.monoFont,
+      });
+      void updateSetting('accentColor', normalized);
+    }, 150);
   };
 
   const commitUiFont = (nextFont: UiFontId): void => {
@@ -214,18 +276,22 @@ export function AppearanceTab(): React.ReactElement {
               Personalize primary buttons, active indicators, and focus rings.
             </p>
           </div>
-          {isAccentCustomized && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={() => commitAccentColor(DEFAULT_ACCENT_COLOR)}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset</span>
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!isAccentCustomized}
+            aria-hidden={!isAccentCustomized}
+            tabIndex={isAccentCustomized ? undefined : -1}
+            className={cn(
+              'h-8 shrink-0 text-muted-foreground hover:text-foreground',
+              !isAccentCustomized && 'invisible pointer-events-none',
+            )}
+            onClick={() => commitAccentColor(DEFAULT_ACCENT_COLOR)}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Reset</span>
+          </Button>
         </div>
 
         <div
@@ -272,45 +338,62 @@ export function AppearanceTab(): React.ReactElement {
           })}
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-border/50 pt-3">
-          <span className="text-xs text-muted-foreground shrink-0">
-            Custom Hex Color
-          </span>
-          <div className="flex items-center gap-2 sm:justify-end">
-            <input
-              type="color"
-              aria-label="Custom accent color picker"
-              value={normalizedDraft ?? DEFAULT_ACCENT_COLOR}
-              onChange={(e) => commitAccentColor(e.target.value)}
-              className="h-8 w-10 shrink-0 cursor-pointer rounded-md border border-border/70 bg-transparent p-0.5"
-            />
-            <Input
-              aria-label="Custom accent hex color"
-              value={hexDraft}
-              maxLength={7}
-              onChange={(e) => setHexDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && isCustomColorDirty && normalizedDraft) {
-                  commitAccentColor(normalizedDraft);
+        <div className="space-y-1.5 border-t border-border/50 pt-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <span className="text-xs text-muted-foreground shrink-0">
+              Custom Hex Color
+            </span>
+            <div className="flex items-center gap-2 sm:justify-end">
+              <input
+                type="color"
+                aria-label="Custom accent color picker"
+                value={normalizedDraft ?? DEFAULT_ACCENT_COLOR}
+                onChange={(e) => handleColorPickerChange(e.target.value)}
+                className="h-8 w-10 shrink-0 cursor-pointer rounded-md border border-border/70 bg-transparent p-0.5"
+              />
+              <Input
+                aria-label="Custom accent hex color"
+                aria-invalid={hexValidationError !== null}
+                aria-describedby={
+                  hexValidationError ? 'custom-accent-hex-error' : undefined
                 }
-              }}
-              placeholder="#6155f5"
-              className="h-8 w-28 font-mono text-xs"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 shrink-0"
-              disabled={!isCustomColorDirty}
-              onClick={() => {
-                if (normalizedDraft) {
-                  commitAccentColor(normalizedDraft);
-                }
-              }}
-            >
-              Apply
-            </Button>
+                value={hexDraft}
+                maxLength={7}
+                onChange={(e) => setHexDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && isCustomColorDirty && normalizedDraft) {
+                    commitAccentColor(normalizedDraft);
+                  }
+                }}
+                placeholder="#6155f5"
+                className="h-8 w-28 font-mono text-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 shrink-0"
+                disabled={!isCustomColorDirty}
+                onClick={() => {
+                  if (normalizedDraft) {
+                    commitAccentColor(normalizedDraft);
+                  }
+                }}
+              >
+                Apply
+              </Button>
+            </div>
+          </div>
+          <div className="min-h-[1rem] sm:text-right">
+            {hexValidationError && (
+              <p
+                id="custom-accent-hex-error"
+                role="alert"
+                className="text-[11px] font-medium text-destructive"
+              >
+                {hexValidationError}
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -325,18 +408,22 @@ export function AppearanceTab(): React.ReactElement {
               Choose bundled offline-ready fonts for interface text and code.
             </p>
           </div>
-          {isTypographyCustomized && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={handleResetTypography}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset</span>
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!isTypographyCustomized}
+            aria-hidden={!isTypographyCustomized}
+            tabIndex={isTypographyCustomized ? undefined : -1}
+            className={cn(
+              'h-8 shrink-0 text-muted-foreground hover:text-foreground',
+              !isTypographyCustomized && 'invisible pointer-events-none',
+            )}
+            onClick={handleResetTypography}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Reset</span>
+          </Button>
         </div>
 
         <div className="space-y-2">

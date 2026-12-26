@@ -179,15 +179,77 @@ describe('UploadsService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should throw BadRequestException if ticket attachment is neither image nor video', async () => {
+    it('should throw BadRequestException if ticket attachment is an unsupported binary like docx', async () => {
       await expect(
         service.getPresignedUploadUrl('user1', {
-          filename: 'doc.pdf',
-          mimeType: 'application/pdf',
+          filename: 'doc.docx',
+          mimeType:
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           size: 1000,
           context: UploadContext.TICKET_ATTACHMENT,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject docx and exe across ticket, document, and editor contexts and restrict avatars to raster images', async () => {
+      await expect(
+        service.getPresignedUploadUrl('user1', {
+          filename: 'sheet.docx',
+          mimeType:
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          size: 1000,
+          context: UploadContext.DOCUMENT_ATTACHMENT,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.getPresignedUploadUrl('user1', {
+          filename: 'malware.exe',
+          mimeType: 'application/x-msdownload',
+          size: 1000,
+          context: UploadContext.EDITOR_INLINE,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.getPresignedUploadUrl('user1', {
+          filename: 'avatar.svg',
+          mimeType: 'image/svg+xml',
+          size: 1000,
+          context: UploadContext.USER_AVATAR,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.getPresignedUploadUrl('user1', {
+          filename: 'avatar.pdf',
+          mimeType: 'application/pdf',
+          size: 1000,
+          context: UploadContext.USER_AVATAR,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should allow PDF, HTML, and QuickTime video for ticket, document, and editor contexts', async () => {
+      seedProjectAndMember('p1', 'org1', 'user1', 'member');
+      const actor = makeActor('user1', 'org1');
+
+      for (const context of [
+        UploadContext.TICKET_ATTACHMENT,
+        UploadContext.DOCUMENT_ATTACHMENT,
+        UploadContext.EDITOR_INLINE,
+      ]) {
+        for (const [filename, mimeType] of [
+          ['spec.pdf', 'application/pdf'],
+          ['mockup.html', 'text/html'],
+          ['clip.mov', 'video/quicktime'],
+        ] as const) {
+          const result = await service.getPresignedUploadUrl(
+            'user1',
+            { filename, mimeType, size: 1024, context, workspaceId: 'org1' },
+            actor,
+          );
+          expect(result.key).toMatch(/^user1\/.+/);
+          expect(result.token).toBeTruthy();
+        }
+      }
     });
 
     it('should generate a presigned url for EDITOR_INLINE', async () => {

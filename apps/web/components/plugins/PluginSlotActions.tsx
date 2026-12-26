@@ -132,7 +132,12 @@ export function PluginSlotActions({
           <Tooltip key={`${item.pluginId}:${contribution.id}`}>
             <TooltipTrigger asChild>
               {isDisabled ? (
-                <span className="inline-flex">{button}</span>
+                <span
+                  tabIndex={0}
+                  className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {button}
+                </span>
               ) : (
                 button
               )}

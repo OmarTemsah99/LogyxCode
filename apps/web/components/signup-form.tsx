@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { signUp, signIn } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
@@ -41,7 +42,12 @@ export function SignupForm({
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackURL = searchParams.get('callbackURL') || '/workspace';
+  const rawCallbackURL = searchParams.get('callbackURL');
+  const callbackURL = rawCallbackURL || '/workspace';
+  const loginHref = rawCallbackURL
+    ? `/login?callbackURL=${encodeURIComponent(rawCallbackURL)}`
+    : '/login';
+  const isBusy = loading || socialProviderLoading !== null;
 
   let mascotMood: LogyMood = 'idle';
   if (error) {
@@ -136,6 +142,7 @@ export function SignupForm({
                 <Input
                   id="name"
                   type="text"
+                  autoComplete="name"
                   placeholder="John Doe"
                   value={name}
                   onFocus={() => setFocusedField('name')}
@@ -151,6 +158,7 @@ export function SignupForm({
                 <Input
                   id="email"
                   type="email"
+                  autoComplete="email"
                   placeholder="m@example.com"
                   value={email}
                   onFocus={() => setFocusedField('email')}
@@ -161,17 +169,14 @@ export function SignupForm({
                 />
               </Field>
               <Field>
-                <FieldLabel
-                  htmlFor="password"
-                  title="Password"
-                  className="font-bold"
-                >
+                <FieldLabel htmlFor="password" className="font-bold">
                   Password
                 </FieldLabel>
                 <div className="relative">
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     value={password}
                     onFocus={() => setFocusedField('password')}
                     onBlur={() => setFocusedField(null)}
@@ -202,7 +207,7 @@ export function SignupForm({
                 </p>
               )}
               <Field>
-                <Button type="submit" disabled={loading}>
+                <Button type="submit" disabled={isBusy}>
                   {loading ? (
                     <>
                       <Loader2
@@ -219,7 +224,7 @@ export function SignupForm({
                   <Button
                     variant="outline"
                     type="button"
-                    disabled={loading || socialProviderLoading !== null}
+                    disabled={isBusy}
                     onClick={() => handleSocialLogin('github')}
                   >
                     {socialProviderLoading === 'github' ? (
@@ -235,7 +240,7 @@ export function SignupForm({
                   <Button
                     variant="outline"
                     type="button"
-                    disabled={loading || socialProviderLoading !== null}
+                    disabled={isBusy}
                     onClick={() => handleSocialLogin('google')}
                   >
                     {socialProviderLoading === 'google' ? (
@@ -251,12 +256,12 @@ export function SignupForm({
                 </div>
                 <FieldDescription className="text-center">
                   Already have an account?{' '}
-                  <a
-                    href="/login"
+                  <Link
+                    href={loginHref}
                     className="underline underline-offset-4 hover:text-primary font-medium"
                   >
                     Login
-                  </a>
+                  </Link>
                 </FieldDescription>
               </Field>
             </FieldGroup>

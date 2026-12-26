@@ -56,7 +56,7 @@
   pointer-events: none;
   background-image: radial-gradient(
     circle,
-    rgba(97, 85, 245, 0.22) 1px,
+    color-mix(in srgb, var(--primary) 22%, transparent) 1px,
     transparent 1px
   );
   background-size: 25px 25px;
@@ -65,9 +65,8 @@
 /* ── Columns ─────────────────────────────────────────────────────────────── */
 
 .kanban-column {
-  flex: 1 0 290px;
+  flex: 1 0 280px;
   min-width: 280px;
-  max-width: 400px;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -81,25 +80,32 @@
   position: relative;
   overflow: hidden;
   transition:
+    flex-basis 180ms cubic-bezier(0.23, 1, 0.32, 1),
     border-color 180ms cubic-bezier(0.23, 1, 0.32, 1),
     box-shadow 180ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-@container (min-width: 640px) {
-  .kanban-column {
-    min-width: 300px;
-  }
+.kanban-board[data-column-count='1'] .kanban-column:not(.is-collapsed) {
+  max-width: 560px;
+}
+
+.kanban-column.is-collapsed {
+  flex: 0 0 48px;
+  min-width: 48px;
+  max-width: 48px;
+  cursor: pointer;
 }
 
 @container (max-width: 640px) {
-  .kanban-column {
+  .kanban-column:not(.is-collapsed) {
+    min-width: 272px;
     scroll-snap-align: start;
   }
 }
 
 .dark .kanban-column {
-  background: rgba(255, 255, 255, 0.045);
+  background: color-mix(in srgb, var(--foreground) 4.5%, transparent);
   border-color: color-mix(in srgb, var(--primary), transparent 88%);
 }
 
@@ -223,7 +229,7 @@
 }
 
 .dark .kanban-column.column-has-drag-over {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
 .kanban-column.column-has-drag-over .kanban-column-blob {
@@ -269,19 +275,19 @@
 }
 
 .kanban-status-dot.status-todo {
-  background: #94a3b8;
+  background: var(--status-todo);
 }
 
 .kanban-status-dot.status-in-progress {
-  background: #3b82f6;
+  background: var(--status-in-progress);
 }
 
 .kanban-status-dot.status-in-review {
-  background: #f59e0b;
+  background: var(--status-in-review);
 }
 
 .kanban-status-dot.status-completed {
-  background: #22c55e;
+  background: var(--status-completed);
 }
 
 /* ── Overlay for drag ─────────────────────────────────────────────────────── */

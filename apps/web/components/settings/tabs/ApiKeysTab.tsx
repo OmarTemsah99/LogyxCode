@@ -1,15 +1,30 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
 import { format } from 'date-fns';
 import { Check, Clock, Copy, KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import {
   CreateApiKeyDocument,
   ListApiKeysDocument,
@@ -28,7 +43,19 @@ export function ApiKeysTab({
   const [newKeyReadOnly, setNewKeyReadOnly] = useState(false);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [keyToRevoke, setKeyToRevoke] = useState<{
+    readonly id: string;
+    readonly name: string;
+  } | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const {
     data: keysData,
@@ -57,7 +84,7 @@ export function ApiKeysTab({
     RevokeApiKeyDocument,
     {
       onCompleted: () => {
-        setConfirmRevokeId(null);
+        setKeyToRevoke(null);
         toast.success('API key revoked');
         void refetch();
       },
@@ -83,7 +110,13 @@ export function ApiKeysTab({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       toast.success('Copied key to clipboard');
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       toast.error('Unable to access clipboard');
     }
@@ -191,9 +224,16 @@ export function ApiKeysTab({
       </section>
 
       <section className="space-y-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1">
-          Active Keys
-        </h3>
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Active Keys
+          </h3>
+          {apiKeys.length > 0 && (
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              {apiKeys.length}
+            </span>
+          )}
+        </div>
 
         <div className="rounded-xl border border-border/60 bg-card/70 dark:bg-card/55 divide-y divide-border/60 overflow-hidden">
           {keysLoading ? (
@@ -214,33 +254,32 @@ export function ApiKeysTab({
           ) : (
             apiKeys.map((key) => {
               const isReadOnly = key.prefix.startsWith('lyx_live_ro_');
-              const isConfirming = confirmRevokeId === key.id;
               return (
                 <div
                   key={key.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  className="flex items-center justify-between gap-3 px-4 py-3 min-w-0"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-foreground truncate">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="min-w-0 truncate text-sm font-medium text-foreground">
                         {key.name}
                       </span>
                       <Badge
                         variant="outline"
-                        className="font-mono text-[10px] px-1.5 py-0"
+                        className="shrink-0 font-mono text-[10px] px-1.5 py-0"
                       >
                         {isReadOnly ? 'Read-Only' : 'Read & Write'}
                       </Badge>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground min-w-0">
+                      <code className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
                         {key.prefix}…
                       </code>
-                      <span>
+                      <span className="tabular-nums">
                         Created {format(new Date(key.createdAt), 'MMM d, yyyy')}
                       </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3 w-3" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
                         {key.lastUsedAt
                           ? `Used ${format(new Date(key.lastUsedAt), 'MMM d, HH:mm')}`
                           : 'Never used'}
@@ -248,43 +287,26 @@ export function ApiKeysTab({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {isConfirming ? (
-                      <>
+                  <div className="flex items-center shrink-0">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => setConfirmRevokeId(null)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          className="h-7 text-xs"
-                          disabled={revokingKey}
+                          size="icon-sm"
+                          aria-label={`Revoke ${key.name}`}
+                          className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                           onClick={() =>
-                            void revokeKey({ variables: { id: key.id } })
+                            setKeyToRevoke({ id: key.id, name: key.name })
                           }
                         >
-                          Revoke
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Revoke ${key.name}`}
-                        className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => setConfirmRevokeId(key.id)}
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    )}
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        Revoke key
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
                 </div>
               );
@@ -292,6 +314,51 @@ export function ApiKeysTab({
           )}
         </div>
       </section>
+
+      <AlertDialog
+        open={keyToRevoke !== null}
+        onOpenChange={(open) => {
+          if (!open && !revokingKey) {
+            setKeyToRevoke(null);
+          }
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Revoke &ldquo;{keyToRevoke?.name}&rdquo;?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Any MCP client using{' '}
+              <strong className="font-semibold text-foreground">
+                {keyToRevoke?.name}
+              </strong>{' '}
+              will lose access immediately. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revokingKey}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={revokingKey}
+              onClick={(event) => {
+                event.preventDefault();
+                if (keyToRevoke) {
+                  void revokeKey({ variables: { id: keyToRevoke.id } });
+                }
+              }}
+            >
+              {revokingKey && (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              )}
+              <span>Revoke Key</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -12,6 +12,8 @@ import {
   X,
   GripVertical,
   Eraser,
+  ChevronsRightLeft,
+  ChevronsLeftRight,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,6 +33,8 @@ interface KanbanColumnProps {
   count: number;
   ticketIds: string[];
   readOnly?: boolean;
+  isCollapsed?: boolean;
+  onToggleCollapse?: (columnId: string) => void;
   onAddTicket: (status: string) => void;
   onClearAll?: (status: string) => void;
   onRenameColumn?: (columnId: string, newName: string, color?: string) => void;
@@ -57,6 +61,8 @@ export const KanbanColumn = memo(
     count,
     ticketIds,
     readOnly = false,
+    isCollapsed = false,
+    onToggleCollapse,
     onAddTicket,
     onClearAll,
     onRenameColumn,
@@ -262,13 +268,76 @@ export const KanbanColumn = memo(
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
 
+    if (isCollapsed) {
+      return (
+        <div
+          ref={setSortableRef}
+          style={style}
+          data-testid={`kanban-column-${colSlug}`}
+          data-collapsed="true"
+          className={cn(
+            'kanban-column is-collapsed',
+            active && 'column-has-drag-over shadow-xl',
+            isDragging && 'opacity-40 border-dashed border-primary/40',
+          )}
+        >
+          <div className="kanban-column-blob" />
+          <div
+            ref={setNodeRef}
+            data-testid={`kanban-droppable-${colSlug}`}
+            role="button"
+            tabIndex={0}
+            aria-label={`Expand ${label} column`}
+            onClick={() => onToggleCollapse?.(status)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onToggleCollapse?.(status);
+              }
+            }}
+            className={cn(
+              'kanban-droppable flex h-full w-full flex-col items-center gap-3 px-1.5 py-3',
+              active && 'is-over',
+            )}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground">
+                  <ChevronsLeftRight className="size-3.5" aria-hidden="true" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={6}>
+                Expand column
+              </TooltipContent>
+            </Tooltip>
+            <span
+              className={cn(
+                'kanban-status-dot size-2 rounded-full shrink-0',
+                statusClass,
+              )}
+              style={{ backgroundColor: color }}
+            />
+            <Badge
+              variant="outline"
+              className="px-1.5 py-0 h-5 min-w-5 justify-center rounded-md text-[10px] font-bold bg-muted text-foreground border border-border tabular-nums shrink-0"
+            >
+              {count}
+            </Badge>
+            <span className="[writing-mode:vertical-rl] rotate-180 select-none text-xs font-bold uppercase tracking-wider text-muted-foreground truncate max-h-60">
+              {label}
+            </span>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         ref={setSortableRef}
         style={style}
         data-testid={`kanban-column-${colSlug}`}
         className={cn(
-          'kanban-column flex flex-col shrink-0 min-w-70 sm:min-w-75 max-w-100 flex-[1_0_290px]',
+          'kanban-column group/column',
           active && 'column-has-drag-over shadow-xl',
           isDragging && 'opacity-40 border-dashed border-primary/40',
         )}
@@ -339,6 +408,30 @@ export const KanbanColumn = memo(
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={6}>
                   <p className="text-[10px]">Delete column</p>
+                </TooltipContent>
+              </Tooltip>
+            )}
+
+            {/* Collapse Column */}
+            {onToggleCollapse && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="size-7 p-0 rounded-md text-muted-foreground hover:text-foreground opacity-100 sm:opacity-0 sm:group-hover/column:opacity-100 sm:group-focus-within/column:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition-opacity"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleCollapse(status);
+                    }}
+                    aria-label={`Collapse ${label} column`}
+                  >
+                    <ChevronsRightLeft className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={6}>
+                  Collapse column
                 </TooltipContent>
               </Tooltip>
             )}

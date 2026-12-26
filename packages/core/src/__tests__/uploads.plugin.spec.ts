@@ -49,10 +49,23 @@ describe('UploadsPlugin', () => {
     await expect(
       kernel.executeCommand(
         'uploads.getUploadUrl',
-        { filename: 'doc.pdf', mimeType: 'application/pdf', size: 100, context: UploadContext.EDITOR_INLINE },
+        {
+          filename: 'doc.docx',
+          mimeType:
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          size: 100,
+          context: UploadContext.EDITOR_INLINE,
+        },
         ownerActor,
       ),
     ).rejects.toThrow(ValidationError);
+
+    const signedPdf = await kernel.executeCommand<{ key: string }>(
+      'uploads.getUploadUrl',
+      { filename: 'doc.pdf', mimeType: 'application/pdf', size: 100, context: UploadContext.EDITOR_INLINE },
+      ownerActor,
+    );
+    expect(signedPdf.key.endsWith('.pdf')).toBe(true);
 
     await expect(
       kernel.executeCommand(

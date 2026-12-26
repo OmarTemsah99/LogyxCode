@@ -5,19 +5,18 @@ import {
   UploadContext,
 } from '@/src/gql/graphql';
 import {
+  SUPPORTED_ATTACHMENTS_SUMMARY,
+  getAttachmentLimitLabel,
+  getAttachmentMaxBytes,
+  isAllowedAvatarMime,
+  isAllowedImageMime,
+  isSupportedAttachmentMime,
+  resolveAttachmentMimeType,
+} from './attachment-types';
+import {
   acquireSharedDesktopRuntime,
   isTauriRuntime,
 } from './desktop-runtime';
-
-const ALLOWED = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'video/mp4',
-  'video/webm',
-  'video/ogg',
-];
 
 const UPLOAD_BUCKET_MAP: Record<UploadContext, string> = {
   [UploadContext.EditorInline]: 'editor-uploads',
@@ -80,25 +79,38 @@ export async function uploadFile(
   file: File,
   context: UploadContext,
   options?: { documentId?: string; projectId?: string; workspaceId?: string },
-): Promise<{ url: string; id: string }> {
-  // 1. Client-side validation
-  if (!ALLOWED.includes(file.type))
-    throw new Error(`Unsupported file type: ${file.type}`);
-
-  const max = file.type.startsWith('video')
-    ? 100 * 1024 * 1024
-    : 10 * 1024 * 1024;
-  if (file.size > max)
+): Promise<{ url: string; id: string; mimeType: string }> {
+  // 1. Client-side validation with extension fallback for empty MIME types
+  const mimeType = resolveAttachmentMimeType(file);
+  if (context === UploadContext.UserAvatar) {
+    if (!isAllowedAvatarMime(mimeType)) {
+      throw new Error(
+        'Only raster images (JPEG, PNG, WebP, GIF, AVIF) are allowed for avatars.',
+      );
+    }
+  } else if (context === UploadContext.BoardImage) {
+    if (!isAllowedImageMime(mimeType)) {
+      throw new Error('Only images are allowed on the canvas.');
+    }
+  } else if (!isSupportedAttachmentMime(mimeType)) {
     throw new Error(
-      `File too large (max ${file.type.startsWith('video') ? '100MB' : '10MB'})`,
+      `Unsupported file type (${mimeType || file.name}). Supported: ${SUPPORTED_ATTACHMENTS_SUMMARY}.`,
     );
+  }
+
+  const max = getAttachmentMaxBytes(mimeType);
+  if (file.size > max) {
+    throw new Error(
+      `File too large (max ${getAttachmentLimitLabel(mimeType)})`,
+    );
+  }
 
   // 2. Get signed upload URL from NestJS (or local desktop runtime)
   const { data: urlData } = await client.mutate({
     mutation: GetUploadUrlDocument,
     variables: {
       filename: file.name,
-      mimeType: file.type,
+      mimeType,
       size: file.size,
       context,
       workspaceId: options?.workspaceId,
@@ -118,11 +130,11 @@ export async function uploadFile(
     const targetKey = parsed?.key ?? key;
     const runtime = await acquireSharedDesktopRuntime();
     const bytes = new Uint8Array(await file.arrayBuffer());
-    await runtime.blobs.putObject(bucket, targetKey, bytes, file.type);
+    await runtime.blobs.putObject(bucket, targetKey, bytes, mimeType);
   } else {
     const res = await fetch(uploadUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': file.type },
+      headers: { 'Content-Type': mimeType },
       body: file,
     });
 
@@ -136,7 +148,7 @@ export async function uploadFile(
       key,
       context,
       filename: file.name,
-      mimeType: file.type,
+      mimeType,
       size: file.size,
       ...options,
     },
@@ -149,5 +161,6 @@ export async function uploadFile(
   return {
     url: confirmed.confirmUpload.url,
     id: confirmed.confirmUpload.id,
+    mimeType,
   };
 }

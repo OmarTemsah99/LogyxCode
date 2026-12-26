@@ -189,6 +189,9 @@ export function CanvasContextMenu({
   snapToGrid, onToggleSnapToGrid, hasClipboard = false, onCopy, onPaste, getViewport, extraActions, onClose,
 }: CanvasContextMenuProps): React.ReactElement {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const isDark = theme === 'dark';
   const borderColor = isDark ? 'rgba(97, 85, 245, 0.24)' : 'rgba(15, 14, 19, 0.12)';
   const hoverBg = isDark ? 'rgba(97, 85, 245, 0.16)' : 'rgba(97, 85, 245, 0.08)';
@@ -197,12 +200,58 @@ export function CanvasContextMenu({
   const primary = targetElement ?? selectedElements[0] ?? null;
   const runAndClose = (fn: () => void): void => { fn(); onClose(); };
 
+  useEffect(() => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      previousFocusRef.current = document.activeElement;
+    }
+  }, []);
+
+  const getMenuItems = (): HTMLButtonElement[] =>
+    Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? []);
+
+  const focusItemAt = (items: HTMLButtonElement[], index: number): void => {
+    const target = items[index];
+    if (!target) return;
+    setFocusedIndex(index);
+    target.focus();
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    const items = getMenuItems();
+    if (items.length === 0) return;
+    const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      focusItemAt(items, currentIdx < 0 ? 0 : (currentIdx + 1) % items.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      focusItemAt(items, currentIdx < 0 ? items.length - 1 : (currentIdx - 1 + items.length) % items.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      focusItemAt(items, 0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      focusItemAt(items, items.length - 1);
+    }
+  };
+
+  let enabledIndex = 0;
   const renderMenuButton = (label: string, onClick: () => void, shortcut?: string, destructive = false, disabled = false): React.ReactElement => {
     const isHovered = hoveredItem === label && !disabled;
+    const itemIdx = disabled ? -1 : enabledIndex++;
     return (
       <button
         key={label} type="button" role="menuitem" disabled={disabled}
-        onMouseEnter={() => setHoveredItem(label)} onMouseLeave={() => setHoveredItem((prev) => (prev === label ? null : prev))}
+        tabIndex={disabled ? -1 : itemIdx === focusedIndex ? 0 : -1}
+        onFocus={() => { if (!disabled) setFocusedIndex(itemIdx); }}
+        onMouseEnter={() => { setHoveredItem(label); if (!disabled) setFocusedIndex(itemIdx); }}
+        onMouseLeave={() => setHoveredItem((prev) => (prev === label ? null : prev))}
         onClick={onClick}
         style={{
           width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '6px 10px', borderRadius: '4px', border: 'none',
@@ -250,13 +299,24 @@ export function CanvasContextMenu({
       <Popover.Anchor style={{ position: 'absolute', left: x, top: y, width: 1, height: 1, pointerEvents: 'none' }} />
       <Popover.Portal>
         <Popover.Content
+          ref={menuRef}
           role="menu" aria-label="Thoughts Board Context Menu" side="bottom" align="start" sideOffset={4} avoidCollisions collisionPadding={12}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            focusItemAt(getMenuItems(), 0);
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            const prev = previousFocusRef.current;
+            if (prev && prev.isConnected) prev.focus();
+          }}
+          onKeyDown={handleMenuKeyDown}
           onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}
           style={{
             zIndex: 9990, minWidth: 210, maxHeight: 'var(--radix-popover-content-available-height, calc(100vh - 24px))', overflowY: 'auto',
             padding: '6px', borderRadius: '10px', border: `1px solid ${borderColor}`,
-            background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(255, 255, 255, 0.98)', color: isDark ? '#f2f2f2' : '#0f0e13',
-            boxShadow: isDark ? '0 10px 28px rgba(0, 0, 0, 0.42)' : '0 10px 28px rgba(15, 14, 19, 0.14)',
+            background: isDark ? 'rgba(28, 27, 33, 0.96)' : 'rgba(246, 246, 250, 0.98)', color: isDark ? '#f2f2f2' : '#0f0e13',
+            boxShadow: isDark ? '0 10px 28px rgba(14, 14, 20, 0.42)' : '0 10px 28px rgba(14, 14, 20, 0.14)',
             backdropFilter: 'blur(12px)', display: 'flex', flexDirection: 'column', gap: 2, outline: 'none',
           }}
         >

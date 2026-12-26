@@ -18,10 +18,17 @@ import type { PluginSetupContext } from '../../kernel/types.js';
 import {
   classifyUploadType,
   extractFileExtension,
+  isAllowedAttachmentMime,
+  isAllowedAudioMime,
+  isAllowedAvatarImageMime,
+  isAllowedDocumentMime,
   isAllowedImageMime,
   isAllowedVideoMime,
+  MAX_AUDIO_BYTES,
+  MAX_DOCUMENT_BYTES,
   MAX_IMAGE_BYTES,
   MAX_VIDEO_BYTES,
+  normalizeMimeType,
   UPLOAD_BUCKET_MAP,
   UPLOAD_EXPIRY_MS,
   WORKSPACE_STORAGE_QUOTA_BYTES,
@@ -51,26 +58,42 @@ function validateContextAndSize(
   mimeType: string,
   size: number,
 ): void {
-  const isImage = isAllowedImageMime(mimeType);
-  const isVideo = isAllowedVideoMime(mimeType);
+  const mime = normalizeMimeType(mimeType);
+  const isAvatarImage = isAllowedAvatarImageMime(mime);
+  const isImage = isAllowedImageMime(mime);
+  const isVideo = isAllowedVideoMime(mime);
+  const isAudio = isAllowedAudioMime(mime);
+  const isDocument = isAllowedDocumentMime(mime);
 
-  if (
-    (context === UploadContext.USER_AVATAR ||
-      context === UploadContext.EDITOR_INLINE) &&
-    !isImage
-  ) {
+  if (context === UploadContext.USER_AVATAR && !isAvatarImage) {
+    throw new ValidationError(
+      'Only raster images (JPEG, PNG, WebP, GIF, AVIF) are allowed for avatars',
+    );
+  }
+  if (context === UploadContext.BOARD_IMAGE && !isImage) {
     throw new ValidationError('Only images are allowed in this context');
   }
-  if (context === UploadContext.TICKET_ATTACHMENT && !isImage && !isVideo) {
+  if (
+    (context === UploadContext.TICKET_ATTACHMENT ||
+      context === UploadContext.DOCUMENT_ATTACHMENT ||
+      context === UploadContext.EDITOR_INLINE) &&
+    !isAllowedAttachmentMime(mime)
+  ) {
     throw new ValidationError(
-      'Only images and videos are allowed as ticket attachments',
+      'Unsupported file type. Allowed: images, videos, audio, PDF, HTML, and text/Markdown/JSON/CSV files.',
     );
   }
   if (isImage && size > MAX_IMAGE_BYTES) {
     throw new ValidationError('Image size exceeds 5MB limit');
   }
   if (isVideo && size > MAX_VIDEO_BYTES) {
-    throw new ValidationError('Video size exceeds 5MB limit');
+    throw new ValidationError('Video size exceeds 50MB limit');
+  }
+  if (isAudio && size > MAX_AUDIO_BYTES) {
+    throw new ValidationError('Audio size exceeds 20MB limit');
+  }
+  if (isDocument && size > MAX_DOCUMENT_BYTES) {
+    throw new ValidationError('File size exceeds 20MB limit');
   }
 }
 
