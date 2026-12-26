@@ -1,290 +1,331 @@
 # LogyxCode
 
-**LogyxCode** is a developer-first knowledge base, spatial canvas, and integrated project management hub. It combines an Obsidian-like bidirectional link network, a custom hand-drawn infinite canvas, a Linear-like Kanban issue tracker, and a Model Context Protocol (MCP) server in a single Turborepo monorepo.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D24-339933.svg)](https://nodejs.org/)
+[![pnpm](https://img.shields.io/badge/pnpm-12.11.2-F69220.svg)](https://pnpm.io/)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB.svg)](https://tauri.app/)
 
-Built for high-velocity teams and power developers who value keyboard navigation, speed, and full ownership of their data.
+**LogyxCode** is an open-source (MIT), developer-first engineering workspace combining BlockNote technical RFCs, a 2D force-directed knowledge graph, a custom hand-drawn infinite canvas (**Thoughts Board**), an integrated agile **Kanban** tracker, a capability-guarded **Plugin SDK & Marketplace**, and a **51-tool Model Context Protocol (MCP)** server.
+
+Use it in the browser, self-host it with your choice of database, or install the **local-first Desktop app** for macOS (Apple Silicon & Intel), Windows, and Linux—free forever with offline SQLite storage, optional Obsidian-style Markdown mirroring, signed in-app auto-updates, and optional Cloud / Self-Hosted / LAN sync.
+
+- **Web App**: [logyxcode.dev](https://logyxcode.dev)
+- **Download Desktop**: [logyxcode.dev/download](https://logyxcode.dev/download)
+- **Documentation**: [logyxcode.dev/docs](https://logyxcode.dev/docs)
+- **Interactive Canvas Playground (No Login)**: [logyxcode.dev/canvas-playground](https://logyxcode.dev/canvas-playground)
+- **AI / Agent Index**: [logyxcode.dev/llms.txt](https://logyxcode.dev/llms.txt)
 
 ---
 
-## Architecture Blueprint
+## Hexagonal Architecture Blueprint
 
-LogyxCode runs a split-tier Next.js frontend (`apps/web`), a NestJS GraphQL API (`apps/api`), and an MCP server (`apps/mcp`) managed inside a `pnpm` + Turborepo monorepo.
+LogyxCode isolates all core business logic inside `@logyx/core` behind ports, a command/query bus, and capability-guarded plugins. The exact same kernel runs inside NestJS (`apps/api`), the Tauri v2 Desktop host (`apps/desktop` + `@logyx/desktop-runtime`), and all four database adapters.
 
 ```mermaid
 graph TD
-    User([User / Browser]) -->|Next.js App Router :3001| WebClient[apps/web: Next.js 16 + React 19]
-    AIAgent([AI Agent / IDE]) -->|Streamable HTTP :3002 or --stdio| MCPServer[apps/mcp: Express 5 + MCP SDK]
+    subgraph Clients
+        Web[apps/web: Next.js 16 + React 19]
+        Desktop[apps/desktop: Tauri v2 + Rust Host]
+        Agent[AI Agents / IDEs: Claude Code, Cursor, Antigravity, Codex]
+    end
 
-    WebClient -->|GraphQL Queries / Subscriptions| APIClient[Apollo Client 4 + graphql-ws]
-    WebClient -->|Auth Cookies / Session| Auth
-    APIClient -->|GraphQL API :8000| Gateway[apps/api: NestJS 12 + Apollo Server 5]
-    MCPServer -->|GraphQL + Bearer / API Key| Gateway
+    subgraph Runtime["Kernel, GraphQL & Shared MCP"]
+        DesktopRT["@logyx/desktop-runtime (In-Process GraphQL + Apollo Link)"]
+        MCPTools["@logyx/mcp-tools (51 Shared Tools)"]
+        MCPServer["apps/mcp: Express 5 (/mcp & --stdio)"]
+        LocalMCP["Desktop Loopback MCP (127.0.0.1:47321/mcp)"]
+        API["apps/api: NestJS 12 + Apollo Server 5 (:8000)"]
+        Core["@logyx/core (LogyxKernel, CapabilityGuard, Sync Engine)"]
+        SDK["@logyx/plugin-sdk (Manifest, Trust Tiers, UI Slots)"]
+    end
 
-    Gateway -->|Session / Org / OAuth| Auth[Better Auth 1.7]
-    Gateway -->|Prisma 8 Contract ORM| ORM[Prisma 8 @prisma/orm-postgres]
-    Gateway -->|Object Uploads| Storage[Supabase Storage]
+    subgraph Persistence["Swappable Persistence & Infra Adapters"]
+        PG["PostgreSQL (Prisma 8 @logyx/adapter-prisma-postgres)"]
+        SQLite["SQLite WAL + FTS5 (@logyx/adapter-sqlite)"]
+        MySQL["MySQL 9 (@logyx/adapter-mysql)"]
+        Mongo["MongoDB 9 rs0 (@logyx/adapter-mongodb)"]
+        Infra["@logyx/adapters-infra (Supabase / Local FS Blobs, Resend, AES-256-GCM)"]
+    end
 
-    ORM -->|Connection Pool| DB[(PostgreSQL Database)]
-    Auth -->|pg Pool| DB
+    Web -->|GraphQL / graphql-ws| API
+    Web -->|Static Export in WebView| Desktop
+    Desktop --> DesktopRT
+    DesktopRT --> Core
+    DesktopRT --> LocalMCP
+    LocalMCP --> MCPTools
+    Desktop -->|Optional Outbox Sync| API
 
-    classDef tech fill:#0f172a,stroke:#38bdf8,stroke-width:1px,color:#f8fafc;
-    classDef client fill:#1e1b4b,stroke:#a855f7,stroke-width:1px,color:#f8fafc;
-    classDef storage fill:#064e3b,stroke:#34d399,stroke-width:1px,color:#f8fafc;
+    Agent -->|Streamable HTTP / stdio| MCPServer
+    Agent -->|Local Bearer lyx_local_| LocalMCP
+    MCPServer --> MCPTools
+    MCPServer -->|GraphQL + lyx_live_| API
 
-    class WebClient,Gateway,MCPServer tech;
-    class User,AIAgent,APIClient client;
-    class DB,Storage,Auth,ORM storage;
+    API --> Core
+    Core --> SDK
+    Core --> PG
+    Core --> SQLite
+    Core --> MySQL
+    Core --> Mongo
+    Core --> Infra
 ```
 
 ---
 
 ## Core Capabilities
 
-### 1. Bidirectional Knowledge Graph
+### 1. Connected Technical Specs (BlockNote)
+- Block-level rich-text editor powered by **BlockNote** with slash commands (`/`), code blocks, callouts (`>[!`), emoji picker (`:`), and side-by-side split views.
+- Inline `[[` wiki-style linking builds a live bidirectional graph across documents with operation history (`DocumentOperation`).
+- Instant document export to Markdown (`.md`) and fast trash recovery (**7 days** for docs, folders, and projects; **3 days** for uploads).
 
-- **Visual Network Mapping**: Documents connect dynamically via incoming and outgoing links, visualized through an interactive 2D force graph (`react-force-graph-2d`).
-- **Wiki-Style Links**: Link documents together to navigate and audit knowledge relationships across projects.
+### 2. 2D Knowledge Graph
+- Force-directed interactive graph (`react-force-graph-2d`) connecting documents, Kanban tickets, and Thoughts Board elements.
+- Click any node directly in the graph to jump straight to that document, ticket, or canvas element.
 
-### 2. Nested Document Workspace & Editor
-
-- **Block-Level Editing**: Write with a slash-command block editor powered by **BlockNote** (`@blocknote/*`).
-- **Workspace Layouts**: Nested folder hierarchies, document bookmarking, and side-by-side split views.
-- **Version History**: Track document edits and audit operations via `DocumentOperation`.
-
-### 3. Thoughts Board (Infinite Canvas)
-
-- **Custom Canvas Engine**: Powered by internal packages `@logyx/canvas-core` and `@logyx/canvas-react` with deterministic hand-drawn rendering, local-only undo/redo, and LWW real-time collaboration.
-- **Fokera Cards & Thought Bubbles**: Capture ideas as canvas cards, group them inside nested collapsible `ThoughtBubble` containers, and connect them with 4-side bound `RedString` connectors.
-- **Linked Boards**: Share personal or team boards and link canvas nodes directly to documents and Kanban tickets.
+### 3. Thoughts Board (Infinite Hand-Drawn Canvas)
+- Custom canvas engine (`@logyx/canvas-core` + `@logyx/canvas-react`) with deterministic seeded sketchy strokes, local undo/redo, and 60fps Canvas 2D rendering.
+- Nested, recursively collapsible `ThoughtBubble` containers, `Fokera` architecture cards, curved `RedString` connectors with draggable control points, SVG/PNG/JSON export, and real-time multi-cursor collaboration (`boardOps` + `boardPresence`).
 
 ### 4. Integrated Kanban Board
+- Responsive columns, drag-and-drop ticket reordering, priority tiers (`LOW`–`URGENT`), status-colored cards, multi-assignees, watchers, threaded comments, and direct cross-links to documents and canvas nodes.
+- Unified ticket details dialog with Markdown/checklist description editor, clipboard screenshot paste, drag-and-drop attachments, and single-key shortcuts (`s`, `p`, `a`, `d`, `w`, `Esc`).
 
-- **Issue Tracking**: Manage cycles using custom Kanban columns, priority tiers (`LOW` to `URGENT`), assignees, and threaded comments.
-- **Cross-Entity Links**: Attach uploads (`Supabase Storage`), reference documents, and connect Thoughts Board elements directly to tickets.
+### 5. App-Wide Attachments & Sandboxed Previewer
+- Attach images (incl. `avif`, `bmp`, `svg`), videos (`mp4`, `webm`, `mov`, `m4v`, `mkv`, `avi`, `ogv`), audio (`mp3`, `wav`, `m4a`, `ogg`), PDFs, HTML, Markdown, plain text, CSV, JSON, and `.url` web bookmarks across both the File Tree and Kanban tickets.
+- Dangerous executables and unsupported office formats (`.docx`, `.xlsx`, `.pptx`, `.exe`) are rejected.
+- Unified in-app previewer renders native `<img>`, byte-range `<video>`/`<audio>`, `blob:`-backed PDF `<iframe>`, strictly isolated `<iframe sandbox="">` HTML previews (+ Source tab), and validated web link cards.
 
-### 5. Multi-Tenant Organizations & API Keys
+### 6. Local-First Desktop App (Tauri v2)
+- Zero Node.js sidecar: Rust `rusqlite` SQLite WAL engine, custom `logyx-blob://` asset protocol, passwordless `0o600` local `keystore.json` (with legacy OS Keychain migration), and native folder selection under `<dataDir>/.logyx/`.
+- **Opt-in Obsidian-Style Markdown Mirror**: Two-way watcher mirrors `<Project>/<Folder>/<Note>.md` and `assets/` on disk (plaintext when enabled) so external editors like Obsidian or VS Code stay synced with SQLite.
+- **Flexible Sync Modes**: Run local-only forever (`LOCAL_UNLIMITED`), or link to LogyxCode Cloud, a self-hosted server, or a LAN API via OAuth API key (`lyx_live_...`) or email/password.
+- **Signed In-App Auto-Updater**: Minisign-verified updates published to GitHub Releases `latest.json` (`Settings → Storage & Location → Check for Updates` + silent startup checks).
+- **Zero Cookie Banners**: Native Desktop disables browser cookie consent prompts.
 
-- **Workspace Hierarchy**: Organizations with `owner`, `admin`, and `member` roles backed by Better Auth's `organization` plugin and email invitations.
-- **Developer API Keys**: Self-service API tokens (`lyx_live_...`) stored exclusively as one-way SHA-256 hashes.
+### 7. 51-Tool Model Context Protocol (MCP) Server
+- Shared browser-safe `@logyx/mcp-tools` powers both `apps/mcp` (Express 5 Streamable HTTP `/mcp` & `--stdio`) and the built-in Desktop loopback server (`http://127.0.0.1:47321/mcp` with `lyx_local_...` tokens).
+- Covers **51 tools across 14 domains**: Workspaces, Projects, Folders, Documents, Bookmarks, Thoughts Board, Fokeras, Kanban, Search, Notifications, Trash, Users, Health, and GraphQL.
+- Remote API keys (`lyx_live_...`) are stored exclusively as one-way SHA-256 hashes.
 
-### 6. Model Context Protocol (MCP) Server
+### 8. Dynamic Plugin SDK & 3-Tier Trust Marketplace
+- Build self-contained ESM extensions using `@logyx/plugin-sdk` (`defineLogyxPlugin`, flat `uiContributions` slots across `kanban-header`, `workspace-header`, `document-toolbar`, and `command-palette`, and safe structured `logyx.ui.view.v1` outputs).
+- Enforced **30-capability `CapabilityGuard`**, manifest drift detection (`needsReapproval`), local folder sideloading, and **3-tier trust enforcement** (`verified` SHA-256 pinned, `unverified` explicit user consent, `unsafe` advisory auto-purge).
+- See [docs/PLUGINS.md](./docs/PLUGINS.md) and [logyxcode.dev/docs/plugins](https://logyxcode.dev/docs/plugins).
 
-- **AI Agent Integration**: `apps/mcp` exposes workspace, project, folder, document, Kanban, Thoughts Board, bookmark, notification, and trash operations over Streamable HTTP (`/mcp`) and `--stdio` transports.
+### 9. Multi-Tenant Auth & Security
+- Powered exclusively by **Better Auth 1.7** (`organization`, `bearer`, and OAuth plugins) with `owner`, `admin`, and `member` workspace roles and email invitations.
+- Per-tenant AES-256-GCM encryption for stored documents and canvas payloads, TLS in transit, and strict CSP (no `'unsafe-eval'`) on Desktop.
 
 ---
 
 ## Technology Stack
 
-| Component              | Technology                                                  | Description                                                      |
-| :--------------------- | :---------------------------------------------------------- | :--------------------------------------------------------------- |
-| **Monorepo Manager**   | [Turborepo](https://turbo.build/) + `pnpm@12.x`             | Workspace task orchestration, caching, strict package management |
-| **Frontend**           | [Next.js 16](https://nextjs.org/) + React 19 + TS 5.9.3     | App Router, React Server Components, Turbopack dev server        |
-| **Backend**            | [NestJS 12](https://nestjs.com/) + Express 5                | Modular TypeScript architecture, code-first Apollo Server 5      |
-| **Styling & UI**       | [TailwindCSS v4](https://tailwindcss.com/) + ShadCN UI      | Radix UI primitives, Motion animations, dark mode                |
-| **Rich Text & Canvas** | BlockNote + `@logyx/canvas-core` / `@logyx/canvas-react`    | Slash-command block editor and infinite spatial canvas engine    |
-| **State & Data**       | [Zustand 5](https://github.com/pmndrs/zustand) + Apollo 4   | Atomic client stores, `graphql-ws` subscriptions, GraphQL Codegen|
-| **Database ORM**       | [Prisma 8](https://www.prisma.io/) (`@prisma/orm-postgres`) | Contract-first `prisma8/contract.prisma` + PostgreSQL            |
-| **Authentication**     | [Better Auth 1.7](https://www.better-auth.com/)             | `organization`, `bearer`, and `@better-auth/oauth-provider`      |
-| **AI Integration**     | `@modelcontextprotocol/sdk` + Express 5 + Zod 4 + Jose      | Streamable HTTP & stdio MCP server (`apps/mcp`)                  |
-| **Testing**            | Jest + React Testing Library + Supertest                    | Unit, component, and E2E test suites                             |
+| Layer | Technology |
+| :--- | :--- |
+| **Monorepo & Tooling** | [Turborepo](https://turbo.build/), `pnpm@12.11.2`, Node.js `>=24`, TypeScript `5.9.3` (strict) |
+| **Frontend (`apps/web`)** | [Next.js 16](https://nextjs.org/) (App Router, dual SSR + static export), React 19, TailwindCSS v4, ShadCN UI / Radix, Zustand 5, Apollo Client 4 |
+| **Backend (`apps/api`)** | [NestJS 12](https://nestjs.com/), Express 5, Apollo Server 5 (code-first GraphQL + `graphql-ws`), [Prisma 8](https://www.prisma.io/) |
+| **Desktop (`apps/desktop`)** | [Tauri v2](https://tauri.app/), Rust (`rusqlite`, `notify`, `ureq`, `tauri-plugin-updater`, `tauri-plugin-dialog`), Vite 8 |
+| **Persistence (4 Engines)** | PostgreSQL (Prisma 8), SQLite (WAL + FTS5 via `node:sqlite` / `rusqlite`), MySQL 9 (`mysql2`), MongoDB 9 (`rs0`) |
+| **Authentication** | [Better Auth 1.7](https://www.better-auth.com/) (`organization`, `bearer`, GitHub/Google OAuth) |
+| **Editor & Canvas** | BlockNote (`@blocknote/*`), `react-force-graph-2d`, `@logyx/canvas-core`, `@logyx/canvas-react` |
+| **AI & Extensions** | `@modelcontextprotocol/sdk`, `@logyx/mcp-tools` (51 tools), `@logyx/plugin-sdk`, Zod 4 |
+| **Testing** | Jest, React Testing Library, Supertest, `cargo test`, `clippy -D warnings` |
 
 ---
 
-## Project Structure
+## Monorepo Structure
 
 ```text
 .
 ├── apps/
-│   ├── web/                     # Next.js 16 Frontend Application (Port 3001)
-│   ├── api/                     # NestJS 12 GraphQL Backend (Port 8000)
-│   │   ├── prisma8/             # Prisma 8 data contract (contract.prisma)
-│   │   ├── migrations/          # Prisma 8 migration packages & snapshots
-│   │   ├── generated/prisma8/   # Emitted contract artifacts (git-ignored/generated)
-│   │   ├── src/                 # Modules, resolvers, services, guards
-│   │   └── test/                # Jest E2E suites
-│   └── mcp/                     # Model Context Protocol Server (Port 3002 / stdio)
+│   ├── web/                       # Next.js 16 Web App (SSR :3001 & Desktop static export)
+│   ├── api/                       # NestJS 12 GraphQL API (:8000, Prisma 8 contract)
+│   ├── mcp/                       # Express 5 Remote & stdio MCP Server (:3002)
+│   └── desktop/                   # Tauri v2 + Rust host (macOS, Windows, Linux)
 ├── packages/
-│   ├── canvas-core/             # @logyx/canvas-core framework-agnostic canvas engine
-│   ├── canvas-react/            # @logyx/canvas-react React 19 UI bindings
-│   ├── api/                     # @repo/api shared API interfaces
-│   ├── types/                   # @repo/types shared TypeScript & Zod domain types
-│   ├── eslint-config/           # @repo/eslint-config shared ESLint presets
-│   ├── typescript-config/       # @repo/typescript-config strict TS configs
-│   └── jest-config/             # @repo/jest-config shared Jest presets
-└── demo-video/                  # Automated Playwright + TTS + FFmpeg demo video pipeline
+│   ├── core/                      # @logyx/core hexagonal kernel, ports, sync engine, plugins
+│   ├── adapters-infra/            # Blobs, mail, crypto, doc-format, events, local identity
+│   ├── adapter-prisma-postgres/   # PostgreSQL adapter (Prisma 8)
+│   ├── adapter-sqlite/            # Driver-agnostic SQLite WAL + FTS5 adapter
+│   ├── adapter-mysql/             # MySQL 9 adapter (InnoDB + FULLTEXT)
+│   ├── adapter-mongodb/           # MongoDB 9 adapter (replica-set tx + $text)
+│   ├── desktop-runtime/           # Browser-safe runtime, in-process GraphQL, MCP & plugin bridge
+│   ├── mcp-tools/                 # Shared 51-tool MCP definitions (browser & Node safe)
+│   ├── plugin-sdk/                # Manifest Zod schemas, capabilities, trust/SHA-256, UI views
+│   ├── plugin-daily-standup/      # Example & curated community plugin package
+│   ├── canvas-core/               # Framework-agnostic hand-drawn canvas engine (MIT)
+│   ├── canvas-react/              # React 19 canvas UI bindings (MIT)
+│   ├── api/                       # @repo/api shared interfaces
+│   ├── types/                     # @repo/types shared TypeScript & Zod types
+│   ├── eslint-config/             # Shared ESLint presets
+│   ├── typescript-config/         # Shared strict tsconfig presets
+│   └── jest-config/               # Shared Jest presets
+├── docs/PLUGINS.md                # Plugin SDK, manifest, security review & marketplace guide
+├── .github/workflows/             # 4-platform Tauri Desktop release & auto-updater CI
+└── demo-video/                    # Automated Playwright + TTS + FFmpeg demo video pipeline
 ```
 
 ---
 
-## Getting Started (Local Launch)
+## Getting Started
 
 ### Prerequisites
 
-- **Node.js**: `v20+` (`v22` recommended)
-- **pnpm**: `v12.11.2` (**mandatory** — do not use `npm` or `yarn`):
+- **Node.js**: `>=24` (required for built-in `node:sqlite`)
+- **pnpm**: `12.11.2` (**mandatory** — do not use `npm` or `yarn`)
   ```bash
   corepack enable
   corepack prepare pnpm@12.11.2 --activate
   ```
-- **PostgreSQL**: `v15+` running locally or via Docker. Quick local Docker instance:
-  ```bash
-  docker run --name logyxcode-pg \
-    -e POSTGRES_USER=postgres \
-    -e POSTGRES_PASSWORD=postgres \
-    -e POSTGRES_DB=logyxcode \
-    -p 5432:5432 -d postgres:16
-  ```
-- **Supabase Project (for file uploads)**: `apps/api`'s `UploadsService` requires non-empty `PROJECT_URL` and `SUPABASE_SERVICE_ROLE_KEY` values at boot and uses four storage buckets: `editor-uploads`, `attachments`, `avatars`, and `ticket-attachment`. If you do not need file uploads immediately, you can boot locally with placeholder values (`PROJECT_URL="https://placeholder.supabase.co"` and `SUPABASE_SERVICE_ROLE_KEY="placeholder"`).
+- **Rust stable** *(only if building or running `apps/desktop`)*: plus platform prerequisites (Xcode Command Line Tools on macOS; MSVC C++ Build Tools & WebView2 on Windows; `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf` on Ubuntu/Debian).
 
----
-
-### 1. Install Dependencies
-
-Run from the monorepo root (`apps/api`'s `postinstall` hook automatically emits the Prisma 8 contract artifacts):
+### 1. Install Dependencies & Copy Env Templates
 
 ```bash
 pnpm install
-```
-
----
-
-### 2. Configure Environment Variables
-
-Copy the `.env.example` templates into `.env` files for each app:
-
-```bash
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
 cp apps/mcp/.env.example apps/mcp/.env
 ```
 
-#### Backend (`apps/api/.env`)
+### 2. Choose Your Backend Mode
 
-Verify these required settings for local development:
+#### Path A — Zero-Dependency Local SQLite Mode (Fastest)
+No Docker, PostgreSQL, or Supabase account required. Set in `apps/api/.env`:
 
 ```env
-NODE_ENV="development"
-PORT=8000
-GRAPHQL_INTROSPECTION=true
-IS_PUBLIC_DEPLOYMENT=false
-
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/logyxcode"
-DIRECT_URL="postgresql://postgres:postgres@localhost:5432/logyxcode"
-# IMPORTANT: Set false for local non-SSL Postgres; set true for hosted/Supabase Postgres
-DATABASE_SSL=false
-
-# Generate with: openssl rand -hex 32
+DB_DRIVER="sqlite"
+LOCAL_SQLITE_PATH="./.logyx-data/logyx.db"
+STORAGE_DRIVER="local-fs"
+LOCAL_STORAGE_DIR="./.logyx-data/blobs"
 BETTER_AUTH_SECRET="replace-with-a-random-secret-at-least-32-characters-long"
 BETTER_AUTH_URL="http://localhost:8000"
 FRONTEND_URL="http://localhost:3001"
-
-# Required at boot by UploadsService (use real Supabase values for uploads, or placeholders to boot)
-PROJECT_URL="https://your-project-ref.supabase.co"
-SUPABASE_SERVICE_ROLE_KEY="your-supabase-service-role-key"
 ```
 
-- **Optional variables** in `apps/api/.env.example`:
-  - `RESEND_API_KEY` / `MAIL_FROM`: If omitted in development, email verification and password-reset links are logged directly to the API console.
-  - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` & `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: Social login providers.
-  - `ENCRYPTION_MASTER_KEY` & `FOUNDER_USER_EMAILS`: AES-256-GCM envelope encryption falls back to `BETTER_AUTH_SECRET` in local development when omitted.
+#### Path B — Full PostgreSQL + Prisma 8 Mode (Production Parity)
+Start PostgreSQL (`v15+`):
 
-#### Frontend (`apps/web/.env`)
-
-```env
-# IMPORTANT: Base API URL only — do NOT append /graphql here
-NEXT_PUBLIC_API_URL="http://localhost:8000"
-NEXT_PUBLIC_GRAPHQL_URL="http://localhost:8000/graphql"
-NEXT_PUBLIC_BETTER_AUTH_URL="http://localhost:8000"
+```bash
+docker run --name logyxcode-pg \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=logyxcode \
+  -p 5432:5432 -d postgres:16
 ```
 
-#### MCP Server (`apps/mcp/.env`)
-
-Pre-configured in `apps/mcp/.env.example` for local development:
-
-```env
-PORT=3002
-API_URL="http://localhost:8000/graphql"
-BETTER_AUTH_URL="http://localhost:8000"
-AUTH_ISSUER="http://localhost:8000"
-API_AUDIENCE="http://localhost:8000"
-WEB_URL="http://localhost:3001"
-```
-
----
-
-### 3. Prepare the Database (Prisma 8)
-
-Run from `apps/api/` to emit the contract artifacts and apply existing migrations to your PostgreSQL database:
+Configure `DATABASE_URL`, `DIRECT_URL`, `DATABASE_SSL=false`, `BETTER_AUTH_SECRET`, and either Supabase (`PROJECT_URL` / `SUPABASE_SERVICE_ROLE_KEY`) or `STORAGE_DRIVER="local-fs"` in `apps/api/.env`, then run from `apps/api/`:
 
 ```bash
 cd apps/api
-pnpm db:generate        # Runs `prisma contract emit` -> generated/prisma8/
-pnpm prisma8:migrate    # Runs `prisma db migrate --advance-ref db` to apply migrations
+pnpm db:generate        # Emits Prisma 8 contract artifacts
+pnpm prisma8:migrate    # Applies existing migrations
 cd ../..
 ```
 
-> **Note**: `pnpm db:migrate` runs `prisma migration plan` (for authoring a new migration after a contract change). To apply existing migrations on a fresh database, use `pnpm prisma8:migrate` (or `pnpm db:migrate:prod`).
+> `pnpm db:migrate` runs `prisma migration plan` (for authoring new migrations). To apply existing migrations on a fresh database, use `pnpm prisma8:migrate` (or `pnpm db:migrate:prod` in production).
 
----
-
-### 4. Build Shared Workspace Packages (First-Time Setup)
-
-Internal packages (`@logyx/canvas-core`, `@logyx/canvas-react`, `@repo/api`) export compiled `./dist/*` bundles. Build them once before your first `dev` run so `apps/web` and `apps/api` resolve cleanly:
+### 3. Build Shared Workspace Packages & Start Dev Servers
 
 ```bash
-pnpm --filter @logyx/canvas-core --filter @logyx/canvas-react --filter @repo/api build
-```
-
----
-
-### 5. Run the Development Servers
-
-Start `apps/web`, `apps/api`, `apps/mcp`, and package watchers concurrently from the monorepo root:
-
-```bash
+pnpm turbo run build --filter=web^... --filter=api^... --filter=mcp^...
 pnpm dev
 ```
 
-Once running, the local services are available at:
-
-- **Web App**: [http://localhost:3001](http://localhost:3001)
-- **GraphQL API & Playground**: [http://localhost:8000/graphql](http://localhost:8000/graphql)
-- **MCP Server**: [http://localhost:3002/mcp](http://localhost:3002/mcp) (Health check: [http://localhost:3002/health](http://localhost:3002/health))
+Local services:
+- **Web App**: `http://localhost:3001`
+- **GraphQL API**: `http://localhost:8000/graphql`
+- **MCP Server**: `http://localhost:3002/mcp` (health: `http://localhost:3002/health`)
 
 ---
 
-### 6. Verification & Common Workspace Commands
+## Self-Hosting & Adapter Drivers
 
-Run app-specific checks inside each workspace directory:
+All 11 optional driver variables are documented in `apps/api/.env.example` and default to standard cloud behavior when omitted:
+
+| Variable | Allowed Values / Format | Default |
+| :--- | :--- | :--- |
+| `DB_DRIVER` | `prisma-postgres` \| `sqlite` \| `mysql` \| `mongodb` | `prisma-postgres` |
+| `LOCAL_SQLITE_PATH` | File path or `:memory:` | `./.logyx-data/logyx.db` |
+| `MYSQL_URL` | MySQL URI | `""` |
+| `MONGODB_URL` | MongoDB URI | `""` |
+| `MONGODB_DB_NAME` | Database name | `logyxcode` |
+| `STORAGE_DRIVER` | `supabase` \| `local-fs` \| `memory` | `supabase` |
+| `LOCAL_STORAGE_DIR` | Directory path | `./.logyx-data/blobs` |
+| `LOCAL_STORAGE_SECRET` | HMAC secret string | Falls back to `BETTER_AUTH_SECRET` (dev) |
+| `MAIL_DRIVER` | `resend` \| `noop` | `resend` (when `RESEND_API_KEY` set) |
+| `CRYPTO_DRIVER` | `aes-gcm` \| `noop` | `aes-gcm` |
+| `DOC_FORMAT_DRIVER` | `blocknote` \| `plain-markdown` | `blocknote` |
+
+---
+
+## Desktop App Development & Releases
 
 ```bash
-# API checks
+# Run Tauri v2 Desktop in dev mode (builds against apps/web dev:desktop)
+pnpm --filter @logyx/desktop tauri:dev
+
+# Run Rust tests & lints
+cd apps/desktop/src-tauri && cargo test && cargo clippy --all-targets -- -D warnings && cd ../../..
+
+# Build native installer for the current OS (unsigned local build)
+pnpm turbo run build --filter=web^...
+pnpm --filter @logyx/desktop tauri:build -- --config '{"bundle":{"createUpdaterArtifacts":false}}'
+```
+
+Signed release installers and `latest.json` auto-updater manifests for **macOS (Apple Silicon & Intel)**, **Windows (x64)**, and **Linux (x64)** are built automatically on `v*` tags via [`.github/workflows/desktop-release.yml`](./.github/workflows/desktop-release.yml). Configure `TAURI_SIGNING_PRIVATE_KEY` (and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) in GitHub Actions Secrets to enable signed updater artifacts.
+
+---
+
+## Verification & Workspace Commands
+
+Always execute app-specific commands inside the target workspace directory:
+
+```bash
+# API
 cd apps/api && pnpm check-types && pnpm lint && pnpm test
 
-# Web checks & GraphQL Codegen (reads ../api/src/schema.gql)
+# Web (codegen reads ../api/src/schema.gql)
 cd apps/web && pnpm codegen && pnpm check-types && pnpm lint && pnpm test
+cd apps/web && pnpm build:desktop && pnpm build
 
-# MCP checks
+# MCP
 cd apps/mcp && pnpm check-types && pnpm lint && pnpm build
+
+# Full monorepo CI pipeline
+pnpm turbo run build lint check-types test
 ```
 
 ---
 
-## Key Development Conventions
+## Plugin Development, Contributing & Governance
 
-1. **ESM Import Rule (Backend)**: All local/relative imports in `apps/api` **MUST** include the `.js` extension (e.g., `import { DocumentsService } from './documents.service.js';`).
-2. **Workspace Command Location**: Run app-specific commands inside the target workspace (`apps/api`, `apps/web`, `apps/mcp`), not from the monorepo root.
-3. **Database Schema Safety**: Never modify `apps/api/prisma8/contract.prisma` without explicit approval, a formal migration plan, and an impact analysis.
-4. **Better Auth Exclusivity**: Better Auth is the sole authorized authentication system.
-5. **Strict Typing**: TypeScript 5.9.3 strict mode is enforced across the monorepo; unjustified `any` is prohibited.
+Contributions are welcome! Please follow our repository conventions:
+
+1. **ESM `.js` Extensions**: Relative imports inside `apps/api` and `packages/*` must include the `.js` extension.
+2. **Database Schema Safety**: Any change to `apps/api/prisma8/contract.prisma` requires an explicit migration plan and impact analysis.
+3. **Better Auth Exclusivity**: Better Auth is the sole authentication strategy on `apps/api`.
+4. **Strict TypeScript**: TypeScript `5.9.3` strict mode; avoid unjustified `any`.
+5. **UI Standards**: Use ShadCN primitives and semantic theme tokens (no pure `#000000` or `#ffffff`).
+6. **Plugins**: Read [docs/PLUGINS.md](./docs/PLUGINS.md) before authoring or submitting extensions to the Marketplace.
+
+Report security vulnerabilities or privacy/legal questions privately to [logyxcode@gmail.com](mailto:logyxcode@gmail.com).
 
 ---
 
 ## Additional Documentation
 
+- [Plugins & Marketplace Guide](./docs/PLUGINS.md)
 - [Backend API (`apps/api`)](./apps/api/README.md)
 - [Frontend Web (`apps/web`)](./apps/web/README.md)
 - [MCP Server (`apps/mcp`)](./apps/mcp/README.md)
 - [Canvas Core (`@logyx/canvas-core`)](./packages/canvas-core/README.md)
 - [Canvas React (`@logyx/canvas-react`)](./packages/canvas-react/README.md)
 - [Demo Video Pipeline (`demo-video`)](./demo-video/README.md)
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE). Copyright © 2026 Omar Temsah and LogyxCode Contributors.

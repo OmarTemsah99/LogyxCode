@@ -21,6 +21,7 @@ const footerLinks: {
 } = {
   product: [
     { label: 'Features', href: '/features' },
+    { label: 'Download Desktop', href: '/download' },
     { label: 'Try Live Canvas', href: '/canvas-playground' },
     { label: 'Pricing', href: '/#pricing' },
     { label: 'Documentation', href: '/docs' },
@@ -126,7 +127,7 @@ const Footer = () => {
             </Link>
             <p className="text-sm text-muted-foreground leading-relaxed">
               The connected engineering and AI-agent workspace. Specs, spatial
-              architecture canvases, Kanban, and 34 MCP tools in one graph.
+              architecture canvases, Kanban, and 51 MCP tools in one graph.
             </p>
           </div>
 

@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import React from 'react';
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
   description:
-    'Review the Terms of Service governing the use of LogyxCode workspaces, MCP integrations, AI-assisted development tools, and collaborative canvas features.',
+    'Review the Terms of Service governing LogyxCode open-source software (MIT), the hosted cloud service, Desktop app, third-party plugins, and MCP integrations.',
   alternates: {
     canonical: '/terms',
   },
   openGraph: {
     title: 'Terms of Service | LogyxCode',
     description:
-      'Review the Terms of Service governing the use of LogyxCode workspaces, MCP integrations, AI-assisted development tools, and collaborative canvas features.',
+      'Review the Terms of Service governing LogyxCode open-source software (MIT), the hosted cloud service, Desktop app, third-party plugins, and MCP integrations.',
     url: 'https://logyxcode.dev/terms',
     siteName: 'LogyxCode',
     type: 'website',
@@ -20,20 +21,25 @@ export const metadata: Metadata = {
     card: 'summary',
     title: 'Terms of Service | LogyxCode',
     description:
-      'Review the Terms of Service governing the use of LogyxCode workspaces, MCP integrations, AI-assisted development tools, and collaborative canvas features.',
+      'Review the Terms of Service governing LogyxCode open-source software (MIT), the hosted cloud service, Desktop app, third-party plugins, and MCP integrations.',
   },
 };
 
 const sections = [
   { id: 'acceptance', title: '1. Acceptance of Terms' },
   { id: 'description', title: '2. Description of Service' },
-  { id: 'accounts', title: '3. User Accounts' },
-  { id: 'ip', title: '4. Intellectual Property' },
-  { id: 'conduct', title: '5. Acceptable Use' },
-  { id: 'termination', title: '6. Termination' },
-  { id: 'liability', title: '7. Limitation of Liability' },
-  { id: 'changes', title: '8. Changes to Terms' },
-  { id: 'contact', title: '9. Contact' },
+  { id: 'open-source', title: '3. Open-Source License & Trademarks' },
+  { id: 'desktop', title: '4. Desktop App, Auto-Updates & Self-Hosting' },
+  { id: 'accounts', title: '5. User Accounts & Workspaces' },
+  { id: 'ip', title: '6. Your Content & Ownership' },
+  { id: 'plugins', title: '7. Third-Party Plugins & Marketplace' },
+  { id: 'mcp', title: '8. MCP & External AI Clients' },
+  { id: 'sharing', title: '9. Public Share Links' },
+  { id: 'conduct', title: '10. Acceptable Use' },
+  { id: 'termination', title: '11. Termination' },
+  { id: 'liability', title: '12. Limitation of Liability' },
+  { id: 'changes', title: '13. Changes to Terms' },
+  { id: 'contact', title: '14. Contact' },
 ];
 
 const TermsPage = () => {
@@ -50,14 +56,14 @@ const TermsPage = () => {
             Terms of Service
           </h1>
           <p className="text-muted-foreground text-sm">
-            Last Updated: May 14, 2026 · Effective immediately upon use
+            Last Updated: December 26, 2026 · Effective immediately upon use
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-12">
+        <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-12">
           {/* Sticky Sidebar */}
           <aside className="hidden lg:block">
-            <div className="sticky top-8">
+            <div className="sticky top-20">
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">
                 Contents
               </p>
@@ -73,14 +79,20 @@ const TermsPage = () => {
                 ))}
               </nav>
               <div className="mt-8 p-4 rounded-lg bg-primary/5 border border-primary/10">
+                <p className="text-xs font-semibold text-foreground mb-1">
+                  Open Source (MIT)
+                </p>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Questions about these terms?{' '}
+                  Our source code is licensed under MIT on{' '}
                   <a
-                    href="mailto:logyxcode@gmail.com"
+                    href="https://github.com/OmarTemsah99/LogyxCode"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="text-primary hover:underline"
                   >
-                    Contact us
+                    GitHub
                   </a>
+                  . These terms govern the hosted cloud service and brand.
                 </p>
               </div>
             </div>
@@ -88,103 +100,273 @@ const TermsPage = () => {
 
           {/* Content */}
           <main className="space-y-12">
-            <section id="acceptance" className="scroll-mt-8">
+            <section id="acceptance" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">01</span>
                 Acceptance of Terms
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  By accessing or using LogyxCode, you agree to be bound by
-                  these Terms of Service and all applicable laws and
-                  regulations. If you do not agree to all of these terms, you
-                  are prohibited from using our services.
+                  By accessing or using the hosted LogyxCode web application,
+                  API, MCP endpoints, or related services at{' '}
+                  <span className="text-foreground font-medium">
+                    logyxcode.dev
+                  </span>
+                  , you agree to be bound by these Terms of Service and all
+                  applicable laws. If you do not agree, do not use the hosted
+                  service.
                 </p>
                 <p>
-                  These terms constitute a legally binding agreement between you
-                  and LogyxCode. Your continued use of the platform after any
-                  modifications to these terms constitutes acceptance of those
-                  changes.
+                  Your rights to inspect, modify, redistribute, and self-host
+                  the LogyxCode source code are governed separately by the MIT
+                  License (see Section 3).
                 </p>
               </div>
             </section>
 
-            <section id="description" className="scroll-mt-8">
+            <section id="description" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">02</span>
                 Description of Service
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  LogyxCode provides a local-first knowledge management system,
-                  including document editing, file storage, knowledge graph
-                  visualizations, Kanban boards, Fokera (Thoughts Board), AI
-                  assistance, and Git-based version control for your knowledge.
+                  LogyxCode provides a connected engineering workspace available
+                  as a hosted cloud web app and an open-source, local-first
+                  Desktop app. Features include BlockNote document editing,
+                  bidirectional 2D knowledge graphs, the Thoughts Board spatial
+                  canvas, Kanban issue tracking, sandboxed file attachments and
+                  previews, a 51-tool Model Context Protocol (MCP) server, and a
+                  capability-guarded Plugin SDK &amp; Marketplace.
                 </p>
                 <p>
                   We reserve the right to modify, suspend, or discontinue any
-                  feature or aspect of the service at any time, with or without
-                  notice. We shall not be liable to you or any third party for
-                  any such modification, suspension, or discontinuation.
+                  hosted service feature at any time, with reasonable notice
+                  where practicable.
                 </p>
               </div>
             </section>
 
-            <section id="accounts" className="scroll-mt-8">
+            <section id="open-source" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">03</span>
-                User Accounts
+                Open-Source License &amp; Trademarks
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  You are responsible for maintaining the confidentiality of
-                  your account credentials and for all activities that occur
-                  under your account. You agree to notify us immediately of any
-                  unauthorized use of your account.
+                  The LogyxCode source code published at{' '}
+                  <a
+                    href="https://github.com/OmarTemsah99/LogyxCode"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    github.com/OmarTemsah99/LogyxCode
+                  </a>{' '}
+                  is licensed under the{' '}
+                  <span className="text-foreground font-medium">
+                    MIT License
+                  </span>
+                  . Nothing in these Terms restricts any right granted to you
+                  under the MIT License, including studying, modifying,
+                  compiling, or self-hosting the code.
                 </p>
                 <p>
-                  LogyxCode cannot and will not be liable for any loss or damage
-                  arising from your failure to comply with this security
-                  obligation. You may not use another person&apos;s account
-                  without permission.
+                  The LogyxCode name, logo, domain (
+                  <code className="font-mono text-xs text-foreground">
+                    logyxcode.dev
+                  </code>
+                  ), and brand assets remain the property of LogyxCode. You may
+                  not use LogyxCode trademarks to misrepresent an unofficial
+                  fork or hosted service as an official LogyxCode product.
                 </p>
               </div>
             </section>
 
-            <section id="ip" className="scroll-mt-8">
+            <section id="desktop" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">04</span>
-                Intellectual Property
+                Desktop App, Auto-Updates &amp; Self-Hosting
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  You retain all rights, title, and interest in and to the
-                  content you create, upload, or store on LogyxCode. We do not
-                  claim ownership over your data, notes, or knowledge graphs.
+                  The LogyxCode Desktop app (macOS, Windows, and Linux) operates
+                  locally on your device without requiring a cloud account. You
+                  may optionally link it to LogyxCode Cloud, your own
+                  self-hosted server, or a LAN server.
                 </p>
                 <p>
-                  The LogyxCode platform itself — including its software,
-                  design, trademarks, and brand assets — is the exclusive
-                  property of LogyxCode and protected by applicable intellectual
-                  property laws.
+                  Official Desktop builds include a signed in-app auto-updater
+                  that checks GitHub Releases{' '}
+                  <code className="font-mono text-xs text-foreground">
+                    latest.json
+                  </code>{' '}
+                  and verifies update archives against LogyxCode&apos;s public
+                  minisign key before installation. When self-hosting, you are
+                  solely responsible for your infrastructure, backups, TLS
+                  configuration, and access controls.
                 </p>
               </div>
             </section>
 
-            <section id="conduct" className="scroll-mt-8">
+            <section id="accounts" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">05</span>
+                User Accounts &amp; Workspaces
+              </h2>
+              <div className="space-y-3 text-muted-foreground leading-relaxed">
+                <p>
+                  You are responsible for safeguarding your account credentials,
+                  OAuth sessions, and generated API keys (
+                  <code className="font-mono text-xs text-foreground">
+                    lyx_live_...
+                  </code>
+                  ), and for all activity performed under your account or keys.
+                  Notify us immediately if you suspect unauthorized access.
+                </p>
+                <p>
+                  Organization owners and admins are responsible for managing
+                  member roles (<code className="font-mono text-xs">owner</code>
+                  , <code className="font-mono text-xs">admin</code>,{' '}
+                  <code className="font-mono text-xs">member</code>) and
+                  invitations inside shared workspaces.
+                </p>
+              </div>
+            </section>
+
+            <section id="ip" className="scroll-mt-20">
+              <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
+                <span className="text-primary/40 font-mono text-sm">06</span>
+                Your Content &amp; Ownership
+              </h2>
+              <div className="space-y-3 text-muted-foreground leading-relaxed">
+                <p>
+                  You retain all rights, title, and interest in the documents,
+                  diagrams, Kanban tickets, comments, uploads, and knowledge
+                  graphs you create or upload. We claim no ownership over your
+                  workspace content.
+                </p>
+                <p>
+                  When you use the hosted cloud service, you grant LogyxCode a
+                  limited license solely to store, encrypt, transmit, index, and
+                  display your content as necessary to operate the service for
+                  you and your invited collaborators.
+                </p>
+              </div>
+            </section>
+
+            <section id="plugins" className="scroll-mt-20">
+              <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
+                <span className="text-primary/40 font-mono text-sm">07</span>
+                Third-Party Plugins &amp; Marketplace
+              </h2>
+              <div className="space-y-3 text-muted-foreground leading-relaxed">
+                <p>
+                  LogyxCode classifies plugins into three trust tiers described
+                  in our{' '}
+                  <Link
+                    href="/docs/plugins#verification-policy"
+                    className="text-primary hover:underline"
+                  >
+                    Verification &amp; Safety Policy
+                  </Link>
+                  :
+                </p>
+                <ul className="space-y-2 pl-4">
+                  <li className="flex items-start gap-2">
+                    <span className="mt-2 w-1 h-1 rounded-full bg-primary/50 shrink-0" />
+                    <span>
+                      <span className="text-foreground font-medium">
+                        verified:
+                      </span>{' '}
+                      Reviewed by the LogyxCode Security Review Team with bundle
+                      SHA-256 pinning at the time of review. Review reduces risk
+                      but does not constitute an absolute warranty.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="mt-2 w-1 h-1 rounded-full bg-primary/50 shrink-0" />
+                    <span>
+                      <span className="text-foreground font-medium">
+                        unverified:
+                      </span>{' '}
+                      Local sideloads or unpinned community plugins. Installing
+                      or enabling them requires your explicit risk consent and
+                      is at your own risk.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="mt-2 w-1 h-1 rounded-full bg-primary/50 shrink-0" />
+                    <span>
+                      <span className="text-foreground font-medium">
+                        unsafe:
+                      </span>{' '}
+                      Plugins revoked by security advisory are automatically
+                      disabled, unregistered, purged from local plugin storage,
+                      and blocked from re-installation to protect users.
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </section>
+
+            <section id="mcp" className="scroll-mt-20">
+              <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
+                <span className="text-primary/40 font-mono text-sm">08</span>
+                MCP &amp; External AI Clients
+              </h2>
+              <div className="space-y-3 text-muted-foreground leading-relaxed">
+                <p>
+                  When you connect an external AI client or coding agent (such
+                  as Claude Code, Claude Desktop, Cursor, Antigravity, or Codex)
+                  using an API key or local loopback token, you authorize that
+                  client to read or modify your workspace according to the
+                  key&apos;s permissions.
+                </p>
+                <p>
+                  You bring your own AI provider subscription. Data sent to your
+                  chosen AI provider is governed by that provider&apos;s terms
+                  and privacy policy, not LogyxCode&apos;s.
+                </p>
+              </div>
+            </section>
+
+            <section id="sharing" className="scroll-mt-20">
+              <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
+                <span className="text-primary/40 font-mono text-sm">09</span>
+                Public Share Links
+              </h2>
+              <div className="space-y-3 text-muted-foreground leading-relaxed">
+                <p>
+                  If you generate a public share link (
+                  <code className="font-mono text-xs text-foreground">
+                    /share/[token]
+                  </code>
+                  ) for a document or Thoughts Board, anyone with that URL can
+                  view the shared content until you revoke the link. Do not
+                  share secrets, credentials, or confidential data via public
+                  links.
+                </p>
+              </div>
+            </section>
+
+            <section id="conduct" className="scroll-mt-20">
+              <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
+                <span className="text-primary/40 font-mono text-sm">10</span>
                 Acceptable Use
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
-                <p>You agree not to use LogyxCode to:</p>
+                <p>
+                  While using the hosted service or Marketplace, you agree not
+                  to:
+                </p>
                 <ul className="space-y-2 pl-4">
                   {[
                     'Violate any applicable laws or regulations',
-                    'Transmit harmful, offensive, or illegal content',
-                    'Attempt to gain unauthorized access to any part of the service',
-                    'Interfere with or disrupt the integrity or performance of the service',
-                    'Reverse-engineer, decompile, or disassemble any part of the platform',
+                    'Transmit malware, abusive payloads, or illegal content via uploads or plugins',
+                    'Attempt unauthorized access to accounts, workspaces, API keys, or hosted infrastructure',
+                    'Bypass rate limits, disrupt availability, or abuse shared cloud resources',
+                    'Submit malicious, deceptive, or impersonating plugins to the Marketplace',
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2">
                       <span className="mt-2 w-1 h-1 rounded-full bg-primary/50 shrink-0" />
@@ -195,72 +377,75 @@ const TermsPage = () => {
               </div>
             </section>
 
-            <section id="termination" className="scroll-mt-8">
+            <section id="termination" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
-                <span className="text-primary/40 font-mono text-sm">06</span>
+                <span className="text-primary/40 font-mono text-sm">11</span>
                 Termination
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  We reserve the right to suspend or terminate your account at
-                  our sole discretion, without notice, for conduct that we
-                  believe violates these Terms of Service or is harmful to other
-                  users, us, or third parties.
+                  We may suspend or terminate access to the hosted cloud service
+                  if you materially violate these Terms or pose a security risk
+                  to other users or infrastructure.
                 </p>
                 <p>
-                  You may terminate your account at any time by contacting us.
-                  Upon termination, your right to use the service ceases
-                  immediately. Because LogyxCode is local-first, your locally
-                  stored data remains on your device.
+                  You may delete your account or stop using the hosted service
+                  at any time. Termination of a hosted account does not delete
+                  local data stored inside your Desktop app&apos;s{' '}
+                  <code className="font-mono text-xs text-foreground">
+                    .logyx/
+                  </code>{' '}
+                  folder or affect your right to self-host the MIT-licensed
+                  software.
                 </p>
               </div>
             </section>
 
-            <section id="liability" className="scroll-mt-8">
+            <section id="liability" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
-                <span className="text-primary/40 font-mono text-sm">07</span>
+                <span className="text-primary/40 font-mono text-sm">12</span>
                 Limitation of Liability
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
                   To the maximum extent permitted by law, LogyxCode shall not be
                   liable for any indirect, incidental, special, consequential,
-                  or punitive damages, or any loss of profits or revenues,
-                  arising out of your use of the service.
+                  or punitive damages, or any loss of profits, data, or
+                  revenues, arising out of your use of the hosted service,
+                  Desktop app, or third-party plugins.
                 </p>
                 <p>
-                  The service is provided &quot;as is&quot; and &quot;as
-                  available&quot; without warranties of any kind, either express
-                  or implied, including but not limited to warranties of
-                  merchantability or fitness for a particular purpose.
+                  The software and hosted service are provided &quot;as is&quot;
+                  and &quot;as available&quot; without warranties of any kind,
+                  express or implied, consistent with the MIT License disclaimer.
                 </p>
               </div>
             </section>
 
-            <section id="changes" className="scroll-mt-8">
+            <section id="changes" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
-                <span className="text-primary/40 font-mono text-sm">08</span>
+                <span className="text-primary/40 font-mono text-sm">13</span>
                 Changes to Terms
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  We reserve the right to update these terms at any time. We
-                  will notify registered users of significant changes via email
-                  or an in-app notification at least 14 days before the changes
-                  take effect.
+                  We may update these Terms as LogyxCode evolves. For material
+                  changes affecting the hosted service, we will notify
+                  registered users via email or an in-app notice at least 14
+                  days before they take effect.
                 </p>
               </div>
             </section>
 
-            <section id="contact" className="scroll-mt-8">
+            <section id="contact" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
-                <span className="text-primary/40 font-mono text-sm">09</span>
+                <span className="text-primary/40 font-mono text-sm">14</span>
                 Contact
               </h2>
               <div className="text-muted-foreground leading-relaxed">
                 <p>
-                  If you have any questions about these Terms of Service, please
-                  contact us at{' '}
+                  If you have questions about these Terms of Service, contact us
+                  at{' '}
                   <a
                     href="mailto:logyxcode@gmail.com"
                     className="text-primary hover:underline"
@@ -274,19 +459,19 @@ const TermsPage = () => {
 
             {/* Legal footer nav */}
             <div className="pt-8 border-t border-border flex flex-wrap gap-4 text-sm text-muted-foreground">
-              <a
+              <Link
                 href="/privacy"
                 className="hover:text-primary transition-colors"
               >
                 Privacy Policy
-              </a>
+              </Link>
               <span>·</span>
-              <a
+              <Link
                 href="/cookies"
                 className="hover:text-primary transition-colors"
               >
                 Cookie Policy
-              </a>
+              </Link>
               <span>·</span>
               <a
                 href="mailto:logyxcode@gmail.com"

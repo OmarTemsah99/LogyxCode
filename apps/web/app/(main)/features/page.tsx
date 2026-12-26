@@ -5,7 +5,7 @@ import BentoGrid from '@/components/home/BentoGrid';
 export const metadata = {
   title: 'Features — Connected Engineering & AI-Agent Workspace',
   description:
-    'Explore LogyxCode features: BlockNote RFC editor, Thoughts Board spatial canvas, 2D force-directed knowledge graph, Kanban sprint boards, and 34-tool MCP server.',
+    'Explore LogyxCode features: BlockNote RFC editor, Thoughts Board spatial canvas, 2D force-directed knowledge graph, Kanban sprint boards, and 51-tool MCP server.',
   alternates: {
     canonical: '/features',
   },

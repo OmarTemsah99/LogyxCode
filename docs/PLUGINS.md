@@ -64,7 +64,10 @@ Manifests are validated with Zod (`@logyx/plugin-sdk` `pluginManifestSchema`) an
       "id": "kanban-summary-btn",
       "slot": "kanban-header",
       "label": "Sprint Summary",
-      "action": { "kind": "query", "name": "sprint.summary" }
+      "icon": "clipboard-list",
+      "actionKind": "query",
+      "actionName": "sprint.summary",
+      "requiresProject": true
     }
   ]
 }
@@ -101,6 +104,7 @@ export default function createPlugin(sdk) {
             metrics: [{ label: 'Total Tickets', value: String(tickets.length) }],
             markdown: `Found **${tickets.length}** tickets in this project.`,
             items: tickets.slice(0, 10).map((t) => ({
+              id: t.id,
               title: t.title,
               subtitle: t.priority,
             })),
@@ -137,20 +141,43 @@ Queries or commands can return a structured `PluginUiView` payload so LogyxCode 
 ```ts
 interface PluginUiView {
   kind: 'logyx.ui.view.v1';
-  title?: string;
-  metrics?: Array<{ label: string; value: string }>;
+  title: string;
+  subtitle?: string;
+  metrics?: Array<{
+    label: string;
+    value: string | number;
+    hint?: string;
+    tone?: 'default' | 'success' | 'warning' | 'danger';
+  }>;
   markdown?: string;
-  items?: Array<{ title: string; subtitle?: string; badge?: string }>;
-  actions?: Array<{ label: string; kind: 'command' | 'query'; name: string; input?: Record<string, unknown> }>;
+  items?: Array<{
+    id: string;
+    title: string;
+    subtitle?: string;
+    badge?: string;
+    documentId?: string;
+  }>;
+  actions?: Array<{
+    id: string;
+    label: string;
+    actionKind: 'command' | 'query';
+    actionName: string;
+    input?: Record<string, unknown>;
+    variant?: 'solid' | 'outline' | 'secondary' | 'destructive';
+    requiresProject?: boolean;
+    requiresDocument?: boolean;
+  }>;
   openDocumentId?: string;
+  emptyMessage?: string;
 }
 ```
 
 - `kind`: Must equal `'logyx.ui.view.v1'`.
-- `metrics`: Compact KPI stat cards.
+- `title`: Required heading (1–160 chars).
+- `metrics`: Compact KPI stat cards (max 24).
 - `markdown`: Rendered safely as Markdown inside the plugin result view.
-- `items`: Structured list rows (e.g. flagged tickets, recent runs, linked documents).
-- `actions`: Follow-up plugin commands or queries triggered by user click.
+- `items`: Structured list rows (max 100); each item requires a unique `id` and `title`.
+- `actions`: Follow-up plugin commands or queries (max 12) using flat `actionKind` and `actionName`.
 - `openDocumentId`: Prompts or navigates directly to a created/referenced document ID inside the workspace.
 
 ---
@@ -294,3 +321,9 @@ If a previously published plugin is compromised, malicious, or found to violate 
 
 > [!NOTE]
 > Uninstalling or purging a plugin removes the plugin code and state entry. It does not delete workspace documents, Kanban tickets, or boards that the user created or kept.
+
+---
+
+## 12. Planned: Remote Community Plugin Registry (Wave 4E-4)
+
+A hosted static `index.json` catalog and `advisories.json` kill-switch feed are planned to decouple community plugin updates and safety revocations from Desktop app releases. Updates will verify entry SHA-256 digests before writing to `.logyx/plugins/<id>/`, preserve scoped `PluginStoragePort` data, and require explicit re-approval (`needsReapproval`) whenever a new version widens declared capabilities.

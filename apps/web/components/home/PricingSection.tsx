@@ -65,7 +65,7 @@ const pricingTiers: PricingTier[] = [
       'For solo systems engineers and AI coding agents shipping production software.',
     features: [
       'Unlimited projects, documents, boards & tickets',
-      'All 34 Read + Write MCP tools (create/update docs, boards & tickets)',
+      'All 51 Read + Write MCP tools (create/update docs, boards & tickets)',
       '5,000 MCP requests/day & up to 5 lyx_live_ API keys',
       'Public shareable board links (/share/[token])',
       'Clean Vector (.svg) & Scene (.json) export',

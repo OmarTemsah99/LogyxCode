@@ -2,16 +2,16 @@ import type { Metadata } from 'next';
 import { McpDocsContent } from './McpDocsContent';
 
 export const metadata: Metadata = {
-  title: 'MCP Server Integration — 34 AI Coding Tools',
+  title: 'MCP Server Integration — 51 AI Coding Tools',
   description:
-    'Connect Claude Desktop, Cursor, Claude Code, Antigravity, and Codex directly to LogyxCode with our 34-tool Model Context Protocol (MCP) server over SSE and stdio.',
+    'Connect Claude Desktop, Cursor, Claude Code, Antigravity, and Codex directly to LogyxCode with our 51-tool Model Context Protocol (MCP) server over SSE and stdio.',
   alternates: {
     canonical: '/docs/mcp',
   },
   openGraph: {
-    title: 'LogyxCode MCP Server Integration — 34 AI Coding Tools',
+    title: 'LogyxCode MCP Server Integration — 51 AI Coding Tools',
     description:
-      'Connect Claude Desktop, Cursor, Claude Code, Antigravity, and Codex directly to LogyxCode with our 34-tool Model Context Protocol (MCP) server over SSE and stdio.',
+      'Connect Claude Desktop, Cursor, Claude Code, Antigravity, and Codex directly to LogyxCode with our 51-tool Model Context Protocol (MCP) server over SSE and stdio.',
     url: 'https://logyxcode.dev/docs/mcp',
     siteName: 'LogyxCode',
     images: [
@@ -26,9 +26,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'LogyxCode MCP Server Integration — 34 AI Coding Tools',
+    title: 'LogyxCode MCP Server Integration — 51 AI Coding Tools',
     description:
-      'Connect Claude Desktop, Cursor, Claude Code, Antigravity, and Codex directly to LogyxCode with our 34-tool Model Context Protocol (MCP) server over SSE and stdio.',
+      'Connect Claude Desktop, Cursor, Claude Code, Antigravity, and Codex directly to LogyxCode with our 51-tool Model Context Protocol (MCP) server over SSE and stdio.',
     images: ['/app_hero_image.png'],
   },
 };

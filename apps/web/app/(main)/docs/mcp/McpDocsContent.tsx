@@ -156,7 +156,13 @@ export function McpDocsContent() {
         </h1>
         <p className="text-lg leading-relaxed text-muted-foreground">
           Connect your AI agents, code editors, and LLM workspaces directly to
-          the LogyxCode online service using the Model Context Protocol (MCP).
+          the LogyxCode online service or Desktop loopback server across{' '}
+          <strong className="font-medium text-foreground">
+            51 MCP tools in 14 domains
+          </strong>{' '}
+          (Workspaces, Projects, Folders, Documents, Bookmarks, Thoughts Board,
+          Fokeras, Kanban, Search, Notifications, Trash, Users, Health, and
+          GraphQL).
         </p>
       </header>
 
@@ -563,8 +569,15 @@ export function McpDocsContent() {
               className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
             >
               Desktop App guide
+            </Link>{' '}
+            (or{' '}
+            <Link
+              href="/download"
+              className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+            >
+              download Desktop
             </Link>
-            .
+            ).
           </p>
         </div>
 

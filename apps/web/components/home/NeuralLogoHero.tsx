@@ -303,7 +303,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
       'Dual-engine PLG pricing built for solo systems engineers, AI coding agents, and multi-cursor product teams.',
     teaserBullets: [
       'Starter $0/forever + 14-day Pro trial',
-      'Pro $10/mo · All 34 Read + Write MCP tools',
+      'Pro $10/mo · All 51 Read + Write MCP tools',
       'Team $15/seat · Real-time multi-cursor boards',
     ],
     teaserMedia: { type: 'pricing' },
@@ -345,7 +345,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     labelPlacement: 'right',
     hoverSide: 'right',
     summary:
-      'Complete engineering documentation covering BlockNote slash commands, Thoughts Board shortcuts, and all 34 MCP tools.',
+      'Complete engineering documentation covering BlockNote slash commands, Thoughts Board shortcuts, and all 51 MCP tools.',
     teaserBullets: [
       'Quickstart & workspace ontology architecture',
       'Claude Code, Cursor & Antigravity MCP setup',

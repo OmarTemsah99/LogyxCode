@@ -21,7 +21,7 @@ const terminalLines = [
   {
     type: 'output',
     content:
-      '✓ Authenticated workspace "Acme Studio" (34 MCP tools registered)',
+      '✓ Authenticated workspace "Acme Studio" (51 MCP tools registered)',
   },
   { type: 'blank', content: '' },
   {

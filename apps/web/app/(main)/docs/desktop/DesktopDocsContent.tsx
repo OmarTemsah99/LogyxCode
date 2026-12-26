@@ -128,9 +128,18 @@ export function DesktopDocsContent() {
         </h1>
         <p className="text-lg leading-relaxed text-muted-foreground">
           Run LogyxCode completely offline on your device with local SQLite
-          storage, optional Obsidian-style Markdown mirroring, flexible
-          Cloud/Self-Hosted/LAN sync, and a built-in loopback MCP server.
+          storage, optional Obsidian-style Markdown mirroring, signed in-app
+          auto-updates, flexible Cloud/Self-Hosted/LAN sync, and a built-in
+          loopback MCP server.
         </p>
+        <div className="flex flex-wrap gap-3 pt-1">
+          <Button asChild variant="solid" size="sm">
+            <Link href="/download">Download Desktop App</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href="#auto-updates">Auto-Updates</a>
+          </Button>
+        </div>
       </header>
 
       <section className="space-y-4">
@@ -364,10 +373,91 @@ export function DesktopDocsContent() {
             <strong className="font-medium text-foreground">
               Server &amp; Sync
             </strong>{' '}
-            tab to link and load your workspaces. Credentials are stored in your
-            OS Keychain.
+            tab to link and load your workspaces. Credentials are stored locally
+            in a passwordless <code className="font-mono text-xs text-foreground">0o600</code>{' '}
+            <code className="font-mono text-xs text-foreground">keystore.json</code>{' '}
+            file (with one-time migration from legacy OS Keychain entries so
+            macOS does not prompt on every launch).
           </CardContent>
         </Card>
+      </section>
+
+      <Separator />
+
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2
+            id="auto-updates"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <ShieldCheck className="size-5 text-primary" aria-hidden="true" />
+            Signed In-App Auto-Updates
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Receive new Desktop releases directly inside the app without
+            re-downloading installers manually.
+          </p>
+        </div>
+        <div className="space-y-3 text-sm leading-7 text-muted-foreground">
+          <p>
+            Desktop checks GitHub Releases{' '}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+              latest.json
+            </code>{' '}
+            silently 5 seconds after startup (and anytime on demand under{' '}
+            <strong className="font-medium text-foreground">
+              Settings → Storage &amp; Location → Check for Updates
+            </strong>
+            ).
+          </p>
+          <p>
+            Every update bundle is verified against LogyxCode&apos;s embedded
+            minisign public key before installation and relaunch.
+          </p>
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2
+            id="attachments"
+            className="flex scroll-mt-24 items-center gap-2 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            <HardDrive className="size-5 text-primary" aria-hidden="true" />
+            App-Wide Attachments &amp; Sandboxed Previewer
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Attach and preview rich files directly from the File Tree or any
+            Kanban ticket—online or offline.
+          </p>
+        </div>
+        <div className="space-y-3 text-sm leading-7 text-muted-foreground">
+          <p>
+            Supported formats include images (incl.{' '}
+            <code className="font-mono text-xs">avif</code>,{' '}
+            <code className="font-mono text-xs">bmp</code>,{' '}
+            <code className="font-mono text-xs">svg</code>), video (
+            <code className="font-mono text-xs">mp4</code>,{' '}
+            <code className="font-mono text-xs">webm</code>,{' '}
+            <code className="font-mono text-xs">mov</code>,{' '}
+            <code className="font-mono text-xs">mkv</code>), audio, PDFs, HTML,
+            Markdown, CSV, JSON, plain text, and{' '}
+            <code className="font-mono text-xs">.url</code> web bookmarks.
+            Unsupported office binaries and executables (such as{' '}
+            <code className="font-mono text-xs">.docx</code>,{' '}
+            <code className="font-mono text-xs">.xlsx</code>,{' '}
+            <code className="font-mono text-xs">.pptx</code>,{' '}
+            <code className="font-mono text-xs">.exe</code>) are rejected.
+          </p>
+          <p>
+            HTML previews render inside a strict{' '}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+              &lt;iframe sandbox=&quot;&quot;&gt;
+            </code>{' '}
+            alongside a Source tab, and binary blobs sync automatically with
+            linked Cloud/Self-Hosted workspaces.
+          </p>
+        </div>
       </section>
 
       <Separator />
@@ -391,7 +481,8 @@ export function DesktopDocsContent() {
               <code className="font-mono text-xs text-foreground">
                 lyx_local_...
               </code>{' '}
-              token stored in the OS Keychain.
+              token stored in the local <code className="font-mono text-xs text-foreground">0o600</code>{' '}
+              keystore file.
             </p>
           </div>
           <Button asChild variant="outline" size="sm">

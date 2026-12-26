@@ -8,7 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     process.env.NEXT_PUBLIC_SITE_URL ||
     'https://logyxcode.dev';
 
-  const lastModified = new Date('2026-10-30T00:00:00Z');
+  const lastModified = new Date('2026-12-26T00:00:00Z');
 
   const routes: Array<{
     route: string;
@@ -24,6 +24,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   }> = [
     { route: '', priority: 1.0, changeFrequency: 'daily' },
     { route: '/features', priority: 0.8, changeFrequency: 'weekly' },
+    { route: '/download', priority: 0.9, changeFrequency: 'weekly' },
     { route: '/docs', priority: 0.8, changeFrequency: 'weekly' },
     { route: '/docs/desktop', priority: 0.8, changeFrequency: 'weekly' },
     { route: '/docs/plugins', priority: 0.8, changeFrequency: 'weekly' },

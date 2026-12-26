@@ -118,8 +118,17 @@ export const DOCS_SEARCH_ITEMS: readonly DocsSearchItem[] = [
     group: 'Pages',
     href: '/docs/mcp',
     description:
-      'Connect AI coding agents using the 34-tool Model Context Protocol server.',
+      'Connect AI coding agents using the 51-tool Model Context Protocol server.',
     keywords: ['mcp', 'ai', 'agents', 'sse', 'stdio', 'api key', 'lyx_live'],
+  },
+  {
+    id: 'page-download',
+    title: 'Download Desktop App',
+    group: 'Pages',
+    href: '/download',
+    description:
+      'Download LogyxCode Desktop for macOS (Apple Silicon & Intel), Windows, and Linux.',
+    keywords: ['download', 'installer', 'dmg', 'exe', 'msi', 'appimage', 'deb', 'linux', 'windows', 'macos'],
   },
   {
     id: 'sec-what-is-logyxcode',
@@ -140,11 +149,11 @@ export const DOCS_SEARCH_ITEMS: readonly DocsSearchItem[] = [
   },
   {
     id: 'sec-cheat-sheet',
-    title: 'Editor Cheat Sheet',
+    title: 'Editor, Command Palette & Ticket Shortcuts',
     group: 'Getting Started',
     href: '/docs#cheat-sheet',
-    description: 'Shortcuts for internal links, callouts, slash menu, and code.',
-    keywords: ['shortcuts', 'markdown', 'slash', 'wiki link', 'emoji', 'callout'],
+    description: 'Shortcuts for BlockNote, Command Palette filters (>, #, @, *, !), and tickets.',
+    keywords: ['shortcuts', 'markdown', 'slash', 'wiki link', 'command palette', 'kanban', 'ticket'],
   },
   {
     id: 'sec-storage-layout',
@@ -185,6 +194,22 @@ export const DOCS_SEARCH_ITEMS: readonly DocsSearchItem[] = [
     href: '/docs/desktop#local-mcp',
     description: 'Loopback MCP on http://127.0.0.1:47321/mcp with lyx_local_.',
     keywords: ['47321', '127.0.0.1', 'loopback', 'lyx_local', 'desktop mcp'],
+  },
+  {
+    id: 'sec-desktop-auto-updates',
+    title: 'Signed In-App Auto-Updates',
+    group: 'Desktop',
+    href: '/docs/desktop#auto-updates',
+    description: 'Minisign-verified GitHub Releases updates and startup checks.',
+    keywords: ['update', 'updater', 'auto-update', 'latest.json', 'minisign', 'release'],
+  },
+  {
+    id: 'sec-desktop-attachments',
+    title: 'App-Wide Attachments & Sandboxed Previewer',
+    group: 'Desktop',
+    href: '/docs/desktop#attachments',
+    description: 'Images, video, audio, PDF, sandboxed HTML, text/JSON, and .url links.',
+    keywords: ['attachment', 'preview', 'pdf', 'video', 'html', 'sandbox', 'drag and drop'],
   },
   {
     id: 'sec-plugin-quickstart',

@@ -45,9 +45,9 @@ export function CookieConsent() {
             <div className="flex-1">
               <h3 className="font-bold text-lg mb-1">Cookies & Privacy</h3>
               <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
-                We use cookies to enhance your experience, analyze site traffic,
-                and provide essential features like authentication. By clicking
-                accept, you agree to our use of cookies.
+                We use essential cookies for authentication and local storage to
+                remember your theme and workspace preferences. We do not use
+                third-party advertising or analytics trackers.
               </p>
               <div className="flex flex-col sm:flex-row items-center gap-3">
                 <Button

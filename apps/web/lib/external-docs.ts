@@ -4,6 +4,7 @@ export const DOCS_BASE_URL = 'https://logyxcode.dev';
 
 export const DOCS_PATHS = {
   home: '/docs',
+  download: '/download',
   desktop: '/docs/desktop',
   mcp: '/docs/mcp',
   plugins: '/docs/plugins',

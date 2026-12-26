@@ -17,18 +17,41 @@ jobs:
         include:
           - os: macos-latest
             platform: macos-arm64
+            rust_target: ''
+            bundle_dir: apps/desktop/src-tauri/target/release/bundle
             artifacts: |
               apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
               apps/desktop/src-tauri/target/release/bundle/macos/*.app
               apps/desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz
               apps/desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
+          - os: macos-latest
+            platform: macos-x64
+            rust_target: x86_64-apple-darwin
+            bundle_dir: apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle
+            artifacts: |
+              apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+              apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app
+              apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz
+              apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           - os: windows-latest
             platform: windows-x64
+            rust_target: ''
+            bundle_dir: apps/desktop/src-tauri/target/release/bundle
             artifacts: |
               apps/desktop/src-tauri/target/release/bundle/msi/*.msi
               apps/desktop/src-tauri/target/release/bundle/msi/*.msi.sig
               apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
               apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig
+          - os: ubuntu-22.04
+            platform: linux-x64
+            rust_target: ''
+            bundle_dir: apps/desktop/src-tauri/target/release/bundle
+            artifacts: |
+              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage.sig
+              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz
+              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz.sig
+              apps/desktop/src-tauri/target/release/bundle/deb/*.deb
 
     runs-on: ${{ matrix.os }}
     env:
@@ -37,6 +60,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Linux Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - uses: pnpm/action-setup@v4
         with:
@@ -49,6 +78,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Add Rust cross-compile target
+        if: matrix.rust_target != ''
+        run: rustup target add ${{ matrix.rust_target }}
+
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri -> target
@@ -60,6 +93,8 @@ jobs:
         run: pnpm turbo run build --filter=web^...
 
       - name: Run Rust unit tests
+        env:
+          LOGYX_KEYCHAIN_BACKEND: memory
         run: pnpm --filter @logyx/desktop rust:test
 
       - name: Build native desktop installer
@@ -67,11 +102,16 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RUST_TARGET: ${{ matrix.rust_target }}
         run: |
+          EXTRA_ARGS=()
+          if [ -n "$RUST_TARGET" ]; then
+            EXTRA_ARGS+=(--target "$RUST_TARGET")
+          fi
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            pnpm --filter @logyx/desktop tauri:build
+            pnpm --filter @logyx/desktop tauri:build -- "${EXTRA_ARGS[@]}"
           else
-            pnpm --filter @logyx/desktop tauri:build -- --config '{"bundle":{"createUpdaterArtifacts":false}}'
+            pnpm --filter @logyx/desktop tauri:build -- "${EXTRA_ARGS[@]}" --config '{"bundle":{"createUpdaterArtifacts":false}}'
           fi
 
       - name: Upload desktop bundle artifacts
@@ -93,7 +133,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-artifacts
-          merge-multiple: true
 
       - name: Generate latest.json updater manifest
         run: |
@@ -102,12 +141,16 @@ jobs:
           const path = require('node:path');
 
           const root = 'release-artifacts';
+          const outDir = 'release-upload';
           const tag = process.env.RELEASE_TAG;
           const version = tag.replace(/^v/, '');
           const repo = process.env.REPO_NAME;
           const baseUrl = `https://github.com/${repo}/releases/download/${tag}`;
 
+          fs.mkdirSync(outDir, { recursive: true });
+
           function walk(dir) {
+            if (!fs.existsSync(dir)) return [];
             const out = [];
             for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
               const full = path.join(dir, entry.name);
@@ -117,26 +160,83 @@ jobs:
             return out;
           }
 
-          const files = walk(root);
-          const findSigned = (predicate) => {
-            const file = files.find((f) => predicate(path.basename(f)));
-            if (!file) return null;
-            const sig = `${file}.sig`;
-            if (!fs.existsSync(sig)) return null;
+          function copyAndSign(srcPath, destName) {
+            fs.copyFileSync(srcPath, path.join(outDir, destName));
+            const sigPath = `${srcPath}.sig`;
+            if (!fs.existsSync(sigPath)) return null;
+            const sigDest = `${destName}.sig`;
+            fs.copyFileSync(sigPath, path.join(outDir, sigDest));
             return {
-              url: `${baseUrl}/${encodeURIComponent(path.basename(file))}`,
-              signature: fs.readFileSync(sig, 'utf8').trim(),
+              url: `${baseUrl}/${encodeURIComponent(destName)}`,
+              signature: fs.readFileSync(sigPath, 'utf8').trim(),
             };
-          };
+          }
+
+          function ensureArchInFilename(name, archTag) {
+            if (/(aarch64|arm64|x64|x86_64)/i.test(name)) return name;
+            const extIdx = name.lastIndexOf('.');
+            if (extIdx === -1) return `${name}_${archTag}`;
+            return `${name.slice(0, extIdx)}_${archTag}${name.slice(extIdx)}`;
+          }
 
           const platforms = {};
-          const mac = findSigned((name) => name.endsWith('.app.tar.gz'));
-          if (mac) platforms['darwin-aarch64'] = mac;
 
-          const win =
-            findSigned((name) => name.endsWith('-setup.exe')) ||
-            findSigned((name) => name.endsWith('.msi'));
-          if (win) platforms['windows-x86_64'] = win;
+          // macOS Apple Silicon (arm64)
+          const macArmFiles = walk(path.join(root, 'logyxcode-desktop-macos-arm64'));
+          for (const f of macArmFiles) {
+            const name = path.basename(f);
+            if (name.endsWith('.dmg')) {
+              fs.copyFileSync(f, path.join(outDir, ensureArchInFilename(name, 'aarch64')));
+            } else if (name.endsWith('.app.tar.gz')) {
+              const signed = copyAndSign(f, `LogyxCode_${version}_aarch64.app.tar.gz`);
+              if (signed) platforms['darwin-aarch64'] = signed;
+            }
+          }
+
+          // macOS Intel (x64)
+          const macIntelFiles = walk(path.join(root, 'logyxcode-desktop-macos-x64'));
+          for (const f of macIntelFiles) {
+            const name = path.basename(f);
+            if (name.endsWith('.dmg')) {
+              fs.copyFileSync(f, path.join(outDir, ensureArchInFilename(name, 'x64')));
+            } else if (name.endsWith('.app.tar.gz')) {
+              const signed = copyAndSign(f, `LogyxCode_${version}_x64.app.tar.gz`);
+              if (signed) platforms['darwin-x86_64'] = signed;
+            }
+          }
+
+          // Windows (x64)
+          const winFiles = walk(path.join(root, 'logyxcode-desktop-windows-x64'));
+          let winSigned = null;
+          for (const f of winFiles) {
+            const name = path.basename(f);
+            if (name.endsWith('.exe') || name.endsWith('.msi')) {
+              const signed = copyAndSign(f, name);
+              if (name.endsWith('-setup.exe') && signed) {
+                winSigned = signed;
+              } else if (!winSigned && name.endsWith('.msi') && signed) {
+                winSigned = signed;
+              }
+            }
+          }
+          if (winSigned) platforms['windows-x86_64'] = winSigned;
+
+          // Linux (x64)
+          const linuxFiles = walk(path.join(root, 'logyxcode-desktop-linux-x64'));
+          let linuxSigned = null;
+          for (const f of linuxFiles) {
+            const name = path.basename(f);
+            if (name.endsWith('.deb')) {
+              fs.copyFileSync(f, path.join(outDir, name));
+            } else if (name.endsWith('.AppImage')) {
+              const signed = copyAndSign(f, name);
+              if (signed) linuxSigned = signed;
+            } else if (name.endsWith('.AppImage.tar.gz')) {
+              const signed = copyAndSign(f, name);
+              if (!linuxSigned && signed) linuxSigned = signed;
+            }
+          }
+          if (linuxSigned) platforms['linux-x86_64'] = linuxSigned;
 
           const manifest = {
             version,
@@ -145,21 +245,9 @@ jobs:
             platforms,
           };
 
-          fs.mkdirSync('release-upload', { recursive: true });
-          fs.writeFileSync('release-upload/latest.json', JSON.stringify(manifest, null, 2));
-          for (const f of files) {
-            const name = path.basename(f);
-            if (
-              name.endsWith('.dmg') ||
-              name.endsWith('.app.tar.gz') ||
-              name.endsWith('.msi') ||
-              name.endsWith('.exe') ||
-              name.endsWith('.sig')
-            ) {
-              fs.copyFileSync(f, path.join('release-upload', name));
-            }
-          }
+          fs.writeFileSync(path.join(outDir, 'latest.json'), JSON.stringify(manifest, null, 2));
           console.log('Generated latest.json:', JSON.stringify(manifest, null, 2));
+          console.log('Upload files:', fs.readdirSync(outDir).sort());
           EOF
 
       - name: Attach installers and latest.json to GitHub Release

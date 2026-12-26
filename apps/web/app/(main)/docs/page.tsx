@@ -80,11 +80,18 @@ const CHEAT_SHEET_ITEMS = [
 
 const NEXT_STEPS = [
   {
+    title: 'Download Desktop App',
+    href: '/download',
+    icon: Laptop,
+    description:
+      'Auto-detects macOS (Apple Silicon & Intel), Windows, and Linux installers.',
+  },
+  {
     title: 'Desktop App & Local-First',
     href: '/docs/desktop',
     icon: Laptop,
     description:
-      'Set up local SQLite storage, custom folders, Markdown mirroring, sync, and loopback MCP.',
+      'Set up local SQLite storage, custom folders, Markdown mirroring, auto-updates, and loopback MCP.',
   },
   {
     title: 'Plugins & Marketplace',
@@ -98,7 +105,7 @@ const NEXT_STEPS = [
     href: '/docs/mcp',
     icon: Code,
     description:
-      'Connect Claude Desktop, Claude Code, Cursor, Antigravity, and Codex to your workspace.',
+      'Connect Claude Desktop, Claude Code, Cursor, Antigravity, and Codex across all 51 MCP tools.',
   },
   {
     title: 'Trust & Verification Policy',
@@ -140,7 +147,7 @@ const DocsPage = () => {
         </p>
         <p className="max-w-[68ch] leading-7 text-muted-foreground">
           Every document, idea node, and ticket can reference one another and be
-          queried directly from coding agents through the 34-tool Model Context
+          queried directly from coding agents through the 51-tool Model Context
           Protocol (MCP) server. Explore the full capability overview on the{' '}
           <Link
             href="/features"
@@ -299,7 +306,7 @@ const DocsPage = () => {
           id="cheat-sheet"
           className="scroll-mt-24 text-2xl font-semibold tracking-tight text-foreground"
         >
-          Editor Cheat Sheet
+          Editor &amp; Workspace Cheat Sheet
         </h2>
         <p className="max-w-[68ch] leading-7 text-muted-foreground">
           Use these triggers inside the BlockNote editor to link specs, insert
@@ -324,6 +331,33 @@ const DocsPage = () => {
               </div>
             </div>
           ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">
+          <div className="rounded-xl border border-border/70 bg-card p-4 space-y-2">
+            <p className="text-sm font-semibold text-foreground">
+              Command Palette Prefixes (<Kbd>⌘K</Kbd> / <Kbd>Ctrl+K</Kbd>)
+            </p>
+            <ul className="space-y-1.5 text-xs leading-relaxed text-muted-foreground">
+              <li><code className="font-mono font-semibold text-primary">&gt;</code> — Run workspace &amp; plugin commands</li>
+              <li><code className="font-mono font-semibold text-primary">#</code> — Filter and jump directly to Kanban tickets</li>
+              <li><code className="font-mono font-semibold text-primary">@</code> — Switch workspace views (Graph, Thoughts, Kanban, Trash)</li>
+              <li><code className="font-mono font-semibold text-primary">*</code> — Filter bookmarked documents</li>
+              <li><code className="font-mono font-semibold text-primary">!</code> — Search documents only</li>
+            </ul>
+          </div>
+          <div className="rounded-xl border border-border/70 bg-card p-4 space-y-2">
+            <p className="text-sm font-semibold text-foreground">
+              Ticket Detail Shortcuts
+            </p>
+            <ul className="space-y-1.5 text-xs leading-relaxed text-muted-foreground">
+              <li><Kbd>s</Kbd> — Open Status picker</li>
+              <li><Kbd>p</Kbd> — Open Priority picker</li>
+              <li><Kbd>a</Kbd> — Open Assignee picker</li>
+              <li><Kbd>d</Kbd> — Open Due Date picker</li>
+              <li><Kbd>w</Kbd> — Toggle Watch · <Kbd>Esc</Kbd> — Close dialog</li>
+            </ul>
+          </div>
         </div>
       </section>
 

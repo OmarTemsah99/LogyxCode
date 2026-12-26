@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import React from 'react';
 
 export const metadata: Metadata = {
   title: 'Cookie Policy',
   description:
-    'Learn about LogyxCode cookie usage, essential session tokens, and our privacy-first approach to local storage and analytics.',
+    'Learn which essential authentication cookies and local storage preferences LogyxCode uses on the web—and why Desktop does not use tracking cookies or banners.',
   alternates: {
     canonical: '/cookies',
   },
   openGraph: {
     title: 'Cookie Policy | LogyxCode',
     description:
-      'Learn about LogyxCode cookie usage, essential session tokens, and our privacy-first approach to local storage and analytics.',
+      'Learn which essential authentication cookies and local storage preferences LogyxCode uses on the web—and why Desktop does not use tracking cookies or banners.',
     url: 'https://logyxcode.dev/cookies',
     siteName: 'LogyxCode',
     type: 'website',
@@ -20,40 +21,42 @@ export const metadata: Metadata = {
     card: 'summary',
     title: 'Cookie Policy | LogyxCode',
     description:
-      'Learn about LogyxCode cookie usage, essential session tokens, and our privacy-first approach to local storage and analytics.',
+      'Learn which essential authentication cookies and local storage preferences LogyxCode uses on the web—and why Desktop does not use tracking cookies or banners.',
   },
 };
 
 const sections = [
-  { id: 'what', title: '1. What Are Cookies?' },
-  { id: 'how', title: '2. How We Use Cookies' },
-  { id: 'types', title: '3. Types We Use' },
-  { id: 'third-party', title: '4. Third-Party Cookies' },
-  { id: 'managing', title: '5. Managing Cookies' },
-  { id: 'contact', title: '6. Contact' },
+  { id: 'what', title: '1. What Are Cookies & Local Storage?' },
+  { id: 'how', title: '2. How We Use Them' },
+  { id: 'types', title: '3. Cookies & Browser Storage We Use' },
+  { id: 'desktop', title: '4. Desktop App' },
+  { id: 'third-party', title: '5. Third-Party Trackers' },
+  { id: 'managing', title: '6. Managing Cookies' },
+  { id: 'contact', title: '7. Contact' },
 ];
 
-type CookieRow = {
+type StorageRow = {
   name: string;
   purpose: string;
   duration: string;
 };
 
-const cookieTypes: {
+const storageCategories: {
   category: string;
   badge: string;
   description: string;
-  cookies: CookieRow[];
+  rows: StorageRow[];
 }[] = [
   {
-    category: 'Essential',
+    category: 'Essential Cookies',
     badge: 'Always Active',
-    description: 'Required for the platform to function. Cannot be disabled.',
-    cookies: [
+    description:
+      'Required for Better Auth sign-in sessions and CSRF security on the web app.',
+    rows: [
       {
         name: 'better-auth.session_token',
-        purpose: 'Manages your authentication session securely',
-        duration: '30 days',
+        purpose: 'Authenticates your signed-in web session securely (HTTP-only)',
+        duration: 'Up to 30 days',
       },
       {
         name: 'better-auth.csrf_token',
@@ -63,15 +66,30 @@ const cookieTypes: {
     ],
   },
   {
-    category: 'Preference',
-    badge: 'Optional',
-    description: 'Remembers your interface settings for a better experience.',
-    cookies: [
+    category: 'Preference Cookies & Local Storage',
+    badge: 'Functional',
+    description:
+      'Stores interface settings locally in your browser without tracking you across sites.',
+    rows: [
       {
         name: 'sidebar:state',
-        purpose:
-          'Remembers if your navigation sidebar is collapsed or expanded',
+        purpose: 'Remembers whether the workspace sidebar is expanded or collapsed',
         duration: '1 year',
+      },
+      {
+        name: 'cookie-consent',
+        purpose: 'Remembers that you dismissed or accepted the web cookie notice (localStorage)',
+        duration: 'Persistent until cleared',
+      },
+      {
+        name: 'theme',
+        purpose: 'Remembers your light or dark appearance preference (localStorage)',
+        duration: 'Persistent until cleared',
+      },
+      {
+        name: 'Workspace UI & appearance settings',
+        purpose: 'Stores editor, accent color, font, and layout preferences (localStorage)',
+        duration: 'Persistent until cleared',
       },
     ],
   },
@@ -91,14 +109,14 @@ const CookiePolicyPage = () => {
             Cookie Policy
           </h1>
           <p className="text-muted-foreground text-sm">
-            Last Updated: May 14, 2026 · Effective immediately upon use
+            Last Updated: December 26, 2026 · Effective immediately upon use
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-12">
+        <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-12">
           {/* Sticky Sidebar */}
           <aside className="hidden lg:block">
-            <div className="sticky top-8">
+            <div className="sticky top-20">
               <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">
                 Contents
               </p>
@@ -118,8 +136,8 @@ const CookiePolicyPage = () => {
                   Minimal by design
                 </p>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  We use only the cookies we need. No ad tracking. No cross-site
-                  profiling.
+                  Essential auth cookies and local UI preferences only. No ad
+                  pixels or analytics trackers.
                 </p>
               </div>
             </div>
@@ -127,38 +145,35 @@ const CookiePolicyPage = () => {
 
           {/* Content */}
           <main className="space-y-12">
-            <section id="what" className="scroll-mt-8">
+            <section id="what" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">01</span>
-                What Are Cookies?
+                What Are Cookies &amp; Local Storage?
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  Cookies are small text files stored on your device when you
-                  visit a website. They enable websites to remember your
-                  preferences, keep you logged in, and understand how you use
-                  the service.
-                </p>
-                <p>
-                  LogyxCode uses cookies and similar technologies (such as local
-                  storage) responsibly and minimally — only what is necessary to
-                  run the platform well.
+                  Cookies are small text files stored by your browser when you
+                  visit a website. Browser{' '}
+                  <code className="font-mono text-xs text-foreground">
+                    localStorage
+                  </code>{' '}
+                  serves a similar purpose on-device for interface preferences
+                  such as theme and layout state.
                 </p>
               </div>
             </section>
 
-            <section id="how" className="scroll-mt-8">
+            <section id="how" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">02</span>
-                How We Use Cookies
+                How We Use Them
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
-                <p>We use cookies for three purposes:</p>
+                <p>On the web app, we use cookies and local storage strictly:</p>
                 <ul className="space-y-2 pl-4">
                   {[
-                    'To keep you securely signed in across sessions',
-                    'To remember your preferences such as theme and layout settings',
-                    'To collect anonymized analytics that help us improve the product',
+                    'To keep you securely signed in and protect against CSRF attacks',
+                    'To remember your UI preferences such as sidebar state, theme, accent color, and fonts',
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2">
                       <span className="mt-2 w-1 h-1 rounded-full bg-primary/50 shrink-0" />
@@ -167,26 +182,26 @@ const CookiePolicyPage = () => {
                   ))}
                 </ul>
                 <p>
-                  We do not use cookies for advertising or cross-site user
-                  tracking.
+                  We do not use cookies or local storage for advertising,
+                  behavioral analytics, or cross-site profiling.
                 </p>
               </div>
             </section>
 
-            <section id="types" className="scroll-mt-8">
+            <section id="types" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">03</span>
-                Types We Use
+                Cookies &amp; Browser Storage We Use
               </h2>
               <div className="space-y-6">
-                {cookieTypes.map((type) => (
+                {storageCategories.map((type) => (
                   <div
                     key={type.category}
                     className="rounded-lg border border-border overflow-hidden"
                   >
                     <div className="flex items-center justify-between px-5 py-3 bg-muted/30 border-b border-border">
                       <span className="font-semibold text-sm">
-                        {type.category} Cookies
+                        {type.category}
                       </span>
                       <span
                         className={`text-xs px-2 py-0.5 rounded-md font-medium ${
@@ -198,7 +213,7 @@ const CookiePolicyPage = () => {
                         {type.badge}
                       </span>
                     </div>
-                    <div className="px-5 py-4">
+                    <div className="px-5 py-4 overflow-x-auto">
                       <p className="text-sm text-muted-foreground mb-4">
                         {type.description}
                       </p>
@@ -206,7 +221,7 @@ const CookiePolicyPage = () => {
                         <thead>
                           <tr className="text-xs text-muted-foreground uppercase tracking-wide">
                             <th className="text-left font-medium pb-2 pr-4">
-                              Cookie Name
+                              Key / Cookie Name
                             </th>
                             <th className="text-left font-medium pb-2 pr-4">
                               Purpose
@@ -217,7 +232,7 @@ const CookiePolicyPage = () => {
                           </tr>
                         </thead>
                         <tbody className="text-muted-foreground">
-                          {type.cookies.map((c) => (
+                          {type.rows.map((c) => (
                             <tr key={c.name} className="border-t border-border">
                               <td className="py-2 pr-4 font-mono text-xs text-foreground">
                                 {c.name}
@@ -234,53 +249,68 @@ const CookiePolicyPage = () => {
               </div>
             </section>
 
-            <section id="third-party" className="scroll-mt-8">
+            <section id="desktop" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">04</span>
-                Third-Party Cookies
+                LogyxCode Desktop App
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  We prioritize your privacy by avoiding third-party tracking
-                  scripts. We do not use any advertising networks, social media
-                  widgets, or external analytics services that set cookies on
-                  your device.
-                </p>
-                <p>
-                  Your interactions with LogyxCode are private by design and
-                  stay between you and our local-first architecture.
+                  The native LogyxCode Desktop app does not use browser tracking
+                  cookies and suppresses the cookie notice banner automatically.
+                  Local workspace data lives inside{' '}
+                  <code className="font-mono text-xs text-foreground">
+                    &lt;dataDir&gt;/.logyx/
+                  </code>
+                  , and optional remote sync tokens are stored inside a local{' '}
+                  <code className="font-mono text-xs text-foreground">
+                    0o600
+                  </code>{' '}
+                  <code className="font-mono text-xs text-foreground">
+                    keystore.json
+                  </code>{' '}
+                  file.
                 </p>
               </div>
             </section>
 
-            <section id="managing" className="scroll-mt-8">
+            <section id="third-party" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
                 <span className="text-primary/40 font-mono text-sm">05</span>
+                Third-Party Trackers
+              </h2>
+              <div className="space-y-3 text-muted-foreground leading-relaxed">
+                <p>
+                  LogyxCode does not load third-party advertising networks,
+                  social media tracking widgets, or external analytics cookies
+                  on our site. If you choose GitHub or Google OAuth to sign in,
+                  those providers may set their own cookies during the
+                  authentication redirect.
+                </p>
+              </div>
+            </section>
+
+            <section id="managing" className="scroll-mt-20">
+              <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
+                <span className="text-primary/40 font-mono text-sm">06</span>
                 Managing Cookies
               </h2>
               <div className="space-y-3 text-muted-foreground leading-relaxed">
                 <p>
-                  You can control and delete cookies through your browser
-                  settings. Most modern browsers allow you to block or clear all
-                  cookies, or only cookies from specific sites.
-                </p>
-                <p>
-                  Note that disabling essential cookies will prevent you from
-                  staying signed in and may degrade your experience. Preference
-                  and analytics cookies can be disabled without affecting core
-                  functionality.
-                </p>
-                <p>
-                  You can also opt out of analytics tracking at any time by
-                  enabling &quot;Do Not Track&quot; in your browser, which we
-                  honour.
+                  You can clear or block cookies and{' '}
+                  <code className="font-mono text-xs text-foreground">
+                    localStorage
+                  </code>{' '}
+                  anytime through your browser settings. Blocking essential
+                  authentication cookies will prevent you from staying signed in
+                  to the hosted web app.
                 </p>
               </div>
             </section>
 
-            <section id="contact" className="scroll-mt-8">
+            <section id="contact" className="scroll-mt-20">
               <h2 className="text-xl font-bold mb-3 flex items-center gap-3">
-                <span className="text-primary/40 font-mono text-sm">06</span>
+                <span className="text-primary/40 font-mono text-sm">07</span>
                 Contact
               </h2>
               <div className="text-muted-foreground leading-relaxed">
@@ -299,16 +329,19 @@ const CookiePolicyPage = () => {
 
             {/* Legal footer nav */}
             <div className="pt-8 border-t border-border flex flex-wrap gap-4 text-sm text-muted-foreground">
-              <a href="/terms" className="hover:text-primary transition-colors">
+              <Link
+                href="/terms"
+                className="hover:text-primary transition-colors"
+              >
                 Terms of Service
-              </a>
+              </Link>
               <span>·</span>
-              <a
+              <Link
                 href="/privacy"
                 className="hover:text-primary transition-colors"
               >
                 Privacy Policy
-              </a>
+              </Link>
               <span>·</span>
               <a
                 href="mailto:logyxcode@gmail.com"
