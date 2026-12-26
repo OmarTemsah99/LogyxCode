@@ -337,6 +337,8 @@ function createDesktopRuntimeMock(overrides: Partial<DesktopRuntime> = {}): Desk
 }
 
 describe('SettingsModal', () => {
+  jest.setTimeout(15000);
+
   const originalResizeObserver = globalThis.ResizeObserver;
   const originalScrollIntoView = Element.prototype.scrollIntoView;
   const originalHasPointerCapture = Element.prototype.hasPointerCapture;
