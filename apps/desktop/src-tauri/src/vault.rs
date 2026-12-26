@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use notify::event::{AccessKind, AccessMode};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
@@ -483,7 +484,10 @@ fn start_watcher(
         };
         if !matches!(
             event.kind,
-            EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
+            EventKind::Create(_)
+                | EventKind::Modify(_)
+                | EventKind::Remove(_)
+                | EventKind::Access(AccessKind::Close(AccessMode::Write))
         ) {
             return;
         }
@@ -1435,6 +1439,7 @@ mod tests {
         // Write an external clean-named file with frontmatter docId (no --id suffix).
         let clean_dir = dir.path().join("Project Alpha");
         fs::create_dir_all(&clean_dir).expect("create dir");
+        thread::sleep(Duration::from_millis(150));
         let clean_file = clean_dir.join("Roadmap.md");
         let content = serialize_note(&WriteNoteInput {
             doc_id: "doc_clean_77".to_owned(),
@@ -1453,6 +1458,7 @@ mod tests {
         });
         assert_eq!(upsert.relative_path, "Project Alpha/Roadmap.md");
 
+        thread::sleep(Duration::from_millis(150));
         fs::remove_file(&clean_file).expect("delete clean file");
         let deleted = wait_for_event(&rx, |ev| {
             ev.kind == VaultChangeKind::Delete && ev.relative_path == "Project Alpha/Roadmap.md"
