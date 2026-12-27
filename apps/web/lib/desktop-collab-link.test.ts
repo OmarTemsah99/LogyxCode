@@ -20,6 +20,7 @@ jest.mock('./desktop-runtime', () => ({
 
 import {
   createDesktopHybridLink,
+  hasActiveBoardWsSubscriptions,
   reconnectDesktopCollabClient,
 } from './desktop-collab-link';
 import type { DesktopRuntime } from './desktop-runtime';
@@ -82,6 +83,8 @@ function createRuntimeMock(overrides?: {
   executeRemoteGraphQL?: jest.Mock;
   executorExecute?: jest.Mock;
   syncNow?: jest.Mock;
+  listPending?: jest.Mock;
+  markSynced?: jest.Mock;
 }) {
   const executeRemoteGraphQL =
     overrides?.executeRemoteGraphQL ??
@@ -90,9 +93,19 @@ function createRuntimeMock(overrides?: {
     overrides?.executorExecute ?? jest.fn(async () => ({ changes: 1 }));
   const syncNow =
     overrides?.syncNow ?? jest.fn(async () => ({ pushedCount: 0, pulledCount: 0 }));
+  const listPending =
+    overrides?.listPending ?? jest.fn(async () => []);
+  const markSynced =
+    overrides?.markSynced ?? jest.fn(async () => undefined);
 
   const runtime = {
     workspaceId: 'local_ws',
+    persistence: {
+      outbox: {
+        listPending,
+        markSynced,
+      },
+    },
     getSyncConfig: jest.fn(async () => ({
       serverUrl: 'https://api.logyxcode.dev/graphql',
       cloudWorkspaceId:
@@ -123,7 +136,14 @@ function createRuntimeMock(overrides?: {
     syncController: { syncNow },
   } as unknown as DesktopRuntime;
 
-  return { runtime, executeRemoteGraphQL, executorExecute, syncNow };
+  return {
+    runtime,
+    executeRemoteGraphQL,
+    executorExecute,
+    syncNow,
+    listPending,
+    markSynced,
+  };
 }
 
 function runLink(
@@ -466,5 +486,263 @@ describe('desktop-collab-link', () => {
     });
 
     window.removeEventListener('desktop:board-reconcile', onReconcile);
+  });
+
+  it('marks superseded pending SQLite boardElement outbox rows synced after successful ApplyBoardOps WS mirror', async () => {
+    const localLink = new ApolloLink(() =>
+      obsOf({ data: { applyBoardOps: { seq: 1 } } }),
+    );
+    const listPending = jest.fn(async () => [
+      {
+        id: 'ob_single_old',
+        entityType: 'boardElement',
+        entityId: 'el_1',
+        payload: { id: 'el_1', thoughtsBoardId: 'b_1', version: 2 },
+      },
+      {
+        id: 'ob_single_newer',
+        entityType: 'boardElement',
+        entityId: 'el_1',
+        payload: { id: 'el_1', thoughtsBoardId: 'b_1', version: 5 },
+      },
+      {
+        id: 'ob_batch_covered',
+        entityType: 'boardElement',
+        entityId: 'b_1',
+        payload: {
+          boardId: 'b_1',
+          elements: [
+            { id: 'el_1', version: 4 },
+            { id: 'el_2', version: 2 },
+          ],
+        },
+      },
+      {
+        id: 'ob_batch_partial',
+        entityType: 'boardElement',
+        entityId: 'b_1',
+        payload: {
+          boardId: 'b_1',
+          elements: [
+            { id: 'el_1', version: 4 },
+            { id: 'el_2', version: 9 },
+          ],
+        },
+      },
+      {
+        id: 'ob_other_board',
+        entityType: 'boardElement',
+        entityId: 'el_1',
+        payload: { id: 'el_1', thoughtsBoardId: 'b_other', version: 1 },
+      },
+      {
+        id: 'ob_doc',
+        entityType: 'document',
+        entityId: 'doc_1',
+        payload: { id: 'doc_1', version: 1 },
+      },
+    ]);
+    const markSynced = jest.fn(async () => undefined);
+    const { runtime } = createRuntimeMock({ listPending, markSynced });
+    const ws = createMockWsHarness();
+    const hybrid = createDesktopHybridLink(async () => runtime, localLink, {
+      createWsClient: ws.factory as unknown as typeof import('graphql-ws').createClient,
+    });
+
+    const applyOpsDoc = gql`
+      mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!, $clientId: String) {
+        applyBoardOps(boardId: $boardId, ops: $ops, clientId: $clientId) {
+          seq
+          accepted { id version }
+          rejected { id version }
+        }
+      }
+    `;
+
+    await runLink(hybrid, applyOpsDoc, {
+      boardId: 'b_1',
+      clientId: 'dev_1',
+      ops: [
+        { id: 'el_1', version: 4 },
+        { id: 'el_2', version: 3 },
+      ],
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ws.subscriptions).toHaveLength(1);
+
+    ws.subscriptions[0]?.next({
+      data: {
+        applyBoardOps: {
+          seq: 12,
+          accepted: [
+            { id: 'el_1', version: 4 },
+            { id: 'el_2', version: 3 },
+          ],
+          rejected: [],
+        },
+      },
+    });
+    ws.subscriptions[0]?.complete();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(listPending).toHaveBeenCalledWith('local_ws', 100);
+    expect(markSynced).toHaveBeenCalledTimes(1);
+    expect(markSynced).toHaveBeenCalledWith(['ob_single_old', 'ob_batch_covered']);
+  });
+
+  it('leaves local boardElement outbox rows pending when ApplyBoardOps WS mirror fails or returns errors', async () => {
+    const localLink = new ApolloLink(() =>
+      obsOf({ data: { applyBoardOps: { seq: 1 } } }),
+    );
+    const listPending = jest.fn(async () => [
+      {
+        id: 'ob_1',
+        entityType: 'boardElement',
+        entityId: 'el_1',
+        payload: { id: 'el_1', thoughtsBoardId: 'b_1', version: 2 },
+      },
+    ]);
+    const markSynced = jest.fn(async () => undefined);
+    const { runtime } = createRuntimeMock({ listPending, markSynced });
+    const ws = createMockWsHarness();
+    const hybrid = createDesktopHybridLink(async () => runtime, localLink, {
+      createWsClient: ws.factory as unknown as typeof import('graphql-ws').createClient,
+    });
+
+    const applyOpsDoc = gql`
+      mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!) {
+        applyBoardOps(boardId: $boardId, ops: $ops) {
+          seq
+          accepted { id version }
+          rejected { id version }
+        }
+      }
+    `;
+
+    // Case 1: WS transport error
+    await runLink(hybrid, applyOpsDoc, {
+      boardId: 'b_1',
+      ops: [{ id: 'el_1', version: 2 }],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    ws.subscriptions[0]?.error(new Error('offline'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // Case 2: GraphQL errors alongside payload
+    await runLink(hybrid, applyOpsDoc, {
+      boardId: 'b_1',
+      ops: [{ id: 'el_1', version: 2 }],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    ws.subscriptions[1]?.next({
+      errors: [{ message: 'Conflict' }],
+      data: { applyBoardOps: { seq: 0, accepted: [], rejected: [] } },
+    });
+    ws.subscriptions[1]?.complete();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(markSynced).not.toHaveBeenCalled();
+  });
+
+  it('tracks active BoardOps WS subscription lifecycle via hasActiveBoardWsSubscriptions()', async () => {
+    const localLink = new ApolloLink(() => obsOf({ data: {} }));
+    const { runtime } = createRuntimeMock();
+    const ws = createMockWsHarness();
+    const hybrid = createDesktopHybridLink(async () => runtime, localLink, {
+      createWsClient: ws.factory as unknown as typeof import('graphql-ws').createClient,
+    });
+
+    expect(hasActiveBoardWsSubscriptions()).toBe(false);
+
+    const presenceSub = ApolloLink.execute(
+      hybrid,
+      {
+        query: gql`
+          subscription BoardPresence($boardId: String!) {
+            boardPresence(boardId: $boardId) {
+              boardId
+            }
+          }
+        `,
+        variables: { boardId: 'b_1' },
+      },
+      dummyExecuteContext,
+    ).subscribe({ next: () => undefined });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(hasActiveBoardWsSubscriptions()).toBe(false);
+
+    const boardSub1 = ApolloLink.execute(
+      hybrid,
+      {
+        query: gql`
+          subscription BoardOps($boardId: String!) {
+            boardOps(boardId: $boardId) {
+              boardId
+              seq
+            }
+          }
+        `,
+        variables: { boardId: 'b_1' },
+      },
+      dummyExecuteContext,
+    ).subscribe({ next: () => undefined });
+    const boardSub2 = ApolloLink.execute(
+      hybrid,
+      {
+        query: gql`
+          subscription BoardOps($boardId: String!) {
+            boardOps(boardId: $boardId) {
+              boardId
+              seq
+            }
+          }
+        `,
+        variables: { boardId: 'b_2' },
+      },
+      dummyExecuteContext,
+    ).subscribe({ next: () => undefined });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(hasActiveBoardWsSubscriptions()).toBe(true);
+
+    boardSub1.unsubscribe();
+    expect(hasActiveBoardWsSubscriptions()).toBe(true);
+
+    boardSub2.unsubscribe();
+    expect(hasActiveBoardWsSubscriptions()).toBe(false);
+
+    const boardSub3 = ApolloLink.execute(
+      hybrid,
+      {
+        query: gql`
+          subscription BoardOps($boardId: String!) {
+            boardOps(boardId: $boardId) {
+              boardId
+              seq
+            }
+          }
+        `,
+        variables: { boardId: 'b_3' },
+      },
+      dummyExecuteContext,
+    ).subscribe({ next: () => undefined });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(hasActiveBoardWsSubscriptions()).toBe(true);
+
+    reconnectDesktopCollabClient();
+    expect(hasActiveBoardWsSubscriptions()).toBe(false);
+
+    boardSub3.unsubscribe();
+    presenceSub.unsubscribe();
   });
 });

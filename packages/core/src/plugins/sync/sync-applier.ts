@@ -14,6 +14,7 @@ import type { CoreRepositories } from '../../ports/persistence.port.js';
 import { isCompletedColumn } from '../kanban/kanban.helpers.js';
 import {
   BOARD_ELEMENT_CRYPTO_FIELD,
+  reconcileBoardElementOp,
   shouldAcceptBoardOp,
 } from '../thoughts-board/board-helpers.js';
 import { classifyUploadType } from '../uploads/uploads.constants.js';
@@ -736,6 +737,15 @@ function recordAppliedBoardElement(
   cache.appliedBoardElements.set(boardId, list);
 }
 
+function hasFieldClocks(data: Record<string, unknown> | undefined): boolean {
+  return Boolean(
+    data &&
+      data._fieldClocks &&
+      typeof data._fieldClocks === 'object' &&
+      !Array.isArray(data._fieldClocks),
+  );
+}
+
 async function applySingleBoardElement(
   tx: CoreRepositories,
   workspaceId: string,
@@ -773,22 +783,35 @@ async function applySingleBoardElement(
       ? (encrypted as Record<string, unknown>)
       : raw;
   };
+  const decryptElementData = async (
+    raw: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> => {
+    if (!options?.crypto || !boardCryptoScope) {
+      return raw;
+    }
+    const decrypted = await options.crypto.decryptJson<Record<string, unknown>>(
+      boardCryptoScope.scope,
+      boardCryptoScope.scopeId,
+      BOARD_ELEMENT_CRYPTO_FIELD,
+      raw,
+    );
+    return decrypted && typeof decrypted === 'object' ? decrypted : raw;
+  };
   const boardMap = await getBoardElementsMapCached(tx, boardId!, cache);
   const existing = boardMap.get(elementId);
   const incomingVersion = asNumber(p.version);
   const incomingNonce = asNumber(p.versionNonce) ?? 0;
-  if (
-    existing &&
-    incomingVersion !== undefined &&
-    !shouldAcceptBoardOp(existing, {
-      version: incomingVersion,
-      versionNonce: incomingNonce,
-    })
-  ) {
-    return false;
-  }
   if (operation === 'delete') {
     if (!existing) return false;
+    if (
+      incomingVersion !== undefined &&
+      !shouldAcceptBoardOp(existing, {
+        version: incomingVersion,
+        versionNonce: incomingNonce,
+      })
+    ) {
+      return false;
+    }
     const saved = await tx.boardElements.update(existing.id, {
       isDeleted: true,
       ...(incomingVersion !== undefined ? { version: incomingVersion } : {}),
@@ -804,6 +827,50 @@ async function applySingleBoardElement(
   }
   if (existing) {
     const rawData = asRecord(p.data);
+    const needsFieldClockCheck =
+      hasFieldClocks(rawData) || hasFieldClocks(existing.data);
+    const decryptedExistingData =
+      needsFieldClockCheck && options?.crypto && boardCryptoScope
+        ? await decryptElementData(existing.data)
+        : existing.data;
+    if (incomingVersion !== undefined || needsFieldClockCheck) {
+      const incomingOp = {
+        id: existing.id,
+        type: asString(p.type) ?? existing.type,
+        parentId:
+          asNullableString(p.parentId) !== undefined
+            ? asNullableString(p.parentId)
+            : existing.parentId,
+        index: typeof p.index === 'string' ? p.index : existing.index,
+        data: rawData ?? decryptedExistingData,
+        version: incomingVersion ?? existing.version,
+        versionNonce: asNumber(p.versionNonce) ?? existing.versionNonce,
+        isDeleted: asBoolean(p.isDeleted) ?? existing.isDeleted,
+      };
+      const reconciled = reconcileBoardElementOp(
+        { ...existing, data: decryptedExistingData },
+        incomingOp,
+      );
+      if (reconciled.outcome === 'reject') {
+        return false;
+      }
+      if (reconciled.outcome === 'merge' && reconciled.resolved) {
+        const merged = reconciled.resolved;
+        const saved = await tx.boardElements.update(existing.id, {
+          ...(asString(p.type) !== undefined ? { type: asString(p.type) } : {}),
+          parentId: merged.parentId,
+          index: merged.index,
+          data: await encryptElementData(merged.data),
+          version: merged.version,
+          versionNonce: merged.versionNonce,
+          ...(asNumber(p.seq) !== undefined ? { seq: asNumber(p.seq) } : {}),
+          isDeleted: merged.isDeleted,
+        });
+        boardMap.set(saved.id, saved);
+        recordAppliedBoardElement(cache, boardId!, saved, merged.data);
+        return true;
+      }
+    }
     const saved = await tx.boardElements.update(existing.id, {
       ...(asString(p.type) !== undefined ? { type: asString(p.type) } : {}),
       ...(asNullableString(p.parentId) !== undefined

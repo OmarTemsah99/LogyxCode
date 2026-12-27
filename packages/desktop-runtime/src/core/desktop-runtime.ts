@@ -710,7 +710,7 @@ export async function createDesktopRuntime(
   const outboxProxy: OutboxPort = {
     append: async (entry) => {
       const saved = await persistence.outbox.append(entry);
-      const delayMs = entry.entityType === 'boardElement' ? 150 : 250;
+      const delayMs = entry.entityType === 'boardElement' ? 2000 : 250;
       syncControllerRef?.schedulePushSoon(delayMs);
       return saved;
     },

@@ -105,6 +105,12 @@ const wsState: RemoteWsState = {
 
 let boardSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncListenerAttached = false;
+let nextBoardSubId = 1;
+const activeBoardWsSubs = new Map<number, string>();
+
+export function hasActiveBoardWsSubscriptions(): boolean {
+  return activeBoardWsSubs.size > 0;
+}
 
 export interface DesktopHybridLinkOptions {
   readonly createWsClient?: typeof createClient;
@@ -172,6 +178,7 @@ export function reconnectDesktopCollabClient(): void {
     boardSyncTimer = null;
   }
   boardMirrorQueues.clear();
+  activeBoardWsSubs.clear();
   disposeActiveWsClient();
 }
 
@@ -359,6 +366,102 @@ function dispatchBoardReconcile(
   );
 }
 
+function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isBatchBoardOutboxCovered(
+  payload: Record<string, unknown>,
+  entryEntityId: string,
+  boardId: string,
+  sentVersionById: ReadonlyMap<string, number>,
+): boolean {
+  const payloadBoardId =
+    typeof payload.boardId === 'string' ? payload.boardId : entryEntityId;
+  if (payloadBoardId !== boardId || !Array.isArray(payload.elements)) {
+    return false;
+  }
+  if (payload.elements.length === 0) {
+    return false;
+  }
+  return payload.elements.every((item) => {
+    if (!isRecordObject(item)) return false;
+    if (typeof item.id !== 'string' || typeof item.version !== 'number') {
+      return false;
+    }
+    const mirroredVersion = sentVersionById.get(item.id);
+    return mirroredVersion !== undefined && mirroredVersion >= item.version;
+  });
+}
+
+function isBoardOutboxEntryCoveredByMirror(
+  entry: {
+    readonly entityType: string;
+    readonly entityId: string;
+    readonly payload: Record<string, unknown>;
+  },
+  boardId: string,
+  sentVersionById: ReadonlyMap<string, number>,
+): boolean {
+  if (entry.entityType !== 'boardElement' || !isRecordObject(entry.payload)) {
+    return false;
+  }
+  if (Array.isArray(entry.payload.elements)) {
+    return isBatchBoardOutboxCovered(
+      entry.payload,
+      entry.entityId,
+      boardId,
+      sentVersionById,
+    );
+  }
+  const payloadBoardId =
+    typeof entry.payload.thoughtsBoardId === 'string'
+      ? entry.payload.thoughtsBoardId
+      : typeof entry.payload.boardId === 'string'
+        ? entry.payload.boardId
+        : '';
+  if (payloadBoardId && payloadBoardId !== boardId) {
+    return false;
+  }
+  const elementId =
+    typeof entry.payload.id === 'string' ? entry.payload.id : entry.entityId;
+  const entryVersion = entry.payload.version;
+  if (typeof entryVersion !== 'number') {
+    return false;
+  }
+  const mirroredVersion = sentVersionById.get(elementId);
+  return mirroredVersion !== undefined && mirroredVersion >= entryVersion;
+}
+
+async function markMirroredBoardOutboxSynced(
+  runtime: DesktopRuntime,
+  boardId: string,
+  sentVersionById: ReadonlyMap<string, number>,
+): Promise<void> {
+  const outbox = runtime.persistence?.outbox;
+  if (
+    !outbox ||
+    typeof outbox.listPending !== 'function' ||
+    typeof outbox.markSynced !== 'function' ||
+    sentVersionById.size === 0
+  ) {
+    return;
+  }
+  try {
+    const pending = await outbox.listPending(runtime.workspaceId, 100);
+    const idsToSync = pending
+      .filter((entry) =>
+        isBoardOutboxEntryCoveredByMirror(entry, boardId, sentVersionById),
+      )
+      .map((entry) => entry.id);
+    if (idsToSync.length > 0) {
+      await outbox.markSynced(idsToSync);
+    }
+  } catch {
+    // Leave outbox rows pending if local SQLite compaction fails.
+  }
+}
+
 function flushBoardMirrorQueue(
   boardId: string,
   getRuntime: () => Promise<DesktopRuntime>,
@@ -395,20 +498,24 @@ function flushBoardMirrorQueue(
         return;
       }
       const wsLink = getOrCreateWsLink(runtime, config, wsClientFactory);
+      let succeeded = false;
       await new Promise<void>((resolve) => {
         const sub = wsLink.request(remoteOp).subscribe({
           next: (val) => {
-            const payload = (
-              val as {
-                data?: {
-                  applyBoardOps?: {
-                    accepted?: Record<string, unknown>[];
-                    rejected?: Record<string, unknown>[];
-                  };
+            const typedVal = val as {
+              errors?: readonly unknown[];
+              data?: {
+                applyBoardOps?: {
+                  accepted?: Record<string, unknown>[];
+                  rejected?: Record<string, unknown>[];
                 };
-              }
-            )?.data?.applyBoardOps;
+              };
+            };
+            const payload = typedVal?.data?.applyBoardOps;
             if (!payload) return;
+            if (!typedVal.errors?.length) {
+              succeeded = true;
+            }
             const reconcileList: Record<string, unknown>[] = [];
             for (const rej of payload.rejected ?? []) {
               reconcileList.push(rej);
@@ -427,6 +534,7 @@ function flushBoardMirrorQueue(
             }
           },
           error: () => {
+            succeeded = false;
             sub.unsubscribe();
             resolve();
           },
@@ -436,6 +544,9 @@ function flushBoardMirrorQueue(
           },
         });
       });
+      if (succeeded) {
+        await markMirroredBoardOutboxSynced(runtime, boardId, sentVersionById);
+      }
     })
     .catch(() => undefined)
     .finally(() => {
@@ -536,6 +647,14 @@ export function createDesktopHybridLink(
     return new Observable<ApolloLink.Result>((observer) => {
       let closed = false;
       let innerSub: { unsubscribe(): void } | null = null;
+      let boardSubId: number | null = null;
+
+      const releaseBoardSub = (): void => {
+        if (boardSubId !== null) {
+          activeBoardWsSubs.delete(boardSubId);
+          boardSubId = null;
+        }
+      };
 
       const subscribeLocal = (): void => {
         if (closed) return;
@@ -578,6 +697,14 @@ export function createDesktopHybridLink(
             const wsLink = getOrCreateWsLink(runtime, config, wsClientFactory);
             const remoteOp = cloneOperationWithVariables(operation, rewrittenVars);
             const isBoardOpsSub = isWsSub && matchesOpSet(info, BOARD_OPS_NAMES);
+            if (isBoardOpsSub) {
+              const boardId =
+                typeof rewrittenVars.boardId === 'string'
+                  ? rewrittenVars.boardId
+                  : '';
+              boardSubId = nextBoardSubId++;
+              activeBoardWsSubs.set(boardSubId, boardId);
+            }
 
             innerSub = wsLink.request(remoteOp).subscribe({
               next: (val) => {
@@ -588,9 +715,11 @@ export function createDesktopHybridLink(
                 }
               },
               error: (err: unknown) => {
+                releaseBoardSub();
                 if (!closed) observer.error(err);
               },
               complete: () => {
+                releaseBoardSub();
                 if (!closed) observer.complete();
               },
             });
@@ -632,6 +761,7 @@ export function createDesktopHybridLink(
 
       return () => {
         closed = true;
+        releaseBoardSub();
         innerSub?.unsubscribe();
         innerSub = null;
       };

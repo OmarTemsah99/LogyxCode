@@ -61,7 +61,7 @@ export class BoardElementsResolver {
 
   @Mutation(() => ApplyBoardOpsResult)
   @UseGuards(CustomAuthGuard)
-  @Throttle({ default: { limit: 1200, ttl: 60000 } })
+  @Throttle({ default: { limit: 2400, ttl: 60000 } })
   async applyBoardOps(
     @Session() session: UserSession,
     @Args('boardId', { type: () => ID }) boardId: string,
@@ -83,7 +83,7 @@ export class BoardElementsResolver {
 
   @Mutation(() => BoardCollaboratorPresence)
   @UseGuards(CustomAuthGuard)
-  @Throttle({ default: { limit: 3600, ttl: 60000 } })
+  @Throttle({ default: { limit: 6000, ttl: 60000 } })
   async updateBoardPresence(
     @Session() session: UserSession,
     @Args('input') input: UpdateBoardPresenceInput,

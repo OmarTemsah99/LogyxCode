@@ -85,4 +85,32 @@ describe('GqlThrottlerGuard', () => {
       spyCreate.mockRestore();
     });
   });
+
+  describe('getTracker', () => {
+    const callGetTracker = (req: Record<string, unknown>): Promise<string> =>
+      (
+        guard as unknown as {
+          getTracker(r: Record<string, unknown>): Promise<string>;
+        }
+      ).getTracker(req);
+
+    it('should track authenticated requests by user id instead of shared IP', async () => {
+      await expect(
+        callGetTracker({ user: { id: 'user-a' }, ip: '127.0.0.1' }),
+      ).resolves.toBe('user:user-a');
+      await expect(
+        callGetTracker({ user: { id: 'user-b' }, ip: '127.0.0.1' }),
+      ).resolves.toBe('user:user-b');
+    });
+
+    it('should fall back to ip, socket.remoteAddress, or anonymous when unauthenticated', async () => {
+      await expect(
+        callGetTracker({ user: { id: '' }, ip: '10.0.0.5' }),
+      ).resolves.toBe('10.0.0.5');
+      await expect(
+        callGetTracker({ socket: { remoteAddress: '::1' } }),
+      ).resolves.toBe('::1');
+      await expect(callGetTracker({})).resolves.toBe('anonymous');
+    });
+  });
 });

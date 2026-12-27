@@ -1527,4 +1527,101 @@ describe('core.sync plugin', () => {
     expect(stored[0]?.isDeleted).toBe(false);
     expect(stored[0]?.data).toMatchObject({ x: 250, y: 300, title: 'Fresh' });
   });
+
+  it('decrypts and field-clock merges concurrent boardElement updates in applySyncChangeToRepositories', async () => {
+    const repos = env.adapters.repos;
+    const crypto: CryptoPort = {
+      encryptJson: async (_scope, _scopeId, _field, value) => ({
+        __enc: true,
+        payload: value,
+      }),
+      decryptJson: async <T>(
+        _scope: 'org' | 'user',
+        _scopeId: string,
+        _field: string,
+        value: unknown,
+      ) =>
+        value && typeof value === 'object' && '__enc' in value
+          ? (value as { payload: T }).payload
+          : (value as T),
+      encryptText: async (_s, _id, _f, v) => v,
+      decryptText: async (_s, _id, _f, v) => v,
+    };
+
+    await repos.projects.create({
+      id: 'p_clock',
+      name: 'Clock Project',
+      authorId: 'u_owner',
+      organizationId: 'ws_1',
+      position: 0,
+    });
+    await repos.thoughtsBoards.create({
+      id: 'tb_clock_sync',
+      projectId: 'p_clock',
+      type: BoardType.TEAM,
+      engineVersion: 2,
+    });
+    await repos.boardElements.create({
+      id: 'el_clock_1',
+      thoughtsBoardId: 'tb_clock_sync',
+      type: 'card',
+      parentId: null,
+      index: 'a0',
+      data: {
+        __enc: true,
+        payload: {
+          x: 200,
+          y: 150,
+          title: 'Original',
+          style: { fill: '#111111' },
+          _fieldClocks: { geom: 2000, text: 1000, style: 1000 },
+        },
+      },
+      version: 2,
+      versionNonce: 50,
+      seq: 2,
+      isDeleted: false,
+      createdById: 'u_owner',
+    });
+
+    const applied = await applySyncChangeToRepositories(
+      repos,
+      'ws_1',
+      'u_owner',
+      {
+        entityType: 'boardElement',
+        entityId: 'el_clock_1',
+        operation: 'upsert',
+        payload: {
+          thoughtsBoardId: 'tb_clock_sync',
+          type: 'card',
+          index: 'a0',
+          data: {
+            x: 10,
+            y: 10,
+            title: 'Desktop Text',
+            style: { fill: '#10b981' },
+            _fieldClocks: { geom: 1000, text: 3000, style: 3000 },
+          },
+          version: 2,
+          versionNonce: 99,
+          isDeleted: false,
+        },
+      },
+      { crypto },
+    );
+
+    expect(applied).toBe(true);
+    const stored = await repos.boardElements.listByBoard('tb_clock_sync');
+    expect(stored[0]?.version).toBe(3);
+    expect(stored[0]?.data).toMatchObject({
+      __enc: true,
+      payload: {
+        x: 200,
+        y: 150,
+        title: 'Desktop Text',
+        style: { fill: '#10b981' },
+      },
+    });
+  });
 });

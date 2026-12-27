@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef } from 'react';
 export interface CollaboratorsOverlayProps {
   readonly collaborators?: readonly CollaboratorPresence[];
   readonly elements: ReadonlyMap<string, CanvasElement>;
+  readonly registerSelectionRef?: (elementId: string) => (node: HTMLDivElement | null) => void;
 }
 
 interface CursorCoords {
@@ -35,24 +36,46 @@ function applyCursorTransform(el: HTMLDivElement, coords: CursorCoords): void {
 export function CollaboratorsOverlay({
   collaborators = [],
   elements,
+  registerSelectionRef,
 }: CollaboratorsOverlayProps): React.ReactElement | null {
   const cursorNodesRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const cursorRefCallbacksRef = useRef<Map<string, (node: HTMLDivElement | null) => void>>(new Map());
+  const latestCursorCoordsRef = useRef<Map<string, CursorCoords>>(new Map());
   const targetCoordsRef = useRef<Map<string, CursorCoords>>(new Map());
   const renderedCoordsRef = useRef<Map<string, CursorCoords>>(new Map());
   const rafIdRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number>(0);
 
+  const nextLatestCursors = new Map<string, CursorCoords>();
+  for (const collab of collaborators) {
+    if (!collab.cursor) continue;
+    nextLatestCursors.set(collab.clientId || collab.userId, {
+      x: collab.cursor.x,
+      y: collab.cursor.y,
+    });
+  }
+  latestCursorCoordsRef.current = nextLatestCursors;
+
   const setCursorNodeRef = useCallback(
-    (userId: string) => (node: HTMLDivElement | null) => {
-      if (node) {
-        cursorNodesRef.current.set(userId, node);
-        const current = renderedCoordsRef.current.get(userId) ?? targetCoordsRef.current.get(userId);
+    (collabKey: string): ((node: HTMLDivElement | null) => void) => {
+      const cached = cursorRefCallbacksRef.current.get(collabKey);
+      if (cached) return cached;
+      const cb = (node: HTMLDivElement | null): void => {
+        if (!node) {
+          cursorNodesRef.current.delete(collabKey);
+          return;
+        }
+        cursorNodesRef.current.set(collabKey, node);
+        const current =
+          renderedCoordsRef.current.get(collabKey) ??
+          targetCoordsRef.current.get(collabKey) ??
+          latestCursorCoordsRef.current.get(collabKey);
         if (current) {
           applyCursorTransform(node, current);
         }
-      } else {
-        cursorNodesRef.current.delete(userId);
-      }
+      };
+      cursorRefCallbacksRef.current.set(collabKey, cb);
+      return cb;
     },
     [],
   );
@@ -172,11 +195,14 @@ export function CollaboratorsOverlay({
             return (
               <div
                 key={`sel-${collabKey}-${elId}`}
+                ref={registerSelectionRef?.(elId)}
                 data-testid={`collaborator-selection-${collab.userId}-${elId}`}
                 style={{
                   position: 'absolute',
-                  left: el.x - 4,
-                  top: el.y - 4,
+                  left: 0,
+                  top: 0,
+                  transform: `translate3d(${el.x - 4}px, ${el.y - 4}px, 0)`,
+                  willChange: 'transform',
                   width: el.width + 8,
                   height: el.height + 8,
                   border: `2px dashed ${collab.color}`,
@@ -215,7 +241,6 @@ export function CollaboratorsOverlay({
                 position: 'absolute',
                 left: 0,
                 top: 0,
-                transform: `translate3d(${collab.cursor.x - 2}px, ${collab.cursor.y - 2}px, 0)`,
                 willChange: 'transform',
                 pointerEvents: 'none',
               }}
@@ -269,6 +294,7 @@ export function CollaboratorsOverlay({
                       fontWeight: 500,
                       lineHeight: 1.35,
                       whiteSpace: 'pre-wrap',
+                      overflowWrap: 'anywhere',
                       wordBreak: 'break-word',
                     }}
                   >

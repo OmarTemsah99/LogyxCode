@@ -6,48 +6,48 @@ import {
   Loader2Icon,
   OctagonXIcon,
   TriangleAlertIcon,
+  XIcon,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
 
-const Toaster = ({ ...props }: ToasterProps) => {
+import { cn } from '@/lib/utils';
+
+const Toaster = ({
+  closeButton = true,
+  className,
+  style,
+  icons,
+  toastOptions,
+  ...props
+}: ToasterProps): React.JSX.Element => {
   const { theme = 'system' } = useTheme();
 
   return (
     <Sonner
       theme={theme as ToasterProps['theme']}
-      className="toaster group"
+      closeButton={closeButton}
+      className={cn('toaster logyx-toaster group', className)}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
         warning: <TriangleAlertIcon className="size-4" />,
         error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        loading: (
+          <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
+        ),
+        close: <XIcon className="size-3.5" />,
+        ...icons,
       }}
-      toastOptions={{
-        classNames: {
-          toast:
-            'group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg',
-          description: 'group-[.toast]:text-muted-foreground',
-          actionButton:
-            'group-[.toast]:bg-primary group-[.toast]:text-primary-foreground',
-          cancelButton:
-            'group-[.toast]:bg-muted group-[.toast]:text-muted-foreground',
-          info: '!bg-blue-500/10 !text-blue-700 dark:!text-blue-400 !border-blue-500',
-          success:
-            '!bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-400 !border-emerald-500',
-          warning:
-            '!bg-amber-500/10 !text-amber-700 dark:!text-amber-400 !border-amber-500',
-          error:
-            '!bg-red-500/10 !text-red-700 dark:!text-red-400 !border-red-500',
-        },
-      }}
+      toastOptions={toastOptions}
       style={
         {
-          '--normal-bg': 'var(--popover)',
+          '--normal-bg': 'var(--toast-surface)',
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',
-          '--border-radius': 'var(--radius)',
+          '--border-radius': 'var(--radius-xl)',
+          '--width': '388px',
+          ...style,
         } as React.CSSProperties
       }
       {...props}

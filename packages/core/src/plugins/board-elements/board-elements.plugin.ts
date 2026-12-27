@@ -330,6 +330,7 @@ export function createBoardElementsPlugin(
       'persistence:uow',
       'crypto',
       'events',
+      'outbox',
     ],
     setup(ctx: PluginSetupContext): void {
       const { repos, unitOfWork, ids, clock, crypto, logger, events } =
@@ -355,6 +356,28 @@ export function createBoardElementsPlugin(
             scope,
             nextSeq,
           ),
+        onFlushed: async (boardId, flushedEntities, nextSeq, userId, scope) => {
+          if (
+            flushDebounceMs <= 0 ||
+            !ctx.adapters.outbox ||
+            scope?.scope !== 'org' ||
+            flushedEntities.length === 0
+          ) {
+            return;
+          }
+          await ctx.adapters.outbox.append({
+            workspaceId: scope.scopeId,
+            entityType: 'boardElement',
+            entityId: boardId,
+            operation: 'upsert',
+            payload: {
+              boardId,
+              seq: nextSeq,
+              elements: flushedEntities,
+            },
+            actorId: userId,
+          });
+        },
       });
       roomManager = manager;
 
@@ -464,6 +487,9 @@ export function createBoardElementsPlugin(
         syncEntity: 'boardElement',
         syncOperation: 'upsert',
         extractSyncRecord: (input, output) => {
+          if (flushDebounceMs > 0) {
+            return null;
+          }
           if (output.accepted.length === 0) {
             return null;
           }

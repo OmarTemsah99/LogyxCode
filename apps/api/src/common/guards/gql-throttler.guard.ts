@@ -31,6 +31,24 @@ export class GqlThrottlerGuard extends ThrottlerGuard {
     return { req: http.getRequest(), res: http.getResponse() };
   }
 
+  protected async getTracker(req: Record<string, unknown>): Promise<string> {
+    const user = req.user as { id?: unknown } | undefined;
+    if (typeof user?.id === 'string' && user.id.length > 0) {
+      return `user:${user.id}`;
+    }
+    if (typeof req.ip === 'string' && req.ip.length > 0) {
+      return req.ip;
+    }
+    const socket = req.socket as { remoteAddress?: unknown } | undefined;
+    if (
+      typeof socket?.remoteAddress === 'string' &&
+      socket.remoteAddress.length > 0
+    ) {
+      return socket.remoteAddress;
+    }
+    return 'anonymous';
+  }
+
   protected async throwThrottlingException(
     context: ExecutionContext,
     throttlerLimitDetail: any,

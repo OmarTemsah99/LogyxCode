@@ -576,6 +576,7 @@ describe('core.board-elements plugin', () => {
       engineVersion: 2,
     });
     const updateSpy = jest.spyOn(env.adapters.repos.boardElements, 'update');
+    const outboxAppendSpy = jest.spyOn(env.adapters.outbox!, 'append');
 
     await kernel.executeCommand<ApplyBoardOpsResult>(
       'boardElements.applyOps',
@@ -596,8 +597,9 @@ describe('core.board-elements plugin', () => {
       },
       memberActor,
     );
+    outboxAppendSpy.mockClear();
 
-    // Two rapid updates should broadcast immediately while coalescing DB writes.
+    // Two rapid updates should broadcast immediately while coalescing DB and outbox writes.
     await kernel.executeCommand<ApplyBoardOpsResult>(
       'boardElements.applyOps',
       {
@@ -638,6 +640,7 @@ describe('core.board-elements plugin', () => {
     );
 
     expect(updateSpy).toHaveBeenCalledTimes(0);
+    expect(outboxAppendSpy).toHaveBeenCalledTimes(0);
     const liveListed = await kernel.executeQuery<BoardElementEntity[]>(
       'boardElements.list',
       { boardId: board.id },
@@ -667,6 +670,16 @@ describe('core.board-elements plugin', () => {
 
     await kernel.shutdown();
     expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(outboxAppendSpy).toHaveBeenCalledTimes(1);
+    expect(outboxAppendSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: 'org_1',
+        entityType: 'boardElement',
+        entityId: board.id,
+        operation: 'upsert',
+        actorId: 'u_member',
+      }),
+    );
     const persisted = await env.adapters.repos.boardElements.listByBoard(board.id);
     expect(persisted[0]?.data).toMatchObject({ x: 90, y: 120 });
   });

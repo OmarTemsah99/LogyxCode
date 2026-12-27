@@ -10,6 +10,7 @@ export interface SyncEnvelope {
 export interface ApplyOpsResult {
   readonly seq: number;
   readonly acceptedIds: readonly string[];
+  readonly acceptedElements?: readonly CanvasElement[];
   readonly rejectedElements: readonly CanvasElement[];
 }
 

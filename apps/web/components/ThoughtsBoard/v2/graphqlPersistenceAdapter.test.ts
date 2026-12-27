@@ -215,6 +215,8 @@ describe('graphqlPersistenceAdapter', () => {
     expect(mutateOps).toHaveBeenCalledTimes(1);
     expect(result.seq).toBe(16);
     expect(result.acceptedIds).toEqual(['el-accepted']);
+    expect(result.acceptedElements).toHaveLength(1);
+    expect(result.acceptedElements?.[0]?.id).toBe('el-accepted');
     expect(result.rejectedElements).toHaveLength(1);
     expect(result.rejectedElements[0]?.id).toBe('el-rejected');
     expect(result.rejectedElements[0]?.version).toBe(9);

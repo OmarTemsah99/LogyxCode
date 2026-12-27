@@ -39,6 +39,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ThoughtsSkeleton } from '../ThoughtsSkeleton';
 import { BoardStatusPill, useBoardDomainActions } from './BoardDomainActionsBar';
 import {
+  CollabDebugHud,
+  recordOpsResult,
+  recordOpsTx,
+} from './collabDiagnostics';
+import {
   createBoardClientId,
   useBoardCollaboration,
 } from './graphqlCollabTransport';
@@ -237,12 +242,23 @@ function ThoughtsBoardCanvasSurface({
       for (const el of els) {
         const sig = versionSignature(el);
         const local = currentElements.get(el.id);
-        if (!local || versionSignature(local) === sig) {
+        const exactMatch = !local || versionSignature(local) === sig;
+        if (!exactMatch && (!local || local.version < el.version)) {
+          continue;
+        }
+        if (exactMatch) {
           syncedMapRef.current.set(el.id, sig);
-          const queued = dirtyQueueRef.current.get(el.id);
-          if (queued && versionSignature(queued) === sig) {
-            dirtyQueueRef.current.delete(el.id);
-          }
+        }
+        const queued = dirtyQueueRef.current.get(el.id);
+        if (!queued) {
+          continue;
+        }
+        const isSuperseded =
+          exactMatch || (local !== undefined && local.version > el.version)
+            ? versionSignature(queued) === sig || queued.version <= el.version
+            : queued.version < el.version;
+        if (isSuperseded) {
+          dirtyQueueRef.current.delete(el.id);
         }
       }
     },
@@ -374,22 +390,42 @@ function ThoughtsBoardCanvasSurface({
       return;
     }
     inFlightRef.current = true;
-    lastFlushTimeRef.current = Date.now();
+    const startMs = Date.now();
+    lastFlushTimeRef.current = startMs;
     const batch = Array.from(dirtyQueueRef.current.values());
     const batchSignatures = new Map<string, string>();
+    const sentVersionById = new Map<string, number>();
+    const sentNonceById = new Map<string, number>();
     dirtyQueueRef.current.clear();
     for (const el of batch) {
       const sig = versionSignature(el);
       batchSignatures.set(el.id, sig);
+      sentVersionById.set(el.id, el.version);
+      sentNonceById.set(el.id, el.versionNonce);
       syncedMapRef.current.set(el.id, sig);
     }
+    recordOpsTx(batch.length);
     setSyncState('syncing');
     try {
       const res = await adapter.applyOps(boardData.id, batch, clientId);
+      const rttMs = Date.now() - startMs;
       retryAttemptRef.current = 0;
       updateConfirmedSeq(res.seq);
-      if (res.rejectedElements.length > 0) {
-        const rec = store.applyRemoteElements(res.rejectedElements);
+      const serverMerged: CanvasElement[] = [];
+      for (const el of res.acceptedElements ?? []) {
+        const sentVersion = sentVersionById.get(el.id);
+        const sentNonce = sentNonceById.get(el.id);
+        if (
+          sentVersion !== undefined &&
+          (el.version > sentVersion || el.versionNonce !== sentNonce)
+        ) {
+          serverMerged.push(el);
+        }
+      }
+      const reconcileList = [...serverMerged, ...res.rejectedElements];
+      recordOpsResult(rttMs, serverMerged.length, res.rejectedElements.length);
+      if (reconcileList.length > 0) {
+        const rec = store.applyRemoteElements(reconcileList);
         if (rec.accepted.length > 0) {
           markElementsSynced(rec.accepted);
         }
@@ -586,6 +622,7 @@ function ThoughtsBoardCanvasSurface({
         syncState={syncState}
         collaboratorsCount={collaborators.length}
       />
+      <CollabDebugHud />
       {dialogs}
     </div>
   );

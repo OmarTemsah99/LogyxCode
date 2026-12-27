@@ -278,7 +278,7 @@ export class GraphqlPersistenceAdapter implements PersistenceAdapter {
     clientId?: string,
   ): Promise<ApplyOpsResult> {
     if (elements.length === 0) {
-      return { seq: 0, acceptedIds: [], rejectedElements: [] };
+      return { seq: 0, acceptedIds: [], acceptedElements: [], rejectedElements: [] };
     }
     const ops = elements.map(canvasElementToBoardElementOpInput);
     const response = await this.mutateOps({
@@ -288,11 +288,13 @@ export class GraphqlPersistenceAdapter implements PersistenceAdapter {
     });
     const result = response?.applyBoardOps;
     if (!result) {
-      return { seq: 0, acceptedIds: [], rejectedElements: [] };
+      return { seq: 0, acceptedIds: [], acceptedElements: [], rejectedElements: [] };
     }
+    const acceptedElements = result.accepted.map(boardElementRowToCanvasElement);
     return {
       seq: result.seq,
-      acceptedIds: result.accepted.map((row) => row.id),
+      acceptedIds: acceptedElements.map((el) => el.id),
+      acceptedElements,
       rejectedElements: result.rejected.map(boardElementRowToCanvasElement),
     };
   }

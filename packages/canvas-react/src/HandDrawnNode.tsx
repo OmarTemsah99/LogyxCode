@@ -233,7 +233,7 @@ function renderCardContent(element: CardElement, store: SceneStore, editing: boo
   );
 }
 
-export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | null {
+function HandDrawnNodeInner(props: HandDrawnNodeProps): React.ReactElement | null {
   const { element, store, isSelected, isLinkTarget, isTextTarget = false, autoEdit = false, onEditDone, onEditingChange, activeTargetSide, theme = 'dark', readOnly, onPointerDown, onStartResize } = props;
   const [editing, setEditing] = useState(false);
   const [cardField, setCardField] = useState<'title' | 'body'>('title');
@@ -442,3 +442,5 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
     </div>
   );
 }
+
+export const HandDrawnNode = React.memo(HandDrawnNodeInner);

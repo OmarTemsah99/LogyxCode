@@ -6,6 +6,10 @@ import {
 } from '@logyx/canvas-core';
 import { act, renderHook } from '@testing-library/react';
 import {
+  getCollabDebugSnapshot,
+  resetCollabDebug,
+} from './collabDiagnostics';
+import {
   GraphqlCollabTransport,
   useBoardCollaboration,
 } from './graphqlCollabTransport';
@@ -449,5 +453,141 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
     });
     expect(onMarkSynced).not.toHaveBeenCalled();
     unmount();
+  });
+
+  it('uses latest selectedIdsRef inside throttled presence timer callback and coalesces liveTransforms', () => {
+    jest.useFakeTimers();
+    mockMutatePresence.mockClear();
+    const store = new SceneStore([]);
+    const adapter: PersistenceAdapter = {
+      loadBoard: jest.fn(),
+      applyOps: jest.fn(),
+    };
+
+    const { result, rerender, unmount } = renderHook(
+      ({ sel }: { sel: ReadonlySet<string> }) =>
+        useBoardCollaboration({
+          boardId: 'board-throttle',
+          clientId: 'client-local',
+          initialSeq: 1,
+          isReadOnly: false,
+          currentUserId: 'user-me',
+          currentUserName: 'Omar',
+          store,
+          adapter,
+          selectedIds: sel,
+          onMarkSynced: jest.fn(),
+        }),
+      { initialProps: { sel: new Set(['card-1']) } },
+    );
+
+    mockMutatePresence.mockClear();
+
+    // Advance past mount-time selectedIds presence emit so first transform fires immediately
+    act(() => {
+      jest.advanceTimersByTime(50);
+      result.current.handleLiveTransformsChange([
+        { id: 'card-1', x: 10, y: 20 },
+      ]);
+      result.current.handleCursorMove({ x: 12, y: 22 });
+    });
+    expect(mockMutatePresence).toHaveBeenCalledTimes(1);
+
+    // Update liveTransforms + cursor inside throttle window, then advance to timer flush
+    act(() => {
+      result.current.handleLiveTransformsChange([
+        { id: 'card-1', x: 40, y: 50 },
+      ]);
+      result.current.handleCursorMove({ x: 45, y: 55 });
+    });
+    // Still throttled to 1 call so far
+    expect(mockMutatePresence).toHaveBeenCalledTimes(1);
+
+    // Advance timer -> single coalesced presence frame sends fresh cursor + liveTransforms
+    act(() => {
+      jest.advanceTimersByTime(40);
+    });
+    expect(mockMutatePresence).toHaveBeenCalledTimes(2);
+    const coalescedArg = mockMutatePresence.mock.calls[1]?.[0] as {
+      variables: {
+        input: {
+          cursorX: number;
+          cursorY: number;
+          liveTransforms: Array<{ id: string; x: number; y: number }>;
+        };
+      };
+    };
+    expect(coalescedArg.variables.input.cursorX).toBe(45);
+    expect(coalescedArg.variables.input.cursorY).toBe(55);
+    expect(coalescedArg.variables.input.liveTransforms).toEqual([
+      { id: 'card-1', x: 40, y: 50 },
+    ]);
+
+    // Clearing transforms when hadPrev is true flushes immediately with latest selection
+    rerender({ sel: new Set(['card-1', 'card-2']) });
+    const latestCallArg = mockMutatePresence.mock.calls.at(-1)?.[0] as {
+      variables: { input: { selectedIds: string[]; liveTransforms: unknown[] } };
+    };
+    expect(latestCallArg.variables.input.selectedIds).toEqual(['card-1', 'card-2']);
+
+    mockMutatePresence.mockClear();
+    act(() => {
+      result.current.handleLiveTransformsChange([]);
+    });
+    expect(mockMutatePresence).toHaveBeenCalledTimes(1);
+    const flushArg = mockMutatePresence.mock.calls[0]?.[0] as {
+      variables: { input: { liveTransforms: unknown[] } };
+    };
+    expect(flushArg.variables.input.liveTransforms).toEqual([]);
+
+    unmount();
+    jest.useRealTimers();
+  });
+
+  it('records presence tx, rx, and errors in collabDiagnostics', async () => {
+    resetCollabDebug();
+    const sendPresenceMutation = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('presence timeout'));
+
+    const transport = new GraphqlCollabTransport({
+      sendPresenceMutation,
+    });
+    await transport.connect('board-diag');
+    transport.sendPresence({
+      userId: 'user-local',
+      name: 'Local',
+      color: '#10b981',
+      cursor: { x: 1, y: 2 },
+      selectedIds: [],
+      updatedAt: 1000,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    transport.handleRemotePresenceEvent(
+      {
+        __typename: 'BoardCollaboratorPresence',
+        boardId: 'board-diag',
+        userId: 'user-remote',
+        clientId: 'client-remote',
+        name: 'Remote',
+        color: '#f43f5e',
+        cursor: { __typename: 'BoardCollaboratorCursor', x: 5, y: 6 },
+        selectedIds: [],
+        chatMessage: null,
+        liveTransforms: null,
+        updatedAt: 2000,
+      },
+      'user-local',
+      'client-local',
+    );
+
+    const snap = getCollabDebugSnapshot();
+    expect(snap.presenceTxCount).toBe(1);
+    expect(snap.presenceRxCount).toBe(1);
+    expect(snap.presenceErrorCount).toBe(1);
+    expect(snap.lastPresenceError).toContain('presence timeout');
+    transport.disconnect();
   });
 });

@@ -49,6 +49,13 @@ export interface BoardRoomManagerDeps {
     scope: ResolvedBoardCryptoScope | null,
     nextSeq: number,
   ) => Promise<void>;
+  readonly onFlushed?: (
+    boardId: string,
+    flushedElements: readonly BoardElementEntity[],
+    nextSeq: number,
+    userId: string,
+    scope: ResolvedBoardCryptoScope | null,
+  ) => Promise<void>;
 }
 
 export async function decryptBoardElementData(
@@ -224,6 +231,32 @@ export class BoardRoomManager {
         }
       }
       this.deps.logger.error('Failed to flush board room writes', {
+        boardId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+
+    if (!this.deps.onFlushed) {
+      return;
+    }
+    const flushedEntities: BoardElementEntity[] = [];
+    for (const write of writes) {
+      const entity = room.elements.get(write.op.id);
+      if (entity) {
+        flushedEntities.push(entity);
+      }
+    }
+    try {
+      await this.deps.onFlushed(
+        boardId,
+        flushedEntities,
+        room.seq,
+        userId,
+        room.scope,
+      );
+    } catch (error) {
+      this.deps.logger.error('Failed to run onFlushed hook for board room', {
         boardId,
         error: error instanceof Error ? error.message : String(error),
       });

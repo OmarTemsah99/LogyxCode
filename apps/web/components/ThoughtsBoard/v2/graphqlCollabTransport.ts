@@ -21,6 +21,12 @@ import {
   type SceneStore,
 } from '@logyx/canvas-core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  recordOpsRx,
+  recordPresenceError,
+  recordPresenceRx,
+  recordPresenceTx,
+} from './collabDiagnostics';
 import { boardElementRowToCanvasElement } from './graphqlPersistenceAdapter';
 
 export type UpdateBoardPresenceExecutor = (
@@ -79,6 +85,7 @@ export class GraphqlCollabTransport implements CollabTransport {
 
   public sendPresence(presence: CollaboratorPresence): void {
     if (!this.activeBoardId) return;
+    recordPresenceTx();
     void this.sendPresenceMutation({
       input: {
         boardId: this.activeBoardId,
@@ -97,7 +104,9 @@ export class GraphqlCollabTransport implements CollabTransport {
           ...(t.angle != null ? { angle: t.angle } : {}),
         })),
       },
-    }).catch(() => undefined);
+    }).catch((err: unknown) => {
+      recordPresenceError(err);
+    });
   }
 
   public onMessage(handler: (message: CollabMessage) => void): () => void {
@@ -123,6 +132,7 @@ export class GraphqlCollabTransport implements CollabTransport {
       return;
     }
     const elements = event.elements.map(boardElementRowToCanvasElement);
+    recordOpsRx(elements.length);
     const msg: CollabMessage = {
       type: 'ops',
       seq: event.seq,
@@ -171,6 +181,7 @@ export class GraphqlCollabTransport implements CollabTransport {
       type: 'presence',
       collaborator,
     };
+    recordPresenceRx();
     for (const handler of this.handlers) {
       handler(msg);
     }
@@ -235,6 +246,8 @@ export function useBoardCollaboration({
   >(() => new Map());
 
   const lastSeqRef = useRef<number>(initialSeq);
+  const selectedIdsRef = useRef<ReadonlySet<string>>(selectedIds);
+  selectedIdsRef.current = selectedIds;
   const lastCursorRef = useRef<Point | null>(null);
   const lastSentCursorRef = useRef<Point | null>(null);
   const lastSentSelectionSigRef = useRef<string>('');
@@ -427,7 +440,7 @@ export function useBoardCollaboration({
       if (!presenceTimerRef.current) {
         presenceTimerRef.current = setTimeout(() => {
           presenceTimerRef.current = null;
-          sendPresenceNow(lastCursorRef.current, sel);
+          sendPresenceNow(lastCursorRef.current, selectedIdsRef.current);
         }, PRESENCE_THROTTLE_MS - elapsed);
       }
     },
@@ -459,16 +472,20 @@ export function useBoardCollaboration({
     (transforms: readonly ElementLiveTransform[]): void => {
       const capped = transforms.slice(0, MAX_LIVE_TRANSFORMS);
       const hadPrev = lastSentTransformsSigRef.current.length > 0;
+      const nextSig = serializeTransforms(capped);
+      const transformsChanged = nextSig !== lastSentTransformsSigRef.current;
       liveTransformsRef.current = capped;
       if (capped.length === 0) {
         if (hadPrev) {
-          emitPresence(lastCursorRef.current, selectedIds, true);
+          emitPresence(lastCursorRef.current, selectedIdsRef.current, true);
         }
         return;
       }
-      emitPresence(lastCursorRef.current, selectedIds, false);
+      if (transformsChanged) {
+        emitPresence(lastCursorRef.current, selectedIdsRef.current, false);
+      }
     },
-    [emitPresence, selectedIds],
+    [emitPresence],
   );
 
   const handleCursorChatChange = useCallback(

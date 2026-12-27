@@ -24,8 +24,10 @@ import {
   acquireSharedDesktopRuntime,
   isTauriRuntime,
 } from './desktop-runtime';
+import { recordDesktopSyncTrigger } from '@/components/ThoughtsBoard/v2/collabDiagnostics';
 import {
   createDesktopHybridLink,
+  hasActiveBoardWsSubscriptions,
   reconnectDesktopCollabClient,
 } from './desktop-collab-link';
 import { getApiUrl } from './env';
@@ -336,7 +338,16 @@ function DesktopLiveRefreshBridge() {
       acquireSharedDesktopRuntime()
         .then((runtime) => {
           if (event.deviceId !== runtime.deviceId) {
-            runtime.syncController.schedulePullSoon(50);
+            if (
+              event.entityType === 'boardElement' &&
+              hasActiveBoardWsSubscriptions()
+            ) {
+              recordDesktopSyncTrigger('board-ws-throttled');
+              runtime.syncController.schedulePullSoon(3000);
+            } else {
+              recordDesktopSyncTrigger('immediate');
+              runtime.syncController.schedulePullSoon(50);
+            }
           }
         })
         .catch(() => undefined);

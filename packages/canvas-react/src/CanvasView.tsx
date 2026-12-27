@@ -4,7 +4,7 @@ import {
   type AnchorSide, type CanvasElement, type CanvasTheme, type CollaboratorPresence,
   type ElementLiveTransform, type ElementStyle, type Point, type ReconcileResult, type SceneStore, type Size, type ToolType,
 } from '@logyx/canvas-core';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { buildCanvasAriaAnnouncement, CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
 import { CollaboratorsOverlay } from './CollaboratorsOverlay.js';
@@ -46,6 +46,12 @@ export interface CanvasViewProps {
 const GRID_SNAP_SIZE = 20;
 const DRAG_CHECKPOINT_MS = 500;
 const MAX_LIVE_TRANSFORMS = 50;
+const CHAT_BUBBLE_WIDTH = 264;
+const CHAT_BUBBLE_HEIGHT = 120;
+const CHAT_VIEWPORT_MARGIN = 12;
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface ContextMenuState {
   readonly x: number;
@@ -63,7 +69,7 @@ export function CanvasView({
   localUserColor = '#6155f5', localUserName,
 }: CanvasViewProps): React.ReactElement {
   const state = useSceneState(store);
-  const { registerNodeRef, effectiveElements } = useRemoteTransforms(
+  const { registerNodeRef, registerSelectionRef, effectiveElements } = useRemoteTransforms(
     store,
     state.elements,
     collaborators,
@@ -88,6 +94,7 @@ export function CanvasView({
       onLocalInteractionChangeRef.current?.(store.getActiveLocalIds().size > 0, flushed);
     }
   }, [store]);
+  const chatTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const lastScreenPosRef = useRef<Point>({ x: 320, y: 220 });
   const idleChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pinnedChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -150,6 +157,14 @@ export function CanvasView({
       closeCursorChat(true);
     }, 5_000);
   }, [clearChatTimers, closeCursorChat, setChatOpen]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isChatOpen || chatMode !== 'typing') return;
+    const el = chatTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(20, el.scrollHeight)}px`;
+  }, [isChatOpen, chatMode, chatText]);
 
   useEffect(() => {
     if (isChatOpen && chatMode === 'typing') {
@@ -253,6 +268,19 @@ export function CanvasView({
     store.setSelection([]); setSession({ mode: 'pan', startScreen: screenPt });
   };
 
+  const startGestureSession = useCallback(
+    (nextSession: ActiveSession): void => {
+      const ids = collectActiveGestureIds(nextSession, store.getState().elements);
+      activeGestureIdsRef.current = ids;
+      store.setLocalInteraction('gesture', ids);
+      if (ids.length > 0) {
+        onLocalInteractionChangeRef.current?.(true);
+      }
+      setSession(nextSession);
+    },
+    [store],
+  );
+
   const beginSelectOrMove = (e: React.PointerEvent, element: CanvasElement, screenPt: Point, rawWorldPt: Point): void => {
     const nextSelected = e.shiftKey
       ? Array.from(new Set([...state.selectedIds, element.id]))
@@ -264,10 +292,10 @@ export function CanvasView({
       const item = state.elements.get(id);
       return item?.type === 'text' && item.parentId ? item.parentId : id;
     })));
-    setSession({ mode: 'move', lastWorld: worldPt, targetIds: moveIds, moved: false, initialElements: state.elements });
+    startGestureSession({ mode: 'move', lastWorld: worldPt, targetIds: moveIds, moved: false, initialElements: state.elements });
   };
 
-  const handleElementPointerDown = (e: React.PointerEvent<HTMLDivElement>, element: CanvasElement): void => {
+  const handleElementPointerDownImpl = (e: React.PointerEvent<HTMLDivElement>, element: CanvasElement): void => {
     e.stopPropagation(); setContextMenu(null);
     if (e.button === 2) return;
     const screenPt = getLocalScreenPoint(e);
@@ -283,11 +311,33 @@ export function CanvasView({
     beginSelectOrMove(e, element, screenPt, worldPt);
   };
 
-  const handleStartResize = (e: React.PointerEvent<HTMLButtonElement>, element: CanvasElement, handle: ResizeHandle): void => {
+  const handleElementPointerDownRef = useRef(handleElementPointerDownImpl);
+  handleElementPointerDownRef.current = handleElementPointerDownImpl;
+  const handleElementPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, element: CanvasElement): void => {
+      handleElementPointerDownRef.current(e, element);
+    },
+    [],
+  );
+
+  const handleStartResizeImpl = (e: React.PointerEvent<HTMLButtonElement>, element: CanvasElement, handle: ResizeHandle): void => {
     e.stopPropagation();
     const rawPt = screenToWorld(getLocalScreenPoint(e), state.camera);
-    setSession({ mode: 'resize', handle, elementId: element.id, startWorld: snapSize > 0 ? snapPointToGrid(rawPt, snapSize) : rawPt, initialElement: element, initialElements: state.elements });
+    startGestureSession({ mode: 'resize', handle, elementId: element.id, startWorld: snapSize > 0 ? snapPointToGrid(rawPt, snapSize) : rawPt, initialElement: element, initialElements: state.elements });
   };
+
+  const handleStartResizeRef = useRef(handleStartResizeImpl);
+  handleStartResizeRef.current = handleStartResizeImpl;
+  const handleStartResize = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>, element: CanvasElement, handle: ResizeHandle): void => {
+      handleStartResizeRef.current(e, element, handle);
+    },
+    [],
+  );
+
+  const handleEditDone = useCallback((): void => {
+    setEditingId(null);
+  }, []);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
@@ -295,8 +345,8 @@ export function CanvasView({
     if (isChatOpen) {
       setChatAnchorPos(screenPt);
     }
-    onCursorMove?.(worldPt);
     if (!session) {
+      onCursorMove?.(worldPt);
       if (activeTool === 'arrow' && !readOnly) {
         const hit = findHitElementAtPoint(state.visibleElements, worldPt);
         setArrowHover(hit ? { elementId: hit.id, side: getClosestElementSide(hit, worldPt) } : null);
@@ -334,19 +384,20 @@ export function CanvasView({
         }
       }
     }
+    onCursorMove?.(worldPt);
   };
 
   const handlePointerUp = (): void => {
     if (!session) return;
-    finalizeActiveSessionUp(session, store, state, toolLocked, onToolChange, setEditingId);
+    finalizeActiveSessionUp(session, store, store.getState(), toolLocked, onToolChange, setEditingId);
     setSession(null);
+    const flushed = store.setLocalInteraction('gesture', []);
+    activeGestureIdsRef.current = [];
+    onLocalInteractionChangeRef.current?.(false, flushed);
     if (hadLiveTransformsRef.current) {
       hadLiveTransformsRef.current = false;
       onLiveTransformsChangeRef.current?.([]);
     }
-    const flushed = store.setLocalInteraction('gesture', []);
-    activeGestureIdsRef.current = [];
-    onLocalInteractionChangeRef.current?.(false, flushed);
   };
 
   useEffect(() => {
@@ -357,6 +408,9 @@ export function CanvasView({
       return undefined;
     }
     onLocalInteractionChangeRef.current?.(true);
+    if (onLiveTransformsChangeRef.current) {
+      return undefined;
+    }
     const interval = setInterval(() => {
       const ids = activeGestureIdsRef.current;
       if (ids.length > 0) {
@@ -407,6 +461,15 @@ export function CanvasView({
   const bgStyle = computeCanvasBackgroundStyle(backgroundColor, gridMode, state.camera, 25, activeTheme);
   const surfaceCursor = spacePressed || activeTool === 'hand' ? 'grab' : activeTool === 'laser' ? LASER_CURSOR_STYLE : activeTool === 'eraser' && !readOnly ? ERASER_CURSOR_STYLE : activeTool === 'select' ? 'default' : 'crosshair';
   const nodeCursor = activeTool === 'laser' ? LASER_CURSOR_STYLE : activeTool === 'eraser' && !readOnly ? ERASER_CURSOR_STYLE : spacePressed ? 'grab' : undefined;
+  const viewport = getViewport();
+  const clampedChatLeft = Math.max(
+    CHAT_VIEWPORT_MARGIN,
+    Math.min(chatAnchorPos.x + 14, viewport.width - CHAT_BUBBLE_WIDTH - CHAT_VIEWPORT_MARGIN),
+  );
+  const clampedChatTop = Math.max(
+    CHAT_VIEWPORT_MARGIN,
+    Math.min(chatAnchorPos.y + 14, viewport.height - CHAT_BUBBLE_HEIGHT - CHAT_VIEWPORT_MARGIN),
+  );
 
   return (
     <div
@@ -454,7 +517,7 @@ export function CanvasView({
             nodeRef={registerNodeRef(el.id)} onEditingChange={handleNodeEditingChange}
             theme={activeTheme} isSelected={state.selectedIds.has(el.id)}
             isLinkTarget={hoveredLinkTargetId === el.id} isTextTarget={textHoverId === el.id}
-            autoEdit={editingId === el.id} onEditDone={() => setEditingId(null)}
+            autoEdit={editingId === el.id} onEditDone={handleEditDone}
             activeTargetSide={hoveredLinkTargetId === el.id ? hoveredLinkTargetSide : null}
             readOnly={readOnly} cursor={nodeCursor} onPointerDown={handleElementPointerDown} onStartResize={handleStartResize}
           />
@@ -472,7 +535,7 @@ export function CanvasView({
           onStartWaypointDrag={(e, element, pointIndex, baseWorldPoints) => {
             e.stopPropagation();
             if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
-            store.setSelection([element.id]); setSession({ mode: 'waypoint', element, pointIndex, baseWorldPoints, initialElements: state.elements });
+            store.setSelection([element.id]); startGestureSession({ mode: 'waypoint', element, pointIndex, baseWorldPoints, initialElements: state.elements });
           }}
           onStartMidpointDrag={(e, element, segmentIndex, baseWorldPoints) => {
             e.stopPropagation();
@@ -482,18 +545,22 @@ export function CanvasView({
             const nextPts = [...baseWorldPoints.slice(0, segmentIndex + 1), worldPt, ...baseWorldPoints.slice(segmentIndex + 1)];
             const updated = applyLinearWorldPoints(element, nextPts);
             store.upsertElements([updated], { recordHistory: false }); store.setSelection([element.id]);
-            setSession({ mode: 'waypoint', element: updated, pointIndex: segmentIndex + 1, baseWorldPoints: nextPts, initialElements });
+            startGestureSession({ mode: 'waypoint', element: updated, pointIndex: segmentIndex + 1, baseWorldPoints: nextPts, initialElements });
           }}
           onStartEndpointDrag={(e, arrow, endpoint, baseWorldPoints) => {
             e.stopPropagation();
             if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
-            store.setSelection([arrow.id]); setSession({ mode: 'arrow-endpoint', endpoint, arrow, baseWorldPoints, initialElements: state.elements, hoveredTargetId: null, hoveredTargetSide: null });
+            store.setSelection([arrow.id]); startGestureSession({ mode: 'arrow-endpoint', endpoint, arrow, baseWorldPoints, initialElements: state.elements, hoveredTargetId: null, hoveredTargetSide: null });
           }}
           onRemoveWaypoint={(element, pointIndex, baseWorldPoints) => {
             store.upsertElements([removeLinearWaypoint(element, baseWorldPoints, pointIndex)], { label: 'Remove bend point' });
           }}
         />
-        <CollaboratorsOverlay collaborators={collaborators} elements={effectiveElements} />
+        <CollaboratorsOverlay
+          collaborators={collaborators}
+          elements={effectiveElements}
+          registerSelectionRef={registerSelectionRef}
+        />
       </div>
       {isChatOpen && !readOnly && (
         <div
@@ -501,10 +568,10 @@ export function CanvasView({
           onPointerDown={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
-            left: chatAnchorPos.x + 14,
-            top: chatAnchorPos.y + 14,
+            left: clampedChatLeft,
+            top: clampedChatTop,
             zIndex: 80,
-            maxWidth: 260,
+            maxWidth: CHAT_BUBBLE_WIDTH,
             background: localUserColor,
             color: '#f6f6fa',
             borderRadius: '4px 16px 16px 16px',
@@ -520,7 +587,9 @@ export function CanvasView({
             </div>
           )}
           {chatMode === 'typing' ? (
-            <input
+            <textarea
+              ref={chatTextareaRef}
+              rows={1}
               autoFocus
               aria-label="Cursor chat message"
               data-testid="local-cursor-chat-input"
@@ -541,7 +610,7 @@ export function CanvasView({
                 if (e.key === 'Escape') {
                   e.preventDefault();
                   closeCursorChat(true);
-                } else if (e.key === 'Enter') {
+                } else if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   const trimmed = chatText.trim();
                   if (!trimmed) {
@@ -558,7 +627,15 @@ export function CanvasView({
                 }
               }}
               style={{
-                width: 196,
+                width: 224,
+                minWidth: 168,
+                maxWidth: 248,
+                resize: 'none',
+                overflow: 'hidden',
+                lineHeight: 1.38,
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-word',
                 background: 'transparent',
                 border: 'none',
                 outline: 'none',
@@ -566,6 +643,7 @@ export function CanvasView({
                 fontSize: 13,
                 fontWeight: 500,
                 padding: 0,
+                display: 'block',
               }}
             />
           ) : (
@@ -576,6 +654,7 @@ export function CanvasView({
                 fontWeight: 500,
                 lineHeight: 1.35,
                 whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
                 wordBreak: 'break-word',
               }}
             >
