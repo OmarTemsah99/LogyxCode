@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: glob
+globs: "**/apps/api/**, **/packages/core/**"
 ---
 
 # LogyxCode – Backend API Rules (`apps/api`)

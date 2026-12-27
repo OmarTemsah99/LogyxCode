@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: model_decision
+description: Apply when editing Prisma 8 contract or migrations, database repositories, Postgres/SQLite/MySQL/MongoDB adapters, soft-delete Trash, sync outbox/changes, or BoardElement encryption.
 ---
 
 # LogyxCode – Database & Persistence Rules (`Prisma, 4-DB Parity & Encryption`)

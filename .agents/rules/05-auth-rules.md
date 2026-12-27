@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: model_decision
+description: Apply when working with Better Auth configuration, GraphQL auth or workspace guards, RBAC roles (owner/admin/member/viewer), generateWsToken, API keys, or Desktop OS keychain bearer tokens.
 ---
 
 # LogyxCode – Authentication & Authorization Rules (`Better Auth`)

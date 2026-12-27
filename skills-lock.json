@@ -7,20 +7,6 @@
       "source": "addyosmani/web-quality-skills",
       "sourceType": "github"
     },
-    "apple-design": {
-      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
-      "computedHash": "51f46a0bb090131ec3eaff35e66e931564d9064aaf053a0498e4667471627fee",
-      "skillPath": "skills/apple-design/SKILL.md",
-      "source": "emilkowalski/skills",
-      "sourceType": "github"
-    },
-    "baseline-ui": {
-      "commit": "301548b627b2415413756e85203f1cd1d47b77b4",
-      "computedHash": "a7336b9eab7479fb012abc59030fcd9736a31fc6c7cffc0dd9f90b36e34861aa",
-      "skillPath": "skills/baseline-ui/SKILL.md",
-      "source": "ibelick/skills",
-      "sourceType": "github"
-    },
     "break-ui": {
       "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
       "computedHash": "90992bd71726c52f6c5e06291c8784c13e52f048519b82666fe1350b6b233767",
@@ -77,13 +63,6 @@
       "source": "vercel-labs/skills",
       "sourceType": "github"
     },
-    "frontend-design": {
-      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
-      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
-      "skillPath": "skills/frontend-design/SKILL.md",
-      "source": "anthropics/skills",
-      "sourceType": "github"
-    },
     "graphql-schema": {
       "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
       "computedHash": "0b256b74d90106da9be91b2d9bec3090e054fd9c6c11ce70be38f57a3de600ff",
@@ -105,13 +84,6 @@
       "source": "pbakaus/impeccable",
       "sourceType": "github"
     },
-    "improve-animations": {
-      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
-      "computedHash": "3a6263db7692f53f1718bc95e68cedbcd11dabf0f74aca07da1031d5ea204a93",
-      "skillPath": "skills/improve-animations/SKILL.md",
-      "source": "emilkowalski/skills",
-      "sourceType": "github"
-    },
     "launch": {
       "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
       "computedHash": "ea7699102ca69abb4fe293b02ccb7335cf9aa5a5d0151536ed4d4107b7393654",
@@ -119,25 +91,11 @@
       "source": "coreyhaines31/marketingskills",
       "sourceType": "github"
     },
-    "make-interfaces-feel-better": {
-      "commit": "9aa32c09fcc396e1bbcab01ab43eb25a7434f12d",
-      "computedHash": "59fae6e68350a61031048ec68eb503e790a9ebf39fb5ac9508092b75e22c94f6",
-      "skillPath": "skills/make-interfaces-feel-better/SKILL.md",
-      "source": "jakubkrehel/make-interfaces-feel-better",
-      "sourceType": "github"
-    },
     "marketing-psychology": {
       "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
       "computedHash": "9542dca644cf683b8d171b962054679a51b2e740bfad0692c2edcfd85d129c9c",
       "skillPath": "skills/marketing-psychology/SKILL.md",
       "source": "coreyhaines31/marketingskills",
-      "sourceType": "github"
-    },
-    "mcp": {
-      "commit": "6907fa9944d22878bb3b62eb36b4dc1963d45f0b",
-      "computedHash": "91a5d5ad73eecc9d20e1de8a29c7be991f3e6c30f2625de9dfa6cb592ce952f9",
-      "skillPath": "skills/mcp/SKILL.md",
-      "source": "vercel-labs/json-render",
       "sourceType": "github"
     },
     "mcp-builder": {
@@ -159,13 +117,6 @@
       "computedHash": "067870b996acc8f6d52b34c35e70e76c2ceb83dcdaad3ee1e1ef22910d2cd130",
       "skillPath": "skills/pricing/SKILL.md",
       "source": "coreyhaines31/marketingskills",
-      "sourceType": "github"
-    },
-    "prisma-client-api": {
-      "commit": "2e495ae6e31ccd7cbca4433ef0a15b823653ca9a",
-      "computedHash": "74f1588304b61af83b53ab51f6cf3b53b1661fdbdc5f38e7e2c6d0fc354c6e61",
-      "skillPath": "prisma-client-api/SKILL.md",
-      "source": "prisma/skills",
       "sourceType": "github"
     },
     "remotion-best-practices": {
@@ -205,33 +156,12 @@
       "source": "shadcn-ui/ui",
       "sourceType": "github"
     },
-    "supabase": {
-      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
-      "computedHash": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
-      "skillPath": "skills/supabase/SKILL.md",
-      "source": "supabase/agent-skills",
-      "sourceType": "github"
-    },
     "tauri-v2": {
       "commit": "35e7f7deae689e12b94f9c242b8f59efe0f66476",
       "computedHash": "785f2858f21d8d6757c136dded755da9ebb16d292391defcb7171e445c03e77d",
       "installMode": "copy",
       "skillPath": ".claude/skills/tauri-v2/SKILL.md",
       "source": "nodnarbnitram/claude-code-extensions",
-      "sourceType": "github"
-    },
-    "ui-ux-pro-max": {
-      "commit": "320c80e692ff2a57f8a6ad53d3b300f57d0acc38",
-      "computedHash": "a3332f6f62acc50d0bcf5bea136d50794c74031df1180a5c929a7b1662147e05",
-      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
-      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
-      "sourceType": "github"
-    },
-    "vercel-cli-with-tokens": {
-      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
-      "computedHash": "a294080c5464284c5ed06bde9e5bf0fb16981958600f4ae829eaab5d7f17d29a",
-      "skillPath": "skills/vercel-cli-with-tokens/SKILL.md",
-      "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     },
     "vercel-composition-patterns": {
@@ -248,32 +178,11 @@
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     },
-    "vercel-react-view-transitions": {
-      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
-      "computedHash": "9fd42b262389ec3bf42be149437823e98263c308323e44cebf33a2fe28c4eeb4",
-      "skillPath": "skills/react-view-transitions/SKILL.md",
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github"
-    },
     "video": {
       "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
       "computedHash": "b57cfe02c3223e4cae063161021e9b9643bb9399c3989ee1228cbdfeb3a7d871",
       "skillPath": "skills/video/SKILL.md",
       "source": "coreyhaines31/marketingskills",
-      "sourceType": "github"
-    },
-    "web-design-guidelines": {
-      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
-      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
-      "skillPath": "skills/web-design-guidelines/SKILL.md",
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github"
-    },
-    "zustand": {
-      "commit": "6907fa9944d22878bb3b62eb36b4dc1963d45f0b",
-      "computedHash": "6b1deab59a4a45305616d30f9e27e6817631e560b493e14c335161e56a3b1d71",
-      "skillPath": "skills/zustand/SKILL.md",
-      "source": "vercel-labs/json-render",
       "sourceType": "github"
     }
   },

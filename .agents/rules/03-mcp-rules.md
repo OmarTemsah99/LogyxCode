@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: glob
+globs: "**/apps/mcp/**, **/packages/mcp-tools/**, **/apps/desktop/src-tauri/src/mcp_server.rs"
 ---
 
 # LogyxCode – Model Context Protocol (MCP) Server Rules (`apps/mcp`, `@logyx/mcp-tools`, Desktop Local MCP)

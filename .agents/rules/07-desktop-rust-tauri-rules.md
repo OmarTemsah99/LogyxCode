@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: glob
+globs: "**/apps/desktop/**, **/packages/desktop-runtime/**"
 ---
 
 # LogyxCode – Desktop, Rust & Tauri v2 Rules (`apps/desktop`)

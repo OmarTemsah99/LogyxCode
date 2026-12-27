@@ -1,5 +1,6 @@
 ---
-trigger: always_on
+trigger: glob
+globs: "**/apps/web/**, **/packages/canvas-core/**, **/packages/canvas-react/**"
 ---
 
 # LogyxCode – Frontend & Design Rules (`apps/web`)
