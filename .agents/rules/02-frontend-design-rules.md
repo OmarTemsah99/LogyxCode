@@ -36,6 +36,10 @@ trigger: always_on
        loading: () => <GraphSkeleton />,
      });
      ```
+4. **Desktop Static Export (`pnpm build:desktop`)**:
+   - `apps/web` builds both the SSR web app (`pnpm build`) and the static export bundle (`pnpm build:desktop` / `pnpm dev:desktop` via `scripts/run-desktop-next.mjs`, outputting `apps/web/out` for Tauri `frontendDist`).
+   - Code imported in desktop-eligible routes MUST remain compatible with static export and browser-only bundling (no `node:*` imports in shared runtime packages like `@logyx/desktop-runtime` or `@logyx/mcp-tools`).
+   - Route desktop-only runtime/collab logic through `apps/web/lib/desktop-runtime.ts` and `apps/web/lib/desktop-collab-link.ts` so web SSR remains decoupled from Tauri IPC.
 
 ---
 
@@ -88,6 +92,15 @@ trigger: always_on
      - Icon-only buttons MUST use ShadCN `<Tooltip>` (`side="bottom"` on horizontal toolbars, `sideOffset={6}`) with an explicit `aria-label` — never raw browser `title="..."` attributes.
      - Group content/entity actions inside `role="group"` separately from pane/window chrome (`Close ✕`) with a vertical `<Separator orientation="vertical" decorative={false} className="mx-1 h-4" />`.
      - Overflow menus (`⋮`) MUST NOT duplicate actions already visible as adjacent toolbar buttons, MUST separate destructive items with `<DropdownMenuSeparator />`, and destructive actions MUST require `<AlertDialog>` confirmation or an undo window.
+5. **Desktop Asset & Attachment Previews (`logyx-blob://` & LRU `blob:` URLs)**:
+   - Render local/desktop attachment images through `<DesktopAssetImage />` (`apps/web/components/DesktopAssetImage.tsx`) backed by `useDesktopAssetUrl` (`apps/web/lib/desktop-asset-url.ts`).
+   - Keep `blob:` Object URL caches bounded via LRU eviction (`MAX_CACHE_ENTRIES = 60`) and always call `URL.revokeObjectURL(...)` on eviction, replacement, or unmount to prevent WebView memory leaks.
+   - In attachment preview modals/viewers (`AttachmentPreviewContent`), handle `logyx-blob://` URIs alongside `blob:` and HTTPS URLs without assuming direct server HTTP access when running offline on desktop.
+6. **Thoughts Board v2 Collaboration & Rendering Rules (`@logyx/canvas-core`, `@logyx/canvas-react`)**:
+   - Assign a stable per-tab/session `clientId` on collaborative sessions (`graphqlCollabTransport.ts`, `CollaboratorsOverlay.tsx`) to key collaborator state (`collab.clientId || collab.userId`) and ignore echoed self-updates even when the same user has multiple tabs open.
+   - Stream drag/resize previews via ephemeral `liveTransforms` (capped at `50` entries per presence payload) applied directly to DOM nodes through `useRemoteTransforms` without writing intermediate frames to React state or the database.
+   - Protect active local interactions in `SceneStore` using `localInteractionBuckets` (e.g., `'gesture'`), deferring conflicting remote patches until the interaction bucket clears and merging them cleanly on release.
+   - Position canvas camera layers, nodes (`HandDrawnNode`), remote cursors, and live remote transforms via GPU-composited `translate3d(x, y, 0)` transforms rather than layout-thrashing `top`/`left` styles.
 
 ---
 
@@ -99,7 +112,9 @@ trigger: always_on
 | Action             | Command (Cwd: `apps/web`)                |
 | :----------------- | :--------------------------------------- |
 | Development Server | `pnpm dev` (port 3001, API on port 8000) |
+| Desktop Dev Server | `pnpm dev:desktop` (port 3010 for Tauri) |
 | Build Web App      | `pnpm build`                             |
+| Build Desktop Out  | `pnpm build:desktop` (static `out/`)     |
 | Type Check         | `pnpm check-types`                       |
 | Run Tests          | `pnpm test`                              |
 | Run Test Watch     | `pnpm test:watch`                        |

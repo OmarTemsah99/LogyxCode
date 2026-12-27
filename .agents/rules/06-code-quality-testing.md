@@ -43,7 +43,8 @@ Whenever code exceeds these complexity limits, **STOP and refactor**:
   - Maintain **70%+ coverage** across all business logic.
 - **Testing Tools**:
   - **API**: Jest + Supertest (`@nestjs/testing`).
-  - **Web**: Jest + React Testing Library.
+  - **Web & Workspace Packages**: Jest + React Testing Library (`packages/*` use `NODE_OPTIONS=--experimental-vm-modules jest`).
+  - **Desktop Rust Host**: `cargo test` and `cargo clippy --all-targets -- -D warnings` via `apps/desktop` scripts (`pnpm rust:test`, `pnpm rust:clippy`).
 - **File Co-location**:
   - Tests must be co-located with the source file:
     - `*.service.spec.ts` alongside `*.service.ts`
@@ -72,15 +73,24 @@ Whenever code exceeds these complexity limits, **STOP and refactor**:
 
 ## 6. Monorepo Quality Verification Workflow
 
-Run verification commands from their respective workspaces:
+Run verification commands from their respective workspaces (never run app-specific commands from the monorepo root):
 
 ```bash
-# 1. API Verification
+# 1. Shared Core, Canvas & Desktop Runtime Packages
+cd packages/core && pnpm check-types && pnpm lint && pnpm test
+cd packages/canvas-core && pnpm check-types && pnpm lint && pnpm test
+cd packages/canvas-react && pnpm check-types && pnpm lint && pnpm test
+cd packages/desktop-runtime && pnpm check-types && pnpm lint && pnpm test
+
+# 2. API Verification
 cd apps/api && pnpm check-types && pnpm lint && pnpm test
 
-# 2. Web Verification
+# 3. Web Verification
 cd apps/web && pnpm check-types && pnpm lint && pnpm test
 
-# 3. MCP Verification
+# 4. MCP Verification
 cd apps/mcp && pnpm check-types && pnpm lint && pnpm build
+
+# 5. Desktop (TS + Rust) Verification
+cd apps/desktop && pnpm check-types && pnpm lint && pnpm test && pnpm rust:test && pnpm rust:clippy
 ```

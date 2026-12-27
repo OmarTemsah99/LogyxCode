@@ -16,8 +16,9 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 │   ├── 02-frontend-design-rules.md # Next.js 16, React 19, Tailwind v4, ShadCN, Zustand, Apollo Client
 │   ├── 03-mcp-rules.md        # Model Context Protocol, Zod 4, Jose, Express 5, rate limits
 │   ├── 04-database-rules.md   # Prisma 8 contract, schema safety, soft deletes, indexing
-│   ├── 05-auth-rules.md       # Better Auth exclusive, organization & bearer plugins, guards
-│   └── 06-code-quality-testing.md # TypeScript 5.9.3 strict, limits, testing standards, conventions
+│   ├── 05-auth-rules.md       # Better Auth exclusive, roles (incl. viewer), generateWsToken, keychain tokens
+│   ├── 06-code-quality-testing.md # TypeScript 5.9.3 strict, limits, testing standards, multi-package checks
+│   └── 07-desktop-rust-tauri-rules.md # Tauri v2 12-module Rust host, async IPC, logyx-blob://, CSP, CI invariants
 ├── plans/                     # Living feature plans (status + progress log)
 │   ├── thoughts-board-canvas-engine.md # Custom Excalidraw-style canvas engine for Thoughts Board
 │   ├── market-gtm-strategy.md # Market research, pricing tiers, operational cost & GTM strategy
@@ -41,6 +42,9 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
     ├── apple-design/          # Fluid native desktop interaction patterns (+ break-ui stress testing)
     ├── accessibility/         # WCAG 2.2 AA checklists for keyboard, focus rings, ARIA & contrast
     ├── baseline-ui/           # Tailwind + Radix/ShadCN spacing, typography & button hierarchy constraints
+    ├── rust-best-practices/   # Idiomatic Rust, borrowing, clippy, error handling & performance guide
+    ├── rust-testing/          # Rust unit, integration, async, property-based & coverage testing guide
+    ├── tauri-v2/              # Tauri v2 config, IPC commands, capabilities, plugins, updater & builds
     └── ...                    # Additional frontend, design, copywriting, and MCP skills (plus Google modern-web-guidance plugin)
 ```
 
@@ -57,6 +61,7 @@ This directory (`.agents/`) contains the complete system prompt context, domain 
 - **Database Rules**: [`04-database-rules.md`](rules/04-database-rules.md)
 - **Auth Rules**: [`05-auth-rules.md`](rules/05-auth-rules.md)
 - **Quality & Testing**: [`06-code-quality-testing.md`](rules/06-code-quality-testing.md)
+- **Desktop, Rust & Tauri Rules**: [`07-desktop-rust-tauri-rules.md`](rules/07-desktop-rust-tauri-rules.md)
 - **Plan – Thoughts Board Canvas Engine**: [`thoughts-board-canvas-engine.md`](plans/thoughts-board-canvas-engine.md)
 - **Plan – Market Research, Pricing & GTM Strategy**: [`market-gtm-strategy.md`](plans/market-gtm-strategy.md)
 - **Plan – Hexagonal Local-First Architecture**: [`hexagonal-local-first-architecture.md`](plans/hexagonal-local-first-architecture.md)

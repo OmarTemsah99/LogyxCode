@@ -17,8 +17,8 @@ trigger: always_on
 ## 2. Mandatory ESM Import Rule
 
 > [!CRITICAL]
-> **All local and relative imports in `apps/api` MUST explicitly include the `.js` file extension.**
-> This applies to services, resolvers, entities, DTOs, guards, interceptors, repositories, and utilities.
+> **All local and relative imports in BOTH `apps/api/src/**` AND `packages/*/src/**` MUST explicitly include the `.js` file extension.**
+> This applies to services, resolvers, entities, DTOs, guards, interceptors, repositories, plugins, ports, adapters, and utilities.
 
 - ✅ **Correct**:
   ```typescript
@@ -42,23 +42,31 @@ _External package imports (e.g., `@nestjs/common`, `better-auth`) are imported b
 GraphQL Resolvers (Thin, transport/args only)
        │
        ▼
-Services (Business logic, validation, orchestration)
+NestJS Services / Core Command Gateway (apps/api/src/core/)
        │
        ▼
-Prisma Service / Adapters (Database layer)
+@logyx/core Hexagonal Kernel & First-Party Plugins (ports + domain logic)
+       │
+       ▼
+Persistence & Infra Adapters (@logyx/adapter-prisma-postgres, @logyx/adapters-infra, PrismaService)
 ```
 
 1. **Thin Resolvers**:
-   - Resolvers must only unpack GraphQL arguments, delegate execution to services, and return typed entities.
-   - Business validation, access verification, and mutations must live in dedicated service classes.
-2. **One Concern Per File**:
+   - Resolvers must only unpack GraphQL arguments, build `ActorContext`, delegate execution to services or the `@logyx/core` command bus (`core.module.ts`, `plugin-gateway.resolver.ts`), and return typed entities.
+   - Business validation, access verification, and mutations must live in dedicated service classes or `@logyx/core` plugins.
+   - Map `@logyx/core` domain errors consistently to GraphQL/NestJS exceptions through `apps/api/src/core/error-mapper.ts`.
+2. **Hexagonal Kernel & Real-Time Board Serialization**:
+   - Shared domain use cases belong in `packages/core/src/plugins/` behind explicit port interfaces (`packages/core/src/ports/`) so API and desktop runtimes share identical logic.
+   - Real-time canvas writes in `packages/core/src/plugins/board-elements/` MUST go through the serialized `BoardRoomManager` (`board-room.manager.ts`), which coalesces rapid room mutations, maintains per-board room state, and broadcasts `clientId` and ephemeral `liveTransforms`.
+   - Register graceful teardown via plugin `onShutdown()` hooks (`board-elements.plugin.ts` calls `await roomManager.shutdown()`); `apps/api/src/core/core.module.ts` invokes `await this.kernel.shutdown()` during NestJS application shutdown so buffered room writes flush cleanly before exit.
+3. **One Concern Per File**:
    - Do not bundle entities, DTOs, resolvers, and services in a single file. Keep them strictly modularized:
      - `*.resolver.ts`
      - `*.service.ts`
      - `*.module.ts`
      - `dto/*.input.ts` / `dto/*.args.ts`
      - `entities/*.entity.ts`
-3. **Complexity Limits**:
+4. **Complexity Limits**:
    - Maximum cyclomatic complexity: **10**.
    - Maximum nesting depth: **3 levels**.
    - Maximum methods per class: **10 methods**. If a service grows larger, split into focused sub-services.
