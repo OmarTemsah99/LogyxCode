@@ -56,6 +56,27 @@ export class ApplyBoardOpsResult {
 }
 
 @ObjectType()
+export class BoardElementTransform {
+  @Field(() => ID)
+  id: string;
+
+  @Field(() => Float)
+  x: number;
+
+  @Field(() => Float)
+  y: number;
+
+  @Field(() => Float, { nullable: true })
+  width?: number | null;
+
+  @Field(() => Float, { nullable: true })
+  height?: number | null;
+
+  @Field(() => Float, { nullable: true })
+  angle?: number | null;
+}
+
+@ObjectType()
 export class BoardOpsEvent {
   @Field(() => ID)
   boardId: string;
@@ -65,6 +86,9 @@ export class BoardOpsEvent {
 
   @Field(() => String)
   actorId: string;
+
+  @Field(() => String, { nullable: true })
+  clientId?: string | null;
 
   @Field(() => [BoardElement])
   elements: BoardElement[];
@@ -87,6 +111,9 @@ export class BoardCollaboratorPresence {
   @Field(() => String)
   userId: string;
 
+  @Field(() => String, { nullable: true })
+  clientId?: string | null;
+
   @Field(() => String)
   name: string;
 
@@ -101,6 +128,9 @@ export class BoardCollaboratorPresence {
 
   @Field(() => String, { nullable: true })
   chatMessage?: string | null;
+
+  @Field(() => [BoardElementTransform], { nullable: true })
+  liveTransforms?: BoardElementTransform[] | null;
 
   @Field(() => Float)
   updatedAt: number;

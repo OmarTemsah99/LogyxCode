@@ -410,4 +410,264 @@ describe('core.board-elements plugin', () => {
       ),
     ).rejects.toThrow(ForbiddenError);
   });
+
+  it('serializes concurrent applyOps without seq collisions or lost writes', async () => {
+    const { kernel, adapters } = await setupKernel();
+    const board = await adapters.repos.thoughtsBoards.create({
+      type: BoardType.TEAM,
+      projectId: 'proj_1',
+      engineVersion: 2,
+    });
+
+    const results = await Promise.all([
+      kernel.executeCommand<ApplyBoardOpsResult>(
+        'boardElements.applyOps',
+        {
+          boardId: board.id,
+          clientId: 'dev_a',
+          ops: [
+            {
+              id: 'el_a',
+              type: 'rect',
+              index: 'a0',
+              data: { x: 10, y: 20 },
+              version: 1,
+              versionNonce: 10,
+              isDeleted: false,
+            },
+          ],
+        },
+        memberActor,
+      ),
+      kernel.executeCommand<ApplyBoardOpsResult>(
+        'boardElements.applyOps',
+        {
+          boardId: board.id,
+          clientId: 'dev_b',
+          ops: [
+            {
+              id: 'el_b',
+              type: 'rect',
+              index: 'a1',
+              data: { x: 30, y: 40 },
+              version: 1,
+              versionNonce: 20,
+              isDeleted: false,
+            },
+          ],
+        },
+        memberActor,
+      ),
+    ]);
+
+    const seqs = results.map((r) => r.seq).sort((a, b) => a - b);
+    expect(seqs).toEqual([1, 2]);
+    const listed = await kernel.executeQuery<BoardElementEntity[]>(
+      'boardElements.list',
+      { boardId: board.id },
+      viewerActor,
+    );
+    expect(listed.map((e) => e.id).sort()).toEqual(['el_a', 'el_b']);
+  });
+
+  it('merges concurrent non-conflicting field groups via _fieldClocks', async () => {
+    const { kernel, adapters } = await setupKernel();
+    const board = await adapters.repos.thoughtsBoards.create({
+      type: BoardType.TEAM,
+      projectId: 'proj_1',
+      engineVersion: 2,
+    });
+
+    await kernel.executeCommand<ApplyBoardOpsResult>(
+      'boardElements.applyOps',
+      {
+        boardId: board.id,
+        ops: [
+          {
+            id: 'card_merge',
+            type: 'card',
+            index: 'a0',
+            data: {
+              x: 200,
+              y: 150,
+              title: 'Original',
+              style: { fill: '#111111' },
+              _fieldClocks: { geom: 2000, text: 1000, style: 1000 },
+            },
+            version: 2,
+            versionNonce: 50,
+            isDeleted: false,
+          },
+        ],
+      },
+      memberActor,
+    );
+
+    const mergedRes = await kernel.executeCommand<ApplyBoardOpsResult>(
+      'boardElements.applyOps',
+      {
+        boardId: board.id,
+        ops: [
+          {
+            id: 'card_merge',
+            type: 'card',
+            index: 'a0',
+            data: {
+              x: 10,
+              y: 10,
+              title: 'Renamed',
+              style: { fill: '#ff0000' },
+              _fieldClocks: { geom: 1000, text: 3000, style: 3000 },
+            },
+            version: 2,
+            versionNonce: 99,
+            isDeleted: false,
+          },
+        ],
+      },
+      memberActor,
+    );
+
+    expect(mergedRes.accepted).toHaveLength(1);
+    expect(mergedRes.accepted[0]?.version).toBe(3);
+    expect(mergedRes.accepted[0]?.data).toMatchObject({
+      x: 200,
+      y: 150,
+      title: 'Renamed',
+      style: { fill: '#ff0000' },
+    });
+  });
+
+  it('coalesces rapid room writes, broadcasts clientId and liveTransforms, flushes on shutdown, and invalidates cleanly', async () => {
+    const env = createInMemoryAdapters(BASE_TIME);
+    env.state.organizations.set('org_1', {
+      id: 'org_1',
+      name: 'Org One',
+      slug: 'org-one',
+      logo: null,
+      metadata: null,
+      createdAt: BASE_TIME,
+    });
+    env.state.members.set('org_1:u_member', {
+      id: 'm_1',
+      organizationId: 'org_1',
+      userId: 'u_member',
+      role: 'member',
+      email: 'alice@logyx.dev',
+      createdAt: BASE_TIME,
+    });
+    env.state.projects.set('proj_1', {
+      id: 'proj_1',
+      name: 'Proj 1',
+      organizationId: 'org_1',
+      authorId: 'u_member',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    const kernel = new LogyxKernel(env.adapters);
+    kernel.registerPlugin(createBoardElementsPlugin({ flushDebounceMs: 250 }));
+    await kernel.boot();
+
+    const board = await env.adapters.repos.thoughtsBoards.create({
+      type: BoardType.TEAM,
+      projectId: 'proj_1',
+      engineVersion: 2,
+    });
+    const updateSpy = jest.spyOn(env.adapters.repos.boardElements, 'update');
+
+    await kernel.executeCommand<ApplyBoardOpsResult>(
+      'boardElements.applyOps',
+      {
+        boardId: board.id,
+        clientId: 'cli_1',
+        ops: [
+          {
+            id: 'r1',
+            type: 'rect',
+            index: 'a0',
+            data: { x: 0, y: 0 },
+            version: 1,
+            versionNonce: 1,
+            isDeleted: false,
+          },
+        ],
+      },
+      memberActor,
+    );
+
+    // Two rapid updates should broadcast immediately while coalescing DB writes.
+    await kernel.executeCommand<ApplyBoardOpsResult>(
+      'boardElements.applyOps',
+      {
+        boardId: board.id,
+        clientId: 'cli_1',
+        ops: [
+          {
+            id: 'r1',
+            type: 'rect',
+            index: 'a0',
+            data: { x: 50, y: 50 },
+            version: 2,
+            versionNonce: 2,
+            isDeleted: false,
+          },
+        ],
+      },
+      memberActor,
+    );
+    await kernel.executeCommand<ApplyBoardOpsResult>(
+      'boardElements.applyOps',
+      {
+        boardId: board.id,
+        clientId: 'cli_1',
+        ops: [
+          {
+            id: 'r1',
+            type: 'rect',
+            index: 'a0',
+            data: { x: 90, y: 120 },
+            version: 3,
+            versionNonce: 3,
+            isDeleted: false,
+          },
+        ],
+      },
+      memberActor,
+    );
+
+    expect(updateSpy).toHaveBeenCalledTimes(0);
+    const liveListed = await kernel.executeQuery<BoardElementEntity[]>(
+      'boardElements.list',
+      { boardId: board.id },
+      memberActor,
+    );
+    expect(liveListed[0]?.data).toMatchObject({ x: 90, y: 120 });
+
+    const opsEvents = env.state.publishedEvents.filter(
+      (e) => e.topic === 'boardOps',
+    );
+    expect(opsEvents).toHaveLength(3);
+    expect(opsEvents[2]?.payload).toMatchObject({
+      boardOps: { clientId: 'cli_1' },
+    });
+
+    const pLive = await kernel.executeCommand<BoardCollaboratorPresence>(
+      'boardElements.updatePresence',
+      {
+        boardId: board.id,
+        clientId: 'cli_1',
+        liveTransforms: [{ id: 'r1', x: 95, y: 125 }],
+      },
+      memberActor,
+    );
+    expect(pLive.clientId).toBe('cli_1');
+    expect(pLive.liveTransforms).toEqual([{ id: 'r1', x: 95, y: 125 }]);
+
+    await kernel.shutdown();
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    const persisted = await env.adapters.repos.boardElements.listByBoard(board.id);
+    expect(persisted[0]?.data).toMatchObject({ x: 90, y: 120 });
+  });
 });

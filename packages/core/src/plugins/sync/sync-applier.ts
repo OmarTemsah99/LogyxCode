@@ -12,7 +12,10 @@ import {
 import type { CryptoPort, CryptoScope } from '../../ports/crypto.port.js';
 import type { CoreRepositories } from '../../ports/persistence.port.js';
 import { isCompletedColumn } from '../kanban/kanban.helpers.js';
-import { BOARD_ELEMENT_CRYPTO_FIELD } from '../thoughts-board/board-helpers.js';
+import {
+  BOARD_ELEMENT_CRYPTO_FIELD,
+  shouldAcceptBoardOp,
+} from '../thoughts-board/board-helpers.js';
 import { classifyUploadType } from '../uploads/uploads.constants.js';
 
 export interface SyncApplierInput {
@@ -772,11 +775,23 @@ async function applySingleBoardElement(
   };
   const boardMap = await getBoardElementsMapCached(tx, boardId!, cache);
   const existing = boardMap.get(elementId);
+  const incomingVersion = asNumber(p.version);
+  const incomingNonce = asNumber(p.versionNonce) ?? 0;
+  if (
+    existing &&
+    incomingVersion !== undefined &&
+    !shouldAcceptBoardOp(existing, {
+      version: incomingVersion,
+      versionNonce: incomingNonce,
+    })
+  ) {
+    return false;
+  }
   if (operation === 'delete') {
     if (!existing) return false;
     const saved = await tx.boardElements.update(existing.id, {
       isDeleted: true,
-      ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
+      ...(incomingVersion !== undefined ? { version: incomingVersion } : {}),
       ...(asNumber(p.versionNonce) !== undefined
         ? { versionNonce: asNumber(p.versionNonce) }
         : {}),
@@ -796,7 +811,7 @@ async function applySingleBoardElement(
         : {}),
       ...(typeof p.index === 'string' ? { index: p.index } : {}),
       ...(rawData ? { data: await encryptElementData(rawData) } : {}),
-      ...(asNumber(p.version) !== undefined ? { version: asNumber(p.version) } : {}),
+      ...(incomingVersion !== undefined ? { version: incomingVersion } : {}),
       ...(asNumber(p.versionNonce) !== undefined
         ? { versionNonce: asNumber(p.versionNonce) }
         : {}),

@@ -15,11 +15,20 @@ export interface ApplyOpsResult {
 
 export interface PersistenceAdapter {
   loadBoard(boardId: string, sinceSeq?: number): Promise<SyncEnvelope>;
-  applyOps(boardId: string, elements: readonly CanvasElement[]): Promise<ApplyOpsResult>;
+  applyOps(
+    boardId: string,
+    elements: readonly CanvasElement[],
+    clientId?: string,
+  ): Promise<ApplyOpsResult>;
 }
 
 export type CollabMessage =
-  | { readonly type: 'ops'; readonly seq: number; readonly elements: readonly CanvasElement[] }
+  | {
+      readonly type: 'ops';
+      readonly seq: number;
+      readonly clientId?: string | null;
+      readonly elements: readonly CanvasElement[];
+    }
   | { readonly type: 'presence'; readonly collaborator: CollaboratorPresence };
 
 export interface CollabTransport {

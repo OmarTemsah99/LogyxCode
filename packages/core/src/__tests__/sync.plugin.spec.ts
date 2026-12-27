@@ -1471,4 +1471,60 @@ describe('core.sync plugin', () => {
     expect(boardFokeras[0]?.content).toBe('new');
     expect(boardFokeras[0]?.elementId).toBe('shared_el_1');
   });
+
+  it('rejects stale boardElement upsert and delete mutations in applySyncChangeToRepositories', async () => {
+    const repos = env.adapters.repos;
+    await repos.thoughtsBoards.create({
+      id: 'tb_lww_sync',
+      projectId: 'p_1',
+      type: BoardType.TEAM,
+      engineVersion: 2,
+    });
+    await repos.boardElements.create({
+      id: 'el_lww_1',
+      thoughtsBoardId: 'tb_lww_sync',
+      type: 'card',
+      parentId: null,
+      index: 'a0',
+      data: { x: 250, y: 300, title: 'Fresh' },
+      version: 5,
+      versionNonce: 100,
+      seq: 5,
+      isDeleted: false,
+      createdById: 'u_owner',
+    });
+
+    const staleUpsert = await applySyncChangeToRepositories(repos, 'ws_1', 'u_owner', {
+      entityType: 'boardElement',
+      entityId: 'el_lww_1',
+      operation: 'upsert',
+      payload: {
+        thoughtsBoardId: 'tb_lww_sync',
+        type: 'card',
+        index: 'a0',
+        data: { x: 10, y: 10, title: 'Stale' },
+        version: 4,
+        versionNonce: 1,
+        isDeleted: false,
+      },
+    });
+    expect(staleUpsert).toBe(false);
+
+    const staleDelete = await applySyncChangeToRepositories(repos, 'ws_1', 'u_owner', {
+      entityType: 'boardElement',
+      entityId: 'el_lww_1',
+      operation: 'delete',
+      payload: {
+        thoughtsBoardId: 'tb_lww_sync',
+        version: 5,
+        versionNonce: 500,
+      },
+    });
+    expect(staleDelete).toBe(false);
+
+    const stored = await repos.boardElements.listByBoard('tb_lww_sync');
+    expect(stored[0]?.version).toBe(5);
+    expect(stored[0]?.isDeleted).toBe(false);
+    expect(stored[0]?.data).toMatchObject({ x: 250, y: 300, title: 'Fresh' });
+  });
 });

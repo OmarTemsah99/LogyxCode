@@ -98,6 +98,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         selectedIds: ['card-1'],
         color: '#10b981',
         chatMessage: null,
+        liveTransforms: [],
       },
     });
 
@@ -112,6 +113,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         boardId: 'board-1',
         seq: 5,
         actorId: 'user-local',
+        clientId: null,
         elements: [toGqlRow('board-1', 5, card)],
       },
       'user-local',
@@ -125,6 +127,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         boardId: 'board-1',
         seq: 6,
         actorId: 'user-remote',
+        clientId: null,
         elements: [toGqlRow('board-1', 6, card)],
       },
       'user-local',
@@ -141,11 +144,13 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         __typename: 'BoardCollaboratorPresence',
         boardId: 'board-1',
         userId: 'user-local',
+        clientId: null,
         name: 'Local User',
         color: '#10b981',
         cursor: { __typename: 'BoardCollaboratorCursor', x: 10, y: 20 },
         selectedIds: [],
         chatMessage: null,
+        liveTransforms: null,
         updatedAt: 2000,
       },
       'user-local',
@@ -157,11 +162,13 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         __typename: 'BoardCollaboratorPresence',
         boardId: 'board-1',
         userId: 'user-remote',
+        clientId: null,
         name: 'Alice',
         color: '#f43f5e',
         cursor: { __typename: 'BoardCollaboratorCursor', x: 320, y: 480 },
         selectedIds: ['card-1'],
         chatMessage: 'Hello live!',
+        liveTransforms: null,
         updatedAt: 2500,
       },
       'user-local',
@@ -171,14 +178,46 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
       type: 'presence',
       collaborator: {
         userId: 'user-remote',
+        clientId: null,
         name: 'Alice',
         color: '#f43f5e',
         cursor: { x: 320, y: 480 },
         selectedIds: ['card-1'],
         chatMessage: 'Hello live!',
+        liveTransforms: [],
         updatedAt: 2500,
       },
     });
+
+    // Same userId with DIFFERENT clientId must NOT be filtered out (multi-device testing)
+    transport.handleRemoteOpsEvent(
+      {
+        __typename: 'BoardOpsEvent',
+        boardId: 'board-1',
+        seq: 7,
+        actorId: 'user-local',
+        clientId: 'device-second',
+        elements: [toGqlRow('board-1', 7, card)],
+      },
+      'user-local',
+      'device-first',
+    );
+    expect(received).toHaveLength(3);
+
+    // Same clientId echo MUST be filtered out
+    transport.handleRemoteOpsEvent(
+      {
+        __typename: 'BoardOpsEvent',
+        boardId: 'board-1',
+        seq: 8,
+        actorId: 'user-local',
+        clientId: 'device-first',
+        elements: [toGqlRow('board-1', 8, card)],
+      },
+      'user-local',
+      'device-first',
+    );
+    expect(received).toHaveLength(3);
 
     unsubscribe();
     transport.disconnect();
@@ -253,6 +292,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
     const { result, unmount } = renderHook(() =>
       useBoardCollaboration({
         boardId: 'board-1',
+        clientId: 'client-me',
         initialSeq: 2,
         isReadOnly: false,
         currentUserId: 'user-me',
@@ -332,6 +372,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
     const { result, unmount } = renderHook(() =>
       useBoardCollaboration({
         boardId: 'personal-board-1',
+        clientId: 'client-personal',
         initialSeq: 0,
         isReadOnly: false,
         isPersonal: true,
@@ -349,6 +390,64 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
     });
 
     expect(mockMutatePresence).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('does not call onMarkSynced for losing equal-version remote ops', async () => {
+    const localCard = {
+      ...createCardElement({ id: 'card-tie', x: 50, y: 50, title: 'Local winner' }),
+      version: 5,
+      versionNonce: 100,
+    };
+    const losingRemote = {
+      ...localCard,
+      title: 'Remote loser',
+      versionNonce: 999,
+    };
+    const store = new SceneStore([localCard]);
+    const adapter: PersistenceAdapter = {
+      loadBoard: jest.fn(),
+      applyOps: jest.fn(),
+    };
+    const onMarkSynced = jest.fn();
+
+    const { unmount } = renderHook(() =>
+      useBoardCollaboration({
+        boardId: 'board-tie',
+        clientId: 'client-local',
+        initialSeq: 1,
+        isReadOnly: false,
+        currentUserId: 'user-me',
+        currentUserName: 'Omar',
+        store,
+        adapter,
+        selectedIds: new Set(),
+        onMarkSynced,
+      }),
+    );
+
+    await act(async () => {
+      subscriptionCallbacks['BoardOps']?.({
+        data: {
+          data: {
+            boardOps: {
+              __typename: 'BoardOpsEvent',
+              boardId: 'board-tie',
+              seq: 2,
+              actorId: 'user-other',
+              clientId: 'client-remote',
+              elements: [toGqlRow('board-tie', 2, losingRemote)],
+            },
+          },
+        },
+      });
+    });
+
+    expect(store.getState().elements.get('card-tie')).toMatchObject({
+      title: 'Local winner',
+      versionNonce: 100,
+    });
+    expect(onMarkSynced).not.toHaveBeenCalled();
     unmount();
   });
 });

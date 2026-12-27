@@ -81,6 +81,9 @@ export interface ArrowBinding {
   readonly side?: AnchorSide;
 }
 
+export type FieldClockGroup = 'geom' | 'style' | 'text' | 'layout';
+export type FieldClocks = Readonly<Partial<Record<FieldClockGroup, number>>>;
+
 export interface BaseElement {
   readonly id: string;
   readonly type: ElementType | (string & {});
@@ -98,6 +101,7 @@ export interface BaseElement {
   readonly versionNonce: number;
   readonly isDeleted: boolean;
   readonly updatedAt: number;
+  readonly fieldClocks?: FieldClocks;
   readonly meta: Readonly<Record<string, unknown>>;
 }
 

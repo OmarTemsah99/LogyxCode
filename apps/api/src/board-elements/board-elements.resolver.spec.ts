@@ -84,7 +84,12 @@ describe('BoardElementsResolver & Presence Collaboration', () => {
     const expected = { seq: 2, accepted: [], rejected: [] };
     service.applyBoardOps.mockResolvedValueOnce(expected);
 
-    const result = await resolver.applyBoardOps(session, 'board-collab', ops);
+    const result = await resolver.applyBoardOps(
+      session,
+      'board-collab',
+      ops,
+      'client-1',
+    );
 
     expect(result).toEqual(expected);
     expect(service.applyBoardOps).toHaveBeenCalledWith(
@@ -92,6 +97,7 @@ describe('BoardElementsResolver & Presence Collaboration', () => {
       ops,
       'user-1',
       toActorContext(session),
+      'client-1',
     );
     expect(publishSpy).not.toHaveBeenCalled();
   });

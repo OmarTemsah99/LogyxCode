@@ -6,6 +6,7 @@ import { useQueryErrorType } from '@/hooks/useQueryErrorType';
 import { useWorkspaceMode } from '@/hooks/use-workspace-mode';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useSession } from '@/lib/auth-client';
+import { DESKTOP_BOARD_RECONCILE_EVENT } from '@/lib/desktop-collab-link';
 import {
   ApplyBoardOpsDocument,
   BoardElementsDocument,
@@ -22,6 +23,7 @@ import {
   zoomStoreToFit,
   type CanvasElement,
   type CanvasTheme,
+  type ReconcileResult,
   type ToolType,
 } from '@logyx/canvas-core';
 import {
@@ -36,10 +38,14 @@ import { useTheme } from 'next-themes';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ThoughtsSkeleton } from '../ThoughtsSkeleton';
 import { BoardStatusPill, useBoardDomainActions } from './BoardDomainActionsBar';
-import { useBoardCollaboration } from './graphqlCollabTransport';
+import {
+  createBoardClientId,
+  useBoardCollaboration,
+} from './graphqlCollabTransport';
 import {
   boardElementRowToCanvasElement,
   GraphqlPersistenceAdapter,
+  type GqlBoardElementRow,
 } from './graphqlPersistenceAdapter';
 
 export type BoardData = NonNullable<
@@ -68,8 +74,7 @@ export function ThoughtsBoardCanvas({
 }: ThoughtsBoardCanvasProps): React.ReactElement {
   const isPersonal = !projectId && !shareToken;
   const { isViewer, canManageProjects } = useWorkspacePermissions();
-  const isReadOnly =
-    (Boolean(shareToken) || isViewer) && !isPersonal;
+  const isReadOnly = (Boolean(shareToken) || isViewer) && !isPersonal;
   const canClearBoard = isPersonal || canManageProjects;
 
   const {
@@ -174,6 +179,11 @@ interface SurfaceProps {
   readonly onRefreshBoard: () => Promise<void>;
 }
 
+const COLLAB_SYNC_THROTTLE_MS = 45;
+const SOLO_SYNC_THROTTLE_MS = 300;
+const RETRY_BASE_MS = 500;
+const RETRY_MAX_MS = 5_000;
+
 function ThoughtsBoardCanvasSurface({
   boardData,
   projectId,
@@ -193,6 +203,7 @@ function ThoughtsBoardCanvasSurface({
   const { isDesktop, cloudUserId } = useWorkspaceMode();
   const effectiveUserId =
     isDesktop && cloudUserId ? cloudUserId : sessionData?.user?.id;
+  const clientId = useMemo(() => createBoardClientId(), [boardData.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const store = useMemo(() => new SceneStore(initialElements), [boardData.id]);
@@ -217,17 +228,19 @@ function ThoughtsBoardCanvasSurface({
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastFlushTimeRef = useRef<number>(0);
   const inFlightRef = useRef<boolean>(false);
+  const retryAttemptRef = useRef<number>(0);
   const collaboratorsCountRef = useRef<number>(0);
 
   const markElementsSynced = useCallback(
     (els: readonly CanvasElement[]): void => {
       const currentElements = store.getState().elements;
       for (const el of els) {
+        const sig = versionSignature(el);
         const local = currentElements.get(el.id);
-        if (!local || el.version >= local.version) {
-          syncedMapRef.current.set(el.id, versionSignature(el));
+        if (!local || versionSignature(local) === sig) {
+          syncedMapRef.current.set(el.id, sig);
           const queued = dirtyQueueRef.current.get(el.id);
-          if (queued && queued.version <= el.version) {
+          if (queued && versionSignature(queued) === sig) {
             dirtyQueueRef.current.delete(el.id);
           }
         }
@@ -241,7 +254,13 @@ function ThoughtsBoardCanvasSurface({
       new GraphqlPersistenceAdapter({
         shareToken,
         fetchElements: async (vars) =>
-          (await apolloClient.query({ query: BoardElementsDocument, variables: vars, fetchPolicy: 'network-only' })).data,
+          (
+            await apolloClient.query({
+              query: BoardElementsDocument,
+              variables: vars,
+              fetchPolicy: 'network-only',
+            })
+          ).data,
         mutateOps: async (vars) => (await mutateApplyOps({ variables: vars })).data,
       }),
     [apolloClient, mutateApplyOps, shareToken],
@@ -257,9 +276,11 @@ function ThoughtsBoardCanvasSurface({
     collaborators,
     handleCursorMove,
     handleCursorChatChange,
+    handleLiveTransformsChange,
     updateConfirmedSeq,
   } = useBoardCollaboration({
     boardId: boardData.id,
+    clientId,
     initialSeq: Number(boardData.seq ?? 0),
     isReadOnly,
     isPersonal,
@@ -280,39 +301,73 @@ function ThoughtsBoardCanvasSurface({
   collaboratorsCountRef.current = collaborators.length;
 
   useEffect(() => {
-    markElementsSynced(initialElements);
     const res = store.applyRemoteElements(initialElements);
-    markElementsSynced(res.accepted);
+    if (res.accepted.length > 0) {
+      markElementsSynced(res.accepted);
+    }
   }, [initialElements, markElementsSynced, store]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleReconcile = (event: Event): void => {
+      const detail = (
+        event as CustomEvent<{
+          readonly boardId?: string;
+          readonly elements?: readonly GqlBoardElementRow[];
+        }>
+      ).detail;
+      if (!detail || detail.boardId !== boardData.id || !detail.elements?.length) {
+        return;
+      }
+      const mapped = detail.elements.map(boardElementRowToCanvasElement);
+      const res = store.applyRemoteElements(mapped);
+      if (res.accepted.length > 0) {
+        markElementsSynced(res.accepted);
+      }
+    };
+    window.addEventListener(DESKTOP_BOARD_RECONCILE_EVENT, handleReconcile);
+    return () => {
+      window.removeEventListener(DESKTOP_BOARD_RECONCILE_EVENT, handleReconcile);
+    };
+  }, [boardData.id, markElementsSynced, store]);
 
   const flushDirtyOpsRef = useRef<() => Promise<void>>(async () => undefined);
 
-  const scheduleFlush = useCallback((): void => {
-    if (isReadOnly || dirtyQueueRef.current.size === 0 || inFlightRef.current) {
-      return;
-    }
-    const COLLAB_SYNC_THROTTLE_MS = 45;
-    const SOLO_SYNC_THROTTLE_MS = 300;
-    const throttleMs =
-      collaboratorsCountRef.current > 0
-        ? COLLAB_SYNC_THROTTLE_MS
-        : SOLO_SYNC_THROTTLE_MS;
-    const elapsed = Date.now() - lastFlushTimeRef.current;
-    if (elapsed >= throttleMs) {
-      if (flushTimerRef.current) {
-        clearTimeout(flushTimerRef.current);
-        flushTimerRef.current = null;
+  const scheduleFlush = useCallback(
+    (immediate = false): void => {
+      if (isReadOnly || dirtyQueueRef.current.size === 0 || inFlightRef.current) {
+        return;
       }
-      void flushDirtyOpsRef.current();
-      return;
-    }
-    if (!flushTimerRef.current) {
-      flushTimerRef.current = setTimeout(() => {
-        flushTimerRef.current = null;
+      if (immediate) {
+        if (flushTimerRef.current) {
+          clearTimeout(flushTimerRef.current);
+          flushTimerRef.current = null;
+        }
         void flushDirtyOpsRef.current();
-      }, throttleMs - elapsed);
-    }
-  }, [isReadOnly]);
+        return;
+      }
+      const throttleMs =
+        collaboratorsCountRef.current > 0
+          ? COLLAB_SYNC_THROTTLE_MS
+          : SOLO_SYNC_THROTTLE_MS;
+      const elapsed = Date.now() - lastFlushTimeRef.current;
+      if (elapsed >= throttleMs) {
+        if (flushTimerRef.current) {
+          clearTimeout(flushTimerRef.current);
+          flushTimerRef.current = null;
+        }
+        void flushDirtyOpsRef.current();
+        return;
+      }
+      if (!flushTimerRef.current) {
+        flushTimerRef.current = setTimeout(() => {
+          flushTimerRef.current = null;
+          void flushDirtyOpsRef.current();
+        }, throttleMs - elapsed);
+      }
+    },
+    [isReadOnly],
+  );
 
   const flushDirtyOps = useCallback(async (): Promise<void> => {
     if (isReadOnly || dirtyQueueRef.current.size === 0 || inFlightRef.current) {
@@ -321,30 +376,55 @@ function ThoughtsBoardCanvasSurface({
     inFlightRef.current = true;
     lastFlushTimeRef.current = Date.now();
     const batch = Array.from(dirtyQueueRef.current.values());
+    const batchSignatures = new Map<string, string>();
     dirtyQueueRef.current.clear();
     for (const el of batch) {
-      syncedMapRef.current.set(el.id, versionSignature(el));
+      const sig = versionSignature(el);
+      batchSignatures.set(el.id, sig);
+      syncedMapRef.current.set(el.id, sig);
     }
     setSyncState('syncing');
     try {
-      const res = await adapter.applyOps(boardData.id, batch);
+      const res = await adapter.applyOps(boardData.id, batch, clientId);
+      retryAttemptRef.current = 0;
       updateConfirmedSeq(res.seq);
       if (res.rejectedElements.length > 0) {
-        markElementsSynced(res.rejectedElements);
-        store.applyRemoteElements(res.rejectedElements);
+        const rec = store.applyRemoteElements(res.rejectedElements);
+        if (rec.accepted.length > 0) {
+          markElementsSynced(rec.accepted);
+        }
       }
       setSyncState('idle');
     } catch {
+      for (const el of batch) {
+        const sentSig = batchSignatures.get(el.id);
+        if (sentSig && syncedMapRef.current.get(el.id) === sentSig) {
+          syncedMapRef.current.delete(el.id);
+        }
+        if (!dirtyQueueRef.current.has(el.id)) {
+          dirtyQueueRef.current.set(el.id, el);
+        }
+      }
+      const attempt = retryAttemptRef.current;
+      retryAttemptRef.current += 1;
+      const delay = Math.min(RETRY_BASE_MS * 2 ** attempt, RETRY_MAX_MS);
       setSyncState('error');
+      if (!flushTimerRef.current) {
+        flushTimerRef.current = setTimeout(() => {
+          flushTimerRef.current = null;
+          void flushDirtyOpsRef.current();
+        }, delay);
+      }
     } finally {
       inFlightRef.current = false;
-      if (dirtyQueueRef.current.size > 0) {
+      if (retryAttemptRef.current === 0 && dirtyQueueRef.current.size > 0) {
         scheduleFlush();
       }
     }
   }, [
     adapter,
     boardData.id,
+    clientId,
     isReadOnly,
     markElementsSynced,
     scheduleFlush,
@@ -353,6 +433,18 @@ function ThoughtsBoardCanvasSurface({
   ]);
 
   flushDirtyOpsRef.current = flushDirtyOps;
+
+  const handleLocalInteractionChange = useCallback(
+    (active: boolean, flushed?: ReconcileResult): void => {
+      if (flushed && flushed.accepted.length > 0) {
+        markElementsSynced(flushed.accepted);
+      }
+      if (!active && dirtyQueueRef.current.size > 0) {
+        scheduleFlush(true);
+      }
+    },
+    [markElementsSynced, scheduleFlush],
+  );
 
   useEffect(() => {
     if (isReadOnly) return undefined;
@@ -453,6 +545,8 @@ function ThoughtsBoardCanvasSurface({
         onCursorChatChange={canUseCursorChat ? handleCursorChatChange : undefined}
         cursorChatOpen={canUseCursorChat ? cursorChatOpen : false}
         onCursorChatOpenChange={canUseCursorChat ? setCursorChatOpen : undefined}
+        onLiveTransformsChange={canUseCursorChat ? handleLiveTransformsChange : undefined}
+        onLocalInteractionChange={handleLocalInteractionChange}
         localUserColor={localUserColor}
         localUserName={localUserName}
         className="h-full w-full"
@@ -471,7 +565,9 @@ function ThoughtsBoardCanvasSurface({
             onToggleToolLock={() => setToolLocked((prev) => !prev)}
             onUndo={() => history.undo()}
             onRedo={() => history.redo()}
-            onDeleteSelected={() => selectedIds.size > 0 && store.deleteElements(Array.from(selectedIds))}
+            onDeleteSelected={() =>
+              selectedIds.size > 0 && store.deleteElements(Array.from(selectedIds))
+            }
             cursorChatActive={canUseCursorChat ? cursorChatOpen : false}
             onToggleCursorChat={
               canUseCursorChat ? () => setCursorChatOpen((prev) => !prev) : undefined

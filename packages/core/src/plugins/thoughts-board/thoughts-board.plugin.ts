@@ -431,6 +431,10 @@ function registerThoughtsBoardCommands(ctx: PluginSetupContext): void {
           seq: 0,
         });
       });
+      await events.publish('boardRoom:invalidate', {
+        boardId: input.boardId,
+        discardDirty: true,
+      });
       await notifyBoardMembers(repos, notifications, board, actor.userId, {
         type: 'BOARD_UPDATED',
         action: 'cleared',
@@ -502,7 +506,11 @@ function registerThoughtsBoardCommands(ctx: PluginSetupContext): void {
         );
       });
 
-      await publishDocumentUpdated(events, refreshed.id, actor);
+      await Promise.all([
+        events.publish('boardRoom:invalidate', { boardId: personalBoard.id }),
+        events.publish('boardRoom:invalidate', { boardId: refreshed.id }),
+        publishDocumentUpdated(events, refreshed.id, actor),
+      ]);
       return refreshed;
     },
   });

@@ -67,6 +67,8 @@ export class BoardElementsResolver {
     @Args('boardId', { type: () => ID }) boardId: string,
     @Args('ops', { type: () => [BoardElementOpInput] })
     ops: BoardElementOpInput[],
+    @Args('clientId', { type: () => String, nullable: true })
+    clientId?: string,
     @Context() context?: GraphQLRequestContext,
   ): Promise<ApplyBoardOpsResult> {
     const actor = toActorContext(session, context?.req);
@@ -75,12 +77,13 @@ export class BoardElementsResolver {
       ops,
       session.user.id,
       actor,
+      clientId,
     );
   }
 
   @Mutation(() => BoardCollaboratorPresence)
   @UseGuards(CustomAuthGuard)
-  @Throttle({ default: { limit: 2400, ttl: 60000 } })
+  @Throttle({ default: { limit: 3600, ttl: 60000 } })
   async updateBoardPresence(
     @Session() session: UserSession,
     @Args('input') input: UpdateBoardPresenceInput,

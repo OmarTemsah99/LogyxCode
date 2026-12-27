@@ -16,13 +16,24 @@ import {
   type ResolverModule,
 } from '../context.js';
 
+interface BoardElementTransformInputShape {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width?: number | null;
+  readonly height?: number | null;
+  readonly angle?: number | null;
+}
+
 interface UpdateBoardPresenceInputShape {
   readonly boardId: string;
+  readonly clientId?: string | null;
   readonly color?: string | null;
   readonly cursorX?: number | null;
   readonly cursorY?: number | null;
   readonly selectedIds?: string[];
   readonly chatMessage?: string | null;
+  readonly liveTransforms?: BoardElementTransformInputShape[] | null;
 }
 
 async function resolveThoughtsBoard(
@@ -121,6 +132,7 @@ export const thoughtsBoardResolvers: ResolverModule = {
       runKernelCommand<ApplyBoardOpsResult>(context, 'boardElements.applyOps', {
         boardId: String(args.boardId),
         ops: args.ops,
+        ...optionalField('clientId', typeof args.clientId === 'string' ? args.clientId : undefined),
       }),
     updateBoardPresence: (
       _parent,
@@ -128,15 +140,27 @@ export const thoughtsBoardResolvers: ResolverModule = {
       context,
     ): Promise<BoardCollaboratorPresence> => {
       const input = args.input as UpdateBoardPresenceInputShape;
+      const liveTransforms = input.liveTransforms
+        ? input.liveTransforms.map((t) => ({
+            id: t.id,
+            x: t.x,
+            y: t.y,
+            ...optionalField('width', t.width ?? undefined),
+            ...optionalField('height', t.height ?? undefined),
+            ...optionalField('angle', t.angle ?? undefined),
+          }))
+        : undefined;
       return runKernelCommand<BoardCollaboratorPresence>(
         context,
         'boardElements.updatePresence',
         {
           boardId: input.boardId,
+          ...optionalField('clientId', input.clientId ?? undefined),
           ...optionalField('cursorX', input.cursorX ?? undefined),
           ...optionalField('cursorY', input.cursorY ?? undefined),
           ...optionalField('color', input.color ?? undefined),
           ...optionalField('chatMessage', input.chatMessage ?? undefined),
+          ...optionalField('liveTransforms', liveTransforms),
           selectedIds: input.selectedIds ?? [],
         },
       );

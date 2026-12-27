@@ -148,11 +148,12 @@ export class BoardElementsService {
     ops: BoardElementOpInput[],
     userId: string,
     actor?: ActorContext | null,
+    clientId?: string,
   ): Promise<ApplyBoardOpsResult> {
     return runCommand<ApplyBoardOpsResult>(
       this.kernel,
       'boardElements.applyOps',
-      { boardId, ops },
+      { boardId, ops, ...(clientId ? { clientId } : {}) },
       actor ?? createUserActor(userId),
     );
   }
@@ -167,11 +168,24 @@ export class BoardElementsService {
       'boardElements.updatePresence',
       {
         boardId: input.boardId,
+        ...(input.clientId ? { clientId: input.clientId } : {}),
         cursorX: input.cursorX ?? undefined,
         cursorY: input.cursorY ?? undefined,
         selectedIds: input.selectedIds,
         color: input.color ?? undefined,
         chatMessage: input.chatMessage ?? undefined,
+        ...(input.liveTransforms
+          ? {
+              liveTransforms: input.liveTransforms.map((t) => ({
+                id: t.id,
+                x: t.x,
+                y: t.y,
+                ...(t.width != null ? { width: t.width } : {}),
+                ...(t.height != null ? { height: t.height } : {}),
+                ...(t.angle != null ? { angle: t.angle } : {}),
+              })),
+            }
+          : {}),
       },
       actor ?? createUserActor(user.id, user.name, user.email),
     );

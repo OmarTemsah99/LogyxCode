@@ -3,6 +3,7 @@ subscription BoardOps($boardId: ID!) {
     boardId
     seq
     actorId
+    clientId
     elements {
       id
       thoughtsBoardId
@@ -25,6 +26,7 @@ subscription BoardPresence($boardId: ID!) {
   boardPresence(boardId: $boardId) {
     boardId
     userId
+    clientId
     name
     color
     cursor {
@@ -33,6 +35,14 @@ subscription BoardPresence($boardId: ID!) {
     }
     selectedIds
     chatMessage
+    liveTransforms {
+      id
+      x
+      y
+      width
+      height
+      angle
+    }
     updatedAt
   }
 }

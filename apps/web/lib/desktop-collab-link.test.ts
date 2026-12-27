@@ -393,7 +393,7 @@ describe('desktop-collab-link', () => {
     expect(unlinked.executeRemoteGraphQL).not.toHaveBeenCalled();
   });
 
-  it('dual-writes ApplyBoardOps to localLink and remote WS without failing local mutation if WS errors', async () => {
+  it('serializes & coalesces ApplyBoardOps WS mirrors per board and dispatches reconcile on rejections', async () => {
     const localLink = new ApolloLink(() =>
       obsOf({ data: { applyBoardOps: { seq: 1 } } }),
     );
@@ -403,22 +403,68 @@ describe('desktop-collab-link', () => {
       createWsClient: ws.factory as unknown as typeof import('graphql-ws').createClient,
     });
 
-    const result = await runLink(
-      hybrid,
-      gql`
-        mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!) {
-          applyBoardOps(boardId: $boardId, ops: $ops) {
-            seq
-          }
-        }
-      `,
-      { boardId: 'b_1', ops: [] },
-    );
+    const reconciled: unknown[] = [];
+    const onReconcile = (ev: Event) => {
+      reconciled.push((ev as CustomEvent).detail);
+    };
+    window.addEventListener('desktop:board-reconcile', onReconcile);
 
+    const applyOpsDoc = gql`
+      mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!, $clientId: String) {
+        applyBoardOps(boardId: $boardId, ops: $ops, clientId: $clientId) {
+          seq
+          accepted { id version }
+          rejected { id version }
+        }
+      }
+    `;
+
+    const result = await runLink(hybrid, applyOpsDoc, {
+      boardId: 'b_1',
+      clientId: 'dev_1',
+      ops: [{ id: 'el_1', version: 2 }],
+    });
     expect(result).toEqual({ data: { applyBoardOps: { seq: 1 } } });
-    // Flush microtasks so the parallel WS dual-write resolves runtime/config/token.
+
+    // Fire two more updates while the first WS request is still in flight -> must coalesce!
+    await runLink(hybrid, applyOpsDoc, {
+      boardId: 'b_1',
+      clientId: 'dev_1',
+      ops: [{ id: 'el_1', version: 3 }],
+    });
+    await runLink(hybrid, applyOpsDoc, {
+      boardId: 'b_1',
+      clientId: 'dev_1',
+      ops: [{ id: 'el_1', version: 4 }],
+    });
+
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(ws.subscriptions).toHaveLength(1);
     expect(ws.subscriptions[0]?.payload.operationName).toBe('ApplyBoardOps');
+
+    // Complete first request with a rejection -> triggers reconcile event and flushes coalesced v4 op
+    ws.subscriptions[0]?.next({
+      data: {
+        applyBoardOps: {
+          seq: 5,
+          accepted: [],
+          rejected: [{ id: 'el_1', version: 10 }],
+        },
+      },
+    });
+    ws.subscriptions[0]?.complete();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reconciled).toEqual([
+      { boardId: 'b_1', elements: [{ id: 'el_1', version: 10 }] },
+    ]);
+    expect(ws.subscriptions).toHaveLength(2);
+    expect(ws.subscriptions[1]?.payload.variables).toMatchObject({
+      boardId: 'b_1',
+      clientId: 'dev_1',
+      ops: [{ id: 'el_1', version: 4 }],
+    });
+
+    window.removeEventListener('desktop:board-reconcile', onReconcile);
   });
 });

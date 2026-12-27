@@ -304,5 +304,57 @@ describe('SceneStore, collapse/expand, history, and LWW reconciliation', () => {
     expect(store.getState().elements.get('card-new')?.isDeleted).toBe(true);
     expect(store.getState().canUndo).toBe(false);
   });
+
+  it('defers remote updates during active local drag and merges non-conflicting edits on release', () => {
+    const initial = {
+      ...createCardElement({ id: 'drag-merge', x: 100, y: 100, title: 'Start' }),
+      version: 1,
+      versionNonce: 10,
+      fieldClocks: { geom: 1000, text: 1000, style: 1000, layout: 1000 },
+    };
+    const store = new SceneStore([initial]);
+
+    // Begin drag (local interaction bucket 'gesture')
+    store.setLocalInteraction('gesture', ['drag-merge']);
+    store.moveElements(['drag-merge'], { x: 40, y: 20 }, { recordHistory: false, bumpVersion: false });
+    expect(store.getState().elements.get('drag-merge')?.x).toBe(140);
+    // Version must not inflate during pointermove frames
+    expect(store.getState().elements.get('drag-merge')?.version).toBe(1);
+
+    // Remote user renames the same card while we are dragging
+    const remoteRename = {
+      ...initial,
+      title: 'Renamed remotely',
+      version: 2,
+      versionNonce: 20,
+      fieldClocks: { geom: 1000, text: 5000, style: 1000, layout: 1000 },
+    };
+    const midDragRes = store.applyRemoteElements([remoteRename]);
+    expect(midDragRes.accepted).toHaveLength(0);
+    expect(store.getState().elements.get('drag-merge')).toMatchObject({
+      x: 140,
+      y: 120,
+      title: 'Start',
+    });
+
+    // Finalize drag on pointerUp -> bumps version once by +1
+    store.moveElements(['drag-merge'], { x: 0, y: 0 }, {
+      adoptContainers: true,
+      recordHistory: true,
+      beforeMap: new Map([['drag-merge', initial]]),
+      bumpVersion: true,
+    });
+    expect(store.getState().elements.get('drag-merge')?.version).toBe(2);
+
+    // Release gesture bucket -> deferred remote rename merges with local drag position!
+    const flushed = store.setLocalInteraction('gesture', []);
+    expect(flushed.merged).toHaveLength(1);
+    expect(store.getState().elements.get('drag-merge')).toMatchObject({
+      x: 140,
+      y: 120,
+      title: 'Renamed remotely',
+      version: 3,
+    });
+  });
 });
 

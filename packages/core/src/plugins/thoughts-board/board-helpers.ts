@@ -5,6 +5,8 @@ import {
 } from '../../auth/workspace-policy.js';
 import {
   BoardType,
+  type BoardElementEntity,
+  type BoardElementOp,
   type ThoughtsBoardEntity,
 } from '../../domain/entities.js';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-errors.js';
@@ -160,6 +162,157 @@ export function shouldAcceptBoardOp(
     return false;
   }
   return incoming.versionNonce < existing.versionNonce;
+}
+
+export type BoardFieldGroup = 'geom' | 'style' | 'text' | 'layout';
+export type BoardFieldClocks = Partial<Record<BoardFieldGroup, number>>;
+
+const FIELD_GROUPS: readonly BoardFieldGroup[] = [
+  'geom',
+  'style',
+  'text',
+  'layout',
+];
+
+const GROUP_DATA_KEYS: Readonly<Record<BoardFieldGroup, readonly string[]>> = {
+  geom: [
+    'x',
+    'y',
+    'width',
+    'height',
+    'angle',
+    'points',
+    'controlPoint',
+    'startBinding',
+    'endBinding',
+    'routing',
+    'pressures',
+  ],
+  style: ['style'],
+  text: ['title', 'text', 'label'],
+  layout: ['collapsed', 'expandedSize', 'locked'],
+};
+
+export interface ReconciledBoardOpPayload {
+  readonly parentId: string | null;
+  readonly index: string;
+  readonly data: Record<string, unknown>;
+  readonly version: number;
+  readonly versionNonce: number;
+  readonly isDeleted: boolean;
+}
+
+export interface ReconcileBoardOpResult {
+  readonly outcome: 'accept' | 'merge' | 'reject';
+  readonly resolved?: ReconciledBoardOpPayload;
+}
+
+export function extractFieldClocks(
+  data: Record<string, unknown>,
+): BoardFieldClocks | null {
+  const raw = data._fieldClocks;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const src = raw as Record<string, unknown>;
+  const clocks: BoardFieldClocks = {};
+  let found = false;
+  for (const group of FIELD_GROUPS) {
+    const val = src[group];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      clocks[group] = val;
+      found = true;
+    }
+  }
+  return found ? clocks : null;
+}
+
+function copyGroupKeys(
+  target: Record<string, unknown>,
+  source: Record<string, unknown>,
+  keys: readonly string[],
+): void {
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(source, key)) {
+      target[key] = source[key];
+    } else {
+      delete target[key];
+    }
+  }
+}
+
+function buildMergedBoardOp(
+  existing: BoardElementEntity,
+  incoming: BoardElementOp,
+  existingClocks: BoardFieldClocks,
+  incomingClocks: BoardFieldClocks,
+  incomingWinsTie: boolean,
+): ReconciledBoardOpPayload {
+  const mergedData: Record<string, unknown> = incomingWinsTie
+    ? { ...incoming.data }
+    : { ...existing.data };
+  const mergedClocks: BoardFieldClocks = {};
+  let layoutFromIncoming = incomingWinsTie;
+
+  for (const group of FIELD_GROUPS) {
+    const exClock = existingClocks[group] ?? 0;
+    const inClock = incomingClocks[group] ?? 0;
+    if (exClock === 0 && inClock === 0) continue;
+    const takeIncoming = inClock > exClock || (inClock === exClock && incomingWinsTie);
+    const sourceData = takeIncoming ? incoming.data : existing.data;
+    copyGroupKeys(mergedData, sourceData, GROUP_DATA_KEYS[group]);
+    mergedClocks[group] = Math.max(exClock, inClock);
+    if (group === 'layout') {
+      layoutFromIncoming = takeIncoming;
+    }
+  }
+  mergedData._fieldClocks = mergedClocks;
+
+  return {
+    parentId: layoutFromIncoming ? (incoming.parentId ?? null) : (existing.parentId ?? null),
+    index: layoutFromIncoming ? incoming.index : existing.index,
+    data: mergedData,
+    version: Math.max(existing.version, incoming.version) + 1,
+    versionNonce: incoming.versionNonce,
+    isDeleted: false,
+  };
+}
+
+export function reconcileBoardElementOp(
+  existing: BoardElementEntity | undefined,
+  incoming: BoardElementOp,
+): ReconcileBoardOpResult {
+  if (!existing) {
+    return { outcome: 'accept' };
+  }
+  const incomingWins = shouldAcceptBoardOp(existing, incoming);
+  if (incoming.isDeleted || existing.isDeleted) {
+    return { outcome: incomingWins ? 'accept' : 'reject' };
+  }
+  const existingClocks = extractFieldClocks(existing.data);
+  const incomingClocks = extractFieldClocks(incoming.data);
+  if (!existingClocks || !incomingClocks) {
+    return { outcome: incomingWins ? 'accept' : 'reject' };
+  }
+  const incomingAhead = FIELD_GROUPS.some(
+    (g) => (incomingClocks[g] ?? 0) > (existingClocks[g] ?? 0),
+  );
+  const existingAhead = FIELD_GROUPS.some(
+    (g) => (existingClocks[g] ?? 0) > (incomingClocks[g] ?? 0),
+  );
+  if (!incomingAhead || !existingAhead) {
+    return { outcome: incomingWins ? 'accept' : 'reject' };
+  }
+  return {
+    outcome: 'merge',
+    resolved: buildMergedBoardOp(
+      existing,
+      incoming,
+      existingClocks,
+      incomingClocks,
+      incomingWins,
+    ),
+  };
 }
 
 export async function publishDocumentUpdated(

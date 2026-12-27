@@ -15,6 +15,7 @@ import {
   type CollaboratorPresence,
   type CollabMessage,
   type CollabTransport,
+  type ElementLiveTransform,
   type PersistenceAdapter,
   type Point,
   type SceneStore,
@@ -31,7 +32,15 @@ export interface GraphqlCollabTransportOptions {
   readonly sendOpsMutation?: (
     boardId: string,
     elements: readonly CanvasElement[],
+    clientId?: string,
   ) => Promise<void>;
+}
+
+export function createBoardClientId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `client_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export class GraphqlCollabTransport implements CollabTransport {
@@ -41,6 +50,7 @@ export class GraphqlCollabTransport implements CollabTransport {
   private readonly sendOpsMutation?: (
     boardId: string,
     elements: readonly CanvasElement[],
+    clientId?: string,
   ) => Promise<void>;
 
   public constructor(options: GraphqlCollabTransportOptions) {
@@ -72,11 +82,20 @@ export class GraphqlCollabTransport implements CollabTransport {
     void this.sendPresenceMutation({
       input: {
         boardId: this.activeBoardId,
+        ...(presence.clientId ? { clientId: presence.clientId } : {}),
         cursorX: presence.cursor ? presence.cursor.x : null,
         cursorY: presence.cursor ? presence.cursor.y : null,
         selectedIds: [...presence.selectedIds],
         color: presence.color,
         chatMessage: presence.chatMessage ?? null,
+        liveTransforms: (presence.liveTransforms ?? []).slice(0, 50).map((t) => ({
+          id: t.id,
+          x: t.x,
+          y: t.y,
+          ...(t.width != null ? { width: t.width } : {}),
+          ...(t.height != null ? { height: t.height } : {}),
+          ...(t.angle != null ? { angle: t.angle } : {}),
+        })),
       },
     }).catch(() => undefined);
   }
@@ -91,17 +110,23 @@ export class GraphqlCollabTransport implements CollabTransport {
   public handleRemoteOpsEvent(
     event: BoardOpsSubscription['boardOps'] | null | undefined,
     currentUserId?: string,
+    currentClientId?: string,
   ): void {
     if (!event || !this.activeBoardId || event.boardId !== this.activeBoardId) {
       return;
     }
-    if (currentUserId && event.actorId === currentUserId) {
+    if (event.clientId && currentClientId) {
+      if (event.clientId === currentClientId) {
+        return;
+      }
+    } else if (currentUserId && event.actorId === currentUserId) {
       return;
     }
     const elements = event.elements.map(boardElementRowToCanvasElement);
     const msg: CollabMessage = {
       type: 'ops',
       seq: event.seq,
+      clientId: event.clientId ?? null,
       elements,
     };
     for (const handler of this.handlers) {
@@ -112,20 +137,34 @@ export class GraphqlCollabTransport implements CollabTransport {
   public handleRemotePresenceEvent(
     event: BoardPresenceSubscription['boardPresence'] | null | undefined,
     currentUserId?: string,
+    currentClientId?: string,
   ): void {
     if (!event || !this.activeBoardId || event.boardId !== this.activeBoardId) {
       return;
     }
-    if (currentUserId && event.userId === currentUserId) {
+    if (event.clientId && currentClientId) {
+      if (event.clientId === currentClientId) {
+        return;
+      }
+    } else if (currentUserId && event.userId === currentUserId) {
       return;
     }
     const collaborator: CollaboratorPresence = {
       userId: event.userId,
+      clientId: event.clientId ?? null,
       name: event.name,
       color: event.color || getCollaboratorColor(event.userId),
       cursor: event.cursor ? { x: event.cursor.x, y: event.cursor.y } : null,
       selectedIds: event.selectedIds,
       chatMessage: event.chatMessage ?? null,
+      liveTransforms: (event.liveTransforms ?? []).map((t) => ({
+        id: t.id,
+        x: t.x,
+        y: t.y,
+        ...(t.width != null ? { width: t.width } : {}),
+        ...(t.height != null ? { height: t.height } : {}),
+        ...(t.angle != null ? { angle: t.angle } : {}),
+      })),
       updatedAt: event.updatedAt || Date.now(),
     };
     const msg: CollabMessage = {
@@ -140,6 +179,7 @@ export class GraphqlCollabTransport implements CollabTransport {
 
 export interface UseBoardCollaborationParams {
   readonly boardId: string;
+  readonly clientId: string;
   readonly initialSeq: number;
   readonly isReadOnly: boolean;
   readonly isPersonal?: boolean;
@@ -155,15 +195,29 @@ export interface UseBoardCollaborationResult {
   readonly collaborators: readonly CollaboratorPresence[];
   readonly handleCursorMove: (worldPoint: Point | null) => void;
   readonly handleCursorChatChange: (message: string | null) => void;
+  readonly handleLiveTransformsChange: (
+    transforms: readonly ElementLiveTransform[],
+  ) => void;
   readonly updateConfirmedSeq: (seq: number) => void;
 }
 
-const PRESENCE_THROTTLE_MS = 40;
+const PRESENCE_THROTTLE_MS = 33;
 const CHAT_THROTTLE_MS = 40;
 const CURSOR_MIN_DELTA_PX = 2;
+const MAX_LIVE_TRANSFORMS = 50;
+
+function serializeTransforms(
+  transforms: readonly ElementLiveTransform[],
+): string {
+  if (transforms.length === 0) return '';
+  return transforms
+    .map((t) => `${t.id}:${Math.round(t.x)}:${Math.round(t.y)}:${t.width ?? ''}:${t.height ?? ''}`)
+    .join('|');
+}
 
 export function useBoardCollaboration({
   boardId,
+  clientId,
   initialSeq,
   isReadOnly,
   isPersonal = false,
@@ -186,6 +240,8 @@ export function useBoardCollaboration({
   const lastSentSelectionSigRef = useRef<string>('');
   const chatMessageRef = useRef<string | null>(null);
   const lastSentChatRef = useRef<string | null>(null);
+  const liveTransformsRef = useRef<readonly ElementLiveTransform[]>([]);
+  const lastSentTransformsSigRef = useRef<string>('');
   const lastPresenceSentAtRef = useRef<number>(0);
   const presenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -204,9 +260,10 @@ export function useBoardCollaboration({
     try {
       const envelope = await adapter.loadBoard(boardId, lastSeqRef.current);
       if (envelope.elements.length > 0) {
-        onMarkSynced(envelope.elements);
         const reconciled = store.applyRemoteElements(envelope.elements);
-        onMarkSynced(reconciled.accepted);
+        if (reconciled.accepted.length > 0) {
+          onMarkSynced(reconciled.accepted);
+        }
       }
       if (envelope.seq > lastSeqRef.current) {
         lastSeqRef.current = envelope.seq;
@@ -222,9 +279,10 @@ export function useBoardCollaboration({
     const unsubscribe = transport.onMessage((msg) => {
       if (msg.type === 'ops') {
         const expectedMaxSeq = lastSeqRef.current + msg.elements.length;
-        onMarkSynced(msg.elements);
         const res = store.applyRemoteElements(msg.elements);
-        onMarkSynced(res.accepted);
+        if (res.accepted.length > 0) {
+          onMarkSynced(res.accepted);
+        }
         if (msg.seq > expectedMaxSeq && lastSeqRef.current > 0) {
           void catchUpSinceSeq();
         }
@@ -234,7 +292,8 @@ export function useBoardCollaboration({
       } else if (msg.type === 'presence') {
         setCollaboratorsMap((prev) => {
           const next = pruneStaleCollaborators(prev, Date.now());
-          next.set(msg.collaborator.userId, msg.collaborator);
+          const collabKey = msg.collaborator.clientId || msg.collaborator.userId;
+          next.set(collabKey, msg.collaborator);
           return next;
         });
       }
@@ -249,7 +308,11 @@ export function useBoardCollaboration({
     variables: { boardId },
     skip: !boardId || isCollabDisabled,
     onData: ({ data }) => {
-      transport.handleRemoteOpsEvent(data.data?.boardOps, currentUserId);
+      transport.handleRemoteOpsEvent(
+        data.data?.boardOps,
+        currentUserId,
+        clientId,
+      );
     },
   });
 
@@ -257,7 +320,11 @@ export function useBoardCollaboration({
     variables: { boardId },
     skip: !boardId || isCollabDisabled,
     onData: ({ data }) => {
-      transport.handleRemotePresenceEvent(data.data?.boardPresence, currentUserId);
+      transport.handleRemotePresenceEvent(
+        data.data?.boardPresence,
+        currentUserId,
+        clientId,
+      );
     },
   });
 
@@ -284,7 +351,11 @@ export function useBoardCollaboration({
   }, [catchUpSinceSeq, isCollabDisabled]);
 
   const sendPresenceNow = useCallback(
-    (cursor: Point | null, sel: ReadonlySet<string>, forceChat = false): void => {
+    (
+      cursor: Point | null,
+      sel: ReadonlySet<string>,
+      force = false,
+    ): void => {
       if (isCollabDisabled || !currentUserId) return;
       const selectionArr = Array.from(sel);
       const selectionSig = selectionArr.join(',');
@@ -292,10 +363,14 @@ export function useBoardCollaboration({
       const prevSelectionSig = lastSentSelectionSigRef.current;
       const currentChat = chatMessageRef.current;
       const chatChanged = currentChat !== lastSentChatRef.current;
+      const currentTransforms = liveTransformsRef.current;
+      const transformsSig = serializeTransforms(currentTransforms);
+      const transformsChanged = transformsSig !== lastSentTransformsSigRef.current;
 
       if (
-        !forceChat &&
+        !force &&
         !chatChanged &&
+        !transformsChanged &&
         cursor === null &&
         prevCursor === null &&
         selectionSig === prevSelectionSig
@@ -303,12 +378,14 @@ export function useBoardCollaboration({
         return;
       }
       if (
-        !forceChat &&
+        !force &&
         !chatChanged &&
+        !transformsChanged &&
         cursor !== null &&
         prevCursor !== null &&
         selectionSig === prevSelectionSig &&
-        Math.hypot(cursor.x - prevCursor.x, cursor.y - prevCursor.y) < CURSOR_MIN_DELTA_PX
+        Math.hypot(cursor.x - prevCursor.x, cursor.y - prevCursor.y) <
+          CURSOR_MIN_DELTA_PX
       ) {
         return;
       }
@@ -318,18 +395,21 @@ export function useBoardCollaboration({
       lastSentCursorRef.current = cursor;
       lastSentSelectionSigRef.current = selectionSig;
       lastSentChatRef.current = currentChat;
+      lastSentTransformsSigRef.current = transformsSig;
 
       transport.sendPresence({
         userId: currentUserId,
+        clientId,
         name: currentUserName || 'Collaborator',
         color: getCollaboratorColor(currentUserId),
         cursor,
         selectedIds: selectionArr,
         chatMessage: currentChat,
+        liveTransforms: currentTransforms,
         updatedAt: now,
       });
     },
-    [currentUserId, currentUserName, isCollabDisabled, transport],
+    [clientId, currentUserId, currentUserName, isCollabDisabled, transport],
   );
 
   const emitPresence = useCallback(
@@ -341,7 +421,7 @@ export function useBoardCollaboration({
           clearTimeout(presenceTimerRef.current);
           presenceTimerRef.current = null;
         }
-        sendPresenceNow(cursor, sel);
+        sendPresenceNow(cursor, sel, force);
         return;
       }
       if (!presenceTimerRef.current) {
@@ -371,6 +451,22 @@ export function useBoardCollaboration({
     (worldPoint: Point | null): void => {
       lastCursorRef.current = worldPoint;
       emitPresence(worldPoint, selectedIds, worldPoint === null);
+    },
+    [emitPresence, selectedIds],
+  );
+
+  const handleLiveTransformsChange = useCallback(
+    (transforms: readonly ElementLiveTransform[]): void => {
+      const capped = transforms.slice(0, MAX_LIVE_TRANSFORMS);
+      const hadPrev = lastSentTransformsSigRef.current.length > 0;
+      liveTransformsRef.current = capped;
+      if (capped.length === 0) {
+        if (hadPrev) {
+          emitPresence(lastCursorRef.current, selectedIds, true);
+        }
+        return;
+      }
+      emitPresence(lastCursorRef.current, selectedIds, false);
     },
     [emitPresence, selectedIds],
   );
@@ -421,6 +517,7 @@ export function useBoardCollaboration({
     collaborators,
     handleCursorMove,
     handleCursorChatChange,
+    handleLiveTransformsChange,
     updateConfirmedSeq,
   };
 }

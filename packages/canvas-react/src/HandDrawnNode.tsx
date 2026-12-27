@@ -18,6 +18,8 @@ export interface HandDrawnNodeProps {
   readonly isTextTarget?: boolean;
   readonly autoEdit?: boolean;
   readonly onEditDone?: () => void;
+  readonly onEditingChange?: (elementId: string, isEditing: boolean) => void;
+  readonly nodeRef?: (node: HTMLDivElement | null) => void;
   readonly activeTargetSide?: AnchorSide | null;
   readonly zIndex?: number;
   readonly theme?: CanvasTheme;
@@ -232,7 +234,7 @@ function renderCardContent(element: CardElement, store: SceneStore, editing: boo
 }
 
 export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | null {
-  const { element, store, isSelected, isLinkTarget, isTextTarget = false, autoEdit = false, onEditDone, activeTargetSide, theme = 'dark', readOnly, onPointerDown, onStartResize } = props;
+  const { element, store, isSelected, isLinkTarget, isTextTarget = false, autoEdit = false, onEditDone, onEditingChange, activeTargetSide, theme = 'dark', readOnly, onPointerDown, onStartResize } = props;
   const [editing, setEditing] = useState(false);
   const [cardField, setCardField] = useState<'title' | 'body'>('title');
   const isEditing = editing || autoEdit;
@@ -241,6 +243,17 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
   const prevEditingRef = useRef(false);
   const latestStoreRef = useRef(store);
   latestStoreRef.current = store;
+  const onEditingChangeRef = useRef(onEditingChange);
+  onEditingChangeRef.current = onEditingChange;
+
+  useEffect(() => {
+    onEditingChangeRef.current?.(element.id, isEditing);
+    return () => {
+      if (isEditing) {
+        onEditingChangeRef.current?.(element.id, false);
+      }
+    };
+  }, [element.id, isEditing]);
 
   // Capture the pre-edit snapshot synchronously when entering edit mode so
   // even immediate onChange calls inside the same commit cycle know the baseline.
@@ -310,11 +323,14 @@ export function HandDrawnNode(props: HandDrawnNodeProps): React.ReactElement | n
 
   return (
     <div
+      ref={props.nodeRef}
       data-element-id={element.id} data-element-type={element.type} data-text-hover={isTextTarget ? 'true' : undefined}
       onPointerDown={(e) => onPointerDown(e, element)}
       onDoubleClick={(e) => { if (!readOnly) { e.stopPropagation(); setEditing(true); } }}
       style={{
-        position: 'absolute', left: element.x, top: element.y, width: element.width, height: element.height, zIndex,
+        position: 'absolute', left: 0, top: 0,
+        transform: `translate3d(${element.x}px, ${element.y}px, 0)`,
+        width: element.width, height: element.height, zIndex,
         padding: nodePadding, pointerEvents: 'auto', cursor: readOnly ? 'default' : (props.cursor ?? 'grab'),
         boxSizing: 'border-box', fontFamily: HAND_DRAWN_FONT_FAMILY, opacity: element.style.opacity ?? 1,
         outline: isSelected && !isBoundText && !isEditing ? '1.5px dashed rgba(97, 85, 245, 0.9)' : undefined, outlineOffset: '5px',

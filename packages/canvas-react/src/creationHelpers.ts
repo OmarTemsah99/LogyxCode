@@ -2,7 +2,7 @@ import {
   applyLinearWorldPoints, bumpElementVersion, computeRelatedResizeElements, createArrowElement,
   createCardElement, createContainerElement, createDrawElement, createLineElement,
   createShapeElement, createTextElement, doBoundsIntersect, findContainingContainer,
-  getClosestElementSide, getElementBounds, getElementSidePoint, isPointInBounds,
+  getClosestElementSide, getElementBounds, getElementSidePoint, getSubtreeIds, isPointInBounds,
   isShapeSupportingBoundText, snapPointToGrid,
   type AnchorSide, type ArrowElement, type Bounds, type CanvasElement, type LineElement,
   type ElementStyle, type Point, type SceneStore, type SceneStoreState, type ToolType,
@@ -139,7 +139,43 @@ function computeResizedElement(el: CanvasElement, handle: ResizeHandle, dx: numb
   if (handle === 'ne' || handle === 'nw') { height = Math.max(48, el.height - dy); y = el.y + (el.height - height); }
   const rx = Math.round(x), ry = Math.round(y), rw = Math.round(width), rh = Math.round(height);
   const nextFs = computeFittedFontSizeOnShrink(el, rw, rh);
-  return bumpElementVersion(el, { x: rx, y: ry, width: rw, height: rh, style: nextFs !== el.style.fontSize ? { ...el.style, fontSize: nextFs } : el.style });
+  return bumpElementVersion(
+    el,
+    { x: rx, y: ry, width: rw, height: rh, style: nextFs !== el.style.fontSize ? { ...el.style, fontSize: nextFs } : el.style },
+    { bumpVersion: false, groups: nextFs !== el.style.fontSize ? ['geom', 'style'] : ['geom'] },
+  );
+}
+
+export function collectActiveGestureIds(
+  session: ActiveSession | null,
+  elements: ReadonlyMap<string, CanvasElement>,
+): string[] {
+  if (!session) return [];
+  if (session.mode === 'move') {
+    const ids = new Set<string>();
+    for (const id of session.targetIds) {
+      ids.add(id);
+      const el = elements.get(id);
+      if (el && (el.type === 'container' || el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond')) {
+        for (const childId of getSubtreeIds(elements, id)) {
+          ids.add(childId);
+        }
+      }
+    }
+    return Array.from(ids);
+  }
+  if (session.mode === 'resize') {
+    const ids = [session.elementId];
+    for (const el of elements.values()) {
+      if (!el.isDeleted && el.type === 'text' && el.parentId === session.elementId) {
+        ids.push(el.id);
+      }
+    }
+    return ids;
+  }
+  if (session.mode === 'waypoint') return [session.element.id];
+  if (session.mode === 'arrow-endpoint') return [session.arrow.id];
+  return [];
 }
 
 function stepArrowEndpointMove(
@@ -150,7 +186,7 @@ function stepArrowEndpointMove(
   const nextPts = [...session.baseWorldPoints];
   if (session.arrow.type === 'line') {
     nextPts[session.endpoint === 'start' ? 0 : nextPts.length - 1] = freePt;
-    store.upsertElements([applyLinearWorldPoints(session.arrow, nextPts)], { recordHistory: false });
+    store.upsertElements([applyLinearWorldPoints(session.arrow, nextPts)], { recordHistory: false, bumpVersion: false });
     return session;
   }
   const hovered = findHitElementAtPoint(state.visibleElements, worldPt);
@@ -162,7 +198,7 @@ function stepArrowEndpointMove(
     startBinding: session.endpoint === 'start' ? binding : session.arrow.startBinding,
     endBinding: session.endpoint === 'end' ? binding : session.arrow.endBinding,
   });
-  store.upsertElements([updated], { recordHistory: false });
+  store.upsertElements([updated], { recordHistory: false, bumpVersion: false });
   return { ...session, hoveredTargetId: hovered?.id ?? null, hoveredTargetSide: side };
 }
 
@@ -200,20 +236,20 @@ export function stepActiveSessionMove(
   if (session.mode === 'move') {
     const delta = { x: Math.round(worldPt.x - session.lastWorld.x), y: Math.round(worldPt.y - session.lastWorld.y) };
     if (delta.x !== 0 || delta.y !== 0) {
-      store.moveElements(session.targetIds, delta, { recordHistory: false });
+      store.moveElements(session.targetIds, delta, { recordHistory: false, bumpVersion: false });
       return { ...session, lastWorld: worldPt, moved: true };
     }
     return session;
   }
   if (session.mode === 'resize') {
     const resized = computeResizedElement(session.initialElement, session.handle, worldPt.x - session.startWorld.x, worldPt.y - session.startWorld.y);
-    store.upsertElements(computeRelatedResizeElements(session.initialElement, resized, session.initialElements), { recordHistory: false });
+    store.upsertElements(computeRelatedResizeElements(session.initialElement, resized, session.initialElements), { recordHistory: false, bumpVersion: false });
     return session;
   }
   if (session.mode === 'waypoint') {
     const nextPts = [...session.baseWorldPoints];
     nextPts[session.pointIndex] = worldPt;
-    store.upsertElements([applyLinearWorldPoints(session.element, nextPts)], { recordHistory: false });
+    store.upsertElements([applyLinearWorldPoints(session.element, nextPts)], { recordHistory: false, bumpVersion: false });
     return session;
   }
   if (session.mode === 'arrow-endpoint') return stepArrowEndpointMove(session, rawWorldPt, store, state, snapSize);
@@ -268,14 +304,14 @@ export function finalizeActiveSessionUp(
 ): void {
   if (session.mode === 'lasso' || session.mode === 'pan' || session.mode === 'erase' || session.mode === 'laser') return;
   if (session.mode === 'move' && session.moved) {
-    store.moveElements(session.targetIds, { x: 0, y: 0 }, { adoptContainers: true, recordHistory: true, beforeMap: session.initialElements });
+    store.moveElements(session.targetIds, { x: 0, y: 0 }, { adoptContainers: true, recordHistory: true, beforeMap: session.initialElements, bumpVersion: true });
     return;
   }
   if (session.mode === 'resize') {
     const latest = state.elements.get(session.elementId);
     if (latest) {
       store.upsertElements(computeRelatedResizeElements(session.initialElement, latest, session.initialElements), {
-        recordHistory: true, beforeMap: session.initialElements, label: 'Resize element',
+        recordHistory: true, beforeMap: session.initialElements, label: 'Resize element', bumpVersion: true,
       });
     }
     return;
@@ -285,7 +321,7 @@ export function finalizeActiveSessionUp(
     const latest = state.elements.get(id);
     if (latest) {
       store.upsertElements([latest], {
-        recordHistory: true, beforeMap: session.initialElements, label: session.mode === 'waypoint' ? 'Reshape bend point' : 'Reconnect arrow',
+        recordHistory: true, beforeMap: session.initialElements, label: session.mode === 'waypoint' ? 'Reshape bend point' : 'Reconnect arrow', bumpVersion: true,
       });
     }
     return;

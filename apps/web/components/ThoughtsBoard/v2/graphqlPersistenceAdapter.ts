@@ -5,6 +5,8 @@ import type {
   ArrowRouting,
   CanvasElement,
   ElementStyle,
+  FieldClockGroup,
+  FieldClocks,
   PersistenceAdapter,
   Point,
   Size,
@@ -125,8 +127,24 @@ function parseTimestampMs(rawUpdatedAt: unknown, fallback: number): number {
   return fallback;
 }
 
+function parseFieldClocks(raw: unknown): FieldClocks | undefined {
+  if (!isRecord(raw)) return undefined;
+  const groups: readonly FieldClockGroup[] = ['geom', 'style', 'text', 'layout'];
+  const parsed: Partial<Record<FieldClockGroup, number>> = {};
+  let found = false;
+  for (const group of groups) {
+    const val = raw[group];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      parsed[group] = val;
+      found = true;
+    }
+  }
+  return found ? parsed : undefined;
+}
+
 export function boardElementRowToCanvasElement(row: GqlBoardElementRow): CanvasElement {
   const data = isRecord(row.data) ? row.data : {};
+  const fieldClocks = parseFieldClocks(data._fieldClocks);
   const base = {
     id: row.id,
     x: readNumber(data.x, 0),
@@ -143,6 +161,7 @@ export function boardElementRowToCanvasElement(row: GqlBoardElementRow): CanvasE
     versionNonce: row.versionNonce,
     isDeleted: row.isDeleted,
     updatedAt: parseTimestampMs(row.updatedAt, readNumber(data.updatedAt, 0)),
+    ...(fieldClocks ? { fieldClocks } : {}),
     meta: isRecord(data.meta) ? data.meta : {},
   };
   return buildTypedCanvasElement(row.type, base, data);
@@ -217,7 +236,7 @@ function buildTypedCanvasElement(
 }
 
 export function canvasElementToBoardElementOpInput(element: CanvasElement): BoardElementOpInput {
-  const { id, type, parentId, index, version, versionNonce, isDeleted, ...restData } = element;
+  const { id, type, parentId, index, version, versionNonce, isDeleted, fieldClocks, ...restData } = element;
   return {
     id,
     type,
@@ -226,7 +245,7 @@ export function canvasElementToBoardElementOpInput(element: CanvasElement): Boar
     version,
     versionNonce,
     isDeleted,
-    data: restData,
+    data: fieldClocks ? { ...restData, _fieldClocks: fieldClocks } : restData,
   };
 }
 
@@ -256,12 +275,17 @@ export class GraphqlPersistenceAdapter implements PersistenceAdapter {
   public async applyOps(
     boardId: string,
     elements: readonly CanvasElement[],
+    clientId?: string,
   ): Promise<ApplyOpsResult> {
     if (elements.length === 0) {
       return { seq: 0, acceptedIds: [], rejectedElements: [] };
     }
     const ops = elements.map(canvasElementToBoardElementOpInput);
-    const response = await this.mutateOps({ boardId, ops });
+    const response = await this.mutateOps({
+      boardId,
+      ops,
+      ...(clientId ? { clientId } : {}),
+    });
     const result = response?.applyBoardOps;
     if (!result) {
       return { seq: 0, acceptedIds: [], rejectedElements: [] };

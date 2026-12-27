@@ -208,8 +208,12 @@ mutation ImportFromPersonalBoard(
   }
 }
 
-mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!) {
-  applyBoardOps(boardId: $boardId, ops: $ops) {
+mutation ApplyBoardOps(
+  $boardId: ID!
+  $ops: [BoardElementOpInput!]!
+  $clientId: String
+) {
+  applyBoardOps(boardId: $boardId, ops: $ops, clientId: $clientId) {
     seq
     accepted {
       id
@@ -248,6 +252,7 @@ mutation UpdateBoardPresence($input: UpdateBoardPresenceInput!) {
   updateBoardPresence(input: $input) {
     boardId
     userId
+    clientId
     name
     color
     cursor {
@@ -256,6 +261,14 @@ mutation UpdateBoardPresence($input: UpdateBoardPresenceInput!) {
     }
     selectedIds
     chatMessage
+    liveTransforms {
+      id
+      x
+      y
+      width
+      height
+      angle
+    }
     updatedAt
   }
 }

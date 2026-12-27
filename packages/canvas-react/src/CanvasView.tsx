@@ -2,19 +2,20 @@ import {
   applyLinearWorldPoints, cullElementsToViewport, getClosestElementSide, HAND_DRAWN_FONT_FAMILY, isShapeSupportingBoundText,
   removeLinearWaypoint, screenToWorld, snapPointToGrid, zoomCameraAtPoint,
   type AnchorSide, type CanvasElement, type CanvasTheme, type CollaboratorPresence,
-  type ElementStyle, type Point, type SceneStore, type Size, type ToolType,
+  type ElementLiveTransform, type ElementStyle, type Point, type ReconcileResult, type SceneStore, type Size, type ToolType,
 } from '@logyx/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { buildCanvasAriaAnnouncement, CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
 import { CollaboratorsOverlay } from './CollaboratorsOverlay.js';
 import {
-  computeLassoBounds, ERASER_CURSOR_STYLE, eraseElementsAtWorldPoint,
+  collectActiveGestureIds, computeLassoBounds, ERASER_CURSOR_STYLE, eraseElementsAtWorldPoint,
   finalizeActiveSessionUp, findHitElementAtPoint, LASER_CURSOR_STYLE, stepActiveSessionMove, type ActiveSession,
 } from './creationHelpers.js';
 import { HandDrawnLayer, type DraftCreationPreview } from './HandDrawnLayer.js';
 import { getPortWorldPoint, HandDrawnNode, type ResizeHandle } from './HandDrawnNode.js';
 import { StyleIsland } from './StyleIsland.js';
+import { useRemoteTransforms } from './useRemoteTransforms.js';
 import { useSceneState } from './useSceneStore.js';
 
 export interface CanvasViewProps {
@@ -36,11 +37,15 @@ export interface CanvasViewProps {
   readonly onCursorChatChange?: (message: string | null) => void;
   readonly cursorChatOpen?: boolean;
   readonly onCursorChatOpenChange?: (open: boolean) => void;
+  readonly onLiveTransformsChange?: (transforms: readonly ElementLiveTransform[]) => void;
+  readonly onLocalInteractionChange?: (active: boolean, flushed?: ReconcileResult) => void;
   readonly localUserColor?: string;
   readonly localUserName?: string;
 }
 
 const GRID_SNAP_SIZE = 20;
+const DRAG_CHECKPOINT_MS = 500;
+const MAX_LIVE_TRANSFORMS = 50;
 
 interface ContextMenuState {
   readonly x: number;
@@ -54,10 +59,35 @@ export function CanvasView({
   theme: controlledTheme, defaultTheme = 'dark', onThemeChange, defaultBackgroundColor,
   defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions, collaborators = [], onCursorMove,
   onCursorChatChange, cursorChatOpen: controlledChatOpen, onCursorChatOpenChange,
+  onLiveTransformsChange, onLocalInteractionChange,
   localUserColor = '#6155f5', localUserName,
 }: CanvasViewProps): React.ReactElement {
   const state = useSceneState(store);
+  const { registerNodeRef, effectiveElements } = useRemoteTransforms(
+    store,
+    state.elements,
+    collaborators,
+  );
+  const onLiveTransformsChangeRef = useRef(onLiveTransformsChange);
+  onLiveTransformsChangeRef.current = onLiveTransformsChange;
+  const onLocalInteractionChangeRef = useRef(onLocalInteractionChange);
+  onLocalInteractionChangeRef.current = onLocalInteractionChange;
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const editingIdsRef = useRef<Set<string>>(new Set());
+  const activeGestureIdsRef = useRef<string[]>([]);
+  const hadLiveTransformsRef = useRef(false);
+  const handleNodeEditingChange = useCallback((elementId: string, nodeEditing: boolean): void => {
+    const next = editingIdsRef.current;
+    if (nodeEditing) {
+      next.add(elementId);
+    } else {
+      next.delete(elementId);
+    }
+    const flushed = store.setLocalInteraction('text', Array.from(next));
+    if (flushed.accepted.length > 0 || (flushed.merged?.length ?? 0) > 0) {
+      onLocalInteractionChangeRef.current?.(store.getActiveLocalIds().size > 0, flushed);
+    }
+  }, [store]);
   const lastScreenPosRef = useRef<Point>({ x: 320, y: 220 });
   const idleChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pinnedChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -166,8 +196,20 @@ export function CanvasView({
       closeCursorChat(true);
       return;
     }
-    setContextMenu(null); setSession(null); setEditingId(null); setArrowHover(null); setTextHoverId(null); onToolChange?.('select');
-  }, [isChatOpen, closeCursorChat, onToolChange]);
+    setContextMenu(null);
+    setSession(null);
+    if (hadLiveTransformsRef.current) {
+      hadLiveTransformsRef.current = false;
+      onLiveTransformsChangeRef.current?.([]);
+    }
+    const flushed = store.setLocalInteraction('gesture', []);
+    activeGestureIdsRef.current = [];
+    onLocalInteractionChangeRef.current?.(false, flushed);
+    setEditingId(null);
+    setArrowHover(null);
+    setTextHoverId(null);
+    onToolChange?.('select');
+  }, [isChatOpen, closeCursorChat, onToolChange, store]);
   const { clipboard, spacePressed, copySelection, pasteClipboard } = useCanvasClipboardShortcuts(store, readOnly, handleEscape, getViewport, setEditingId);
   const handleThemeChange = (nextTheme: CanvasTheme): void => { setInternalTheme(nextTheme); onThemeChange?.(nextTheme); };
   const snapSize = snapToGrid ? GRID_SNAP_SIZE : 0;
@@ -267,14 +309,64 @@ export function CanvasView({
       }
       return;
     }
-    setSession(stepActiveSessionMove(session, screenPt, worldPt, store, state, snapSize));
+    const nextSession = stepActiveSessionMove(session, screenPt, worldPt, store, state, snapSize);
+    setSession(nextSession);
+    if (nextSession.mode === 'move' || nextSession.mode === 'resize') {
+      const latestMap = store.getState().elements;
+      const gestureIds = collectActiveGestureIds(nextSession, latestMap);
+      if (gestureIds.length > 0 && onLiveTransformsChangeRef.current) {
+        const transforms: ElementLiveTransform[] = [];
+        for (const id of gestureIds.slice(0, MAX_LIVE_TRANSFORMS)) {
+          const el = latestMap.get(id);
+          if (!el || el.isDeleted) continue;
+          transforms.push({
+            id: el.id,
+            x: el.x,
+            y: el.y,
+            width: el.width,
+            height: el.height,
+            angle: el.angle,
+          });
+        }
+        if (transforms.length > 0) {
+          hadLiveTransformsRef.current = true;
+          onLiveTransformsChangeRef.current(transforms);
+        }
+      }
+    }
   };
 
   const handlePointerUp = (): void => {
     if (!session) return;
     finalizeActiveSessionUp(session, store, state, toolLocked, onToolChange, setEditingId);
     setSession(null);
+    if (hadLiveTransformsRef.current) {
+      hadLiveTransformsRef.current = false;
+      onLiveTransformsChangeRef.current?.([]);
+    }
+    const flushed = store.setLocalInteraction('gesture', []);
+    activeGestureIdsRef.current = [];
+    onLocalInteractionChangeRef.current?.(false, flushed);
   };
+
+  useEffect(() => {
+    const gestureIds = collectActiveGestureIds(session, store.getState().elements);
+    activeGestureIdsRef.current = gestureIds;
+    store.setLocalInteraction('gesture', gestureIds);
+    if (gestureIds.length === 0) {
+      return undefined;
+    }
+    onLocalInteractionChangeRef.current?.(true);
+    const interval = setInterval(() => {
+      const ids = activeGestureIdsRef.current;
+      if (ids.length > 0) {
+        store.bumpElementsVersion(ids, ['geom']);
+      }
+    }, DRAG_CHECKPOINT_MS);
+    return () => {
+      clearInterval(interval);
+    };
+  }, [session?.mode, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>): void => {
     e.preventDefault();
@@ -359,6 +451,7 @@ export function CanvasView({
         {renderedElements.map((el, idx) => (
           <HandDrawnNode
             key={el.id} element={el} store={store} zIndex={el.type === 'container' ? 2 + idx : 10 + idx}
+            nodeRef={registerNodeRef(el.id)} onEditingChange={handleNodeEditingChange}
             theme={activeTheme} isSelected={state.selectedIds.has(el.id)}
             isLinkTarget={hoveredLinkTargetId === el.id} isTextTarget={textHoverId === el.id}
             autoEdit={editingId === el.id} onEditDone={() => setEditingId(null)}
@@ -367,7 +460,7 @@ export function CanvasView({
           />
         ))}
         <HandDrawnLayer
-          elements={state.elements} visibleElements={renderedElements} selectedIds={state.selectedIds}
+          elements={effectiveElements} visibleElements={renderedElements} selectedIds={state.selectedIds}
           readOnly={readOnly} activeTool={activeTool} theme={activeTheme} draftPreview={draftPreview} lassoBounds={lassoBounds} eraserTrail={eraserTrail}
           onSelectArrow={(e, el) => {
             e.stopPropagation();
@@ -400,7 +493,7 @@ export function CanvasView({
             store.upsertElements([removeLinearWaypoint(element, baseWorldPoints, pointIndex)], { label: 'Remove bend point' });
           }}
         />
-        <CollaboratorsOverlay collaborators={collaborators} elements={state.elements} />
+        <CollaboratorsOverlay collaborators={collaborators} elements={effectiveElements} />
       </div>
       {isChatOpen && !readOnly && (
         <div

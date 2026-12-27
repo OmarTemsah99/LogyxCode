@@ -355,14 +355,25 @@ export interface ApplyBoardOpsResult {
   rejected: BoardElementEntity[];
 }
 
+export interface BoardElementTransform {
+  id: string;
+  x: number;
+  y: number;
+  width?: number | null;
+  height?: number | null;
+  angle?: number | null;
+}
+
 export interface BoardCollaboratorPresence {
   boardId: string;
   userId: string;
+  clientId?: string | null;
   name: string;
   color: string;
   cursor: { x: number; y: number } | null;
   selectedIds: string[];
   chatMessage?: string | null;
+  liveTransforms?: BoardElementTransform[] | null;
   updatedAt: number;
 }
 

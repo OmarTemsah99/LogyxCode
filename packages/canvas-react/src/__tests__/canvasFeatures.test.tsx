@@ -290,5 +290,36 @@ describe('Selection lasso, bound centered text, related resize, text size/align,
       jest.useRealTimers();
     }
   });
+
+  it('positions nodes via GPU translate3d and emits ephemeral liveTransforms during drag', () => {
+    const card = createCardElement({ id: 'live-card', x: 100, y: 120, title: 'Drag me' });
+    const store = new SceneStore([card]);
+    const liveEmissions: Array<ReadonlyArray<{ id: string; x: number; y: number }>> = [];
+
+    render(
+      <CanvasView
+        store={store}
+        activeTool="select"
+        onLiveTransformsChange={(transforms) => {
+          liveEmissions.push(transforms);
+        }}
+      />,
+    );
+
+    const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
+    const node = canvas.querySelector('[data-element-id="live-card"]') as HTMLElement;
+    expect(node.style.transform).toBe('translate3d(100px, 120px, 0)');
+
+    fireEvent.pointerDown(node, { clientX: 120, clientY: 140, button: 0 });
+    fireEvent.pointerMove(canvas, { clientX: 180, clientY: 190 });
+    expect(liveEmissions.some((batch) => batch.some((t) => t.id === 'live-card' && t.x === 160 && t.y === 170))).toBe(true);
+    // Version must remain flat mid-drag!
+    expect(store.getState().elements.get('live-card')?.version).toBe(1);
+
+    fireEvent.pointerUp(canvas);
+    expect(liveEmissions[liveEmissions.length - 1]).toEqual([]);
+    // PointerUp bumps version cleanly by +1
+    expect(store.getState().elements.get('live-card')?.version).toBe(2);
+  });
 });
 

@@ -43,8 +43,10 @@ type BoardCollaboratorCursor {
 type BoardCollaboratorPresence {
   boardId: ID!
   chatMessage: String
+  clientId: String
   color: String!
   cursor: BoardCollaboratorCursor
+  liveTransforms: [BoardElementTransform!]
   name: String!
   selectedIds: [String!]!
   updatedAt: Float!
@@ -78,9 +80,28 @@ input BoardElementOpInput {
   versionNonce: Int!
 }
 
+type BoardElementTransform {
+  angle: Float
+  height: Float
+  id: ID!
+  width: Float
+  x: Float!
+  y: Float!
+}
+
+input BoardElementTransformInput {
+  angle: Float
+  height: Float
+  id: ID!
+  width: Float
+  x: Float!
+  y: Float!
+}
+
 type BoardOpsEvent {
   actorId: String!
   boardId: ID!
+  clientId: String
   elements: [BoardElement!]!
   seq: Int!
 }
@@ -307,7 +328,7 @@ input MoveTicketInput {
 type Mutation {
   addTicketAttachment(ticketId: ID!, uploadId: ID!): Boolean!
   addTicketComment(input: CreateCommentInput!): TicketComment!
-  applyBoardOps(boardId: ID!, ops: [BoardElementOpInput!]!): ApplyBoardOpsResult!
+  applyBoardOps(boardId: ID!, clientId: String, ops: [BoardElementOpInput!]!): ApplyBoardOpsResult!
   assignFokeraToBubble(bubbleId: ID, fokeraId: ID!): Fokera!
   claimLocalWorkspace(input: ClaimLocalWorkspaceInput!): WorkspaceClaimResultType!
   clearBoard(boardId: ID!): Boolean!
@@ -752,9 +773,11 @@ type TicketWatcher {
 input UpdateBoardPresenceInput {
   boardId: ID!
   chatMessage: String
+  clientId: String
   color: String
   cursorX: Float
   cursorY: Float
+  liveTransforms: [BoardElementTransformInput!]
   selectedIds: [String!]! = []
 }
 

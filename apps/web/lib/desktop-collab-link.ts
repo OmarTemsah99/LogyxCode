@@ -70,9 +70,26 @@ const WORKSPACE_SCOPED_OPS = new Set([
 
 const BOARD_OPS_NAMES = new Set(['BoardOps', 'boardOps']);
 
+export const DESKTOP_BOARD_RECONCILE_EVENT = 'desktop:board-reconcile';
+
 const WS_RETRY_BASE_MS = 500;
 const WS_RETRY_MAX_MS = 5_000;
-const BOARD_SYNC_DEBOUNCE_MS = 600;
+const BOARD_SYNC_DEBOUNCE_MS = 2_500;
+
+interface BoardOpEntry {
+  readonly id: string;
+  readonly version: number;
+  readonly [key: string]: unknown;
+}
+
+interface BoardMirrorQueueState {
+  inFlight: boolean;
+  pendingById: Map<string, BoardOpEntry>;
+  latestOperation: ApolloLink.Operation | null;
+  latestClientId: string | undefined;
+}
+
+const boardMirrorQueues = new Map<string, BoardMirrorQueueState>();
 
 interface RemoteWsState {
   key: string | null;
@@ -154,6 +171,7 @@ export function reconnectDesktopCollabClient(): void {
     clearTimeout(boardSyncTimer);
     boardSyncTimer = null;
   }
+  boardMirrorQueues.clear();
   disposeActiveWsClient();
 }
 
@@ -329,6 +347,140 @@ async function cacheRemoteMembersLocally(
   }
 }
 
+function dispatchBoardReconcile(
+  boardId: string,
+  elements: readonly Record<string, unknown>[],
+): void {
+  if (typeof window === 'undefined' || elements.length === 0) return;
+  window.dispatchEvent(
+    new CustomEvent(DESKTOP_BOARD_RECONCILE_EVENT, {
+      detail: { boardId, elements },
+    }),
+  );
+}
+
+function flushBoardMirrorQueue(
+  boardId: string,
+  getRuntime: () => Promise<DesktopRuntime>,
+  wsClientFactory: typeof createClient,
+): void {
+  const queue = boardMirrorQueues.get(boardId);
+  if (!queue || queue.inFlight || queue.pendingById.size === 0 || !queue.latestOperation) {
+    return;
+  }
+  const ops = Array.from(queue.pendingById.values());
+  const sentVersionById = new Map<string, number>();
+  for (const op of ops) {
+    sentVersionById.set(op.id, op.version);
+  }
+  queue.pendingById.clear();
+  queue.inFlight = true;
+  const baseOp = queue.latestOperation;
+  const clientId = queue.latestClientId;
+  const nextVars: Record<string, unknown> = {
+    ...(baseOp.variables as Record<string, unknown>),
+    boardId,
+    ops,
+    ...(clientId ? { clientId } : {}),
+  };
+  const remoteOp = cloneOperationWithVariables(baseOp, nextVars);
+
+  void getRuntime()
+    .then(async (runtime) => {
+      const [config, rawToken] = await Promise.all([
+        runtime.getSyncConfig(),
+        runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
+      ]);
+      if (!isRemoteEligible(config, rawToken)) {
+        return;
+      }
+      const wsLink = getOrCreateWsLink(runtime, config, wsClientFactory);
+      await new Promise<void>((resolve) => {
+        const sub = wsLink.request(remoteOp).subscribe({
+          next: (val) => {
+            const payload = (
+              val as {
+                data?: {
+                  applyBoardOps?: {
+                    accepted?: Record<string, unknown>[];
+                    rejected?: Record<string, unknown>[];
+                  };
+                };
+              }
+            )?.data?.applyBoardOps;
+            if (!payload) return;
+            const reconcileList: Record<string, unknown>[] = [];
+            for (const rej of payload.rejected ?? []) {
+              reconcileList.push(rej);
+            }
+            for (const acc of payload.accepted ?? []) {
+              const id = typeof acc.id === 'string' ? acc.id : '';
+              const sentVersion = sentVersionById.get(id);
+              const returnedVersion =
+                typeof acc.version === 'number' ? acc.version : -1;
+              if (sentVersion !== undefined && returnedVersion > sentVersion) {
+                reconcileList.push(acc);
+              }
+            }
+            if (reconcileList.length > 0) {
+              dispatchBoardReconcile(boardId, reconcileList);
+            }
+          },
+          error: () => {
+            sub.unsubscribe();
+            resolve();
+          },
+          complete: () => {
+            sub.unsubscribe();
+            resolve();
+          },
+        });
+      });
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      queue.inFlight = false;
+      if (queue.pendingById.size > 0) {
+        flushBoardMirrorQueue(boardId, getRuntime, wsClientFactory);
+      } else {
+        boardMirrorQueues.delete(boardId);
+      }
+    });
+}
+
+function enqueueBoardOpsMirror(
+  operation: ApolloLink.Operation,
+  getRuntime: () => Promise<DesktopRuntime>,
+  wsClientFactory: typeof createClient,
+): void {
+  const vars = operation.variables as Record<string, unknown> | undefined;
+  const boardId = typeof vars?.boardId === 'string' ? vars.boardId : '';
+  const ops = Array.isArray(vars?.ops) ? (vars.ops as BoardOpEntry[]) : [];
+  if (!boardId || ops.length === 0) return;
+
+  let queue = boardMirrorQueues.get(boardId);
+  if (!queue) {
+    queue = {
+      inFlight: false,
+      pendingById: new Map(),
+      latestOperation: operation,
+      latestClientId:
+        typeof vars?.clientId === 'string' ? vars.clientId : undefined,
+    };
+    boardMirrorQueues.set(boardId, queue);
+  }
+  queue.latestOperation = operation;
+  if (typeof vars?.clientId === 'string') {
+    queue.latestClientId = vars.clientId;
+  }
+  for (const op of ops) {
+    if (op && typeof op.id === 'string') {
+      queue.pendingById.set(op.id, op);
+    }
+  }
+  flushBoardMirrorQueue(boardId, getRuntime, wsClientFactory);
+}
+
 export function createDesktopHybridLink(
   getRuntime: () => Promise<DesktopRuntime>,
   localLink: ApolloLink,
@@ -371,28 +523,8 @@ export function createDesktopHybridLink(
           },
         });
 
-        // Fire-and-forget WS mirror must survive localLink completing synchronously.
-        void getRuntime()
-          .then(async (runtime) => {
-            const [config, rawToken] = await Promise.all([
-              runtime.getSyncConfig(),
-              runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
-            ]);
-            if (!isRemoteEligible(config, rawToken)) return;
-            const wsLink = getOrCreateWsLink(runtime, config, wsClientFactory);
-            const mirrorSub = wsLink.request(operation).subscribe({
-              next: () => {
-                mirrorSub.unsubscribe();
-              },
-              error: () => {
-                mirrorSub.unsubscribe();
-              },
-              complete: () => {
-                mirrorSub.unsubscribe();
-              },
-            });
-          })
-          .catch(() => undefined);
+        // Serialized per-board WS mirror coalesces rapid ops & surfaces server rejections.
+        enqueueBoardOpsMirror(operation, getRuntime, wsClientFactory);
 
         return () => {
           closed = true;

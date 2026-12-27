@@ -51,9 +51,15 @@ export {
   BOARD_ELEMENT_CRYPTO_FIELD,
   assertBoardPermission,
   computeCollaboratorColor,
+  extractFieldClocks,
   flattenFokeraContentToText,
+  reconcileBoardElementOp,
   resolveBoardCryptoScope,
   shouldAcceptBoardOp,
+  type BoardFieldClocks,
+  type BoardFieldGroup,
+  type ReconcileBoardOpResult,
+  type ReconciledBoardOpPayload,
   type ResolvedBoardCryptoScope,
 } from './thoughts-board/board-helpers.js';
 export { ensureBoardMigrated } from './thoughts-board/board-migration.js';
@@ -62,6 +68,7 @@ export {
   ACCESS_CACHE_TTL_MS,
   MAX_OPS_PER_BATCH,
   createBoardElementsPlugin,
+  type BoardElementsPluginOptions,
 } from './board-elements/board-elements.plugin.js';
 export { createFokeraPlugin } from './fokera/fokera.plugin.js';
 export { createThoughtBubblePlugin } from './thought-bubble/thought-bubble.plugin.js';

@@ -10,20 +10,91 @@ import {
   type ArrowElement,
   type CanvasElement,
   type ContainerElement,
+  type FieldClockGroup,
+  type FieldClocks,
   type Point,
 } from '../model/types.js';
 import { compareFractionalIndex, generateKeyBetween } from '../ordering/fractionalIndex.js';
 
+const GROUP_KEYS_MAP: Readonly<Record<FieldClockGroup, readonly string[]>> = {
+  geom: [
+    'x',
+    'y',
+    'width',
+    'height',
+    'angle',
+    'points',
+    'controlPoint',
+    'startBinding',
+    'endBinding',
+    'routing',
+    'pressures',
+  ],
+  style: ['style'],
+  text: ['title', 'text', 'label'],
+  layout: ['parentId', 'index', 'collapsed', 'expandedSize', 'locked'],
+};
+
+const ALL_FIELD_GROUPS: readonly FieldClockGroup[] = [
+  'geom',
+  'style',
+  'text',
+  'layout',
+];
+
+export function detectChangedFieldGroups(
+  before: CanvasElement,
+  patch: Partial<CanvasElement>,
+): FieldClockGroup[] {
+  const bRec = before as unknown as Record<string, unknown>;
+  const pRec = patch as unknown as Record<string, unknown>;
+  const changed: FieldClockGroup[] = [];
+  for (const group of ALL_FIELD_GROUPS) {
+    const keys = GROUP_KEYS_MAP[group];
+    const hasDiff = keys.some(
+      (key) => Object.prototype.hasOwnProperty.call(pRec, key) && pRec[key] !== bRec[key],
+    );
+    if (hasDiff) {
+      changed.push(group);
+    }
+  }
+  return changed;
+}
+
+export function mergeFieldClocks(
+  existing: FieldClocks | undefined,
+  groups: readonly FieldClockGroup[],
+  nowMs: number,
+): FieldClocks {
+  const next: Partial<Record<FieldClockGroup, number>> = existing ? { ...existing } : {};
+  for (const group of groups) {
+    next[group] = Math.max(next[group] ?? 0, nowMs);
+  }
+  return next;
+}
+
+export interface BumpElementVersionOptions {
+  readonly bumpVersion?: boolean;
+  readonly groups?: readonly FieldClockGroup[];
+}
+
 export function bumpElementVersion<T extends CanvasElement>(
   element: T,
   patch: Partial<T>,
+  options?: BumpElementVersionOptions,
 ): T {
+  const now = Date.now();
+  const shouldBump = options?.bumpVersion ?? true;
+  const groups = options?.groups ?? detectChangedFieldGroups(element, patch);
+  const nextFieldClocks =
+    groups.length > 0 ? mergeFieldClocks(element.fieldClocks, groups, now) : element.fieldClocks;
   return {
     ...element,
     ...patch,
-    version: element.version + 1,
-    versionNonce: generateNonce(),
-    updatedAt: Date.now(),
+    ...(nextFieldClocks ? { fieldClocks: nextFieldClocks } : {}),
+    version: shouldBump ? element.version + 1 : element.version,
+    versionNonce: shouldBump ? generateNonce() : element.versionNonce,
+    updatedAt: now,
   };
 }
 
@@ -42,6 +113,7 @@ export function computeMoveOps(
   elements: ReadonlyMap<string, CanvasElement>,
   ids: readonly string[],
   delta: Point,
+  options?: { readonly bumpVersion?: boolean },
 ): ElementOp[] {
   if (delta.x === 0 && delta.y === 0) return [];
   const moveSet = new Set<string>();
@@ -65,10 +137,14 @@ export function computeMoveOps(
   for (const id of moveSet) {
     const before = elements.get(id);
     if (!before || before.isDeleted) continue;
-    const after = bumpElementVersion(before, {
-      x: before.x + delta.x,
-      y: before.y + delta.y,
-    });
+    const after = bumpElementVersion(
+      before,
+      {
+        x: before.x + delta.x,
+        y: before.y + delta.y,
+      },
+      { bumpVersion: options?.bumpVersion ?? true, groups: ['geom'] },
+    );
     ops.push({ elementId: id, before, after });
   }
   return ops;

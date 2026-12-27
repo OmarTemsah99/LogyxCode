@@ -66,11 +66,12 @@ export function CollaboratorsOverlay({
 
     for (const collab of collaborators) {
       if (!collab.cursor) continue;
-      activeIds.add(collab.userId);
+      const collabKey = collab.clientId || collab.userId;
+      activeIds.add(collabKey);
       const nextTarget: CursorCoords = { x: collab.cursor.x, y: collab.cursor.y };
-      targets.set(collab.userId, nextTarget);
+      targets.set(collabKey, nextTarget);
 
-      const prevRendered = rendered.get(collab.userId);
+      const prevRendered = rendered.get(collabKey);
       const shouldSnap =
         reduceMotion ||
         !prevRendered ||
@@ -79,8 +80,8 @@ export function CollaboratorsOverlay({
 
       if (shouldSnap) {
         const snapped = { x: nextTarget.x, y: nextTarget.y };
-        rendered.set(collab.userId, snapped);
-        const node = cursorNodesRef.current.get(collab.userId);
+        rendered.set(collabKey, snapped);
+        const node = cursorNodesRef.current.get(collabKey);
         if (node) applyCursorTransform(node, snapped);
       } else if (
         Math.hypot(nextTarget.x - prevRendered.x, nextTarget.y - prevRendered.y) >
@@ -159,8 +160,10 @@ export function CollaboratorsOverlay({
         zIndex: 60,
       }}
     >
-      {collaborators.map((collab) => (
-        <React.Fragment key={collab.userId}>
+      {collaborators.map((collab) => {
+        const collabKey = collab.clientId || collab.userId;
+        return (
+        <React.Fragment key={collabKey}>
           {collab.selectedIds.map((elId) => {
             const el = elements.get(elId);
             if (!el || el.isDeleted || el.type === 'arrow' || el.type === 'line') {
@@ -168,7 +171,7 @@ export function CollaboratorsOverlay({
             }
             return (
               <div
-                key={`sel-${collab.userId}-${elId}`}
+                key={`sel-${collabKey}-${elId}`}
                 data-testid={`collaborator-selection-${collab.userId}-${elId}`}
                 style={{
                   position: 'absolute',
@@ -206,7 +209,7 @@ export function CollaboratorsOverlay({
 
           {collab.cursor && (
             <div
-              ref={setCursorNodeRef(collab.userId)}
+              ref={setCursorNodeRef(collabKey)}
               data-testid={`collaborator-cursor-${collab.userId}`}
               style={{
                 position: 'absolute',
@@ -294,7 +297,8 @@ export function CollaboratorsOverlay({
             </div>
           )}
         </React.Fragment>
-      ))}
+        );
+      })}
     </div>
   );
 }

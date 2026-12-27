@@ -243,11 +243,15 @@ async function handleSyncPush(
     });
   }
   for (const broadcast of boardBroadcasts) {
+    await ctx.adapters.events.publish('boardRoom:invalidate', {
+      boardId: broadcast.boardId,
+    });
     await ctx.adapters.events.publish('boardOps', {
       boardOps: {
         boardId: broadcast.boardId,
         seq: broadcast.seq,
         actorId: actor.userId,
+        clientId: input.deviceId,
         elements: broadcast.elements,
       },
     });

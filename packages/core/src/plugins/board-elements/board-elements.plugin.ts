@@ -23,14 +23,25 @@ import {
   assertWritableActor,
   computeCollaboratorColor,
   publishDocumentUpdated,
+  reconcileBoardElementOp,
   resolveBoardCryptoScope,
-  shouldAcceptBoardOp,
   type ResolvedBoardCryptoScope,
 } from '../thoughts-board/board-helpers.js';
 import { ensureBoardMigrated } from '../thoughts-board/board-migration.js';
+import {
+  BoardRoomManager,
+  decryptBoardElementData,
+  type PendingBoardWrite,
+} from './board-room.manager.js';
 
 export const MAX_OPS_PER_BATCH = 500;
 export const ACCESS_CACHE_TTL_MS = 30_000;
+const DEFAULT_ROOM_TTL_MS = 5 * 60_000;
+
+export interface BoardElementsPluginOptions {
+  readonly flushDebounceMs?: number;
+  readonly roomTtlMs?: number;
+}
 
 const verifyReadAccessInputSchema = z.object({
   boardId: z.string().min(1),
@@ -57,26 +68,32 @@ const boardElementOpSchema = z.object({
 const applyOpsInputSchema = z.object({
   boardId: z.string().min(1),
   ops: z.array(boardElementOpSchema),
+  clientId: z.string().max(128).optional(),
+});
+
+const boardElementTransformSchema = z.object({
+  id: z.string().min(1).max(128),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  angle: z.number().optional(),
 });
 
 const updatePresenceInputSchema = z.object({
   boardId: z.string().min(1),
+  clientId: z.string().max(128).optional(),
   cursorX: z.number().optional(),
   cursorY: z.number().optional(),
   selectedIds: z.array(z.string()).optional(),
   color: z.string().optional(),
   chatMessage: z.string().max(140).nullable().optional(),
+  liveTransforms: z.array(boardElementTransformSchema).max(50).optional(),
 });
 
 const ensureMigratedInputSchema = z.object({
   boardId: z.string().min(1),
 });
-
-interface PendingWrite {
-  readonly op: BoardElementOp;
-  readonly seq: number;
-  readonly exists: boolean;
-}
 
 async function encryptElementData(
   crypto: CryptoPort,
@@ -97,27 +114,10 @@ async function encryptElementData(
     : data;
 }
 
-async function decryptElementData(
-  crypto: CryptoPort,
-  scope: ResolvedBoardCryptoScope | null,
-  rawData: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  if (!scope) {
-    return rawData;
-  }
-  const decrypted = await crypto.decryptJson<Record<string, unknown>>(
-    scope.scope,
-    scope.scopeId,
-    BOARD_ELEMENT_CRYPTO_FIELD,
-    rawData,
-  );
-  return decrypted && typeof decrypted === 'object' ? decrypted : {};
-}
-
 function evaluateBatchOps(
   boardId: string,
   ops: readonly BoardElementOp[],
-  existingRows: readonly BoardElementEntity[],
+  existingById: Map<string, BoardElementEntity>,
   initialSeq: number,
   userId: string,
   now: Date,
@@ -125,46 +125,56 @@ function evaluateBatchOps(
   nextSeq: number;
   accepted: BoardElementEntity[];
   rejected: BoardElementEntity[];
-  pendingWrites: PendingWrite[];
+  pendingWrites: PendingBoardWrite[];
 } {
-  const existingById = new Map<string, BoardElementEntity>(
-    existingRows.map((row) => [row.id, row]),
-  );
   let nextSeq = initialSeq;
   const accepted: BoardElementEntity[] = [];
   const rejected: BoardElementEntity[] = [];
-  const pendingWrites: PendingWrite[] = [];
+  const pendingWrites: PendingBoardWrite[] = [];
 
   for (const op of ops) {
     const current = existingById.get(op.id);
     if (current && current.thoughtsBoardId !== boardId) {
       throw new ForbiddenError('Element belongs to a different board');
     }
-    if (!shouldAcceptBoardOp(current, op)) {
+    const reconciled = reconcileBoardElementOp(current, op);
+    if (reconciled.outcome === 'reject') {
       if (current) {
         rejected.push(current);
       }
       continue;
     }
+    const resolvedOp: BoardElementOp = reconciled.resolved
+      ? {
+          id: op.id,
+          type: op.type,
+          parentId: reconciled.resolved.parentId,
+          index: reconciled.resolved.index,
+          data: reconciled.resolved.data,
+          version: reconciled.resolved.version,
+          versionNonce: reconciled.resolved.versionNonce,
+          isDeleted: reconciled.resolved.isDeleted,
+        }
+      : op;
     nextSeq += 1;
     const nextEntity: BoardElementEntity = {
-      id: op.id,
+      id: resolvedOp.id,
       thoughtsBoardId: boardId,
-      type: op.type,
-      parentId: op.parentId ?? null,
-      index: op.index,
-      data: op.data,
-      version: op.version,
-      versionNonce: op.versionNonce,
+      type: resolvedOp.type,
+      parentId: resolvedOp.parentId ?? null,
+      index: resolvedOp.index,
+      data: resolvedOp.data,
+      version: resolvedOp.version,
+      versionNonce: resolvedOp.versionNonce,
       seq: nextSeq,
-      isDeleted: op.isDeleted,
+      isDeleted: resolvedOp.isDeleted,
       createdById: current ? (current.createdById ?? userId) : userId,
       createdAt: current ? current.createdAt : now,
       updatedAt: now,
     };
-    existingById.set(op.id, nextEntity);
+    existingById.set(resolvedOp.id, nextEntity);
     accepted.push(nextEntity);
-    pendingWrites.push({ op, seq: nextSeq, exists: Boolean(current) });
+    pendingWrites.push({ op: resolvedOp, seq: nextSeq, exists: Boolean(current) });
   }
 
   return { nextSeq, accepted, rejected, pendingWrites };
@@ -244,7 +254,7 @@ async function persistBoardElementWrites(
   crypto: CryptoPort,
   ids: IdGeneratorPort,
   boardId: string,
-  pendingWrites: readonly PendingWrite[],
+  pendingWrites: readonly PendingBoardWrite[],
   userId: string,
   scope: ResolvedBoardCryptoScope | null,
   nextSeq: number,
@@ -298,7 +308,14 @@ async function persistBoardElementWrites(
   }
 }
 
-export function createBoardElementsPlugin(): LogyxPlugin {
+export function createBoardElementsPlugin(
+  options: BoardElementsPluginOptions = {},
+): LogyxPlugin {
+  const flushDebounceMs = options.flushDebounceMs ?? 0;
+  const roomTtlMs = options.roomTtlMs ?? DEFAULT_ROOM_TTL_MS;
+  let roomManager: BoardRoomManager | null = null;
+  let unsubscribeInvalidate: (() => void) | null = null;
+
   return {
     id: 'core.board-elements',
     name: 'Logyx Board Elements',
@@ -315,8 +332,40 @@ export function createBoardElementsPlugin(): LogyxPlugin {
       'events',
     ],
     setup(ctx: PluginSetupContext): void {
-      const { repos, unitOfWork, ids, clock, crypto, events } = ctx.adapters;
+      const { repos, unitOfWork, ids, clock, crypto, logger, events } =
+        ctx.adapters;
       const verifiedAccessUntil = new Map<string, number>();
+
+      const manager = new BoardRoomManager({
+        repos,
+        unitOfWork,
+        ids,
+        crypto,
+        logger,
+        flushDebounceMs,
+        roomTtlMs,
+        persistWrites: (boardId, writes, userId, scope, nextSeq) =>
+          persistBoardElementWrites(
+            repos,
+            crypto,
+            ids,
+            boardId,
+            writes,
+            userId,
+            scope,
+            nextSeq,
+          ),
+      });
+      roomManager = manager;
+
+      unsubscribeInvalidate = events.subscribe<{
+        readonly boardId?: string;
+        readonly discardDirty?: boolean;
+      }>('boardRoom:invalidate', (payload) => {
+        if (payload?.boardId && flushDebounceMs > 0) {
+          void manager.invalidate(payload.boardId, Boolean(payload.discardDirty));
+        }
+      });
 
       const ensureCachedPermission = async (
         cacheKey: string,
@@ -381,15 +430,23 @@ export function createBoardElementsPlugin(): LogyxPlugin {
             actor?.userId,
             input.shareToken,
           );
-          await ensureBoardMigrated(unitOfWork, repos, ids, board);
-          const rows = await repos.boardElements.listByBoard(input.boardId);
-          const scope = await resolveBoardCryptoScope(repos, board);
-          const mapped = await Promise.all(
-            rows.map(async (row) => ({
-              ...row,
-              data: await decryptElementData(crypto, scope, row.data),
-            })),
-          );
+          let mapped: BoardElementEntity[];
+          if (flushDebounceMs > 0) {
+            mapped = await manager.withBoardLock(input.boardId, async () => {
+              const room = await manager.hydrateRoomLocked(board);
+              return Array.from(room.elements.values());
+            });
+          } else {
+            await ensureBoardMigrated(unitOfWork, repos, ids, board);
+            const rows = await repos.boardElements.listByBoard(input.boardId);
+            const scope = await resolveBoardCryptoScope(repos, board);
+            mapped = await Promise.all(
+              rows.map(async (row) => ({
+                ...row,
+                data: await decryptBoardElementData(crypto, scope, row.data),
+              })),
+            );
+          }
           const filtered =
             typeof input.sinceSeq === 'number'
               ? mapped.filter((el) => el.seq > input.sinceSeq!)
@@ -442,56 +499,110 @@ export function createBoardElementsPlugin(): LogyxPlugin {
             'member',
           );
 
-          const [board, initialRows] = await Promise.all([
-            repos.thoughtsBoards.findById(input.boardId),
-            repos.boardElements.listByBoard(input.boardId),
-          ]);
-          if (!board) {
-            throw new NotFoundError('Board not found');
-          }
+          const result = await manager.withBoardLock(input.boardId, async () => {
+            if (flushDebounceMs > 0) {
+              const board = await repos.thoughtsBoards.findById(input.boardId);
+              if (!board) {
+                throw new NotFoundError('Board not found');
+              }
+              const room = await manager.hydrateRoomLocked(board);
+              const evaluated = evaluateBatchOps(
+                input.boardId,
+                input.ops,
+                room.elements,
+                room.seq,
+                actor.userId,
+                clock.now(),
+              );
+              if (evaluated.pendingWrites.length > 0) {
+                const needsImmediateFlush = manager.stageWritesLocked(
+                  room,
+                  evaluated.pendingWrites,
+                  evaluated.nextSeq,
+                  actor.userId,
+                );
+                if (needsImmediateFlush) {
+                  await manager.flushRoomLocked(input.boardId);
+                } else {
+                  manager.scheduleFlush(input.boardId);
+                }
+              }
+              return evaluated;
+            }
 
-          let existingRows = initialRows;
-          if (board.engineVersion < 2) {
-            await ensureBoardMigrated(unitOfWork, repos, ids, board);
-            existingRows = await repos.boardElements.listByBoard(input.boardId);
-          }
-
-          const { nextSeq, accepted, rejected, pendingWrites } =
-            evaluateBatchOps(
+            const [board, initialRows] = await Promise.all([
+              repos.thoughtsBoards.findById(input.boardId),
+              repos.boardElements.listByBoard(input.boardId),
+            ]);
+            if (!board) {
+              throw new NotFoundError('Board not found');
+            }
+            let existingRows = initialRows;
+            if (board.engineVersion < 2) {
+              await ensureBoardMigrated(unitOfWork, repos, ids, board);
+              existingRows = await repos.boardElements.listByBoard(input.boardId);
+            }
+            const scope = await resolveBoardCryptoScope(repos, board);
+            const hasFieldClockOp = input.ops.some(
+              (op) =>
+                op.data._fieldClocks &&
+                typeof op.data._fieldClocks === 'object',
+            );
+            const preparedRows =
+              hasFieldClockOp && scope
+                ? await Promise.all(
+                    existingRows.map(async (row) => ({
+                      ...row,
+                      data: await decryptBoardElementData(crypto, scope, row.data),
+                    })),
+                  )
+                : existingRows;
+            const existingById = new Map<string, BoardElementEntity>(
+              preparedRows.map((row) => [row.id, row]),
+            );
+            const evaluated = evaluateBatchOps(
               input.boardId,
               input.ops,
-              existingRows,
+              existingById,
               Number(board.seq ?? 0),
               actor.userId,
               clock.now(),
             );
+            if (evaluated.pendingWrites.length > 0) {
+              await persistBoardElementWrites(
+                repos,
+                crypto,
+                ids,
+                input.boardId,
+                evaluated.pendingWrites,
+                actor.userId,
+                scope,
+                evaluated.nextSeq,
+              );
+            }
+            return evaluated;
+          });
 
-          if (pendingWrites.length > 0) {
-            const scope = await resolveBoardCryptoScope(repos, board);
-            await persistBoardElementWrites(
-              repos,
-              crypto,
-              ids,
-              input.boardId,
-              pendingWrites,
-              actor.userId,
-              scope,
-              nextSeq,
-            );
+          if (result.pendingWrites.length > 0) {
             await Promise.all([
               events.publish('boardOps', {
                 boardOps: {
                   boardId: input.boardId,
-                  seq: nextSeq,
+                  seq: result.nextSeq,
                   actorId: actor.userId,
-                  elements: accepted,
+                  clientId: input.clientId ?? null,
+                  elements: result.accepted,
                 },
               }),
               publishDocumentUpdated(events, input.boardId, actor),
             ]);
           }
 
-          return { seq: nextSeq, accepted, rejected };
+          return {
+            seq: result.nextSeq,
+            accepted: result.accepted,
+            rejected: result.rejected,
+          };
         },
       });
 
@@ -518,6 +629,7 @@ export function createBoardElementsPlugin(): LogyxPlugin {
           const presence: BoardCollaboratorPresence = {
             boardId: input.boardId,
             userId: actor.userId,
+            clientId: input.clientId ?? null,
             name: actor.name || actor.email || 'Collaborator',
             color: input.color || computeCollaboratorColor(actor.userId),
             cursor: hasCursor
@@ -526,6 +638,7 @@ export function createBoardElementsPlugin(): LogyxPlugin {
             selectedIds: input.selectedIds ?? [],
             chatMessage:
               trimmedChat && trimmedChat.length > 0 ? trimmedChat : null,
+            liveTransforms: input.liveTransforms ?? [],
             updatedAt: now,
           };
           await events.publish('boardPresence', { boardPresence: presence });
@@ -550,9 +663,20 @@ export function createBoardElementsPlugin(): LogyxPlugin {
             'viewer',
           );
           await ensureBoardMigrated(unitOfWork, repos, ids, board);
+          if (flushDebounceMs > 0) {
+            await manager.invalidate(input.boardId);
+          }
           return (await repos.thoughtsBoards.findById(input.boardId)) ?? board;
         },
       });
+    },
+    async onShutdown(): Promise<void> {
+      unsubscribeInvalidate?.();
+      unsubscribeInvalidate = null;
+      if (roomManager) {
+        await roomManager.shutdown();
+        roomManager = null;
+      }
     },
   };
 }

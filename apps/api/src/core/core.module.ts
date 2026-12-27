@@ -442,7 +442,9 @@ function createCryptoAdapter(
         kernel.registerPlugin(createProjectsPlugin());
         kernel.registerPlugin(createFoldersPlugin());
         kernel.registerPlugin(createThoughtsBoardPlugin());
-        kernel.registerPlugin(createBoardElementsPlugin());
+        kernel.registerPlugin(
+          createBoardElementsPlugin({ flushDebounceMs: 250 }),
+        );
         kernel.registerPlugin(createFokeraPlugin());
         kernel.registerPlugin(createThoughtBubblePlugin());
         kernel.registerPlugin(createKanbanPlugin());
