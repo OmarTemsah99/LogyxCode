@@ -48,6 +48,7 @@ type BoardCollaboratorPresence {
   cursor: BoardCollaboratorCursor
   liveTransforms: [BoardElementTransform!]
   name: String!
+  presenceSeq: Int
   selectedIds: [String!]!
   updatedAt: Float!
   userId: String!
@@ -601,8 +602,8 @@ type SearchResult {
 }
 
 type Subscription {
-  boardOps(boardId: ID!): BoardOpsEvent!
-  boardPresence(boardId: ID!): BoardCollaboratorPresence!
+  boardOps(boardId: ID!, clientId: String): BoardOpsEvent!
+  boardPresence(boardId: ID!, clientId: String): BoardCollaboratorPresence!
   documentUpdated(documentId: String!): DocumentUpdatedEvent!
   onNotification(userId: ID!): Notification!
   presenceChanged(docId: String!): DocumentPresenceResult!
@@ -778,6 +779,7 @@ input UpdateBoardPresenceInput {
   cursorX: Float
   cursorY: Float
   liveTransforms: [BoardElementTransformInput!]
+  presenceSeq: Int
   selectedIds: [String!]! = []
 }
 

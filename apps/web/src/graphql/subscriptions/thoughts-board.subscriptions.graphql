@@ -1,5 +1,5 @@
-subscription BoardOps($boardId: ID!) {
-  boardOps(boardId: $boardId) {
+subscription BoardOps($boardId: ID!, $clientId: String) {
+  boardOps(boardId: $boardId, clientId: $clientId) {
     boardId
     seq
     actorId
@@ -22,11 +22,12 @@ subscription BoardOps($boardId: ID!) {
   }
 }
 
-subscription BoardPresence($boardId: ID!) {
-  boardPresence(boardId: $boardId) {
+subscription BoardPresence($boardId: ID!, $clientId: String) {
+  boardPresence(boardId: $boardId, clientId: $clientId) {
     boardId
     userId
     clientId
+    presenceSeq
     name
     color
     cursor {

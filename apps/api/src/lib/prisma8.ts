@@ -155,9 +155,14 @@ function wrapOrmNamespace<T extends Record<string, object>>(ns: T): T {
 function createRawPrisma8() {
   const connectionString =
     process.env.DIRECT_URL || process.env.DATABASE_URL || '';
+  const maxPool = Number.parseInt(process.env.DATABASE_POOL_MAX || '10', 10);
   return postgres<Contract>({
     url: connectionString,
     contract: getContractJson() as never,
+    poolOptions: {
+      idleTimeoutMillis: 120_000,
+      max: Number.isFinite(maxPool) && maxPool > 0 ? maxPool : 10,
+    },
   });
 }
 

@@ -7,6 +7,7 @@ export * from './history/history.js';
 export * from './render/rough.js';
 export * from './render/arrowPaths.js';
 export * from './sync/reconcile.js';
+export * from './sync/presenceStore.js';
 export * from './adapters/interfaces.js';
 export * from './store/sceneMutations.js';
 export * from './store/layoutMutations.js';

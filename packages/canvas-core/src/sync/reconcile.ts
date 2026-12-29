@@ -37,6 +37,7 @@ export interface ElementLiveTransform {
 export interface CollaboratorPresence {
   readonly userId: string;
   readonly clientId?: string | null;
+  readonly presenceSeq?: number | null;
   readonly name: string;
   readonly color: string;
   readonly cursor: Point | null;

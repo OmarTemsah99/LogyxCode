@@ -250,25 +250,6 @@ mutation ApplyBoardOps(
 
 mutation UpdateBoardPresence($input: UpdateBoardPresenceInput!) {
   updateBoardPresence(input: $input) {
-    boardId
-    userId
-    clientId
-    name
-    color
-    cursor {
-      x
-      y
-    }
-    selectedIds
-    chatMessage
-    liveTransforms {
-      id
-      x
-      y
-      width
-      height
-      angle
-    }
     updatedAt
   }
 }

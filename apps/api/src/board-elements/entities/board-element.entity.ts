@@ -114,6 +114,9 @@ export class BoardCollaboratorPresence {
   @Field(() => String, { nullable: true })
   clientId?: string | null;
 
+  @Field(() => Int, { nullable: true })
+  presenceSeq?: number | null;
+
   @Field(() => String)
   name: string;
 

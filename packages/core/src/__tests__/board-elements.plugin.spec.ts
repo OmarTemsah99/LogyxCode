@@ -597,6 +597,8 @@ describe('core.board-elements plugin', () => {
       },
       memberActor,
     );
+    // Creates flush asynchronously (~50ms) outside withBoardLock; wait for create persistence.
+    await new Promise((resolve) => setTimeout(resolve, 90));
     outboxAppendSpy.mockClear();
 
     // Two rapid updates should broadcast immediately while coalescing DB and outbox writes.
@@ -682,5 +684,89 @@ describe('core.board-elements plugin', () => {
     );
     const persisted = await env.adapters.repos.boardElements.listByBoard(board.id);
     expect(persisted[0]?.data).toMatchObject({ x: 90, y: 120 });
+  });
+
+  it('broadcasts creates immediately without waiting on delayed DB createMany and flushes on shutdown', async () => {
+    const env = createInMemoryAdapters(BASE_TIME);
+    env.state.organizations.set('org_1', {
+      id: 'org_1',
+      name: 'Org One',
+      slug: 'org-one',
+      logo: null,
+      metadata: null,
+      createdAt: BASE_TIME,
+    });
+    env.state.members.set('org_1:u_member', {
+      id: 'm_1',
+      organizationId: 'org_1',
+      userId: 'u_member',
+      role: 'member',
+      email: 'alice@logyx.dev',
+      createdAt: BASE_TIME,
+    });
+    env.state.projects.set('proj_1', {
+      id: 'proj_1',
+      name: 'Proj 1',
+      organizationId: 'org_1',
+      authorId: 'u_member',
+      position: 0,
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      deletedAt: null,
+    });
+    const kernel = new LogyxKernel(env.adapters);
+    kernel.registerPlugin(createBoardElementsPlugin({ flushDebounceMs: 250 }));
+    await kernel.boot();
+
+    const board = await env.adapters.repos.thoughtsBoards.create({
+      type: BoardType.TEAM,
+      projectId: 'proj_1',
+      engineVersion: 2,
+    });
+    const origCreateMany = env.adapters.repos.boardElements.createMany.bind(
+      env.adapters.repos.boardElements,
+    );
+    let createFinished = false;
+    jest
+      .spyOn(env.adapters.repos.boardElements, 'createMany')
+      .mockImplementation(async (rows) => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        await origCreateMany(rows);
+        createFinished = true;
+      });
+
+    const start = Date.now();
+    await kernel.executeCommand<ApplyBoardOpsResult>(
+      'boardElements.applyOps',
+      {
+        boardId: board.id,
+        clientId: 'cli_fast',
+        ops: [
+          {
+            id: 'r_fast',
+            type: 'rect',
+            index: 'a0',
+            data: { x: 12, y: 24 },
+            version: 1,
+            versionNonce: 7,
+            isDeleted: false,
+          },
+        ],
+      },
+      memberActor,
+    );
+    const elapsedMs = Date.now() - start;
+    expect(createFinished).toBe(false);
+    expect(elapsedMs).toBeLessThan(100);
+    expect(
+      env.state.publishedEvents.some(
+        (e) => e.topic === `boardOps:${board.id}`,
+      ),
+    ).toBe(true);
+
+    await kernel.shutdown();
+    expect(createFinished).toBe(true);
+    const persisted = await env.adapters.repos.boardElements.listByBoard(board.id);
+    expect(persisted.some((row) => row.id === 'r_fast')).toBe(true);
   });
 });

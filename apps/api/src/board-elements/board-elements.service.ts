@@ -13,6 +13,11 @@ import type {
   BoardElementOpInput,
   UpdateBoardPresenceInput,
 } from './dto/board-element-op.input.js';
+import {
+  recordApplyOpsMetric,
+  recordPresenceMetric,
+  startCollabMetricTimer,
+} from './collab-metrics.js';
 import type {
   ApplyBoardOpsResult,
   BoardCollaboratorPresence,
@@ -150,12 +155,17 @@ export class BoardElementsService {
     actor?: ActorContext | null,
     clientId?: string,
   ): Promise<ApplyBoardOpsResult> {
-    return runCommand<ApplyBoardOpsResult>(
-      this.kernel,
-      'boardElements.applyOps',
-      { boardId, ops, ...(clientId ? { clientId } : {}) },
-      actor ?? createUserActor(userId),
-    );
+    const startMs = startCollabMetricTimer();
+    try {
+      return await runCommand<ApplyBoardOpsResult>(
+        this.kernel,
+        'boardElements.applyOps',
+        { boardId, ops, ...(clientId ? { clientId } : {}) },
+        actor ?? createUserActor(userId),
+      );
+    } finally {
+      recordApplyOpsMetric(startMs);
+    }
   }
 
   async buildPresenceEvent(
@@ -163,31 +173,39 @@ export class BoardElementsService {
     user: { id: string; name?: string | null; email?: string | null },
     actor?: ActorContext | null,
   ): Promise<BoardCollaboratorPresence> {
-    return runCommand<BoardCollaboratorPresence>(
-      this.kernel,
-      'boardElements.updatePresence',
-      {
-        boardId: input.boardId,
-        ...(input.clientId ? { clientId: input.clientId } : {}),
-        cursorX: input.cursorX ?? undefined,
-        cursorY: input.cursorY ?? undefined,
-        selectedIds: input.selectedIds,
-        color: input.color ?? undefined,
-        chatMessage: input.chatMessage ?? undefined,
-        ...(input.liveTransforms
-          ? {
-              liveTransforms: input.liveTransforms.map((t) => ({
-                id: t.id,
-                x: t.x,
-                y: t.y,
-                ...(t.width != null ? { width: t.width } : {}),
-                ...(t.height != null ? { height: t.height } : {}),
-                ...(t.angle != null ? { angle: t.angle } : {}),
-              })),
-            }
-          : {}),
-      },
-      actor ?? createUserActor(user.id, user.name, user.email),
-    );
+    const startMs = startCollabMetricTimer();
+    try {
+      return await runCommand<BoardCollaboratorPresence>(
+        this.kernel,
+        'boardElements.updatePresence',
+        {
+          boardId: input.boardId,
+          ...(input.clientId ? { clientId: input.clientId } : {}),
+          ...(typeof input.presenceSeq === 'number'
+            ? { presenceSeq: input.presenceSeq }
+            : {}),
+          cursorX: input.cursorX ?? undefined,
+          cursorY: input.cursorY ?? undefined,
+          selectedIds: input.selectedIds,
+          color: input.color ?? undefined,
+          chatMessage: input.chatMessage ?? undefined,
+          ...(input.liveTransforms
+            ? {
+                liveTransforms: input.liveTransforms.map((t) => ({
+                  id: t.id,
+                  x: t.x,
+                  y: t.y,
+                  ...(t.width != null ? { width: t.width } : {}),
+                  ...(t.height != null ? { height: t.height } : {}),
+                  ...(t.angle != null ? { angle: t.angle } : {}),
+                })),
+              }
+            : {}),
+        },
+        actor ?? createUserActor(user.id, user.name, user.email),
+      );
+    } finally {
+      recordPresenceMetric(startMs);
+    }
   }
 }

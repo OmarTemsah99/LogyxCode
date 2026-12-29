@@ -36,5 +36,6 @@ export {
   CollaboratorsOverlay,
   type CollaboratorsOverlayProps,
 } from './CollaboratorsOverlay.js';
+export { PresenceStore } from '@logyx/canvas-core';
 export { type ConnectionSide, type ResizeHandle } from './HandDrawnNode.js';
 export * from './useSceneStore.js';

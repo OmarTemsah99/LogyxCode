@@ -1,17 +1,15 @@
 import {
+  resolveLinearGeometry,
+  type ArrowElement,
   type CanvasElement,
   type CollaboratorPresence,
   type ElementLiveTransform,
+  type LineElement,
+  type PresenceStore,
   type SceneStore,
+  type StyledArrowheadPaths,
 } from '@logyx/canvas-core';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 interface TransformCoords {
   x: number;
@@ -26,12 +24,21 @@ interface LatchedTarget {
   expiresAt: number;
 }
 
+interface TransformSample {
+  readonly t: number;
+  readonly coords: TransformCoords;
+}
+
 const SMOOTHING_RATE = 24;
 const SNAP_DISTANCE_PX = 800;
 const STOP_EPSILON_PX = 0.35;
 const MIN_DT_SEC = 0.004;
 const MAX_DT_SEC = 0.05;
-const LATCH_HOLD_MS = 1200;
+const DEFAULT_LATCH_HOLD_MS = 1500;
+const MIN_LATCH_HOLD_MS = 1500;
+const MAX_LATCH_HOLD_MS = 4000;
+const JITTER_BUFFER_MS = 55;
+const MAX_SAMPLES = 12;
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -41,6 +48,21 @@ function prefersReducedMotion(): boolean {
     return false;
   }
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function nowPerfMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
+function computeLatchHoldMs(getRttMs?: () => number | null): number {
+  const rtt = getRttMs?.();
+  if (typeof rtt !== 'number' || !Number.isFinite(rtt) || rtt <= 0) {
+    return DEFAULT_LATCH_HOLD_MS;
+  }
+  return Math.max(MIN_LATCH_HOLD_MS, Math.min(MAX_LATCH_HOLD_MS, rtt * 3));
 }
 
 function applySelectionTransforms(
@@ -90,6 +112,54 @@ function cloneCoords(coords: TransformCoords): TransformCoords {
     ...(typeof coords.width === 'number' ? { width: coords.width } : {}),
     ...(typeof coords.height === 'number' ? { height: coords.height } : {}),
   };
+}
+
+function lerpNum(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpCoords(a: TransformCoords, b: TransformCoords, t: number): TransformCoords {
+  const next: TransformCoords = {
+    x: lerpNum(a.x, b.x, t),
+    y: lerpNum(a.y, b.y, t),
+  };
+  if (typeof a.width === 'number' && typeof b.width === 'number') {
+    next.width = lerpNum(a.width, b.width, t);
+  } else if (typeof b.width === 'number') {
+    next.width = b.width;
+  }
+  if (typeof a.height === 'number' && typeof b.height === 'number') {
+    next.height = lerpNum(a.height, b.height, t);
+  } else if (typeof b.height === 'number') {
+    next.height = b.height;
+  }
+  return next;
+}
+
+function sampleBufferAt(
+  buffer: readonly TransformSample[],
+  renderTime: number,
+): TransformCoords | null {
+  if (buffer.length === 0) return null;
+  if (buffer.length === 1) return cloneCoords(buffer[0]!.coords);
+  const first = buffer[0]!;
+  if (renderTime <= first.t) {
+    return cloneCoords(first.coords);
+  }
+  const last = buffer[buffer.length - 1]!;
+  if (renderTime >= last.t) {
+    return cloneCoords(last.coords);
+  }
+  for (let i = 0; i < buffer.length - 1; i += 1) {
+    const a = buffer[i]!;
+    const b = buffer[i + 1]!;
+    if (renderTime >= a.t && renderTime <= b.t) {
+      const span = b.t - a.t;
+      const ratio = span > 0 ? (renderTime - a.t) / span : 1;
+      return lerpCoords(a.coords, b.coords, ratio);
+    }
+  }
+  return cloneCoords(last.coords);
 }
 
 function hasCoordsDelta(prev: TransformCoords, next: TransformCoords): boolean {
@@ -152,16 +222,80 @@ function stepCoords(
   return { moved: dist > STOP_EPSILON_PX, animating };
 }
 
-function collectBoundEndpointIds(
+function collectBoundArrowsByEndpoint(
   elements: ReadonlyMap<string, CanvasElement>,
-): Set<string> {
-  const bound = new Set<string>();
+): Map<string, ArrowElement[]> {
+  const map = new Map<string, ArrowElement[]>();
+  const add = (endpointId: string, arrow: ArrowElement): void => {
+    let list = map.get(endpointId);
+    if (!list) {
+      list = [];
+      map.set(endpointId, list);
+    }
+    list.push(arrow);
+  };
   for (const el of elements.values()) {
     if (el.isDeleted || el.type !== 'arrow') continue;
-    if (el.startBinding?.elementId) bound.add(el.startBinding.elementId);
-    if (el.endBinding?.elementId) bound.add(el.endBinding.elementId);
+    const arrow = el as ArrowElement;
+    if (arrow.startBinding?.elementId) add(arrow.startBinding.elementId, arrow);
+    if (arrow.endBinding?.elementId) add(arrow.endBinding.elementId, arrow);
   }
-  return bound;
+  return map;
+}
+
+function updateArrowheadDom(
+  svg: SVGSVGElement,
+  testId: string,
+  head: StyledArrowheadPaths | null,
+): void {
+  if (!head) return;
+  const group = svg.querySelector(`[data-testid="${testId}"]`);
+  if (!group) return;
+  if (head.fillPath) {
+    const fillNode = group.querySelector('[data-head-role="fill"]');
+    if (fillNode) fillNode.setAttribute('d', head.fillPath);
+  }
+  const strokeNode = group.querySelector('[data-head-role="stroke"]');
+  if (strokeNode) strokeNode.setAttribute('d', head.strokePath);
+}
+
+function updateBoundArrowsDom(
+  svg: SVGSVGElement | null | undefined,
+  affectedArrows: ReadonlySet<ArrowElement | LineElement>,
+  baseElements: ReadonlyMap<string, CanvasElement>,
+  renderedCoords: ReadonlyMap<string, TransformCoords>,
+): void {
+  if (!svg || affectedArrows.size === 0) return;
+  const virtualMap = new Map<string, CanvasElement>(baseElements);
+  for (const [id, coords] of renderedCoords) {
+    const el = virtualMap.get(id);
+    if (!el) continue;
+    virtualMap.set(id, {
+      ...el,
+      x: coords.x,
+      y: coords.y,
+      ...(typeof coords.width === 'number' ? { width: coords.width } : {}),
+      ...(typeof coords.height === 'number' ? { height: coords.height } : {}),
+    });
+  }
+  for (const arrow of affectedArrows) {
+    const geom = resolveLinearGeometry(arrow, virtualMap);
+    if (!geom) continue;
+    const isArrow = arrow.type === 'arrow';
+    const prefix = isArrow ? 'arrow' : 'line';
+    const group = svg.querySelector(
+      isArrow ? `[data-arrow-id="${arrow.id}"]` : `[data-line-id="${arrow.id}"]`,
+    );
+    if (!group) continue;
+    const hit = group.querySelector('[data-arrow-role="hit"]');
+    if (hit) hit.setAttribute('d', geom.hitPath);
+    const sel = group.querySelector('[data-arrow-role="selection"]');
+    if (sel) sel.setAttribute('d', geom.strokePath);
+    const stroke = group.querySelector('[data-arrow-role="stroke"]');
+    if (stroke) stroke.setAttribute('d', geom.strokePath);
+    updateArrowheadDom(svg, `${prefix}-start-arrowhead-${arrow.id}`, geom.startArrowhead);
+    updateArrowheadDom(svg, `${prefix}-end-arrowhead-${arrow.id}`, geom.endArrowhead);
+  }
 }
 
 function collectIncomingLiveTransforms(
@@ -190,6 +324,12 @@ function toTransformCoords(tr: ElementLiveTransform): TransformCoords {
   };
 }
 
+export interface UseRemoteTransformsOptions {
+  readonly presenceStore?: PresenceStore;
+  readonly svgRef?: React.RefObject<SVGSVGElement | null>;
+  readonly getRttMs?: () => number | null;
+}
+
 export interface UseRemoteTransformsResult {
   readonly registerNodeRef: (elementId: string) => (node: HTMLDivElement | null) => void;
   readonly registerSelectionRef: (elementId: string) => (node: HTMLDivElement | null) => void;
@@ -200,7 +340,9 @@ export function useRemoteTransforms(
   store: SceneStore,
   elements: ReadonlyMap<string, CanvasElement>,
   collaborators: readonly CollaboratorPresence[],
+  options: UseRemoteTransformsOptions = {},
 ): UseRemoteTransformsResult {
+  const { presenceStore, svgRef, getRttMs } = options;
   const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const nodeRefCallbacksRef = useRef<Map<string, (node: HTMLDivElement | null) => void>>(new Map());
   const selectionRefs = useRef<Map<string, Set<HTMLDivElement>>>(new Map());
@@ -209,7 +351,9 @@ export function useRemoteTransforms(
   );
   const targetCoordsRef = useRef<Map<string, TransformCoords>>(new Map());
   const renderedCoordsRef = useRef<Map<string, TransformCoords>>(new Map());
+  const sampleBuffersRef = useRef<Map<string, TransformSample[]>>(new Map());
   const latchedRef = useRef<Map<string, LatchedTarget>>(new Map());
+  const seenVersionOnLiveFrameRef = useRef<Map<string, number>>(new Map());
   const liveActiveIdsRef = useRef<Set<string>>(new Set());
   const lastElementVersionRef = useRef<Map<string, number>>(new Map());
   const rafIdRef = useRef<number | null>(null);
@@ -217,10 +361,8 @@ export function useRemoteTransforms(
   const lastFrameTimeRef = useRef<number>(0);
   const elementsRef = useRef(elements);
   elementsRef.current = elements;
-
-  const [boundOverlay, setBoundOverlay] = useState<ReadonlyMap<string, TransformCoords> | null>(
-    null,
-  );
+  const getRttMsRef = useRef(getRttMs);
+  getRttMsRef.current = getRttMs;
 
   const registerNodeRef = useCallback(
     (elementId: string): ((node: HTMLDivElement | null) => void) => {
@@ -296,35 +438,52 @@ export function useRemoteTransforms(
       const dt = Math.min(MAX_DT_SEC, Math.max(MIN_DT_SEC, (now - prevTime) / 1000));
       lastFrameTimeRef.current = now;
       const alpha = 1 - Math.exp(-dt * SMOOTHING_RATE);
+      const renderTime = nowPerfMs() - (prefersReducedMotion() ? 0 : JITTER_BUFFER_MS);
 
       const targets = targetCoordsRef.current;
       const rendered = renderedCoordsRef.current;
+      const buffers = sampleBuffersRef.current;
       const activeLocal = store.getActiveLocalIds();
-      const boundIds = collectBoundEndpointIds(elementsRef.current);
-      const nextOverlay = new Map<string, TransformCoords>();
+      const boundArrows = collectBoundArrowsByEndpoint(elementsRef.current);
+      const affectedArrows = new Set<ArrowElement | LineElement>();
       let keepRunning = false;
 
-      for (const [id, target] of targets) {
+      for (const [id, fallbackTarget] of targets) {
         if (activeLocal.has(id)) {
           targets.delete(id);
+          buffers.delete(id);
           continue;
         }
-        const current = rendered.get(id) ?? cloneCoords(target);
-        const { moved, animating } = stepCoords(current, target, alpha);
-        keepRunning = keepRunning || animating;
+        const buf = liveActiveIdsRef.current.has(id) ? buffers.get(id) : undefined;
+        let desired = fallbackTarget;
+        let bufferPending = false;
+        if (buf && buf.length > 0) {
+          const sampled = sampleBufferAt(buf, renderTime);
+          if (sampled) desired = sampled;
+          if (buf[buf.length - 1]!.t > renderTime) bufferPending = true;
+        }
+        const current = rendered.get(id) ?? cloneCoords(desired);
+        const { moved, animating } = stepCoords(current, desired, alpha);
+        keepRunning = keepRunning || animating || bufferPending;
         rendered.set(id, current);
         applyElementCoords(id, current, nodeRefs.current, selectionRefs.current);
-        if (boundIds.has(id) && (moved || liveActiveIdsRef.current.has(id))) {
-          nextOverlay.set(id, cloneCoords(current));
+        if (moved || liveActiveIdsRef.current.has(id)) {
+          const arrows = boundArrows.get(id);
+          if (arrows) {
+            for (const arrow of arrows) affectedArrows.add(arrow);
+          }
         }
       }
 
-      setBoundOverlay(nextOverlay.size > 0 ? nextOverlay : null);
+      if (affectedArrows.size > 0) {
+        updateBoundArrowsDom(svgRef?.current, affectedArrows, elementsRef.current, rendered);
+      }
+
       rafIdRef.current = keepRunning ? window.requestAnimationFrame(tick) : null;
     };
 
     rafIdRef.current = window.requestAnimationFrame(tick);
-  }, [store]);
+  }, [store, svgRef]);
 
   const scheduleLatchExpiry = useCallback((): void => {
     if (latchTimerRef.current !== null || latchedRef.current.size === 0) return;
@@ -357,6 +516,105 @@ export function useRemoteTransforms(
     }, delayMs);
   }, [ensureLoop, store]);
 
+  const applyCollaborators = useCallback(
+    (incomingCollabs: readonly CollaboratorPresence[]): void => {
+      const activeLocal = store.getActiveLocalIds();
+      const reduceMotion = prefersReducedMotion();
+      const now = Date.now();
+      const sampleNow = nowPerfMs();
+      const prevLive = liveActiveIdsRef.current;
+      const { nextLive, incomingLive } = collectIncomingLiveTransforms(
+        incomingCollabs,
+        activeLocal,
+      );
+      const targets = targetCoordsRef.current;
+      const rendered = renderedCoordsRef.current;
+      const buffers = sampleBuffersRef.current;
+      const latched = latchedRef.current;
+      const seenVersions = seenVersionOnLiveFrameRef.current;
+      const storeElements = store.getState().elements;
+      const latchHoldMs = computeLatchHoldMs(getRttMsRef.current);
+      let needsAnim = false;
+
+      for (const [id, tr] of incomingLive) {
+        const currentEl = storeElements.get(id);
+        if (currentEl) seenVersions.set(id, currentEl.version);
+        latched.delete(id);
+        const nextTarget = toTransformCoords(tr);
+        targets.set(id, nextTarget);
+        let buf = buffers.get(id);
+        if (!buf) {
+          buf = [];
+          buffers.set(id, buf);
+        }
+        const prevSample = buf[buf.length - 1];
+        if (!prevSample || hasCoordsDelta(prevSample.coords, nextTarget)) {
+          buf.push({ t: sampleNow, coords: cloneCoords(nextTarget) });
+          if (buf.length > MAX_SAMPLES) buf.shift();
+        }
+        const prev = rendered.get(id);
+        const farJump =
+          !prev || Math.hypot(nextTarget.x - prev.x, nextTarget.y - prev.y) > SNAP_DISTANCE_PX;
+        if (reduceMotion || farJump) {
+          const snapped = cloneCoords(nextTarget);
+          rendered.set(id, snapped);
+          applyElementCoords(id, snapped, nodeRefs.current, selectionRefs.current);
+        } else if (hasCoordsDelta(prev, nextTarget) || buf.length > 1) {
+          needsAnim = true;
+        } else {
+          rendered.set(id, cloneCoords(nextTarget));
+          applyElementCoords(id, nextTarget, nodeRefs.current, selectionRefs.current);
+        }
+      }
+
+      for (const oldId of prevLive) {
+        if (nextLive.has(oldId)) continue;
+        buffers.delete(oldId);
+        const seenVersion = seenVersions.get(oldId);
+        seenVersions.delete(oldId);
+        const lastTarget = targets.get(oldId);
+        const currentEl = storeElements.get(oldId);
+        // Only latch if durable boardOps has NOT arrived after the final live drag frame.
+        if (
+          lastTarget &&
+          currentEl &&
+          (seenVersion === undefined || currentEl.version <= seenVersion)
+        ) {
+          latched.set(oldId, {
+            coords: cloneCoords(lastTarget),
+            settledVersion: currentEl.version,
+            expiresAt: now + latchHoldMs,
+          });
+        } else if (currentEl) {
+          latched.delete(oldId);
+          const durableTarget: TransformCoords = {
+            x: currentEl.x,
+            y: currentEl.y,
+            width: currentEl.width,
+            height: currentEl.height,
+          };
+          targets.set(oldId, durableTarget);
+          const prevRendered = rendered.get(oldId);
+          const farJump =
+            !prevRendered ||
+            Math.hypot(durableTarget.x - prevRendered.x, durableTarget.y - prevRendered.y) >
+              SNAP_DISTANCE_PX;
+          if (reduceMotion || farJump) {
+            rendered.set(oldId, cloneCoords(durableTarget));
+            applyElementCoords(oldId, durableTarget, nodeRefs.current, selectionRefs.current);
+          } else if (hasCoordsDelta(prevRendered, durableTarget)) {
+            needsAnim = true;
+          }
+        }
+      }
+      liveActiveIdsRef.current = nextLive;
+
+      scheduleLatchExpiry();
+      if (needsAnim) ensureLoop();
+    },
+    [ensureLoop, scheduleLatchExpiry, store],
+  );
+
   useIsomorphicLayoutEffect(() => {
     const activeLocal = store.getActiveLocalIds();
     for (const id of elements.keys()) {
@@ -373,53 +631,20 @@ export function useRemoteTransforms(
     const activeLocal = store.getActiveLocalIds();
     const reduceMotion = prefersReducedMotion();
     const now = Date.now();
-    const prevLive = liveActiveIdsRef.current;
-    const { nextLive, incomingLive } = collectIncomingLiveTransforms(collaborators, activeLocal);
     const targets = targetCoordsRef.current;
     const rendered = renderedCoordsRef.current;
     const latched = latchedRef.current;
-    let needsAnim = false;
-
-    for (const [id, tr] of incomingLive) {
-      latched.delete(id);
-      const nextTarget = toTransformCoords(tr);
-      targets.set(id, nextTarget);
-      const prev = rendered.get(id);
-      const farJump =
-        !prev || Math.hypot(nextTarget.x - prev.x, nextTarget.y - prev.y) > SNAP_DISTANCE_PX;
-      if (reduceMotion || farJump) {
-        const snapped = cloneCoords(nextTarget);
-        rendered.set(id, snapped);
-        applyElementCoords(id, snapped, nodeRefs.current, selectionRefs.current);
-      } else if (hasCoordsDelta(prev, nextTarget)) {
-        needsAnim = true;
-      } else {
-        rendered.set(id, cloneCoords(nextTarget));
-        applyElementCoords(id, nextTarget, nodeRefs.current, selectionRefs.current);
-      }
-    }
-
-    for (const oldId of prevLive) {
-      if (nextLive.has(oldId)) continue;
-      const lastTarget = targets.get(oldId);
-      const currentEl = elementsRef.current.get(oldId);
-      if (lastTarget && currentEl) {
-        latched.set(oldId, {
-          coords: cloneCoords(lastTarget),
-          settledVersion: currentEl.version,
-          expiresAt: now + LATCH_HOLD_MS,
-        });
-      }
-    }
-    liveActiveIdsRef.current = nextLive;
-
-    const isRemoteChange = store.getLastChangeSource() === 'remote';
+    const liveActive = liveActiveIdsRef.current;
+    const remoteChangedIds = store.getLastRemoteChangedIds();
+    const isRemoteFallback = store.getLastChangeSource() === 'remote';
     const nextVersions = new Map<string, number>();
+    let needsAnim = false;
 
     for (const [id, el] of elements) {
       nextVersions.set(id, el.version);
       if (activeLocal.has(id)) {
         latched.delete(id);
+        sampleBuffersRef.current.delete(id);
         const localCoords: TransformCoords = {
           x: el.x,
           y: el.y,
@@ -430,7 +655,7 @@ export function useRemoteTransforms(
         targets.set(id, localCoords);
         continue;
       }
-      if (nextLive.has(id)) continue;
+      if (liveActive.has(id)) continue;
 
       const latch = latched.get(id);
       if (latch) {
@@ -454,8 +679,10 @@ export function useRemoteTransforms(
         !prevRendered ||
         Math.hypot(durableTarget.x - prevRendered.x, durableTarget.y - prevRendered.y) >
           SNAP_DISTANCE_PX;
+      const shouldSmooth =
+        remoteChangedIds.has(id) || (remoteChangedIds.size === 0 && isRemoteFallback);
 
-      if (!isRemoteChange || reduceMotion || prevVersion === undefined || farJump) {
+      if (!shouldSmooth || reduceMotion || prevVersion === undefined || farJump) {
         targets.set(id, durableTarget);
         rendered.set(id, cloneCoords(durableTarget));
         applyElementCoords(id, durableTarget, nodeRefs.current, selectionRefs.current);
@@ -470,7 +697,9 @@ export function useRemoteTransforms(
       if (!elements.has(id)) {
         targets.delete(id);
         rendered.delete(id);
+        sampleBuffersRef.current.delete(id);
         latched.delete(id);
+        seenVersionOnLiveFrameRef.current.delete(id);
         nodeRefCallbacksRef.current.delete(id);
         selectionRefCallbacksRef.current.delete(id);
       }
@@ -478,7 +707,18 @@ export function useRemoteTransforms(
 
     scheduleLatchExpiry();
     if (needsAnim) ensureLoop();
-  }, [collaborators, elements, ensureLoop, scheduleLatchExpiry, store]);
+  }, [elements, ensureLoop, scheduleLatchExpiry, store]);
+
+  useEffect(() => {
+    if (presenceStore) {
+      applyCollaborators(presenceStore.getSnapshot());
+      return presenceStore.subscribe(() => {
+        applyCollaborators(presenceStore.getSnapshot());
+      });
+    }
+    applyCollaborators(collaborators);
+    return undefined;
+  }, [applyCollaborators, collaborators, presenceStore]);
 
   useEffect(() => {
     return () => {
@@ -497,17 +737,5 @@ export function useRemoteTransforms(
     };
   }, []);
 
-  const effectiveElements = useMemo((): ReadonlyMap<string, CanvasElement> => {
-    if (!boundOverlay || boundOverlay.size === 0) return elements;
-    const next = new Map(elements);
-    for (const [id, coords] of boundOverlay) {
-      const el = next.get(id);
-      if (el) {
-        next.set(id, { ...el, x: coords.x, y: coords.y });
-      }
-    }
-    return next;
-  }, [boundOverlay, elements]);
-
-  return { registerNodeRef, registerSelectionRef, effectiveElements };
+  return { registerNodeRef, registerSelectionRef, effectiveElements: elements };
 }

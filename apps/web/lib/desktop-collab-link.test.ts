@@ -3,6 +3,7 @@
  */
 import { ApolloClient, ApolloLink, InMemoryCache, Observable, gql } from '@apollo/client';
 import type { Client as WsClient, SubscribePayload } from 'graphql-ws';
+import { SYNC_CONFIG_CHANGED_EVENT } from '@/hooks/use-workspace-mode';
 
 jest.mock('./desktop-runtime', () => ({
   DEFAULT_SYNC_TOKEN_ACCOUNT: 'cloud-sync-bearer-token',
@@ -18,6 +19,10 @@ jest.mock('./desktop-runtime', () => ({
   },
 }));
 
+import {
+  getCollabDebugSnapshot,
+  resetCollabDebug,
+} from '@/components/ThoughtsBoard/v2/collabDiagnostics';
 import {
   createDesktopHybridLink,
   hasActiveBoardWsSubscriptions,
@@ -259,10 +264,9 @@ describe('desktop-collab-link', () => {
       dummyExecuteContext,
     ).subscribe({ next: () => undefined });
 
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 12; i += 1) {
+      await Promise.resolve();
+    }
 
     expect(ws.factory).toHaveBeenCalledTimes(1);
     expect(ws.factory).toHaveBeenCalledWith(
@@ -744,5 +748,161 @@ describe('desktop-collab-link', () => {
 
     boardSub3.unsubscribe();
     presenceSub.unsubscribe();
+  });
+
+  it('caches syncConfig and keychain token reads until SYNC_CONFIG_CHANGED_EVENT', async () => {
+    const localLink = new ApolloLink(() => obsOf({ data: { updateBoardPresence: { updatedAt: 1 } } }));
+    const { runtime } = createRuntimeMock();
+    const getSyncConfigSpy = runtime.getSyncConfig as jest.Mock;
+    const keychainGetSpy = runtime.keychain.get as jest.Mock;
+    const ws = createMockWsHarness();
+    const hybrid = createDesktopHybridLink(async () => runtime, localLink, {
+      createWsClient: ws.factory as unknown as typeof import('graphql-ws').createClient,
+    });
+
+    const presenceDoc = gql`
+      mutation UpdateBoardPresence($input: UpdateBoardPresenceInput!) {
+        updateBoardPresence(input: $input) {
+          updatedAt
+        }
+      }
+    `;
+
+    for (let i = 0; i < 5; i += 1) {
+      await new Promise<void>((resolve) => {
+        const sub = ApolloLink.execute(
+          hybrid,
+          { query: presenceDoc, variables: { input: { boardId: 'b_1', selectedIds: [] } } },
+          dummyExecuteContext,
+        ).subscribe({ next: () => undefined, complete: () => resolve(), error: () => resolve() });
+        setTimeout(() => {
+          ws.subscriptions[ws.subscriptions.length - 1]?.next({
+            data: { updateBoardPresence: { updatedAt: i } },
+          });
+          ws.subscriptions[ws.subscriptions.length - 1]?.complete();
+          sub.unsubscribe();
+          resolve();
+        }, 0);
+      });
+    }
+
+    expect(getSyncConfigSpy).toHaveBeenCalledTimes(1);
+    expect(keychainGetSpy).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new Event(SYNC_CONFIG_CHANGED_EVENT));
+    await new Promise<void>((resolve) => {
+      ApolloLink.execute(
+        hybrid,
+        { query: presenceDoc, variables: { input: { boardId: 'b_1', selectedIds: [] } } },
+        dummyExecuteContext,
+      ).subscribe({ next: () => undefined, error: () => resolve(), complete: () => resolve() });
+      setTimeout(() => {
+        ws.subscriptions[ws.subscriptions.length - 1]?.next({
+          data: { updateBoardPresence: { updatedAt: 99 } },
+        });
+        ws.subscriptions[ws.subscriptions.length - 1]?.complete();
+        resolve();
+      }, 0);
+    });
+
+    expect(getSyncConfigSpy).toHaveBeenCalledTimes(2);
+    expect(keychainGetSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for localLink completion before marking mirrored board outbox synced and records cloud RTT', async () => {
+    resetCollabDebug();
+    let releaseLocal!: () => void;
+    const localLink = new ApolloLink(
+      () =>
+        new Observable((observer) => {
+          releaseLocal = () => {
+            observer.next({ data: { applyBoardOps: { seq: 1, accepted: [], rejected: [] } } });
+            observer.complete();
+          };
+        }),
+    );
+    const listPending = jest.fn(async () => [
+      {
+        id: 'ob_delayed',
+        entityType: 'boardElement',
+        entityId: 'el_d',
+        payload: { id: 'el_d', thoughtsBoardId: 'b_1', version: 2 },
+      },
+    ]);
+    const markSynced = jest.fn(async () => undefined);
+    const { runtime } = createRuntimeMock({ listPending, markSynced });
+    const ws = createMockWsHarness();
+    const hybrid = createDesktopHybridLink(async () => runtime, localLink, {
+      createWsClient: ws.factory as unknown as typeof import('graphql-ws').createClient,
+    });
+
+    const applyOpsDoc = gql`
+      mutation ApplyBoardOps($boardId: ID!, $ops: [BoardElementOpInput!]!) {
+        applyBoardOps(boardId: $boardId, ops: $ops) {
+          seq
+          accepted { id version }
+          rejected { id version }
+        }
+      }
+    `;
+
+    const sub = ApolloLink.execute(
+      hybrid,
+      {
+        query: applyOpsDoc,
+        variables: { boardId: 'b_1', ops: [{ id: 'el_d', version: 2 }] },
+      },
+      dummyExecuteContext,
+    ).subscribe({ next: () => undefined, complete: () => undefined });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    ws.subscriptions[0]?.next({
+      data: {
+        applyBoardOps: {
+          seq: 2,
+          accepted: [{ id: 'el_d', version: 2 }],
+          rejected: [],
+        },
+      },
+    });
+    ws.subscriptions[0]?.complete();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(markSynced).not.toHaveBeenCalled();
+    expect(getCollabDebugSnapshot().cloudOpsRttLastMs).not.toBeNull();
+
+    releaseLocal();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(markSynced).toHaveBeenCalledWith(['ob_delayed']);
+    sub.unsubscribe();
+  });
+
+  it('routes BoardElements queries with sinceSeq to remote Cloud HTTP while keeping initial loads local', async () => {
+    const localLink = jest.fn(() => obsOf({ data: { boardElements: [{ id: 'local-1' }] } }));
+    const { runtime } = createRuntimeMock({
+      executeRemoteGraphQL: jest.fn(async () => ({
+        data: { boardElements: [{ id: 'cloud-2', seq: 5 }] },
+      })),
+    });
+    const hybrid = createDesktopHybridLink(
+      async () => runtime,
+      new ApolloLink(localLink),
+      { createWsClient: createMockWsHarness().factory as unknown as typeof import('graphql-ws').createClient },
+    );
+
+    const boardElsDoc = gql`
+      query BoardElements($boardId: ID!, $sinceSeq: Int) {
+        boardElements(boardId: $boardId, sinceSeq: $sinceSeq) {
+          id
+        }
+      }
+    `;
+
+    const initialRes = await runLink(hybrid, boardElsDoc, { boardId: 'b_1' });
+    expect(initialRes).toEqual({ data: { boardElements: [{ id: 'local-1' }] } });
+    expect(runtime.executeRemoteGraphQL).not.toHaveBeenCalled();
+
+    const catchUpRes = await runLink(hybrid, boardElsDoc, { boardId: 'b_1', sinceSeq: 3 });
+    expect(catchUpRes).toEqual({ data: { boardElements: [{ id: 'cloud-2', seq: 5 }] } });
+    expect(runtime.executeRemoteGraphQL).toHaveBeenCalledTimes(1);
   });
 });

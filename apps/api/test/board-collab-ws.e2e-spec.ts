@@ -183,7 +183,7 @@ jest.unstable_mockModule('@nestjs/throttler', () => {
       _propertyKey?: string | symbol,
       descriptor?: PropertyDescriptor,
     ): PropertyDescriptor | void => {
-      const metaTarget = descriptor ? descriptor.value : target;
+      const metaTarget = descriptor ? (descriptor.value as object) : target;
       for (const [name, cfg] of Object.entries(options)) {
         Reflect.defineMetadata(`${THROTTLER_LIMIT_KEY}${name}`, cfg.limit, metaTarget);
         Reflect.defineMetadata(`${THROTTLER_TTL_KEY}${name}`, cfg.ttl, metaTarget);
@@ -234,10 +234,7 @@ jest.unstable_mockModule('@nestjs/throttler', () => {
         : '127.0.0.1';
     }
 
-    protected async throwThrottlingException(
-      _context: ExecutionContext,
-      _detail: { timeToExpiry: number },
-    ): Promise<void> {
+    protected async throwThrottlingException(): Promise<void> {
       throw new MockThrottlerException();
     }
 
@@ -267,9 +264,7 @@ jest.unstable_mockModule('@nestjs/throttler', () => {
       }
       existing.count += 1;
       if (existing.count > limit) {
-        await this.throwThrottlingException(context, {
-          timeToExpiry: Math.max(1, (existing.expiresAt - now) / 1000),
-        });
+        await this.throwThrottlingException();
       }
       return true;
     }
@@ -515,7 +510,9 @@ describe('Board Collaboration WS & Sync Storm (e2e)', () => {
     query: string,
     variables?: Record<string, unknown>,
   ): Promise<{ status: number; body: GraphQLResponse<T> }> => {
-    const res = await request(app.getHttpServer())
+    const res = await request(
+      app.getHttpServer() as Parameters<typeof request>[0],
+    )
       .post('/graphql')
       .set('x-test-user-id', userId)
       .send({ query, variables });
@@ -1403,6 +1400,208 @@ describe('Board Collaboration WS & Sync Storm (e2e)', () => {
       ).toEqual(canonicalElementSnapshot(fullServer));
     } finally {
       await reconnectedB.dispose();
+    }
+  }, 30_000);
+
+  it('Scenario 5: suppresses server-side self-echoes per clientId on same userId, runs warm ops/presence with 0 DB queries, and stays non-blocking during slow DB flush', async () => {
+    const device1Id = 'dev-same-user-1';
+    const device2Id = 'dev-same-user-2';
+    const token1 = await mintWsToken(WS_USER_A.id);
+    const token2 = await mintWsToken(WS_USER_A.id);
+    const client1 = createClient({
+      url: wsUrl,
+      webSocketImpl: WebSocket,
+      connectionParams: { token: token1 },
+    });
+    const client2 = createClient({
+      url: wsUrl,
+      webSocketImpl: WebSocket,
+      connectionParams: { token: token2 },
+    });
+
+    const dev1Ops: BoardOpsEventDto[] = [];
+    const dev2Ops: BoardOpsEventDto[] = [];
+    const dev1Presence: BoardPresenceEventDto[] = [];
+    const dev2Presence: BoardPresenceEventDto[] = [];
+
+    const subQueryOps = `
+      subscription OnBoardOps($boardId: ID!, $clientId: String) {
+        boardOps(boardId: $boardId, clientId: $clientId) {
+          boardId
+          seq
+          actorId
+          clientId
+          elements { ${BOARD_ELEMENT_FIELDS} }
+        }
+      }
+    `;
+    const subQueryPresence = `
+      subscription OnBoardPresence($boardId: ID!, $clientId: String) {
+        boardPresence(boardId: $boardId, clientId: $clientId) {
+          boardId
+          userId
+          clientId
+          presenceSeq
+          name
+          color
+          cursor { x y }
+          selectedIds
+          updatedAt
+        }
+      }
+    `;
+
+    const subscribeAll = (
+      client: Client,
+      clientId: string,
+      opsTarget: BoardOpsEventDto[],
+      presenceTarget: BoardPresenceEventDto[],
+    ): (() => void)[] => {
+      const unsub1 = client.subscribe<{ boardOps: BoardOpsEventDto }>(
+        { query: subQueryOps, variables: { boardId: BOARD_ID, clientId } },
+        {
+          next: (msg) => {
+            if (msg.data?.boardOps) opsTarget.push(msg.data.boardOps);
+          },
+          error: () => undefined,
+          complete: () => undefined,
+        },
+      );
+      const unsub2 = client.subscribe<{ boardPresence: BoardPresenceEventDto }>(
+        { query: subQueryPresence, variables: { boardId: BOARD_ID, clientId } },
+        {
+          next: (msg) => {
+            if (msg.data?.boardPresence) presenceTarget.push(msg.data.boardPresence);
+          },
+          error: () => undefined,
+          complete: () => undefined,
+        },
+      );
+      return [unsub1, unsub2];
+    };
+
+    const unsubs = [
+      ...subscribeAll(client1, device1Id, dev1Ops, dev1Presence),
+      ...subscribeAll(client2, device2Id, dev2Ops, dev2Presence),
+    ];
+
+    try {
+      await sleep(150);
+
+      // Warm room + permission cache first.
+      const seedRes = await graphqlPost<{ applyBoardOps: { accepted: BoardElementDto[] } }>(
+        WS_USER_A.id,
+        APPLY_BOARD_OPS_MUTATION,
+        {
+          boardId: BOARD_ID,
+          clientId: device1Id,
+          ops: [
+            {
+              id: 's5-el',
+              type: 'rect',
+              parentId: null,
+              index: 'z0',
+              data: { x: 10, y: 10 },
+              version: 1,
+              versionNonce: 1,
+              isDeleted: false,
+            },
+          ],
+        },
+      );
+      expect(seedRes.body.data?.applyBoardOps.accepted).toHaveLength(1);
+      await waitForCondition(() => dev2Ops.some((e) => e.clientId === device1Id), 2000, 'dev2 receives seed op');
+      dev1Ops.length = 0;
+      dev2Ops.length = 0;
+      dev1Presence.length = 0;
+      dev2Presence.length = 0;
+
+      // Count DB reads/writes on hot presence & warm applyBoardOps.
+      const findBoardSpy = jest.spyOn(sqlite.repositories.thoughtsBoards, 'findById');
+      const listByBoardSpy = jest.spyOn(sqlite.repositories.boardElements, 'listByBoard');
+      const updateBoardElSpy = jest.spyOn(sqlite.repositories.boardElements, 'update');
+
+      try {
+        await graphqlPost(WS_USER_A.id, UPDATE_PRESENCE_MUTATION, {
+          input: {
+            boardId: BOARD_ID,
+            clientId: device1Id,
+            presenceSeq: 1,
+            cursorX: 50,
+            cursorY: 60,
+            selectedIds: [],
+          },
+        });
+        await waitForCondition(
+          () => dev2Presence.length >= 1,
+          2000,
+          'dev2 receives presence from dev1 on same userId',
+        );
+        expect(dev1Presence).toHaveLength(0);
+        expect(dev2Presence[0]?.clientId).toBe(device1Id);
+
+        const origUpdate = sqlite.repositories.boardElements.update.bind(
+          sqlite.repositories.boardElements,
+        );
+        updateBoardElSpy.mockImplementation(async (...args) => {
+          await sleep(200);
+          return origUpdate(...args);
+        });
+
+        await graphqlPost(WS_USER_A.id, APPLY_BOARD_OPS_MUTATION, {
+          boardId: BOARD_ID,
+          clientId: device1Id,
+          ops: [
+            {
+              id: 's5-el',
+              type: 'rect',
+              parentId: null,
+              index: 'z0',
+              data: { x: 40, y: 40 },
+              version: 2,
+              versionNonce: 2,
+              isDeleted: false,
+            },
+          ],
+        });
+
+        const startOpMs = Date.now();
+        await graphqlPost(WS_USER_A.id, APPLY_BOARD_OPS_MUTATION, {
+          boardId: BOARD_ID,
+          clientId: device1Id,
+          ops: [
+            {
+              id: 's5-el',
+              type: 'rect',
+              parentId: null,
+              index: 'z0',
+              data: { x: 80, y: 80 },
+              version: 3,
+              versionNonce: 3,
+              isDeleted: false,
+            },
+          ],
+        });
+        const warmOpMs = Date.now() - startOpMs;
+        expect(warmOpMs).toBeLessThan(80);
+        expect(findBoardSpy).toHaveBeenCalledTimes(0);
+        expect(listByBoardSpy).toHaveBeenCalledTimes(0);
+
+        await waitForCondition(
+          () => dev2Ops.some((e) => e.elements.some((el) => el.version === 3)),
+          2000,
+          'dev2 receives v3 op',
+        );
+        expect(dev1Ops).toHaveLength(0);
+      } finally {
+        findBoardSpy.mockRestore();
+        listByBoardSpy.mockRestore();
+        updateBoardElSpy.mockRestore();
+      }
+    } finally {
+      for (const unsub of unsubs) unsub();
+      await client1.dispose();
+      await client2.dispose();
     }
   }, 30_000);
 });

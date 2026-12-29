@@ -5,7 +5,7 @@ use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use rand::rngs::OsRng;
 use rand::RngCore;
@@ -249,22 +249,31 @@ impl KeychainBackend for OsKeychainBackend {
     }
 }
 
-pub struct KeychainState {
+struct KeychainInner {
     service: String,
     backend: Box<dyn KeychainBackend>,
+    cache: Mutex<HashMap<String, Option<String>>>,
     legacy_migrator: Option<Box<dyn KeychainBackend>>,
     legacy_migrated: Mutex<bool>,
     master_key_lock: Mutex<()>,
 }
 
+#[derive(Clone)]
+pub struct KeychainState {
+    inner: Arc<KeychainInner>,
+}
+
 impl KeychainState {
     pub fn new(service: impl Into<String>, backend: Box<dyn KeychainBackend>) -> Self {
         Self {
-            service: service.into(),
-            backend,
-            legacy_migrator: None,
-            legacy_migrated: Mutex::new(false),
-            master_key_lock: Mutex::new(()),
+            inner: Arc::new(KeychainInner {
+                service: service.into(),
+                backend,
+                cache: Mutex::new(HashMap::new()),
+                legacy_migrator: None,
+                legacy_migrated: Mutex::new(false),
+                master_key_lock: Mutex::new(()),
+            }),
         }
     }
 
@@ -278,7 +287,9 @@ impl KeychainState {
     }
 
     pub fn with_legacy_migrator(mut self, legacy: Box<dyn KeychainBackend>) -> Self {
-        self.legacy_migrator = Some(legacy);
+        if let Some(inner) = Arc::get_mut(&mut self.inner) {
+            inner.legacy_migrator = Some(legacy);
+        }
         self
     }
 
@@ -340,17 +351,59 @@ impl KeychainState {
 
     pub fn set(&self, account: &str, secret: &str) -> Result<(), KeychainError> {
         validate_account(account)?;
-        self.backend.set(&self.service, account, secret)
+        let res = self
+            .inner
+            .backend
+            .set(&self.inner.service, account, secret);
+        let mut cache = self
+            .inner
+            .cache
+            .lock()
+            .map_err(|_| KeychainError::LockPoisoned)?;
+        if res.is_ok() {
+            cache.insert(account.to_owned(), Some(secret.to_owned()));
+        } else {
+            cache.remove(account);
+        }
+        res
     }
 
     pub fn get(&self, account: &str) -> Result<Option<String>, KeychainError> {
         validate_account(account)?;
-        self.backend.get(&self.service, account)
+        {
+            let cache = self
+                .inner
+                .cache
+                .lock()
+                .map_err(|_| KeychainError::LockPoisoned)?;
+            if let Some(cached) = cache.get(account) {
+                return Ok(cached.clone());
+            }
+        }
+        let fetched = self.inner.backend.get(&self.inner.service, account)?;
+        let mut cache = self
+            .inner
+            .cache
+            .lock()
+            .map_err(|_| KeychainError::LockPoisoned)?;
+        cache.insert(account.to_owned(), fetched.clone());
+        Ok(fetched)
     }
 
     pub fn delete(&self, account: &str) -> Result<bool, KeychainError> {
         validate_account(account)?;
-        self.backend.delete(&self.service, account)
+        let res = self.inner.backend.delete(&self.inner.service, account);
+        let mut cache = self
+            .inner
+            .cache
+            .lock()
+            .map_err(|_| KeychainError::LockPoisoned)?;
+        if res.is_ok() {
+            cache.insert(account.to_owned(), None);
+        } else {
+            cache.remove(account);
+        }
+        res
     }
 
     pub fn get_or_create_master_key(&self, account: Option<&str>) -> Result<String, KeychainError> {
@@ -358,11 +411,12 @@ impl KeychainState {
         validate_account(resolved_account)?;
 
         let _guard = self
+            .inner
             .master_key_lock
             .lock()
             .map_err(|_| KeychainError::LockPoisoned)?;
 
-        if let Some(existing) = self.backend.get(&self.service, resolved_account)? {
+        if let Some(existing) = self.get(resolved_account)? {
             if !is_valid_master_key_hex(&existing) {
                 return Err(KeychainError::InvalidMasterKey);
             }
@@ -376,8 +430,7 @@ impl KeychainState {
         }
 
         let generated = generate_master_key_hex();
-        self.backend
-            .set(&self.service, resolved_account, &generated)?;
+        self.set(resolved_account, &generated)?;
         Ok(generated)
     }
 
@@ -385,10 +438,11 @@ impl KeychainState {
         &self,
         account: &str,
     ) -> Result<Option<String>, KeychainError> {
-        let Some(ref legacy) = self.legacy_migrator else {
+        let Some(ref legacy) = self.inner.legacy_migrator else {
             return Ok(None);
         };
         let mut migrated = self
+            .inner
             .legacy_migrated
             .lock()
             .map_err(|_| KeychainError::LockPoisoned)?;
@@ -398,13 +452,13 @@ impl KeychainState {
         *migrated = true;
         drop(migrated);
 
-        match legacy.get(&self.service, account) {
+        match legacy.get(&self.inner.service, account) {
             Ok(Some(existing)) => {
                 if !is_valid_master_key_hex(&existing) {
                     return Err(KeychainError::InvalidMasterKey);
                 }
                 let normalized = existing.to_ascii_lowercase();
-                self.backend.set(&self.service, account, &normalized)?;
+                self.set(account, &normalized)?;
                 Ok(Some(normalized))
             }
             Ok(None) => Ok(None),
@@ -435,38 +489,58 @@ fn generate_master_key_hex() -> String {
 }
 
 #[tauri::command]
-pub fn keychain_set(
+pub async fn keychain_set(
     state: State<'_, KeychainState>,
     account: String,
     secret: String,
 ) -> Result<(), String> {
-    state.set(&account, &secret).map_err(|e| e.to_string())
+    let keychain = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        keychain.set(&account, &secret).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Keychain task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn keychain_get(
+pub async fn keychain_get(
     state: State<'_, KeychainState>,
     account: String,
 ) -> Result<Option<String>, String> {
-    state.get(&account).map_err(|e| e.to_string())
+    let keychain = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        keychain.get(&account).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Keychain task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn keychain_delete(
+pub async fn keychain_delete(
     state: State<'_, KeychainState>,
     account: String,
 ) -> Result<bool, String> {
-    state.delete(&account).map_err(|e| e.to_string())
+    let keychain = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        keychain.delete(&account).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Keychain task failed: {e}"))?
 }
 
 #[tauri::command]
-pub fn keychain_get_or_create_master_key(
+pub async fn keychain_get_or_create_master_key(
     state: State<'_, KeychainState>,
     account: Option<String>,
 ) -> Result<String, String> {
-    state
-        .get_or_create_master_key(account.as_deref())
-        .map_err(|e| e.to_string())
+    let keychain = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        keychain
+            .get_or_create_master_key(account.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Keychain task failed: {e}"))?
 }
 
 #[cfg(test)]
@@ -654,5 +728,75 @@ mod tests {
             existing_key
         );
         assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    struct CountingReadWriteBackend {
+        entries: Mutex<HashMap<(String, String), String>>,
+        get_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl KeychainBackend for CountingReadWriteBackend {
+        fn set(&self, service: &str, account: &str, secret: &str) -> Result<(), KeychainError> {
+            let mut map = self
+                .entries
+                .lock()
+                .map_err(|_| KeychainError::LockPoisoned)?;
+            map.insert((service.to_owned(), account.to_owned()), secret.to_owned());
+            Ok(())
+        }
+
+        fn get(&self, service: &str, account: &str) -> Result<Option<String>, KeychainError> {
+            self.get_calls.fetch_add(1, Ordering::SeqCst);
+            let map = self
+                .entries
+                .lock()
+                .map_err(|_| KeychainError::LockPoisoned)?;
+            Ok(map.get(&(service.to_owned(), account.to_owned())).cloned())
+        }
+
+        fn delete(&self, service: &str, account: &str) -> Result<bool, KeychainError> {
+            let mut map = self
+                .entries
+                .lock()
+                .map_err(|_| KeychainError::LockPoisoned)?;
+            Ok(map
+                .remove(&(service.to_owned(), account.to_owned()))
+                .is_some())
+        }
+    }
+
+    #[test]
+    fn caches_reads_in_memory_and_updates_on_set_and_delete() {
+        let get_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut seeded = HashMap::new();
+        seeded.insert(
+            (KEYCHAIN_SERVICE.to_owned(), "sync-token".to_owned()),
+            "tok_v1".to_owned(),
+        );
+        let state = KeychainState::new(
+            KEYCHAIN_SERVICE,
+            Box::new(CountingReadWriteBackend {
+                entries: Mutex::new(seeded),
+                get_calls: get_calls.clone(),
+            }),
+        );
+
+        for _ in 0..10 {
+            assert_eq!(state.get("sync-token").expect("get cached"), Some("tok_v1".to_owned()));
+        }
+        assert_eq!(get_calls.load(Ordering::SeqCst), 1);
+
+        state.set("sync-token", "tok_v2").expect("set updated");
+        assert_eq!(state.get("sync-token").expect("get updated"), Some("tok_v2".to_owned()));
+        assert_eq!(get_calls.load(Ordering::SeqCst), 1);
+
+        assert!(state.delete("sync-token").expect("delete token"));
+        assert_eq!(state.get("sync-token").expect("get deleted"), None);
+        assert_eq!(get_calls.load(Ordering::SeqCst), 1);
+
+        let mk1 = state.get_or_create_master_key(None).expect("create master key");
+        let mk2 = state.get_or_create_master_key(None).expect("reuse cached master key");
+        assert_eq!(mk1, mk2);
+        assert_eq!(get_calls.load(Ordering::SeqCst), 2);
     }
 }

@@ -61,14 +61,52 @@ export function detectChangedFieldGroups(
   return changed;
 }
 
+let lastHlcMs = 0;
+const HLC_FUTURE_CAP_MS = 60_000;
+
+export function nextHlcMs(observedMax = 0): number {
+  const physicalNow = Date.now();
+  const safeObserved =
+    Number.isFinite(observedMax) && observedMax > 0
+      ? Math.min(observedMax, physicalNow + HLC_FUTURE_CAP_MS)
+      : 0;
+  lastHlcMs = Math.max(physicalNow, safeObserved + 1, lastHlcMs + 1);
+  return lastHlcMs;
+}
+
+export function observeHlcClocks(clocks: FieldClocks | undefined): void {
+  if (!clocks) return;
+  const maxSafe = Date.now() + HLC_FUTURE_CAP_MS;
+  for (const group of ALL_FIELD_GROUPS) {
+    const val = clocks[group];
+    if (typeof val === 'number' && Number.isFinite(val) && val > lastHlcMs) {
+      lastHlcMs = Math.min(val, maxSafe);
+    }
+  }
+}
+
+export function resetHlcForTests(): void {
+  lastHlcMs = 0;
+}
+
 export function mergeFieldClocks(
   existing: FieldClocks | undefined,
   groups: readonly FieldClockGroup[],
-  nowMs: number,
+  nowMs?: number,
 ): FieldClocks {
   const next: Partial<Record<FieldClockGroup, number>> = existing ? { ...existing } : {};
+  let observedMax = nowMs ?? 0;
+  if (existing) {
+    for (const group of ALL_FIELD_GROUPS) {
+      const val = existing[group];
+      if (typeof val === 'number' && Number.isFinite(val) && val > observedMax) {
+        observedMax = val;
+      }
+    }
+  }
+  const tick = nowMs !== undefined ? Math.max(nowMs, observedMax) : nextHlcMs(observedMax);
   for (const group of groups) {
-    next[group] = Math.max(next[group] ?? 0, nowMs);
+    next[group] = Math.max(next[group] ?? 0, tick);
   }
   return next;
 }
@@ -83,9 +121,9 @@ export function bumpElementVersion<T extends CanvasElement>(
   patch: Partial<T>,
   options?: BumpElementVersionOptions,
 ): T {
-  const now = Date.now();
   const shouldBump = options?.bumpVersion ?? true;
   const groups = options?.groups ?? detectChangedFieldGroups(element, patch);
+  const now = nextHlcMs();
   const nextFieldClocks =
     groups.length > 0 ? mergeFieldClocks(element.fieldClocks, groups, now) : element.fieldClocks;
   return {

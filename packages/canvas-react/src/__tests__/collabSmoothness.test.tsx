@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
   createCardElement,
+  PresenceStore,
   SceneStore,
   type CanvasElement,
   type CollaboratorPresence,
@@ -101,9 +102,18 @@ interface ManualRafController {
 function createManualRaf(): ManualRafController {
   const originalRaf = window.requestAnimationFrame;
   const originalCaf = window.cancelAnimationFrame;
+  const originalPerfNow =
+    typeof performance !== 'undefined' ? performance.now.bind(performance) : undefined;
   let nextId = 1;
   let nowMs = 1000;
   const queue = new Map<number, FrameRequestCallback>();
+
+  if (typeof performance !== 'undefined') {
+    Object.defineProperty(performance, 'now', {
+      configurable: true,
+      value: () => nowMs,
+    });
+  }
 
   window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
     const id = nextId;
@@ -137,6 +147,12 @@ function createManualRaf(): ManualRafController {
   const restore = (): void => {
     window.requestAnimationFrame = originalRaf;
     window.cancelAnimationFrame = originalCaf;
+    if (typeof performance !== 'undefined' && originalPerfNow) {
+      Object.defineProperty(performance, 'now', {
+        configurable: true,
+        value: originalPerfNow,
+      });
+    }
   };
 
   return { flushFrame, flushFrames, restore };
@@ -539,7 +555,7 @@ describe('Collaboration smoothness & cursor chat UX', () => {
     }
   });
 
-  it('6. calls onLiveTransformsChange before onCursorMove on every drag pointerMove frame', () => {
+  it('6. updates cursor position (onCursorMove) before onLiveTransformsChange on every drag pointerMove frame', () => {
     const cardA = createCardElement({
       id: 'card-a',
       x: 100,
@@ -577,7 +593,7 @@ describe('Collaboration smoothness & cursor chat UX', () => {
       const cursorIdx = callOrder.indexOf('cursorMove');
       expect(liveIdx).toBeGreaterThanOrEqual(0);
       expect(cursorIdx).toBeGreaterThanOrEqual(0);
-      expect(liveIdx).toBeLessThan(cursorIdx);
+      expect(cursorIdx).toBeLessThan(liveIdx);
     }
     fireEvent.pointerUp(canvas);
   });
@@ -656,5 +672,168 @@ describe('Collaboration smoothness & cursor chat UX', () => {
         delete (HTMLTextAreaElement.prototype as { scrollHeight?: unknown }).scrollHeight;
       }
     }
+  });
+
+  it('8. drives 30Hz PresenceStore cursor & liveTransform updates without re-rendering CanvasView and rejects out-of-order frames', () => {
+    const raf = createManualRaf();
+    try {
+      const cardA = createCardElement({
+        id: 'card-pres',
+        x: 50,
+        y: 60,
+        width: 160,
+        height: 100,
+        title: 'Live',
+        text: '',
+      });
+      const store = new SceneStore([cardA]);
+      const presenceStore = new PresenceStore();
+      let renderCount = 0;
+
+      render(
+        <React.Profiler
+          id="canvas-view-presence"
+          onRender={() => {
+            renderCount += 1;
+          }}
+        >
+          <CanvasView store={store} presenceStore={presenceStore} />
+        </React.Profiler>,
+      );
+
+      act(() => {
+        presenceStore.upsert('peer-1', {
+          userId: 'u-peer',
+          clientId: 'peer-1',
+          presenceSeq: 1,
+          name: 'Peer',
+          color: '#06b6d4',
+          cursor: { x: 100, y: 120 },
+          selectedIds: [],
+          liveTransforms: [{ id: 'card-pres', x: 100, y: 120 }],
+          updatedAt: Date.now(),
+        });
+      });
+      const rendersAfterJoin = renderCount;
+
+      act(() => {
+        for (let i = 2; i <= 15; i += 1) {
+          presenceStore.upsert('peer-1', {
+            userId: 'u-peer',
+            clientId: 'peer-1',
+            presenceSeq: i,
+            name: 'Peer',
+            color: '#06b6d4',
+            cursor: { x: 100 + i * 5, y: 120 + i * 3 },
+            selectedIds: [],
+            liveTransforms: [{ id: 'card-pres', x: 100 + i * 8, y: 120 + i * 4 }],
+            updatedAt: Date.now(),
+          });
+        }
+        const stale = presenceStore.upsert('peer-1', {
+          userId: 'u-peer',
+          clientId: 'peer-1',
+          presenceSeq: 3,
+          name: 'Peer',
+          color: '#06b6d4',
+          cursor: { x: 0, y: 0 },
+          selectedIds: [],
+          liveTransforms: [{ id: 'card-pres', x: 0, y: 0 }],
+          updatedAt: Date.now(),
+        });
+        expect(stale.accepted).toBe(false);
+        raf.flushFrames(20, 16);
+      });
+
+      expect(renderCount).toBe(rendersAfterJoin);
+      const cardNode = document.querySelector('[data-element-id="card-pres"]') as HTMLDivElement;
+      expect(parseTranslate3d(cardNode.style.transform).x).toBeGreaterThan(150);
+    } finally {
+      raf.restore();
+    }
+  });
+
+  it('9. skips stale latch freeze when durable boardOps arrives before liveTransforms clears', () => {
+    const raf = createManualRaf();
+    try {
+      const card = createCardElement({
+        id: 'card-rev',
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 80,
+        title: 'Rev',
+        text: '',
+      });
+      const store = new SceneStore([card]);
+      const presenceStore = new PresenceStore();
+      render(<CanvasView store={store} presenceStore={presenceStore} />);
+      const getCard = () => document.querySelector('[data-element-id="card-rev"]') as HTMLDivElement;
+
+      act(() => {
+        presenceStore.upsert('peer-r', {
+          userId: 'u-r',
+          clientId: 'peer-r',
+          presenceSeq: 1,
+          name: 'R',
+          color: '#8b5cf6',
+          cursor: { x: 200, y: 200 },
+          selectedIds: [],
+          liveTransforms: [{ id: 'card-rev', x: 180, y: 120 }],
+          updatedAt: Date.now(),
+        });
+        raf.flushFrames(10, 16);
+      });
+
+      act(() => {
+        store.applyRemoteElements([{ ...card, x: 260, y: 190, version: 2, versionNonce: 1 }]);
+        presenceStore.upsert('peer-r', {
+          userId: 'u-r',
+          clientId: 'peer-r',
+          presenceSeq: 2,
+          name: 'R',
+          color: '#8b5cf6',
+          cursor: { x: 260, y: 190 },
+          selectedIds: [],
+          liveTransforms: [],
+          updatedAt: Date.now(),
+        });
+        raf.flushFrames(35, 16);
+      });
+
+      const pos = parseTranslate3d(getCard().style.transform);
+      expect(pos.x).toBeCloseTo(260, 0);
+      expect(pos.y).toBeCloseTo(190, 0);
+    } finally {
+      raf.restore();
+    }
+  });
+
+  it('10. releases stuck local gesture cleanly on window pointerup outside canvas surface', () => {
+    const card = createCardElement({
+      id: 'card-winup',
+      x: 50,
+      y: 50,
+      width: 120,
+      height: 80,
+      title: 'DragOut',
+      text: '',
+    });
+    const store = new SceneStore([card]);
+    const onLocalInteractionChange = jest.fn();
+    render(
+      <CanvasView
+        store={store}
+        onLocalInteractionChange={onLocalInteractionChange}
+      />,
+    );
+    const cardNode = document.querySelector('[data-element-id="card-winup"]') as HTMLDivElement;
+
+    fireEvent.pointerDown(cardNode, { clientX: 80, clientY: 80, button: 0, pointerId: 1 });
+    expect(store.getActiveLocalIds().has('card-winup')).toBe(true);
+
+    fireEvent.pointerUp(window);
+    expect(store.getActiveLocalIds().size).toBe(0);
+    expect(onLocalInteractionChange).toHaveBeenLastCalledWith(false, expect.anything());
   });
 });

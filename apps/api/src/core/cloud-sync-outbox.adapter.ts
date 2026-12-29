@@ -71,6 +71,7 @@ export class CloudSyncChangeOutboxAdapter implements OutboxPort {
         actorId: entry.actorId,
         serverVersion: 1,
         createdAt: now,
+        skipDuplicateCheck: true,
       });
       await this.deps.onChangeAppended?.({
         workspaceId: saved.workspaceId,

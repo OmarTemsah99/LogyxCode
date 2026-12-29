@@ -6,6 +6,7 @@ import { getMainDefinition } from '@apollo/client/utilities';
 import { print, type OperationDefinitionNode } from 'graphql';
 import { createClient, type Client as WsClient } from 'graphql-ws';
 import { SYNC_CONFIG_CHANGED_EVENT } from '@/hooks/use-workspace-mode';
+import { recordCloudOpsRtt } from '@/components/ThoughtsBoard/v2/collabDiagnostics';
 import {
   DEFAULT_SYNC_TOKEN_ACCOUNT,
   normalizeBearerToken,
@@ -52,6 +53,8 @@ const REMOTE_HTTP_OPS = new Set([
   'workspaceMembers',
 ]);
 
+const BOARD_ELEMENTS_OPS = new Set(['BoardElements', 'boardElements']);
+
 const USER_SCOPED_OPS = new Set([
   'OnNotification',
   'onNotification',
@@ -75,6 +78,7 @@ export const DESKTOP_BOARD_RECONCILE_EVENT = 'desktop:board-reconcile';
 const WS_RETRY_BASE_MS = 500;
 const WS_RETRY_MAX_MS = 5_000;
 const BOARD_SYNC_DEBOUNCE_MS = 2_500;
+const MIRROR_RETRY_DELAYS_MS = [500, 1_500] as const;
 
 interface BoardOpEntry {
   readonly id: string;
@@ -87,9 +91,23 @@ interface BoardMirrorQueueState {
   pendingById: Map<string, BoardOpEntry>;
   latestOperation: ApolloLink.Operation | null;
   latestClientId: string | undefined;
+  latestLocalDone: Promise<void> | null;
+  retryAttempt: number;
+  retryTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface CachedRemoteAuth {
+  readonly config: DesktopSyncConfig;
+  readonly eligible: boolean;
 }
 
 const boardMirrorQueues = new Map<string, BoardMirrorQueueState>();
+let cachedRemoteAuthByRuntime = new WeakMap<DesktopRuntime, CachedRemoteAuth>();
+let pendingRemoteAuthByRuntime = new WeakMap<
+  DesktopRuntime,
+  Promise<CachedRemoteAuth>
+>();
+let remoteAuthEpoch = 0;
 
 interface RemoteWsState {
   key: string | null;
@@ -107,6 +125,41 @@ let boardSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncListenerAttached = false;
 let nextBoardSubId = 1;
 const activeBoardWsSubs = new Map<number, string>();
+
+async function getCachedRemoteAuth(
+  runtime: DesktopRuntime,
+): Promise<CachedRemoteAuth> {
+  const cached = cachedRemoteAuthByRuntime.get(runtime);
+  if (cached) {
+    return cached;
+  }
+  const pending = pendingRemoteAuthByRuntime.get(runtime);
+  if (pending) {
+    return pending;
+  }
+  const epoch = remoteAuthEpoch;
+  const promise = Promise.all([
+    runtime.getSyncConfig(),
+    runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
+  ])
+    .then(([config, rawToken]) => {
+      const entry: CachedRemoteAuth = {
+        config,
+        eligible: isRemoteEligible(config, rawToken),
+      };
+      if (epoch === remoteAuthEpoch) {
+        cachedRemoteAuthByRuntime.set(runtime, entry);
+      }
+      return entry;
+    })
+    .finally(() => {
+      if (epoch === remoteAuthEpoch) {
+        pendingRemoteAuthByRuntime.delete(runtime);
+      }
+    });
+  pendingRemoteAuthByRuntime.set(runtime, promise);
+  return promise;
+}
 
 export function hasActiveBoardWsSubscriptions(): boolean {
   return activeBoardWsSubs.size > 0;
@@ -177,8 +230,17 @@ export function reconnectDesktopCollabClient(): void {
     clearTimeout(boardSyncTimer);
     boardSyncTimer = null;
   }
+  for (const queue of boardMirrorQueues.values()) {
+    if (queue.retryTimer !== null) {
+      clearTimeout(queue.retryTimer);
+      queue.retryTimer = null;
+    }
+  }
   boardMirrorQueues.clear();
   activeBoardWsSubs.clear();
+  remoteAuthEpoch += 1;
+  cachedRemoteAuthByRuntime = new WeakMap();
+  pendingRemoteAuthByRuntime = new WeakMap();
   disposeActiveWsClient();
 }
 
@@ -230,6 +292,17 @@ function getOrCreateWsLink(
       }
     },
   });
+
+  if (typeof window !== 'undefined' && typeof client.on === 'function') {
+    let hasConnectedOnce = false;
+    client.on('connected', () => {
+      if (hasConnectedOnce) {
+        window.dispatchEvent(new CustomEvent('logyx:ws-connected'));
+      } else {
+        hasConnectedOnce = true;
+      }
+    });
+  }
 
   const link = new GraphQLWsLink(client);
   wsState.key = key;
@@ -466,10 +539,15 @@ function flushBoardMirrorQueue(
   boardId: string,
   getRuntime: () => Promise<DesktopRuntime>,
   wsClientFactory: typeof createClient,
+  boardSyncDebounceMs: number,
 ): void {
   const queue = boardMirrorQueues.get(boardId);
   if (!queue || queue.inFlight || queue.pendingById.size === 0 || !queue.latestOperation) {
     return;
+  }
+  if (queue.retryTimer !== null) {
+    clearTimeout(queue.retryTimer);
+    queue.retryTimer = null;
   }
   const ops = Array.from(queue.pendingById.values());
   const sentVersionById = new Map<string, number>();
@@ -480,6 +558,7 @@ function flushBoardMirrorQueue(
   queue.inFlight = true;
   const baseOp = queue.latestOperation;
   const clientId = queue.latestClientId;
+  const localDone = queue.latestLocalDone;
   const nextVars: Record<string, unknown> = {
     ...(baseOp.variables as Record<string, unknown>),
     boardId,
@@ -487,17 +566,16 @@ function flushBoardMirrorQueue(
     ...(clientId ? { clientId } : {}),
   };
   const remoteOp = cloneOperationWithVariables(baseOp, nextVars);
+  let shouldRetry = false;
 
   void getRuntime()
     .then(async (runtime) => {
-      const [config, rawToken] = await Promise.all([
-        runtime.getSyncConfig(),
-        runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
-      ]);
-      if (!isRemoteEligible(config, rawToken)) {
+      const auth = await getCachedRemoteAuth(runtime);
+      if (!auth.eligible) {
         return;
       }
-      const wsLink = getOrCreateWsLink(runtime, config, wsClientFactory);
+      const wsLink = getOrCreateWsLink(runtime, auth.config, wsClientFactory);
+      const wsStartMs = Date.now();
       let succeeded = false;
       await new Promise<void>((resolve) => {
         const sub = wsLink.request(remoteOp).subscribe({
@@ -515,6 +593,7 @@ function flushBoardMirrorQueue(
             if (!payload) return;
             if (!typedVal.errors?.length) {
               succeeded = true;
+              recordCloudOpsRtt(Date.now() - wsStartMs);
             }
             const reconcileList: Record<string, unknown>[] = [];
             for (const rej of payload.rejected ?? []) {
@@ -531,6 +610,7 @@ function flushBoardMirrorQueue(
             }
             if (reconcileList.length > 0) {
               dispatchBoardReconcile(boardId, reconcileList);
+              scheduleDebouncedBoardSync(runtime, boardSyncDebounceMs);
             }
           },
           error: () => {
@@ -545,17 +625,58 @@ function flushBoardMirrorQueue(
         });
       });
       if (succeeded) {
+        queue.retryAttempt = 0;
+        if (localDone) {
+          await localDone.catch(() => undefined);
+        }
         await markMirroredBoardOutboxSynced(runtime, boardId, sentVersionById);
+      } else {
+        for (const op of ops) {
+          const pending = queue.pendingById.get(op.id);
+          if (!pending || pending.version < op.version) {
+            queue.pendingById.set(op.id, op);
+          }
+        }
+        shouldRetry = queue.retryAttempt < MIRROR_RETRY_DELAYS_MS.length;
       }
     })
-    .catch(() => undefined)
+    .catch(() => {
+      for (const op of ops) {
+        const pending = queue.pendingById.get(op.id);
+        if (!pending || pending.version < op.version) {
+          queue.pendingById.set(op.id, op);
+        }
+      }
+      shouldRetry = queue.retryAttempt < MIRROR_RETRY_DELAYS_MS.length;
+    })
     .finally(() => {
       queue.inFlight = false;
-      if (queue.pendingById.size > 0) {
-        flushBoardMirrorQueue(boardId, getRuntime, wsClientFactory);
-      } else {
+      if (queue.pendingById.size === 0) {
         boardMirrorQueues.delete(boardId);
+        return;
       }
+      if (shouldRetry) {
+        const delayMs =
+          MIRROR_RETRY_DELAYS_MS[queue.retryAttempt] ??
+          MIRROR_RETRY_DELAYS_MS[MIRROR_RETRY_DELAYS_MS.length - 1];
+        queue.retryAttempt += 1;
+        queue.retryTimer = setTimeout(() => {
+          queue.retryTimer = null;
+          flushBoardMirrorQueue(
+            boardId,
+            getRuntime,
+            wsClientFactory,
+            boardSyncDebounceMs,
+          );
+        }, delayMs);
+        return;
+      }
+      flushBoardMirrorQueue(
+        boardId,
+        getRuntime,
+        wsClientFactory,
+        boardSyncDebounceMs,
+      );
     });
 }
 
@@ -563,6 +684,8 @@ function enqueueBoardOpsMirror(
   operation: ApolloLink.Operation,
   getRuntime: () => Promise<DesktopRuntime>,
   wsClientFactory: typeof createClient,
+  boardSyncDebounceMs: number,
+  localDone: Promise<void>,
 ): void {
   const vars = operation.variables as Record<string, unknown> | undefined;
   const boardId = typeof vars?.boardId === 'string' ? vars.boardId : '';
@@ -577,10 +700,14 @@ function enqueueBoardOpsMirror(
       latestOperation: operation,
       latestClientId:
         typeof vars?.clientId === 'string' ? vars.clientId : undefined,
+      latestLocalDone: localDone,
+      retryAttempt: 0,
+      retryTimer: null,
     };
     boardMirrorQueues.set(boardId, queue);
   }
   queue.latestOperation = operation;
+  queue.latestLocalDone = localDone;
   if (typeof vars?.clientId === 'string') {
     queue.latestClientId = vars.clientId;
   }
@@ -589,7 +716,7 @@ function enqueueBoardOpsMirror(
       queue.pendingById.set(op.id, op);
     }
   }
-  flushBoardMirrorQueue(boardId, getRuntime, wsClientFactory);
+  flushBoardMirrorQueue(boardId, getRuntime, wsClientFactory, boardSyncDebounceMs);
 }
 
 export function createDesktopHybridLink(
@@ -603,15 +730,21 @@ export function createDesktopHybridLink(
 
   return new ApolloLink((operation, forward) => {
     const info = getOperationTarget(operation);
+    const vars = operation.variables as Record<string, unknown> | undefined;
     const isWsSub =
       info.kind === 'subscription' && matchesOpSet(info, WS_SUBSCRIPTION_OPS);
     const isWsMut =
       info.kind === 'mutation' && matchesOpSet(info, WS_MUTATION_OPS);
     const isDualWriteWsMut =
       info.kind === 'mutation' && matchesOpSet(info, DUAL_WRITE_WS_OPS);
+    const isBoardCatchUpQuery =
+      info.kind === 'query' &&
+      matchesOpSet(info, BOARD_ELEMENTS_OPS) &&
+      typeof vars?.sinceSeq === 'number';
     const isRemoteHttp =
-      (info.kind === 'query' || info.kind === 'mutation') &&
-      matchesOpSet(info, REMOTE_HTTP_OPS);
+      ((info.kind === 'query' || info.kind === 'mutation') &&
+        matchesOpSet(info, REMOTE_HTTP_OPS)) ||
+      isBoardCatchUpQuery;
 
     if (!isWsSub && !isWsMut && !isDualWriteWsMut && !isRemoteHttp) {
       return localLink.request(operation, forward);
@@ -622,23 +755,36 @@ export function createDesktopHybridLink(
     if (isDualWriteWsMut) {
       return new Observable<ApolloLink.Result>((observer) => {
         let closed = false;
+        let resolveLocalDone!: () => void;
+        const localDone = new Promise<void>((resolve) => {
+          resolveLocalDone = resolve;
+        });
         const localSub = localLink.request(operation, forward).subscribe({
           next: (val) => {
             if (!closed) observer.next(val);
           },
           error: (err: unknown) => {
+            resolveLocalDone();
             if (!closed) observer.error(err);
           },
           complete: () => {
+            resolveLocalDone();
             if (!closed) observer.complete();
           },
         });
 
         // Serialized per-board WS mirror coalesces rapid ops & surfaces server rejections.
-        enqueueBoardOpsMirror(operation, getRuntime, wsClientFactory);
+        enqueueBoardOpsMirror(
+          operation,
+          getRuntime,
+          wsClientFactory,
+          boardSyncDebounceMs,
+          localDone,
+        );
 
         return () => {
           closed = true;
+          resolveLocalDone();
           localSub.unsubscribe();
         };
       });
@@ -674,29 +820,30 @@ export function createDesktopHybridLink(
       void getRuntime()
         .then(async (runtime) => {
           if (closed) return;
-          const [config, rawToken] = await Promise.all([
-            runtime.getSyncConfig(),
-            runtime.keychain.get(DEFAULT_SYNC_TOKEN_ACCOUNT),
-          ]);
+          const auth = await getCachedRemoteAuth(runtime);
           if (closed) return;
 
-          if (!isRemoteEligible(config, rawToken)) {
+          if (!auth.eligible) {
             subscribeLocal();
             return;
           }
 
           const rewrittenVars = await rewriteRemoteVariables(
             runtime,
-            config,
+            auth.config,
             info,
             operation.variables as Record<string, unknown> | undefined,
           );
           if (closed) return;
 
           if (isWsSub || isWsMut) {
-            const wsLink = getOrCreateWsLink(runtime, config, wsClientFactory);
+            const wsLink = getOrCreateWsLink(runtime, auth.config, wsClientFactory);
             const remoteOp = cloneOperationWithVariables(operation, rewrittenVars);
             const isBoardOpsSub = isWsSub && matchesOpSet(info, BOARD_OPS_NAMES);
+            const subClientId =
+              typeof rewrittenVars.clientId === 'string'
+                ? rewrittenVars.clientId
+                : null;
             if (isBoardOpsSub) {
               const boardId =
                 typeof rewrittenVars.boardId === 'string'
@@ -711,6 +858,12 @@ export function createDesktopHybridLink(
                 if (closed) return;
                 observer.next(val);
                 if (isBoardOpsSub) {
+                  const eventClientId = (
+                    val as { data?: { boardOps?: { clientId?: string | null } } }
+                  )?.data?.boardOps?.clientId;
+                  if (subClientId && eventClientId === subClientId) {
+                    return;
+                  }
                   scheduleDebouncedBoardSync(runtime, boardSyncDebounceMs);
                 }
               },
@@ -746,7 +899,7 @@ export function createDesktopHybridLink(
             observer.complete();
           } catch (error) {
             if (closed) return;
-            if (matchesOpSet(info, WORKSPACE_SCOPED_OPS)) {
+            if (matchesOpSet(info, WORKSPACE_SCOPED_OPS) || isBoardCatchUpQuery) {
               subscribeLocal();
               return;
             }

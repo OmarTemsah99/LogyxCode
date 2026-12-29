@@ -10,7 +10,7 @@ import {
 import { useMutation, useSubscription } from '@apollo/client/react';
 import {
   getCollaboratorColor,
-  pruneStaleCollaborators,
+  PresenceStore,
   type CanvasElement,
   type CollaboratorPresence,
   type CollabMessage,
@@ -18,12 +18,22 @@ import {
   type ElementLiveTransform,
   type PersistenceAdapter,
   type Point,
+  type ReconcileResult,
   type SceneStore,
 } from '@logyx/canvas-core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
+import {
+  recordCatchUp,
   recordOpsRx,
   recordPresenceError,
+  recordPresenceInterval,
+  recordPresenceOutOfOrder,
   recordPresenceRx,
   recordPresenceTx,
 } from './collabDiagnostics';
@@ -90,6 +100,9 @@ export class GraphqlCollabTransport implements CollabTransport {
       input: {
         boardId: this.activeBoardId,
         ...(presence.clientId ? { clientId: presence.clientId } : {}),
+        ...(typeof presence.presenceSeq === 'number'
+          ? { presenceSeq: presence.presenceSeq }
+          : {}),
         cursorX: presence.cursor ? presence.cursor.x : null,
         cursorY: presence.cursor ? presence.cursor.y : null,
         selectedIds: [...presence.selectedIds],
@@ -159,9 +172,11 @@ export class GraphqlCollabTransport implements CollabTransport {
     } else if (currentUserId && event.userId === currentUserId) {
       return;
     }
+    const rawPresenceSeq = (event as { presenceSeq?: number | null }).presenceSeq;
     const collaborator: CollaboratorPresence = {
       userId: event.userId,
       clientId: event.clientId ?? null,
+      ...(typeof rawPresenceSeq === 'number' ? { presenceSeq: rawPresenceSeq } : {}),
       name: event.name,
       color: event.color || getCollaboratorColor(event.userId),
       cursor: event.cursor ? { x: event.cursor.x, y: event.cursor.y } : null,
@@ -175,7 +190,8 @@ export class GraphqlCollabTransport implements CollabTransport {
         ...(t.height != null ? { height: t.height } : {}),
         ...(t.angle != null ? { angle: t.angle } : {}),
       })),
-      updatedAt: event.updatedAt || Date.now(),
+      // Stamp local arrival time so peer clock skew never prematurely prunes collaborators.
+      updatedAt: Date.now(),
     };
     const msg: CollabMessage = {
       type: 'presence',
@@ -200,10 +216,15 @@ export interface UseBoardCollaborationParams {
   readonly adapter: PersistenceAdapter;
   readonly selectedIds: ReadonlySet<string>;
   readonly onMarkSynced: (elements: readonly CanvasElement[]) => void;
+  readonly onApplyRemoteElements?: (
+    elements: readonly CanvasElement[],
+  ) => ReconcileResult;
 }
 
 export interface UseBoardCollaborationResult {
   readonly collaborators: readonly CollaboratorPresence[];
+  readonly collaboratorsCount: number;
+  readonly presenceStore: PresenceStore;
   readonly handleCursorMove: (worldPoint: Point | null) => void;
   readonly handleCursorChatChange: (message: string | null) => void;
   readonly handleLiveTransformsChange: (
@@ -216,6 +237,7 @@ const PRESENCE_THROTTLE_MS = 33;
 const CHAT_THROTTLE_MS = 40;
 const CURSOR_MIN_DELTA_PX = 2;
 const MAX_LIVE_TRANSFORMS = 50;
+const CATCH_UP_DEBOUNCE_MS = 500;
 
 function serializeTransforms(
   transforms: readonly ElementLiveTransform[],
@@ -238,16 +260,29 @@ export function useBoardCollaboration({
   adapter,
   selectedIds,
   onMarkSynced,
+  onApplyRemoteElements,
 }: UseBoardCollaborationParams): UseBoardCollaborationResult {
   const isCollabDisabled = isReadOnly || isPersonal;
   const [mutatePresence] = useMutation(UpdateBoardPresenceDocument);
-  const [collaboratorsMap, setCollaboratorsMap] = useState<
-    Map<string, CollaboratorPresence>
-  >(() => new Map());
+  const presenceStore = useMemo(() => new PresenceStore(), [boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const collaborators = useSyncExternalStore(
+    useCallback((cb: () => void) => presenceStore.subscribeOverlay(cb), [presenceStore]),
+    () => presenceStore.getOverlaySnapshot(),
+    () => presenceStore.getOverlaySnapshot(),
+  );
+  const collaboratorsCount = useSyncExternalStore(
+    useCallback((cb: () => void) => presenceStore.subscribeCount(cb), [presenceStore]),
+    () => presenceStore.getCount(),
+    () => presenceStore.getCount(),
+  );
 
   const lastSeqRef = useRef<number>(initialSeq);
+  const pendingCatchUpFromSeqRef = useRef<number | null>(null);
   const selectedIdsRef = useRef<ReadonlySet<string>>(selectedIds);
   selectedIdsRef.current = selectedIds;
+  const onApplyRemoteRef = useRef(onApplyRemoteElements);
+  onApplyRemoteRef.current = onApplyRemoteElements;
+  const presenceSeqRef = useRef<number>(1);
   const lastCursorRef = useRef<Point | null>(null);
   const lastSentCursorRef = useRef<Point | null>(null);
   const lastSentSelectionSigRef = useRef<string>('');
@@ -258,6 +293,7 @@ export function useBoardCollaboration({
   const lastPresenceSentAtRef = useRef<number>(0);
   const presenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const catchUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const transport = useMemo(
     () =>
@@ -268,15 +304,29 @@ export function useBoardCollaboration({
     [mutatePresence],
   );
 
+  const applyRemoteBatch = useCallback(
+    (elements: readonly CanvasElement[]): void => {
+      if (onApplyRemoteRef.current) {
+        onApplyRemoteRef.current(elements);
+        return;
+      }
+      const res = store.applyRemoteElements(elements);
+      if (res.accepted.length > 0) {
+        onMarkSynced(res.accepted);
+      }
+    },
+    [onMarkSynced, store],
+  );
+
   const catchUpSinceSeq = useCallback(async (): Promise<void> => {
     if (isCollabDisabled) return;
+    const sinceSeq = pendingCatchUpFromSeqRef.current ?? lastSeqRef.current;
+    pendingCatchUpFromSeqRef.current = null;
+    recordCatchUp();
     try {
-      const envelope = await adapter.loadBoard(boardId, lastSeqRef.current);
+      const envelope = await adapter.loadBoard(boardId, sinceSeq);
       if (envelope.elements.length > 0) {
-        const reconciled = store.applyRemoteElements(envelope.elements);
-        if (reconciled.accepted.length > 0) {
-          onMarkSynced(reconciled.accepted);
-        }
+        applyRemoteBatch(envelope.elements);
       }
       if (envelope.seq > lastSeqRef.current) {
         lastSeqRef.current = envelope.seq;
@@ -284,7 +334,23 @@ export function useBoardCollaboration({
     } catch {
       // Ignore transient network errors during background catch-up
     }
-  }, [adapter, boardId, isCollabDisabled, onMarkSynced, store]);
+  }, [adapter, applyRemoteBatch, boardId, isCollabDisabled]);
+
+  const scheduleCatchUp = useCallback(
+    (gapFromSeq: number): void => {
+      if (isCollabDisabled) return;
+      pendingCatchUpFromSeqRef.current =
+        pendingCatchUpFromSeqRef.current === null
+          ? gapFromSeq
+          : Math.min(pendingCatchUpFromSeqRef.current, gapFromSeq);
+      if (catchUpTimerRef.current !== null) return;
+      catchUpTimerRef.current = setTimeout(() => {
+        catchUpTimerRef.current = null;
+        void catchUpSinceSeq();
+      }, CATCH_UP_DEBOUNCE_MS);
+    },
+    [catchUpSinceSeq, isCollabDisabled],
+  );
 
   useEffect(() => {
     if (isCollabDisabled) return undefined;
@@ -292,33 +358,40 @@ export function useBoardCollaboration({
     const unsubscribe = transport.onMessage((msg) => {
       if (msg.type === 'ops') {
         const expectedMaxSeq = lastSeqRef.current + msg.elements.length;
-        const res = store.applyRemoteElements(msg.elements);
-        if (res.accepted.length > 0) {
-          onMarkSynced(res.accepted);
-        }
-        if (msg.seq > expectedMaxSeq && lastSeqRef.current > 0) {
-          void catchUpSinceSeq();
+        const gapBaseSeq = lastSeqRef.current;
+        applyRemoteBatch(msg.elements);
+        if (msg.seq > expectedMaxSeq && gapBaseSeq > 0) {
+          scheduleCatchUp(gapBaseSeq);
         }
         if (msg.seq > lastSeqRef.current) {
           lastSeqRef.current = msg.seq;
         }
       } else if (msg.type === 'presence') {
-        setCollaboratorsMap((prev) => {
-          const next = pruneStaleCollaborators(prev, Date.now());
-          const collabKey = msg.collaborator.clientId || msg.collaborator.userId;
-          next.set(collabKey, msg.collaborator);
-          return next;
-        });
+        const collabKey = msg.collaborator.clientId || msg.collaborator.userId;
+        const result = presenceStore.upsert(collabKey, msg.collaborator, Date.now());
+        if (!result.accepted) {
+          recordPresenceOutOfOrder();
+        } else if (result.intervalMs !== null) {
+          recordPresenceInterval(result.intervalMs);
+        }
       }
     });
     return () => {
       unsubscribe();
       transport.disconnect();
+      presenceStore.clear();
     };
-  }, [boardId, catchUpSinceSeq, isCollabDisabled, onMarkSynced, store, transport]);
+  }, [
+    applyRemoteBatch,
+    boardId,
+    isCollabDisabled,
+    presenceStore,
+    scheduleCatchUp,
+    transport,
+  ]);
 
   useSubscription(BoardOpsDocument, {
-    variables: { boardId },
+    variables: { boardId, clientId },
     skip: !boardId || isCollabDisabled,
     onData: ({ data }) => {
       transport.handleRemoteOpsEvent(
@@ -330,7 +403,7 @@ export function useBoardCollaboration({
   });
 
   useSubscription(BoardPresenceDocument, {
-    variables: { boardId },
+    variables: { boardId, clientId },
     skip: !boardId || isCollabDisabled,
     onData: ({ data }) => {
       transport.handleRemotePresenceEvent(
@@ -349,19 +422,18 @@ export function useBoardCollaboration({
       }
     };
     window.addEventListener('online', handleReconnect);
+    window.addEventListener('logyx:ws-connected', handleReconnect);
     document.addEventListener('visibilitychange', handleReconnect);
     const pruneTimer = setInterval(() => {
-      setCollaboratorsMap((prev) => {
-        if (prev.size === 0) return prev;
-        return pruneStaleCollaborators(prev, Date.now());
-      });
+      presenceStore.pruneStale(Date.now());
     }, 10_000);
     return () => {
       window.removeEventListener('online', handleReconnect);
+      window.removeEventListener('logyx:ws-connected', handleReconnect);
       document.removeEventListener('visibilitychange', handleReconnect);
       clearInterval(pruneTimer);
     };
-  }, [catchUpSinceSeq, isCollabDisabled]);
+  }, [catchUpSinceSeq, isCollabDisabled, presenceStore]);
 
   const sendPresenceNow = useCallback(
     (
@@ -404,6 +476,7 @@ export function useBoardCollaboration({
       }
 
       const now = Date.now();
+      const presenceSeq = presenceSeqRef.current++;
       lastPresenceSentAtRef.current = now;
       lastSentCursorRef.current = cursor;
       lastSentSelectionSigRef.current = selectionSig;
@@ -413,6 +486,7 @@ export function useBoardCollaboration({
       transport.sendPresence({
         userId: currentUserId,
         clientId,
+        presenceSeq,
         name: currentUserName || 'Collaborator',
         color: getCollaboratorColor(currentUserId),
         cursor,
@@ -456,6 +530,10 @@ export function useBoardCollaboration({
       if (chatTimerRef.current) {
         clearTimeout(chatTimerRef.current);
         chatTimerRef.current = null;
+      }
+      if (catchUpTimerRef.current) {
+        clearTimeout(catchUpTimerRef.current);
+        catchUpTimerRef.current = null;
       }
     };
   }, []);
@@ -525,13 +603,10 @@ export function useBoardCollaboration({
     }
   }, []);
 
-  const collaborators = useMemo(
-    () => Array.from(collaboratorsMap.values()),
-    [collaboratorsMap],
-  );
-
   return {
     collaborators,
+    collaboratorsCount,
+    presenceStore,
     handleCursorMove,
     handleCursorChatChange,
     handleLiveTransformsChange,

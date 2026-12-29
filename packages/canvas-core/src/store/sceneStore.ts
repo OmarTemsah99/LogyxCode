@@ -20,7 +20,68 @@ import {
   detectChangedFieldGroups,
   getNextTopIndex,
   mergeFieldClocks,
+  nextHlcMs,
+  observeHlcClocks,
 } from './sceneMutations.js';
+
+const REBASE_BUCKET_GROUPS: Readonly<Record<string, readonly FieldClockGroup[]>> = {
+  gesture: ['geom'],
+  text: ['text'],
+};
+
+const REBASE_GROUP_KEYS: Readonly<Record<FieldClockGroup, readonly string[]>> = {
+  geom: [
+    'x',
+    'y',
+    'width',
+    'height',
+    'angle',
+    'points',
+    'controlPoint',
+    'startBinding',
+    'endBinding',
+    'routing',
+    'pressures',
+  ],
+  style: ['style'],
+  text: ['title', 'text', 'label'],
+  layout: ['parentId', 'index', 'collapsed', 'expandedSize', 'locked'],
+};
+
+function rebaseLocalGroupsOntoRemote(
+  local: CanvasElement,
+  remote: CanvasElement,
+  groups: readonly FieldClockGroup[],
+): CanvasElement {
+  const base = { ...remote } as Record<string, unknown>;
+  const localRec = local as unknown as Record<string, unknown>;
+  for (const group of groups) {
+    for (const key of REBASE_GROUP_KEYS[group]) {
+      if (Object.prototype.hasOwnProperty.call(localRec, key)) {
+        base[key] = localRec[key];
+      } else {
+        delete base[key];
+      }
+    }
+  }
+  const tick = nextHlcMs();
+  const baseClocks = mergeFieldClocks(remote.fieldClocks, [], tick);
+  const rebasedClocks: Partial<Record<FieldClockGroup, number>> = {
+    ...baseClocks,
+  };
+  for (const group of groups) {
+    rebasedClocks[group] = Math.max(
+      local.fieldClocks?.[group] ?? 0,
+      remote.fieldClocks?.[group] ?? 0,
+      tick,
+    );
+  }
+  base.fieldClocks = rebasedClocks;
+  base.version = Math.max(local.version, remote.version) + 1;
+  base.versionNonce = generateNonce();
+  base.updatedAt = tick;
+  return base as unknown as CanvasElement;
+}
 
 export interface SceneStoreState {
   readonly elements: ReadonlyMap<string, CanvasElement>;
@@ -56,6 +117,7 @@ export class SceneStore {
   private readonly localInteractionBuckets = new Map<string, Set<string>>();
   private readonly deferredRemote = new Map<string, CanvasElement>();
   private readonly unbumpedDirtyIds = new Set<string>();
+  private lastRemoteChangedIds = new Set<string>();
   private lastChangeSource: 'local' | 'remote' = 'local';
   private cachedState: SceneStoreState;
 
@@ -87,6 +149,7 @@ export class SceneStore {
       this.history.push(ops, label);
     }
     this.lastChangeSource = 'local';
+    this.lastRemoteChangedIds = new Set();
     this.emit();
   }
 
@@ -110,6 +173,10 @@ export class SceneStore {
 
   public getLastChangeSource(): 'local' | 'remote' {
     return this.lastChangeSource;
+  }
+
+  public getLastRemoteChangedIds(): ReadonlySet<string> {
+    return this.lastRemoteChangedIds;
   }
 
   public getActiveLocalIds(): ReadonlySet<string> {
@@ -146,14 +213,51 @@ export class SceneStore {
     if (pendingToFlush.length === 0) {
       return { accepted: [], rejected: [], merged: [] };
     }
-    return this.reconcileIncoming(pendingToFlush, nextActive);
+    const rebaseGroups = REBASE_BUCKET_GROUPS[bucket];
+    if (!rebaseGroups) {
+      return this.reconcileIncoming(pendingToFlush, nextActive);
+    }
+    const remaining: CanvasElement[] = [];
+    const merged: CanvasElement[] = [];
+    const accepted: CanvasElement[] = [];
+    const rejected: CanvasElement[] = [];
+    for (const deferred of pendingToFlush) {
+      observeHlcClocks(deferred.fieldClocks);
+      const local = this.elements.get(deferred.id);
+      if (!local || local.isDeleted || deferred.isDeleted) {
+        remaining.push(deferred);
+        continue;
+      }
+      const changedLocal = detectChangedFieldGroups(deferred, local);
+      const localTouchedBucket = changedLocal.some((g) => rebaseGroups.includes(g));
+      if (!localTouchedBucket) {
+        remaining.push(deferred);
+        continue;
+      }
+      const rebased = rebaseLocalGroupsOntoRemote(local, deferred, rebaseGroups);
+      this.elements.set(rebased.id, rebased);
+      this.unbumpedDirtyIds.delete(rebased.id);
+      merged.push(rebased);
+    }
+    if (remaining.length > 0) {
+      const rest = this.reconcileIncoming(remaining, nextActive);
+      accepted.push(...rest.accepted);
+      rejected.push(...rest.rejected);
+      if (rest.merged) merged.push(...rest.merged);
+    }
+    if (merged.length > 0) {
+      this.lastChangeSource = 'local';
+      this.lastRemoteChangedIds = new Set();
+      this.emit();
+    }
+    return { accepted, rejected, merged };
   }
 
   public bumpElementsVersion(
     ids: readonly string[],
     groups: readonly FieldClockGroup[] = ['geom'],
   ): CanvasElement[] {
-    const now = Date.now();
+    const now = nextHlcMs();
     const bumped: CanvasElement[] = [];
     for (const id of ids) {
       const current = this.elements.get(id);
@@ -171,6 +275,7 @@ export class SceneStore {
     }
     if (bumped.length > 0) {
       this.lastChangeSource = 'local';
+      this.lastRemoteChangedIds = new Set();
       this.emit();
     }
     return bumped;
@@ -195,7 +300,7 @@ export class SceneStore {
   ): CanvasElement[] {
     const recordHistory = options?.recordHistory ?? true;
     const shouldBump = options?.bumpVersion ?? true;
-    const now = Date.now();
+    const now = nextHlcMs();
     const ops: ElementOp[] = [];
     const stored: CanvasElement[] = [];
 
@@ -291,6 +396,7 @@ export class SceneStore {
       }
     }
     this.lastChangeSource = 'local';
+    this.lastRemoteChangedIds = new Set();
     this.emit();
     return stored;
   }
@@ -328,7 +434,7 @@ export class SceneStore {
 
     let bumpedFinalizeCount = 0;
     if (shouldBump && options?.beforeMap) {
-      const now = Date.now();
+      const now = nextHlcMs();
       const targetIds = new Set<string>();
       for (const id of ids) {
         targetIds.add(id);
@@ -377,6 +483,7 @@ export class SceneStore {
       this.history.push(historyOps, 'Move elements');
     }
     this.lastChangeSource = 'local';
+    this.lastRemoteChangedIds = new Set();
     this.emit();
   }
 
@@ -415,6 +522,7 @@ export class SceneStore {
     const merged: CanvasElement[] = [];
 
     for (const remote of remoteElements) {
+      observeHlcClocks(remote.fieldClocks);
       if (activeIds.has(remote.id)) {
         const existingDeferred = this.deferredRemote.get(remote.id);
         if (shouldAcceptRemoteElement(existingDeferred, remote)) {
@@ -444,6 +552,10 @@ export class SceneStore {
     }
 
     if (accepted.length > 0 || merged.length > 0) {
+      const changedIds = new Set<string>();
+      for (const el of accepted) changedIds.add(el.id);
+      for (const el of merged) changedIds.add(el.id);
+      this.lastRemoteChangedIds = changedIds;
       this.lastChangeSource = 'remote';
       this.emit();
     }
@@ -463,7 +575,7 @@ export class SceneStore {
 
     const orderedOps =
       direction === 'undo' ? [...batch.ops].reverse() : batch.ops;
-    const now = Date.now();
+    const now = nextHlcMs();
     for (const op of orderedOps) {
       const current = this.elements.get(op.elementId);
       const target = direction === 'undo' ? op.before : op.after;
@@ -504,6 +616,7 @@ export class SceneStore {
       }
     }
     this.lastChangeSource = 'local';
+    this.lastRemoteChangedIds = new Set();
     this.emit();
     return true;
   }

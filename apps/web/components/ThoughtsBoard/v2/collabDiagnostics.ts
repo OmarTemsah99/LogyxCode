@@ -8,6 +8,9 @@ export interface CollabDebugSnapshot {
   readonly presenceTxCount: number;
   readonly presenceRxCount: number;
   readonly presenceErrorCount: number;
+  readonly presenceOutOfOrderCount: number;
+  readonly lastPresenceIntervalMs: number | null;
+  readonly maxPresenceIntervalMs: number | null;
   readonly lastPresenceError: string | null;
   readonly lastPresenceTxAt: number | null;
   readonly lastPresenceRxAt: number | null;
@@ -16,8 +19,12 @@ export interface CollabDebugSnapshot {
   readonly opsResultCount: number;
   readonly lastOpsRttMs: number | null;
   readonly maxOpsRttMs: number | null;
+  readonly cloudOpsRttLastMs: number | null;
+  readonly cloudOpsRttMaxMs: number | null;
   readonly opsMergedCount: number;
   readonly opsRejectedCount: number;
+  readonly echoSuppressedCount: number;
+  readonly catchUpCount: number;
   readonly desktopSyncImmediateCount: number;
   readonly desktopSyncThrottledCount: number;
   readonly snapBackAnomalyCount: number;
@@ -28,6 +35,9 @@ interface MutableCollabDebugState {
   presenceTxCount: number;
   presenceRxCount: number;
   presenceErrorCount: number;
+  presenceOutOfOrderCount: number;
+  lastPresenceIntervalMs: number | null;
+  maxPresenceIntervalMs: number | null;
   lastPresenceError: string | null;
   lastPresenceTxAt: number | null;
   lastPresenceRxAt: number | null;
@@ -36,8 +46,12 @@ interface MutableCollabDebugState {
   opsResultCount: number;
   lastOpsRttMs: number | null;
   maxOpsRttMs: number | null;
+  cloudOpsRttLastMs: number | null;
+  cloudOpsRttMaxMs: number | null;
   opsMergedCount: number;
   opsRejectedCount: number;
+  echoSuppressedCount: number;
+  catchUpCount: number;
   desktopSyncImmediateCount: number;
   desktopSyncThrottledCount: number;
   snapBackAnomalyCount: number;
@@ -61,6 +75,9 @@ function createInitialState(): MutableCollabDebugState {
     presenceTxCount: 0,
     presenceRxCount: 0,
     presenceErrorCount: 0,
+    presenceOutOfOrderCount: 0,
+    lastPresenceIntervalMs: null,
+    maxPresenceIntervalMs: null,
     lastPresenceError: null,
     lastPresenceTxAt: null,
     lastPresenceRxAt: null,
@@ -69,8 +86,12 @@ function createInitialState(): MutableCollabDebugState {
     opsResultCount: 0,
     lastOpsRttMs: null,
     maxOpsRttMs: null,
+    cloudOpsRttLastMs: null,
+    cloudOpsRttMaxMs: null,
     opsMergedCount: 0,
     opsRejectedCount: 0,
+    echoSuppressedCount: 0,
+    catchUpCount: 0,
     desktopSyncImmediateCount: 0,
     desktopSyncThrottledCount: 0,
     snapBackAnomalyCount: 0,
@@ -141,6 +162,42 @@ export function recordOpsResult(
     state.maxOpsRttMs === null ? safeRtt : Math.max(state.maxOpsRttMs, safeRtt);
   state.opsMergedCount += mergedCount;
   state.opsRejectedCount += rejectedCount;
+  notifyListeners();
+}
+
+export function recordPresenceInterval(intervalMs: number): void {
+  const safeMs =
+    Number.isFinite(intervalMs) && intervalMs >= 0 ? Math.round(intervalMs) : 0;
+  state.lastPresenceIntervalMs = safeMs;
+  state.maxPresenceIntervalMs =
+    state.maxPresenceIntervalMs === null
+      ? safeMs
+      : Math.max(state.maxPresenceIntervalMs, safeMs);
+  notifyListeners();
+}
+
+export function recordPresenceOutOfOrder(): void {
+  state.presenceOutOfOrderCount += 1;
+  notifyListeners();
+}
+
+export function recordCloudOpsRtt(rttMs: number): void {
+  const safeRtt = Number.isFinite(rttMs) && rttMs >= 0 ? Math.round(rttMs) : 0;
+  state.cloudOpsRttLastMs = safeRtt;
+  state.cloudOpsRttMaxMs =
+    state.cloudOpsRttMaxMs === null
+      ? safeRtt
+      : Math.max(state.cloudOpsRttMaxMs, safeRtt);
+  notifyListeners();
+}
+
+export function recordEchoSuppressed(count = 1): void {
+  state.echoSuppressedCount += count;
+  notifyListeners();
+}
+
+export function recordCatchUp(): void {
+  state.catchUpCount += 1;
   notifyListeners();
 }
 
@@ -254,12 +311,24 @@ export function CollabDebugHud(): React.ReactElement | null {
   const rows: ReadonlyArray<readonly [string, string]> = [
     ['Presence tx/rx', `${snapshot.presenceTxCount}/${snapshot.presenceRxCount}`],
     ['Presence err', String(snapshot.presenceErrorCount)],
+    [
+      'Pres OOO / maxΔ',
+      `${snapshot.presenceOutOfOrderCount}/${snapshot.maxPresenceIntervalMs ?? '-'}ms`,
+    ],
     ['Ops tx/rx', `${snapshot.opsTxCount}/${snapshot.opsRxCount}`],
     [
       'Ops RTT last/max',
       `${snapshot.lastOpsRttMs ?? '-'}ms/${snapshot.maxOpsRttMs ?? '-'}ms`,
     ],
+    [
+      'Cloud RTT',
+      `${snapshot.cloudOpsRttLastMs ?? '-'}ms/${snapshot.cloudOpsRttMaxMs ?? '-'}ms`,
+    ],
     ['Merged/Rejected', `${snapshot.opsMergedCount}/${snapshot.opsRejectedCount}`],
+    [
+      'Echo sup / CatchUp',
+      `${snapshot.echoSuppressedCount}/${snapshot.catchUpCount}`,
+    ],
     [
       'Sync imm/throt',
       `${snapshot.desktopSyncImmediateCount}/${snapshot.desktopSyncThrottledCount}`,

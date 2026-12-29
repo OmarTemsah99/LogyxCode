@@ -28,6 +28,7 @@ export interface DraftCreationPreview {
 }
 
 export interface HandDrawnLayerProps {
+  readonly svgRef?: React.RefObject<SVGSVGElement | null>;
   readonly elements: ReadonlyMap<string, CanvasElement>;
   readonly visibleElements: readonly CanvasElement[];
   readonly selectedIds: ReadonlySet<string>;
@@ -72,13 +73,24 @@ function renderArrowheadSvg(
   if (!head) return null;
   return (
     <g data-testid={testId}>
-      {head.fillPath && <path d={head.fillPath} fill={stroke} stroke="none" />}
-      <path d={head.strokePath} fill="none" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      {head.fillPath && (
+        <path data-head-role="fill" d={head.fillPath} fill={stroke} stroke="none" />
+      )}
+      <path
+        data-head-role="stroke"
+        d={head.strokePath}
+        fill="none"
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </g>
   );
 }
 
-export function HandDrawnLayer({
+function HandDrawnLayerInner({
+  svgRef,
   elements, visibleElements, selectedIds, readOnly, activeTool = 'select', theme = 'dark',
   draftPreview, lassoBounds = null, eraserTrail = null,
   onSelectArrow, onStartWaypointDrag, onStartMidpointDrag, onStartEndpointDrag, onRemoveWaypoint,
@@ -90,6 +102,7 @@ export function HandDrawnLayer({
 
   return (
     <svg
+      ref={svgRef}
       width="8000"
       height="8000"
       style={{ position: 'absolute', left: 0, top: 0, zIndex: 30, overflow: 'visible', pointerEvents: 'none' }}
@@ -135,14 +148,16 @@ export function HandDrawnLayer({
         return (
           <g key={el.id} {...(isArrow ? { 'data-arrow-id': el.id } : { 'data-line-id': el.id })} data-routing={geom.routing}>
             <path
+              data-arrow-role="hit"
               d={geom.hitPath} fill="none" stroke="transparent" strokeWidth={18}
               style={{ pointerEvents: canHitLinear ? 'stroke' : 'none', cursor: 'grab' }}
               onPointerDown={(e) => { e.stopPropagation(); onSelectArrow(e, el); }}
             />
             {isSelected && (
-              <path d={geom.strokePath} fill="none" stroke="rgba(16, 185, 129, 0.32)" strokeWidth={el.style.strokeWidth + 6} strokeLinecap="round" strokeLinejoin="round" />
+              <path data-arrow-role="selection" d={geom.strokePath} fill="none" stroke="rgba(16, 185, 129, 0.32)" strokeWidth={el.style.strokeWidth + 6} strokeLinecap="round" strokeLinejoin="round" />
             )}
             <path
+              data-arrow-role="stroke"
               d={geom.strokePath} fill="none" stroke={stroke} strokeWidth={el.style.strokeWidth}
               strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashArray}
             />
@@ -218,6 +233,8 @@ export function HandDrawnLayer({
     </svg>
   );
 }
+
+export const HandDrawnLayer = React.memo(HandDrawnLayerInner);
 
 function renderDraftPreview(draft: DraftCreationPreview, theme: CanvasTheme): React.ReactElement | null {
   const { tool, startWorld, currentWorld, freehandPoints } = draft;

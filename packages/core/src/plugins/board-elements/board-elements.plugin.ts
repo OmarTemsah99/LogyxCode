@@ -35,7 +35,8 @@ import {
 } from './board-room.manager.js';
 
 export const MAX_OPS_PER_BATCH = 500;
-export const ACCESS_CACHE_TTL_MS = 30_000;
+export const ACCESS_CACHE_TTL_MS = 120_000;
+const CREATE_DELETE_FLUSH_DELAY_MS = 50;
 const DEFAULT_ROOM_TTL_MS = 5 * 60_000;
 
 export interface BoardElementsPluginOptions {
@@ -83,6 +84,7 @@ const boardElementTransformSchema = z.object({
 const updatePresenceInputSchema = z.object({
   boardId: z.string().min(1),
   clientId: z.string().max(128).optional(),
+  presenceSeq: z.number().int().min(0).optional(),
   cursorX: z.number().optional(),
   cursorY: z.number().optional(),
   selectedIds: z.array(z.string()).optional(),
@@ -336,6 +338,7 @@ export function createBoardElementsPlugin(
       const { repos, unitOfWork, ids, clock, crypto, logger, events } =
         ctx.adapters;
       const verifiedAccessUntil = new Map<string, number>();
+      const pendingPermissionChecks = new Map<string, Promise<void>>();
 
       const manager = new BoardRoomManager({
         repos,
@@ -401,8 +404,23 @@ export function createBoardElementsPlugin(
         if (cachedExpiry && cachedExpiry > now) {
           return;
         }
-        await assertBoardPermission(repos, boardId, userId, minRole);
-        verifiedAccessUntil.set(cacheKey, now + ACCESS_CACHE_TTL_MS);
+        const inFlight = pendingPermissionChecks.get(cacheKey);
+        if (inFlight) {
+          await inFlight;
+          return;
+        }
+        const checkPromise = (async (): Promise<void> => {
+          await assertBoardPermission(repos, boardId, userId, minRole);
+          const expiresAt = clock.now().getTime() + ACCESS_CACHE_TTL_MS;
+          verifiedAccessUntil.set(cacheKey, expiresAt);
+          if (minRole === 'member') {
+            verifiedAccessUntil.set(`read:${boardId}:${userId}`, expiresAt);
+          }
+        })().finally(() => {
+          pendingPermissionChecks.delete(cacheKey);
+        });
+        pendingPermissionChecks.set(cacheKey, checkPromise);
+        await checkPromise;
       };
 
       const verifyReadAccess = async (
@@ -527,11 +545,14 @@ export function createBoardElementsPlugin(
 
           const result = await manager.withBoardLock(input.boardId, async () => {
             if (flushDebounceMs > 0) {
-              const board = await repos.thoughtsBoards.findById(input.boardId);
-              if (!board) {
-                throw new NotFoundError('Board not found');
+              let room = manager.getWarmRoom(input.boardId);
+              if (!room) {
+                const board = await repos.thoughtsBoards.findById(input.boardId);
+                if (!board) {
+                  throw new NotFoundError('Board not found');
+                }
+                room = await manager.hydrateRoomLocked(board);
               }
-              const room = await manager.hydrateRoomLocked(board);
               const evaluated = evaluateBatchOps(
                 input.boardId,
                 input.ops,
@@ -548,7 +569,10 @@ export function createBoardElementsPlugin(
                   actor.userId,
                 );
                 if (needsImmediateFlush) {
-                  await manager.flushRoomLocked(input.boardId);
+                  manager.scheduleFlush(
+                    input.boardId,
+                    CREATE_DELETE_FLUSH_DELAY_MS,
+                  );
                 } else {
                   manager.scheduleFlush(input.boardId);
                 }
@@ -574,13 +598,22 @@ export function createBoardElementsPlugin(
                 op.data._fieldClocks &&
                 typeof op.data._fieldClocks === 'object',
             );
+            const opIdSet = new Set(input.ops.map((op) => op.id));
             const preparedRows =
               hasFieldClockOp && scope
                 ? await Promise.all(
-                    existingRows.map(async (row) => ({
-                      ...row,
-                      data: await decryptBoardElementData(crypto, scope, row.data),
-                    })),
+                    existingRows.map(async (row) =>
+                      opIdSet.has(row.id)
+                        ? {
+                            ...row,
+                            data: await decryptBoardElementData(
+                              crypto,
+                              scope,
+                              row.data,
+                            ),
+                          }
+                        : row,
+                    ),
                   )
                 : existingRows;
             const existingById = new Map<string, BoardElementEntity>(
@@ -610,16 +643,18 @@ export function createBoardElementsPlugin(
           });
 
           if (result.pendingWrites.length > 0) {
+            const opsEventPayload = {
+              boardOps: {
+                boardId: input.boardId,
+                seq: result.nextSeq,
+                actorId: actor.userId,
+                clientId: input.clientId ?? null,
+                elements: result.accepted,
+              },
+            };
             await Promise.all([
-              events.publish('boardOps', {
-                boardOps: {
-                  boardId: input.boardId,
-                  seq: result.nextSeq,
-                  actorId: actor.userId,
-                  clientId: input.clientId ?? null,
-                  elements: result.accepted,
-                },
-              }),
+              events.publish(`boardOps:${input.boardId}`, opsEventPayload),
+              events.publish('boardOps', opsEventPayload),
               publishDocumentUpdated(events, input.boardId, actor),
             ]);
           }
@@ -641,9 +676,16 @@ export function createBoardElementsPlugin(
         handler: async (input, actor) => {
           const now = clock.now().getTime();
           const editCacheKey = `${input.boardId}:${actor.userId}`;
-          const cachedExpiry = verifiedAccessUntil.get(editCacheKey);
-          if (!cachedExpiry || cachedExpiry <= now) {
-            await verifyReadAccess(input.boardId, actor.userId);
+          const readCacheKey = `read:${input.boardId}:${actor.userId}`;
+          const editExpiry = verifiedAccessUntil.get(editCacheKey) ?? 0;
+          const readExpiry = verifiedAccessUntil.get(readCacheKey) ?? 0;
+          if (editExpiry <= now && readExpiry <= now) {
+            await ensureCachedPermission(
+              readCacheKey,
+              input.boardId,
+              actor.userId,
+              'viewer',
+            );
           }
           const hasCursor =
             typeof input.cursorX === 'number' &&
@@ -656,6 +698,7 @@ export function createBoardElementsPlugin(
             boardId: input.boardId,
             userId: actor.userId,
             clientId: input.clientId ?? null,
+            presenceSeq: input.presenceSeq ?? null,
             name: actor.name || actor.email || 'Collaborator',
             color: input.color || computeCollaboratorColor(actor.userId),
             cursor: hasCursor
@@ -667,7 +710,11 @@ export function createBoardElementsPlugin(
             liveTransforms: input.liveTransforms ?? [],
             updatedAt: now,
           };
-          await events.publish('boardPresence', { boardPresence: presence });
+          const presencePayload = { boardPresence: presence };
+          await Promise.all([
+            events.publish(`boardPresence:${input.boardId}`, presencePayload),
+            events.publish('boardPresence', presencePayload),
+          ]);
           return presence;
         },
       });

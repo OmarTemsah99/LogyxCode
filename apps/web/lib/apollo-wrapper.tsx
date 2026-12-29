@@ -168,41 +168,52 @@ function makeClient() {
   const wsLink =
     typeof window !== 'undefined'
       ? new GraphQLWsLink(
-          (activeWsClient = createClient({
-            url: wsUrl,
-            keepAlive: 15_000,
-            retryAttempts: Infinity,
-            retryWait: async () => {
-              await new Promise((resolve) => setTimeout(resolve, 300));
-            },
-            shouldRetry: () => true,
-            connectionParams: async () => {
-              // We loop a few times if session is still loading
-              let session = await authClient.getSession();
-              for (let i = 0; i < 5; i++) {
-                if (session?.data?.session) break;
-                await new Promise((resolve) => setTimeout(resolve, 250));
-                session = await authClient.getSession();
-              }
+          (activeWsClient = (() => {
+            let hasConnectedOnce = false;
+            const client = createClient({
+              url: wsUrl,
+              keepAlive: 15_000,
+              retryAttempts: Infinity,
+              retryWait: async () => {
+                await new Promise((resolve) => setTimeout(resolve, 300));
+              },
+              shouldRetry: () => true,
+              connectionParams: async () => {
+                // We loop a few times if session is still loading
+                let session = await authClient.getSession();
+                for (let i = 0; i < 5; i++) {
+                  if (session?.data?.session) break;
+                  await new Promise((resolve) => setTimeout(resolve, 250));
+                  session = await authClient.getSession();
+                }
 
-              try {
-                // Exchange logyxcode session for a one-time WebSocket token
-                const res = await fetch(graphqlUrl, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  credentials: 'include',
-                  body: JSON.stringify({
-                    query: 'mutation { generateWsToken }',
-                  }),
-                });
-                const { data } = await res.json();
-                return { token: data?.generateWsToken || null };
-              } catch (e) {
-                console.error('Failed to fetch WS token', e);
-                return {};
+                try {
+                  // Exchange logyxcode session for a one-time WebSocket token
+                  const res = await fetch(graphqlUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                      query: 'mutation { generateWsToken }',
+                    }),
+                  });
+                  const { data } = await res.json();
+                  return { token: data?.generateWsToken || null };
+                } catch (e) {
+                  console.error('Failed to fetch WS token', e);
+                  return {};
+                }
+              },
+            });
+            client.on('connected', () => {
+              if (hasConnectedOnce) {
+                window.dispatchEvent(new CustomEvent('logyx:ws-connected'));
+              } else {
+                hasConnectedOnce = true;
               }
-            },
-          })),
+            });
+            return client;
+          })()),
         )
       : null;
 

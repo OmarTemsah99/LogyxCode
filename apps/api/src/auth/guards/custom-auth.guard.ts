@@ -4,6 +4,7 @@ import {
   ExecutionContext,
   ForbiddenException,
 } from '@nestjs/common';
+import { GqlExecutionContext } from '@nestjs/graphql';
 import { AuthGuard } from '@thallesp/nestjs-better-auth';
 
 /**
@@ -19,7 +20,7 @@ import { AuthGuard } from '@thallesp/nestjs-better-auth';
 @Injectable()
 export class CustomAuthGuard extends AuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = await this.getRequest(context);
+    const request = this.getRequest(context);
 
     // If middleware already authenticated via API key, allow immediately.
     // The session and user are already attached to the request — no need to
@@ -28,7 +29,7 @@ export class CustomAuthGuard extends AuthGuard implements CanActivate {
       if (!request.user.emailVerified) {
         throw new ForbiddenException('EMAIL_NOT_VERIFIED');
       }
-      if (request.apiKeyReadOnly && (await this.isGraphQLMutation(context))) {
+      if (request.apiKeyReadOnly && this.isGraphQLMutation(context)) {
         throw new ForbiddenException(
           'Read-only API keys (lyx_live_ro_) cannot execute write mutations',
         );
@@ -54,10 +55,9 @@ export class CustomAuthGuard extends AuthGuard implements CanActivate {
    * Extracts the request object from any execution context type (HTTP, GraphQL, WS).
    * Mirrors the library's internal `getRequestFromContext` helper.
    */
-  private async getRequest(context: ExecutionContext): Promise<any> {
+  private getRequest(context: ExecutionContext): any {
     const contextType = context.getType() as string;
     if (contextType === 'graphql') {
-      const { GqlExecutionContext } = await import('@nestjs/graphql');
       return GqlExecutionContext.create(context).getContext().req;
     }
     if (contextType === 'ws') {
@@ -66,13 +66,10 @@ export class CustomAuthGuard extends AuthGuard implements CanActivate {
     return context.switchToHttp().getRequest();
   }
 
-  private async isGraphQLMutation(
-    context: ExecutionContext,
-  ): Promise<boolean> {
+  private isGraphQLMutation(context: ExecutionContext): boolean {
     if ((context.getType() as string) !== 'graphql') {
       return false;
     }
-    const { GqlExecutionContext } = await import('@nestjs/graphql');
     const gqlCtx = GqlExecutionContext.create(context);
     const info = gqlCtx.getInfo<{ operation?: { operation?: string } }>();
     return info?.operation?.operation === 'mutation';

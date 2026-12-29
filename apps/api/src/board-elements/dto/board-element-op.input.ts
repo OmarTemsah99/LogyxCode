@@ -106,6 +106,12 @@ export class UpdateBoardPresenceInput {
   @MaxLength(128)
   clientId?: string | null;
 
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  presenceSeq?: number | null;
+
   @Field(() => Float, { nullable: true })
   @IsOptional()
   @IsNumber()

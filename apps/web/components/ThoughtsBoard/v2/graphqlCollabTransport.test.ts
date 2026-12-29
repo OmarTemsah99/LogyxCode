@@ -149,6 +149,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         boardId: 'board-1',
         userId: 'user-local',
         clientId: null,
+        presenceSeq: null,
         name: 'Local User',
         color: '#10b981',
         cursor: { __typename: 'BoardCollaboratorCursor', x: 10, y: 20 },
@@ -167,6 +168,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         boardId: 'board-1',
         userId: 'user-remote',
         clientId: null,
+        presenceSeq: null,
         name: 'Alice',
         color: '#f43f5e',
         cursor: { __typename: 'BoardCollaboratorCursor', x: 320, y: 480 },
@@ -189,7 +191,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         selectedIds: ['card-1'],
         chatMessage: 'Hello live!',
         liveTransforms: [],
-        updatedAt: 2500,
+        updatedAt: expect.any(Number),
       },
     });
 
@@ -332,6 +334,11 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
     });
 
     expect(store.getState().elements.has('card-remote')).toBe(true);
+    // Catch-up is debounced (500ms) so out-of-order simultaneous edits do not spam HTTP.
+    expect(adapter.loadBoard).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    });
     expect(adapter.loadBoard).toHaveBeenCalledWith('board-1', 4);
     expect(store.getState().elements.has('card-catchup')).toBe(true);
 
@@ -571,6 +578,7 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
         boardId: 'board-diag',
         userId: 'user-remote',
         clientId: 'client-remote',
+        presenceSeq: null,
         name: 'Remote',
         color: '#f43f5e',
         cursor: { __typename: 'BoardCollaboratorCursor', x: 5, y: 6 },

@@ -31,7 +31,18 @@ export interface BoardRoomState {
   elements: Map<string, BoardElementEntity>;
   dirtyWrites: Map<string, PendingBoardWrite>;
   flushTimer: ReturnType<typeof setTimeout> | null;
+  flushScheduledAt: number | null;
+  flushDelayMs: number | null;
   lastAccessedAt: number;
+}
+
+interface FlushSnapshot {
+  readonly boardId: string;
+  readonly snapshot: Map<string, PendingBoardWrite>;
+  readonly seq: number;
+  readonly userId: string;
+  readonly scope: ResolvedBoardCryptoScope | null;
+  readonly flushedEntities: readonly BoardElementEntity[];
 }
 
 export interface BoardRoomManagerDeps {
@@ -77,12 +88,21 @@ export async function decryptBoardElementData(
 
 export class BoardRoomManager {
   private readonly locks = new Map<string, Promise<void>>();
+  private readonly flushChains = new Map<string, Promise<void>>();
   private readonly rooms = new Map<string, BoardRoomState>();
   private readonly lastWriterByBoard = new Map<string, string>();
   private readonly deps: BoardRoomManagerDeps;
 
   public constructor(deps: BoardRoomManagerDeps) {
     this.deps = deps;
+  }
+
+  public getWarmRoom(boardId: string): BoardRoomState | undefined {
+    const existing = this.rooms.get(boardId);
+    if (existing) {
+      existing.lastAccessedAt = Date.now();
+    }
+    return existing;
   }
 
   public async withBoardLock<T>(
@@ -150,6 +170,8 @@ export class BoardRoomManager {
       elements,
       dirtyWrites: new Map(),
       flushTimer: null,
+      flushScheduledAt: null,
+      flushDelayMs: null,
       lastAccessedAt: Date.now(),
     };
     this.rooms.set(board.id, state);
@@ -181,57 +203,99 @@ export class BoardRoomManager {
     return needsImmediateFlush;
   }
 
-  public scheduleFlush(boardId: string): void {
+  public scheduleFlush(boardId: string, overrideDelayMs?: number): void {
     const room = this.rooms.get(boardId);
-    if (!room || room.flushTimer !== null || room.dirtyWrites.size === 0) {
+    if (!room || room.dirtyWrites.size === 0) {
       return;
     }
-    room.flushTimer = setTimeout(() => {
-      room.flushTimer = null;
-      void this.withBoardLock(boardId, () => this.flushRoomLocked(boardId));
-    }, this.deps.flushDebounceMs);
-  }
-
-  public async flushRoomLocked(
-    boardId: string,
-    guardAgainstDb = false,
-  ): Promise<void> {
-    const room = this.rooms.get(boardId);
-    if (!room) return;
+    const desiredDelay = overrideDelayMs ?? this.deps.flushDebounceMs;
     if (room.flushTimer !== null) {
+      const remaining =
+        room.flushScheduledAt !== null && room.flushDelayMs !== null
+          ? room.flushScheduledAt + room.flushDelayMs - Date.now()
+          : Infinity;
+      if (overrideDelayMs === undefined || remaining <= desiredDelay) {
+        return;
+      }
       clearTimeout(room.flushTimer);
       room.flushTimer = null;
     }
-    if (room.dirtyWrites.size === 0) return;
+    room.flushScheduledAt = Date.now();
+    room.flushDelayMs = desiredDelay;
+    room.flushTimer = setTimeout(() => {
+      room.flushTimer = null;
+      room.flushScheduledAt = null;
+      room.flushDelayMs = null;
+      void this.triggerAsyncFlush(boardId);
+    }, desiredDelay);
+  }
+
+  private takeDirtySnapshotLocked(boardId: string): FlushSnapshot | null {
+    const room = this.rooms.get(boardId);
+    if (!room) return null;
+    if (room.flushTimer !== null) {
+      clearTimeout(room.flushTimer);
+      room.flushTimer = null;
+      room.flushScheduledAt = null;
+      room.flushDelayMs = null;
+    }
+    if (room.dirtyWrites.size === 0) return null;
 
     const snapshot = new Map(room.dirtyWrites);
     room.dirtyWrites.clear();
-    let writes = Array.from(snapshot.values());
+    const flushedEntities: BoardElementEntity[] = [];
+    for (const write of snapshot.values()) {
+      const entity = room.elements.get(write.op.id);
+      if (entity) {
+        flushedEntities.push(entity);
+      }
+    }
+    return {
+      boardId,
+      snapshot,
+      seq: room.seq,
+      userId: this.lastWriterByBoard.get(boardId) ?? '',
+      scope: room.scope,
+      flushedEntities,
+    };
+  }
+
+  private async runFlushSnapshot(
+    snap: FlushSnapshot,
+    guardAgainstDb: boolean,
+  ): Promise<void> {
+    let writes = Array.from(snap.snapshot.values());
     if (guardAgainstDb) {
-      const dbRows = await this.deps.repos.boardElements.listByBoard(boardId);
+      const dbRows = await this.deps.repos.boardElements.listByBoard(snap.boardId);
       const dbById = new Map(dbRows.map((r) => [r.id, r]));
       writes = writes.filter((w) => shouldAcceptBoardOp(dbById.get(w.op.id), w.op));
     }
     if (writes.length === 0) return;
 
-    const userId = this.lastWriterByBoard.get(boardId) ?? '';
     try {
       await this.deps.persistWrites(
-        boardId,
+        snap.boardId,
         writes,
-        userId,
-        room.scope,
-        room.seq,
+        snap.userId,
+        snap.scope,
+        snap.seq,
       );
-      room.board = { ...room.board, seq: room.seq };
-    } catch (error) {
-      for (const [id, entry] of snapshot) {
-        if (!room.dirtyWrites.has(id)) {
-          room.dirtyWrites.set(id, entry);
-        }
+      const room = this.rooms.get(snap.boardId);
+      if (room && snap.seq > Number(room.board.seq ?? 0)) {
+        room.board = { ...room.board, seq: snap.seq };
       }
+    } catch (error) {
+      await this.withBoardLock(snap.boardId, async () => {
+        const room = this.rooms.get(snap.boardId);
+        if (!room) return;
+        for (const [id, entry] of snap.snapshot) {
+          if (!room.dirtyWrites.has(id)) {
+            room.dirtyWrites.set(id, entry);
+          }
+        }
+      });
       this.deps.logger.error('Failed to flush board room writes', {
-        boardId,
+        boardId: snap.boardId,
         error: error instanceof Error ? error.message : String(error),
       });
       return;
@@ -240,57 +304,109 @@ export class BoardRoomManager {
     if (!this.deps.onFlushed) {
       return;
     }
-    const flushedEntities: BoardElementEntity[] = [];
-    for (const write of writes) {
-      const entity = room.elements.get(write.op.id);
-      if (entity) {
-        flushedEntities.push(entity);
-      }
-    }
     try {
       await this.deps.onFlushed(
-        boardId,
-        flushedEntities,
-        room.seq,
-        userId,
-        room.scope,
+        snap.boardId,
+        snap.flushedEntities,
+        snap.seq,
+        snap.userId,
+        snap.scope,
       );
     } catch (error) {
       this.deps.logger.error('Failed to run onFlushed hook for board room', {
-        boardId,
+        boardId: snap.boardId,
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  private enqueueFlush(
+    boardId: string,
+    snap: FlushSnapshot,
+    guardAgainstDb: boolean,
+  ): Promise<void> {
+    const prev = this.flushChains.get(boardId) ?? Promise.resolve();
+    const next = prev
+      .catch(() => undefined)
+      .then(() => this.runFlushSnapshot(snap, guardAgainstDb));
+    this.flushChains.set(boardId, next);
+    const cleanup = (): void => {
+      if (this.flushChains.get(boardId) === next) {
+        this.flushChains.delete(boardId);
+      }
+    };
+    next.then(cleanup, cleanup);
+    return next;
+  }
+
+  public async triggerAsyncFlush(
+    boardId: string,
+    guardAgainstDb = false,
+  ): Promise<void> {
+    const snap = await this.withBoardLock(boardId, async () =>
+      this.takeDirtySnapshotLocked(boardId),
+    );
+    if (!snap) {
+      const pending = this.flushChains.get(boardId);
+      if (pending) await pending;
+      return;
+    }
+    await this.enqueueFlush(boardId, snap, guardAgainstDb);
+  }
+
+  public async flushRoomLocked(
+    boardId: string,
+    guardAgainstDb = false,
+  ): Promise<void> {
+    const snap = this.takeDirtySnapshotLocked(boardId);
+    if (!snap) {
+      const pending = this.flushChains.get(boardId);
+      if (pending) await pending;
+      return;
+    }
+    await this.enqueueFlush(boardId, snap, guardAgainstDb);
   }
 
   public async invalidate(
     boardId: string,
     discardDirty = false,
   ): Promise<void> {
+    const holder: { flush: Promise<void> | null } = { flush: null };
     await this.withBoardLock(boardId, async () => {
       const room = this.rooms.get(boardId);
-      if (!room) return;
+      if (!room) {
+        holder.flush = this.flushChains.get(boardId) ?? null;
+        return;
+      }
       if (room.flushTimer !== null) {
         clearTimeout(room.flushTimer);
         room.flushTimer = null;
+        room.flushScheduledAt = null;
+        room.flushDelayMs = null;
       }
       if (!discardDirty && room.dirtyWrites.size > 0) {
-        await this.flushRoomLocked(boardId, true);
+        const snap = this.takeDirtySnapshotLocked(boardId);
+        if (snap) {
+          holder.flush = this.enqueueFlush(boardId, snap, true);
+        }
       } else {
         room.dirtyWrites.clear();
+        holder.flush = this.flushChains.get(boardId) ?? null;
       }
       this.rooms.delete(boardId);
     });
+    if (holder.flush) {
+      await holder.flush;
+    }
   }
 
   public async shutdown(): Promise<void> {
-    const boardIds = Array.from(this.rooms.keys());
+    const boardIds = new Set<string>([
+      ...this.rooms.keys(),
+      ...this.flushChains.keys(),
+    ]);
     await Promise.all(
-      boardIds.map((boardId) =>
-        this.withBoardLock(boardId, async () => {
-          await this.flushRoomLocked(boardId);
-        }),
-      ),
+      Array.from(boardIds).map((boardId) => this.triggerAsyncFlush(boardId)),
     );
     this.rooms.clear();
   }
@@ -301,6 +417,7 @@ export class BoardRoomManager {
       if (
         room.dirtyWrites.size === 0 &&
         room.flushTimer === null &&
+        !this.flushChains.has(boardId) &&
         room.lastAccessedAt < cutoff
       ) {
         this.rooms.delete(boardId);

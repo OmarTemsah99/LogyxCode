@@ -2,7 +2,7 @@ import {
   applyLinearWorldPoints, cullElementsToViewport, getClosestElementSide, HAND_DRAWN_FONT_FAMILY, isShapeSupportingBoundText,
   removeLinearWaypoint, screenToWorld, snapPointToGrid, zoomCameraAtPoint,
   type AnchorSide, type CanvasElement, type CanvasTheme, type CollaboratorPresence,
-  type ElementLiveTransform, type ElementStyle, type Point, type ReconcileResult, type SceneStore, type Size, type ToolType,
+  type ElementLiveTransform, type ElementStyle, type Point, type PresenceStore, type ReconcileResult, type SceneStore, type Size, type ToolType,
 } from '@logyx/canvas-core';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { buildCanvasAriaAnnouncement, CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
@@ -33,6 +33,8 @@ export interface CanvasViewProps {
   readonly defaultSnapToGrid?: boolean;
   readonly contextMenuActions?: readonly CanvasMenuActionItem[];
   readonly collaborators?: readonly CollaboratorPresence[];
+  readonly presenceStore?: PresenceStore;
+  readonly getRttMs?: () => number | null;
   readonly onCursorMove?: (worldPoint: Point | null) => void;
   readonly onCursorChatChange?: (message: string | null) => void;
   readonly cursorChatOpen?: boolean;
@@ -63,22 +65,26 @@ interface ContextMenuState {
 export function CanvasView({
   store, className = '', readOnly = false, activeTool = 'select', onToolChange, toolLocked = false,
   theme: controlledTheme, defaultTheme = 'dark', onThemeChange, defaultBackgroundColor,
-  defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions, collaborators = [], onCursorMove,
+  defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions, collaborators = [],
+  presenceStore, getRttMs, onCursorMove,
   onCursorChatChange, cursorChatOpen: controlledChatOpen, onCursorChatOpenChange,
   onLiveTransformsChange, onLocalInteractionChange,
   localUserColor = '#6155f5', localUserName,
 }: CanvasViewProps): React.ReactElement {
   const state = useSceneState(store);
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const { registerNodeRef, registerSelectionRef, effectiveElements } = useRemoteTransforms(
     store,
     state.elements,
     collaborators,
+    { presenceStore, svgRef, getRttMs },
   );
   const onLiveTransformsChangeRef = useRef(onLiveTransformsChange);
   onLiveTransformsChangeRef.current = onLiveTransformsChange;
   const onLocalInteractionChangeRef = useRef(onLocalInteractionChange);
   onLocalInteractionChangeRef.current = onLocalInteractionChange;
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const lastPointerIdRef = useRef<number | null>(null);
   const editingIdsRef = useRef<Set<string>>(new Set());
   const activeGestureIdsRef = useRef<string[]>([]);
   const hadLiveTransformsRef = useRef(false);
@@ -106,6 +112,7 @@ export function CanvasView({
   const [chatText, setChatText] = useState('');
   const [chatAnchorPos, setChatAnchorPos] = useState<Point>({ x: 320, y: 220 });
   const [session, setSession] = useState<ActiveSession | null>(null);
+  const finalizedSessionRef = useRef<ActiveSession | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [arrowHover, setArrowHover] = useState<{ readonly elementId: string; readonly side: AnchorSide } | null>(null);
   const [textHoverId, setTextHoverId] = useState<string | null>(null);
@@ -250,6 +257,7 @@ export function CanvasView({
   };
 
   const handleSurfacePointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
+    lastPointerIdRef.current = e.pointerId;
     setContextMenu(null); setEditingId(null);
     if (e.button === 2) return;
     const screenPt = getLocalScreenPoint(e);
@@ -276,6 +284,13 @@ export function CanvasView({
       if (ids.length > 0) {
         onLocalInteractionChangeRef.current?.(true);
       }
+      if (lastPointerIdRef.current !== null) {
+        try {
+          surfaceRef.current?.setPointerCapture?.(lastPointerIdRef.current);
+        } catch {
+          // Synthetic/non-capturable pointer events may throw NotFoundError.
+        }
+      }
       setSession(nextSession);
     },
     [store],
@@ -296,7 +311,9 @@ export function CanvasView({
   };
 
   const handleElementPointerDownImpl = (e: React.PointerEvent<HTMLDivElement>, element: CanvasElement): void => {
-    e.stopPropagation(); setContextMenu(null);
+    e.stopPropagation();
+    lastPointerIdRef.current = e.pointerId;
+    setContextMenu(null);
     if (e.button === 2) return;
     const screenPt = getLocalScreenPoint(e);
     if (spacePressed || e.button === 1 || activeTool === 'hand') { setSession({ mode: 'pan', startScreen: screenPt }); return; }
@@ -322,6 +339,7 @@ export function CanvasView({
 
   const handleStartResizeImpl = (e: React.PointerEvent<HTMLButtonElement>, element: CanvasElement, handle: ResizeHandle): void => {
     e.stopPropagation();
+    lastPointerIdRef.current = e.pointerId;
     const rawPt = screenToWorld(getLocalScreenPoint(e), state.camera);
     startGestureSession({ mode: 'resize', handle, elementId: element.id, startWorld: snapSize > 0 ? snapPointToGrid(rawPt, snapSize) : rawPt, initialElement: element, initialElements: state.elements });
   };
@@ -361,6 +379,7 @@ export function CanvasView({
     }
     const nextSession = stepActiveSessionMove(session, screenPt, worldPt, store, state, snapSize);
     setSession(nextSession);
+    onCursorMove?.(worldPt);
     if (nextSession.mode === 'move' || nextSession.mode === 'resize') {
       const latestMap = store.getState().elements;
       const gestureIds = collectActiveGestureIds(nextSession, latestMap);
@@ -384,11 +403,21 @@ export function CanvasView({
         }
       }
     }
-    onCursorMove?.(worldPt);
   };
 
   const handlePointerUp = (): void => {
-    if (!session) return;
+    if (!session || finalizedSessionRef.current === session) return;
+    finalizedSessionRef.current = session;
+    if (lastPointerIdRef.current !== null) {
+      try {
+        if (surfaceRef.current?.hasPointerCapture?.(lastPointerIdRef.current)) {
+          surfaceRef.current.releasePointerCapture(lastPointerIdRef.current);
+        }
+      } catch {
+        // Ignore release errors for synthetic pointer events.
+      }
+      lastPointerIdRef.current = null;
+    }
     finalizeActiveSessionUp(session, store, store.getState(), toolLocked, onToolChange, setEditingId);
     setSession(null);
     const flushed = store.setLocalInteraction('gesture', []);
@@ -399,6 +428,127 @@ export function CanvasView({
       onLiveTransformsChangeRef.current?.([]);
     }
   };
+
+  const handlePointerUpRef = useRef(handlePointerUp);
+  handlePointerUpRef.current = handlePointerUp;
+
+  useEffect(() => {
+    if (!session || typeof window === 'undefined') return undefined;
+    const cancelOnWindowExit = (): void => {
+      handlePointerUpRef.current();
+    };
+    window.addEventListener('pointerup', cancelOnWindowExit);
+    window.addEventListener('pointercancel', cancelOnWindowExit);
+    window.addEventListener('blur', cancelOnWindowExit);
+    return () => {
+      window.removeEventListener('pointerup', cancelOnWindowExit);
+      window.removeEventListener('pointercancel', cancelOnWindowExit);
+      window.removeEventListener('blur', cancelOnWindowExit);
+    };
+  }, [session !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const layerHandlersRef = useRef({
+    onSelectArrow: (e: React.PointerEvent<SVGElement>, el: CanvasElement): void => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
+      if (!readOnly && activeTool === 'eraser') { store.deleteElements([el.id]); setSession({ mode: 'erase', points: [worldPt] }); return; }
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
+      beginSelectOrMove(e, el, screenPt, worldPt);
+    },
+    onStartWaypointDrag: (e: React.PointerEvent<SVGCircleElement>, element: CanvasElement, pointIndex: number, baseWorldPoints: readonly Point[]): void => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
+      store.setSelection([element.id]); startGestureSession({ mode: 'waypoint', element: element as Parameters<typeof startGestureSession>[0] extends infer S ? S extends { mode: 'waypoint'; element: infer E } ? E : never : never, pointIndex, baseWorldPoints, initialElements: state.elements });
+    },
+    onStartMidpointDrag: (e: React.PointerEvent<SVGCircleElement>, element: CanvasElement, segmentIndex: number, baseWorldPoints: readonly Point[]): void => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      const worldPt = screenToWorld(getLocalScreenPoint(e), state.camera);
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
+      const initialElements = state.elements;
+      const nextPts = [...baseWorldPoints.slice(0, segmentIndex + 1), worldPt, ...baseWorldPoints.slice(segmentIndex + 1)];
+      const updated = applyLinearWorldPoints(element as Parameters<typeof applyLinearWorldPoints>[0], nextPts);
+      store.upsertElements([updated], { recordHistory: false }); store.setSelection([element.id]);
+      startGestureSession({ mode: 'waypoint', element: updated, pointIndex: segmentIndex + 1, baseWorldPoints: nextPts, initialElements });
+    },
+    onStartEndpointDrag: (e: React.PointerEvent<SVGCircleElement>, arrow: CanvasElement, endpoint: 'start' | 'end', baseWorldPoints: readonly Point[]): void => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
+      store.setSelection([arrow.id]); startGestureSession({ mode: 'arrow-endpoint', endpoint, arrow: arrow as Parameters<typeof startGestureSession>[0] extends infer S ? S extends { mode: 'arrow-endpoint'; arrow: infer A } ? A : never : never, baseWorldPoints, initialElements: state.elements, hoveredTargetId: null, hoveredTargetSide: null });
+    },
+    onRemoveWaypoint: (element: CanvasElement, pointIndex: number, baseWorldPoints: readonly Point[]): void => {
+      store.upsertElements([removeLinearWaypoint(element as Parameters<typeof removeLinearWaypoint>[0], baseWorldPoints, pointIndex)], { label: 'Remove bend point' });
+    },
+  });
+  layerHandlersRef.current = {
+    onSelectArrow: (e, el) => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
+      if (!readOnly && activeTool === 'eraser') { store.deleteElements([el.id]); setSession({ mode: 'erase', points: [worldPt] }); return; }
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
+      beginSelectOrMove(e, el, screenPt, worldPt);
+    },
+    onStartWaypointDrag: (e, element, pointIndex, baseWorldPoints) => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
+      store.setSelection([element.id]); startGestureSession({ mode: 'waypoint', element: element as Parameters<typeof applyLinearWorldPoints>[0], pointIndex, baseWorldPoints, initialElements: state.elements });
+    },
+    onStartMidpointDrag: (e, element, segmentIndex, baseWorldPoints) => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      const worldPt = screenToWorld(getLocalScreenPoint(e), state.camera);
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
+      const initialElements = state.elements;
+      const nextPts = [...baseWorldPoints.slice(0, segmentIndex + 1), worldPt, ...baseWorldPoints.slice(segmentIndex + 1)];
+      const updated = applyLinearWorldPoints(element as Parameters<typeof applyLinearWorldPoints>[0], nextPts);
+      store.upsertElements([updated], { recordHistory: false }); store.setSelection([element.id]);
+      startGestureSession({ mode: 'waypoint', element: updated, pointIndex: segmentIndex + 1, baseWorldPoints: nextPts, initialElements });
+    },
+    onStartEndpointDrag: (e, arrow, endpoint, baseWorldPoints) => {
+      e.stopPropagation();
+      lastPointerIdRef.current = e.pointerId;
+      if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
+      store.setSelection([arrow.id]); startGestureSession({ mode: 'arrow-endpoint', endpoint, arrow: arrow as Parameters<typeof applyLinearWorldPoints>[0], baseWorldPoints, initialElements: state.elements, hoveredTargetId: null, hoveredTargetSide: null });
+    },
+    onRemoveWaypoint: (element, pointIndex, baseWorldPoints) => {
+      store.upsertElements([removeLinearWaypoint(element as Parameters<typeof removeLinearWaypoint>[0], baseWorldPoints, pointIndex)], { label: 'Remove bend point' });
+    },
+  };
+  const onSelectArrowStable = useCallback(
+    (e: React.PointerEvent<SVGElement>, el: CanvasElement): void => {
+      layerHandlersRef.current.onSelectArrow(e, el);
+    },
+    [],
+  );
+  const onStartWaypointDragStable = useCallback(
+    (e: React.PointerEvent<SVGCircleElement>, el: Parameters<typeof applyLinearWorldPoints>[0], idx: number, pts: readonly Point[]): void => {
+      layerHandlersRef.current.onStartWaypointDrag(e, el, idx, pts);
+    },
+    [],
+  );
+  const onStartMidpointDragStable = useCallback(
+    (e: React.PointerEvent<SVGCircleElement>, el: Parameters<typeof applyLinearWorldPoints>[0], idx: number, pts: readonly Point[]): void => {
+      layerHandlersRef.current.onStartMidpointDrag(e, el, idx, pts);
+    },
+    [],
+  );
+  const onStartEndpointDragStable = useCallback(
+    (e: React.PointerEvent<SVGCircleElement>, el: Parameters<typeof applyLinearWorldPoints>[0], endpoint: 'start' | 'end', pts: readonly Point[]): void => {
+      layerHandlersRef.current.onStartEndpointDrag(e, el, endpoint, pts);
+    },
+    [],
+  );
+  const onRemoveWaypointStable = useCallback(
+    (el: Parameters<typeof applyLinearWorldPoints>[0], idx: number, pts: readonly Point[]): void => {
+      layerHandlersRef.current.onRemoveWaypoint(el, idx, pts);
+    },
+    [],
+  );
 
   useEffect(() => {
     const gestureIds = collectActiveGestureIds(session, store.getState().elements);
@@ -523,41 +673,18 @@ export function CanvasView({
           />
         ))}
         <HandDrawnLayer
+          svgRef={svgRef}
           elements={effectiveElements} visibleElements={renderedElements} selectedIds={state.selectedIds}
           readOnly={readOnly} activeTool={activeTool} theme={activeTheme} draftPreview={draftPreview} lassoBounds={lassoBounds} eraserTrail={eraserTrail}
-          onSelectArrow={(e, el) => {
-            e.stopPropagation();
-            const screenPt = getLocalScreenPoint(e), worldPt = screenToWorld(screenPt, state.camera);
-            if (!readOnly && activeTool === 'eraser') { store.deleteElements([el.id]); setSession({ mode: 'erase', points: [worldPt] }); return; }
-            if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
-            beginSelectOrMove(e, el, screenPt, worldPt);
-          }}
-          onStartWaypointDrag={(e, element, pointIndex, baseWorldPoints) => {
-            e.stopPropagation();
-            if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
-            store.setSelection([element.id]); startGestureSession({ mode: 'waypoint', element, pointIndex, baseWorldPoints, initialElements: state.elements });
-          }}
-          onStartMidpointDrag={(e, element, segmentIndex, baseWorldPoints) => {
-            e.stopPropagation();
-            const worldPt = screenToWorld(getLocalScreenPoint(e), state.camera);
-            if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, worldPt); return; }
-            const initialElements = state.elements;
-            const nextPts = [...baseWorldPoints.slice(0, segmentIndex + 1), worldPt, ...baseWorldPoints.slice(segmentIndex + 1)];
-            const updated = applyLinearWorldPoints(element, nextPts);
-            store.upsertElements([updated], { recordHistory: false }); store.setSelection([element.id]);
-            startGestureSession({ mode: 'waypoint', element: updated, pointIndex: segmentIndex + 1, baseWorldPoints: nextPts, initialElements });
-          }}
-          onStartEndpointDrag={(e, arrow, endpoint, baseWorldPoints) => {
-            e.stopPropagation();
-            if (!readOnly && activeTool !== 'select' && activeTool !== 'hand') { startCreationSession(activeTool, screenToWorld(getLocalScreenPoint(e), state.camera)); return; }
-            store.setSelection([arrow.id]); startGestureSession({ mode: 'arrow-endpoint', endpoint, arrow, baseWorldPoints, initialElements: state.elements, hoveredTargetId: null, hoveredTargetSide: null });
-          }}
-          onRemoveWaypoint={(element, pointIndex, baseWorldPoints) => {
-            store.upsertElements([removeLinearWaypoint(element, baseWorldPoints, pointIndex)], { label: 'Remove bend point' });
-          }}
+          onSelectArrow={onSelectArrowStable}
+          onStartWaypointDrag={onStartWaypointDragStable}
+          onStartMidpointDrag={onStartMidpointDragStable}
+          onStartEndpointDrag={onStartEndpointDragStable}
+          onRemoveWaypoint={onRemoveWaypointStable}
         />
         <CollaboratorsOverlay
           collaborators={collaborators}
+          presenceStore={presenceStore}
           elements={effectiveElements}
           registerSelectionRef={registerSelectionRef}
         />

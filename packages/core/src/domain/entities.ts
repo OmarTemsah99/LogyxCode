@@ -368,6 +368,7 @@ export interface BoardCollaboratorPresence {
   boardId: string;
   userId: string;
   clientId?: string | null;
+  presenceSeq?: number | null;
   name: string;
   color: string;
   cursor: { x: number; y: number } | null;

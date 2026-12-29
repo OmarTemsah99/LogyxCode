@@ -100,24 +100,37 @@ export class BoardElementsResolver {
   @Subscription(() => BoardOpsEvent, {
     filter: (
       payload: { boardOps: BoardOpsEvent },
-      variables: { boardId: string },
-    ) => payload.boardOps.boardId === variables.boardId,
+      variables: { boardId: string; clientId?: string | null },
+    ) =>
+      payload.boardOps.boardId === variables.boardId &&
+      !(
+        variables.clientId &&
+        payload.boardOps.clientId === variables.clientId
+      ),
     resolve: (payload: { boardOps: BoardOpsEvent }) => payload.boardOps,
   })
   @UseGuards(CustomAuthGuard)
   async boardOps(
     @Args('boardId', { type: () => ID }) boardId: string,
     @Session() session: UserSession,
+    @Args('clientId', { type: () => String, nullable: true })
+    clientId?: string | null,
   ): Promise<AsyncIterableIterator<unknown>> {
+    void clientId;
     await this.boardElementsService.verifyReadAccess(boardId, session.user.id);
-    return pubSub.asyncIterableIterator('boardOps');
+    return pubSub.asyncIterableIterator(`boardOps:${boardId}`);
   }
 
   @Subscription(() => BoardCollaboratorPresence, {
     filter: (
       payload: { boardPresence: BoardCollaboratorPresence },
-      variables: { boardId: string },
-    ) => payload.boardPresence.boardId === variables.boardId,
+      variables: { boardId: string; clientId?: string | null },
+    ) =>
+      payload.boardPresence.boardId === variables.boardId &&
+      !(
+        variables.clientId &&
+        payload.boardPresence.clientId === variables.clientId
+      ),
     resolve: (payload: { boardPresence: BoardCollaboratorPresence }) =>
       payload.boardPresence,
   })
@@ -125,8 +138,11 @@ export class BoardElementsResolver {
   async boardPresence(
     @Args('boardId', { type: () => ID }) boardId: string,
     @Session() session: UserSession,
+    @Args('clientId', { type: () => String, nullable: true })
+    clientId?: string | null,
   ): Promise<AsyncIterableIterator<unknown>> {
+    void clientId;
     await this.boardElementsService.verifyReadAccess(boardId, session.user.id);
-    return pubSub.asyncIterableIterator('boardPresence');
+    return pubSub.asyncIterableIterator(`boardPresence:${boardId}`);
   }
 }

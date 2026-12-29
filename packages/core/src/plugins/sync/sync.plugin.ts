@@ -246,7 +246,7 @@ async function handleSyncPush(
     await ctx.adapters.events.publish('boardRoom:invalidate', {
       boardId: broadcast.boardId,
     });
-    await ctx.adapters.events.publish('boardOps', {
+    const opsPayload = {
       boardOps: {
         boardId: broadcast.boardId,
         seq: broadcast.seq,
@@ -254,7 +254,11 @@ async function handleSyncPush(
         clientId: input.deviceId,
         elements: broadcast.elements,
       },
-    });
+    };
+    await Promise.all([
+      ctx.adapters.events.publish(`boardOps:${broadcast.boardId}`, opsPayload),
+      ctx.adapters.events.publish('boardOps', opsPayload),
+    ]);
   }
 
   return pushResult;

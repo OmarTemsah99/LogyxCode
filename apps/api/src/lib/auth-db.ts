@@ -92,7 +92,7 @@ export function getAuthPool(): Pool {
     database: dbUrl.pathname.slice(1),
     ssl: sslConfig,
     max: parseInt(process.env.DATABASE_POOL_MAX || '20'),
-    idleTimeoutMillis: 30000,
+    idleTimeoutMillis: 120000,
     connectionTimeoutMillis: 20000,
   });
 

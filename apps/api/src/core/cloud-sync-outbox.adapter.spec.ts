@@ -62,6 +62,7 @@ describe('CloudSyncChangeOutboxAdapter', () => {
       actorId: 'u_owner',
       serverVersion: 1,
       createdAt: fixedNow,
+      skipDuplicateCheck: true,
     });
     expect(onChangeAppended).toHaveBeenCalledWith({
       workspaceId: 'ws_cloud_1',
