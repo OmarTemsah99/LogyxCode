@@ -41,9 +41,11 @@ import { BoardStatusPill, useBoardDomainActions } from './BoardDomainActionsBar'
 import {
   CollabDebugHud,
   getCollabDebugSnapshot,
+  recordDragFrame,
   recordEchoSuppressed,
   recordOpsResult,
   recordOpsTx,
+  recordRemoteTransformTick,
 } from './collabDiagnostics';
 import {
   createBoardClientId,
@@ -607,6 +609,31 @@ function ThoughtsBoardCanvasSurface({
     return snap.cloudOpsRttLastMs ?? snap.lastOpsRttMs;
   }, []);
 
+  const collabPerfHooks = useMemo(
+    () => ({
+      onDragFrame: recordDragFrame,
+      onRemoteTransformTick: recordRemoteTransformTick,
+    }),
+    [],
+  );
+
+  const arrowCount = useMemo(
+    () =>
+      visibleElements.filter((el) => el.type === 'arrow' || el.type === 'line')
+        .length,
+    [visibleElements],
+  );
+
+  const traceContext = useMemo(
+    () => ({
+      boardId: boardData.id,
+      isDesktop,
+      elementCount: visibleElements.length,
+      arrowCount,
+    }),
+    [arrowCount, boardData.id, isDesktop, visibleElements.length],
+  );
+
   return (
     <div ref={surfaceRef} className="relative h-full w-full overflow-hidden">
       <CanvasView
@@ -622,6 +649,7 @@ function ThoughtsBoardCanvasSurface({
         contextMenuActions={menuActions}
         presenceStore={presenceStore}
         getRttMs={getRttMs}
+        collabPerfHooks={collabPerfHooks}
         onCursorMove={handleCursorMove}
         onCursorChatChange={canUseCursorChat ? handleCursorChatChange : undefined}
         cursorChatOpen={canUseCursorChat ? cursorChatOpen : false}
@@ -667,7 +695,7 @@ function ThoughtsBoardCanvasSurface({
         syncState={syncState}
         collaboratorsCount={collaboratorsCount}
       />
-      <CollabDebugHud />
+      <CollabDebugHud traceContext={traceContext} />
       {dialogs}
     </div>
   );

@@ -1,4 +1,5 @@
 export { CanvasView, type CanvasViewProps } from './CanvasView.js';
+export { type CanvasCollabPerfHooks } from './useRemoteTransforms.js';
 export {
   CANVAS_BG_PRESETS,
   CanvasSettingsBar,

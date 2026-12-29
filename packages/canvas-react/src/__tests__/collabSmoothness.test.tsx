@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
+  createArrowElement,
   createCardElement,
   PresenceStore,
   SceneStore,
@@ -555,7 +556,7 @@ describe('Collaboration smoothness & cursor chat UX', () => {
     }
   });
 
-  it('6. updates cursor position (onCursorMove) before onLiveTransformsChange on every drag pointerMove frame', () => {
+  it('6. emits cursor position atomically with liveTransforms on every drag pointerMove frame without separate onCursorMove', () => {
     const cardA = createCardElement({
       id: 'card-a',
       x: 100,
@@ -566,16 +567,22 @@ describe('Collaboration smoothness & cursor chat UX', () => {
       text: '',
     });
     const store = new SceneStore([cardA]);
-    const callOrder: string[] = [];
+    const cursorMoveCalls: Array<Point | null> = [];
+    const liveCalls: Array<{
+      readonly transforms: readonly ElementLiveTransform[];
+      readonly cursor: Point | null | undefined;
+    }> = [];
 
     render(
       <CanvasView
         store={store}
-        onLiveTransformsChange={(transforms) => {
-          if (transforms.length > 0) callOrder.push('liveTransforms');
+        onLiveTransformsChange={(transforms, cursor) => {
+          if (transforms.length > 0) {
+            liveCalls.push({ transforms, cursor });
+          }
         }}
-        onCursorMove={() => {
-          callOrder.push('cursorMove');
+        onCursorMove={(pt) => {
+          cursorMoveCalls.push(pt);
         }}
       />,
     );
@@ -584,16 +591,19 @@ describe('Collaboration smoothness & cursor chat UX', () => {
 
     fireEvent.pointerDown(cardNode, { clientX: 150, clientY: 140, button: 0 });
     for (let step = 1; step <= 5; step += 1) {
-      callOrder.length = 0;
-      fireEvent.pointerMove(canvas, {
-        clientX: 150 + step * 10,
-        clientY: 140 + step * 6,
+      cursorMoveCalls.length = 0;
+      liveCalls.length = 0;
+      const cx = 150 + step * 10;
+      const cy = 140 + step * 6;
+      fireEvent.pointerMove(canvas, { clientX: cx, clientY: cy });
+      expect(cursorMoveCalls).toHaveLength(0);
+      expect(liveCalls).toHaveLength(1);
+      expect(liveCalls[0]?.cursor).toEqual({ x: cx, y: cy });
+      expect(liveCalls[0]?.transforms[0]).toMatchObject({
+        id: 'card-a',
+        x: 100 + step * 10,
+        y: 100 + step * 6,
       });
-      const liveIdx = callOrder.indexOf('liveTransforms');
-      const cursorIdx = callOrder.indexOf('cursorMove');
-      expect(liveIdx).toBeGreaterThanOrEqual(0);
-      expect(cursorIdx).toBeGreaterThanOrEqual(0);
-      expect(cursorIdx).toBeLessThan(liveIdx);
     }
     fireEvent.pointerUp(canvas);
   });
@@ -835,5 +845,193 @@ describe('Collaboration smoothness & cursor chat UX', () => {
     fireEvent.pointerUp(window);
     expect(store.getActiveLocalIds().size).toBe(0);
     expect(onLocalInteractionChange).toHaveBeenLastCalledWith(false, expect.anything());
+  });
+
+  it('11. performs zero HandDrawnNode re-renders during 30 60Hz drag steps across 50 cards and 15 bound arrows, updates arrow paths live, commits once on pointerUp, and restores on Escape', () => {
+    const elements: CanvasElement[] = [];
+    for (let i = 0; i < 50; i += 1) {
+      elements.push(
+        createCardElement({
+          id: `sim-card-${i}`,
+          x: (i % 10) * 180,
+          y: Math.floor(i / 10) * 140,
+          width: 140,
+          height: 90,
+          title: `Card ${i}`,
+          text: '',
+          version: 1,
+        }),
+      );
+    }
+    for (let i = 0; i < 15; i += 1) {
+      elements.push(
+        createArrowElement({
+          id: `sim-arrow-${i}`,
+          x: 0,
+          y: 0,
+          points: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+          ],
+          startBinding: { elementId: 'sim-card-0', focus: 0, gap: 4, side: 'right' },
+          endBinding: {
+            elementId: `sim-card-${i + 1}`,
+            focus: 0,
+            gap: 4,
+            side: 'left',
+          },
+        }),
+      );
+    }
+
+    const store = new SceneStore(elements);
+    const dragFrames: Array<{ frameMs: number; movedCount: number }> = [];
+    const onLiveTransformsChange = jest.fn();
+
+    render(
+      <CanvasView
+        store={store}
+        onLiveTransformsChange={onLiveTransformsChange}
+        collabPerfHooks={{
+          onDragFrame: (frameMs, movedCount) => {
+            dragFrames.push({ frameMs, movedCount });
+          },
+        }}
+      />,
+    );
+
+    const canvas = screen.getByRole('application', { name: 'Thoughts Board Canvas' });
+    const card0 = canvas.querySelector('[data-element-id="sim-card-0"]') as HTMLDivElement;
+    const arrow0Stroke = canvas.querySelector(
+      '[data-arrow-id="sim-arrow-0"] [data-arrow-role="stroke"]',
+    ) as SVGPathElement;
+    const initialArrowD = arrow0Stroke.getAttribute('d');
+
+    fireEvent.pointerDown(card0, { clientX: 60, clientY: 40, button: 0 });
+    const rendersAtDragStart = handDrawnNodeRenderCount;
+
+    for (let step = 1; step <= 30; step += 1) {
+      fireEvent.pointerMove(canvas, {
+        clientX: 60 + step * 4,
+        clientY: 40 + step * 2,
+      });
+      const pos = parseTranslate3d(card0.style.transform);
+      expect(pos.x).toBe(step * 4);
+      expect(pos.y).toBe(step * 2);
+    }
+
+    expect(handDrawnNodeRenderCount - rendersAtDragStart).toBe(0);
+    expect(dragFrames).toHaveLength(30);
+    expect(arrow0Stroke.getAttribute('d')).not.toBe(initialArrowD);
+    expect(store.getState().elements.get('sim-card-0')?.version).toBe(1);
+    expect(store.getState().elements.get('sim-card-0')?.x).toBe(0);
+
+    fireEvent.pointerUp(canvas);
+    expect(store.getState().elements.get('sim-card-0')?.version).toBe(2);
+    expect(store.getState().elements.get('sim-card-0')?.x).toBe(120);
+    expect(store.getState().elements.get('sim-card-0')?.y).toBe(60);
+
+    // Escape mid-drag must restore DOM transform cleanly without mutating store.
+    fireEvent.pointerDown(card0, { clientX: 180, clientY: 100, button: 0 });
+    fireEvent.pointerMove(canvas, { clientX: 250, clientY: 150 });
+    expect(parseTranslate3d(card0.style.transform)).toEqual({ x: 190, y: 110 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(parseTranslate3d(card0.style.transform)).toEqual({ x: 120, y: 60 });
+    expect(store.getState().elements.get('sim-card-0')?.version).toBe(2);
+    expect(store.getState().elements.get('sim-card-0')?.x).toBe(120);
+  });
+
+  it('12. interpolates smoothly under 33ms±20ms WAN arrival jitter and reports adaptive jitter metrics', () => {
+    const raf = createManualRaf();
+    try {
+      const card = createCardElement({
+        id: 'card-jitter',
+        x: 0,
+        y: 0,
+        width: 140,
+        height: 90,
+        title: 'Jitter Test',
+        text: '',
+      });
+      const store = new SceneStore([card]);
+      const presenceStore = new PresenceStore();
+      const tickMetrics: Array<{
+        rafGapMs: number;
+        underruns: number;
+        jumps: number;
+        jitterBufferMs: number;
+      }> = [];
+
+      render(
+        <CanvasView
+          store={store}
+          presenceStore={presenceStore}
+          collabPerfHooks={{
+            onRemoteTransformTick: (metrics) => {
+              tickMetrics.push(metrics);
+            },
+          }}
+        />,
+      );
+
+      const getCardX = (): number =>
+        parseTranslate3d(
+          (document.querySelector('[data-element-id="card-jitter"]') as HTMLDivElement)
+            .style.transform,
+        ).x;
+
+      const observedX: number[] = [];
+      const jitterDeltas = [16, 48, 16, 32, 48, 16, 32, 48, 16, 32, 48, 16, 32, 48, 16];
+      act(() => {
+        presenceStore.upsert('peer-j', {
+          userId: 'u-j',
+          clientId: 'peer-j',
+          presenceSeq: 1,
+          name: 'Peer J',
+          color: '#06b6d4',
+          cursor: { x: 0, y: 0 },
+          selectedIds: [],
+          liveTransforms: [{ id: 'card-jitter', x: 0, y: 0 }],
+          updatedAt: Date.now(),
+        });
+      });
+
+      for (let i = 0; i < jitterDeltas.length; i += 1) {
+        const dtMs = jitterDeltas[i]!;
+        const frameSteps = Math.max(1, Math.round(dtMs / 16));
+        for (let f = 0; f < frameSteps; f += 1) {
+          raf.flushFrame(16);
+          observedX.push(getCardX());
+        }
+        act(() => {
+          presenceStore.upsert('peer-j', {
+            userId: 'u-j',
+            clientId: 'peer-j',
+            presenceSeq: i + 2,
+            name: 'Peer J',
+            color: '#06b6d4',
+            cursor: { x: (i + 1) * 18, y: 0 },
+            selectedIds: [],
+            liveTransforms: [{ id: 'card-jitter', x: (i + 1) * 18, y: 0 }],
+            updatedAt: Date.now(),
+          });
+        });
+      }
+      raf.flushFrames(25, 16);
+      observedX.push(getCardX());
+
+      for (let i = 1; i < observedX.length; i += 1) {
+        expect(observedX[i]).toBeGreaterThanOrEqual(observedX[i - 1]! - 0.5);
+      }
+      expect(getCardX()).toBeCloseTo(jitterDeltas.length * 18, 0);
+      expect(tickMetrics.length).toBeGreaterThan(0);
+      for (const m of tickMetrics) {
+        expect(m.jitterBufferMs).toBeGreaterThanOrEqual(28);
+        expect(m.jitterBufferMs).toBeLessThanOrEqual(65);
+        expect(m.rafGapMs).toBeGreaterThanOrEqual(0);
+      }
+    } finally {
+      raf.restore();
+    }
   });
 });

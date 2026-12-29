@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { buildCanvasAriaAnnouncement, CanvasContextMenu, useCanvasClipboardShortcuts, type CanvasMenuActionItem } from './CanvasContextMenu.js';
 import { CanvasSettingsBar, computeCanvasBackgroundStyle, type GridMode } from './CanvasSettingsBar.js';
 import { CollaboratorsOverlay } from './CollaboratorsOverlay.js';
+import { type TransformCoords } from './boundArrowsDom.js';
 import {
   collectActiveGestureIds, computeLassoBounds, ERASER_CURSOR_STYLE, eraseElementsAtWorldPoint,
   finalizeActiveSessionUp, findHitElementAtPoint, LASER_CURSOR_STYLE, stepActiveSessionMove, type ActiveSession,
@@ -15,7 +16,7 @@ import {
 import { HandDrawnLayer, type DraftCreationPreview } from './HandDrawnLayer.js';
 import { getPortWorldPoint, HandDrawnNode, type ResizeHandle } from './HandDrawnNode.js';
 import { StyleIsland } from './StyleIsland.js';
-import { useRemoteTransforms } from './useRemoteTransforms.js';
+import { useRemoteTransforms, type CanvasCollabPerfHooks } from './useRemoteTransforms.js';
 import { useSceneState } from './useSceneStore.js';
 
 export interface CanvasViewProps {
@@ -35,11 +36,15 @@ export interface CanvasViewProps {
   readonly collaborators?: readonly CollaboratorPresence[];
   readonly presenceStore?: PresenceStore;
   readonly getRttMs?: () => number | null;
+  readonly collabPerfHooks?: CanvasCollabPerfHooks;
   readonly onCursorMove?: (worldPoint: Point | null) => void;
   readonly onCursorChatChange?: (message: string | null) => void;
   readonly cursorChatOpen?: boolean;
   readonly onCursorChatOpenChange?: (open: boolean) => void;
-  readonly onLiveTransformsChange?: (transforms: readonly ElementLiveTransform[]) => void;
+  readonly onLiveTransformsChange?: (
+    transforms: readonly ElementLiveTransform[],
+    cursor?: Point | null,
+  ) => void;
   readonly onLocalInteractionChange?: (active: boolean, flushed?: ReconcileResult) => void;
   readonly localUserColor?: string;
   readonly localUserName?: string;
@@ -62,27 +67,134 @@ interface ContextMenuState {
   readonly targetId: string | null;
 }
 
+interface ActiveLocalMove {
+  readonly startWorld: Point;
+  readonly targetIds: readonly string[];
+  readonly movedIds: readonly string[];
+  readonly initialElements: ReadonlyMap<string, CanvasElement>;
+  readonly baseDomCoords: ReadonlyMap<string, TransformCoords>;
+  readonly baseElementById: ReadonlyMap<string, CanvasElement>;
+  readonly translatedSvgIds: ReadonlySet<string>;
+  dx: number;
+  dy: number;
+  moved: boolean;
+}
+
+function createActiveLocalMove(
+  startWorld: Point,
+  targetIds: readonly string[],
+  elements: ReadonlyMap<string, CanvasElement>,
+): ActiveLocalMove {
+  const movedIds = collectActiveGestureIds(
+    { mode: 'move', lastWorld: startWorld, targetIds, moved: false, initialElements: elements },
+    elements,
+  );
+  const movedIdSet = new Set(movedIds);
+  const baseDomCoords = new Map<string, TransformCoords>();
+  const baseElementById = new Map<string, CanvasElement>();
+  const translatedSvgIds = new Set<string>();
+
+  for (const id of movedIds) {
+    const el = elements.get(id);
+    if (!el || el.isDeleted) continue;
+    baseElementById.set(id, el);
+    if (el.type === 'draw' || el.type === 'line') {
+      translatedSvgIds.add(id);
+    } else if (el.type === 'arrow') {
+      const startIn = !el.startBinding?.elementId || movedIdSet.has(el.startBinding.elementId);
+      const endIn = !el.endBinding?.elementId || movedIdSet.has(el.endBinding.elementId);
+      if (startIn && endIn) {
+        translatedSvgIds.add(id);
+      }
+    } else {
+      baseDomCoords.set(id, { x: el.x, y: el.y, width: el.width, height: el.height });
+    }
+  }
+
+  return {
+    startWorld,
+    targetIds,
+    movedIds,
+    initialElements: elements,
+    baseDomCoords,
+    baseElementById,
+    translatedSvgIds,
+    dx: 0,
+    dy: 0,
+    moved: false,
+  };
+}
+
+function buildShiftedOverrides(
+  baseDomCoords: ReadonlyMap<string, TransformCoords>,
+  dx: number,
+  dy: number,
+): Map<string, TransformCoords> {
+  const overrides = new Map<string, TransformCoords>();
+  for (const [id, coords] of baseDomCoords) {
+    overrides.set(id, {
+      x: coords.x + dx,
+      y: coords.y + dy,
+      width: coords.width,
+      height: coords.height,
+    });
+  }
+  return overrides;
+}
+
+function buildLiveTransformsFromMove(move: ActiveLocalMove): ElementLiveTransform[] {
+  const transforms: ElementLiveTransform[] = [];
+  for (const id of move.movedIds.slice(0, MAX_LIVE_TRANSFORMS)) {
+    const el = move.baseElementById.get(id);
+    if (!el || el.isDeleted) continue;
+    transforms.push({
+      id: el.id,
+      x: el.x + move.dx,
+      y: el.y + move.dy,
+      width: el.width,
+      height: el.height,
+      angle: el.angle,
+    });
+  }
+  return transforms;
+}
+
+function nowDragMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
 export function CanvasView({
   store, className = '', readOnly = false, activeTool = 'select', onToolChange, toolLocked = false,
   theme: controlledTheme, defaultTheme = 'dark', onThemeChange, defaultBackgroundColor,
   defaultGridMode = 'dots', defaultSnapToGrid = false, contextMenuActions, collaborators = [],
-  presenceStore, getRttMs, onCursorMove,
+  presenceStore, getRttMs, collabPerfHooks, onCursorMove,
   onCursorChatChange, cursorChatOpen: controlledChatOpen, onCursorChatOpenChange,
   onLiveTransformsChange, onLocalInteractionChange,
   localUserColor = '#6155f5', localUserName,
 }: CanvasViewProps): React.ReactElement {
   const state = useSceneState(store);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const { registerNodeRef, registerSelectionRef, effectiveElements } = useRemoteTransforms(
+  const {
+    registerNodeRef,
+    registerSelectionRef,
+    applyLocalMoveFrame,
+    clearLocalMoveFrame,
+    effectiveElements,
+  } = useRemoteTransforms(
     store,
     state.elements,
     collaborators,
-    { presenceStore, svgRef, getRttMs },
+    { presenceStore, svgRef, getRttMs, perfHooks: collabPerfHooks },
   );
   const onLiveTransformsChangeRef = useRef(onLiveTransformsChange);
   onLiveTransformsChangeRef.current = onLiveTransformsChange;
   const onLocalInteractionChangeRef = useRef(onLocalInteractionChange);
   onLocalInteractionChangeRef.current = onLocalInteractionChange;
+  const collabPerfHooksRef = useRef(collabPerfHooks);
+  collabPerfHooksRef.current = collabPerfHooks;
+  const activeMoveRef = useRef<ActiveLocalMove | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const lastPointerIdRef = useRef<number | null>(null);
   const editingIdsRef = useRef<Set<string>>(new Set());
@@ -219,6 +331,11 @@ export function CanvasView({
       return;
     }
     setContextMenu(null);
+    if (activeMoveRef.current) {
+      const move = activeMoveRef.current;
+      activeMoveRef.current = null;
+      clearLocalMoveFrame(move.translatedSvgIds, move.baseDomCoords);
+    }
     setSession(null);
     if (hadLiveTransformsRef.current) {
       hadLiveTransformsRef.current = false;
@@ -231,7 +348,7 @@ export function CanvasView({
     setArrowHover(null);
     setTextHoverId(null);
     onToolChange?.('select');
-  }, [isChatOpen, closeCursorChat, onToolChange, store]);
+  }, [clearLocalMoveFrame, isChatOpen, closeCursorChat, onToolChange, store]);
   const { clipboard, spacePressed, copySelection, pasteClipboard } = useCanvasClipboardShortcuts(store, readOnly, handleEscape, getViewport, setEditingId);
   const handleThemeChange = (nextTheme: CanvasTheme): void => { setInternalTheme(nextTheme); onThemeChange?.(nextTheme); };
   const snapSize = snapToGrid ? GRID_SNAP_SIZE : 0;
@@ -278,6 +395,9 @@ export function CanvasView({
 
   const startGestureSession = useCallback(
     (nextSession: ActiveSession): void => {
+      if (nextSession.mode !== 'move') {
+        activeMoveRef.current = null;
+      }
       const ids = collectActiveGestureIds(nextSession, store.getState().elements);
       activeGestureIdsRef.current = ids;
       store.setLocalInteraction('gesture', ids);
@@ -303,11 +423,13 @@ export function CanvasView({
     store.setSelection(nextSelected);
     if (readOnly || element.locked || activeTool === 'hand' || spacePressed) { setSession({ mode: 'pan', startScreen: screenPt }); return; }
     const worldPt = snapSize > 0 ? snapPointToGrid(rawWorldPt, snapSize) : rawWorldPt;
+    const latestElements = store.getState().elements;
     const moveIds = Array.from(new Set(nextSelected.map((id) => {
-      const item = state.elements.get(id);
+      const item = latestElements.get(id);
       return item?.type === 'text' && item.parentId ? item.parentId : id;
     })));
-    startGestureSession({ mode: 'move', lastWorld: worldPt, targetIds: moveIds, moved: false, initialElements: state.elements });
+    activeMoveRef.current = createActiveLocalMove(worldPt, moveIds, latestElements);
+    startGestureSession({ mode: 'move', lastWorld: worldPt, targetIds: moveIds, moved: false, initialElements: latestElements });
   };
 
   const handleElementPointerDownImpl = (e: React.PointerEvent<HTMLDivElement>, element: CanvasElement): void => {
@@ -377,13 +499,41 @@ export function CanvasView({
       }
       return;
     }
+    if (session.mode === 'move' && activeMoveRef.current) {
+      const t0 = nowDragMs();
+      const move = activeMoveRef.current;
+      const snappedWorld = snapSize > 0 ? snapPointToGrid(worldPt, snapSize) : worldPt;
+      const dx = Math.round(snappedWorld.x - move.startWorld.x);
+      const dy = Math.round(snappedWorld.y - move.startWorld.y);
+      if (dx !== move.dx || dy !== move.dy) {
+        move.dx = dx;
+        move.dy = dy;
+        move.moved = true;
+        applyLocalMoveFrame(
+          buildShiftedOverrides(move.baseDomCoords, dx, dy),
+          move.translatedSvgIds,
+          dx,
+          dy,
+        );
+      }
+      const emitLive = onLiveTransformsChangeRef.current;
+      const transforms = move.moved && emitLive ? buildLiveTransformsFromMove(move) : [];
+      if (transforms.length > 0 && emitLive) {
+        hadLiveTransformsRef.current = true;
+        emitLive(transforms, worldPt);
+      } else {
+        onCursorMove?.(worldPt);
+      }
+      collabPerfHooksRef.current?.onDragFrame?.(nowDragMs() - t0, move.movedIds.length);
+      return;
+    }
     const nextSession = stepActiveSessionMove(session, screenPt, worldPt, store, state, snapSize);
     setSession(nextSession);
-    onCursorMove?.(worldPt);
-    if (nextSession.mode === 'move' || nextSession.mode === 'resize') {
+    if (nextSession.mode === 'resize') {
       const latestMap = store.getState().elements;
       const gestureIds = collectActiveGestureIds(nextSession, latestMap);
-      if (gestureIds.length > 0 && onLiveTransformsChangeRef.current) {
+      const emitLive = onLiveTransformsChangeRef.current;
+      if (gestureIds.length > 0 && emitLive) {
         const transforms: ElementLiveTransform[] = [];
         for (const id of gestureIds.slice(0, MAX_LIVE_TRANSFORMS)) {
           const el = latestMap.get(id);
@@ -399,10 +549,12 @@ export function CanvasView({
         }
         if (transforms.length > 0) {
           hadLiveTransformsRef.current = true;
-          onLiveTransformsChangeRef.current(transforms);
+          emitLive(transforms, worldPt);
+          return;
         }
       }
     }
+    onCursorMove?.(worldPt);
   };
 
   const handlePointerUp = (): void => {
@@ -418,7 +570,25 @@ export function CanvasView({
       }
       lastPointerIdRef.current = null;
     }
-    finalizeActiveSessionUp(session, store, store.getState(), toolLocked, onToolChange, setEditingId);
+    const activeMove = activeMoveRef.current;
+    activeMoveRef.current = null;
+    if (session.mode === 'move' && activeMove) {
+      clearLocalMoveFrame(activeMove.translatedSvgIds);
+      if (activeMove.moved && (activeMove.dx !== 0 || activeMove.dy !== 0)) {
+        store.moveElements(
+          activeMove.targetIds,
+          { x: activeMove.dx, y: activeMove.dy },
+          {
+            adoptContainers: true,
+            recordHistory: true,
+            beforeMap: activeMove.initialElements,
+            bumpVersion: true,
+          },
+        );
+      }
+    } else {
+      finalizeActiveSessionUp(session, store, store.getState(), toolLocked, onToolChange, setEditingId);
+    }
     setSession(null);
     const flushed = store.setLocalInteraction('gesture', []);
     activeGestureIdsRef.current = [];

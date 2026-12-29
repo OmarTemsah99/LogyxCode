@@ -30,6 +30,8 @@ import {
 } from 'react';
 import {
   recordCatchUp,
+  recordLiveTransformRx,
+  recordLiveTransformTx,
   recordOpsRx,
   recordPresenceError,
   recordPresenceInterval,
@@ -95,7 +97,7 @@ export class GraphqlCollabTransport implements CollabTransport {
 
   public sendPresence(presence: CollaboratorPresence): void {
     if (!this.activeBoardId) return;
-    recordPresenceTx();
+    recordPresenceTx((presence.liveTransforms?.length ?? 0) > 0);
     void this.sendPresenceMutation({
       input: {
         boardId: this.activeBoardId,
@@ -197,7 +199,7 @@ export class GraphqlCollabTransport implements CollabTransport {
       type: 'presence',
       collaborator,
     };
-    recordPresenceRx();
+    recordPresenceRx((collaborator.liveTransforms?.length ?? 0) > 0);
     for (const handler of this.handlers) {
       handler(msg);
     }
@@ -229,6 +231,7 @@ export interface UseBoardCollaborationResult {
   readonly handleCursorChatChange: (message: string | null) => void;
   readonly handleLiveTransformsChange: (
     transforms: readonly ElementLiveTransform[],
+    cursor?: Point | null,
   ) => void;
   readonly updateConfirmedSeq: (seq: number) => void;
 }
@@ -290,6 +293,8 @@ export function useBoardCollaboration({
   const lastSentChatRef = useRef<string | null>(null);
   const liveTransformsRef = useRef<readonly ElementLiveTransform[]>([]);
   const lastSentTransformsSigRef = useRef<string>('');
+  const lastLiveSigByPeerRef = useRef<Map<string, string>>(new Map());
+  const lastLiveRxAtByPeerRef = useRef<Map<string, number>>(new Map());
   const lastPresenceSentAtRef = useRef<number>(0);
   const presenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -354,6 +359,8 @@ export function useBoardCollaboration({
 
   useEffect(() => {
     if (isCollabDisabled) return undefined;
+    const lastLiveSigByPeer = lastLiveSigByPeerRef.current;
+    const lastLiveRxAtByPeer = lastLiveRxAtByPeerRef.current;
     void transport.connect(boardId);
     const unsubscribe = transport.onMessage((msg) => {
       if (msg.type === 'ops') {
@@ -368,11 +375,31 @@ export function useBoardCollaboration({
         }
       } else if (msg.type === 'presence') {
         const collabKey = msg.collaborator.clientId || msg.collaborator.userId;
-        const result = presenceStore.upsert(collabKey, msg.collaborator, Date.now());
+        const nowMs = Date.now();
+        const result = presenceStore.upsert(collabKey, msg.collaborator, nowMs);
         if (!result.accepted) {
           recordPresenceOutOfOrder();
-        } else if (result.intervalMs !== null) {
-          recordPresenceInterval(result.intervalMs);
+        } else {
+          if (result.intervalMs !== null) {
+            recordPresenceInterval(result.intervalMs);
+          }
+          const incomingTransforms = msg.collaborator.liveTransforms ?? [];
+          if (incomingTransforms.length > 0) {
+            const sig = serializeTransforms(incomingTransforms);
+            const prevSig = lastLiveSigByPeer.get(collabKey);
+            const prevAt = lastLiveRxAtByPeer.get(collabKey);
+            const isDuplicate = prevSig === sig;
+            const intervalMs =
+              !isDuplicate && prevAt !== undefined ? Math.max(0, nowMs - prevAt) : null;
+            lastLiveSigByPeer.set(collabKey, sig);
+            if (!isDuplicate || prevAt === undefined) {
+              lastLiveRxAtByPeer.set(collabKey, nowMs);
+            }
+            recordLiveTransformRx(intervalMs, isDuplicate);
+          } else {
+            lastLiveSigByPeer.delete(collabKey);
+            lastLiveRxAtByPeer.delete(collabKey);
+          }
         }
       }
     });
@@ -380,6 +407,8 @@ export function useBoardCollaboration({
       unsubscribe();
       transport.disconnect();
       presenceStore.clear();
+      lastLiveSigByPeer.clear();
+      lastLiveRxAtByPeer.clear();
     };
   }, [
     applyRemoteBatch,
@@ -483,6 +512,10 @@ export function useBoardCollaboration({
       lastSentChatRef.current = currentChat;
       lastSentTransformsSigRef.current = transformsSig;
 
+      if (currentTransforms.length > 0) {
+        recordLiveTransformTx(currentTransforms.length, !transformsChanged);
+      }
+
       transport.sendPresence({
         userId: currentUserId,
         clientId,
@@ -547,11 +580,14 @@ export function useBoardCollaboration({
   );
 
   const handleLiveTransformsChange = useCallback(
-    (transforms: readonly ElementLiveTransform[]): void => {
+    (transforms: readonly ElementLiveTransform[], cursor?: Point | null): void => {
       const capped = transforms.slice(0, MAX_LIVE_TRANSFORMS);
       const hadPrev = lastSentTransformsSigRef.current.length > 0;
       const nextSig = serializeTransforms(capped);
       const transformsChanged = nextSig !== lastSentTransformsSigRef.current;
+      if (cursor !== undefined) {
+        lastCursorRef.current = cursor;
+      }
       liveTransformsRef.current = capped;
       if (capped.length === 0) {
         if (hadPrev) {
@@ -559,7 +595,7 @@ export function useBoardCollaboration({
         }
         return;
       }
-      if (transformsChanged) {
+      if (transformsChanged || cursor !== undefined) {
         emitPresence(lastCursorRef.current, selectedIdsRef.current, false);
       }
     },

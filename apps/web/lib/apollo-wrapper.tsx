@@ -24,7 +24,10 @@ import {
   acquireSharedDesktopRuntime,
   isTauriRuntime,
 } from './desktop-runtime';
-import { recordDesktopSyncTrigger } from '@/components/ThoughtsBoard/v2/collabDiagnostics';
+import {
+  recordDesktopLiveRefetch,
+  recordDesktopSyncTrigger,
+} from '@/components/ThoughtsBoard/v2/collabDiagnostics';
 import {
   createDesktopHybridLink,
   hasActiveBoardWsSubscriptions,
@@ -330,6 +333,48 @@ const ENTITY_TYPE_TO_QUERIES: Readonly<Record<string, readonly string[]>> = {
   boardElement: ['ThoughtsBoard', 'BoardElements'],
 };
 
+export interface DesktopLocalChangeEvent {
+  readonly source?: DesktopLocalDataChangedPayload['source'];
+  readonly entityTypes?: readonly string[];
+}
+
+export interface DesktopLiveRefetchResolution {
+  readonly refetchAll: boolean;
+  readonly queryNames: readonly string[];
+  readonly skippedBoardWs: boolean;
+}
+
+export function resolveDesktopLiveRefetchQueries(
+  events: readonly DesktopLocalChangeEvent[],
+  boardWsActive: boolean,
+): DesktopLiveRefetchResolution {
+  let skippedBoardWs = false;
+  const queryNames = new Set<string>();
+  for (const event of events) {
+    if (!event.entityTypes || event.entityTypes.length === 0) {
+      return { refetchAll: true, queryNames: [], skippedBoardWs: false };
+    }
+    for (const entityType of event.entityTypes) {
+      if (event.source === 'sync' && entityType === 'boardElement' && boardWsActive) {
+        skippedBoardWs = true;
+        continue;
+      }
+      const mapped = ENTITY_TYPE_TO_QUERIES[entityType];
+      if (!mapped) {
+        return { refetchAll: true, queryNames: [], skippedBoardWs };
+      }
+      for (const q of mapped) {
+        queryNames.add(q);
+      }
+    }
+  }
+  return {
+    refetchAll: false,
+    queryNames: Array.from(queryNames),
+    skippedBoardWs,
+  };
+}
+
 /**
  * Listens for out-of-band Desktop SQLite mutations (MCP server, Obsidian vault
  * inbound edits, and background cloud sync pulls) and refetches only matching
@@ -373,31 +418,31 @@ function DesktopLiveRefreshBridge() {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let unsubscribe: (() => void) | null = null;
-    let refetchAllActive = false;
-    const pendingEntityTypes = new Set<string>();
+    let pendingEvents: DesktopLocalChangeEvent[] = [];
 
     const scheduleRefetch = (payload?: unknown) => {
-      const entityTypes = (
-        payload as Partial<DesktopLocalDataChangedPayload> | undefined
-      )?.entityTypes;
-      if (!entityTypes || entityTypes.length === 0) {
-        refetchAllActive = true;
-      } else {
-        for (const t of entityTypes) {
-          pendingEntityTypes.add(t);
-        }
-      }
+      const parsed = payload as Partial<DesktopLocalDataChangedPayload> | undefined;
+      pendingEvents.push({
+        source: parsed?.source,
+        entityTypes: parsed?.entityTypes,
+      });
       if (timer !== null) {
         clearTimeout(timer);
       }
       timer = setTimeout(() => {
         timer = null;
-        const doAll = refetchAllActive;
-        const typesSnapshot = Array.from(pendingEntityTypes);
-        refetchAllActive = false;
-        pendingEntityTypes.clear();
+        const eventsSnapshot = pendingEvents;
+        pendingEvents = [];
 
-        if (doAll) {
+        const resolution = resolveDesktopLiveRefetchQueries(
+          eventsSnapshot,
+          hasActiveBoardWsSubscriptions(),
+        );
+        if (resolution.skippedBoardWs) {
+          recordDesktopLiveRefetch('skipped-board-ws', ['boardElement']);
+        }
+        if (resolution.refetchAll) {
+          recordDesktopLiveRefetch('executed');
           void apolloClient
             .refetchQueries({ include: 'active' })
             .catch((error: unknown) => {
@@ -407,29 +452,15 @@ function DesktopLiveRefreshBridge() {
             });
           return;
         }
-
-        const queryNames = new Set<string>();
-        for (const entityType of typesSnapshot) {
-          const mapped = ENTITY_TYPE_TO_QUERIES[entityType];
-          if (!mapped) {
-            void apolloClient
-              .refetchQueries({ include: 'active' })
-              .catch((error: unknown) => {
-                if (!isApolloAbortError(error)) {
-                  console.warn('Desktop live refetch failed:', error);
-                }
-              });
-            return;
-          }
-          for (const q of mapped) {
-            queryNames.add(q);
-          }
-        }
-        if (queryNames.size === 0) {
+        if (resolution.queryNames.length === 0) {
           return;
         }
+        recordDesktopLiveRefetch(
+          'executed',
+          eventsSnapshot.flatMap((e) => e.entityTypes ?? []),
+        );
         void apolloClient
-          .refetchQueries({ include: Array.from(queryNames) })
+          .refetchQueries({ include: Array.from(resolution.queryNames) })
           .catch((error: unknown) => {
             if (!isApolloAbortError(error)) {
               console.warn('Desktop live refetch failed:', error);

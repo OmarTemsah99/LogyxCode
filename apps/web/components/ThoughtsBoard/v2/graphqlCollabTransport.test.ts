@@ -598,4 +598,145 @@ describe('GraphqlCollabTransport & two-client concurrent edit convergence', () =
     expect(snap.lastPresenceError).toContain('presence timeout');
     transport.disconnect();
   });
+
+  it('sends strictly advancing liveTransforms and matching cursor across 30 16ms atomic drag frames with zero stale tx', () => {
+    jest.useFakeTimers();
+    resetCollabDebug();
+    mockMutatePresence.mockClear();
+    const store = new SceneStore([]);
+    const adapter: PersistenceAdapter = {
+      loadBoard: jest.fn(),
+      applyOps: jest.fn(),
+    };
+
+    const { result, unmount } = renderHook(() =>
+      useBoardCollaboration({
+        boardId: 'board-atomic-drag',
+        clientId: 'client-local',
+        initialSeq: 1,
+        isReadOnly: false,
+        currentUserId: 'user-me',
+        currentUserName: 'Omar',
+        store,
+        adapter,
+        selectedIds: new Set(['card-1']),
+        onMarkSynced: jest.fn(),
+      }),
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(50);
+    });
+    mockMutatePresence.mockClear();
+
+    for (let step = 1; step <= 30; step += 1) {
+      act(() => {
+        result.current.handleLiveTransformsChange(
+          [{ id: 'card-1', x: step * 10, y: step * 5 }],
+          { x: 100 + step * 10, y: 200 + step * 5 },
+        );
+        jest.advanceTimersByTime(16);
+      });
+    }
+    act(() => {
+      jest.advanceTimersByTime(50);
+    });
+
+    expect(mockMutatePresence.mock.calls.length).toBeGreaterThanOrEqual(10);
+    let prevX = -1;
+    for (const call of mockMutatePresence.mock.calls) {
+      const input = (
+        call[0] as {
+          variables: {
+            input: {
+              cursorX: number;
+              cursorY: number;
+              liveTransforms: Array<{ id: string; x: number; y: number }>;
+            };
+          };
+        }
+      ).variables.input;
+      expect(input.liveTransforms).toHaveLength(1);
+      const tr = input.liveTransforms[0]!;
+      expect(tr.x).toBeGreaterThan(prevX);
+      expect(input.cursorX).toBe(100 + tr.x);
+      expect(input.cursorY).toBe(200 + tr.y);
+      prevX = tr.x;
+    }
+
+    const snap = getCollabDebugSnapshot();
+    expect(snap.liveTransformTxCount).toBe(mockMutatePresence.mock.calls.length);
+    expect(snap.staleLiveTransformTxCount).toBe(0);
+
+    unmount();
+    jest.useRealTimers();
+  });
+
+  it('tracks inbound liveTransforms intervals and duplicates in collabDiagnostics', () => {
+    jest.useFakeTimers();
+    resetCollabDebug();
+    const store = new SceneStore([]);
+    const adapter: PersistenceAdapter = {
+      loadBoard: jest.fn(),
+      applyOps: jest.fn(),
+    };
+
+    const { unmount } = renderHook(() =>
+      useBoardCollaboration({
+        boardId: 'board-rx-telemetry',
+        clientId: 'client-local',
+        initialSeq: 1,
+        isReadOnly: false,
+        currentUserId: 'user-me',
+        currentUserName: 'Omar',
+        store,
+        adapter,
+        selectedIds: new Set(),
+        onMarkSynced: jest.fn(),
+      }),
+    );
+
+    const emitRemote = (seq: number, x: number): void => {
+      subscriptionCallbacks['BoardPresence']?.({
+        data: {
+          data: {
+            boardPresence: {
+              __typename: 'BoardCollaboratorPresence',
+              boardId: 'board-rx-telemetry',
+              userId: 'user-peer',
+              clientId: 'client-peer',
+              presenceSeq: seq,
+              name: 'Peer',
+              color: '#06b6d4',
+              cursor: { __typename: 'BoardCollaboratorCursor', x, y: 10 },
+              selectedIds: [],
+              chatMessage: null,
+              liveTransforms: [{ id: 'card-1', x, y: 10, width: 100, height: 80 }],
+              updatedAt: Date.now(),
+            },
+          },
+        },
+      });
+    };
+
+    act(() => {
+      emitRemote(1, 10);
+      jest.advanceTimersByTime(30);
+      emitRemote(2, 10); // duplicate coords
+      jest.advanceTimersByTime(35);
+      emitRemote(3, 30);
+      jest.advanceTimersByTime(45);
+      emitRemote(4, 55);
+    });
+
+    const snap = getCollabDebugSnapshot();
+    expect(snap.liveTransformRxCount).toBe(4);
+    expect(snap.duplicateLiveTransformRxCount).toBe(1);
+    expect(snap.liveTransformRxIntervalP50Ms).not.toBeNull();
+    expect(snap.liveTransformRxIntervalP95Ms).not.toBeNull();
+    expect(snap.liveTransformRxIntervalMaxMs).toBeGreaterThanOrEqual(45);
+
+    unmount();
+    jest.useRealTimers();
+  });
 });
