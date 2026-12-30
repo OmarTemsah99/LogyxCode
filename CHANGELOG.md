@@ -6,7 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-30
+
 ### Added
+
+
 - **[Web]** Public `/changelog` release timeline with category filters, scope chips, keyword search, copyable version anchor links, and offline-compatible Desktop static export.
 - **[Web]** Clickable unified version badge in Settings and Footer, plus a one-time `"What's New"` notification toast in `/workspace` when returning users load a newer version.
 - **[Desktop]** Automated GitHub Release body notes and signed in-app updater `latest.json` notes sourced directly from `CHANGELOG.md`.
