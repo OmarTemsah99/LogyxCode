@@ -8,9 +8,11 @@ import {
   Crown,
   Download,
   ExternalLink,
+  History,
   Home,
   Keyboard,
   LogOut,
+  MessageSquare,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -48,7 +50,12 @@ import { useWorkspace } from '@/components/workspace-context';
 import { usePlatformShortcuts } from '@/hooks/use-platform';
 import { signOut, useSession } from '@/lib/auth-client';
 import { isTauriRuntime } from '@/lib/desktop-runtime';
-import { DOCS_PATHS, openDocumentationLink } from '@/lib/external-docs';
+import {
+  DOCS_PATHS,
+  GITHUB_ISSUES_URL,
+  openDocumentationLink,
+  openExternalSupportUrl,
+} from '@/lib/external-docs';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { GetWorkspacePlanStatusDocument } from '@/src/gql/graphql';
 import { useDesktopUpdateStore } from '@/store/useDesktopUpdateStore';
@@ -414,6 +421,63 @@ export function NavUser({
                     <BookOpen className="size-4" />
                     <span>Documentation</span>
                   </Link>
+                </DropdownMenuItem>
+              )}
+              {isDesktop ? (
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onClick={() => {
+                    void openDocumentationLink(
+                      DOCS_PATHS.changelog,
+                      true,
+                    ).catch(() => undefined);
+                  }}
+                >
+                  <History className="size-4" />
+                  <span>What&apos;s New</span>
+                  <ExternalLink
+                    className="ml-auto size-3.5 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem asChild>
+                  <Link
+                    href="/changelog"
+                    className="flex w-full items-center gap-2"
+                  >
+                    <History className="size-4" />
+                    <span>What&apos;s New</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {isDesktop ? (
+                <DropdownMenuItem
+                  className="cursor-pointer"
+                  onClick={() => {
+                    void openExternalSupportUrl(GITHUB_ISSUES_URL, true).catch(
+                      () => undefined,
+                    );
+                  }}
+                >
+                  <MessageSquare className="size-4" />
+                  <span>Report Bug / Feedback</span>
+                  <ExternalLink
+                    className="ml-auto size-3.5 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem asChild>
+                  <a
+                    href={GITHUB_ISSUES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex w-full items-center gap-2"
+                  >
+                    <MessageSquare className="size-4" />
+                    <span>Report Bug / Feedback</span>
+                  </a>
                 </DropdownMenuItem>
               )}
             </DropdownMenuGroup>

@@ -3,15 +3,9 @@
 import * as React from 'react';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import {
-  ApplyBoardOpsDocument,
   CreateDocumentDocument,
-  CreateKanbanTicketDocument,
   GetMyDocumentsDocument,
   GetMyProjectsDocument,
-  LinkDocumentToTicketDocument,
-  SyncDocumentLinksDocument,
-  ThoughtsBoardDocument,
-  TicketPriority,
 } from '@/src/gql/graphql';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -25,33 +19,64 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import {
-  FileText,
-  Network,
-  Kanban,
-  Brain,
   ArrowRight,
-  X,
-  Sparkles,
-  Loader2,
+  BookOpen,
+  Brain,
+  Check,
+  FileText,
+  Kanban,
   Layers,
+  Loader2,
+  Network,
+  Rocket,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { useWorkspace } from '@/components/workspace-context';
 import { LogyMascot } from '@/components/mascot/LogyMascot';
+import {
+  STARTER_TEMPLATES,
+  type StarterTemplateId,
+} from '@/lib/starter-templates';
+import { seedStarterTemplate } from '@/lib/seed-starter-template';
 
 interface WorkspaceWelcomeDashboardProps {
   projectId: string;
   onDismiss: () => void;
 }
 
+function TemplateIcon({
+  templateId,
+  color,
+}: {
+  readonly templateId: StarterTemplateId;
+  readonly color: string;
+}): React.ReactElement {
+  const props = {
+    className: 'h-4 w-4',
+    style: { color },
+    'aria-hidden': true as const,
+  };
+  if (templateId === 'product-launch') {
+    return <Rocket {...props} />;
+  }
+  if (templateId === 'second-brain') {
+    return <BookOpen {...props} />;
+  }
+  return <Layers {...props} />;
+}
+
 export function WorkspaceWelcomeDashboard({
   projectId,
   onDismiss,
-}: WorkspaceWelcomeDashboardProps) {
+}: WorkspaceWelcomeDashboardProps): React.ReactElement {
   const router = useRouter();
   const searchParams = useSearchParams();
   const apolloClient = useApolloClient();
   const { workspaceId } = useWorkspace();
-  const [seedingTemplate, setSeedingTemplate] = React.useState(false);
+  const [seedingTemplateId, setSeedingTemplateId] =
+    React.useState<StarterTemplateId | null>(null);
+  const [seedingStage, setSeedingStage] = React.useState<string>('');
   const [hoveringStarter, setHoveringStarter] = React.useState(false);
 
   const [createDocument, { loading: docCreating }] = useMutation(
@@ -62,7 +87,7 @@ export function WorkspaceWelcomeDashboard({
           query: GetMyDocumentsDocument,
           variables: {
             workspaceId: workspaceId ?? '',
-            projectId: projectId,
+            projectId,
           },
         },
         {
@@ -74,34 +99,32 @@ export function WorkspaceWelcomeDashboard({
       ],
     },
   );
-  const [syncDocumentLinks] = useMutation(SyncDocumentLinksDocument);
-  const [applyBoardOps] = useMutation(ApplyBoardOpsDocument);
-  const [createKanbanTicket] = useMutation(CreateKanbanTicketDocument);
-  const [linkDocumentToTicket] = useMutation(LinkDocumentToTicketDocument);
 
-  // Track telemetry
+  const isBusy = seedingTemplateId !== null || docCreating;
+
   const logTelemetryEvent = (
     name: string,
     metadata: Record<string, unknown>,
-  ) => {
-    if (typeof window !== 'undefined') {
-      try {
-        const events = JSON.parse(
-          localStorage.getItem('logyxcode_analytics_events') || '[]',
-        );
-        events.push({
-          event: name,
-          timestamp: new Date().toISOString(),
-          ...metadata,
-        });
-        localStorage.setItem(
-          'logyxcode_analytics_events',
-          JSON.stringify(events),
-        );
-        console.warn(`[Onboarding Analytics] Event logged: ${name}`, metadata);
-      } catch (e) {
-        console.error('Failed to log telemetry', e);
-      }
+  ): void => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    try {
+      const events = JSON.parse(
+        localStorage.getItem('logyxcode_analytics_events') || '[]',
+      ) as Array<Record<string, unknown>>;
+      events.push({
+        event: name,
+        timestamp: new Date().toISOString(),
+        ...metadata,
+      });
+      localStorage.setItem(
+        'logyxcode_analytics_events',
+        JSON.stringify(events),
+      );
+      console.warn(`[Onboarding Analytics] Event logged: ${name}`, metadata);
+    } catch (e) {
+      console.error('Failed to log telemetry', e);
     }
   };
 
@@ -109,48 +132,41 @@ export function WorkspaceWelcomeDashboard({
     logTelemetryEvent('welcome_dashboard_viewed', { projectId });
   }, [projectId]);
 
-  // Document creation helper
-  const handleCreateFirstPage = async () => {
+  const handleCreateFirstPage = async (): Promise<void> => {
     logTelemetryEvent('welcome_card_clicked', {
       feature: 'block_editor',
       action: 'create_doc',
     });
     try {
-      const defaultContent = '';
       const result = await createDocument({
         variables: {
           createDocumentInput: {
             name: 'Getting Started',
-            rawContent: defaultContent,
-            projectId: projectId,
+            rawContent: '',
+            projectId,
             folderId: null,
           },
         },
       });
 
-      if (result.data?.createDocument) {
-        const newDocId = result.data.createDocument.id;
+      const newDocId = result.data?.createDocument?.id;
+      if (newDocId) {
         toast.success('Your first document has been created!');
-
-        // Complete onboarding local state
         localStorage.setItem(
           `logyxcode_onboarding_completed_${projectId}`,
           'true',
         );
-
-        // Route to the new document
         const params = new URLSearchParams(searchParams.toString());
         params.set('documentId', newDocId);
         router.push(`?${params.toString()}`);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error('Failed to create page: ' + msg);
+      toast.error(`Failed to create page: ${msg}`);
     }
   };
 
-  // Route helpers
-  const handleNavigateView = (view: 'graph' | 'kanban' | 'thoughts') => {
+  const handleNavigateView = (view: 'graph' | 'kanban' | 'thoughts'): void => {
     logTelemetryEvent('welcome_card_clicked', {
       feature: view,
       action: 'open_view',
@@ -160,198 +176,60 @@ export function WorkspaceWelcomeDashboard({
     router.push(`?${params.toString()}`);
   };
 
-  // 1-Click Sample Engineering Architecture Seed
-  const handleLoadSampleArchitecture = async () => {
-    if (seedingTemplate) return;
-    setSeedingTemplate(true);
+  const handleSelectTemplate = async (
+    templateId: StarterTemplateId,
+  ): Promise<void> => {
+    if (isBusy || !workspaceId) {
+      return;
+    }
+    setSeedingTemplateId(templateId);
+    setSeedingStage('Starting...');
     logTelemetryEvent('welcome_card_clicked', {
-      feature: 'starter_architecture_template',
+      feature: 'starter_template',
+      templateId,
       action: 'seed_sample_project',
     });
 
     try {
-      // 1. Create two connected RFC documents
-      const gatewayRfcContent = [
-        '# API Gateway & Rate Limiter Spec',
-        '',
-        '## Overview',
-        'Defines the edge token-bucket rate limiter (10,000 req/min burst cap) and circuit-breaker behavior for upstream microservices.',
-        '',
-        '## Decisions',
-        '- Enforce per-tenant token buckets backed by Redis Cluster.',
-        '- Fail-open with local in-memory fallback if Redis p99 latency exceeds 15ms.',
-      ].join('\n');
-
-      const gatewayDocRes = await createDocument({
-        variables: {
-          createDocumentInput: {
-            name: 'API Gateway & Rate Limiter Spec',
-            rawContent: gatewayRfcContent,
-            projectId,
-            folderId: null,
-          },
-        },
+      const result = await seedStarterTemplate({
+        apolloClient,
+        workspaceId,
+        projectId,
+        templateId,
+        onProgress: setSeedingStage,
       });
-      const gatewayDocId = gatewayDocRes.data?.createDocument?.id;
-
-      const archRfcContent = [
-        '# System Architecture RFC',
-        '',
-        '## Core Topology',
-        'All client and MCP agent traffic enters through the Edge Gateway before routing to GraphQL and Realtime WebSocket workers.',
-        '',
-        '## Linked Specifications',
-        '- See **API Gateway & Rate Limiter Spec** for edge throttling rules and Redis token-bucket parameters.',
-      ].join('\n');
-
-      const archDocRes = await createDocument({
-        variables: {
-          createDocumentInput: {
-            name: 'System Architecture RFC',
-            rawContent: archRfcContent,
-            projectId,
-            folderId: null,
-          },
-        },
-      });
-      const archDocId = archDocRes.data?.createDocument?.id;
-
-      // 2. Link the two RFCs bidirectionally for the Knowledge Graph
-      if (archDocId && gatewayDocId) {
-        await syncDocumentLinks({
-          variables: {
-            sourceId: archDocId,
-            projectId,
-            newTargetIds: [gatewayDocId],
-          },
-        });
-      }
-
-      // 3. Seed the project Thoughts Board with an Edge Gateway container + 2 Fokera nodes
-      try {
-        const boardRes = await apolloClient.query({
-          query: ThoughtsBoardDocument,
-          variables: { projectId },
-          fetchPolicy: 'network-only',
-        });
-        const boardId = boardRes.data?.thoughtsBoard?.id;
-        if (boardId) {
-          const containerId = `seed-container-${Date.now()}`;
-          const gatewayNodeId = `seed-fokera-gw-${Date.now()}`;
-          const redisNodeId = `seed-fokera-redis-${Date.now()}`;
-          await applyBoardOps({
-            variables: {
-              boardId,
-              ops: [
-                {
-                  id: containerId,
-                  type: 'container',
-                  index: 'a0',
-                  version: 1,
-                  versionNonce: 101,
-                  data: {
-                    x: 120,
-                    y: 100,
-                    width: 620,
-                    height: 300,
-                    label: 'Edge Gateway Cluster',
-                    strokeColor: '#3b82f6',
-                    backgroundColor: 'rgba(59, 130, 246, 0.08)',
-                  },
-                },
-                {
-                  id: gatewayNodeId,
-                  type: 'fokera',
-                  parentId: containerId,
-                  index: 'a1',
-                  version: 1,
-                  versionNonce: 102,
-                  data: {
-                    x: 150,
-                    y: 160,
-                    width: 240,
-                    height: 160,
-                    title: 'API Gateway Router',
-                    text: 'Routes GraphQL + WebSocket traffic and validates Better Auth sessions.',
-                    strokeColor: '#10b981',
-                  },
-                },
-                {
-                  id: redisNodeId,
-                  type: 'fokera',
-                  parentId: containerId,
-                  index: 'a2',
-                  version: 1,
-                  versionNonce: 103,
-                  data: {
-                    x: 450,
-                    y: 160,
-                    width: 240,
-                    height: 160,
-                    title: 'Redis Token-Bucket Limiter',
-                    text: '10,000 req/min burst cap · Fail-open circuit breaker at 15ms p99.',
-                    strokeColor: '#f59e0b',
-                  },
-                },
-              ],
-            },
-          });
-        }
-      } catch {
-        // Non-fatal if Thoughts Board initialization is skipped
-      }
-
-      // 4. Create a cross-linked Kanban ticket
-      try {
-        const ticketRes = await createKanbanTicket({
-          variables: {
-            input: {
-              projectId,
-              title: 'Implement Redis token-bucket rate limiter middleware',
-              description:
-                'Wire edge rate limiting to the API Gateway Router per the RFC specification.',
-              priority: TicketPriority.High,
-            },
-          },
-        });
-        const ticketId = ticketRes.data?.createKanbanTicket?.id;
-        if (ticketId && gatewayDocId) {
-          await linkDocumentToTicket({
-            variables: {
-              ticketId,
-              documentId: gatewayDocId,
-            },
-          });
-        }
-      } catch {
-        // Non-fatal if Kanban ticket creation is skipped
-      }
 
       localStorage.setItem(
         `logyxcode_onboarding_completed_${projectId}`,
         'true',
       );
       toast.success(
-        'Sample Engineering Architecture loaded! Linked RFCs, Thoughts Board, and Kanban ticket are ready.',
+        `Loaded ${result.documentCount} docs, ${result.folderCount} folders, ${result.boardElementCount} canvas elements, and ${result.ticketCount} tickets!`,
       );
 
-      if (archDocId) {
+      if (result.initialDocumentId) {
         const params = new URLSearchParams(searchParams.toString());
-        params.set('documentId', archDocId);
+        params.set('projectId', projectId);
+        params.set('documentId', result.initialDocumentId);
+        params.delete('view');
+        params.delete('attachmentId');
         router.push(`?${params.toString()}`);
+      } else {
+        onDismiss();
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      toast.error('Failed to load sample architecture: ' + msg);
+      toast.error(`Failed to load starter template: ${msg}`);
     } finally {
-      setSeedingTemplate(false);
+      setSeedingTemplateId(null);
+      setSeedingStage('');
     }
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-background text-foreground overflow-y-auto px-6 py-8 md:px-12 md:py-10 relative">
+    <div className="flex-1 flex flex-col min-h-0 bg-background text-foreground overflow-y-auto px-6 py-8 md:px-10 md:py-10 relative">
       {/* Header section with Skip option */}
-      <div className="max-w-4xl mx-auto w-full flex items-center justify-between border-b border-border pb-4 mb-6 shrink-0">
+      <div className="max-w-5xl mx-auto w-full flex items-center justify-between border-b border-border pb-4 mb-6 shrink-0">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -361,6 +239,7 @@ export function WorkspaceWelcomeDashboard({
         <Button
           variant="ghost"
           size="sm"
+          disabled={isBusy}
           className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-md"
           onClick={onDismiss}
         >
@@ -370,16 +249,12 @@ export function WorkspaceWelcomeDashboard({
       </div>
 
       {/* Main Content Area */}
-      <div className="max-w-4xl mx-auto w-full space-y-6 flex-1">
+      <div className="max-w-5xl mx-auto w-full space-y-6 flex-1">
         {/* Welcome Headline */}
         <div className="flex flex-col md:flex-row items-center md:items-start gap-5 text-center md:text-left">
           <LogyMascot
             mood={
-              seedingTemplate || docCreating
-                ? 'thinking'
-                : hoveringStarter
-                  ? 'happy'
-                  : 'idle'
+              isBusy ? 'thinking' : hoveringStarter ? 'happy' : 'idle'
             }
             size={68}
             className="shrink-0"
@@ -389,63 +264,120 @@ export function WorkspaceWelcomeDashboard({
               Welcome to your new <span className="text-primary">workspace_</span>
             </h1>
             <p className="text-sm md:text-base text-muted-foreground max-w-2xl leading-relaxed">
-              Start from a blank page or seed a connected sample engineering
-              architecture (linked RFCs, Thoughts Board diagram, Knowledge Graph,
-              and Kanban ticket) in one click.
+              Start from a blank canvas or load a curated starter template with
+              connected folders, rich BlockNote docs, Thoughts Board diagrams,
+              and Kanban sprint tickets in one click.
             </p>
           </div>
         </div>
 
-        {/* 1-Click Starter Architecture Banner */}
-        <Card
-          className="border-primary/40 bg-primary/5 py-4"
+        {/* Starter Workspace Templates Grid */}
+        <section
+          aria-label="Starter Workspace Templates"
+          className="space-y-3"
           onMouseEnter={() => setHoveringStarter(true)}
           onMouseLeave={() => setHoveringStarter(false)}
         >
-          <CardContent className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 px-5">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Layers className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span className="font-semibold text-base">
-                  Load Sample Engineering Architecture
-                </span>
-                <Badge variant="secondary" className="text-[11px] font-mono">
-                  Recommended
-                </Badge>
-              </div>
-              <p className="text-sm text-muted-foreground max-w-xl">
-                Populates 2 bidirectionally linked RFCs, an Edge Gateway
-                Thoughts Board canvas, and a cross-linked Kanban sprint ticket so
-                you can test the full dependency graph immediately.
-              </p>
-            </div>
-            <Button
-              variant="solid"
-              onClick={handleLoadSampleArchitecture}
-              disabled={seedingTemplate || docCreating}
-              className="shrink-0 gap-2"
-            >
-              {seedingTemplate ? (
-                <>
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>Seeding Architecture...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  <span>Load Sample Architecture</span>
-                </>
-              )}
-            </Button>
-          </CardContent>
-        </Card>
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              Starter Workspace Templates
+            </h2>
+            {seedingTemplateId && seedingStage && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="text-xs font-medium text-primary animate-pulse"
+              >
+                {seedingStage}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {STARTER_TEMPLATES.map((template) => {
+              const { meta } = template;
+              const isRecommended = Boolean(meta.badge);
+              const isActiveSeed = seedingTemplateId === meta.id;
+
+              return (
+                <Card
+                  key={meta.id}
+                  className={`h-full flex flex-col justify-between py-4 transition-colors ${
+                    isRecommended
+                      ? 'border-primary/40 bg-primary/5 hover:border-primary/60'
+                      : 'border-border bg-card hover:border-primary/40'
+                  }`}
+                >
+                  <CardHeader className="px-5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${meta.accentColor}22` }}
+                      >
+                        <TemplateIcon
+                          templateId={meta.id}
+                          color={meta.accentColor}
+                        />
+                      </div>
+                      {meta.badge && (
+                        <Badge
+                          variant="secondary"
+                          className="text-[11px] font-mono"
+                        >
+                          {meta.badge}
+                        </Badge>
+                      )}
+                    </div>
+                    <CardTitle className="text-base">{meta.title}</CardTitle>
+                    <CardDescription className="text-xs leading-relaxed text-muted-foreground">
+                      {meta.tagline}
+                    </CardDescription>
+                  </CardHeader>
+
+                  <CardContent className="px-5 space-y-4">
+                    <ul className="space-y-1.5 text-xs text-muted-foreground">
+                      {meta.highlights.map((item) => (
+                        <li key={item} className="flex items-start gap-2">
+                          <Check
+                            className="h-3.5 w-3.5 mt-0.5 shrink-0"
+                            style={{ color: meta.accentColor }}
+                            aria-hidden="true"
+                          />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <Button
+                      variant={isRecommended ? 'solid' : 'outline'}
+                      onClick={() => handleSelectTemplate(meta.id)}
+                      disabled={isBusy || !workspaceId}
+                      className="w-full gap-2 font-medium"
+                    >
+                      {isActiveSeed ? (
+                        <>
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          <span>{seedingStage || 'Loading...'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-4 w-4" aria-hidden="true" />
+                          <span>Use {meta.title}</span>
+                        </>
+                      )}
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Feature Grid: 1-col on mobile, 2-col on desktop */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Card 1: Notion Editor */}
           <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
             <CardHeader className="px-5">
               <div className="h-9 w-9 rounded-lg bg-primary/15 flex items-center justify-center text-primary mb-2">
@@ -463,7 +395,7 @@ export function WorkspaceWelcomeDashboard({
               <Button
                 variant="outline"
                 onClick={handleCreateFirstPage}
-                disabled={docCreating}
+                disabled={isBusy}
                 className="w-full justify-between font-medium group"
               >
                 {docCreating ? (
@@ -485,7 +417,6 @@ export function WorkspaceWelcomeDashboard({
             </CardContent>
           </Card>
 
-          {/* Card 2: Knowledge Graph */}
           <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
             <CardHeader className="px-5">
               <div className="h-9 w-9 rounded-lg bg-blue-500/15 flex items-center justify-center text-blue-500 mb-2">
@@ -502,6 +433,7 @@ export function WorkspaceWelcomeDashboard({
             <CardContent className="px-5">
               <Button
                 variant="outline"
+                disabled={isBusy}
                 onClick={() => handleNavigateView('graph')}
                 className="w-full justify-between font-medium group"
               >
@@ -514,7 +446,6 @@ export function WorkspaceWelcomeDashboard({
             </CardContent>
           </Card>
 
-          {/* Card 3: Kanban Board */}
           <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
             <CardHeader className="px-5">
               <div className="h-9 w-9 rounded-lg bg-green-500/15 flex items-center justify-center text-green-500 mb-2">
@@ -529,6 +460,7 @@ export function WorkspaceWelcomeDashboard({
             <CardContent className="px-5">
               <Button
                 variant="outline"
+                disabled={isBusy}
                 onClick={() => handleNavigateView('kanban')}
                 className="w-full justify-between font-medium group"
               >
@@ -541,7 +473,6 @@ export function WorkspaceWelcomeDashboard({
             </CardContent>
           </Card>
 
-          {/* Card 4: Fokera Mind Map */}
           <Card className="h-full border-border bg-card flex flex-col justify-between py-4 hover:border-primary/40 transition-colors">
             <CardHeader className="px-5">
               <div className="h-9 w-9 rounded-lg bg-purple-500/15 flex items-center justify-center text-purple-500 mb-2">
@@ -556,6 +487,7 @@ export function WorkspaceWelcomeDashboard({
             <CardContent className="px-5">
               <Button
                 variant="outline"
+                disabled={isBusy}
                 onClick={() => handleNavigateView('thoughts')}
                 className="w-full justify-between font-medium group"
               >
@@ -569,20 +501,15 @@ export function WorkspaceWelcomeDashboard({
           </Card>
         </div>
 
-        {/* Technical Debt refactoring notes hidden from client rendering but kept in source code */}
-        {/*
-          TODO: Refactor local-first localStorage onboarding completion check to a database flag.
-          Move to user_metadata custom field on prisma schema.
-        */}
-
         {/* Drag and Drop notice */}
         <div className="p-3.5 rounded-xl border border-muted bg-muted/20 flex flex-col gap-1 text-xs md:text-sm text-muted-foreground">
           <p className="font-semibold text-foreground">
             Tip: Upload Files Anytime
           </p>
           <p>
-            You can drop files (images, text files) directly into the sidebar to
-            upload them to your project and link them in documents.
+            You can drop files (images, PDFs, videos, text files) directly into
+            the sidebar to upload them to your project and link them in
+            documents.
           </p>
         </div>
       </div>

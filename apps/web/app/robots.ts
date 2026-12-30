@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin/', '/workspace/', '/share/', '/profile/'],
+        disallow: ['/admin/', '/workspace/', '/share/', '/profile/', '/playground/'],
       },
       {
         userAgent: ['GPTBot', 'ClaudeBot'],
@@ -24,10 +24,12 @@ export default function robots(): MetadataRoute.Robots {
           '/docs/plugins',
           '/docs/mcp',
           '/features',
+          '/download',
+          '/changelog',
           '/canvas-playground',
           '/llms.txt',
         ],
-        disallow: ['/admin/', '/workspace/', '/share/', '/profile/'],
+        disallow: ['/admin/', '/workspace/', '/share/', '/profile/', '/playground/'],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

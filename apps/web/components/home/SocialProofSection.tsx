@@ -33,7 +33,7 @@ const SocialProofSection: React.FC = () => {
           <Separator className="my-8" />
           <div className="flex flex-wrap items-center justify-center gap-8">
             <div className="text-center">
-              <p className="text-2xl font-bold text-primary">34 Tools</p>
+              <p className="text-2xl font-bold text-primary">51 Tools</p>
               <p className="text-xs text-muted-foreground">
                 Native MCP Server
               </p>

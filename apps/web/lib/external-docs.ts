@@ -1,10 +1,13 @@
 import { acquireSharedDesktopRuntime } from './desktop-runtime';
 
 export const DOCS_BASE_URL = 'https://logyxcode.dev';
+export const GITHUB_ISSUES_URL =
+  'https://github.com/OmarTemsah99/LogyxCode/issues';
 
 export const DOCS_PATHS = {
   home: '/docs',
   download: '/download',
+  changelog: '/changelog',
   desktop: '/docs/desktop',
   mcp: '/docs/mcp',
   plugins: '/docs/plugins',
@@ -37,5 +40,19 @@ export async function openDocumentationLink(
   }
   if (typeof window !== 'undefined') {
     window.open(normalized, '_blank', 'noopener,noreferrer');
+  }
+}
+
+export async function openExternalSupportUrl(
+  url: string,
+  isDesktop: boolean,
+): Promise<void> {
+  if (isDesktop) {
+    const rt = await acquireSharedDesktopRuntime();
+    await rt.openExternalUrl(url);
+    return;
+  }
+  if (typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 }

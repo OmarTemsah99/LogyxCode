@@ -58,7 +58,7 @@ const NavBar = () => {
         </Link>
 
         <div className="hidden md:flex items-center gap-8">
-          {['Features', 'Download', 'Docs'].map((item) => (
+          {['Features', 'Download', 'Changelog', 'Docs'].map((item) => (
             <Button
               key={item}
               asChild
@@ -141,7 +141,7 @@ const NavBar = () => {
                     <DropdownMenuSeparator />
                   </>
                 )}
-                {['Features', 'Download', 'Docs'].map((item) => (
+                {['Features', 'Download', 'Changelog', 'Docs'].map((item) => (
                   <DropdownMenuItem key={item} asChild>
                     <Link
                       href={`/${item.toLowerCase()}`}

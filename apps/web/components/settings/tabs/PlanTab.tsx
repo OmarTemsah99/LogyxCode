@@ -42,7 +42,7 @@ const LOCAL_FEATURES = [
   'Unlimited projects, documents, and folders',
   'Unlimited Thoughts Board canvas elements',
   'Full on-device SQLite storage & Markdown vault mirror',
-  'Full 34-tool MCP server integration',
+  'Full 51-tool MCP server integration',
 ];
 
 const numberFormatter = new Intl.NumberFormat('en-US');
@@ -224,7 +224,7 @@ function CloudSubscriptionCard({
         <div className="flex items-center justify-between px-3.5 py-2.5">
           <span className="text-muted-foreground">MCP Write Access</span>
           <span className="text-foreground">
-            {plan.mcpWriteEnabled ? 'Enabled (34 Tools)' : 'Read-Only'}
+            {plan.mcpWriteEnabled ? 'Enabled (51 Tools)' : 'Read-Only'}
           </span>
         </div>
       </div>

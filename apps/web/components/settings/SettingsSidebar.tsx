@@ -10,7 +10,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { APP_VERSION_TAG } from '@/lib/app-version';
 import { useSession } from '@/lib/auth-client';
+import { DOCS_PATHS, openDocumentationLink } from '@/lib/external-docs';
 import { resolveUserAvatar } from '@/lib/mascot-avatars';
 import { useDesktopUpdateStore } from '@/store/useDesktopUpdateStore';
 import { cn } from '@/lib/utils';
@@ -215,6 +217,21 @@ export function SettingsSidebar({
           ))
         )}
       </nav>
+
+      <div className="shrink-0 border-t border-border/60 px-3.5 py-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            void openDocumentationLink(DOCS_PATHS.changelog, isDesktop).catch(
+              () => undefined,
+            );
+          }}
+          className="flex w-full cursor-pointer items-center justify-between rounded-md px-1.5 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+        >
+          <span>LogyxCode</span>
+          <span className="font-mono tabular-nums">{APP_VERSION_TAG}</span>
+        </button>
+      </div>
     </aside>
   );
 }

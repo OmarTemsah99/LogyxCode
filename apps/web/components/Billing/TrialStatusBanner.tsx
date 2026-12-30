@@ -95,7 +95,7 @@ export function TrialStatusBanner(): React.ReactElement | null {
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">MCP Server Write Access</span>
                 <span className="text-foreground">
-                  {plan.mcpWriteEnabled ? 'Enabled (34 Tools)' : 'Read-Only'}
+                  {plan.mcpWriteEnabled ? 'Enabled (51 Tools)' : 'Read-Only'}
                 </span>
               </div>
               <div className="flex items-center justify-between">

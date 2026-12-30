@@ -49,4 +49,4 @@ Never run app-specific commands from the monorepo root — set Cwd to the target
 
 ## Governance Reminder
 
-Pause for approval on >3 files, dependency/config changes, or schema/auth edits (**Rule §8**) using the **Rule §9 Clarification Protocol**. End every task with the **Rule §11 Git Commit Contract**.
+Pause for approval on >3 files, dependency/config changes, or schema/auth edits (**Rule §8**) using the **Rule §9 Clarification Protocol**. Record user-facing changes in `CHANGELOG.md` under `[Unreleased]` and sync releases via `pnpm version:sync` (**Rule §14**). End every task with the **Rule §11 Git Commit Contract**.

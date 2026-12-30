@@ -23,6 +23,10 @@ export const metadata: Metadata = {
   title: 'Feature Lab & Mascot Playground',
   description:
     'Interactive sandbox for testing Logy neural mascot animations, auth reactions, empty states, and custom mascot profile pictures.',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function PlaygroundLayout({

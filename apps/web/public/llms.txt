@@ -33,6 +33,7 @@ LogyxCode's source code is open source under the **MIT License**: https://github
 - Homepage & Pricing: https://logyxcode.dev/
 - Features Overview: https://logyxcode.dev/features
 - Download Desktop App (macOS Apple Silicon/Intel, Windows, Linux): https://logyxcode.dev/download
+- Changelog & Release History: https://logyxcode.dev/changelog
 - Live Interactive Canvas Playground (No Login Required): https://logyxcode.dev/canvas-playground
 - Documentation Home: https://logyxcode.dev/docs
 - Desktop App Guide: https://logyxcode.dev/docs/desktop

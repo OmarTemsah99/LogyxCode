@@ -133,11 +133,15 @@ jobs:
       REPO_NAME: ${{ github.repository }}
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
       - uses: actions/download-artifact@v4
         with:
           path: release-artifacts
 
-      - name: Generate latest.json updater manifest
+      - name: Generate latest.json updater manifest and release notes
         run: |
           node - <<'EOF'
           const fs = require('node:fs');
@@ -151,6 +155,19 @@ jobs:
           const baseUrl = `https://github.com/${repo}/releases/download/${tag}`;
 
           fs.mkdirSync(outDir, { recursive: true });
+
+          function extractChangelogNotes(targetVersion, fallback) {
+            if (!fs.existsSync('CHANGELOG.md')) return fallback;
+            const raw = fs.readFileSync('CHANGELOG.md', 'utf8');
+            const escaped = targetVersion.replace(/\./g, '\\.');
+            const pattern = new RegExp(
+              `^## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|\\s*$)`,
+              'm',
+            );
+            const match = raw.match(pattern);
+            const body = match ? match[1].trim() : '';
+            return body || fallback;
+          }
 
           function walk(dir) {
             if (!fs.existsSync(dir)) return [];
@@ -241,13 +258,21 @@ jobs:
           }
           if (linuxSigned) platforms['linux-x86_64'] = linuxSigned;
 
+          const fallbackNotes = `LogyxCode ${tag}`;
+          const releaseNotes = extractChangelogNotes(version, fallbackNotes);
+          const updaterNotes =
+            releaseNotes.length > 2000
+              ? `${releaseNotes.slice(0, 1997)}...`
+              : releaseNotes;
+
           const manifest = {
             version,
-            notes: `LogyxCode Desktop ${tag}`,
+            notes: updaterNotes,
             pub_date: new Date().toISOString(),
             platforms,
           };
 
+          fs.writeFileSync('release-notes.md', `${releaseNotes}\n`, 'utf8');
           fs.writeFileSync(path.join(outDir, 'latest.json'), JSON.stringify(manifest, null, 2));
           console.log('Generated latest.json:', JSON.stringify(manifest, null, 2));
           console.log('Upload files:', fs.readdirSync(outDir).sort());
@@ -256,4 +281,5 @@ jobs:
       - name: Attach installers and latest.json to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release-notes.md
           files: release-upload/*

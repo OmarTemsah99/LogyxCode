@@ -51,7 +51,7 @@ export const metadata: Metadata = {
     template: '%s | LogyxCode',
   },
   description:
-    'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server in one dependency graph.',
+    'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 51-tool MCP server in one dependency graph.',
   keywords: [
     'knowledge graph',
     'developer tools',
@@ -73,7 +73,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
     description:
-      'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server.',
+      'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 51-tool MCP server.',
     url: siteUrl,
     siteName: 'LogyxCode',
     images: [
@@ -90,7 +90,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'LogyxCode — Connected Engineering & AI-Agent Workspace',
     description:
-      'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 34-tool MCP server.',
+      'Unite BlockNote RFCs, Thoughts Board spatial architecture canvases, bidirectional knowledge graphs, Kanban sprint boards, and a 51-tool MCP server.',
     images: ['/app_hero_image.png'],
   },
   icons: {
@@ -126,7 +126,7 @@ export default function RootLayout({
         name: 'LogyxCode',
         url: siteUrl,
         description:
-          'Connected engineering and AI-agent workspace uniting BlockNote RFCs, Thoughts Board spatial system canvases, bidirectional knowledge graphs, Kanban delivery boards, and a 34-tool Model Context Protocol (MCP) server.',
+          'Connected engineering and AI-agent workspace uniting BlockNote RFCs, Thoughts Board spatial system canvases, bidirectional knowledge graphs, Kanban delivery boards, and a 51-tool Model Context Protocol (MCP) server.',
         applicationCategory: 'DeveloperApplication',
         operatingSystem: 'Web, macOS, Linux, Windows',
         browserRequirements: 'Requires JavaScript. Requires HTML5.',

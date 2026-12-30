@@ -1,4 +1,10 @@
 /* global process */
+import fs from 'node:fs';
+import { withSentryConfig } from '@sentry/nextjs/config';
+
+const webPackage = JSON.parse(
+  fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+);
 const isDesktopExport = process.env.NEXT_DESKTOP_EXPORT === '1';
 const isDesktopDev = process.env.NEXT_DESKTOP_DEV === '1';
 
@@ -6,6 +12,9 @@ const isDesktopDev = process.env.NEXT_DESKTOP_DEV === '1';
 const nextConfig = {
   reactStrictMode: false,
   poweredByHeader: false,
+  env: {
+    NEXT_PUBLIC_APP_VERSION: webPackage.version,
+  },
   allowedDevOrigins: isDesktopDev
     ? ['http://localhost:3000', 'http://localhost:3010']
     : ['http://localhost:3000'],
@@ -73,4 +82,16 @@ const nextConfig = {
       }),
 };
 
-export default nextConfig;
+export default isDesktopExport
+  ? nextConfig
+  : withSentryConfig(nextConfig, {
+      org: 'logyxcode',
+      project: 'logyxcode-web',
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      // eslint-disable-next-line turbo/no-undeclared-env-vars
+      silent: !process.env.CI,
+      widenClientFileUpload: true,
+      sourcemaps: process.env.SENTRY_AUTH_TOKEN
+        ? { delete: true }
+        : { disable: true },
+    });

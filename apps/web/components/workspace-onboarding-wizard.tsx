@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { authClient, useSession } from '@/lib/auth-client';
 import { useWorkspace } from '@/components/workspace-context';
-import { useMutation } from '@apollo/client/react';
+import { useApolloClient, useMutation } from '@apollo/client/react';
 import {
   CreateProjectDocument,
   GetMyProjectsDocument,
@@ -13,14 +13,24 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Loader2, Building, LayoutGrid } from 'lucide-react';
+import { Loader2, Building, LayoutGrid, Check } from 'lucide-react';
 import { LogyMascot } from '@/components/mascot/LogyMascot';
+import { Badge } from '@/components/ui/badge';
+import {
+  STARTER_TEMPLATES,
+  getStarterTemplate,
+  type StarterTemplateId,
+} from '@/lib/starter-templates';
+import { seedStarterTemplate } from '@/lib/seed-starter-template';
+
+type ProjectTemplateChoice = 'blank' | StarterTemplateId;
 
 export function WorkspaceOnboardingWizard() {
   const { data: session } = useSession();
   const { workspaceId, organizations, refreshOrganizations, setWorkspaceId } =
     useWorkspace();
   const router = useRouter();
+  const apolloClient = useApolloClient();
   const [createProject] = useMutation(CreateProjectDocument);
 
   // wizard step derived statelessly
@@ -32,9 +42,12 @@ export function WorkspaceOnboardingWizard() {
   // input values
   const [workspaceName, setWorkspaceName] = React.useState('');
   const [projectName, setProjectName] = React.useState('');
+  const [selectedTemplate, setSelectedTemplate] =
+    React.useState<ProjectTemplateChoice>('blank');
 
   // UI state
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [statusMessage, setStatusMessage] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const [inputFocused, setInputFocused] = React.useState(false);
 
@@ -131,6 +144,7 @@ export function WorkspaceOnboardingWizard() {
     }
 
     setIsSubmitting(true);
+    setStatusMessage('Initializing project...');
     setError(null);
 
     try {
@@ -149,24 +163,58 @@ export function WorkspaceOnboardingWizard() {
         ],
       });
 
-      if (data?.createProject) {
-        toast.success(`Project "${data.createProject.name}" initialized!`);
-        logTelemetryEvent('onboarding_project_created', {
-          id: data.createProject.id,
-          name: data.createProject.name,
-        });
-
-        // Select project in URL to proceed to workspace view
-        router.push(`?projectId=${data.createProject.id}`);
-      } else {
+      const createdProject = data?.createProject;
+      if (!createdProject) {
         setError('Failed to create project. Please try again.');
+        return;
       }
+
+      logTelemetryEvent('onboarding_project_created', {
+        id: createdProject.id,
+        name: createdProject.name,
+        templateId: selectedTemplate,
+      });
+
+      if (selectedTemplate !== 'blank') {
+        try {
+          const seeded = await seedStarterTemplate({
+            apolloClient,
+            workspaceId,
+            projectId: createdProject.id,
+            templateId: selectedTemplate,
+            onProgress: setStatusMessage,
+          });
+          localStorage.setItem(
+            `logyxcode_onboarding_completed_${createdProject.id}`,
+            'true',
+          );
+          toast.success(
+            `Project "${createdProject.name}" ready with ${seeded.documentCount} linked docs and ${seeded.ticketCount} tickets!`,
+          );
+          const nextUrl = seeded.initialDocumentId
+            ? `?projectId=${createdProject.id}&documentId=${seeded.initialDocumentId}`
+            : `?projectId=${createdProject.id}`;
+          router.push(nextUrl);
+          return;
+        } catch (seedErr: unknown) {
+          const seedMsg =
+            seedErr instanceof Error ? seedErr.message : String(seedErr);
+          toast.error(
+            `Project created, but starter template seeding failed: ${seedMsg}`,
+          );
+        }
+      } else {
+        toast.success(`Project "${createdProject.name}" initialized!`);
+      }
+
+      router.push(`?projectId=${createdProject.id}`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg || 'An unexpected error occurred during project creation.');
       console.error(err);
     } finally {
       setIsSubmitting(false);
+      setStatusMessage('');
     }
   };
 
@@ -179,7 +227,11 @@ export function WorkspaceOnboardingWizard() {
   };
 
   const handleSkipProject = () => {
-    handleCreateProject('Getting Started');
+    const fallbackName =
+      selectedTemplate === 'blank'
+        ? 'Getting Started'
+        : getStarterTemplate(selectedTemplate).meta.defaultProjectName;
+    handleCreateProject(fallbackName);
   };
 
   // Local telemetry logging
@@ -210,7 +262,9 @@ export function WorkspaceOnboardingWizard() {
 
   return (
     <div className="flex-1 flex items-center justify-center p-6 bg-background/95 backdrop-blur-xs relative overflow-hidden h-full w-full">
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-card shadow-xl p-8 overflow-hidden transition-colors duration-200">
+      <div
+        className={`relative w-full ${currentStep === 2 ? 'max-w-xl' : 'max-w-md'} rounded-2xl border border-border bg-card shadow-xl p-8 overflow-hidden transition-all duration-200`}
+      >
         {/* Mascot Greeting */}
         <div className="flex flex-col items-center justify-center mb-4">
           <LogyMascot
@@ -228,7 +282,7 @@ export function WorkspaceOnboardingWizard() {
           />
           {isSubmitting && (
             <p className="mt-2 text-xs font-medium text-primary animate-pulse">
-              Setting up your experience...
+              {statusMessage || 'Setting up your experience...'}
             </p>
           )}
         </div>
@@ -363,7 +417,11 @@ export function WorkspaceOnboardingWizard() {
                 </Label>
                 <Input
                   id="projectName"
-                  placeholder="e.g. Logyx Launch, Brainstorm"
+                  placeholder={
+                    selectedTemplate === 'blank'
+                      ? 'e.g. Logyx Launch, Brainstorm'
+                      : `e.g. ${getStarterTemplate(selectedTemplate).meta.defaultProjectName}`
+                  }
                   value={projectName}
                   disabled={isSubmitting}
                   aria-invalid={Boolean(error)}
@@ -377,6 +435,88 @@ export function WorkspaceOnboardingWizard() {
                   className="bg-transparent border-primary/15 focus-visible:ring-primary h-10 px-3 rounded-lg"
                   autoFocus
                 />
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Starter Template
+                </Label>
+                <div
+                  role="radiogroup"
+                  aria-label="Starter Template"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedTemplate === 'blank'}
+                    disabled={isSubmitting}
+                    onClick={() => setSelectedTemplate('blank')}
+                    className={`rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${
+                      selectedTemplate === 'blank'
+                        ? 'border-primary bg-primary/10'
+                        : 'border-border bg-background/60 hover:border-primary/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-foreground">
+                        Blank Project
+                      </span>
+                      {selectedTemplate === 'blank' && (
+                        <Check
+                          className="h-3.5 w-3.5 text-primary shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      Start clean with no sample content.
+                    </p>
+                  </button>
+
+                  {STARTER_TEMPLATES.map(({ meta }) => {
+                    const checked = selectedTemplate === meta.id;
+                    return (
+                      <button
+                        key={meta.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={checked}
+                        disabled={isSubmitting}
+                        onClick={() => setSelectedTemplate(meta.id)}
+                        className={`rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${
+                          checked
+                            ? 'border-primary bg-primary/10'
+                            : 'border-border bg-background/60 hover:border-primary/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            {meta.title}
+                          </span>
+                          {meta.badge ? (
+                            <Badge
+                              variant="secondary"
+                              className="text-[10px] font-mono px-1.5 py-0 shrink-0"
+                            >
+                              {meta.badge}
+                            </Badge>
+                          ) : (
+                            checked && (
+                              <Check
+                                className="h-3.5 w-3.5 text-primary shrink-0"
+                                aria-hidden="true"
+                              />
+                            )
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground line-clamp-1">
+                          {meta.highlights[0]}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {error && (
@@ -413,7 +553,12 @@ export function WorkspaceOnboardingWizard() {
                   onClick={handleSkipProject}
                   className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors py-2 disabled:opacity-50"
                 >
-                  Skip and create &quot;Getting Started&quot;
+                  Skip and create &quot;
+                  {selectedTemplate === 'blank'
+                    ? 'Getting Started'
+                    : getStarterTemplate(selectedTemplate).meta
+                        .defaultProjectName}
+                  &quot;
                 </button>
               </div>
             </form>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Activity, ExternalLink, Sparkles } from 'lucide-react';
+import { Activity, ExternalLink, History, Sparkles } from 'lucide-react';
 import { DesktopUpdaterCard } from '@/components/desktop/DesktopUpdaterCard';
 import {
   COLLAB_DEBUG_TOGGLE_EVENT,
@@ -17,7 +17,9 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
+import { isTauriRuntime } from '@/lib/desktop-runtime';
 import { openAttachmentExternal } from '@/lib/download-file';
+import { DOCS_PATHS, openDocumentationLink } from '@/lib/external-docs';
 
 const RELEASES_URL = 'https://github.com/OmarTemsah99/LogyxCode/releases';
 
@@ -42,6 +44,12 @@ export function UpdatesTab(): React.ReactElement {
 
   const handleOpenReleases = async () => {
     await openAttachmentExternal(RELEASES_URL).catch(() => undefined);
+  };
+
+  const handleOpenChangelog = async () => {
+    await openDocumentationLink(DOCS_PATHS.changelog, isTauriRuntime()).catch(
+      () => undefined,
+    );
   };
 
   const handleToggleDiagnostics = (checked: boolean): void => {
@@ -101,16 +109,28 @@ export function UpdatesTab(): React.ReactElement {
                   macOS, Windows, and Linux.
                 </CardDescription>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0 gap-1.5"
-                onClick={() => void handleOpenReleases()}
-              >
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>View Releases</span>
-              </Button>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => void handleOpenChangelog()}
+                >
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>View Changelog</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => void handleOpenReleases()}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>View Releases</span>
+                </Button>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="px-4 text-xs text-muted-foreground leading-relaxed">

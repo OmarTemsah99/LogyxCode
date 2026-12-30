@@ -103,3 +103,11 @@ If a rule violation occurs:
 2. **Revert Immediately**: Revert the offending changes using `git checkout HEAD -- <file>` or `git restore <file>`.
 3. **Explain**: State what went wrong and identify the root cause.
 4. **Propose**: Present the corrected plan using the Clarification Protocol (§9) and request approval.
+
+---
+
+## 5. Release Versioning & Changelog Contract (Rule §14)
+
+- **Track user-facing changes under `[Unreleased]`**: Every user-facing feature, UX improvement, performance gain, or bug fix MUST add a concise bullet under `## [Unreleased]` in root `CHANGELOG.md` (grouped under `Added`, `Changed`, `Fixed`, `Performance`, or `Security` with an optional `[Web]`, `[Desktop]`, `[Canvas]`, `[API]`, `[MCP]`, or `[Plugins]` scope). Skip `CHANGELOG.md` for pure internal refactors, tests-only updates, or agent config chores.
+- **Unified version lockstep**: Root, `apps/web`, `apps/desktop`, `apps/api`, `apps/mcp`, `Cargo.toml`, and `tauri.conf.json` share one unified SemVer version. Before cutting any shippable release push/tag, run `pnpm version:sync <X.Y.Z> --promote` and `cd apps/desktop && pnpm rust:check` (to refresh `Cargo.lock`) so Web, Desktop, `CHANGELOG.md`, GitHub Releases, and Desktop updater notes advance together.
+- **Accuracy**: Never fabricate entries or list unshipped features in `CHANGELOG.md`.

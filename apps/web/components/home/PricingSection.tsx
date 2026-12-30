@@ -231,6 +231,17 @@ const PricingSection: React.FC = () => {
           for less than the cost of one legacy SaaS seat.
         </p>
 
+        <div className="mx-auto mt-6 flex max-w-2xl flex-col items-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-center sm:flex-row sm:text-left">
+          <Badge className="shrink-0 font-mono text-[10px] uppercase tracking-wider">
+            Open Beta
+          </Badge>
+          <p className="text-xs leading-relaxed text-foreground">
+            All Cloud &amp; Desktop features are free during Early Access — no
+            credit card required. Planned post-beta tiers are shown below for
+            transparency (Local Desktop stays free forever).
+          </p>
+        </div>
+
         {/* Billing Cycle Toggle */}
         <div className="mt-8 inline-flex items-center gap-3 rounded-lg border border-border/60 bg-card/60 px-4 py-2 backdrop-blur-sm">
           <span

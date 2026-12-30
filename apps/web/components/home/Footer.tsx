@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import { Separator } from '@/components/ui/separator';
+import { APP_VERSION_TAG } from '@/lib/app-version';
+import { GITHUB_ISSUES_URL } from '@/lib/external-docs';
 import { cn } from '@/lib/utils';
 
 interface FooterLinkItem {
@@ -22,6 +24,7 @@ const footerLinks: {
   product: [
     { label: 'Features', href: '/features' },
     { label: 'Download Desktop', href: '/download' },
+    { label: 'Changelog', href: '/changelog' },
     { label: 'Try Live Canvas', href: '/canvas-playground' },
     { label: 'Pricing', href: '/#pricing' },
     { label: 'Documentation', href: '/docs' },
@@ -33,6 +36,11 @@ const footerLinks: {
     {
       label: 'GitHub',
       href: 'https://github.com/OmarTemsah99/LogyxCode',
+      external: true,
+    },
+    {
+      label: 'Feedback & Issues',
+      href: GITHUB_ISSUES_URL,
       external: true,
     },
     { label: 'Careers', href: 'mailto:logyxcode@gmail.com?subject=Careers' },
@@ -175,10 +183,18 @@ const Footer = () => {
         <Separator className="my-12 opacity-50" />
 
         <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} LogyxCode. All rights reserved. Built
-            with precision for the systems-minded.
-          </p>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-3">
+            <p className="text-xs text-muted-foreground">
+              © {new Date().getFullYear()} LogyxCode. All rights reserved. Built
+              with precision for the systems-minded.
+            </p>
+            <Link
+              href="/changelog"
+              className="rounded-md border border-border/70 bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+            >
+              {APP_VERSION_TAG}
+            </Link>
+          </div>
           {apiUrl && (
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
