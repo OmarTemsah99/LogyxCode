@@ -9,12 +9,15 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
+  Blocks,
   BookOpen,
   Check,
   CreditCard,
   FileText,
+  History,
   Kanban,
   LayoutGrid,
+  Monitor,
   Network,
   Pause,
   Play,
@@ -42,7 +45,12 @@ import { Separator } from '@/components/ui/separator';
 import LogyxCodeLogo from '@/components/logyxCodeLogo';
 import MacWindow from '@/components/MacWindow';
 import TiltedCard from '@/components/ui/TiltedCard';
+import { SUPABASE_MEDIA_BASE } from '@/lib/marketing-media';
 import { cn } from '@/lib/utils';
+
+export { SUPABASE_MEDIA_BASE };
+
+type TourViewMode = 'launch' | 'mcp' | 'preview';
 
 const BentoGrid = dynamic(() => import('@/components/home/BentoGrid'), {
   ssr: false,
@@ -67,19 +75,19 @@ const CTASection = dynamic(() => import('@/components/home/CTASection'), {
   ssr: false,
 });
 
-export const SUPABASE_MEDIA_BASE =
-  'https://tvyjiddpzcgikydgdmra.supabase.co/storage/v1/object/public/marketing-media/v3';
-
 export type NeuralLayerId =
   | 'workspace'
   | 'pricing'
   | 'tour'
   | 'mcp'
   | 'kanban'
+  | 'desktop'
   | 'bento'
   | 'docs'
   | 'docs-graph'
+  | 'collab-plugins'
   | 'canvas'
+  | 'changelog'
   | 'privacy'
   | 'terms';
 
@@ -108,6 +116,8 @@ export interface PrimaryNeuralNode {
       | 'video'
       | 'image'
       | 'terminal'
+      | 'desktop'
+      | 'collab'
       | 'pricing'
       | 'bento'
       | 'docs'
@@ -139,7 +149,7 @@ interface NeuralAxonEdge {
  * labels extend horizontally right so labels never collide with top/bottom text.
  */
 export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
-  // LEFT HEMISPHERE (>_ Execution, Runtime & Governance)
+  // LEFT HEMISPHERE (>_ Execution, Desktop, Runtime & Governance)
   {
     id: 'workspace',
     hemisphere: 'left',
@@ -170,8 +180,8 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     hemisphere: 'left',
     codeTag: '02',
     label: 'Product Tour',
-    shortLabel: '55s Tour',
-    badge: '55s Launch Film',
+    shortLabel: '48s Tour',
+    badge: '48s Launch Film',
     lx: 8.1,
     ly: 4.3,
     travelPathD: 'M 18.4 12.9 L 12.4 7.9 L 8.1 4.3',
@@ -179,22 +189,22 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     labelPlacement: 'left',
     hoverSide: 'left',
     summary:
-      'Watch how an engineering team writes an API Gateway RFC, maps architecture on Thoughts Board, and ships via MCP.',
+      'Watch how an engineering team sketches on Thoughts Board, links RFCs, ships Kanban tickets, and runs offline on Desktop.',
     teaserBullets: [
-      'Full 1080p 60fps workspace walkthrough',
-      'Live BlockNote RFC ↔ Canvas ↔ Kanban flow',
-      'Claude Code & Cursor agent execution',
+      'Full 1080p 60fps real-UI launch film with audio',
+      'Live RFC ↔ Graph ↔ Canvas ↔ Kanban flow',
+      'Native Desktop app, SQLite & Obsidian mirror',
     ],
     teaserMedia: {
       type: 'image',
-      src: '/app_hero_image.png',
+      src: `${SUPABASE_MEDIA_BASE}/poster-launch.png`,
     },
   },
   {
     id: 'mcp',
     hemisphere: 'left',
     codeTag: '03',
-    label: '34-Tool MCP Server',
+    label: '51-Tool MCP Server',
     shortLabel: 'MCP Server',
     badge: 'Claude & Cursor',
     lx: 4.2,
@@ -204,13 +214,17 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     labelPlacement: 'left',
     hoverSide: 'left',
     summary:
-      'Issue a SHA-256 hashed lyx_live_ API key to give Claude Code, Cursor, and Antigravity live read/write access.',
+      'Connect Claude Code, Cursor, and Antigravity via Cloud HTTPS (lyx_live_ API key) or Desktop Local MCP (127.0.0.1:47321/mcp).',
     teaserBullets: [
-      'stdio & HTTP+SSE dual-transport server',
-      'search_documents, upsert_fokera, move_ticket',
-      'Tenant-isolated organization & project guards',
+      'Cloud SSE/stdio & zero-latency Desktop Local MCP',
+      '51 tools across Docs, Graph, Canvas & Kanban',
+      'SHA-256 hashed keys & strict RBAC isolation',
     ],
-    teaserMedia: { type: 'terminal' },
+    teaserMedia: {
+      type: 'video',
+      src: `${SUPABASE_MEDIA_BASE}/loop-mcp.mp4`,
+      poster: `${SUPABASE_MEDIA_BASE}/poster-mcp.png`,
+    },
   },
   {
     id: 'kanban',
@@ -226,11 +240,11 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     labelPlacement: 'left',
     hoverSide: 'left',
     summary:
-      'Every Kanban ticket links directly to its BlockNote specification and Thoughts Board Fokera architecture card.',
+      'Every Kanban ticket links directly to its specification, Thoughts Board card, rich Markdown editor, and file attachments.',
     teaserBullets: [
-      'Lexicographic drag-and-drop column ordering',
+      'Rich Markdown detail modal & single-key shortcuts',
+      'Unified attachment viewer & drag-and-drop uploads',
       '1-click jump from ticket to RFC or Canvas node',
-      'Multi-assignees, watchers, and file attachments',
     ],
     teaserMedia: {
       type: 'video',
@@ -239,9 +253,31 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     },
   },
   {
-    id: 'privacy',
+    id: 'desktop',
     hemisphere: 'left',
     codeTag: '05',
+    label: 'Desktop App',
+    shortLabel: 'Desktop',
+    badge: 'Local-First OS',
+    lx: 4.2,
+    ly: 28.2,
+    travelPathD: 'M 18.4 27.1 L 10.2 23.7 L 4.2 28.2',
+    relayHopIds: ['r-l5', 'r-l4'],
+    labelPlacement: 'left',
+    hoverSide: 'left',
+    summary:
+      'Native Tauri v2 + Rust desktop workspace for macOS, Windows, and Linux with offline SQLite, Obsidian .md mirror, and auto-updates.',
+    teaserBullets: [
+      'Offline-first SQLite & bidirectional .md vault mirror',
+      'Built-in Local MCP server at 127.0.0.1:47321/mcp',
+      'Signed in-app auto-updater for Mac, Win & Linux',
+    ],
+    teaserMedia: { type: 'desktop' },
+  },
+  {
+    id: 'privacy',
+    hemisphere: 'left',
+    codeTag: '06',
     label: 'Privacy & Security',
     shortLabel: 'Privacy',
     badge: 'Zero-Trust Data',
@@ -264,7 +300,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
   {
     id: 'terms',
     hemisphere: 'left',
-    codeTag: '06',
+    codeTag: '07',
     label: 'Terms of Service',
     shortLabel: 'Terms',
     badge: 'IP & SLA Terms',
@@ -285,11 +321,11 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     teaserMedia: { type: 'legal' },
   },
 
-  // RIGHT HEMISPHERE ({/} Knowledge, Docs, Canvas & Pricing)
+  // RIGHT HEMISPHERE ({/} Knowledge, Docs, Collab, Canvas & Releases)
   {
     id: 'pricing',
     hemisphere: 'right',
-    codeTag: '07',
+    codeTag: '08',
     label: 'Pricing & Tiers',
     shortLabel: 'Pricing',
     badge: '$0 → Team',
@@ -311,7 +347,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
   {
     id: 'bento',
     hemisphere: 'right',
-    codeTag: '08',
+    codeTag: '09',
     label: 'System Bento Grid',
     shortLabel: 'Bento Grid',
     badge: '6 Core Pillars',
@@ -333,7 +369,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
   {
     id: 'docs',
     hemisphere: 'right',
-    codeTag: '09',
+    codeTag: '10',
     label: 'Documentation Hub',
     shortLabel: 'Docs',
     badge: 'Guides & MCP Ref',
@@ -356,7 +392,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
   {
     id: 'docs-graph',
     hemisphere: 'right',
-    codeTag: '10',
+    codeTag: '11',
     label: 'Knowledge Graph',
     shortLabel: '2D Graph',
     badge: '[[Wiki-Links]]',
@@ -380,9 +416,31 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     },
   },
   {
+    id: 'collab-plugins',
+    hemisphere: 'right',
+    codeTag: '12',
+    label: 'Live Collab & Plugins',
+    shortLabel: 'Collab & Plugins',
+    badge: '60fps + SDK',
+    lx: 35.8,
+    ly: 28.2,
+    travelPathD: 'M 21.6 27.1 L 29.8 23.7 L 35.8 28.2',
+    relayHopIds: ['r-r5', 'r-r4'],
+    labelPlacement: 'right',
+    hoverSide: 'right',
+    summary:
+      'Real-time 60fps multi-cursor presence, Figma-style live cursor chat, direct-DOM drags, and a sandboxed Plugin SDK.',
+    teaserBullets: [
+      '60fps WebSocket cursors & ephemeral cursor chat',
+      'Smooth direct-DOM element drags across devices',
+      'Sandboxed plugin manifest & capability approvals',
+    ],
+    teaserMedia: { type: 'collab' },
+  },
+  {
     id: 'canvas',
     hemisphere: 'right',
-    codeTag: '11',
+    codeTag: '13',
     label: 'Thoughts Board',
     shortLabel: 'Live Canvas',
     badge: 'Live Canvas',
@@ -393,7 +451,7 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
     labelPlacement: 'right',
     hoverSide: 'right',
     summary:
-      'Infinite 60fps rough.js spatial architecture canvas with Fokera nodes, collapsible Thought Bubbles, and elbow connectors.',
+      'Infinite 60fps rough.js spatial architecture canvas with Fokera nodes, collapsible Thought Bubbles, and curved bound arrows.',
     teaserBullets: [
       'Hand-drawn vector shapes & nested containers',
       'Real-time multi-cursor presence & board ops',
@@ -405,10 +463,33 @@ export const PRIMARY_NEURAL_NODES: PrimaryNeuralNode[] = [
       poster: `${SUPABASE_MEDIA_BASE}/poster-canvas.png`,
     },
   },
+  {
+    id: 'changelog',
+    hemisphere: 'right',
+    codeTag: '14',
+    label: 'Release Changelog',
+    shortLabel: 'Changelog',
+    badge: 'v0.1.8 Live',
+    lx: 25.8,
+    ly: 38.8,
+    travelPathD: 'M 21.6 27.1 L 28.5 31.6 L 25.8 38.8',
+    relayHopIds: ['r-r5', 'r-r7'],
+    directHref: '/changelog',
+    labelPlacement: 'right',
+    hoverSide: 'right',
+    summary:
+      'Unified Web and Desktop SemVer release notes—every feature, UX polish, performance win, and fix tracked in one timeline.',
+    teaserBullets: [
+      'Synchronized Web, Desktop, API & MCP releases',
+      'Automated GitHub Release notes & updater feed',
+      'Direct links to download installers per platform',
+    ],
+    teaserMedia: { type: 'docs' },
+  },
 ];
 
 /**
- * Interior and secondary perimeter vertices of the 40x40 LogyxCodeLogo mesh
+ * Interior vertices of the 40x40 LogyxCodeLogo mesh
  */
 const RELAY_NODES: RelayNode[] = [
   { id: 'r-l1', lx: 12.4, ly: 7.9 },
@@ -416,16 +497,13 @@ const RELAY_NODES: RelayNode[] = [
   { id: 'r-l3', lx: 10.2, ly: 16.3 },
   { id: 'r-l4', lx: 10.2, ly: 23.7 },
   { id: 'r-l5', lx: 18.4, ly: 27.1 },
-  { id: 'r-l6', lx: 4.2, ly: 28.2 },
   { id: 'r-l7', lx: 11.5, ly: 31.6 },
   { id: 'r-r1', lx: 27.6, ly: 7.9 },
   { id: 'r-r2', lx: 21.6, ly: 12.9 },
   { id: 'r-r3', lx: 29.8, ly: 16.3 },
   { id: 'r-r4', lx: 29.8, ly: 23.7 },
   { id: 'r-r5', lx: 21.6, ly: 27.1 },
-  { id: 'r-r6', lx: 35.8, ly: 28.2 },
   { id: 'r-r7', lx: 28.5, ly: 31.6 },
-  { id: 'r-r8', lx: 25.8, ly: 38.8 },
 ];
 
 /**
@@ -443,7 +521,7 @@ const NEURAL_AXON_EDGES: NeuralAxonEdge[] = [
   {
     id: 'edge-kanban-terms',
     d: 'M 1.2 20.0 L 4.2 28.2 L 6.0 34.0 L 14.2 38.8',
-    connects: ['kanban', 'privacy', 'terms'],
+    connects: ['kanban', 'desktop', 'privacy', 'terms'],
     durationSec: 3.1,
     delaySec: 0.4,
   },
@@ -464,7 +542,7 @@ const NEURAL_AXON_EDGES: NeuralAxonEdge[] = [
   {
     id: 'edge-l-lower-mesh',
     d: 'M 1.2 20.0 L 10.2 23.7 L 11.5 31.6 L 6.0 34.0',
-    connects: ['kanban', 'privacy', 'terms'],
+    connects: ['kanban', 'desktop', 'privacy', 'terms'],
     durationSec: 2.6,
     delaySec: 0.8,
   },
@@ -479,7 +557,7 @@ const NEURAL_AXON_EDGES: NeuralAxonEdge[] = [
   {
     id: 'edge-graph-canvas',
     d: 'M 38.8 20.0 L 35.8 28.2 L 34.0 34.0 L 25.8 38.8',
-    connects: ['docs-graph', 'canvas'],
+    connects: ['docs-graph', 'collab-plugins', 'canvas', 'changelog'],
     durationSec: 2.9,
     delaySec: 0.5,
   },
@@ -493,14 +571,14 @@ const NEURAL_AXON_EDGES: NeuralAxonEdge[] = [
   {
     id: 'edge-r-spine',
     d: 'M 21.6 12.9 L 29.8 16.3 L 29.8 23.7 L 21.6 27.1 L 25.8 38.8',
-    connects: ['pricing', 'docs', 'docs-graph', 'canvas'],
+    connects: ['pricing', 'docs', 'docs-graph', 'canvas', 'changelog'],
     durationSec: 3.2,
     delaySec: 0.7,
   },
   {
     id: 'edge-r-lower-mesh',
     d: 'M 38.8 20.0 L 29.8 23.7 L 28.5 31.6 L 34.0 34.0',
-    connects: ['docs-graph', 'canvas'],
+    connects: ['docs-graph', 'collab-plugins', 'canvas'],
     durationSec: 2.6,
     delaySec: 0.9,
   },
@@ -522,7 +600,7 @@ const NEURAL_AXON_EDGES: NeuralAxonEdge[] = [
   {
     id: 'edge-bridge-lower',
     d: 'M 18.4 27.1 L 21.6 27.1',
-    connects: ['kanban', 'privacy', 'docs-graph', 'canvas'],
+    connects: ['kanban', 'desktop', 'privacy', 'docs-graph', 'collab-plugins', 'canvas'],
     durationSec: 1.8,
     delaySec: 0.3,
     reverse: true,
@@ -530,7 +608,7 @@ const NEURAL_AXON_EDGES: NeuralAxonEdge[] = [
   {
     id: 'edge-bridge-base',
     d: 'M 14.2 38.8 L 25.8 38.8',
-    connects: ['terms', 'canvas'],
+    connects: ['terms', 'canvas', 'changelog'],
     durationSec: 2.1,
     delaySec: 0.6,
   },
@@ -548,14 +626,20 @@ function getNodeIcon(id: NeuralLayerId): React.ReactNode {
       return <Terminal className="size-3.5 text-primary" />;
     case 'kanban':
       return <Kanban className="size-3.5 text-primary" />;
+    case 'desktop':
+      return <Monitor className="size-3.5 text-primary" />;
     case 'bento':
       return <LayoutGrid className="size-3.5 text-primary" />;
     case 'docs':
       return <BookOpen className="size-3.5 text-primary" />;
     case 'docs-graph':
       return <Network className="size-3.5 text-primary" />;
+    case 'collab-plugins':
+      return <Blocks className="size-3.5 text-primary" />;
     case 'canvas':
       return <Workflow className="size-3.5 text-primary" />;
+    case 'changelog':
+      return <History className="size-3.5 text-primary" />;
     case 'privacy':
       return <Shield className="size-3.5 text-primary" />;
     case 'terms':
@@ -706,15 +790,58 @@ const NodeTeaserVisual: React.FC<{
         <div className="text-emerald-400">
           $ claude mcp add logyxcode --key lyx_live_...
         </div>
+        <div className="text-sky-300/90">
+          local: http://127.0.0.1:47321/mcp
+        </div>
         <div className="flex flex-wrap gap-1">
           <Badge variant="secondary" className="text-[10px] font-mono">
             search_documents
           </Badge>
           <Badge variant="secondary" className="text-[10px] font-mono">
-            upsert_fokera
+            upsert_board_elements
           </Badge>
           <Badge variant="secondary" className="text-[10px] font-mono">
             move_ticket
+          </Badge>
+        </div>
+      </div>
+    );
+  }
+
+  if (media.type === 'desktop') {
+    return (
+      <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+        <div className="rounded-md border border-primary/30 bg-primary/10 p-2 text-center text-foreground">
+          <div className="font-bold">macOS</div>
+          <div className="text-muted-foreground">arm64 / x64</div>
+        </div>
+        <div className="rounded-md border border-primary/30 bg-primary/10 p-2 text-center text-foreground">
+          <div className="font-bold">Windows</div>
+          <div className="text-muted-foreground">x64 Setup</div>
+        </div>
+        <div className="rounded-md border border-primary/30 bg-primary/10 p-2 text-center text-foreground">
+          <div className="font-bold">Linux</div>
+          <div className="text-muted-foreground">AppImage / deb</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (media.type === 'collab') {
+    return (
+      <div className="flex flex-col gap-1.5 rounded-md border border-primary/20 bg-obsidian/85 p-2.5 font-mono text-[11px]">
+        <div className="flex items-center justify-between text-emerald-400">
+          <span>60fps multi-cursor sync</span>
+          <Badge variant="secondary" className="text-[10px] font-mono">
+            LIVE CHAT
+          </Badge>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Badge variant="secondary" className="text-[10px] font-mono">
+            Direct-DOM drags
+          </Badge>
+          <Badge variant="secondary" className="text-[10px] font-mono">
+            Plugin SDK
           </Badge>
         </div>
       </div>
@@ -771,17 +898,245 @@ const NodeTeaserVisual: React.FC<{
   );
 };
 
-const FullScreenLayerStage: React.FC<{
+const McpLayerStage: React.FC<{
   node: PrimaryNeuralNode;
   isAuthenticated: boolean;
-  showLaunchTour: boolean;
-  setShowLaunchTour: React.Dispatch<React.SetStateAction<boolean>>;
+  showMcpVideo: boolean;
+  setShowMcpVideo: React.Dispatch<React.SetStateAction<boolean>>;
   reducedMotion: boolean;
 }> = ({
   node,
   isAuthenticated,
-  showLaunchTour,
-  setShowLaunchTour,
+  showMcpVideo,
+  setShowMcpVideo,
+  reducedMotion,
+}) => (
+  <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-10 pb-12">
+    <div className="flex flex-wrap items-center justify-center gap-3">
+      <Button
+        type="button"
+        size="sm"
+        radius="sm"
+        variant={showMcpVideo ? 'solid' : 'bordered'}
+        onClick={() => setShowMcpVideo(true)}
+        className="gap-1.5"
+      >
+        <Play className="size-3.5" />
+        39s MCP Agent Demo (with Audio)
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        radius="sm"
+        variant={!showMcpVideo ? 'solid' : 'bordered'}
+        onClick={() => setShowMcpVideo(false)}
+        className="gap-1.5"
+      >
+        <Terminal className="size-3.5" />
+        Interactive Terminal Setup
+      </Button>
+    </div>
+
+    {showMcpVideo ? (
+      <div className="w-full max-w-5xl">
+        <MacWindow ratio={16 / 9} title="logyxcode-51-tool-mcp-demo.mp4">
+          <MotionSafeVideo
+            reducedMotion={reducedMotion}
+            src={`${SUPABASE_MEDIA_BASE}/mcp-demo.mp4`}
+            poster={`${SUPABASE_MEDIA_BASE}/poster-mcp.png`}
+            width={1920}
+            height={1080}
+            controls
+            autoPlay
+            playsInline
+            preload="metadata"
+            className="size-full object-contain bg-obsidian"
+          />
+        </MacWindow>
+      </div>
+    ) : (
+      <TerminalSnippet />
+    )}
+
+    <div className="grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-3">
+      {node.teaserBullets.map((item) => (
+        <Card key={item} className="border-primary/20 bg-card/60 py-4">
+          <CardContent className="flex items-start gap-2.5 px-4 py-0 text-sm">
+            <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+            <span>{item}</span>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+    <div className="flex flex-wrap items-center justify-center gap-3">
+      <Button asChild size="lg" radius="sm" className="gap-2">
+        <Link href="/docs/mcp">
+          Open Full 51-Tool MCP Reference
+          <ArrowUpRight className="size-4" />
+        </Link>
+      </Button>
+      <Button asChild size="lg" radius="sm" variant="bordered">
+        <Link
+          href={
+            isAuthenticated ? '/workspace' : '/signup?callbackURL=/workspace'
+          }
+        >
+          Generate lyx_live_ API Key
+        </Link>
+      </Button>
+    </div>
+  </div>
+);
+
+const DesktopLayerStage: React.FC<{ node: PrimaryNeuralNode }> = ({ node }) => (
+  <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-10 pb-12">
+    <div className="text-center">
+      <Badge variant="secondary" className="mb-3 font-mono text-xs">
+        TAURI V2 · RUST HOST · LOCAL-FIRST
+      </Badge>
+      <h2 className="text-3xl font-bold tracking-tight md:text-5xl">
+        Run LogyxCode <span className="text-primary">offline at native speed_</span>
+      </h2>
+      <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
+        {node.summary}
+      </p>
+    </div>
+
+    <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-3">
+      <Card className="border-primary/20 bg-card/60 py-5">
+        <CardHeader className="px-5 py-0">
+          <Badge variant="secondary" className="w-fit font-mono text-[11px]">
+            OFFLINE STORAGE
+          </Badge>
+          <CardTitle className="mt-2 text-lg">
+            SQLite + Obsidian .md Vault
+          </CardTitle>
+          <CardDescription>
+            Every document mirrors cleanly to local Markdown folders while
+            syncing smoothly when you reconnect.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+      <Card className="border-primary/20 bg-card/60 py-5">
+        <CardHeader className="px-5 py-0">
+          <Badge variant="secondary" className="w-fit font-mono text-[11px]">
+            LOCAL MCP SERVER
+          </Badge>
+          <CardTitle className="mt-2 text-lg">
+            127.0.0.1:47321/mcp
+          </CardTitle>
+          <CardDescription>
+            Zero-latency loopback server exposing all 51 MCP tools directly to
+            your local coding agents.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+      <Card className="border-primary/20 bg-card/60 py-5">
+        <CardHeader className="px-5 py-0">
+          <Badge variant="secondary" className="w-fit font-mono text-[11px]">
+            SIGNED AUTO-UPDATER
+          </Badge>
+          <CardTitle className="mt-2 text-lg">
+            macOS, Windows &amp; Linux
+          </CardTitle>
+          <CardDescription>
+            Built-in signature-verified updates deliver new releases without
+            redownloading installers.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    </div>
+
+    <div className="flex flex-wrap items-center justify-center gap-3">
+      <Button asChild size="lg" radius="sm" className="gap-2">
+        <Link href="/download">
+          Download Desktop App
+          <ArrowUpRight className="size-4" />
+        </Link>
+      </Button>
+      <Button asChild size="lg" radius="sm" variant="bordered">
+        <Link href="/docs/desktop">Read Desktop Docs</Link>
+      </Button>
+    </div>
+  </div>
+);
+
+const CollabPluginsLayerStage: React.FC<{ node: PrimaryNeuralNode }> = ({
+  node,
+}) => (
+  <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-10 pb-12">
+    <div className="text-center">
+      <Badge variant="secondary" className="mb-3 font-mono text-xs">
+        REAL-TIME PRESENCE · PLUGIN ECOSYSTEM
+      </Badge>
+      <h2 className="text-3xl font-bold tracking-tight md:text-5xl">
+        Multiplayer speed meets <span className="text-primary">extensibility_</span>
+      </h2>
+      <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
+        {node.summary}
+      </p>
+    </div>
+
+    <div className="grid w-full grid-cols-1 gap-6 md:grid-cols-2">
+      <Card className="border-primary/20 bg-card/60 py-5">
+        <CardHeader className="px-5 py-0">
+          <Badge variant="secondary" className="w-fit font-mono text-[11px]">
+            LIVE COLLABORATION
+          </Badge>
+          <CardTitle className="mt-2 text-xl">
+            60fps Cursors &amp; Cursor Chat
+          </CardTitle>
+          <CardDescription>
+            Collaborate across web and desktop with smooth direct-DOM element
+            drags and Figma-style ephemeral cursor messages right on the board.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+      <Card className="border-primary/20 bg-card/60 py-5">
+        <CardHeader className="px-5 py-0">
+          <Badge variant="secondary" className="w-fit font-mono text-[11px]">
+            SANDBOXED PLUGIN SDK
+          </Badge>
+          <CardTitle className="mt-2 text-xl">
+            Extend Your Workspace Safely
+          </CardTitle>
+          <CardDescription>
+            Install reviewed workspace plugins with explicit capability
+            permissions, drift re-approval, and clean UI slots.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    </div>
+
+    <div className="flex flex-wrap items-center justify-center gap-3">
+      <Button asChild size="lg" radius="sm" className="gap-2">
+        <Link href="/docs/plugins">
+          Explore Plugin SDK
+          <ArrowUpRight className="size-4" />
+        </Link>
+      </Button>
+      <Button asChild size="lg" radius="sm" variant="bordered">
+        <Link href="/canvas-playground">Try Live Canvas</Link>
+      </Button>
+    </div>
+  </div>
+);
+
+const FullScreenLayerStage: React.FC<{
+  node: PrimaryNeuralNode;
+  isAuthenticated: boolean;
+  tourMode: TourViewMode;
+  setTourMode: React.Dispatch<React.SetStateAction<TourViewMode>>;
+  showMcpVideo: boolean;
+  setShowMcpVideo: React.Dispatch<React.SetStateAction<boolean>>;
+  reducedMotion: boolean;
+}> = ({
+  node,
+  isAuthenticated,
+  tourMode,
+  setTourMode,
+  showMcpVideo,
+  setShowMcpVideo,
   reducedMotion,
 }) => {
   if (node.id === 'workspace') {
@@ -813,39 +1168,22 @@ const FullScreenLayerStage: React.FC<{
 
   if (node.id === 'mcp') {
     return (
-      <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-12 pb-12">
-        <TerminalSnippet />
-        <div className="grid w-full max-w-5xl grid-cols-1 gap-4 md:grid-cols-3">
-          {node.teaserBullets.map((item) => (
-            <Card key={item} className="border-primary/20 bg-card/60 py-4">
-              <CardContent className="flex items-start gap-2.5 px-4 py-0 text-sm">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span>{item}</span>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button asChild size="lg" radius="sm" className="gap-2">
-            <Link href="/docs/mcp">
-              Open Full 34-Tool MCP Reference
-              <ArrowUpRight className="size-4" />
-            </Link>
-          </Button>
-          <Button asChild size="lg" radius="sm" variant="bordered">
-            <Link
-              href={
-                isAuthenticated
-                  ? '/workspace'
-                  : '/signup?callbackURL=/workspace'
-              }
-            >
-              Generate lyx_live_ API Key
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <McpLayerStage
+        node={node}
+        isAuthenticated={isAuthenticated}
+        showMcpVideo={showMcpVideo}
+        setShowMcpVideo={setShowMcpVideo}
+        reducedMotion={reducedMotion}
+      />
     );
+  }
+
+  if (node.id === 'desktop') {
+    return <DesktopLayerStage node={node} />;
+  }
+
+  if (node.id === 'collab-plugins') {
+    return <CollabPluginsLayerStage node={node} />;
   }
 
   if (node.id === 'docs-graph') {
@@ -1010,42 +1348,56 @@ const FullScreenLayerStage: React.FC<{
           type="button"
           size="sm"
           radius="sm"
-          variant={showLaunchTour ? 'solid' : 'bordered'}
-          onClick={() => setShowLaunchTour(true)}
+          variant={tourMode === 'launch' ? 'solid' : 'bordered'}
+          onClick={() => setTourMode('launch')}
           className="gap-1.5"
         >
           <Play className="size-3.5" />
-          55s Launch Film (with Audio)
+          48s Launch Film (with Audio)
         </Button>
         <Button
           type="button"
           size="sm"
           radius="sm"
-          variant={!showLaunchTour ? 'solid' : 'bordered'}
-          onClick={() => setShowLaunchTour(false)}
+          variant={tourMode === 'mcp' ? 'solid' : 'bordered'}
+          onClick={() => setTourMode('mcp')}
+          className="gap-1.5"
+        >
+          <Terminal className="size-3.5" />
+          39s MCP Agent Demo (with Audio)
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          radius="sm"
+          variant={tourMode === 'preview' ? 'solid' : 'bordered'}
+          onClick={() => setTourMode('preview')}
         >
           Interactive Workspace Preview
         </Button>
       </div>
 
       <TiltedCard
-        rotateAmplitude={showLaunchTour ? 0 : 4}
-        scaleOnHover={showLaunchTour ? 1 : 1.01}
+        rotateAmplitude={tourMode === 'preview' ? 4 : 0}
+        scaleOnHover={tourMode === 'preview' ? 1.01 : 1}
         className="w-full max-w-5xl"
       >
         <MacWindow
-          ratio={showLaunchTour ? 16 / 9 : 2558 / 1272}
+          ratio={tourMode === 'preview' ? 2558 / 1272 : 16 / 9}
           title={
-            showLaunchTour
-              ? 'logyxcode-product-tour.mp4'
-              : 'logyxcode-app-preview.png'
+            tourMode === 'launch'
+              ? 'logyxcode-launch-film.mp4'
+              : tourMode === 'mcp'
+                ? 'logyxcode-51-tool-mcp-demo.mp4'
+                : 'logyxcode-app-preview.png'
           }
         >
-          {showLaunchTour ? (
+          {tourMode !== 'preview' ? (
             <MotionSafeVideo
+              key={tourMode}
               reducedMotion={reducedMotion}
-              src={`${SUPABASE_MEDIA_BASE}/launch-tour.mp4`}
-              poster="/app_hero_image.png"
+              src={`${SUPABASE_MEDIA_BASE}/${tourMode === 'launch' ? 'launch-tour.mp4' : 'mcp-demo.mp4'}`}
+              poster={`${SUPABASE_MEDIA_BASE}/${tourMode === 'launch' ? 'poster-launch.png' : 'poster-mcp.png'}`}
               width={1920}
               height={1080}
               controls
@@ -1065,7 +1417,7 @@ const FullScreenLayerStage: React.FC<{
               />
               <button
                 type="button"
-                onClick={() => setShowLaunchTour(true)}
+                onClick={() => setTourMode('launch')}
                 aria-label="Play LogyxCode product launch video"
                 className="absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-md border border-primary/40 bg-obsidian/85 px-4 py-2 text-xs font-mono text-porcelain shadow-lg backdrop-blur-md transition-transform hover:scale-105 active:scale-[0.97] hover:border-primary"
               >
@@ -1106,7 +1458,8 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
   );
   const [lastVisitedNode, setLastVisitedNode] =
     useState<PrimaryNeuralNode | null>(null);
-  const [showLaunchTour, setShowLaunchTour] = useState(true);
+  const [tourMode, setTourMode] = useState<TourViewMode>('launch');
+  const [showMcpVideo, setShowMcpVideo] = useState(true);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [signalsPaused, setSignalsPaused] = useState(false);
 
@@ -1178,8 +1531,11 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
     setLastVisitedNode(node);
     setTravelingNodeId(node.id);
     if (node.id === 'tour') {
-      setShowLaunchTour(true);
+      setTourMode('launch');
       onTriggerTour?.();
+    }
+    if (node.id === 'mcp') {
+      setShowMcpVideo(true);
     }
     setActiveLayerId(node.id);
   };
@@ -1411,7 +1767,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
             })}
           </svg>
 
-          {/* 11 Primary Circular Neural Nodes — Centered 1:1 on the Logo's Circular Vertices */}
+          {/* 14 Primary Circular Neural Nodes — Centered 1:1 on the Logo's Circular Vertices */}
           {PRIMARY_NEURAL_NODES.map((node) => {
             const leftPct = `${(node.lx / 40) * 100}%`;
             const topPct = `${(node.ly / 40) * 100}%`;
@@ -1637,7 +1993,7 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
             className="w-full max-w-full gap-2 active:scale-[0.97] sm:w-auto"
           >
             <Play className="size-3.5 shrink-0 fill-primary text-primary" />
-            Watch 55s Product Tour
+            Watch Product Tour
           </Button>
         </div>
       </motion.div>
@@ -1698,14 +2054,14 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
               </div>
 
               {/* Compact Node Hop Switcher Bar (Crisp rounded-md Buttons) */}
-              <div className="pointer-events-auto hidden items-center gap-1 rounded-md border border-border/60 bg-background/90 p-1 shadow-md backdrop-blur-md xl:flex">
+              <div className="pointer-events-auto hidden max-w-[70vw] flex-wrap items-center justify-end gap-0.5 rounded-md border border-border/60 bg-background/90 p-1 shadow-md backdrop-blur-md xl:flex">
                 {PRIMARY_NEURAL_NODES.map((node) => (
                   <button
                     key={node.id}
                     type="button"
                     onClick={() => handleSelectLayer(node)}
                     className={cn(
-                      'rounded-sm px-2.5 py-1 font-mono text-[11px] transition-colors active:scale-[0.97]',
+                      'rounded-sm px-2 py-1 font-mono text-[10px] whitespace-nowrap transition-colors active:scale-[0.97]',
                       activeLayerNode.id === node.id
                         ? 'bg-primary text-primary-foreground font-semibold'
                         : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -1722,8 +2078,10 @@ const NeuralLogoHero: React.FC<NeuralLogoHeroProps> = ({
               <FullScreenLayerStage
                 node={activeLayerNode}
                 isAuthenticated={isAuthenticated}
-                showLaunchTour={showLaunchTour}
-                setShowLaunchTour={setShowLaunchTour}
+                tourMode={tourMode}
+                setTourMode={setTourMode}
+                showMcpVideo={showMcpVideo}
+                setShowMcpVideo={setShowMcpVideo}
                 reducedMotion={prefersReducedMotion}
               />
             </div>

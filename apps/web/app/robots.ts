@@ -13,7 +13,14 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin/', '/workspace/', '/share/', '/profile/', '/playground/'],
+        disallow: [
+          '/admin/',
+          '/workspace/',
+          '/share/',
+          '/profile/',
+          '/playground/',
+          '/video-studio/',
+        ],
       },
       {
         userAgent: ['GPTBot', 'ClaudeBot'],
@@ -29,7 +36,14 @@ export default function robots(): MetadataRoute.Robots {
           '/canvas-playground',
           '/llms.txt',
         ],
-        disallow: ['/admin/', '/workspace/', '/share/', '/profile/', '/playground/'],
+        disallow: [
+          '/admin/',
+          '/workspace/',
+          '/share/',
+          '/profile/',
+          '/playground/',
+          '/video-studio/',
+        ],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

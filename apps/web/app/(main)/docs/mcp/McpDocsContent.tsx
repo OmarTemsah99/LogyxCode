@@ -25,6 +25,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import MacWindow from '@/components/MacWindow';
+import { SUPABASE_MEDIA_BASE } from '@/components/home/NeuralLogoHero';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -165,6 +167,35 @@ export function McpDocsContent() {
           GraphQL).
         </p>
       </header>
+
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2
+            id="demo-video"
+            className="scroll-mt-24 text-2xl font-semibold tracking-tight text-foreground"
+          >
+            Watch the 51-Tool MCP Server in Action
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            See an AI coding agent connect via Cloud HTTPS or Desktop Local MCP,
+            read an RFC and its graph backlinks, update the Thoughts Board, and
+            move a linked Kanban ticket to In Review.
+          </p>
+        </div>
+        <div className="w-full max-w-4xl">
+          <MacWindow ratio={16 / 9} title="logyxcode-51-tool-mcp-demo.mp4">
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              poster={`${SUPABASE_MEDIA_BASE}/poster-mcp.png`}
+              src={`${SUPABASE_MEDIA_BASE}/mcp-demo.mp4`}
+              className="size-full bg-obsidian object-contain"
+              aria-label="LogyxCode 51-Tool MCP Server agent demo video"
+            />
+          </MacWindow>
+        </div>
+      </section>
 
       <section className="space-y-4">
         <h2

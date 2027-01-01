@@ -22,9 +22,9 @@ const features = [
     icon: <Kanban className="h-6 w-6" />,
   },
   {
-    title: '34-Tool MCP Server',
+    title: '51-Tool MCP Server',
     description:
-      'Issue a SHA-256 lyx_live_ API key and let Claude Code, Cursor, or Antigravity read specs, update architecture diagrams, and move tickets from your terminal.',
+      'Connect Claude Code, Cursor, or Antigravity via Cloud lyx_live_ API keys or Desktop Local MCP (127.0.0.1:47321/mcp) to read specs, update boards, and move tickets.',
     icon: <Terminal className="h-6 w-6" />,
   },
 ];

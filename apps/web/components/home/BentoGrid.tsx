@@ -6,12 +6,10 @@ import {
   CardDescription,
   CardTitle,
 } from '@/components/ui/card';
+import { SUPABASE_MEDIA_BASE } from '@/lib/marketing-media';
 import { cn } from '@/lib/utils';
 import { motion } from 'motion/react';
 import React, { useEffect, useRef } from 'react';
-
-const SUPABASE_MEDIA_BASE =
-  'https://tvyjiddpzcgikydgdmra.supabase.co/storage/v1/object/public/marketing-media/v3';
 
 interface LazyLoopVideoProps {
   src: string;
@@ -194,30 +192,16 @@ const bentoItems: BentoItemProps[] = [
     ),
   },
   {
-    title: '34-Tool MCP Server',
+    title: '51-Tool MCP Server',
     description:
-      'Connect Claude Code, Cursor, or Antigravity via stdio or HTTP+SSE with lyx_live_ API keys to read and mutate your workspace.',
+      'Connect Claude Code, Cursor, or Antigravity via Cloud HTTPS/SSE, stdio, or Desktop Local MCP (127.0.0.1:47321/mcp) to read and mutate your workspace.',
     size: 'medium',
     visual: (
-      <div className="flex h-full flex-col justify-center gap-2 px-4 py-3 font-mono text-xs">
-        <div className="rounded-md border border-primary/20 bg-obsidian/80 px-3 py-2 text-emerald-400">
-          $ LOGYX_API_KEY=lyx_live_9f8a...
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
-            search_documents
-          </span>
-          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
-            upsert_fokera
-          </span>
-          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
-            move_ticket
-          </span>
-          <span className="rounded bg-primary/15 px-2 py-0.5 text-[11px] text-primary">
-            +31 more tools
-          </span>
-        </div>
-      </div>
+      <LazyLoopVideo
+        src={`${SUPABASE_MEDIA_BASE}/loop-mcp.mp4`}
+        poster={`${SUPABASE_MEDIA_BASE}/poster-mcp.png`}
+        ariaLabel="AI agent calling LogyxCode 51-tool MCP server across Knowledge Graph, Docs, Thoughts Board, and Kanban"
+      />
     ),
   },
   {

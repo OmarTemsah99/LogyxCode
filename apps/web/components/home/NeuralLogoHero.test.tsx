@@ -63,12 +63,18 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
     });
   });
 
-  it('should render all 11 circular neural layer nodes centered on the logo vertices (including Docs, Privacy, and Terms)', () => {
+  it('should render all 14 symmetric circular neural layer nodes centered on the logo vertices', () => {
     render(
       <NeuralLogoHero isAuthenticated={false} onTriggerTour={jest.fn()} />,
     );
 
-    expect(PRIMARY_NEURAL_NODES).toHaveLength(11);
+    expect(PRIMARY_NEURAL_NODES).toHaveLength(14);
+    expect(
+      PRIMARY_NEURAL_NODES.filter((n) => n.hemisphere === 'left'),
+    ).toHaveLength(7);
+    expect(
+      PRIMARY_NEURAL_NODES.filter((n) => n.hemisphere === 'right'),
+    ).toHaveLength(7);
     for (const node of PRIMARY_NEURAL_NODES) {
       expect(
         screen.getByLabelText(`Open ${node.label} layer (${node.badge})`),
@@ -76,7 +82,7 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
     }
   });
 
-  it('should navigate directly to /docs, /privacy, and /terms when clicking Docs, Privacy, and Terms nodes', () => {
+  it('should navigate directly to /docs, /privacy, /terms, and /changelog when clicking direct-route nodes', () => {
     render(
       <NeuralLogoHero isAuthenticated={false} onTriggerTour={jest.fn()} />,
     );
@@ -95,6 +101,11 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
       screen.getByLabelText('Open Terms of Service layer (IP & SLA Terms)'),
     );
     expect(mockPush).toHaveBeenCalledWith('/terms');
+
+    fireEvent.click(
+      screen.getByLabelText('Open Release Changelog layer (v0.1.8 Live)'),
+    );
+    expect(mockPush).toHaveBeenCalledWith('/changelog');
   });
 
   it('should display the restored action buttons below the neural brain based on authentication state', () => {
@@ -141,13 +152,26 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
     );
 
     const tourNodeButton = screen.getByLabelText(
-      'Open Product Tour layer (55s Launch Film)',
+      'Open Product Tour layer (48s Launch Film)',
     );
     fireEvent.click(tourNodeButton);
 
     expect(onTriggerTour).toHaveBeenCalledTimes(1);
     expect(
       screen.getByLabelText('Product Tour Full-Screen Layer'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /39s MCP Agent Demo/i }),
+    );
+    expect(
+      screen.getByText('logyxcode-51-tool-mcp-demo.mp4'),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Interactive Workspace Preview/i }),
+    );
+    expect(
+      screen.getByText('logyxcode-app-preview.png'),
     ).toBeInTheDocument();
 
     const layerNodes = PRIMARY_NEURAL_NODES.filter((n) => !n.directHref);
@@ -159,11 +183,22 @@ describe('NeuralLogoHero (Full-Screen Neural Network OS)', () => {
       ).toBeInTheDocument();
     }
 
+    fireEvent.click(screen.getAllByText('MCP Server')[0]!);
+    expect(
+      screen.getByLabelText('51-Tool MCP Server Full-Screen Layer'),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Interactive Terminal Setup/i }),
+    );
+    expect(
+      screen.getByRole('button', { name: /39s MCP Agent Demo/i }),
+    ).toBeInTheDocument();
+
     fireEvent.keyDown(window, { key: 'Escape' });
 
     await waitFor(() => {
       expect(
-        screen.queryByLabelText('Thoughts Board Full-Screen Layer'),
+        screen.queryByLabelText('51-Tool MCP Server Full-Screen Layer'),
       ).not.toBeInTheDocument();
     });
   }, 15000);
